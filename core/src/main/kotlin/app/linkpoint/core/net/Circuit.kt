@@ -2,7 +2,6 @@ package app.linkpoint.core.net
 
 import java.net.DatagramPacket
 import java.net.DatagramSocket
-import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -24,13 +23,20 @@ class Received(val id: Int, val body: ByteArray)
  * One UDP circuit to a simulator: sequence numbers, reliable delivery (acks and resends), ping
  * replies and duplicate suppression. Decoding of the messages themselves is left to the caller.
  */
-class Circuit(
+class Circuit @JvmOverloads constructor(
     private val scope: CoroutineScope,
     val remote: InetSocketAddress,
     private val resendIntervalMs: Long = 1_000,
     private val maxResends: Int = 5,
     private val ackIntervalMs: Long = 200,
+    endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
 ) {
+    init {
+        val addr = remote.address
+            ?: throw EndpointBlockedException("Unresolved UDP circuit address: ${remote.hostString}")
+        endpointPolicy.validateAddress(addr, remote.hostString)
+    }
+
     private val socketLock = Any()
     @Volatile private var socket = DatagramSocket().apply { soTimeout = 500 }
     private val sequence = AtomicInteger(0)
@@ -188,6 +194,15 @@ class Circuit(
     }
 
     companion object {
-        fun to(scope: CoroutineScope, host: String, port: Int) = Circuit(scope, InetSocketAddress(InetAddress.getByName(host), port))
+        @JvmOverloads
+        fun to(
+            scope: CoroutineScope,
+            host: String,
+            port: Int,
+            endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+        ): Circuit {
+            val addr = endpointPolicy.resolveAndValidate(host).first()
+            return Circuit(scope, InetSocketAddress(addr, port), endpointPolicy = endpointPolicy)
+        }
     }
 }

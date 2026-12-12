@@ -2014,7 +2014,7 @@ class AvatarSystemTest {
                 ): HttpResponse = HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
             }
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(fakeHttp, scope)
+            val session = ViewerSession(fakeHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 val login = LoginResult(
                     agentId = sim.agent.toString(),
