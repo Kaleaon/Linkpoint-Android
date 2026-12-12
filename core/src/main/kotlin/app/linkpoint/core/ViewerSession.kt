@@ -16607,16 +16607,32 @@ class ViewerSession(
     }
 
     /**
-     * Zeroes all directional and turning movement inputs while preserving active flight
-     * (`AgentControl.FLY` and [isFlying]) and simulator-reconciled airborne/crouch posture so
-     * tab switches, app pauses, and view disposal do not drop a flying or falling avatar.
+     * Zeroes all directional and turning movement inputs, clears transient sprint and held primary
+     * fire state, and emits any pending button-up / `SetAlwaysRun` transitions while preserving
+     * active flight (`AgentControl.FLY` and [isFlying]), persistent [alwaysRun], and
+     * simulator-reconciled airborne/crouch posture so tab switches, app pauses, and view disposal
+     * do not drop a flying or falling avatar or leave scripted controls stuck.
      */
     fun haltMovement() {
         val flying = _isFlying.value
         val seated = _isSeated.value
         val groundSitting = _isGroundSitting.value
         val clearPosture = flying || seated || groundSitting
+        val connected = _state.value == ConnectionState.CONNECTED
         val f = if (flying) AgentControl.FLY else 0L
+        transientRunActive = false
+        if (primaryFireHeld) {
+            val wasMouselook = primaryFireMouselook
+            primaryFireHeld = false
+            primaryFireMouselook = false
+            pendingFireUpFlags = if (connected) {
+                if (wasMouselook) AgentControl.ML_LBUTTON_UP else AgentControl.LBUTTON_UP
+            } else {
+                0L
+            }
+        } else if (!connected) {
+            pendingFireUpFlags = 0L
+        }
         controlFlags = f
         _locomotion.update { cur ->
             AoLocomotionState(
@@ -16634,7 +16650,10 @@ class ViewerSession(
                 isCrouchWalking = if (clearPosture) false else cur.isCrouchWalking,
             )
         }
-        if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
+        if (connected) {
+            syncSimulatorAlwaysRun()
+            sendAgentUpdate()
+        }
     }
 
     private suspend fun handleCrossedRegion(
