@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
@@ -884,7 +885,7 @@ fun InventoryScreen(host: ViewerHost) {
                     } else {
                         null
                     },
-                    wornWearable = wornWearables.values.firstOrNull { it.itemId == i.id || it.itemId == targetId },
+                    wornWearable = wornWearables.values.asSequence().flatten().firstOrNull { it.itemId == i.id || it.itemId == targetId },
                     onPrimaryTap = { handlePrimaryItemTap(i) },
                     onOpenActions = { activeSheetTarget = InventoryTarget.Item(i) },
                 )
@@ -1900,7 +1901,7 @@ private fun InventoryActionBottomSheet(
                 )
                 val wornHeaderEntry = (target as? InventoryTarget.Item)?.let { t ->
                     val targetId = inv.linkTargetId(t.item)
-                    wornWearables.values.firstOrNull { it.itemId == t.item.id || it.itemId == targetId }
+                    wornWearables.values.asSequence().flatten().firstOrNull { it.itemId == t.item.id || it.itemId == targetId }
                 }
                 if (wornHeaderEntry != null) {
                     Surface(
@@ -2061,7 +2062,7 @@ private fun InventoryActionBottomSheet(
                     InventoryActionLogic.ASSET_CLOTHING,
                     InventoryActionLogic.ASSET_BODY_PART -> {
                         val wt = inv.resolveWearableType(item)
-                        val wornEntry = wornWearables.values.firstOrNull { it.itemId == item.id || it.itemId == targetId }
+                        val wornEntry = wornWearables.values.asSequence().flatten().firstOrNull { it.itemId == item.id || it.itemId == targetId }
                         SafeListItem(
                             headlineContent = {
                                 Text(if (wt != null) "Wear (Replace ${wt.label})" else "Wear")
@@ -2079,10 +2080,23 @@ private fun InventoryActionBottomSheet(
                             modifier = Modifier
                                 .clickable(role = Role.Button) {
                                     onDismiss()
-                                    host.session.wearItem(item)
+                                    host.session.wearItem(item, replace = true)
                                 }
                                 .testTag("inventory_sheet_wear_item"),
                         )
+                        if (wt != null && wt.isStackable) {
+                            SafeListItem(
+                                headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
+                                supportingContent = { Text(stringResource(R.string.social_info_wear_on_top_of_layers, wt.label)) },
+                                leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+                                modifier = Modifier
+                                    .clickable(role = Role.Button) {
+                                        onDismiss()
+                                        host.session.wearItem(item, replace = false)
+                                    }
+                                    .testTag("inventory_sheet_add_layer"),
+                            )
+                        }
                         if (wornEntry != null) {
                             val isMandatory = wornEntry.isMandatoryBodyPart
                             SafeListItem(
@@ -2663,7 +2677,8 @@ fun GroupsScreen(host: ViewerHost) {
                             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { host.session.requestGroupNoticeBody(n.noticeId) },
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { host.session.requestGroupNoticeBody(n.noticeId) },
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -2718,7 +2733,8 @@ fun GroupsScreen(host: ViewerHost) {
                         border = BorderStroke(1.dp, if (isTagActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { selectedGroup = g }
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable(role = Role.Button) { selectedGroup = g }
                             .testTag("group_row_${g.id}"),
                     ) {
                         Row(
