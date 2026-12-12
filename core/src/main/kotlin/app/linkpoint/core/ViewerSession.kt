@@ -2911,23 +2911,7 @@ class ViewerSession(
                 knownNamesDirty.set(false)
                 _knownNames.value = names.toMap()
                 _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
-                _chat.update { list ->
-                    var changed = false
-                    val updated = list.map { e ->
-                        if (e.kind == ChatKind.IM && e.outgoing && e.peerName.isNullOrBlank()) {
-                            val resolved = e.fromId?.let { names[it] }
-                            if (!resolved.isNullOrBlank()) {
-                                changed = true
-                                e.copy(peerName = resolved)
-                            } else {
-                                e
-                            }
-                        } else {
-                            e
-                        }
-                    }
-                    if (changed) updated else list
-                }
+                backfillOutgoingImPeerNames()
                 _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
                 _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
                 _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
@@ -3963,6 +3947,32 @@ class ViewerSession(
         rebuildFormattedKnownNames()
     }
 
+    /**
+     * Fill blank [ChatEntry.peerName] on outgoing IMs from the learned [names].
+     * Entries recorded with an explicit peer name keep it. Called from both name
+     * resolution paths (legacy `UUIDNameReply` and `GetDisplayNames` updates) so
+     * backfill does not depend on which transport resolved the name.
+     */
+    private fun backfillOutgoingImPeerNames() {
+        _chat.update { list ->
+            var changed = false
+            val updated = list.map { e ->
+                if (e.kind == ChatKind.IM && e.outgoing && e.peerName.isNullOrBlank()) {
+                    val resolved = e.fromId?.let { names[it] }
+                    if (!resolved.isNullOrBlank()) {
+                        changed = true
+                        e.copy(peerName = resolved)
+                    } else {
+                        e
+                    }
+                } else {
+                    e
+                }
+            }
+            if (changed) updated else list
+        }
+    }
+
     private fun applyAvatarNameUpdates(updated: Map<UUID, AvatarName>) {
         if (updated.isEmpty()) return
         val format = _displayNameFormat.value
@@ -3972,6 +3982,7 @@ class ViewerSession(
         _avatarNames.value = displayNameCache.snapshot()
         _knownNames.value = names.toMap()
         _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
+        backfillOutgoingImPeerNames()
         _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
         _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
         _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
@@ -10013,13 +10024,11 @@ class ViewerSession(
         val resolvedPeer = peerName?.takeIf { it.isNotBlank() }
             ?: names[toId]?.takeIf { it.isNotBlank() }
             ?: _friends.value.firstOrNull { it.id == toId }?.name?.takeIf { it.isNotBlank() }
-        if (resolvedPeer == null && toId != Messages.NULL_UUID) {
-            requestNames(listOf(toId))
-        }
         circuit!!.send(Messages.instantMessage(agentId, sessionId, login!!.fullName, toId, t))
+        val entryId = nextId()
         addChat(
             ChatEntry(
-                id = nextId(),
+                id = entryId,
                 kind = ChatKind.IM,
                 fromId = toId,
                 fromName = login!!.fullName,
@@ -10031,6 +10040,24 @@ class ViewerSession(
                 peerName = resolvedPeer,
             ),
         )
+        if (resolvedPeer == null && toId != Messages.NULL_UUID) {
+            // Request only after the entry exists: a reply processed before
+            // addChat would backfill nothing and leave peerName blank for good
+            // (requestedNames also suppresses any re-request). The re-check
+            // covers a reply to an earlier in-flight request landing between
+            // the resolvedPeer lookup and addChat; a reply landing after the
+            // re-check finds the entry already in _chat and backfills it.
+            val learned = names[toId]?.takeIf { it.isNotBlank() }
+            if (learned != null) {
+                _chat.update { list ->
+                    list.map { e ->
+                        if (e.id == entryId && e.peerName.isNullOrBlank()) e.copy(peerName = learned) else e
+                    }
+                }
+            } else {
+                requestNames(listOf(toId))
+            }
+        }
     }
 
     /** Clears unread count for Local Chat / Object IMs. */
