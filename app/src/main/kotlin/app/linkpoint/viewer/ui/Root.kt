@@ -871,15 +871,17 @@ private fun UriChatCommandConfirmDialog(host: ViewerHost) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
-                OutlinedButton(
+                ThemedButton(
                     onClick = host::dismissPendingChatCommand,
+                    variant = ThemedButtonVariant.OUTLINED,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_cancel"),
                 ) {
                     Text(stringResource(R.string.shell_login_cancel))
                 }
-                Button(
+                ThemedButton(
                     onClick = host::confirmPendingChatCommand,
+                    variant = ThemedButtonVariant.PRIMARY,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_confirm"),
                 ) {
@@ -940,8 +942,9 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = host::dismissGroupInspector,
+                            variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
                             Text(stringResource(R.string.uri_dialog_close))
@@ -976,11 +979,12 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     ) {
                         if (isMember) {
-                            Button(
+                            ThemedButton(
                                 onClick = {
                                     host.groupTarget.value = profile.groupId to profile.name
                                     host.dismissGroupInspector()
                                 },
+                                variant = ThemedButtonVariant.PRIMARY,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("uri_group_inspector_chat"),
@@ -988,8 +992,9 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                                 Text(stringResource(R.string.commerce_grid_search_group_chat))
                             }
                         } else if (profile.openEnrollment) {
-                            Button(
+                            ThemedButton(
                                 enabled = !joining,
+                                variant = ThemedButtonVariant.PRIMARY,
                                 onClick = {
                                     scope.launch {
                                         joining = true
@@ -1015,9 +1020,10 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                                 )
                             }
                         } else {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = {},
                                 enabled = false,
+                                variant = ThemedButtonVariant.OUTLINED,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             ) {
                                 Text(stringResource(R.string.uri_group_inspector_invite_only))
@@ -1077,8 +1083,9 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = host::dismissParcelInspector,
+                            variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
                             Text(stringResource(R.string.uri_dialog_close))
@@ -1112,13 +1119,14 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     ) {
                         if (info.ownerId != app.linkpoint.core.net.Messages.NULL_UUID) {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = {
                                     val ownerId = info.ownerId
                                     val ownerName = host.session.knownName(ownerId).orEmpty()
                                     host.dismissParcelInspector()
                                     host.openProfile(ownerId, ownerName)
                                 },
+                                variant = ThemedButtonVariant.OUTLINED,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("uri_parcel_inspector_owner"),
@@ -1127,7 +1135,7 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                             }
                         }
                         if (info.simName.isNotBlank()) {
-                            Button(
+                            ThemedButton(
                                 onClick = {
                                     val dest = app.linkpoint.core.tools.SlurlDestination(
                                         region = info.simName,
@@ -1138,6 +1146,7 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                                     host.dismissParcelInspector()
                                     host.pendingTeleportPrompt.value = dest
                                 },
+                                variant = ThemedButtonVariant.PRIMARY,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("uri_parcel_inspector_teleport"),
