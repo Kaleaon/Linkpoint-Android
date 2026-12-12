@@ -5,6 +5,8 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.XmlRpc
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
@@ -12,13 +14,21 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.ObjectChange
 import app.linkpoint.core.scene.ObjectDecoder
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalSimPhysics
 import app.linkpoint.core.terrain.TerrainDecoder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,6 +38,8 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.Socket
 import java.nio.file.Files
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ThreadPoolExecutor
 
 class LocalGridServerTest {
@@ -1060,6 +1072,207 @@ class LocalGridServerTest {
                 assertTrue("Expected ObjectUpdate with parentId == 0 after STAND_UP", stoodObj != null)
             }
         } finally {
+            server.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    private suspend fun <T> eventually(timeoutMs: Long = 8_000L, what: String, condition: () -> T?): T {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            condition()?.let { return it }
+            delay(25)
+        }
+        throw AssertionError("Timed out waiting for $what")
+    }
+
+    @Test
+    fun viewerSessionSitOnObjectAndStandUpAgainstLocalGrid(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-sit-obj").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "sit-obj"))
+            val agentId = UUID.fromString(login.agentId)
+            session.connect(login)
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+            val prim2Id = UUID(0x1234, 2L)
+            eventually(what = "own avatar and prim 2 in scene") {
+                val me = session.scene.findByFullId(agentId)
+                val prim = session.scene.findByFullId(prim2Id)
+                if (me != null && prim != null) true else null
+            }
+
+            assertTrue(session.sitOn(prim2Id))
+            eventually(timeoutMs = 3_000L, what = "seated on prim 2") {
+                val me = session.scene.findByFullId(agentId)
+                if (session.isSeated.value && !session.isGroundSitting.value && me?.parentId == 2L) true else null
+            }
+
+            assertTrue(session.standUp())
+            eventually(timeoutMs = 3_000L, what = "stood up from prim 2") {
+                val me = session.scene.findByFullId(agentId)
+                if (!session.isSeated.value && !session.isGroundSitting.value && me?.parentId == 0L) true else null
+            }
+        } finally {
+            val _ = runCatching { session.logout() }
+            scope.cancel()
+            server.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun viewerSessionRejectsUnknownAndNullSitTargetsAgainstLocalGrid() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-sit-reject").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val notices = CopyOnWriteArrayList<ViewerNotice>()
+        val collector = scope.launch { session.notices.collect { notices += it } }
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "sit-reject"))
+            val agentId = UUID.fromString(login.agentId)
+            session.connect(login)
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+            eventually(what = "own avatar in scene") { session.scene.findByFullId(agentId) }
+
+            assertTrue(session.sitOn(UUID.randomUUID()))
+            eventually(timeoutMs = 3_000L, what = "sit rejection notice for unknown target") {
+                notices.filterIsInstance<ViewerNotice.Error>()
+                    .firstOrNull { it.text.contains("Unable to sit on target object") }
+            }
+            assertFalse(session.isSeated.value)
+            assertEquals(0L, session.scene.findByFullId(agentId)?.parentId)
+
+            notices.clear()
+            assertTrue(session.sitOn(Messages.NULL_UUID))
+            eventually(timeoutMs = 3_000L, what = "sit rejection notice for NULL_UUID") {
+                notices.filterIsInstance<ViewerNotice.Error>()
+                    .firstOrNull { it.text.contains("Unable to sit on target object") }
+            }
+            assertFalse(session.isSeated.value)
+            assertEquals(0L, session.scene.findByFullId(agentId)?.parentId)
+        } finally {
+            collector.cancel()
+            val _ = runCatching { session.logout() }
+            scope.cancel()
+            server.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun viewerSessionGroundSitPersistsPastGraceAndClearsOnStandUpOrPrimSit(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-sit-ground").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "sit-ground"))
+            val agentId = UUID.fromString(login.agentId)
+            session.connect(login)
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+            val prim2Id = UUID(0x1234, 2L)
+            eventually(what = "own avatar and prim 2 in scene") {
+                if (session.scene.findByFullId(agentId) != null && session.scene.findByFullId(prim2Id) != null) true else null
+            }
+
+            assertTrue(session.sitOnGround())
+            eventually(timeoutMs = 3_000L, what = "ground sit animation from LocalGridServer") {
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                if (AvatarAnimations.isGroundSitting(anims)) true else null
+            }
+
+            // Wait past ViewerSession.SIT_TRANSITION_GRACE_MS (3_000ms) and verify Stand Up stays active.
+            delay(3_300L)
+            assertTrue("isSeated should remain true past SIT_TRANSITION_GRACE_MS", session.isSeated.value)
+            assertTrue("isGroundSitting should remain true past SIT_TRANSITION_GRACE_MS", session.isGroundSitting.value)
+            assertTrue(
+                "Ground-sit animation should remain active",
+                AvatarAnimations.isGroundSitting(session.scene.avatarAppearance(agentId)?.animations.orEmpty()),
+            )
+
+            // Stand up clears both seated state and ground-sit animation.
+            assertTrue(session.standUp())
+            eventually(timeoutMs = 3_000L, what = "stand up from ground sit") {
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                if (!session.isSeated.value && !session.isGroundSitting.value && !AvatarAnimations.isGroundSitting(anims)) {
+                    true
+                } else {
+                    null
+                }
+            }
+
+            // Transitioning directly from ground sit to object sit clears ground-sit animation.
+            assertTrue(session.sitOnGround())
+            eventually(timeoutMs = 3_000L, what = "re-entering ground sit") {
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                if (AvatarAnimations.isGroundSitting(anims)) true else null
+            }
+            assertTrue(session.sitOn(prim2Id))
+            eventually(timeoutMs = 3_000L, what = "switching from ground sit to prim 2") {
+                val me = session.scene.findByFullId(agentId)
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                if (session.isSeated.value &&
+                    !session.isGroundSitting.value &&
+                    me?.parentId == 2L &&
+                    !AvatarAnimations.isGroundSitting(anims)
+                ) {
+                    true
+                } else {
+                    null
+                }
+            }
+        } finally {
+            val _ = runCatching { session.logout() }
+            scope.cancel()
+            server.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun joiningVisitorReceivesExistingGroundSitAnimation(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-sit-visitor").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val sitter = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val joiner = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val sitterLogin = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "sitter"))
+            val sitterId = UUID.fromString(sitterLogin.agentId)
+            sitter.connect(sitterLogin)
+            eventually(what = "sitter avatar in scene") { sitter.scene.findByFullId(sitterId) }
+
+            assertTrue(sitter.sitOnGround())
+            eventually(timeoutMs = 3_000L, what = "sitter ground-sit animation") {
+                val anims = sitter.scene.avatarAppearance(sitterId)?.animations.orEmpty()
+                if (AvatarAnimations.isGroundSitting(anims)) true else null
+            }
+
+            val joinerLogin = LoginClient.login(http, LoginRequest(grid, "Grace Resident", "local", deviceId = "joiner"))
+            joiner.connect(joinerLogin)
+            eventually(timeoutMs = 4_000L, what = "joiner sees sitter ground-sit animation") {
+                val anims = joiner.scene.avatarAppearance(sitterId)?.animations.orEmpty()
+                if (AvatarAnimations.isGroundSitting(anims)) true else null
+            }
+        } finally {
+            val _ = runCatching { joiner.logout() }
+            val _ = runCatching { sitter.logout() }
+            scope.cancel()
             server.close()
             dir.deleteRecursively()
         }

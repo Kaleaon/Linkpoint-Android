@@ -13,6 +13,7 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.terrain.BitWriter
 import app.linkpoint.core.terrain.TerrainDecoder
 import app.linkpoint.core.tools.MapTiles
@@ -757,10 +758,24 @@ class LocalGridServer(
                 }
                 sendInitialRegion(peer, state)
                 val selfUpdate = avatarUpdate(peer, state)
+                val selfGroundAnim = if (state.sittingOnGround) {
+                    avatarAnimation(peer.account.id, listOf(AvatarAnimations.SIT_GROUND_IDS.first()))
+                } else {
+                    null
+                }
+                if (selfGroundAnim != null) {
+                    send(peer, selfGroundAnim)
+                }
                 peerByAgent.values.filter { it.account.id != peer.account.id }.forEach { visitor ->
                     val visitorState = synchronized(visitor) { visitor.physics }
                     send(visitor, selfUpdate)
+                    if (selfGroundAnim != null) {
+                        send(visitor, selfGroundAnim)
+                    }
                     send(peer, avatarUpdate(visitor, visitorState))
+                    if (visitorState.sittingOnGround) {
+                        send(peer, avatarAnimation(visitor.account.id, listOf(AvatarAnimations.SIT_GROUND_IDS.first())))
+                    }
                 }
             }
 
@@ -803,24 +818,24 @@ class LocalGridServer(
                 r.uuid()
                 val targetId = r.uuid()
                 val off = r.vec3()
+                val prim = resolveSitTarget(targetId)
                 synchronized(peer) {
-                    peer.pendingSitTargetId = targetId
-                    peer.pendingSitOffsetX = off[0]
-                    peer.pendingSitOffsetY = off[1]
-                    peer.pendingSitOffsetZ = off[2]
+                    if (prim != null) {
+                        peer.pendingSitTargetId = targetId
+                        peer.pendingSitOffsetX = off[0]
+                        peer.pendingSitOffsetY = off[1]
+                        peer.pendingSitOffsetZ = off[2]
+                    } else {
+                        peer.pendingSitTargetId = null
+                    }
                 }
+                send(peer, avatarSitResponse(prim, targetId, off[0], off[1], off[2]))
             }
 
             Msg.AgentSit -> {
-                val seatedState = synchronized(peer) {
-                    val target = peer.pendingSitTargetId
-                    val prim = SCENE_COLLIDERS.firstOrNull { UUID(0x1234, it.localId) == target }
-                        ?: if (target != null && target.mostSignificantBits == 0x1234L) {
-                            SCENE_COLLIDERS.firstOrNull { it.localId == target.leastSignificantBits }
-                        } else {
-                            null
-                        }
-                        ?: SCENE_COLLIDERS.first()
+                val sitTransition = synchronized(peer) {
+                    val prim = resolveSitTarget(peer.pendingSitTargetId) ?: return@synchronized null
+                    val wasSittingOnGround = peer.physics.sittingOnGround
                     val next = LocalSimPhysics.sitOnPrim(
                         state = peer.physics,
                         prim = prim,
@@ -830,10 +845,17 @@ class LocalGridServer(
                     )
                     peer.physics = next
                     peer.input = peer.input.copy(controlFlags = 0L)
-                    next
-                }
+                    next to wasSittingOnGround
+                } ?: return
+                val (seatedState, wasSittingOnGround) = sitTransition
                 val update = avatarUpdate(peer, seatedState)
-                peerByAgent.values.forEach { send(it, update) }
+                val clearGroundAnim = if (wasSittingOnGround) avatarAnimation(peer.account.id, emptyList()) else null
+                peerByAgent.values.forEach { recipient ->
+                    send(recipient, update)
+                    if (clearGroundAnim != null) {
+                        send(recipient, clearGroundAnim)
+                    }
+                }
             }
 
             Msg.MapBlockRequest -> {
@@ -1127,6 +1149,7 @@ class LocalGridServer(
         val peers = peerByAgent.values.toList()
         for (peer in peers) {
             var broadcastState: LocalSimPhysics.AvatarPhysicsState? = null
+            var groundSitChangedTo: Boolean? = null
             synchronized(peer) {
                 val prev = peer.physics
                 val next = LocalSimPhysics.step(
@@ -1145,15 +1168,28 @@ class LocalGridServer(
                     }
                 }
                 peer.physics = next
+                if (next.sittingOnGround != prev.sittingOnGround) {
+                    groundSitChangedTo = next.sittingOnGround
+                }
                 val moving = next.vx != 0f || next.vy != 0f || next.vz != 0f || next.angularVelZ != 0f
                 if (next != prev || moving) {
                     broadcastState = next
                 }
             }
-            val snapshot = broadcastState ?: continue
-            val update = avatarUpdate(peer, snapshot)
-            for (recipient in peers) {
-                send(recipient, update)
+            val snapshot = broadcastState
+            if (snapshot != null) {
+                val update = avatarUpdate(peer, snapshot)
+                for (recipient in peers) {
+                    send(recipient, update)
+                }
+            }
+            val groundSit = groundSitChangedTo
+            if (groundSit != null) {
+                val anims = if (groundSit) listOf(AvatarAnimations.SIT_GROUND_IDS.first()) else emptyList()
+                val animUpdate = avatarAnimation(peer.account.id, anims)
+                for (recipient in peers) {
+                    send(recipient, animUpdate)
+                }
             }
         }
     }
@@ -1236,6 +1272,47 @@ class LocalGridServer(
             .uuid(UUID(0, 0)).uuid(UUID(0, 0)).f32(0f).u8(0).f32(0f).u8(0)
             .vec3(0f, 0f, 0f).vec3(0f, 0f, 0f)
         return Outgoing(Msg.ObjectUpdate, body.toByteArray(), false)
+    }
+
+    private fun resolveSitTarget(targetId: UUID?): LocalSimPhysics.PrimCollider? {
+        if (targetId == null || targetId == Messages.NULL_UUID) return null
+        return SCENE_COLLIDERS.firstOrNull { UUID(0x1234, it.localId) == targetId }
+    }
+
+    private fun avatarSitResponse(
+        prim: LocalSimPhysics.PrimCollider?,
+        targetId: UUID,
+        offsetX: Float,
+        offsetY: Float,
+        offsetZ: Float,
+    ): Outgoing {
+        val responseTarget = if (prim != null) targetId else Messages.NULL_UUID
+        val hasCustomOffset = prim != null && (offsetX != 0f || offsetY != 0f || offsetZ != 0f)
+        val sitX = if (hasCustomOffset) offsetX else 0f
+        val sitY = if (hasCustomOffset) offsetY else 0f
+        val sitZ = when {
+            prim == null -> 0f
+            hasCustomOffset -> offsetZ
+            else -> 0.55f
+        }
+        val body = WireWriter()
+            .uuid(responseTarget)
+            .bool(false) // AutoPilot
+            .vec3(sitX, sitY, sitZ) // SitPosition
+            .vec3(0f, 0f, 0f) // SitRotation (packed identity quaternion)
+            .vec3(0f, 0f, 0f) // CameraEyeOffset
+            .vec3(0f, 0f, 0f) // CameraAtOffset
+            .bool(false) // ForceMouselook
+            .toByteArray()
+        return Outgoing(Msg.AvatarSitResponse, body, true)
+    }
+
+    private fun avatarAnimation(avatarId: UUID, animations: List<UUID>): Outgoing {
+        val body = WireWriter().uuid(avatarId).u8(animations.size)
+        for ((index, animId) in animations.withIndex()) {
+            body.uuid(animId).s32(index + 1)
+        }
+        return Outgoing(Msg.AvatarAnimation, body.toByteArray(), true)
     }
 
     private fun send(peer: Peer, message: Outgoing) {
