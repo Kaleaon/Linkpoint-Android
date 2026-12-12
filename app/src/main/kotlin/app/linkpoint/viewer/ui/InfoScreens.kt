@@ -42,7 +42,6 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Place
@@ -157,6 +156,10 @@ fun InventoryScreen(host: ViewerHost) {
     var notecardLoading by remember { mutableStateOf(false) }
     var notecardError by remember { mutableStateOf<String?>(null) }
     var notecardReloadNonce by remember { mutableIntStateOf(0) }
+    var editingNotecardItem by remember { mutableStateOf<InventoryItem?>(null) }
+    var editingNotecardLoading by remember { mutableStateOf(false) }
+    var editingNotecardError by remember { mutableStateOf<String?>(null) }
+    var editingNotecardReloadNonce by remember { mutableIntStateOf(0) }
     var previewingTexture by remember { mutableStateOf<InventoryItem?>(null) }
     var editingScript by remember { mutableStateOf<InventoryItem?>(null) }
     var notecardEditorMode by remember { mutableStateOf<NotecardEditMode?>(null) }
@@ -273,6 +276,24 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
+    // Fetch existing notecard text before opening the editor so failures never overwrite with blank text.
+    LaunchedEffect(editingNotecardItem?.id, editingNotecardReloadNonce) {
+        val card = editingNotecardItem ?: return@LaunchedEffect
+        editingNotecardLoading = true
+        editingNotecardError = null
+        try {
+            val existing = host.session.fetchNotecardText(card)
+            editingNotecardItem = null
+            notecardEditorMode = NotecardEditMode.Edit(card, existing)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            editingNotecardError = e.message?.takeIf { it.isNotBlank() } ?: "Could not load notecard."
+        } finally {
+            editingNotecardLoading = false
+        }
+    }
+
     val visible = remember(inv, current, filterQuery, selectedAssetFilter, includeTrashInSearch) {
         InventoryActionLogic.resolveVisibleEntries(
             state = inv,
@@ -296,6 +317,15 @@ fun InventoryScreen(host: ViewerHost) {
                 readingNotecard = resolved
             }
             InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW -> previewingTexture = resolved
+            InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER -> {
+                val targetFolderId = inv.resolveLinkedFolderId(item)
+                if (targetFolderId != null) {
+                    path = inv.navigationPathTo(targetFolderId)
+                    filterQuery = ""
+                } else {
+                    activeSheetTarget = InventoryTarget.Item(item)
+                }
+            }
             InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> editingScript = resolved
             InventoryPrimaryTapDecision.OPEN_ACTION_SHEET -> activeSheetTarget = InventoryTarget.Item(item)
         }
@@ -539,13 +569,9 @@ fun InventoryScreen(host: ViewerHost) {
             }
         }
         InventoryUnpackStatusBanner(host = host)
-        val wearableCountInFolder = remember(items, visible.isGlobalSearch) {
+        val wearableCountInFolder = remember(inv, items, visible.isGlobalSearch) {
             if (visible.isGlobalSearch) 0
-            else items.count {
-                it.assetType == InventoryActionLogic.ASSET_CLOTHING ||
-                    it.assetType == InventoryActionLogic.ASSET_BODY_PART ||
-                    it.assetType == InventoryActionLogic.ASSET_OBJECT
-            }
+            else items.count { InventoryActionLogic.isWearableOrAttachable(inv, it) }
         }
         if (wearableCountInFolder > 0 && !isInTrashSubtree) {
             Row(
@@ -646,11 +672,12 @@ fun InventoryScreen(host: ViewerHost) {
                 )
             }
             items(items, key = { "item_${it.id}" }) { i ->
+                val targetId = inv.linkTargetId(i)
                 ItemRow(
                     item = i,
                     inv = inv,
                     showLocation = visible.isGlobalSearch,
-                    wornWearable = wornWearables.values.firstOrNull { it.itemId == i.id },
+                    wornWearable = wornWearables.values.firstOrNull { it.itemId == i.id || it.itemId == targetId },
                     onPrimaryTap = { handlePrimaryItemTap(i) },
                     onOpenActions = { activeSheetTarget = InventoryTarget.Item(i) },
                 )
@@ -680,10 +707,9 @@ fun InventoryScreen(host: ViewerHost) {
             },
             onEditNotecard = { item ->
                 activeSheetTarget = null
-                uiScope.launch {
-                    val existing = runCatching { host.session.fetchNotecardText(item) }.getOrDefault("")
-                    notecardEditorMode = NotecardEditMode.Edit(item, existing)
-                }
+                editingNotecardReloadNonce = 0
+                editingNotecardError = null
+                editingNotecardItem = item
             },
             onNewNotecard = { folderId ->
                 activeSheetTarget = null
@@ -1330,6 +1356,83 @@ fun InventoryScreen(host: ViewerHost) {
         )
     }
 
+    // Loading / Error gate before opening NotecardEditorDialog for existing notecards
+    editingNotecardItem?.let { card ->
+        AlertDialog(
+            onDismissRequest = {
+                editingNotecardItem = null
+                editingNotecardError = null
+            },
+            modifier = Modifier.testTag("inventory_notecard_edit_load_modal"),
+            icon = { Icon(Icons.Filled.EditNote, contentDescription = null) },
+            title = {
+                Text(
+                    text = card.name,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            text = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 100.dp, max = 260.dp),
+                ) {
+                    when {
+                        editingNotecardLoading -> {
+                            LinkpointLoadingState(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 24.dp),
+                                layout = LinkpointLoadingLayout.Block,
+                                label = "Loading notecard…",
+                            )
+                        }
+                        editingNotecardError != null -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .semantics { liveRegion = LiveRegionMode.Polite }
+                                    .testTag("inventory_notecard_edit_load_error"),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = editingNotecardError!!,
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (editingNotecardError != null && !editingNotecardLoading) {
+                    ThemedButton(
+                        onClick = { editingNotecardReloadNonce++ },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_notecard_edit_retry"),
+                    ) {
+                        Text(stringResource(R.string.action_retry))
+                    }
+                }
+            },
+            dismissButton = {
+                ThemedButton(
+                    onClick = {
+                        editingNotecardItem = null
+                        editingNotecardError = null
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
+                    Text(stringResource(R.string.social_info_close))
+                }
+            },
+        )
+    }
+
     // Create / Edit Notecard Modal
     notecardEditorMode?.let { mode ->
         NotecardEditorDialog(
@@ -1414,7 +1517,7 @@ private fun ItemRow(
         } else {
             buildString {
                 append(InventoryActionLogic.assetTypeLabel(inv, item))
-                item.wearableType?.let { wt ->
+                inv.resolveWearableType(item)?.let { wt ->
                     append(" · ")
                     append(wt.label)
                 }
@@ -1429,13 +1532,14 @@ private fun ItemRow(
             }
         }
     }
-    val leadingIcon = when (item.assetType) {
+    val leadingIcon = when (inv.effectiveAssetType(item)) {
         InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
         InventoryActionLogic.ASSET_NOTECARD -> Icons.Filled.Description
         InventoryActionLogic.ASSET_TEXTURE -> Icons.Filled.Image
         InventoryActionLogic.ASSET_ANIMATION -> Icons.Filled.Animation
         InventoryActionLogic.ASSET_CLOTHING,
         InventoryActionLogic.ASSET_BODY_PART -> Icons.Filled.Checkroom
+        InventoryActionLogic.ASSET_LINK_FOLDER -> Icons.Filled.Folder
         else -> null
     }
     SafeListItem(
@@ -1538,11 +1642,12 @@ private fun InventoryActionBottomSheet(
                         }
                     }
                     is InventoryTarget.Item -> {
-                        val wt = target.item.wearableType
+                        val wt = inv.resolveWearableType(target.item)
+                        val typeLabel = InventoryActionLogic.assetTypeLabel(inv, target.item)
                         if (wt != null) {
-                            "${InventoryActionLogic.assetTypeLabel(target.item.assetType)} · ${wt.label} · ${inv.folderBreadcrumb(target.item.parentId)}"
+                            "$typeLabel · ${wt.label} · ${inv.folderBreadcrumb(target.item.parentId)}"
                         } else {
-                            "${InventoryActionLogic.assetTypeLabel(target.item.assetType)} · ${inv.folderBreadcrumb(target.item.parentId)}"
+                            "$typeLabel · ${inv.folderBreadcrumb(target.item.parentId)}"
                         }
                     }
                 }
@@ -1554,7 +1659,8 @@ private fun InventoryActionBottomSheet(
                     overflow = TextOverflow.Ellipsis,
                 )
                 val wornHeaderEntry = (target as? InventoryTarget.Item)?.let { t ->
-                    wornWearables.values.firstOrNull { it.itemId == t.item.id }
+                    val targetId = inv.linkTargetId(t.item)
+                    wornWearables.values.firstOrNull { it.itemId == t.item.id || it.itemId == targetId }
                 }
                 if (wornHeaderEntry != null) {
                     Surface(
@@ -1609,13 +1715,16 @@ private fun InventoryActionBottomSheet(
             // Primary / type-specific item actions
             if (target is InventoryTarget.Item) {
                 val item = target.item
-                when (item.assetType) {
+                val resolved = inv.resolveItem(item)
+                val effType = inv.effectiveAssetType(item)
+                val targetId = inv.linkTargetId(item)
+                when (effType) {
                     InventoryActionLogic.ASSET_TEXTURE -> {
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_preview_texture)) },
                             leadingContent = { Icon(Icons.Filled.Image, contentDescription = null) },
                             modifier = Modifier
-                                .clickable(role = Role.Button) { onPreviewTexture(item) }
+                                .clickable(role = Role.Button) { onPreviewTexture(resolved) }
                                 .testTag("inventory_sheet_preview_texture"),
                         )
                     }
@@ -1623,24 +1732,25 @@ private fun InventoryActionBottomSheet(
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_teleport_to_landmark_2)) },
                             leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
-                            modifier = Modifier.clickable(role = Role.Button) { onPrimaryLandmarkTeleport(item) },
+                            modifier = Modifier.clickable(role = Role.Button) { onPrimaryLandmarkTeleport(resolved) },
                         )
                     }
                     InventoryActionLogic.ASSET_NOTECARD -> {
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_read_notecard)) },
                             leadingContent = { Icon(Icons.Filled.Description, contentDescription = null) },
-                            modifier = Modifier.clickable(role = Role.Button) { onPrimaryReadNotecard(item) },
+                            modifier = Modifier.clickable(role = Role.Button) { onPrimaryReadNotecard(resolved) },
                         )
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_edit_notecard)) },
                             leadingContent = { Icon(Icons.Filled.EditNote, contentDescription = null) },
                             modifier = Modifier
-                                .clickable(role = Role.Button) { onEditNotecard(item) }
+                                .clickable(role = Role.Button) { onEditNotecard(resolved) }
                                 .testTag("inventory_sheet_edit_notecard"),
                         )
                     }
-                    InventoryActionLogic.ASSET_OBJECT -> {
+                    InventoryActionLogic.ASSET_OBJECT,
+                    InventoryActionLogic.ASSET_MESH -> {
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_wear_attach)) },
                             leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
@@ -1681,8 +1791,8 @@ private fun InventoryActionBottomSheet(
                             modifier = Modifier
                                 .clickable(role = Role.Button) {
                                     onDismiss()
-                                    val pointName = host.session.resolveAttachmentPointName(item.id).orEmpty()
-                                    host.session.detachInventoryItem(item.id, pointName)
+                                    val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
+                                    host.session.detachInventoryItem(targetId, pointName)
                                 }
                                 .testTag("inventory_sheet_detach_item"),
                         )
@@ -1706,14 +1816,14 @@ private fun InventoryActionBottomSheet(
                             supportingContent = { Text(stringResource(R.string.social_info_rezzes_box_copies_contents_into)) },
                             leadingContent = { Icon(Icons.Filled.Unarchive, contentDescription = null) },
                             modifier = Modifier
-                                .clickable(role = Role.Button) { onUnpackBox(item) }
+                                .clickable(role = Role.Button) { onUnpackBox(resolved) }
                                 .testTag("inventory_sheet_unpack_box"),
                         )
                     }
                     InventoryActionLogic.ASSET_CLOTHING,
                     InventoryActionLogic.ASSET_BODY_PART -> {
-                        val wt = item.wearableType
-                        val wornEntry = wornWearables.values.firstOrNull { it.itemId == item.id }
+                        val wt = inv.resolveWearableType(item)
+                        val wornEntry = wornWearables.values.firstOrNull { it.itemId == item.id || it.itemId == targetId }
                         SafeListItem(
                             headlineContent = {
                                 Text(if (wt != null) "Wear (Replace ${wt.label})" else "Wear")
@@ -1735,19 +1845,6 @@ private fun InventoryActionBottomSheet(
                                 }
                                 .testTag("inventory_sheet_wear_item"),
                         )
-                        if (wt != null && !wt.isBodyPart) {
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
-                                supportingContent = { Text(stringResource(R.string.social_info_wear_on_top_of_layers, wt.label)) },
-                                leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
-                                modifier = Modifier
-                                    .clickable(role = Role.Button) {
-                                        onDismiss()
-                                        host.session.wearItem(item)
-                                    }
-                                    .testTag("inventory_sheet_add_layer"),
-                            )
-                        }
                         if (wornEntry != null) {
                             val isMandatory = wornEntry.isMandatoryBodyPart
                             SafeListItem(
@@ -1771,7 +1868,7 @@ private fun InventoryActionBottomSheet(
                                 modifier = Modifier
                                     .clickable(enabled = !isMandatory, role = Role.Button) {
                                         onDismiss()
-                                        host.session.takeOffWearableItem(item.id)
+                                        host.session.takeOffWearableItem(wornEntry.itemId)
                                     }
                                     .testTag("inventory_sheet_takeoff_item"),
                             )
@@ -1783,7 +1880,7 @@ private fun InventoryActionBottomSheet(
                             supportingContent = { Text(stringResource(R.string.social_info_assign_to_stand_walk_run)) },
                             leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
                             modifier = Modifier
-                                .clickable(role = Role.Button) { onAddAnimationToAo(item) }
+                                .clickable(role = Role.Button) { onAddAnimationToAo(resolved) }
                                 .testTag("inventory_sheet_add_to_ao"),
                         )
                     }
@@ -1792,14 +1889,14 @@ private fun InventoryActionBottomSheet(
                             headlineContent = { Text(stringResource(R.string.social_info_play_gesture)) },
                             modifier = Modifier.clickable(role = Role.Button) {
                                 onDismiss()
-                                host.session.playGestureItem(item)
+                                host.session.playGestureItem(resolved)
                             },
                         )
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_activate_gesture)) },
                             modifier = Modifier.clickable(role = Role.Button) {
                                 onDismiss()
-                                host.session.activateGesture(item)
+                                host.session.activateGesture(resolved)
                             },
                         )
                     }

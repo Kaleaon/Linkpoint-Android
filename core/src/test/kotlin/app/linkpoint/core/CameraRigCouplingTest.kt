@@ -1,5 +1,8 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.scene.AvatarMotionPose
+import app.linkpoint.core.scene.AvatarRig
+import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapAngle
@@ -257,6 +260,188 @@ class CameraRigCouplingTest {
         assertEquals(source.freeOffset, target.freeOffset)
         assertEquals(source.lockedYawOffset, target.lockedYawOffset, 1e-5f)
         assertEquals(source.stereo, target.stereo)
+        assertEquals(source.yaw, target.yawFlow.value, 1e-5f)
+    }
+
+    @Test
+    fun yawFlowEmitsOnStationaryOrbitAndCameraMutations() {
+        val rig = CameraRig()
+        assertEquals(0f, rig.yawFlow.value, 1e-5f)
+
+        // Direct assignment updates yawFlow immediately.
+        rig.yaw = 0.5f
+        assertEquals(0.5f, rig.yawFlow.value, 1e-5f)
+
+        // Stationary camera orbit via touch drag updates yawFlow and changes minimap tap projection.
+        val tapBefore = app.linkpoint.core.scene.MiniMapNavigation.normalizedTapToRegionCoord(
+            u = 0.5f,
+            v = 0.25f,
+            centerX = 128f,
+            centerY = 128f,
+            zoom = app.linkpoint.core.scene.MiniMapZoom.STANDARD_128M,
+            rotateWithCamera = true,
+            cameraYawRad = rig.yawFlow.value,
+        )
+        rig.handleTouchDrag(deltaXPx = -120f, deltaYPx = 0f)
+        assertEquals(rig.yaw, rig.yawFlow.value, 1e-5f)
+        assertTrue("Stationary orbit drag must update yawFlow", abs(rig.yawFlow.value - 0.5f) > 0.2f)
+
+        val tapAfter = app.linkpoint.core.scene.MiniMapNavigation.normalizedTapToRegionCoord(
+            u = 0.5f,
+            v = 0.25f,
+            centerX = 128f,
+            centerY = 128f,
+            zoom = app.linkpoint.core.scene.MiniMapZoom.STANDARD_128M,
+            rotateWithCamera = true,
+            cameraYawRad = rig.yawFlow.value,
+        )
+        assertTrue(
+            "Minimap tap world coordinates must rotate with yawFlow",
+            abs(tapAfter.first - tapBefore.first) > 1f || abs(tapAfter.second - tapBefore.second) > 1f,
+        )
+
+        // Snap preset and reset also keep yawFlow synchronized.
+        rig.snapToPreset(CameraSnapPreset.LEFT, avatarYaw = 0f)
+        assertEquals(rig.yaw, rig.yawFlow.value, 1e-5f)
+
+        rig.resetToDefault(avatarYaw = 1.1f)
+        assertEquals(1.1f, rig.yawFlow.value, 1e-5f)
+    }
+
+    @Test
+    fun mouselookZoomOutAccumulatesAt60HzAndRespectsRlvaLock() {
+        val rig = CameraRig()
+        rig.toggleMouselook(avatarYaw = 0.5f)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        // Single 60 Hz zoom-out tick (12 m/s * 0.016 s = 0.192 m) is below 0.2 m threshold.
+        rig.zoom(0.192f)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        // Second 60 Hz zoom-out tick pushes accumulated zoom past 0.2 m and exits to ORBIT.
+        rig.zoom(0.192f)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(2.5f, rig.distance, 1e-4f)
+        assertEquals(0f, rig.lockedYawOffset, 1e-5f)
+
+        // Zoom-in resets the accumulator so a subsequent single small zoom-out does not exit immediately.
+        rig.toggleMouselook()
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        rig.zoom(0.15f)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        rig.zoom(-0.05f)
+        rig.zoom(0.15f)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        rig.zoom(0.10f)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+
+        // copyFrom and applyBookmark reset any partial zoom-out accumulator.
+        rig.toggleMouselook()
+        rig.zoom(0.18f)
+        val clone = CameraRig()
+        clone.copyFrom(rig)
+        clone.zoom(0.10f)
+        assertEquals(CameraMode.MOUSELOOK, clone.mode)
+
+        clone.applyBookmark(
+            CameraBookmark(
+                id = "ml",
+                name = "ML",
+                yaw = 0f,
+                pitch = 0f,
+                distance = 2.0f,
+                mode = CameraMode.MOUSELOOK,
+            ),
+        )
+        clone.zoom(0.15f)
+        assertEquals(CameraMode.MOUSELOOK, clone.mode)
+
+        // RLVa @camdistmax = 0.0f keeps Mouselook locked regardless of repeated zoom-out ticks.
+        val locked = CameraRig()
+        locked.toggleMouselook()
+        locked.applyDistanceLimits(minMeters = null, maxMeters = 0.0f)
+        repeat(10) { locked.zoom(0.192f) }
+        assertEquals(CameraMode.MOUSELOOK, locked.mode)
+    }
+
+    @Test
+    fun mouselookVerticalLookAndTouchDragAimUpwardAndConvertPitchCleanly() {
+        val rig = CameraRig()
+        val avatarPos = Vec3(128f, 128f, 25f)
+        rig.yaw = 0f
+        rig.pitch = 0.32f
+
+        // Entering Mouselook negates orbit pitch so the camera keeps looking slightly downward.
+        rig.toggleMouselook()
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(-0.32f, rig.pitch, 1e-4f)
+
+        // Positive deltaPitch (right stick up / ORBIT_UP) aims lookDir.z upward.
+        rig.pitch = 0f
+        rig.orbit(deltaYaw = 0f, deltaPitch = 0.4f)
+        val lookUpPose = rig.resolveMono(avatarPos, avatarEyeHeight = 0.835f)
+        val lookUpDir = lookUpPose.center - lookUpPose.eye
+        assertTrue("Positive pitch in Mouselook must aim upward, got z=${lookUpDir.z}", lookUpDir.z > 0.35f)
+
+        // Upward touch drag (deltaYPx < 0 on Android) aims Mouselook upward.
+        rig.pitch = 0f
+        rig.handleTouchDrag(deltaXPx = 0f, deltaYPx = -60f)
+        val touchUpPose = rig.resolveMono(avatarPos, avatarEyeHeight = 0.835f)
+        val touchUpDir = touchUpPose.center - touchUpPose.eye
+        assertTrue("Upward touch drag in Mouselook must aim upward, got z=${touchUpDir.z}", touchUpDir.z > 0.2f)
+
+        // Exiting Mouselook converts and clamps pitch cleanly into ORBIT bounds [-0.45, 1.42].
+        rig.pitch = 0.9f
+        rig.toggleMouselook()
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(-0.45f, rig.pitch, 1e-4f)
+
+        // Existing ORBIT touch drag convention is preserved.
+        rig.pitch = 0.32f
+        rig.handleTouchDrag(deltaXPx = 0f, deltaYPx = 50f)
+        assertTrue("ORBIT touch drag down still increases orbit elevation pitch", rig.pitch > 0.32f)
+    }
+
+    @Test
+    fun toggleMouselookSyncsYawToAvatarHeadingWhenProvided() {
+        val rig = CameraRig()
+        rig.yaw = 0.1f
+
+        val targetYaw = 4.0f // outside (-PI, PI]
+        rig.toggleMouselook(avatarYaw = targetYaw)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(CameraRig.wrapAngle(targetYaw), rig.yaw, 1e-5f)
+
+        // Toggling back out leaves yaw intact and returns to ORBIT.
+        rig.toggleMouselook(avatarYaw = 0.0f)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+    }
+
+    @Test
+    fun avatarRigEyeOffsetZMatchesStandingSkeletonAndAppliesScaledPostureDrops() {
+        val standing = AvatarRig.eyeOffsetZ(AvatarRig.REST_HEIGHT, hoverZ = 0f, motion = AvatarMotionPose.STAND)
+        assertEquals(0.835f, standing, 1e-4f)
+
+        // Must match the actual posed skeleton mEyeLeft Z within 1 cm.
+        val pose = AvatarRig.computePose(AvatarRig.REST_HEIGHT, hoverZ = 0f, motion = AvatarMotionPose.STAND)
+        assertEquals(pose.jointPosition("mEyeLeft").z, standing, 0.01f)
+
+        // Static posture drops at rest scale (1.90 m).
+        assertEquals(0.835f - 0.30f, AvatarRig.eyeOffsetZ(1.90f, 0f, AvatarMotionPose.SIT), 1e-4f)
+        assertEquals(0.835f - 0.32f, AvatarRig.eyeOffsetZ(1.90f, 0f, AvatarMotionPose.CROUCH), 1e-4f)
+        assertEquals(0.835f - 0.58f, AvatarRig.eyeOffsetZ(1.90f, 0f, AvatarMotionPose.SIT_GROUND), 1e-4f)
+
+        // Scaled avatar (2.28 m = 1.2x rest height) + hoverZ (+0.15 m).
+        val scale = 1.2f
+        val tallH = AvatarRig.REST_HEIGHT * scale
+        val expectedTallStand = (-0.5f * tallH + AvatarRig.SOLE_TO_PELVIS * scale + 0.15f) + AvatarRig.PELVIS_TO_EYE * scale
+        assertEquals(expectedTallStand, AvatarRig.eyeOffsetZ(tallH, hoverZ = 0.15f, motion = AvatarMotionPose.STAND), 1e-4f)
+        assertEquals(expectedTallStand - 0.30f * scale, AvatarRig.eyeOffsetZ(tallH, hoverZ = 0.15f, motion = AvatarMotionPose.SIT), 1e-4f)
+        assertEquals(expectedTallStand - 0.32f * scale, AvatarRig.eyeOffsetZ(tallH, hoverZ = 0.15f, motion = AvatarMotionPose.CROUCH), 1e-4f)
+        assertEquals(expectedTallStand - 0.58f * scale, AvatarRig.eyeOffsetZ(tallH, hoverZ = 0.15f, motion = AvatarMotionPose.SIT_GROUND), 1e-4f)
+
+        // Non-finite inputs fall back cleanly to rest height and zero hover.
+        assertEquals(0.835f, AvatarRig.eyeOffsetZ(Float.NaN, Float.POSITIVE_INFINITY, AvatarMotionPose.STAND), 1e-4f)
     }
 
     @Test

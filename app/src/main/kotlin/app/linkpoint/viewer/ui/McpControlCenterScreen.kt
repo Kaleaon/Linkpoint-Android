@@ -82,6 +82,9 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.delay
 
 /**
  * Full **MCP Agent Control Center** (accessible pre-login & in-world):
@@ -113,6 +116,7 @@ fun McpControlCenterScreen(
 
     var showToken by remember { mutableStateOf(false) }
     var copiedNotice by remember { mutableStateOf<String?>(null) }
+    var presetNotice by remember { mutableStateOf<String?>(null) }
     var selectedCategory by remember { mutableStateOf<McpToolCategory?>(null) }
     var publicUrlInput by remember(publicUrlStored) { mutableStateOf(publicUrlStored) }
     var relayUrlInput by remember(relayUrlStored) { mutableStateOf(relayUrlStored) }
@@ -122,6 +126,18 @@ fun McpControlCenterScreen(
     }
     LaunchedEffect(relayUrlStored) {
         if (relayUrlInput != relayUrlStored) relayUrlInput = relayUrlStored
+    }
+    LaunchedEffect(copiedNotice) {
+        if (copiedNotice != null) {
+            delay(4_000L)
+            copiedNotice = null
+        }
+    }
+    LaunchedEffect(presetNotice) {
+        if (presetNotice != null) {
+            delay(4_000L)
+            presetNotice = null
+        }
     }
 
     val isRunning = status is McpRuntimeStatus.Running || status is McpRuntimeStatus.Starting
@@ -362,6 +378,7 @@ fun McpControlCenterScreen(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .worldTextInputFocus(host.worldInput)
                                 .testTag("mcp_public_url_input"),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -403,6 +420,7 @@ fun McpControlCenterScreen(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .worldTextInputFocus(host.worldInput)
                                 .testTag("mcp_relay_url_input"),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -662,7 +680,14 @@ fun McpControlCenterScreen(
                     }
 
                     copiedNotice?.let { msg ->
-                        Text(msg, style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.primary,
+                            modifier = Modifier
+                                .linkpointPoliteStatus(msg)
+                                .testTag("mcp_server_copied_notice"),
+                        )
                     }
                 }
             }
@@ -699,7 +724,7 @@ fun McpControlCenterScreen(
                             ThemedButton(
                                 onClick = {
                                     host.applyMcpPermissionProfile(profile)
-                                    copiedNotice = "Applied preset: ${profile.label}"
+                                    presetNotice = "Applied preset: ${profile.label}"
                                 },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -709,6 +734,16 @@ fun McpControlCenterScreen(
                                 Text(profile.label)
                             }
                         }
+                    }
+                    presetNotice?.let { msg ->
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.primary,
+                            modifier = Modifier
+                                .linkpointPoliteStatus(msg)
+                                .testTag("mcp_preset_confirmation_notice"),
+                        )
                     }
                 }
             }

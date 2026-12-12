@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import android.view.KeyEvent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -11,6 +12,8 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.viewer.input.InputConfig
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
@@ -342,6 +345,130 @@ class AccessibleControlsTest {
                     assertTrue("$tag border vs inner contrast was $borderInnerRatio (< 2.95)", borderInnerRatio >= 2.95)
                 }
             }
+        }
+    }
+
+    @Test
+    fun worldTextInputFocusSingleFieldUnmountRestoresKeyboardRouting() {
+        val worldInput = WorldInputController(InputConfig.DEFAULT).apply {
+            worldActive = true
+        }
+        val field = WorldTextInputFocusHandle(worldInput)
+
+        // Initial unfocused callback is a no-op.
+        field.onFocusChanged(false)
+        assertFalse(worldInput.textInputFocused)
+        assertEquals(0, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+
+        // Focusing the field suppresses 3D movement keys.
+        field.onFocusChanged(true)
+        assertTrue(worldInput.textInputFocused)
+        assertEquals(1, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+        assertFalse(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+
+        // Unmounting the dialog/sheet while focused must clear suppression immediately.
+        field.onDispose()
+        assertFalse(worldInput.textInputFocused)
+        assertEquals(0, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertTrue(worldInput.axes.value.moveForward > 0.5f)
+    }
+
+    @Test
+    fun worldTextInputFocusTwoFieldTransferKeepsSuppressionActive() {
+        val worldInput = WorldInputController(InputConfig.DEFAULT).apply {
+            worldActive = true
+        }
+        val fieldA = WorldTextInputFocusHandle(worldInput)
+        val fieldB = WorldTextInputFocusHandle(worldInput)
+
+        // Field A acquires focus.
+        fieldA.onFocusChanged(true)
+        assertTrue(worldInput.textInputFocused)
+        assertEquals(1, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+
+        // Field B acquires focus before Field A blurs or disposes.
+        fieldB.onFocusChanged(true)
+        assertTrue(worldInput.textInputFocused)
+        assertEquals(2, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+
+        // Field A blurring must not clear suppression while Field B is still focused.
+        fieldA.onFocusChanged(false)
+        assertTrue(worldInput.textInputFocused)
+        assertEquals(1, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+        assertFalse(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+
+        // Repeating the overlapping transfer where the previous field disposes directly while focused.
+        val fieldC = WorldTextInputFocusHandle(worldInput)
+        fieldC.onFocusChanged(true)
+        assertEquals(2, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+        fieldB.onDispose()
+        assertTrue(worldInput.textInputFocused)
+        assertEquals(1, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+        assertFalse(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+
+        // Disposing the final focused field restores 3D keyboard routing.
+        fieldC.onDispose()
+        assertFalse(worldInput.textInputFocused)
+        assertEquals(0, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+        assertTrue(worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+    }
+
+    @Test
+    fun worldTextInputFocusIgnoresDuplicateAndStaleTransitions() {
+        val worldInput = WorldInputController(InputConfig.DEFAULT)
+        val fieldA = WorldTextInputFocusHandle(worldInput)
+        val fieldB = WorldTextInputFocusHandle(worldInput)
+
+        // Duplicate focus-true notifications must not double-count.
+        fieldA.onFocusChanged(true)
+        fieldA.onFocusChanged(true)
+        assertEquals(1, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+
+        // Dispose releases once; subsequent stale blur or second dispose must not underflow or
+        // disrupt another field that later acquires focus.
+        fieldA.onDispose()
+        assertFalse(worldInput.textInputFocused)
+        assertEquals(0, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+
+        fieldB.onFocusChanged(true)
+        assertEquals(1, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+        fieldA.onFocusChanged(false)
+        fieldA.onDispose()
+        assertTrue(worldInput.textInputFocused)
+        assertEquals(1, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+
+        fieldB.onFocusChanged(false)
+        assertFalse(worldInput.textInputFocused)
+        assertEquals(0, WorldTextInputFocusHandle.activeFocusCount(worldInput))
+    }
+
+    @Test
+    fun modalEditorTextFieldsUseWorldTextInputFocusWithoutRawFocusMutations() {
+        val migratedModals = mapOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt" to 15,
+            "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt" to 1,
+            "src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt" to 1,
+            "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to 1,
+            "src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt" to 2,
+        )
+        val rawFocusMutation = Regex("""onFocusChanged\s*\{[^}]*textInputFocused""")
+        val helperUsage = Regex("""\.worldTextInputFocus\(\s*host\.worldInput\s*\)""")
+
+        for ((relPath, expectedCount) in migratedModals) {
+            val file = resolveAppFile(relPath)
+            assertTrue("Expected modal UI file to exist: $relPath", file.exists())
+            val source = file.readText()
+            assertNull(
+                "Found raw textInputFocused mutation in $relPath — use Modifier.worldTextInputFocus",
+                rawFocusMutation.find(source),
+            )
+            val actualCount = helperUsage.findAll(source).count()
+            assertEquals(
+                "Expected $expectedCount worldTextInputFocus sites in $relPath",
+                expectedCount,
+                actualCount,
+            )
         }
     }
 
