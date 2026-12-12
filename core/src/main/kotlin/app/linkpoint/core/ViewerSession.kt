@@ -1144,7 +1144,18 @@ class ViewerSession(
         val profile = capabilitySeparator.switchGrid(grid, resetTargetSessionCaps = true)
         _capabilities.value = emptyMap()
         _gridCapabilityProfile.value = profile
-        voice.resetForGridSwitch(grid.key)
+        resetVoiceForGrid(grid.key)
+    }
+
+    private fun resetVoiceForGrid(newGridKey: String) {
+        val previousGridKey = voice.gridKey?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val targetGridKey = newGridKey.trim().lowercase().takeIf { it.isNotEmpty() }
+        voice.resetForGridSwitch(newGridKey)
+        if (previousGridKey != null && previousGridKey != targetGridKey) {
+            pendingOutgoingVoiceCall = null
+            _activeVoiceChannelLabel.value = null
+            _activeMultiagentCall.value = null
+        }
     }
 
     /**
@@ -1615,7 +1626,7 @@ class ViewerSession(
         seedCapabilityConsumed = false
         environmentBaseUrl = null
         val baselineProfile = if (grid != null) {
-            voice.resetForGridSwitch(grid.key)
+            resetVoiceForGrid(grid.key)
             capabilitySeparator.switchGrid(grid, resetTargetSessionCaps = true)
         } else {
             capabilitySeparator.clearActiveCapabilities()
@@ -2573,7 +2584,7 @@ class ViewerSession(
                             if (goneRefreshes >= MAX_CAP_REFRESHES || seed.isBlank()) {
                                 _capabilities.value = emptyMap()
                                 environmentBaseUrl = null
-                                teardown()
+                                teardown(preserveVoiceIntent = true)
                                 _notices.tryEmit(
                                     ViewerNotice.Disconnected(
                                         "The region's event queue expired (HTTP 404)",
@@ -16345,6 +16356,9 @@ class ViewerSession(
         flushPendingObjectMetadata()
         if (_state.value == ConnectionState.DISCONNECTED) {
             voice.onDisconnected(preserveIntent = false)
+            pendingOutgoingVoiceCall = null
+            _activeVoiceChannelLabel.value = null
+            _activeMultiagentCall.value = null
             return
         }
         _state.value = ConnectionState.LOGGING_OUT
@@ -16366,8 +16380,10 @@ class ViewerSession(
         appearanceBakeCoordinator.onDisconnected()
         lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         pendingOutgoingVoiceCall = null
-        _activeVoiceChannelLabel.value = null
-        _activeMultiagentCall.value = null
+        if (!preserveVoiceIntent) {
+            _activeVoiceChannelLabel.value = null
+            _activeMultiagentCall.value = null
+        }
         teleportDeadlineJob?.cancel()
         teleportHandoffJob?.cancel()
         teleportCancelled = false
