@@ -1,9 +1,11 @@
+@file:Suppress("ktlint:standard:filename")
+
 package app.linkpoint.core.voice
 
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -13,9 +15,13 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * One WebRTC voice channel session: one engine peer connection, one
@@ -66,6 +72,8 @@ class VoiceChannelSession(
     private val onIceServersProvisioned: (List<IceServerConfig>) -> Unit = {},
     /** Grace period after ICE enters DISCONNECTED before falling back to session re-provision. */
     private val iceDisconnectGraceMs: Long = ICE_DISCONNECT_GRACE_MS,
+    /** Maximum duration for the trickle flush loop if `onIceGatheringComplete` never fires. */
+    private val iceGatheringTimeoutMs: Long = ICE_GATHERING_TIMEOUT_MS,
     /** Invoked when ICE transitions to CONNECTED/COMPLETED so the controller can reset retry budgets. */
     private val onIceConnected: () -> Unit = {},
 ) {
@@ -76,6 +84,7 @@ class VoiceChannelSession(
     val state: StateFlow<VoiceSessionState> = _state
 
     private val _failure = MutableStateFlow<String?>(null)
+
     /** Why the session reached FAILED, when it did. */
     val failure: StateFlow<String?> = _failure
 
@@ -83,6 +92,7 @@ class VoiceChannelSession(
     val participants: StateFlow<Map<UUID, VoiceParticipant>> = _participants
 
     private val _parcelVoice = MutableStateFlow<ParcelVoiceInfo?>(null)
+
     /** The parcel voice info this session's join negotiated from, when it asked. */
     val parcelVoice: StateFlow<ParcelVoiceInfo?> = _parcelVoice
 
@@ -90,14 +100,17 @@ class VoiceChannelSession(
     val events: SharedFlow<VoiceEvent> = _events
 
     private val _hasMicrophoneCapture = MutableStateFlow(false)
+
     /** True when the active peer connection attached a microphone capture track; false when listen-only or idle. */
     val hasMicrophoneCapture: StateFlow<Boolean> = _hasMicrophoneCapture
 
     private val _listenOnly = MutableStateFlow(false)
+
     /** True when the peer joined without a microphone capture track (e.g. `RECORD_AUDIO` denied). */
     val listenOnly: StateFlow<Boolean> = _listenOnly
 
     private val _moderatorMuted = MutableStateFlow(false)
+
     /** True while a parcel/estate moderator has muted the local user on a spatial channel. */
     val moderatorMuted: StateFlow<Boolean> = _moderatorMuted
 
@@ -114,12 +127,17 @@ class VoiceChannelSession(
     private var peer: VoicePeerConnection? = null
     private var dataChannel: VoiceDataChannel? = null
     private var viewerSession: String? = null
+
     @Volatile private var remoteDescriptionSet = false
+
     @Volatile private var iceGatheringComplete = false
+
     @Volatile private var joinSent = false
     private val iceGraceLock = Any()
     private var iceDisconnectGraceJob: Job? = null
     private var trickleFlushJob: Job? = null
+    private val renegotiationMutex = Mutex()
+    private val renegotiationPending = AtomicBoolean(false)
 
     /** Candidates gathered before the answer lands; drained by the flush loop. */
     private val pendingIce = ArrayDeque<VoiceCandidate>()
@@ -145,8 +163,10 @@ class VoiceChannelSession(
     private val pendingModeratorMuteLock = Any()
 
     private data class SpatialUpdate(
-        val sp: SlData.GlobalPos, val sh: SlData.Heading,
-        val lp: SlData.GlobalPos, val lh: SlData.Heading,
+        val sp: SlData.GlobalPos,
+        val sh: SlData.Heading,
+        val lp: SlData.GlobalPos,
+        val lh: SlData.Heading,
     )
 
     /** Latest spatial update awaiting the ticker; single slot, latest wins. */
@@ -205,6 +225,7 @@ class VoiceChannelSession(
                         channelFields["parcel_local_id"] = parcelId
                     }
                 }
+
                 is VoiceChannelSpec.Multiagent -> {
                     channelFields["channel_type"] = "multiagent"
                     channelFields["channel"] = spec.channel
@@ -341,7 +362,7 @@ class VoiceChannelSession(
      */
     fun onNetworkHandover() {
         if (_state.value != VoiceSessionState.CONNECTED) return
-        restartIceInternal()
+        scheduleIceRestart()
     }
 
     /** Region-crossing primary swap: a frame, not a renegotiation. */
@@ -404,8 +425,10 @@ class VoiceChannelSession(
      * drops intermediate values by design (the viewer does the same).
      */
     fun updateSpatial(
-        sp: SlData.GlobalPos, sh: SlData.Heading,
-        lp: SlData.GlobalPos, lh: SlData.Heading,
+        sp: SlData.GlobalPos,
+        sh: SlData.Heading,
+        lp: SlData.GlobalPos,
+        lh: SlData.Heading,
     ) {
         if (!isSpatial) return
         pendingSpatial.set(SpatialUpdate(sp, sh, lp, lh))
@@ -453,13 +476,15 @@ class VoiceChannelSession(
                 synchronized(pendingIceLock) { pendingIce.clear() }
                 return@launch
             }
+            val deadlineNanos = System.nanoTime() + iceGatheringTimeoutMs.coerceAtLeast(0L) * 1_000_000L
             while (isActive) {
                 delay(trickleFlushIntervalMs)
                 flushIce(signalingUrl)
-                if (iceGatheringComplete) {
+                val timedOut = iceGatheringTimeoutMs > 0L && System.nanoTime() >= deadlineNanos
+                if (iceGatheringComplete || timedOut) {
                     flushIce(signalingUrl)
                     val session = viewerSession ?: return@launch
-                    signaling.trickle(signalingUrl, session, candidates = null, completed = true)
+                    val _ = signaling.trickle(signalingUrl, session, candidates = null, completed = true)
                     return@launch
                 }
             }
@@ -496,15 +521,18 @@ class VoiceChannelSession(
                     // apply it now that the participant exists.
                     if (pending != null) applyModeratorMute(e.agentId, pending)
                 }
+
                 is SlData.Inbound.PeerLeft -> {
                     _participants.update { it - e.agentId }
                     synchronized(pendingModeratorMuteLock) { pendingModeratorMute.remove(e.agentId) }
                 }
+
                 is SlData.Inbound.PeerLevel ->
                     _participants.update {
                         val p = it[e.agentId] ?: VoiceParticipant(e.agentId)
                         it + (e.agentId to p.copy(level = e.level, speaking = e.speaking))
                     }
+
                 is SlData.Inbound.ModeratorMute -> {
                     if (_participants.value.containsKey(e.agentId)) {
                         applyModeratorMute(e.agentId, e.muted)
@@ -513,6 +541,7 @@ class VoiceChannelSession(
                         synchronized(pendingModeratorMuteLock) { pendingModeratorMute[e.agentId] = e.muted }
                     }
                 }
+
                 is SlData.Inbound.ModeratorGain ->
                     _participants.update {
                         val p = it[e.agentId] ?: VoiceParticipant(e.agentId)
@@ -543,15 +572,56 @@ class VoiceChannelSession(
         _events.tryEmit(VoiceEvent.SelfModeratorMuted(muted))
     }
 
-    private fun restartIceInternal() {
-        val pc = peer ?: return
+    private fun scheduleIceRestart() {
         if (_state.value != VoiceSessionState.CONNECTED) return
+        if (!renegotiationPending.compareAndSet(false, true)) return
+        val _ = scope.launch {
+            renegotiationMutex.withLock {
+                renegotiationPending.set(false)
+                restartIceInternal()
+            }
+        }
+    }
+
+    private suspend fun restartIceInternal() {
+        val pc = peer ?: return
+        if (_state.value != VoiceSessionState.CONNECTED || !remoteDescriptionSet) return
+        val session = viewerSession ?: run {
+            handleIceFailure("ICE restart failed: missing viewer session")
+            return
+        }
+        val signalingUrl = caps()["VoiceSignalingRequest"] ?: run {
+            handleIceFailure("ICE restart failed: VoiceSignalingRequest cap unavailable")
+            return
+        }
+        startIceDisconnectGraceTimer()
         try {
-            pc.restartIce()
-        } catch (_: Exception) { /* peer may already be closing */ }
-        if (remoteDescriptionSet && trickleFlushJob?.isActive != true) {
+            trickleFlushJob?.cancel()
+            trickleFlushJob = null
+            try {
+                pc.restartIce()
+            } catch (_: Exception) {
+                // Peer may rely solely on createOffer(iceRestart = true).
+            }
+            val rawOffer = pc.createOffer(iceRestart = true)
+            val mungedOffer = SdpMunger.mungeSecondLifeOpusSdp(rawOffer)
+            synchronized(pendingIceLock) { pendingIce.clear() }
             iceGatheringComplete = false
+            pc.setLocalDescription(mungedOffer)
+
+            val answerSdp = signaling.reoffer(signalingUrl, session, mungedOffer)
+            if (answerSdp.isNullOrBlank()) {
+                handleIceFailure("ICE restart re-offer rejected by server")
+                return
+            }
+            if (_state.value != VoiceSessionState.CONNECTED || peer !== pc) return
+            pc.setRemoteDescription(answerSdp)
             startTrickleFlush()
+            startIceDisconnectGraceTimer()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleIceFailure("ICE restart renegotiation failed: ${e.message ?: e::class.simpleName}")
         }
     }
 
@@ -605,11 +675,8 @@ class VoiceChannelSession(
         }
 
         override fun onIceConnectionDisconnected() {
-            scope.launch {
-                if (_state.value != VoiceSessionState.CONNECTED) return@launch
-                restartIceInternal()
-                startIceDisconnectGraceTimer()
-            }
+            if (_state.value != VoiceSessionState.CONNECTED) return
+            scheduleIceRestart()
         }
 
         override fun onIceConnectionConnected() {
@@ -639,7 +706,11 @@ class VoiceChannelSession(
     companion object {
         /** ICE batching window: candidates trickle in small batches. */
         const val TRICKLE_FLUSH_INTERVAL_MS: Long = 150L
+
         /** Grace window after ICE enters DISCONNECTED before escalating to re-provision. */
         const val ICE_DISCONNECT_GRACE_MS: Long = 5_000L
+
+        /** Maximum time to keep polling the trickle flush loop if gathering never completes. */
+        const val ICE_GATHERING_TIMEOUT_MS: Long = 15_000L
     }
 }

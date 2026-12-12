@@ -1172,4 +1172,242 @@ class InventoryActionLogicTest {
         assertFalse(linkCaps.canCreateLink)
         assertFalse(linkCaps.canRestoreFromTrash)
     }
+
+    @Test
+    fun selectionStateTransitionsEnterToggleSelectAllClearPruneAndExit() {
+        val id1 = UUID.fromString("50000000-0000-4000-8000-000000000001")
+        val id2 = UUID.fromString("50000000-0000-4000-8000-000000000002")
+        val id3 = UUID.fromString("50000000-0000-4000-8000-000000000003")
+
+        val initial = InventorySelectionState()
+        assertFalse(initial.isMultiSelectMode)
+        assertFalse(initial.hasSelection)
+        assertEquals(0, initial.selectedCount)
+
+        // Long-press enters multi-select with initial item selected
+        val entered = initial.enterMultiSelect(id1)
+        assertTrue(entered.isMultiSelectMode)
+        assertEquals(setOf(id1), entered.selectedIds)
+
+        // Toggle adds and removes items while staying in multi-select mode
+        val added = entered.toggle(id2)
+        assertEquals(setOf(id1, id2), added.selectedIds)
+        val removed = added.toggle(id1)
+        assertTrue(removed.isMultiSelectMode)
+        assertEquals(setOf(id2), removed.selectedIds)
+
+        // Select all adds all visible IDs
+        val allSelected = removed.selectAll(listOf(id1, id2, id3))
+        assertEquals(setOf(id1, id2, id3), allSelected.selectedIds)
+
+        // Prune drops stale IDs that are no longer in inventory
+        val pruned = allSelected.retainValid(setOf(id1, id3))
+        assertEquals(setOf(id1, id3), pruned.selectedIds)
+
+        // Clear keeps multi-select mode open with empty selection
+        val cleared = pruned.clearSelection()
+        assertTrue(cleared.isMultiSelectMode)
+        assertFalse(cleared.hasSelection)
+
+        // Exit turns off multi-select mode and clears selection
+        val exited = allSelected.exitMultiSelect()
+        assertFalse(exited.isMultiSelectMode)
+        assertTrue(exited.selectedIds.isEmpty())
+    }
+
+    @Test
+    fun bulkCapabilitiesComputeIntersectionForWearableDetachMoveTrashAndShare() {
+        val shirt = InventoryItem(
+            id = UUID.fromString("60000000-0000-4000-8000-000000000001"),
+            parentId = customFolderId,
+            name = "Bom Shirt",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.fromString("70000000-0000-4000-8000-000000000001"),
+            flags = WearableType.SHIRT.code,
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
+        )
+        val meshVisor = InventoryItem(
+            id = UUID.fromString("60000000-0000-4000-8000-000000000002"),
+            parentId = customFolderId,
+            name = "Cyber Visor",
+            assetType = InventoryActionLogic.ASSET_MESH,
+            invType = 22,
+            description = "",
+            assetId = UUID.fromString("70000000-0000-4000-8000-000000000002"),
+            ownerMask = InventoryPermissions.PERM_TRANSFER, // no-copy transferable
+        )
+        val shape = InventoryItem(
+            id = UUID.fromString("60000000-0000-4000-8000-000000000003"),
+            parentId = customFolderId,
+            name = "Avatar Shape",
+            assetType = InventoryActionLogic.ASSET_BODY_PART,
+            invType = 18,
+            description = "",
+            assetId = UUID.fromString("70000000-0000-4000-8000-000000000003"),
+            flags = WearableType.SHAPE.code,
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_MODIFY,
+        )
+        val base = sampleState()
+        val state = base.copy(
+            items = base.items + (customFolderId to listOf(shirt, meshVisor, shape)),
+        )
+
+        // Empty selection disables all bulk actions
+        val emptyCaps = InventoryActionLogic.bulkCapabilitiesFor(state, emptyList())
+        assertFalse(emptyCaps.hasAnyAction)
+        assertEquals(0, emptyCaps.selectedCount)
+
+        // Two wearable/attachable transferable items (one no-copy)
+        val wearAndShareCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Item(shirt), InventoryTarget.Item(meshVisor)),
+        )
+        assertEquals(2, wearAndShareCaps.selectedCount)
+        assertTrue(wearAndShareCaps.canMove)
+        assertTrue(wearAndShareCaps.canMoveToTrash)
+        assertTrue(wearAndShareCaps.canWearOrAdd)
+        assertFalse(wearAndShareCaps.canDetach)
+        assertTrue(wearAndShareCaps.canShare)
+        assertTrue(wearAndShareCaps.requiresNoCopyTransferConfirm)
+        assertFalse(wearAndShareCaps.hasProtectedSelection)
+
+        // Mixed selection (wearable + notecard): Move/Trash allowed, Wear/Add disallowed
+        val mixedCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Item(shirt), InventoryTarget.Item(notecardItem)),
+        )
+        assertTrue(mixedCaps.canMove)
+        assertTrue(mixedCaps.canMoveToTrash)
+        assertFalse("Notecard prevents bulk Wear/Add", mixedCaps.canWearOrAdd)
+        assertFalse(mixedCaps.canDetach)
+
+        // Worn shirt + attached mesh visor: Detach is enabled
+        val wornShirt = WornWearable(WearableType.SHIRT, shirt.id, shirt.assetId!!, shirt.name)
+        val wornCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Item(shirt), InventoryTarget.Item(meshVisor)),
+            wornWearables = mapOf(WearableType.SHIRT to listOf(wornShirt)),
+            wornAttachmentIds = setOf(meshVisor.id),
+        )
+        assertTrue(wornCaps.canDetach)
+
+        // Mandatory body part (Shape) cannot be detached even when worn, and non-transferable disables Share
+        val wornShape = WornWearable(WearableType.SHAPE, shape.id, shape.assetId!!, shape.name)
+        val shapeCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Item(shirt), InventoryTarget.Item(shape)),
+            wornWearables = mapOf(
+                WearableType.SHIRT to listOf(wornShirt),
+                WearableType.SHAPE to listOf(wornShape),
+            ),
+        )
+        assertFalse("Mandatory body part must block bulk Detach", shapeCaps.canDetach)
+        assertFalse("Non-transferable item must block bulk Share", shapeCaps.canShare)
+
+        // Items already in Trash cannot be moved to Trash, worn, or shared
+        val trashedCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Item(trashedItem)),
+        )
+        assertFalse(trashedCaps.canMoveToTrash)
+        assertFalse(trashedCaps.canWearOrAdd)
+        assertFalse(trashedCaps.canShare)
+        assertTrue(trashedCaps.canMove)
+    }
+
+    @Test
+    fun bulkCapabilitiesGuardProtectedSystemFoldersTrashAndLostAndFoundRoots() {
+        val lostAndFoundId = UUID.fromString("00000000-0000-4000-8000-000000000010")
+        val base = sampleState()
+        val state = base.copy(
+            folders = base.folders + (
+                lostAndFoundId to InventoryFolder(lostAndFoundId, rootId, "Lost And Found", 16, 1)
+                ),
+        )
+
+        for (protectedId in listOf(rootId, texturesId, landmarksId, trashId, lostAndFoundId)) {
+            val folder = state.folders[protectedId]!!
+            assertTrue(
+                "Folder ${folder.name} (typeDefault=${folder.typeDefault}) must be protected for bulk delete",
+                InventoryActionLogic.isProtectedForBulkDelete(state, folder),
+            )
+            // Even when mixed with a normal user item, protected folder blocks Move, Trash, and Share
+            val caps = InventoryActionLogic.bulkCapabilitiesFor(
+                state = state,
+                targets = listOf(InventoryTarget.Item(notecardItem), InventoryTarget.Folder(folder)),
+            )
+            assertTrue(caps.hasProtectedSelection)
+            assertFalse("Protected folder ${folder.name} must block bulk Move", caps.canMove)
+            assertFalse("Protected folder ${folder.name} must block bulk Delete to Trash", caps.canMoveToTrash)
+            assertFalse("Protected folder ${folder.name} must block bulk Share", caps.canShare)
+            assertFalse(caps.canWearOrAdd)
+            assertFalse(caps.canDetach)
+        }
+
+        // Non-protected user folder + item allow bulk Move and bulk Delete to Trash
+        val customFolder = state.folders[customFolderId]!!
+        assertFalse(InventoryActionLogic.isProtectedForBulkDelete(state, customFolder))
+        val userBulkCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Folder(customFolder), InventoryTarget.Item(notecardItem)),
+        )
+        assertFalse(userBulkCaps.hasProtectedSelection)
+        assertTrue(userBulkCaps.canMove)
+        assertTrue(userBulkCaps.canMoveToTrash)
+        assertFalse("Folder selection disables Wear/Add", userBulkCaps.canWearOrAdd)
+    }
+
+    @Test
+    fun eligibleBulkMoveTargetsExcludeTrashAndAllSelectedFolderSubtrees() {
+        val state = sampleState()
+        val customFolder = state.folders[customFolderId]!!
+        val destinations = InventoryActionLogic.eligibleBulkMoveTargets(
+            state = state,
+            targets = listOf(InventoryTarget.Folder(customFolder), InventoryTarget.Item(landmarkItem)),
+        ).map { it.id }.toSet()
+
+        assertTrue(rootId in destinations)
+        assertTrue(notecardsId in destinations)
+        assertFalse("Cannot bulk-move folder into itself", customFolderId in destinations)
+        assertFalse("Cannot bulk-move folder into descendant", nestedCustomId in destinations)
+        assertFalse("Bulk move excludes Trash", trashId in destinations)
+        assertFalse("Bulk move excludes Trash descendants", trashedSubfolderId in destinations)
+    }
+
+    @Test
+    fun formatBulkActionSummaryReportsSuccessPartialFailureAndAllFailure() {
+        assertEquals("Moved 1 item.", InventoryActionLogic.formatBulkActionSummary("Moved", succeeded = 1, failed = 0))
+        assertEquals("Moved 4 items.", InventoryActionLogic.formatBulkActionSummary("Moved", succeeded = 4, failed = 0))
+        assertEquals(
+            "Moved to Trash 3 items (2 failed).",
+            InventoryActionLogic.formatBulkActionSummary("Moved to Trash", succeeded = 3, failed = 2),
+        )
+        assertEquals("Failed for 1 item.", InventoryActionLogic.formatBulkActionSummary("Moved", succeeded = 0, failed = 1))
+        assertEquals("Failed for 5 items.", InventoryActionLogic.formatBulkActionSummary("Moved", succeeded = 0, failed = 5))
+        assertEquals("No items were changed.", InventoryActionLogic.formatBulkActionSummary("Moved", succeeded = 0, failed = 0))
+    }
+
+    @Test
+    fun inventoryScreenWiresMultiSelectToolbarCheckboxesBulkBarConfirmDialogAndSnackbar() {
+        val candidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
+        )
+        val infoSrc = candidates.firstOrNull { it.exists() }?.readText()
+            ?: error("Could not locate InfoScreens.kt")
+        assertTrue("Must expose multi-select toggle", infoSrc.contains("inventory_multi_select_toggle"))
+        assertTrue("Must expose Select All control", infoSrc.contains("inventory_multi_select_select_all"))
+        assertTrue("Must expose Clear selection control", infoSrc.contains("inventory_multi_select_clear"))
+        assertTrue("Must render skin-native checkbox indicator", infoSrc.contains("SkinCheckboxIndicator("))
+        assertTrue("Must render contextual bulk action bar", infoSrc.contains("inventory_bulk_action_bar"))
+        assertTrue("Must confirm destructive bulk delete once", infoSrc.contains("inventory_bulk_delete_dialog"))
+        assertTrue("Must invoke bulk trash on ViewerSession", infoSrc.contains("trashInventoryTargetsBulkAsync("))
+        assertTrue("Must invoke bulk move on ViewerSession", infoSrc.contains("moveInventoryTargetsBulkAsync("))
+        assertTrue("Must invoke bulk wear/add on ViewerSession", infoSrc.contains("wearOrAddItemsBulkAsync("))
+        assertTrue("Must invoke bulk detach on ViewerSession", infoSrc.contains("detachItemsBulkAsync("))
+        assertTrue("Must invoke bulk share on ViewerSession", infoSrc.contains("shareInventoryTargetsBulkAsync("))
+        assertTrue("Must show completion snackbar summary", infoSrc.contains("formatBulkActionSummary("))
+    }
 }

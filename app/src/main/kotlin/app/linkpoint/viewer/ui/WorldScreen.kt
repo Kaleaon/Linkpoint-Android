@@ -186,6 +186,7 @@ import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -3668,7 +3669,7 @@ fun WorldScreen(
                                                             onClick = {
                                                                 activeTool = ActiveWorldTool.NONE
                                                                 if (isSplitCockpitDocked && onOpenDockedPane != null) {
-                                                                    onOpenDockedPane(SplitCockpitPane.SEARCH)
+                                                                    onOpenDockedPane(SplitCockpitPane.OBJECTS)
                                                                 } else {
                                                                     onOpenMoreDestination("AREA_SEARCH")
                                                                 }
@@ -3800,8 +3801,12 @@ fun WorldScreen(
                                                         // Last selected prim is root; ObjectLink expects root prim first.
                                                         val rootId = buildMultiSelectedIds.last()
                                                         val ordered = listOf(rootId) + buildMultiSelectedIds.dropLast(1)
-                                                        host.session.linkObjects(ordered)
-                                                        buildMultiSelectedIds = listOf(rootId)
+                                                        if (runConnectedSessionAction(host.session) {
+                                                                host.session.linkObjects(ordered)
+                                                            }
+                                                        ) {
+                                                            buildMultiSelectedIds = listOf(rootId)
+                                                        }
                                                     }
                                                 },
                                                 onClearMultiSelect = {
@@ -4072,19 +4077,18 @@ private fun WorldToolGridChip(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val containerColor = if (selected) cs.primaryContainer else cs.surfaceContainer
-    val contentColor = if (selected) cs.onPrimaryContainer else cs.onSurface
-    val borderColor = if (selected) cs.primary.copy(alpha = 0.55f) else cs.outlineVariant.copy(alpha = 0.45f)
-    Surface(
+    val containerColor = if (selected) cs.primaryContainer else null
+    val contentColor = if (selected) cs.onPrimaryContainer else null
+    val border = if (selected) BorderStroke(1.dp, cs.primary.copy(alpha = 0.55f)) else null
+    ThemedCard(
         onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        color = containerColor,
+        containerColor = containerColor,
         contentColor = contentColor,
-        border = BorderStroke(1.dp, borderColor),
+        border = border,
         modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 56.dp),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -4152,12 +4156,8 @@ private fun WorldToolMoreLinkPill(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedCard(
         onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        color = cs.surfaceContainer,
-        contentColor = cs.onSurface,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
         modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
     ) {
         Row(

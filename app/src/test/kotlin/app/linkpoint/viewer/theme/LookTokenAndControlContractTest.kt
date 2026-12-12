@@ -3,7 +3,9 @@ package app.linkpoint.viewer.theme
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -53,13 +55,16 @@ class LookTokenAndControlContractTest {
         assertEquals(SegStyle.FILL, LayoutPacks.PIP_BOY.look.seg)
 
         assertEquals(CardStyle.RULE, LayoutPacks.SWISS.look.card)
-        assertEquals(HeadStyle.RULE, LayoutPacks.SWISS.look.head)
+        assertEquals(HeadStyle.STACK, LayoutPacks.SWISS.look.head)
         assertEquals(SegStyle.TEXT, LayoutPacks.SWISS.look.seg)
         assertFalse(LayoutPacks.SWISS.look.chips)
+        assertEquals(16.dp, LayoutPacks.SWISS.look.gap)
 
         assertEquals(CardStyle.BOX, LayoutPacks.BRUTALIST.look.card)
         assertEquals(HeadStyle.STACK, LayoutPacks.BRUTALIST.look.head)
-        assertEquals(SegStyle.FILL, LayoutPacks.BRUTALIST.look.seg)
+        assertEquals(SegStyle.TEXT, LayoutPacks.BRUTALIST.look.seg)
+        assertFalse(LayoutPacks.BRUTALIST.look.chips)
+        assertEquals(4.dp, LayoutPacks.BRUTALIST.look.gap)
 
         assertEquals(CardStyle.SOFT, LayoutPacks.SKEUOMORPH.look.card)
         assertEquals(HeadStyle.STACK, LayoutPacks.SKEUOMORPH.look.head)
@@ -74,6 +79,7 @@ class LookTokenAndControlContractTest {
         assertEquals(HeadStyle.PIVOT, LayoutPacks.METRO.look.head)
         assertEquals(SegStyle.PIVOT, LayoutPacks.METRO.look.seg)
         assertFalse(LayoutPacks.METRO.look.chips)
+        assertTrue("Metro must use pure-black void background", LayoutPacks.METRO.useVoidBackground)
 
         assertEquals(CardStyle.RULE, LayoutPacks.RULE_RAIL.look.card)
         assertEquals(HeadStyle.RULE, LayoutPacks.RULE_RAIL.look.head)
@@ -91,6 +97,18 @@ class LookTokenAndControlContractTest {
         assertEquals(CardStyle.TONAL, LayoutPacks.M3_EXPRESSIVE.look.card)
         assertEquals(CardStyle.CHAMFER, LayoutPacks.STARGATE.look.card)
         assertEquals(CardStyle.CHAMFER, LayoutPacks.CYBERPUNK.look.card)
+        assertEquals(4.dp, LayoutPacks.CYBERPUNK.look.gap)
+
+        // Canonical retro_os resolves cleanly alongside saved win95 keys
+        assertEquals(LayoutPacks.WIN95, LayoutPacks.byKey("retro_os"))
+        assertEquals(LayoutPacks.WIN95, LayoutPacks.byKey("win95"))
+        assertTrue(LayoutPacks.isCanonical("retro_os"))
+        assertTrue(LayoutPacks.isCanonical("win95"))
+        assertEquals(HeadStyle.SWEEP, LayoutPacks.WIN95.look.head)
+        assertEquals(CardStyle.BOX, LayoutPacks.WIN95.look.card)
+        assertEquals(SegStyle.FILL, LayoutPacks.WIN95.look.seg)
+        assertFalse(LayoutPacks.WIN95.look.chips)
+        assertEquals(8.dp, LayoutPacks.WIN95.look.gap)
     }
 
     @Test
@@ -124,6 +142,10 @@ class LookTokenAndControlContractTest {
                 assertMinContrast("$tag textButton vs cardSurface", resolved.textButtonContent, resolved.cardSurface, ColorContrast.WCAG_AA_TEXT)
                 assertMinContrast("$tag chipActive", resolved.chipActiveContent, resolved.chipActiveContainer, ColorContrast.WCAG_AA_TEXT)
                 assertMinContrast("$tag chipInactive", resolved.chipInactiveContent, resolved.chipInactiveContainer, ColorContrast.WCAG_AA_TEXT)
+                val segActiveBgRef = if (resolved.segActiveContainer == Color.Transparent) scheme.surface else resolved.segActiveContainer
+                val segInactiveBgRef = if (resolved.segInactiveContainer == Color.Transparent) scheme.surface else resolved.segInactiveContainer
+                assertMinContrast("$tag segActive", resolved.segActiveContent, segActiveBgRef, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("$tag segInactive", resolved.segInactiveContent, segInactiveBgRef, ColorContrast.WCAG_AA_TEXT)
                 assertMinContrast("$tag inputText vs inputContainer", resolved.inputTextColor, resolved.inputContainer, ColorContrast.WCAG_AA_TEXT)
                 assertMinContrast("$tag inputPlaceholder vs inputContainer", resolved.inputPlaceholderColor, resolved.inputContainer, ColorContrast.WCAG_AA_TEXT)
                 assertMinContrast("$tag controlThumbOn vs trackOn", resolved.controlThumbOn, resolved.controlTrackOn, ColorContrast.WCAG_AA_TEXT)
@@ -224,6 +246,14 @@ class LookTokenAndControlContractTest {
         assertTrue("AdaptiveSplitCockpit must use LocalLinkpointLook", cockpit.contains("LocalLinkpointLook"))
         assertFalse("AdaptiveSplitCockpit must not switch on navChrome", cockpit.contains("when (pack.navChrome)"))
 
+        val segBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSegmentedSubViewBar.kt")
+        assertTrue("ThemedSegmentedSubViewBar must import LocalLinkpointLook", segBar.contains("import app.linkpoint.viewer.theme.LocalLinkpointLook"))
+        assertTrue("ThemedSegmentedSubViewBar must import SegStyle", segBar.contains("import app.linkpoint.viewer.theme.SegStyle"))
+        assertFalse("ThemedSegmentedSubViewBar must not switch on navChrome", segBar.contains("when (navChrome)"))
+
+        val chat = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt")
+        assertTrue("ChatScreen must gate thread strips on look.chips", chat.contains("look.chips"))
+
         val login = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
         assertTrue("LoginScreen must switch on look.loginHeaderStyle", login.contains("when (look.loginHeaderStyle)"))
         assertTrue("LoginScreen must expose login_header_swiss", login.contains("login_header_swiss"))
@@ -244,6 +274,33 @@ class LookTokenAndControlContractTest {
         assertTrue("SkinNativeControls must consume resolved.checkboxShape", controls.contains("resolved.checkboxShape"))
         assertTrue("SkinNativeControls must consume resolved.radioShape", controls.contains("resolved.radioShape"))
         assertTrue("SkinNativeControls must consume resolved.sliderTrackStyle", controls.contains("resolved.sliderTrackStyle"))
+    }
+
+    @Test
+    fun allTenSemanticResolvedLookTokensHaveVerifiedUiConsumers() {
+        val uiDir = File(resolveAppDir(), "src/main/kotlin/app/linkpoint/viewer/ui")
+        val allUiSource = uiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .joinToString("\n") { it.readText() }
+
+        val requiredTokens = listOf(
+            "cardAccentBarWidth",
+            "cardAccentBarColor",
+            "cardTopRuleWidth",
+            "cardBottomRuleWidth",
+            "segShape",
+            "segActiveContainer",
+            "segActiveContent",
+            "segInactiveContainer",
+            "segInactiveContent",
+            "measure",
+        )
+        for (token in requiredTokens) {
+            assertTrue(
+                "ResolvedLook.$token must be consumed under viewer/ui/",
+                Regex("""\.$token\b""").containsMatchIn(allUiSource),
+            )
+        }
     }
 
     @Test
