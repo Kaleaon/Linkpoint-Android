@@ -562,8 +562,10 @@ fun EepEditorDialog(
                                         }
                                     }
                                     val xml = EnvironmentSerializer.toSettingsAssetXml(map)
-                                    val id = host.session.saveSettingsAsset(assetName.ifBlank { "Linkpoint EEP" }, xml)
-                                    statusText = "Saved Settings asset to Inventory ($id)"
+                                    val result = host.session.saveSettingsAsset(assetName.ifBlank { "Linkpoint EEP" }, xml)
+                                    statusText = "Saved Settings asset to Inventory (${result.assetId})"
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
                                 } catch (e: Exception) {
                                     errorText = e.message ?: "Could not save Settings asset"
                                 } finally {
