@@ -304,7 +304,7 @@ class LindenPaymentTest {
     fun localGuardrailsBlockInvalidPaymentsBeforeAnyPacketIsTransmitted() = runBlocking {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val s = ViewerSession(noHttp, scope)
+            val s = ViewerSession(noHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(
                 LoginResult(
                     agentId = sim.agent.toString(),
@@ -380,13 +380,13 @@ class LindenPaymentTest {
             grid.payPriceConfigs[vendorId] = ObjectPayPrice.PAY_HIDE to listOf(25, 50, ObjectPayPrice.PAY_HIDE, 100)
             grid.objectMetadata[vendorId] = Triple(friendId, "Neon Synth Vendor", "Limited edition synth")
 
-            val http = UrlConnectionHttp()
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val login = LoginClient.login(
                 http,
                 LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "pay-test"),
             )
-            val s = ViewerSession(http, scope)
+            val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login)
             assertEquals(ConnectionState.CONNECTED, s.state.value)
             eventually(what = "initial balance") { s.balance.value?.takeIf { it == 1234 } }
@@ -469,7 +469,7 @@ class LindenPaymentTest {
     fun groupOwnedObjectResolvesGroupOwnerNameForPaymentConfirmation() = runBlocking {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val s = ViewerSession(noHttp, scope)
+            val s = ViewerSession(noHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(
                 LoginResult(
                     agentId = sim.agent.toString(),
@@ -581,7 +581,7 @@ class LindenPaymentTest {
 
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val s = ViewerSession(http, scope)
+            val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(
                 LoginResult(
                     agentId = sim.agent.toString(),

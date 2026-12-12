@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -1264,7 +1265,8 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                 ) {
                     ThemedHudChip(
                         label = "All (${reports.size})",
-                        active = severityFilter == null,
+                        selected = severityFilter == null,
+                        role = Role.RadioButton,
                         onClick = { severityFilter = null },
                         modifier = Modifier
                             .heightIn(min = 48.dp)
@@ -1276,7 +1278,8 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         if (count > 0) {
                             ThemedHudChip(
                                 label = "${sev.label} ($count)",
-                                active = severityFilter == sev,
+                                selected = severityFilter == sev,
+                                role = Role.RadioButton,
                                 onClick = { severityFilter = if (severityFilter == sev) null else sev },
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
@@ -1626,7 +1629,7 @@ fun MeshAssetIntegrityScannerPanel(
             }
             ThemedHudChip(
                 label = if (includePrimsAndAvatar) "Prims + Rig: ON" else "Meshes Only",
-                active = includePrimsAndAvatar,
+                checked = includePrimsAndAvatar,
                 onClick = {
                     includePrimsAndAvatar = !includePrimsAndAvatar
                     if (scanSummary != null) {
@@ -1683,7 +1686,8 @@ fun MeshAssetIntegrityScannerPanel(
                     }
                     ThemedHudChip(
                         label = "${f.label} ($count)",
-                        active = filter == f,
+                        selected = filter == f,
+                        role = Role.RadioButton,
                         onClick = { filter = f },
                         modifier = Modifier.testTag("mesh_diag_filter_${f.name.lowercase()}"),
                     )

@@ -78,8 +78,14 @@ private enum class GraphicsSettingsTab(val label: String) {
     HARDWARE("Hardware & XR"),
 }
 
-/** Pure-Kotlin shadow UI capability gating for Filament, OpenGL ES 3.0, and OpenGL ES 2.0. */
-internal data class ShadowBackendCapability(
+private const val FILAMENT_ONLY_BADGE = "Filament only"
+
+/**
+ * Pure-Kotlin render-backend capability gating for Filament PBR, OpenGL ES 3.0+, and OpenGL ES 2.0.
+ * Shared by [GraphicsSettingsPanel] and [PhototoolsDrawer] so unsupported OpenGL ES controls render
+ * disabled with explanatory badges instead of accepting silent no-op input.
+ */
+internal data class RenderBackendCapabilities(
     val isGlesActive: Boolean,
     val isGles2Only: Boolean,
     val sunMoonEnabled: Boolean,
@@ -89,6 +95,17 @@ internal data class ShadowBackendCapability(
     val sunMoonBadge: String?,
     val projectorsBadge: String?,
     val statusLine: String?,
+    val dynamicResolutionEnabled: Boolean,
+    val dynamicResolutionBadge: String?,
+    val dynamicResolutionUnsupportedSummary: String?,
+    val dynamicSkyIblEnabled: Boolean,
+    val dynamicSkyIblBadge: String?,
+    val dynamicSkyIblUnsupportedSummary: String?,
+    val auroraWeatherEnabled: Boolean,
+    val auroraWeatherBadge: String?,
+    val cinematicLookEnabled: Boolean,
+    val cinematicLookBadge: String?,
+    val phototoolsGlesNotice: String?,
 ) {
     fun effectiveSelectedDetail(rawDetail: Int): Int = when {
         !sunMoonEnabled -> 0
@@ -97,7 +114,12 @@ internal data class ShadowBackendCapability(
     }
 }
 
-internal fun resolveShadowBackendCapability(status: RenderBackendStatus): ShadowBackendCapability {
+internal typealias ShadowBackendCapability = RenderBackendCapabilities
+
+internal fun resolveShadowBackendCapability(status: RenderBackendStatus): RenderBackendCapabilities =
+    resolveRenderBackendCapabilities(status)
+
+internal fun resolveRenderBackendCapabilities(status: RenderBackendStatus): RenderBackendCapabilities {
     val isGles = status.activeBackend == RenderEngineBackend.OPENGL_ES
     val isEs2Only = isGles && status.detectedGlesMajor in 1..2
     val sunMoonEnabled = !isEs2Only
@@ -118,7 +140,8 @@ internal fun resolveShadowBackendCapability(status: RenderBackendStatus): Shadow
     } else {
         null
     }
-    return ShadowBackendCapability(
+    val filamentBadge = if (isGles) FILAMENT_ONLY_BADGE else null
+    return RenderBackendCapabilities(
         isGlesActive = isGles,
         isGles2Only = isEs2Only,
         sunMoonEnabled = sunMoonEnabled,
@@ -126,9 +149,53 @@ internal fun resolveShadowBackendCapability(status: RenderBackendStatus): Shadow
         sunMoonSummary = sunMoonSummary,
         projectorsSummary = projectorsSummary,
         sunMoonBadge = if (isEs2Only) "ES 3.0+" else null,
-        projectorsBadge = if (isGles) "Filament only" else null,
+        projectorsBadge = filamentBadge,
         statusLine = statusLine,
+        dynamicResolutionEnabled = !isGles,
+        dynamicResolutionBadge = filamentBadge,
+        dynamicResolutionUnsupportedSummary = if (isGles) {
+            "Dynamic resolution scaling requires the Filament PBR engine — OpenGL ES renders at native viewport resolution"
+        } else {
+            null
+        },
+        dynamicSkyIblEnabled = !isGles,
+        dynamicSkyIblBadge = filamentBadge,
+        dynamicSkyIblUnsupportedSummary = if (isGles) {
+            "Dynamic sky image-based lighting (IBL) requires the Filament PBR engine"
+        } else {
+            null
+        },
+        auroraWeatherEnabled = true,
+        auroraWeatherBadge = null,
+        cinematicLookEnabled = !isEs2Only,
+        cinematicLookBadge = if (isEs2Only) "ES 3.0+" else null,
+        phototoolsGlesNotice = if (isGles) {
+            "OpenGL ES active · Dynamic resolution, Sky IBL, and spot projectors require Filament PBR"
+        } else {
+            null
+        },
     )
+}
+
+@Composable
+internal fun BackendCapabilityBadge(
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.extraSmall,
+        color = cs.surfaceVariant,
+        contentColor = cs.onSurfaceVariant,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+        modifier = modifier,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
 }
 
 /**
@@ -196,6 +263,9 @@ internal fun GraphicsSettingsPanel(
     var selectedTab by rememberSaveable { mutableStateOf(GraphicsSettingsTab.GENERAL) }
     var showSavePresetDialog by remember { mutableStateOf(false) }
     var newPresetName by remember { mutableStateOf("") }
+    val backendCap = remember(renderBackendStatus) {
+        resolveRenderBackendCapabilities(renderBackendStatus)
+    }
 
     val snapshot = remember(
         drawDistanceMeters,
@@ -384,7 +454,9 @@ internal fun GraphicsSettingsPanel(
             )
         } else {
             FlowRow(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -402,6 +474,7 @@ internal fun GraphicsSettingsPanel(
                             ThemedHudChip(
                                 label = preset.name,
                                 selected = isCurrent,
+                                role = Role.RadioButton,
                                 accent = panelAccent,
                                 onClick = { host.applyGraphicsSnapshot(preset.snapshot) },
                                 modifier = Modifier.testTag("settings_saved_preset_${preset.name.lowercase().replace(' ', '_')}"),
@@ -543,13 +616,17 @@ internal fun GraphicsSettingsPanel(
                 ThemedSwitchRow(
                     title = "Dynamic resolution scaling",
                     summary = when {
+                        !backendCap.dynamicResolutionEnabled -> backendCap.dynamicResolutionUnsupportedSummary
                         batterySaver -> "Managed by Battery Saver — 3D render scale capped at 50%–72% and 30 FPS"
                         dynamicResolution -> "Automatically adjusts GPU render scale under heavy scenes to hold smooth FPS"
                         else -> "Off — always renders at native viewport resolution"
                     },
-                    checked = dynamicResolution || batterySaver,
-                    enabled = !batterySaver,
+                    checked = if (backendCap.dynamicResolutionEnabled) (dynamicResolution || batterySaver) else false,
+                    enabled = backendCap.dynamicResolutionEnabled && !batterySaver,
                     onCheckedChange = { host.setDynamicResolutionEnabled(it) },
+                    titleAccessory = backendCap.dynamicResolutionBadge?.let { badgeLabel ->
+                        { BackendCapabilityBadge(badgeLabel) }
+                    },
                     modifier = Modifier.testTag("settings_dynamic_res_toggle"),
                 )
                 ThemedSwitchRow(
@@ -652,11 +729,8 @@ internal fun GraphicsSettingsPanel(
             }
 
             GraphicsSettingsTab.LIGHTING -> {
-                val shadowCap = remember(renderBackendStatus) {
-                    resolveShadowBackendCapability(renderBackendStatus)
-                }
-                val effectiveShadowDetail = shadowCap.effectiveSelectedDetail(shadowDetail)
-                shadowCap.statusLine?.let { statusText ->
+                val effectiveShadowDetail = backendCap.effectiveSelectedDetail(shadowDetail)
+                backendCap.statusLine?.let { statusText ->
                     Surface(
                         shape = MaterialTheme.shapes.small,
                         color = cs.surfaceVariant.copy(alpha = 0.55f),
@@ -676,10 +750,17 @@ internal fun GraphicsSettingsPanel(
                 }
                 ThemedSwitchRow(
                     title = "Atmospheric / Dynamic Sky Lighting",
-                    summary = if (skyIbl) "Sky, reflections and IBL lighting follow the region's EEP day cycle"
-                    else "Off — flat sky and legacy ambient lighting",
-                    checked = skyIbl,
+                    summary = when {
+                        !backendCap.dynamicSkyIblEnabled -> backendCap.dynamicSkyIblUnsupportedSummary
+                        skyIbl -> "Sky, reflections and IBL lighting follow the region's EEP day cycle"
+                        else -> "Off — flat sky and legacy ambient lighting"
+                    },
+                    checked = if (backendCap.dynamicSkyIblEnabled) skyIbl else false,
+                    enabled = backendCap.dynamicSkyIblEnabled,
                     onCheckedChange = { host.setDynamicSkyIbl(it) },
+                    titleAccessory = backendCap.dynamicSkyIblBadge?.let { badgeLabel ->
+                        { BackendCapabilityBadge(badgeLabel) }
+                    },
                     modifier = Modifier.testTag("settings_sky_ibl_toggle"),
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -696,18 +777,18 @@ internal fun GraphicsSettingsPanel(
                     ) {
                         val shadowOptions = listOf(
                             Triple(0, "None", "No shadow maps (fastest)"),
-                            Triple(1, "Sun / Moon", shadowCap.sunMoonSummary),
-                            Triple(2, "Sun / Moon + Projectors", shadowCap.projectorsSummary),
+                            Triple(1, "Sun / Moon", backendCap.sunMoonSummary),
+                            Triple(2, "Sun / Moon + Projectors", backendCap.projectorsSummary),
                         )
                         for ((v, label, note) in shadowOptions) {
                             val optionEnabled = when (v) {
                                 0 -> true
-                                1 -> shadowCap.sunMoonEnabled
-                                else -> shadowCap.projectorsEnabled
+                                1 -> backendCap.sunMoonEnabled
+                                else -> backendCap.projectorsEnabled
                             }
                             val badge = when (v) {
-                                1 -> shadowCap.sunMoonBadge
-                                2 -> shadowCap.projectorsBadge
+                                1 -> backendCap.sunMoonBadge
+                                2 -> backendCap.projectorsBadge
                                 else -> null
                             }
                             ThemedRadioRow(
@@ -717,25 +798,13 @@ internal fun GraphicsSettingsPanel(
                                 enabled = optionEnabled,
                                 onClick = { host.setShadowDetail(v) },
                                 titleAccessory = badge?.let { badgeLabel ->
-                                    {
-                                        Surface(
-                                            shape = MaterialTheme.shapes.extraSmall,
-                                            color = cs.surfaceVariant,
-                                            contentColor = cs.onSurfaceVariant,
-                                        ) {
-                                            Text(
-                                                text = badgeLabel,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                            )
-                                        }
-                                    }
+                                    { BackendCapabilityBadge(badgeLabel) }
                                 },
                                 modifier = Modifier.testTag("settings_shadow_detail_$v"),
                             )
                         }
                     }
-                    if (effectiveShadowDetail >= 1 && shadowCap.sunMoonEnabled) {
+                    if (effectiveShadowDetail >= 1 && backendCap.sunMoonEnabled) {
                         Spacer(Modifier.height(4.dp))
                         ThemedLabeledSlider(
                             label = "Shadow Map Resolution Scale",
