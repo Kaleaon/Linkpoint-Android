@@ -339,6 +339,10 @@
     <string name="social_info_from_sender_label">From: %1$s</string>
     <string name="social_info_invited_by">Invited by %1$s</string>
     <string name="social_people_pay_linden">Pay L$</string>
+    <string name="social_people_radar_legend_friend">Friend</string>
+    <string name="social_people_radar_legend_resident">Resident</string>
+    <string name="social_people_radar_legend_blocked">Blocked</string>
+    <string name="social_people_radar_legend_you">You</string>
     <string name="social_radar_freeze_order">Freeze order</string>
     <string name="system_dialog_queue_counter">1 OF %1$d</string>
     <string name="system_dialog_close">CLOSE</string>

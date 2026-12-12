@@ -51,7 +51,21 @@ internal class AvatarRenderer(
         cameraPos: Vec3? = null,
         readyAttachmentIds: Set<Long>? = null,
         pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
-    ) = coordinator.updatePoses(scene, dt, nowNanos, ownAvatarId, cameraPos, readyAttachmentIds, pbrResolver)
+        readyAttachmentsVersion: Long = -1L,
+        materialVersion: Long = -1L,
+        baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+    ) = coordinator.updatePoses(
+        scene = scene,
+        dt = dt,
+        nowNanos = nowNanos,
+        ownAvatarId = ownAvatarId,
+        cameraPos = cameraPos,
+        readyAttachmentIds = readyAttachmentIds,
+        pbrResolver = pbrResolver,
+        readyAttachmentsVersion = readyAttachmentsVersion,
+        materialVersion = materialVersion,
+        baseColorResolver = baseColorResolver,
+    )
 
     fun updatePoses(
         all: List<SimObject>,
@@ -62,7 +76,22 @@ internal class AvatarRenderer(
         cameraPos: Vec3? = null,
         readyAttachmentIds: Set<Long>? = null,
         pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
-    ) = coordinator.updatePoses(all, scene, dt, nowNanos, ownAvatarId, cameraPos, readyAttachmentIds, pbrResolver)
+        readyAttachmentsVersion: Long = -1L,
+        materialVersion: Long = -1L,
+        baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+    ) = coordinator.updatePoses(
+        all = all,
+        scene = scene,
+        dt = dt,
+        nowNanos = nowNanos,
+        ownAvatarId = ownAvatarId,
+        cameraPos = cameraPos,
+        readyAttachmentIds = readyAttachmentIds,
+        pbrResolver = pbrResolver,
+        readyAttachmentsVersion = readyAttachmentsVersion,
+        materialVersion = materialVersion,
+        baseColorResolver = baseColorResolver,
+    )
 
     fun stateFor(avatarLocalId: Long): SharedAvatarPoseCoordinator.AvatarState? =
         coordinator.stateFor(avatarLocalId)
@@ -82,14 +111,35 @@ internal class AvatarRenderer(
         scene: SceneStore,
         readyAttachmentIds: Set<Long>,
         pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
-    ): Set<Long> = coordinator.refreshHiddenClassicSlots(scene, readyAttachmentIds, pbrResolver)
+        readyAttachmentsVersion: Long = -1L,
+        materialVersion: Long = -1L,
+        baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+    ): Set<Long> = coordinator.refreshHiddenClassicSlots(
+        scene = scene,
+        readyAttachmentIds = readyAttachmentIds,
+        pbrResolver = pbrResolver,
+        readyAttachmentsVersion = readyAttachmentsVersion,
+        materialVersion = materialVersion,
+        baseColorResolver = baseColorResolver,
+    )
 
     fun refreshHiddenClassicSlots(
         all: List<SimObject>,
         scene: SceneStore,
         readyAttachmentIds: Set<Long>,
         pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
-    ): Set<Long> = coordinator.refreshHiddenClassicSlots(all, scene, readyAttachmentIds, pbrResolver)
+        readyAttachmentsVersion: Long = -1L,
+        materialVersion: Long = -1L,
+        baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+    ): Set<Long> = coordinator.refreshHiddenClassicSlots(
+        all = all,
+        scene = scene,
+        readyAttachmentIds = readyAttachmentIds,
+        pbrResolver = pbrResolver,
+        readyAttachmentsVersion = readyAttachmentsVersion,
+        materialVersion = materialVersion,
+        baseColorResolver = baseColorResolver,
+    )
 
     /** Upload a freshly skinned system avatar body for [avatarLocalId]. Caller owns the returned [GpuFace]s. */
     fun buildAvatarBodyFaces(avatarLocalId: Long, fallbackScaleZ: Float): List<GpuFace> {
