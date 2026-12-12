@@ -315,7 +315,12 @@ class InventoryGiveAndFilterTest {
         GiveTestSim().use { sim ->
             val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val fixedNowMs = 1_765_000_500_000L
-            val session = ViewerSession(noHttp, sc, clock = { fixedNowMs })
+            val session = ViewerSession(
+                noHttp,
+                sc,
+                clock = { fixedNowMs },
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
             val loginResult = LoginResult(
                 agentId = sim.agent.toString(),
                 sessionId = UUID.randomUUID().toString(),
