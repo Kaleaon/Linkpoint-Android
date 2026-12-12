@@ -148,6 +148,7 @@ class EventQueue(
     private val maxTransientFailures: Int = 15,
     private val baseBackoffMs: Long = 1_000L,
     private val initialAck: Int? = null,
+    private val onAckUpdated: (Int) -> Unit = {},
     private val pollTimeoutMs: Int = 45_000,
 ) {
     suspend fun run(
@@ -166,6 +167,7 @@ class EventQueue(
             if (isOnline != null && !isOnline.value) {
                 isOnline.first { it }
                 if (!scope.isActive) return EventQueueExit.CANCELLED
+                failures = 0
             }
             try {
                 val req = Llsd.toXml(mapOf("ack" to ack, "done" to false))
@@ -196,6 +198,7 @@ class EventQueue(
                 val root = Llsd.parseXml(r.body).asLlsdMap() ?: continue
                 (root["id"] as? Number)?.toInt()?.let {
                     ack = it
+                    onAckUpdated(it)
                     onAck(it)
                 }
                 for (e in root["events"].asLlsdList().orEmpty()) {
@@ -211,9 +214,34 @@ class EventQueue(
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (e: java.net.SocketTimeoutException) {
+                if (isOnline != null && !isOnline.value) {
+                    isOnline.first { it }
+                    if (!scope.isActive) return EventQueueExit.CANCELLED
+                    failures = 0
+                    continue
+                }
+                val isConnectTimeout = e.message?.contains("connect", ignoreCase = true) == true
+                if (!isConnectTimeout) {
+                    // Normal long-poll read timeout with no events: keep ack and re-poll.
+                    failures = 0
+                    onPollSuccess()
+                    if (baseBackoffMs > 0L) delay(minOf(baseBackoffMs, 250L))
+                    continue
+                }
+                failures++
+                onTransientFailure(failures, e.message)
+                if (failures >= maxTransientFailures) {
+                    onError("The event queue keeps failing: ${e.message}")
+                    return EventQueueExit.MAX_FAILURES
+                }
+                val backoff = minOf(baseBackoffMs * failures, baseBackoffMs * 15)
+                if (backoff > 0L) delay(backoff)
             } catch (e: Exception) {
                 if (isOnline != null && !isOnline.value) {
                     isOnline.first { it }
+                    if (!scope.isActive) return EventQueueExit.CANCELLED
+                    failures = 0
                     continue
                 }
                 failures++

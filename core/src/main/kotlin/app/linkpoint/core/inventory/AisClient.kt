@@ -2,6 +2,7 @@ package app.linkpoint.core.inventory
 
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
+import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.core.net.Http
 import java.util.UUID
 import kotlinx.serialization.Serializable
@@ -12,22 +13,24 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 
 open class AisHttpException(
     val statusCode: Int,
     message: String,
-    cause: Throwable? = null
+    cause: Throwable? = null,
 ) : Exception(message, cause)
 
 class AisCapabilityUnavailableException(
     statusCode: Int,
     message: String,
-    cause: Throwable? = null
+    cause: Throwable? = null,
 ) : AisHttpException(statusCode, message, cause)
 
 @Serializable
@@ -61,7 +64,7 @@ data class AisLinkRequest(
 data class AisEmbeddedPayload(
     val items: List<AisEmbeddedItem>? = null,
     val links: List<AisEmbeddedLink>? = null,
-    val categories: List<AisEmbeddedItem>? = null
+    val categories: List<AisEmbeddedItem>? = null,
 )
 
 @Serializable
@@ -77,7 +80,7 @@ data class AisEmbeddedResponse(
 
 @Serializable
 data class AisItemEmbeddedMap(
-    val _embedded: Map<String, JsonElement>? = null
+    val _embedded: Map<String, JsonElement>? = null,
 )
 
 /** Result of an inventory mutation carrying any AIS v3 folder version updates (`_categories_versions` / `_updated_category_versions`). */
@@ -92,32 +95,65 @@ data class AisMutationResult<T>(
 }
 
 interface AisOperations {
-    suspend fun copyCategory(folderId: String, targetFolderId: String): String
-    suspend fun moveCategory(folderId: String, targetFolderId: String): String
-    suspend fun createFolder(parentId: String, name: String, folderType: Int = -1): String
+    suspend fun copyCategory(
+        folderId: String,
+        targetFolderId: String,
+    ): String
+
+    suspend fun moveCategory(
+        folderId: String,
+        targetFolderId: String,
+    ): String
+
+    suspend fun createFolder(
+        parentId: String,
+        name: String,
+        folderType: Int = -1,
+    ): String
+
     suspend fun deleteFolder(folderId: String): Boolean
+
     suspend fun deleteItem(itemId: String): Boolean
-    suspend fun postInventory(folderId: String, jsonPayload: String): String
 
-    suspend fun renameFolder(folderId: String, newName: String): String {
+    suspend fun postInventory(
+        folderId: String,
+        jsonPayload: String,
+    ): String
+
+    suspend fun renameFolder(
+        folderId: String,
+        newName: String,
+    ): String =
         throw AisCapabilityUnavailableException(501, "renameFolder not implemented by ${this::class.simpleName}")
-    }
 
-    suspend fun renameItem(itemId: String, newName: String): String {
-        throw AisCapabilityUnavailableException(501, "renameItem not implemented by ${this::class.simpleName}")
-    }
+    suspend fun renameItem(
+        itemId: String,
+        newName: String,
+    ): String = throw AisCapabilityUnavailableException(501, "renameItem not implemented by ${this::class.simpleName}")
 
-    suspend fun moveItem(itemId: String, targetFolderId: String, newName: String = ""): String {
-        throw AisCapabilityUnavailableException(501, "moveItem not implemented by ${this::class.simpleName}")
-    }
+    suspend fun updateItemProperties(
+        itemId: String,
+        update: InventoryItemPropertiesUpdate,
+    ): String =
+        throw AisCapabilityUnavailableException(
+            501,
+            "updateItemProperties not implemented by ${this::class.simpleName}",
+        )
 
-    suspend fun copyItem(itemId: String, targetFolderId: String, newName: String = ""): String {
-        throw AisCapabilityUnavailableException(501, "copyItem not implemented by ${this::class.simpleName}")
-    }
+    suspend fun moveItem(
+        itemId: String,
+        targetFolderId: String,
+        newName: String = "",
+    ): String = throw AisCapabilityUnavailableException(501, "moveItem not implemented by ${this::class.simpleName}")
 
-    suspend fun purgeFolder(folderId: String): Boolean {
+    suspend fun copyItem(
+        itemId: String,
+        targetFolderId: String,
+        newName: String = "",
+    ): String = throw AisCapabilityUnavailableException(501, "copyItem not implemented by ${this::class.simpleName}")
+
+    suspend fun purgeFolder(folderId: String): Boolean =
         throw AisCapabilityUnavailableException(501, "purgeFolder not implemented by ${this::class.simpleName}")
-    }
 
     suspend fun createLink(
         folderId: String,
@@ -168,35 +204,40 @@ interface AisTransport {
         method: String,
         url: String,
         body: String? = null,
-        headers: Map<String, String> = emptyMap()
+        headers: Map<String, String> = emptyMap(),
     ): AisHttpResponse
 }
 
 data class AisHttpResponse(
     val statusCode: Int,
-    val body: String
+    val body: String,
 )
 
 class OkHttpAisTransport(
-    private val httpClient: (method: String, url: String, body: String?, headers: Map<String, String>) -> AisHttpResponse
+    private val httpClient: (
+        method: String,
+        url: String,
+        body: String?,
+        headers: Map<String, String>,
+    ) -> AisHttpResponse,
 ) : AisTransport {
     override suspend fun execute(
         method: String,
         url: String,
         body: String?,
-        headers: Map<String, String>
+        headers: Map<String, String>,
     ): AisHttpResponse {
         val response = httpClient(method, url, body, headers)
         if (response.statusCode == 405 || response.statusCode == 501) {
             throw AisCapabilityUnavailableException(
                 response.statusCode,
-                "WebDAV verb $method unavailable or blocked by grid endpoint: HTTP ${response.statusCode}"
+                "WebDAV verb $method unavailable or blocked by grid endpoint: HTTP ${response.statusCode}",
             )
         }
         if (response.statusCode !in 200..299) {
             throw AisHttpException(
                 response.statusCode,
-                "AIS HTTP $method request failed with status code ${response.statusCode}"
+                "AIS HTTP $method request failed with status code ${response.statusCode}",
             )
         }
         return response
@@ -216,14 +257,15 @@ class HttpAisTransport(
     ): AisHttpResponse {
         val contentType = headers.entries.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }?.value
         val extraHeaders = headers.filterKeys { !it.equals("Content-Type", ignoreCase = true) }
-        val response = http.request(
-            method = method,
-            url = url,
-            body = body?.toByteArray(Charsets.UTF_8),
-            contentType = contentType,
-            headers = extraHeaders,
-            timeoutMs = timeoutMs,
-        )
+        val response =
+            http.request(
+                method = method,
+                url = url,
+                body = body?.toByteArray(Charsets.UTF_8),
+                contentType = contentType,
+                headers = extraHeaders,
+                timeoutMs = timeoutMs,
+            )
         if (response.status == 405 || response.status == 501) {
             throw AisCapabilityUnavailableException(
                 response.status,
@@ -246,17 +288,16 @@ class AisClient(
     private val maxLinksPerBatch: Int = MAX_LINKS_PER_BATCH,
     private val onFolderVersionsUpdated: ((Map<String, Int>) -> Unit)? = null,
 ) : AisOperations {
-
     init {
         require(maxLinksPerBatch > 0) { "maxLinksPerBatch must be positive, got $maxLinksPerBatch" }
     }
-
     private val baseUrl: String = capabilityUrl.trimEnd('/')
 
-    private val json = Json {
-        ignoreUnknownKeys = true
-        isLenient = true
-    }
+    private val json =
+        Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+        }
 
     override suspend fun copyCategory(folderId: String, targetFolderId: String): String {
         throw AisCapabilityUnavailableException(
@@ -329,6 +370,53 @@ class AisClient(
         return extractIdFromResponse(response.body, itemId)
     }
 
+    override suspend fun updateItemProperties(
+        itemId: String,
+        update: InventoryItemPropertiesUpdate,
+    ): String {
+        val bodyPayload =
+            buildJsonObject {
+                update.name?.let { put("name", it) }
+                update.description?.let { put("desc", it) }
+                if (
+                    update.nextOwnerMask != null ||
+                    update.groupMask != null ||
+                    update.everyoneMask != null ||
+                    update.groupId != null ||
+                    update.groupOwned != null
+                ) {
+                    put(
+                        "permissions",
+                        buildJsonObject {
+                            update.nextOwnerMask?.let { put("next_owner_mask", it) }
+                            update.groupMask?.let { put("group_mask", it) }
+                            update.everyoneMask?.let { put("everyone_mask", it) }
+                            update.groupId?.let { put("group_id", it.toString()) }
+                            update.groupOwned?.let { put("is_owner_group", it) }
+                        },
+                    )
+                }
+                if (update.saleType != null || update.salePrice != null) {
+                    put(
+                        "sale_info",
+                        buildJsonObject {
+                            update.saleType?.let { put("sale_type", it) }
+                            update.salePrice?.let { put("sale_price", it) }
+                        },
+                    )
+                }
+            }.toString()
+        val response =
+            transport.execute(
+                method = "PATCH",
+                url = "$baseUrl/item/$itemId",
+                body = bodyPayload,
+                headers = mapOf("Content-Type" to "application/json"),
+            )
+        notifyFolderVersions(response.body)
+        return extractIdFromResponse(response.body, itemId)
+    }
+
     override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String {
         val fields = LinkedHashMap<String, Any>().apply {
             put("parent_id", parseUuidOrString(targetFolderId))
@@ -386,7 +474,7 @@ class AisClient(
     override suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> {
         val response = transport.execute(
             method = "DELETE",
-            url = "$baseUrl/item/$itemId"
+            url = "$baseUrl/item/$itemId",
         )
         val ok = response.statusCode in 200..299
         val versions = if (ok) extractCategoryVersions(response.body) else emptyMap()
@@ -658,7 +746,10 @@ class AisClient(
         }
     }
 
-    private fun extractIdFromResponse(responseBody: String, fallbackId: String): String {
+    private fun extractIdFromResponse(
+        responseBody: String,
+        fallbackId: String,
+    ): String {
         if (responseBody.isBlank()) return fallbackId
         val trimmed = responseBody.trimStart()
         if (trimmed.startsWith("<")) {
