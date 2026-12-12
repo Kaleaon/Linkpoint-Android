@@ -235,6 +235,9 @@ class ViewerSession(
     initialDisplayNameFormat: DisplayNameFormat = DisplayNameFormat.DEFAULT,
     private val objectMetadataFlushWindowMs: Long = OBJECT_METADATA_FLUSH_WINDOW_MS,
     private val settleDelay: suspend (Long) -> Unit = { delay(it) },
+    private val eventQueueMinHeldPollMs: Long = EventQueue.DEFAULT_MIN_HELD_POLL_MS,
+    private val eventQueueStaleTimeoutMs: Long = DEFAULT_EVENT_QUEUE_STALE_TIMEOUT_MS,
+    private val maxEventQueueWatchdogRecoveries: Int = DEFAULT_MAX_EVENT_QUEUE_WATCHDOG_RECOVERIES,
 ) {
     private fun createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = circuitFactory?.invoke(circuitScope, host, port) ?: Circuit(
         scope = circuitScope,
@@ -282,8 +285,14 @@ class ViewerSession(
     /** Last successful EventQueueGet poll (clock ms); TeleportFinish arrives only via the event queue. */
     @Volatile private var lastEventQueueOkAt: Long = 0L
 
-    /** Consecutive MAX_FAILURES event-queue exits with no successful poll between them. */
+    /** Monotonic timestamp when the current EventQueueGet polling loop started (or was last restarted). */
+    @Volatile private var eventQueueStartedAt: Long = 0L
+
+    /** Consecutive MAX_FAILURES or watchdog event-queue recovery attempts with no successful poll between them. */
     @Volatile private var eventQueueRecoveryAttempts: Int = 0
+
+    /** True while an async EventQueue MAX_FAILURES restart is scheduled and waiting to call startCaps. */
+    private val eventQueueRecoveryPending = AtomicBoolean(false)
 
     /** Last acknowledged EventQueueGet event id for the current [lastEventQueueUrl], preserved across handover restarts. */
     @Volatile private var lastEventQueueAck: Int? = null
@@ -1752,7 +1761,9 @@ class ViewerSession(
         lastBakeCacheHashes.clear()
         cachedTextureSerial.set(1)
         lastEventQueueOkAt = 0L
+        eventQueueStartedAt = 0L
         eventQueueRecoveryAttempts = 0
+        eventQueueRecoveryPending.set(false)
         lastEventQueueAck = null
         lastEventQueueUrl = ""
         lastEventQueueStatus = 0
@@ -2435,8 +2446,14 @@ class ViewerSession(
     }
 
     private var capsJob: Job? = null
+
+    internal fun cancelCapsJobForTesting() {
+        capsJob?.cancel()
+    }
+
     private fun startCaps(seed: String, preserveEnvironment: Boolean = false, reuseExistingCaps: Boolean = false) {
         capsJob?.cancel()
+        eventQueueRecoveryPending.set(false)
         currentSeedCapability = seed
         if (!reuseExistingCaps) {
             lastEventQueueAck = null
@@ -2466,8 +2483,21 @@ class ViewerSession(
         capsJob = scope.launch {
             var goneRefreshes = 0
             var seedGoneProbes = 0
+            var seedTransientFailures = 0
             var reusedCaps = initialCaps
             while (isActive && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
+                if (reusedCaps == null) {
+                    val onlineFlow = networkMonitor?.isOnline
+                    if (onlineFlow != null && !onlineFlow.value) {
+                        onlineFlow.first { it }
+                        if (!isActive || currentSeedCapability != seed ||
+                            _state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT
+                        ) {
+                            return@launch
+                        }
+                        seedTransientFailures = 0
+                    }
+                }
                 try {
                     val wasReused = reusedCaps != null
                     val seedResult = if (reusedCaps != null) {
@@ -2476,6 +2506,7 @@ class ViewerSession(
                         Caps.fetchWithFeatures(http, seed, wantedCaps, endpointPolicy = endpointPolicy).also {
                             seedCapabilityConsumed = true
                             seedGoneProbes = 0
+                            seedTransientFailures = 0
                         }
                     }
                     val caps = seedResult.caps
@@ -2520,12 +2551,15 @@ class ViewerSession(
                         lastEventQueueUrl = eq
                         lastEventQueueAck = null
                     }
+                    eventQueueStartedAt = monotonicClock()
                     val exit = EventQueue(
                         http = http,
                         url = eq,
                         isOnline = networkMonitor?.isOnline,
                         baseBackoffMs = eventQueueBaseBackoffMs,
                         initialAck = lastEventQueueAck,
+                        clock = monotonicClock,
+                        minHeldPollMs = eventQueueMinHeldPollMs,
                     ).run(
                         this,
                         ::onEvent,
@@ -2612,31 +2646,36 @@ class ViewerSession(
                                 )
                                 return@launch
                             }
+                            eventQueueRecoveryPending.set(true)
                             val restartQueue: suspend () -> Unit = {
-                                if (currentSeedCapability == seed && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
-                                    if (seedCapabilityConsumed && _capabilities.value.containsKey("EventQueueGet")) {
-                                        startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
-                                    } else {
-                                        try {
-                                            val fetched = Caps.fetch(http, seed, wantedCaps, endpointPolicy = endpointPolicy).also { seedCapabilityConsumed = true }
-                                            val updated = capabilitySeparator.updateActiveCapabilities(
-                                                expectedGridKey = capGridKey,
-                                                expectedGeneration = capGen,
-                                                seedCapabilityUrl = seed,
-                                                capabilities = fetched,
-                                                loginRaw = login?.raw,
-                                            )
-                                            if (updated != null) {
-                                                _capabilities.value = updated.capabilities
-                                                _gridCapabilityProfile.value = updated
-                                                startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
+                                try {
+                                    if (currentSeedCapability == seed && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
+                                        if (seedCapabilityConsumed && _capabilities.value.containsKey("EventQueueGet")) {
+                                            startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
+                                        } else {
+                                            try {
+                                                val fetched = Caps.fetch(http, seed, wantedCaps, endpointPolicy = endpointPolicy).also { seedCapabilityConsumed = true }
+                                                val updated = capabilitySeparator.updateActiveCapabilities(
+                                                    expectedGridKey = capGridKey,
+                                                    expectedGeneration = capGen,
+                                                    seedCapabilityUrl = seed,
+                                                    capabilities = fetched,
+                                                    loginRaw = login?.raw,
+                                                )
+                                                if (updated != null) {
+                                                    _capabilities.value = updated.capabilities
+                                                    _gridCapabilityProfile.value = updated
+                                                    startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
+                                                }
+                                            } catch (_: CapabilityGoneException) {
+                                                // Hand back to the caps supervisor below: it
+                                                // probes the seed, then disconnects for re-login.
+                                                startCaps(seed, preserveEnvironment = true)
                                             }
-                                        } catch (_: CapabilityGoneException) {
-                                            // Hand back to the caps supervisor below: it
-                                            // probes the seed, then disconnects for re-login.
-                                            startCaps(seed, preserveEnvironment = true)
                                         }
                                     }
+                                } finally {
+                                    eventQueueRecoveryPending.set(false)
                                 }
                             }
                             if (errorRecoveryManager != null) {
@@ -2722,68 +2761,83 @@ class ViewerSession(
                     continue
                 } catch (e: Exception) {
                     requestOfflineMsgsUdpFallback()
+                    if (currentSeedCapability != seed ||
+                        _state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT
+                    ) {
+                        return@launch
+                    }
                     if (ErrorRecoveryManager.isNonRetryable(e)) {
+                        _capabilities.value = emptyMap()
+                        environmentBaseUrl = null
                         errorRecoveryManager?.logTelemetry(
                             "caps",
                             "CAPS_FETCH_GONE",
                             "Seed capability unavailable: ${e.message}",
                         )
-                        if (errorRecoveryManager == null) {
-                            _notices.tryEmit(ViewerNotice.Error("Could not reach the region's capabilities: ${e.message}"))
-                        }
+                        teardown(preserveVoiceIntent = true)
+                        _notices.tryEmit(
+                            ViewerNotice.Disconnected(
+                                "Could not reach the region's capabilities: ${e.message}",
+                            ),
+                        )
                         return@launch
                     }
-                    if (errorRecoveryManager != null && !seedCapabilityConsumed && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
-                        errorRecoveryManager.enqueueRetryAsync(
-                            category = "caps",
-                            code = "CAPS_FETCH",
-                            description = "Refresh region capabilities",
+                    val onlineFlow = networkMonitor?.isOnline
+                    if (onlineFlow != null && !onlineFlow.value) {
+                        errorRecoveryManager?.logTelemetry(
+                            "caps",
+                            "CAPS_FETCH_OFFLINE",
+                            "Pausing seed capability retry while offline: ${e.message}",
+                        )
+                        onlineFlow.first { it }
+                        if (!isActive || currentSeedCapability != seed ||
+                            _state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT
                         ) {
-                            if (currentSeedCapability == seed && !seedCapabilityConsumed && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
-                                try {
-                                    val refreshedResult = Caps.fetchWithFeatures(http, seed, wantedCaps, endpointPolicy = endpointPolicy).also { seedCapabilityConsumed = true }
-                                    val refreshed = refreshedResult.caps
-                                    val updated = capabilitySeparator.updateActiveCapabilities(
-                                        expectedGridKey = capGridKey,
-                                        expectedGeneration = capGen,
-                                        seedCapabilityUrl = seed,
-                                        capabilities = refreshed,
-                                        simulatorFeatures = refreshedResult.simulatorFeatures,
-                                        loginRaw = login?.raw,
-                                    ) ?: return@enqueueRetryAsync
-                                    configureRegionAppearanceSsa(updated.capabilities, refreshedResult.simulatorFeatures)
-                                    _capabilities.value = updated.capabilities
-                                    _gridCapabilityProfile.value = updated
-                                    if (refreshed.containsKey("ObjectMedia")) {
-                                        scene.markAllMediaDirty()
-                                        checkObjectMedia()
-                                    }
-                                    scope.launch { fetchPendingGestureAssets() }
-                                    scope.launch {
-                                        voice.onRegionEntered(
-                                            seedUrl = seed,
-                                            prefetchedFeatures = refreshedResult.simulatorFeatures,
-                                            featuresCapUrl = refreshed["SimulatorFeatures"],
-                                            seedAlreadyFetched = true,
-                                        )
-                                    }
-                                    refreshed["ExtEnvironment"]?.let { url ->
-                                        environmentBaseUrl = url
-                                        if (!preserveEnvironment || regionEnvironment === RegionEnvironment.FALLBACK) {
-                                            requestEnvironment(null)
-                                        }
-                                    }
-                                    startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
-                                } catch (_: CapabilityGoneException) {
-                                    // Hand back to the caps supervisor: it probes
-                                    // the seed, then disconnects for re-login.
-                                    startCaps(seed, preserveEnvironment = true)
-                                }
-                            }
+                            return@launch
                         }
-                    } else {
-                        _notices.tryEmit(ViewerNotice.Error("Could not reach the region's capabilities: ${e.message}"))
+                        seedTransientFailures = 0
+                        continue
                     }
+                    if (!seedCapabilityConsumed) {
+                        seedTransientFailures++
+                        val shift = (seedTransientFailures - 1).coerceIn(0, 5)
+                        val backoffMs = if (eventQueueBaseBackoffMs > 0L) {
+                            minOf(eventQueueBaseBackoffMs * (1L shl shift), SEED_FETCH_MAX_BACKOFF_MS)
+                        } else {
+                            0L
+                        }
+                        if (seedTransientFailures == 1 && errorRecoveryManager == null) {
+                            _notices.tryEmit(ViewerNotice.Error("Could not reach the region's capabilities: ${e.message}"))
+                        }
+                        if (seedTransientFailures == 1 || seedTransientFailures % 5 == 0) {
+                            errorRecoveryManager?.logTelemetry(
+                                "caps",
+                                "CAPS_FETCH_RETRY",
+                                "Seed capability fetch failed (attempt $seedTransientFailures/$MAX_SEED_TRANSIENT_RETRIES, backoff=${backoffMs}ms): ${e.message}",
+                            )
+                        }
+                        if (seedTransientFailures >= MAX_SEED_TRANSIENT_RETRIES) {
+                            errorRecoveryManager?.logTelemetry(
+                                "caps",
+                                "CAPS_FETCH_EXHAUSTED",
+                                "Seed capability fetch failed after $seedTransientFailures attempts: ${e.message}",
+                            )
+                            _notices.tryEmit(ViewerNotice.Error("Could not reach the region's capabilities: ${e.message}"))
+                            return@launch
+                        }
+                        if (backoffMs > 0L) {
+                            delay(backoffMs)
+                        }
+                        continue
+                    }
+                    // Seed was already consumed: never re-POST it; reuse existing EventQueueGet if present.
+                    val existing = _capabilities.value
+                    if (existing.containsKey("EventQueueGet")) {
+                        reusedCaps = existing
+                        if (eventQueueBaseBackoffMs > 0L) delay(eventQueueBaseBackoffMs)
+                        continue
+                    }
+                    _notices.tryEmit(ViewerNotice.Error("Could not reach the region's capabilities: ${e.message}"))
                     return@launch
                 }
             }
@@ -16053,7 +16107,9 @@ class ViewerSession(
         currentSeedCapability = ""
         seedCapabilityConsumed = false
         lastEventQueueOkAt = 0L
+        eventQueueStartedAt = 0L
         eventQueueRecoveryAttempts = 0
+        eventQueueRecoveryPending.set(false)
         lastEventQueueAck = null
         lastEventQueueUrl = ""
         lastEventQueueStatus = 0
@@ -16664,6 +16720,10 @@ class ViewerSession(
 
         /** Seed-gone re-probes (1+2+4+8s backoff, ~15s total) before disconnecting for re-login. */
         private const val MAX_SEED_GONE_PROBES = 4
+        private const val MAX_SEED_TRANSIENT_RETRIES = 15
+        private const val SEED_FETCH_MAX_BACKOFF_MS = 30_000L
+        internal const val DEFAULT_EVENT_QUEUE_STALE_TIMEOUT_MS = 90_000L
+        internal const val DEFAULT_MAX_EVENT_QUEUE_WATCHDOG_RECOVERIES = 2
         internal const val MAX_BUFFERED_TASK_XFER_PACKETS = 64
         internal const val TASK_INVENTORY_XFER_TIMEOUT_MS = 10_000L
 
@@ -16788,7 +16848,61 @@ class ViewerSession(
                 if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
                     return
                 }
+                continue
             }
+            if (_state.value == ConnectionState.CONNECTED) {
+                checkEventQueueLiveness()
+                if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
+                    return
+                }
+            }
+        }
+    }
+
+    private suspend fun checkEventQueueLiveness() {
+        if (_state.value != ConnectionState.CONNECTED) return
+        if (recoveryInProgress.get() || handoverInProgress.get() || eventQueueRecoveryPending.get()) return
+        if (networkMonitor?.isOnline?.value == false) return
+
+        val seed = currentSeedCapability
+        val existingCaps = _capabilities.value
+        val hasEventQueueCap = existingCaps.containsKey("EventQueueGet")
+        val needsInitialSeed = seed.isNotBlank() && !seedCapabilityConsumed
+        if (!hasEventQueueCap && !needsInitialSeed) return
+
+        val capsActive = capsJob?.isActive == true
+        val now = monotonicClock()
+        val eqRefAt = maxOf(lastEventQueueOkAt, eventQueueStartedAt)
+        val eqStalled = hasEventQueueCap && eqRefAt > 0L && (now - eqRefAt) > eventQueueStaleTimeoutMs
+        if (capsActive && !eqStalled) return
+
+        val reason = if (!capsActive) "inactive" else "stalled (${now - eqRefAt}ms > ${eventQueueStaleTimeoutMs}ms)"
+        val attempts = ++eventQueueRecoveryAttempts
+        errorRecoveryManager?.logTelemetry(
+            "caps",
+            "EVENT_QUEUE_WATCHDOG_RECOVERY",
+            "reason=$reason attempt=$attempts/$maxEventQueueWatchdogRecoveries seedConsumed=$seedCapabilityConsumed " +
+                "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else now - lastEventQueueOkAt}",
+        )
+        if (attempts > maxEventQueueWatchdogRecoveries) {
+            _capabilities.value = emptyMap()
+            environmentBaseUrl = null
+            teardown(preserveVoiceIntent = true)
+            _notices.tryEmit(
+                ViewerNotice.Disconnected(
+                    "The region's event queue stopped responding and could not be restored",
+                ),
+            )
+            return
+        }
+
+        // Preserve single-use seed semantics and lastEventQueueAck across restarts without
+        // refreshing lastEventQueueOkAt or resetting eventQueueRecoveryAttempts.
+        eventQueueStartedAt = now
+        if (hasEventQueueCap) {
+            startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
+        } else if (needsInitialSeed) {
+            startCaps(seed, preserveEnvironment = true, reuseExistingCaps = false)
         }
     }
 
