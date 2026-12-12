@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
@@ -38,6 +39,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,8 +50,11 @@ import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -166,7 +171,9 @@ fun PresenceSettingsDialog(
         title = { Text(stringResource(R.string.social_presence_and_logs_presence_auto_response)) },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 ThemedSectionTitle("Current Status")
@@ -524,14 +531,22 @@ fun ChatLogHistorySheet(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
+                                        val authorshipPrefix = if (entry.outgoing) "You" else "Incoming"
                                         Text(
-                                            text = entry.senderName,
+                                            text = "$authorshipPrefix · ${entry.senderName}",
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             color = if (entry.outgoing) cs.primary else cs.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .semantics(
+                                                    properties = AccessibleControlsDefaults.buildStatusSemantics(
+                                                        label = entry.senderName,
+                                                        state = if (entry.outgoing) "Outgoing" else "Incoming",
+                                                    ),
+                                                ),
                                         )
                                         Text(
                                             text = "${entry.channelLabel} · ${timeFmt.format(Date(entry.timestampMs))}",
@@ -763,18 +778,14 @@ private fun SavedAccountRow(
                 }
             }
             if (!isActive) {
-                ThemedButton(
+                ThemedEntityActionButton(
+                    actionLabel = stringResource(R.string.social_presence_and_logs_switch),
+                    entityName = profile.residentName,
+                    style = EntityActionButtonStyle.TONAL,
+                    icon = Icons.Filled.SwapHoriz,
                     onClick = onSwitch,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("alt_switch_${profile.gridKey}_${profile.residentName}"),
-                    variant = ThemedButtonVariant.TONAL,
-                ) {
-                    Icon(Icons.Filled.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.social_presence_and_logs_switch))
-                }
+                    modifier = Modifier.testTag("alt_switch_${profile.gridKey}_${profile.residentName}"),
+                )
             }
             IconButton(
                 onClick = onRemove,

@@ -39,6 +39,9 @@ class ThemedToolPanelStyleTest {
             NavChrome.COMPACT_DOCK,
             NavChrome.STARGATE_COMMAND,
             NavChrome.MAC_AQUA,
+            NavChrome.SWISS_GRID,
+            NavChrome.BRUTALIST,
+            NavChrome.CYBERPUNK,
         )
 
         for (layout in LayoutPacks.ALL) {
@@ -109,7 +112,7 @@ class ThemedToolPanelStyleTest {
 
                 val expectedSpine = when (layout.navChrome) {
                     NavChrome.LCARS_SPLIT_FRAME -> PanelSpineStyle.LCARS_ELBOW
-                    NavChrome.LEFT_RAIL -> PanelSpineStyle.ART_DECO_RULE
+                    NavChrome.LEFT_RAIL, NavChrome.SWISS_GRID -> PanelSpineStyle.ART_DECO_RULE
                     else -> PanelSpineStyle.NONE
                 }
                 assertEquals("${palette.key}×${layout.key} spine", expectedSpine, style.spine)
@@ -147,6 +150,7 @@ class ThemedToolPanelStyleTest {
                     NavChrome.BOTTOM_TERMINAL,
                     NavChrome.PIP_BOY,
                     NavChrome.WINAMP_CLASSIC,
+                    NavChrome.BRUTALIST,
                     -> PanelSubtitlePlacement.BELOW_HEADER
                     else -> PanelSubtitlePlacement.IN_HEADER
                 }

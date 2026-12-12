@@ -44,9 +44,13 @@ class MockGrid(
     val chatReceived = java.util.concurrent.CopyOnWriteArrayList<String>()
     val chatMessagesWithChannel = java.util.concurrent.CopyOnWriteArrayList<Pair<Int, String>>()
     val inventoryFolderRequests = java.util.concurrent.CopyOnWriteArrayList<UUID>()
+    /** Each `FetchInventoryDescendents2` POST request's list of requested folder IDs, in arrival order. */
+    val inventoryFetchBatchRequests = java.util.concurrent.CopyOnWriteArrayList<List<UUID>>()
     val extraSkeletonFolders = java.util.concurrent.CopyOnWriteArrayList<MockInventoryFolderSpec>()
     val extraFolderItems = java.util.concurrent.ConcurrentHashMap<UUID, List<MockInventoryItemSpec>>()
     @Volatile var failInventoryFetch: Boolean = false
+    /** Maximum number of requested folders returned per `/inv` POST (set to 1 to simulate a single-folder server). */
+    @Volatile var maxInventoryFoldersPerResponse: Int = Int.MAX_VALUE
     /** Whether to reply to `Msg.LinkInventoryItem` with `Msg.UpdateCreateInventoryItem`. */
     @Volatile var replyToLinkInventoryItem: Boolean = true
     val packetsReceived = java.util.concurrent.CopyOnWriteArrayList<Int>()
@@ -192,55 +196,63 @@ class MockGrid(
         }
         http.createContext("/inv") { ex ->
             val req = Llsd.parseXml(ex.requestBody.readBytes()) as? Map<*, *>
-            val asked = ((req?.get("folders") as? List<*>)?.firstOrNull() as? Map<*, *>)?.get("folder_id") as? UUID
-            if (asked != null) inventoryFolderRequests += asked
+            val requestedFolders = (req?.get("folders") as? List<*>)
+                .orEmpty()
+                .mapNotNull { (it as? Map<*, *>)?.get("folder_id") as? UUID }
+            inventoryFetchBatchRequests += requestedFolders
+            inventoryFolderRequests += requestedFolders
             if (failInventoryFetch) {
                 reply(ex, 503, "text/plain", ByteArray(0))
                 return@createContext
             }
-            val defaultChildren = when (asked) {
-                INV_ROOT -> listOf(
-                    Triple(INV_TEXTURES, "Textures", 0),
-                    Triple(INV_OBJECTS, "Objects", 6),
-                    Triple(INV_NOTES, "Notecards", 7),
-                    Triple(INV_CARDS, "Calling Cards", 2),
-                )
-                else -> emptyList()
-            }
-            val extraChildren = if (asked != null) {
-                extraSkeletonFolders
+            val limit = maxInventoryFoldersPerResponse.coerceAtLeast(0)
+            val responseFolders = requestedFolders.take(limit).map { asked ->
+                val defaultChildren = when (asked) {
+                    INV_ROOT -> listOf(
+                        Triple(INV_TEXTURES, "Textures", 0),
+                        Triple(INV_OBJECTS, "Objects", 6),
+                        Triple(INV_NOTES, "Notecards", 7),
+                        Triple(INV_CARDS, "Calling Cards", 2),
+                    )
+                    else -> emptyList()
+                }
+                val extraChildren = extraSkeletonFolders
                     .filter { it.parentId == asked }
                     .map { Triple(it.id, it.name, it.typeDefault) }
-            } else {
-                emptyList()
-            }
-            val children = defaultChildren + extraChildren
-            val defaultItems = when (asked) {
-                INV_TEXTURES -> listOf(
-                    MockInventoryItemSpec(UUID(100, 1), INV_TEXTURES, "Checker board", 0),
-                    MockInventoryItemSpec(UUID(100, 2), INV_TEXTURES, "Grass", 0),
-                )
-                INV_NOTES -> listOf(MockInventoryItemSpec(UUID(100, 3), INV_NOTES, "Read me", 7))
-                INV_OBJECTS -> listOf(MockInventoryItemSpec(UUID(100, 4), INV_OBJECTS, "Red box", 6))
-                else -> emptyList()
-            }
-            val items = defaultItems + (asked?.let { extraFolderItems[it] }.orEmpty())
-            val body = mapOf("folders" to listOf(mapOf(
-                "folder_id" to asked, "owner_id" to agent, "version" to 1, "descendents" to children.size + items.size,
-                "categories" to children.map { (id, name, typeDefault) -> mapOf("category_id" to id, "parent_id" to asked, "name" to name, "type_default" to typeDefault, "version" to 1) },
-                "items" to items.map { item ->
-                    mapOf(
-                        "item_id" to item.id,
-                        "parent_id" to item.parentId,
-                        "name" to item.name,
-                        "type" to item.assetType,
-                        "inv_type" to item.invType,
-                        "desc" to item.desc,
-                        "asset_id" to item.assetId,
-                        "flags" to item.flags,
+                val children = defaultChildren + extraChildren
+                val defaultItems = when (asked) {
+                    INV_TEXTURES -> listOf(
+                        MockInventoryItemSpec(UUID(100, 1), INV_TEXTURES, "Checker board", 0),
+                        MockInventoryItemSpec(UUID(100, 2), INV_TEXTURES, "Grass", 0),
                     )
-                },
-            )))
+                    INV_NOTES -> listOf(MockInventoryItemSpec(UUID(100, 3), INV_NOTES, "Read me", 7))
+                    INV_OBJECTS -> listOf(MockInventoryItemSpec(UUID(100, 4), INV_OBJECTS, "Red box", 6))
+                    else -> emptyList()
+                }
+                val items = defaultItems + extraFolderItems[asked].orEmpty()
+                mapOf(
+                    "folder_id" to asked,
+                    "owner_id" to agent,
+                    "version" to 1,
+                    "descendents" to children.size + items.size,
+                    "categories" to children.map { (id, name, typeDefault) ->
+                        mapOf("category_id" to id, "parent_id" to asked, "name" to name, "type_default" to typeDefault, "version" to 1)
+                    },
+                    "items" to items.map { item ->
+                        mapOf(
+                            "item_id" to item.id,
+                            "parent_id" to item.parentId,
+                            "name" to item.name,
+                            "type" to item.assetType,
+                            "inv_type" to item.invType,
+                            "desc" to item.desc,
+                            "asset_id" to item.assetId,
+                            "flags" to item.flags,
+                        )
+                    },
+                )
+            }
+            val body = mapOf("folders" to responseFolders)
             reply(ex, 200, "application/llsd+xml", Llsd.toXml(body).toByteArray())
         }
         http.createContext("/tex") { ex ->
@@ -369,6 +381,7 @@ class MockGrid(
                 if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
                 when (p.messageId) {
                     Msg.CompleteAgentMovement -> if (scenario == null) scenario = Thread({ runScenario() }, "mockgrid-scenario").apply { isDaemon = true; start() }
+                    Msg.AgentWearablesRequest -> send(Msg.AgentWearablesUpdate, WireWriter().uuid(agent).uuid(session).u32(1).u8(0).toByteArray())
                     Msg.ChatFromViewer -> {
                         val r = WireReader(p.body); r.uuid(); r.uuid(); val text = r.str2(); r.u8(); val channel = r.s32()
                         chatReceived += text
