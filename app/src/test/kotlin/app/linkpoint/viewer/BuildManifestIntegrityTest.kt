@@ -287,7 +287,6 @@ class BuildManifestIntegrityTest {
     fun filesNamedDirectlyByBuildScriptsExist() {
         val root = repoRoot()
         for (rel in listOf(
-            "app/lint-baseline.xml",
             "app/proguard-rules.pro",
             ".githooks/pre-commit",
             ".githooks/pre-push",

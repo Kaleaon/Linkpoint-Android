@@ -7,8 +7,8 @@ Linkpoint-Android verifies every pull request and publishes releases automatical
 Every `pull_request` (and manual `workflow_dispatch`) runs two isolated read-only jobs with per-PR concurrency cancellation. Each job first checks changed files against the PR base: if a pull request touches only `**.md` or `docs/**`, JDK, Android SDK, and Gradle steps are skipped so both required branch-protection checks still conclude with `success` immediately.
 
 1. **Core & MockGrid JVM Tests** (`core-and-mockgrid`) — runs purely on JDK 21 without setting up the Android SDK by skipping `:app` in `settings.gradle.kts`:
-   `./gradlew :core:test :mockgrid:classes -Plinkpoint.jvmOnly=true --continue --build-cache --no-daemon`
-2. **Android App Unit Tests, Lint & Debug APK** (`app-checks`) — compiles and checks Filament `.filamat` freshness, then runs `./gradlew :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --continue --build-cache --no-daemon`
+   `./gradlew :core:test :mockgrid:classes -Plinkpoint.jvmOnly=true --dependency-verification=strict --continue --build-cache --no-daemon`
+2. **Android App Unit Tests, Lint & Debug APK** (`app-checks`) — compiles and checks Filament `.filamat` freshness, then runs `./gradlew :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --dependency-verification=strict --continue --build-cache --no-daemon`
 
 Pull-request runs configure `gradle/actions/setup-gradle@v5` with `cache-read-only: true` so `.github/workflows/publish.yml` remains the sole `main` Gradle cache writer. Android jobs cache `$ANDROID_HOME/platforms/android-37.0` + `$ANDROID_HOME/build-tools/37.0.0` via `actions/cache@v5` (using targeted non-recursive ownership on `platforms/android-37.0`, `build-tools/37.0.0`, and `licenses`, re-accepting SDK licenses on every run while skipping `sdkmanager` package downloads on cache hits). On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
 
@@ -139,11 +139,18 @@ Open the failed run in the Actions tab — the step that failed is the
 diagnosis, and any failing JUnit XML or Android Lint reports are attached
 as the `publish-failure-reports-<run number>` workflow artifact. Common causes: a
 failing `:core` or `:app` unit test or new Android Lint error (fix the
-issue locally with `./gradlew :core:test :app:testDebugUnitTest :app:lintDebug`),
+issue locally with `./gradlew :core:test :app:testDebugUnitTest :app:lintDebug --dependency-verification=strict`),
 a missing `gradlew` execute bit (guarded by `.githooks/pre-commit` and
-`chmod +x` in CI), or Maven Central rate-limiting on a cold cache
-(`gradle/actions/setup-gradle@v5` persists the Gradle wrapper distribution,
-Maven artifacts, and `--build-cache` task outputs across runs alongside
-`actions/cache@v5` for Android SDK `platforms;android-37.0` and
+`chmod +x` in CI), a dependency verification failure after upgrading a
+library or plugin in `gradle/libs.versions.toml` (refresh
+`gradle/verification-metadata.xml` and `gradle/verification-keyring.keys`
+locally with
+`./gradlew :core:test :mockgrid:classes :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --write-verification-metadata pgp,sha256 --export-keys`,
+restore `<key-servers enabled="false"/>` with group-scoped `<trusted-keys>` and
+multi-OS `aapt2` SHA-256 digests, and re-verify with
+`--dependency-verification=strict`), or Maven Central rate-limiting on a cold
+cache (`gradle/actions/setup-gradle@v5` persists the Gradle wrapper
+distribution, Maven artifacts, and `--build-cache` task outputs across runs
+alongside `actions/cache@v5` for Android SDK `platforms;android-37.0` and
 `build-tools;37.0.0`, while SDK licenses are re-accepted on every run;
 re-run the workflow if an initial cold populate hits HTTP 429).

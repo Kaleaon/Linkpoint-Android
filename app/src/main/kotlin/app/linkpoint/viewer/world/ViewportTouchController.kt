@@ -46,8 +46,7 @@ class ViewportTouchController(
     private var mouselookExitAccumMeters = 0f
     private var hudGrabPointerId = MotionEvent.INVALID_POINTER_ID
 
-    // dispatchTap calls v.performClick() in both branches on tap completion.
-    @SuppressLint("ClickableViewAccessibility")
+    @SuppressLint("ClickableViewAccessibility") // dispatchTap() invokes v.performClick() on tap
     override fun onTouch(v: View, e: MotionEvent): Boolean {
         val worldSv = v as? WorldSurfaceView
         when (e.actionMasked) {

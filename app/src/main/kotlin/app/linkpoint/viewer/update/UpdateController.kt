@@ -161,7 +161,7 @@ class UpdateController(
 
     /** Send the user to the per-app "Install unknown apps" settings screen. */
     fun openInstallSettings() {
-        runCatching { app.startActivity(UpdateInstaller.unknownSourcesSettingsIntent(app)) }
+        val _ = runCatching { app.startActivity(UpdateInstaller.unknownSourcesSettingsIntent(app)) }
     }
 
     /** After returning from Settings: install if the grant landed, otherwise keep explaining. */
