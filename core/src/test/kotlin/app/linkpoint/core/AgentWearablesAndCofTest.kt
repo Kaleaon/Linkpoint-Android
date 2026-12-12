@@ -651,7 +651,8 @@ class AgentWearablesAndCofTest {
 
                 waitUntil { aisPosts.isNotEmpty() }
                 assertEquals(1, aisPosts.size)
-                assertEquals("$fakeAisBase/category/$cofId", aisPosts[0].first)
+                assertTrue(aisPosts[0].first.startsWith("$fakeAisBase/category/$cofId?tid="))
+                UUID.fromString(aisPosts[0].first.substringAfter("?tid="))
                 assertTrue(aisPosts[0].second.contains(gloves.id.toString()))
                 assertTrue("UDP LinkInventoryItem should not be sent when AISv3 succeeded", sim.linkedItems.isEmpty())
             } finally {
@@ -971,7 +972,9 @@ class AgentWearablesAndCofTest {
                 waitUntil {
                     sim.linkedItems.any { it.second == tattoo1.id } &&
                         sim.linkedItems.any { it.second == tattoo2.id } &&
-                        sim.nowWearing.lastOrNull()?.count { it.first != Messages.NULL_UUID } == 2
+                        sim.nowWearing.lastOrNull()?.count { it.first != Messages.NULL_UUID } == 2 &&
+                        session.inventory.value.items[cofId].orEmpty().any { it.assetId == tattoo1.id } &&
+                        session.inventory.value.items[cofId].orEmpty().any { it.assetId == tattoo2.id }
                 }
                 assertEquals(listOf(tattoo1.id, tattoo2.id), session.wornWearables.value[WearableType.TATTOO]?.map { it.itemId })
                 assertEquals(

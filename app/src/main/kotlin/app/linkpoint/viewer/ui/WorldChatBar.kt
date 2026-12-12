@@ -58,6 +58,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -80,6 +85,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -343,6 +349,7 @@ fun dispatchChatOrSlashCommand(
         host.session.sendChat(text = text, chatType = chatType, channel = channel)
     },
     onFocusCameraTarget = { host.focusCameraTarget.value = it },
+    onStopAutoPilot = { reason -> host.stopWalkToWaypoint(reason) },
 )
 
 internal fun dispatchChatOrSlashCommand(
@@ -354,6 +361,7 @@ internal fun dispatchChatOrSlashCommand(
         session.sendChat(text = text, chatType = chatType, channel = channel)
     },
     onFocusCameraTarget: (Vec3) -> Unit = {},
+    onStopAutoPilot: (reason: String) -> Unit = { reason -> session.stopAutoPilot(reason) },
 ): Boolean {
     val action = parseViewerSlashCommand(raw, range) ?: return false
     if (session.state.value != ConnectionState.CONNECTED) return false
@@ -398,7 +406,7 @@ internal fun dispatchChatOrSlashCommand(
             SlashCommandAction.TeleportHome -> session.teleportHome()
             SlashCommandAction.SetHomeHere -> session.setHomeHere()
             is SlashCommandAction.CreateLandmarkHere -> session.createLandmarkHere(action.name)
-            SlashCommandAction.StopAutoPilot -> session.stopAutoPilot("Auto-Pilot stopped")
+            SlashCommandAction.StopAutoPilot -> onStopAutoPilot("Auto-Pilot stopped")
             is SlashCommandAction.FollowResident -> {
                 val match = session.nearby.value.firstOrNull {
                     it.name?.contains(action.query, ignoreCase = true) == true
@@ -439,6 +447,7 @@ fun WorldChatBar(
     onOpenFullChat: () -> Unit,
     modifier: Modifier = Modifier,
     onMessageSent: () -> Unit = {},
+    onDismissed: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
@@ -512,6 +521,10 @@ fun WorldChatBar(
                     focusManager.clearFocus()
                     onOpenFullChat()
                 },
+                onLinkClick = { uri, sender ->
+                    focusManager.clearFocus()
+                    host.handleViewerUri(uri, sourceLabel = sender)
+                },
             )
         }
 
@@ -575,7 +588,7 @@ fun WorldChatBar(
                 Box(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .clickable(role = Role.Button) {
                             performHaptic(HapticEffect.CHIP_TAP)
                             range = range.next()
@@ -588,7 +601,7 @@ fun WorldChatBar(
                     contentAlignment = Alignment.Center,
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         color = rangeAccent,
                         contentColor = rangeOnAccent,
                     ) {
@@ -635,7 +648,22 @@ fun WorldChatBar(
                             .fillMaxWidth()
                             .focusRequester(focusRequester)
                             .worldTextInputFocus(host.worldInput)
-                            .onFocusChanged { inputFocused = it.isFocused }
+                            .onPreviewKeyEvent { keyEvent ->
+                                if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
+                                    focusManager.clearFocus()
+                                    onDismissed()
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                            .onFocusChanged { focusState ->
+                                val wasFocused = inputFocused
+                                inputFocused = focusState.isFocused
+                                if (wasFocused && !focusState.isFocused) {
+                                    onDismissed()
+                                }
+                            }
                             .semantics {
                                 contentDescription = range.placeholder
                             }
@@ -670,6 +698,7 @@ private fun WorldChatMiniFeed(
     border: BorderStroke,
     shape: Shape,
     onOpenFullChat: () -> Unit,
+    onLinkClick: (uri: String, sender: String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
@@ -749,13 +778,15 @@ private fun WorldChatMiniFeed(
                                 color = if (entry.outgoing) cs.primary else cs.tertiary,
                                 maxLines = 1,
                             )
-                            Text(
-                                text = body,
+                            LinkifiedMessageText(
+                                messageId = entry.id,
+                                rawText = body,
+                                onLinkClick = { uri -> onLinkClick(uri, sender) },
+                                modifier = Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurface,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
                             )
                         }
                     }

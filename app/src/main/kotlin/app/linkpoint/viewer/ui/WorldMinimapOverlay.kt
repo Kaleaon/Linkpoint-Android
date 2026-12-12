@@ -28,7 +28,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -38,6 +40,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.NearbyAvatar
@@ -79,6 +82,12 @@ fun WorldMinimapOverlay(
     if (!state.visible || !rlvaCanShowMinimap) return
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val currentSelfPos by rememberUpdatedState(selfPos)
+    val currentCameraYawRad by rememberUpdatedState(cameraYawRad)
+    val currentZoom by rememberUpdatedState(state.zoom)
+    val currentRotateWithCamera by rememberUpdatedState(state.rotateWithCamera)
+    val currentOnTapWalk by rememberUpdatedState(onTapWalk)
+    val currentOnLongPressTeleport by rememberUpdatedState(onLongPressTeleport)
     val pips = remember(nearbyAvatars, selfId, selfPos.z) {
         MiniMapNavigation.buildAvatarPips(nearbyAvatars, selfId, selfPos.z)
     }
@@ -121,7 +130,7 @@ fun WorldMinimapOverlay(
                 modifier = Modifier
                     .size(160.dp)
                     .align(Alignment.CenterHorizontally)
-                    .pointerInput(selfPos, state.zoom, state.rotateWithCamera, cameraYawRad) {
+                    .pointerInput(Unit) {
                         detectTapGestures(
                             onTap = { offset ->
                                 val u = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
@@ -129,13 +138,13 @@ fun WorldMinimapOverlay(
                                 val (rx, ry) = MiniMapNavigation.normalizedTapToRegionCoord(
                                     u = u,
                                     v = v,
-                                    centerX = selfPos.x,
-                                    centerY = selfPos.y,
-                                    zoom = state.zoom,
-                                    rotateWithCamera = state.rotateWithCamera,
-                                    cameraYawRad = cameraYawRad,
+                                    centerX = currentSelfPos.x,
+                                    centerY = currentSelfPos.y,
+                                    zoom = currentZoom,
+                                    rotateWithCamera = currentRotateWithCamera,
+                                    cameraYawRad = currentCameraYawRad,
                                 )
-                                onTapWalk(rx, ry)
+                                currentOnTapWalk(rx, ry)
                             },
                             onLongPress = { offset ->
                                 val u = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
@@ -143,13 +152,13 @@ fun WorldMinimapOverlay(
                                 val (rx, ry) = MiniMapNavigation.normalizedTapToRegionCoord(
                                     u = u,
                                     v = v,
-                                    centerX = selfPos.x,
-                                    centerY = selfPos.y,
-                                    zoom = state.zoom,
-                                    rotateWithCamera = state.rotateWithCamera,
-                                    cameraYawRad = cameraYawRad,
+                                    centerX = currentSelfPos.x,
+                                    centerY = currentSelfPos.y,
+                                    zoom = currentZoom,
+                                    rotateWithCamera = currentRotateWithCamera,
+                                    cameraYawRad = currentCameraYawRad,
                                 )
-                                onLongPressTeleport(rx, ry)
+                                currentOnLongPressTeleport(rx, ry)
                             },
                         )
                     }
@@ -326,6 +335,9 @@ fun WaypointAutopilotStrip(
                 text = statusText,
                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
             IconButton(
                 onClick = onStop,

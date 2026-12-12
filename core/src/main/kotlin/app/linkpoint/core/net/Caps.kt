@@ -34,6 +34,7 @@ object Caps {
         "ViewerAsset",
         "GetMesh",
         "GetMesh2",
+        "FetchInventory2",
         "FetchInventoryDescendents2",
         "InventoryAPIv3",
         "ExtEnvironment",
@@ -46,15 +47,48 @@ object Caps {
         "ObjectMedia",
         "ObjectMediaNavigate",
         "NewFileAgentInventory",
+        "MeshUploadFlag",
         "UpdateScriptTask",
+        "UpdateScriptAgent",
         "UpdateNotecardTaskInventory",
         "UpdateNotecardAgentInventory",
+        "UpdateWearableAgentInventory",
         "ChatSessionRequest",
         "ReadOfflineMsgs",
         "SimulatorFeatures",
         "UpdateAvatarAppearance",
+        "FetchInventory2",
+        "MapLayer",
+        "ServerReleaseNotes",
         "UploadBakedTexture",
     )
+
+    private val LOCAL_WANTED = listOf(
+        "EventQueueGet",
+        "GetTexture",
+        "ViewerAsset",
+        "GetMesh",
+        "GetMesh2",
+        "FetchInventoryDescendents2",
+        "FetchInventory2",
+        "SimulatorFeatures",
+    )
+
+    private val OPENSIM_EXCLUDED = setOf(
+        "InventoryAPIv3",
+        "VoiceSignalingRequest",
+        "SpatialVoiceModerationRequest",
+    )
+
+    /**
+     * Platform-separated capability request list so LocalGrid and OpenSim grids do not receive
+     * Second Life-only capability requests unnecessarily while preserving [WANTED] as the full default.
+     */
+    fun wantedFor(platform: GridPlatform): List<String> = when (platform) {
+        GridPlatform.LOCAL -> LOCAL_WANTED
+        GridPlatform.OPENSIM -> WANTED.filterNot { it in OPENSIM_EXCLUDED }
+        GridPlatform.SECOND_LIFE, GridPlatform.UNKNOWN -> WANTED
+    }
 
     data class SeedResult(
         val caps: Map<String, String>,
