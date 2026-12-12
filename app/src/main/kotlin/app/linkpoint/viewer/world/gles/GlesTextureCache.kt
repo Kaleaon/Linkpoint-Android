@@ -6,16 +6,15 @@ import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureOps
-import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.viewer.world.NativeBufferPool
-import app.linkpoint.viewer.world.TextureUploadBudget
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
 import app.linkpoint.viewer.world.shared.SharedTextureEntry
+import app.linkpoint.viewer.world.shared.TextureCacheBackend
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 
 /** Uploaded OpenGL ES 2D texture handle and metadata. */
 internal class GlesTexture(
@@ -39,47 +38,62 @@ internal class GlesTextureCache(
     private val isEs3: Boolean,
     private val sharedPool: SharedRenderResourcePool? = null,
 ) {
-    private val textures = HashMap<UUID, GlesTexture>()
-    private val residentFullIds = ConcurrentHashMap.newKeySet<UUID>()
-    private val lastUsed = HashMap<UUID, Long>()
-    private val bytes = HashMap<UUID, Long>()
-    private val usedThisFrame = HashSet<UUID>()
-    private var frame = 0L
-    private var bytesUsed = 0L
     private val uploadPool = sharedPool?.textureStagingPool ?: NativeBufferPool(maxTotalRetainedBytes = 8L * 1024L * 1024L)
-    private val uploadBudget = TextureUploadBudget(
-        maxUploadsPerFrame = MAX_UPLOADS_PER_FRAME,
-        maxPreloadUploadsPerFrame = MAX_PRELOAD_UPLOADS_PER_FRAME,
-        maxBytesPerFrame = MAX_UPLOAD_BYTES_PER_FRAME,
-    )
-    private val loadQueue = PriorityTextureLoadQueue()
     private var preferCompactOpaqueRgb565: Boolean = false
 
     init {
         fetcher.configureCompression(TextureCompressionProfile.UNCOMPRESSED, null)
     }
 
+    private val backend = object : TextureCacheBackend<GlesTexture> {
+        override fun isPreviewMip(texture: GlesTexture): Boolean = texture.isPreviewMip
+        override fun isValid(texture: GlesTexture): Boolean = texture.glId != 0
+        override fun estimateBytes(data: TextureData): Long = estimatedGlBytes(data)
+        override fun upload(id: UUID, data: TextureData, entry: SharedTextureEntry?): GlesTexture = uploadTexture(id, data)
+        override fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): GlesTexture = createGlMediaTexture(width, height, backgroundColorArgb)
+
+        override fun uploadMediaSubRect(texture: GlesTexture, frame: MediaFrame) {
+            uploadPool.withScratch(frame.rgba.size) { buf ->
+                buf.put(frame.rgba).flip()
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture.glId)
+                GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+                GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, frame.dirtyX, frame.dirtyY, frame.dirtyWidth, frame.dirtyHeight, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
+            }
+        }
+
+        override fun destroyPromotedPreview(id: UUID, oldTexture: GlesTexture, replacement: GlesTexture) = deleteGlTexture(oldTexture.glId)
+        override fun destroyReplacedMedia(id: UUID, oldTexture: GlesTexture, replacement: GlesTexture) = deleteGlTexture(oldTexture.glId)
+        override fun destroyPrunedMedia(id: UUID, oldTexture: GlesTexture) = deleteGlTexture(oldTexture.glId)
+        override fun destroyEvictedTexture(id: UUID, oldTexture: GlesTexture) = deleteGlTexture(oldTexture.glId)
+        override fun destroyOnTeardown(texture: GlesTexture) = deleteGlTexture(texture.glId)
+    }
+
+    private val coordinator = SharedTextureCacheCoordinator(
+        fetcher = fetcher,
+        sharedPool = sharedPool,
+        backend = backend,
+        maxUploadsPerFrame = MAX_UPLOADS_PER_FRAME,
+        maxPreloadUploadsPerFrame = MAX_PRELOAD_UPLOADS_PER_FRAME,
+        maxUploadBytesPerFrame = MAX_UPLOAD_BYTES_PER_FRAME,
+    )
     val uploadsDeferredThisFrame: Boolean
-        get() = uploadBudget.deferredThisFrame
+        get() = coordinator.uploadsDeferredThisFrame
 
-    @Volatile var budgetBytes: Long = TextureEviction.DEFAULT_BUDGET_BYTES
-
-    private val mediaTextures = HashMap<UUID, GlesTexture>()
-    private val mediaSizes = HashMap<UUID, Pair<Int, Int>>()
-    private val mediaBytes = HashMap<UUID, Long>()
-    private val mediaLastUsed = HashMap<UUID, Long>()
-    private var mediaBytesUsed = 0L
+    var budgetBytes: Long
+        get() = coordinator.budgetBytes
+        set(value) {
+            coordinator.budgetBytes = value
+        }
 
     var whiteTextureId: Int = 0
         private set
     var transparentTextureId: Int = 0
         private set
 
-    val textureBytesUsed: Long get() = bytesUsed
-    val mediaTextureBytesUsed: Long get() = mediaBytesUsed
-    val previewMipCount: Int get() = textures.values.count { it.isPreviewMip }
-    var upgradedOnGpuCount: Int = 0
-        private set
+    val textureBytesUsed: Long get() = coordinator.textureBytesUsed
+    val mediaTextureBytesUsed: Long get() = coordinator.mediaTextureBytesUsed
+    val previewMipCount: Int get() = coordinator.previewMipCount
+    val upgradedOnGpuCount: Int get() = coordinator.upgradedOnGpuCount
 
     fun initFallbacks() {
         if (whiteTextureId == 0) {
@@ -91,24 +105,12 @@ internal class GlesTextureCache(
     }
 
     fun beginFrame(budget: AdaptiveFrameGovernor.BudgetSnapshot? = null) {
-        if (budget != null) {
-            preferCompactOpaqueRgb565 = budget.preferCompactOpaqueRgb565
-            uploadBudget.beginFrame(
-                timeBudgetNs = budget.uploadTimeBudgetNs,
-                maxUploads = budget.maxUploadsPerFrame,
-                maxPreloadUploads = budget.maxPreloadUploadsPerFrame,
-                maxBytes = budget.maxUploadBytesPerFrame,
-            )
-        } else {
-            preferCompactOpaqueRgb565 = false
-            uploadBudget.beginFrame()
-        }
-        usedThisFrame.clear()
-        frame++
+        preferCompactOpaqueRgb565 = budget?.preferCompactOpaqueRgb565 ?: false
+        coordinator.beginFrameBudget(budget)
         sharedPool?.pumpAsyncStreams(fetcher, prepareTopDownSlab = false)
     }
 
-    fun canAcceptForegroundUpload(): Boolean = !uploadBudget.deferredThisFrame && (uploadBudget.uploadsThisFrame == 0 || uploadBudget.canUpload(0L))
+    fun canAcceptForegroundUpload(): Boolean = coordinator.canAcceptForegroundUpload()
 
     fun enqueuePriority(
         id: UUID,
@@ -117,7 +119,7 @@ internal class GlesTextureCache(
         targetMaxDimension: Int = fetcher.maxDimension,
         highPriority: Boolean = priorityTier <= PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
     ) {
-        loadQueue.enqueue(id, priorityTier, distanceSq, targetMaxDimension, highPriority)
+        coordinator.enqueuePriorityLocal(id, priorityTier, distanceSq, targetMaxDimension, highPriority)
         sharedPool?.requestTextureAsync(
             fetcher = fetcher,
             id = id,
@@ -139,250 +141,32 @@ internal class GlesTextureCache(
     fun drainPriorityQueueAndCollectUploaded(
         maxItems: Int = MAX_UPLOADS_PER_FRAME,
         maxPriorityTier: Int = PriorityTextureLoadQueue.TIER_WORLD_DISTANT,
-    ): Set<UUID> {
-        if (maxItems <= 0) return emptySet()
-        val uploadedIds = HashSet<UUID>()
-        val streamer = sharedPool?.textureStreamer
-        var remaining = maxItems
-        if (streamer != null) {
-            streamer.drainReadyForGpu(
-                maxItems = remaining,
-                maxPriorityTier = maxPriorityTier,
-                shouldContinue = { canAcceptForegroundUpload() },
-                consumer = { req, entry ->
-                    val uploaded = tryUploadSharedEntry(req, entry)
-                    if (uploaded) {
-                        uploadedIds.add(req.id)
-                        remaining = (remaining - 1).coerceAtLeast(0)
-                    }
-                    !uploadBudget.deferredThisFrame && remaining > 0
-                },
-            )
-        }
-        if (remaining > 0 && !uploadBudget.deferredThisFrame) {
-            loadQueue.drainBudgeted(
-                maxItems = remaining,
-                maxPriorityTier = maxPriorityTier,
-                shouldContinue = { canAcceptForegroundUpload() },
-                consumer = { req ->
-                    val prev = textures[req.id]
-                    val res = get(req.id, highPriority = req.highPriority, targetMaxDimension = req.targetMaxDimension)
-                    if (res != null && (prev == null || res !== prev)) {
-                        uploadedIds.add(req.id)
-                    }
-                    !uploadBudget.deferredThisFrame
-                },
-            )
-        }
-        return uploadedIds
-    }
+    ): Set<UUID> = coordinator.drainPriorityQueueAndCollectUploaded(maxItems, maxPriorityTier)
 
     /** Warm already-decoded predictive preview mipmaps onto GL strictly within spare preload budget. */
-    fun warmReadyPrefetches(maxItems: Int = MAX_PRELOAD_UPLOADS_PER_FRAME): Int {
-        if (maxItems <= 0) return 0
-        val streamer = sharedPool?.textureStreamer ?: return 0
-        return streamer.drainReadyForGpu(
-            maxItems = maxItems,
-            maxPriorityTier = PriorityTextureLoadQueue.TIER_PREVIEW_MIP,
-            shouldContinue = { uploadBudget.canPreload(0L) },
-            consumer = { req, entry ->
-                tryUploadSharedEntry(req, entry)
-                uploadBudget.canPreload(0L)
-            },
-        )
-    }
+    fun warmReadyPrefetches(maxItems: Int = MAX_PRELOAD_UPLOADS_PER_FRAME): Int = coordinator.warmReadyPrefetches(maxItems)
 
-    private fun tryUploadSharedEntry(req: PriorityTextureLoadQueue.Request, entry: SharedTextureEntry): Boolean {
-        val id = req.id
-        if (mediaTextures.containsKey(id)) return false
-        val isPrefetchTier = req.priorityTier >= PriorityTextureLoadQueue.TIER_PREVIEW_MIP
-        val existing = textures[id]
-        if (existing != null) {
-            lastUsed[id] = frame
-            usedThisFrame += id
-            if (!existing.isPreviewMip || entry.data.isPreviewMip) return false
-            val upgraded = promoteFromPreview(id, existing, entry.data)
-            if (upgraded === existing && uploadBudget.deferredThisFrame) {
-                sharedPool?.textureStreamer?.requeueReadyForGpu(req)
-                return false
-            }
-            return upgraded !== existing
-        }
-        val b = estimatedGlBytes(entry.data)
-        val allowed = if (isPrefetchTier) {
-            uploadBudget.canPreload(b)
-        } else {
-            uploadBudget.canUpload(b)
-        }
-        if (!allowed) {
-            if (!isPrefetchTier) uploadBudget.markDeferred()
-            sharedPool?.textureStreamer?.requeueReadyForGpu(req)
-            return false
-        }
-        uploadBudget.recordUpload(b)
-        evictFor(b)
-        val uploaded = upload(id, entry.data)
-        if (uploaded.glId == 0) return false
-        textures[id] = uploaded
-        if (!uploaded.isPreviewMip) residentFullIds.add(id)
-        lastUsed[id] = frame
-        usedThisFrame += id
-        bytes[id] = b
-        bytesUsed += b
-        return true
-    }
-
-    fun peekResident(id: UUID): GlesTexture? = mediaTextures[id] ?: textures[id]
+    fun peekResident(id: UUID): GlesTexture? = coordinator.peekResident(id)
 
     /** True when this texture is already resident on GL at full resolution (not a preview mip). Thread-safe. */
-    fun isResidentFull(id: UUID): Boolean = residentFullIds.contains(id)
+    fun isResidentFull(id: UUID): Boolean = coordinator.isResidentFull(id)
 
     /** Test helper for concurrent [isResidentFull] verification on JVM without an active GLES context. */
-    internal fun markResidentFullForTest(id: UUID, resident: Boolean) {
-        if (resident) residentFullIds.add(id) else residentFullIds.remove(id)
-    }
+    internal fun markResidentFullForTest(
+        id: UUID,
+        resident: Boolean,
+    ) = coordinator.markResidentFullForTest(id, resident)
 
-    fun warmPreviewMip(id: UUID): Boolean {
-        if (mediaTextures.containsKey(id) || textures.containsKey(id)) return false
-        val pooled = sharedPool?.peekTexture(id)
-        val mip = pooled?.data ?: fetcher.peekMip(id) ?: return false
-        val b = TextureEviction.gpuBytes(mip)
-        if (!uploadBudget.canPreload(b)) return false
-        uploadBudget.recordUpload(b)
-        evictFor(b)
-        val uploaded = upload(id, mip)
-        if (uploaded.glId == 0) return false
-        textures[id] = uploaded
-        if (!uploaded.isPreviewMip) residentFullIds.add(id)
-        lastUsed[id] = frame
-        bytes[id] = b
-        bytesUsed += b
-        if (pooled == null) {
-            if (sharedPool?.isBackendSwapPinned == true) {
-                sharedPool.putTexture(id, mip)
-            }
-            if (mip.isPreviewMip) fetcher.releaseMip(id) else fetcher.release(id)
-        }
-        return true
-    }
+    fun warmPreviewMip(id: UUID): Boolean = coordinator.warmPreviewMip(id)
 
     fun get(
         id: UUID,
         highPriority: Boolean = false,
         targetMaxDimension: Int = fetcher.maxDimension,
-    ): GlesTexture? {
-        mediaTextures[id]?.let {
-            mediaLastUsed[id] = System.currentTimeMillis()
-            return it
-        }
-        val existing = textures[id]
-        if (existing != null) {
-            lastUsed[id] = frame
-            usedThisFrame += id
-            if (!existing.isPreviewMip) return existing
-            val pooledFull = sharedPool?.peekTexture(id)?.takeUnless { it.data.isPreviewMip }
-            if (pooledFull != null) {
-                return promoteFromPreview(id, existing, pooledFull.data)
-            }
-            if (targetMaxDimension < fetcher.maxDimension && !highPriority) {
-                fetcher.requestForDistance(id, targetMaxDimension, highPriority = false)
-            } else {
-                fetcher.request(id, highPriority = highPriority)
-            }
-            val fullData = fetcher.peek(id)
-            if (fullData != null) {
-                if (sharedPool?.isBackendSwapPinned == true) {
-                    sharedPool.putTexture(id, fullData)
-                }
-                val upgraded = promoteFromPreview(id, existing, fullData)
-                if (upgraded !== existing) fetcher.release(id)
-                return upgraded
-            }
-            return existing
-        }
-
-        val pooled = sharedPool?.getTexture(id)
-        if (pooled != null) {
-            val data = pooled.data
-            if (data.isPreviewMip) {
-                if (highPriority) {
-                    fetcher.requestAvatarProgressive(id)
-                } else {
-                    fetcher.requestForDistance(id, targetMaxDimension, highPriority = false)
-                }
-                val fullData = fetcher.peek(id)
-                if (fullData != null) {
-                    val fullBytes = estimatedGlBytes(fullData)
-                    if (!uploadBudget.canUpload(fullBytes)) {
-                        uploadBudget.markDeferred()
-                        return null
-                    }
-                    uploadBudget.recordUpload(fullBytes)
-                    evictFor(fullBytes)
-                    val uploadedFull = upload(id, fullData)
-                    if (uploadedFull.glId != 0) {
-                        if (sharedPool.isBackendSwapPinned) {
-                            sharedPool.putTexture(id, fullData)
-                        }
-                        textures[id] = uploadedFull
-                        if (!uploadedFull.isPreviewMip) residentFullIds.add(id)
-                        lastUsed[id] = frame
-                        usedThisFrame += id
-                        bytes[id] = fullBytes
-                        bytesUsed += fullBytes
-                        fetcher.release(id)
-                        return uploadedFull
-                    }
-                }
-            }
-            val b = estimatedGlBytes(data)
-            if (!uploadBudget.canUpload(b)) {
-                uploadBudget.markDeferred()
-                return null
-            }
-            uploadBudget.recordUpload(b)
-            evictFor(b)
-            val uploaded = upload(id, data)
-            if (uploaded.glId == 0) return null
-            textures[id] = uploaded
-            if (!uploaded.isPreviewMip) residentFullIds.add(id)
-            lastUsed[id] = frame
-            usedThisFrame += id
-            bytes[id] = b
-            bytesUsed += b
-            return uploaded
-        }
-
-        val queued = when {
-            highPriority -> fetcher.requestAvatarProgressive(id)
-            targetMaxDimension < fetcher.maxDimension -> fetcher.requestForDistance(id, targetMaxDimension, highPriority = false)
-            else -> fetcher.request(id, highPriority = false)
-        }
-        if (!queued) return null
-        val data = fetcher.peek(id) ?: fetcher.peekMip(id) ?: return null
-        val b = estimatedGlBytes(data)
-        if (!uploadBudget.canUpload(b)) {
-            uploadBudget.markDeferred()
-            return null
-        }
-        uploadBudget.recordUpload(b)
-        evictFor(b)
-        val uploaded = upload(id, data)
-        if (uploaded.glId == 0) return null
-        if (sharedPool?.isBackendSwapPinned == true) {
-            sharedPool.putTexture(id, data)
-        }
-        textures[id] = uploaded
-        if (!uploaded.isPreviewMip) residentFullIds.add(id)
-        lastUsed[id] = frame
-        usedThisFrame += id
-        bytes[id] = b
-        bytesUsed += b
-        if (data.isPreviewMip) fetcher.releaseMip(id) else fetcher.release(id)
-        return uploaded
-    }
+    ): GlesTexture? = coordinator.get(id, highPriority, targetMaxDimension)
 
     private fun shouldUseCompactRgb565(d: TextureData): Boolean = preferCompactOpaqueRgb565 && !d.hasAlpha && !d.isPreviewMip && !d.isFullyTransparent &&
+        !d.pixelFormat.isCompressed && d.levels.isNotEmpty() &&
         d.width > 0 && d.height > 0 && d.levels[0].size == d.width * d.height * 4
 
     private fun estimatedGlBytes(d: TextureData): Long {
@@ -390,77 +174,22 @@ internal class GlesTextureCache(
         return if (shouldUseCompactRgb565(d)) (full / 2L).coerceAtLeast(1L) else full
     }
 
-    private fun promoteFromPreview(id: UUID, existing: GlesTexture, fullData: TextureData): GlesTexture {
-        val newBytes = estimatedGlBytes(fullData)
-        if (!uploadBudget.canUpload(newBytes)) {
-            uploadBudget.markDeferred()
-            return existing
-        }
-        uploadBudget.recordUpload(newBytes)
-        val oldBytes = bytes[id] ?: 0L
-        evictFor((newBytes - oldBytes).coerceAtLeast(0L))
-        val upgraded = upload(id, fullData)
-        if (upgraded.glId == 0) return existing
-        deleteGlTexture(existing.glId)
-        textures[id] = upgraded
-        if (!upgraded.isPreviewMip) residentFullIds.add(id)
-        bytes[id] = newBytes
-        bytesUsed = (bytesUsed - oldBytes + newBytes).coerceAtLeast(0L)
-        upgradedOnGpuCount++
-        return upgraded
-    }
+    fun failed(id: UUID): Boolean = coordinator.failed(id)
 
-    fun failed(id: UUID): Boolean = fetcher.failure(id) != null
+    fun updateMediaFrame(
+        id: UUID,
+        frameData: MediaFrame,
+        backgroundColorArgb: Int,
+        clearFirst: Boolean,
+    ): Boolean = coordinator.updateMediaFrame(id, frameData, backgroundColorArgb, clearFirst)
 
-    fun updateMediaFrame(id: UUID, frameData: MediaFrame, backgroundColorArgb: Int, clearFirst: Boolean): Boolean {
-        if (!frameData.isValid) return false
-        val size = mediaSizes[id]
-        val existing = mediaTextures[id]
-        if (existing == null || size == null || size.first != frameData.textureWidth || size.second != frameData.textureHeight || clearFirst) {
-            val replacement = createMediaTexture(frameData.textureWidth, frameData.textureHeight, backgroundColorArgb)
-            if (replacement.glId == 0) return false
-            existing?.let { deleteGlTexture(it.glId) }
-            mediaBytesUsed -= mediaBytes.remove(id) ?: 0L
-            mediaTextures[id] = replacement
-            residentFullIds.add(id)
-            mediaSizes[id] = frameData.textureWidth to frameData.textureHeight
-            val mem = frameData.textureWidth.toLong() * frameData.textureHeight * 4L
-            mediaBytes[id] = mem
-            mediaBytesUsed += mem
-        }
-        val tex = mediaTextures[id] ?: return false
-        uploadPool.withScratch(frameData.rgba.size) { buf ->
-            buf.put(frameData.rgba).flip()
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex.glId)
-            GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-            GLES20.glTexSubImage2D(
-                GLES20.GL_TEXTURE_2D,
-                0,
-                frameData.dirtyX,
-                frameData.dirtyY,
-                frameData.dirtyWidth,
-                frameData.dirtyHeight,
-                GLES20.GL_RGBA,
-                GLES20.GL_UNSIGNED_BYTE,
-                buf,
-            )
-        }
-        mediaLastUsed[id] = System.currentTimeMillis()
-        return true
-    }
+    fun pruneMediaTextures(nowMs: Long) = coordinator.pruneMediaTextures(nowMs)
 
-    fun pruneMediaTextures(nowMs: Long) {
-        val stale = mediaLastUsed.filter { nowMs - it.value > ObjectMediaPlayback.MAX_INACTIVE_MS }.keys
-        for (id in stale) {
-            mediaTextures.remove(id)?.let { deleteGlTexture(it.glId) }
-            if (textures[id]?.isPreviewMip != false) residentFullIds.remove(id)
-            mediaBytesUsed -= mediaBytes.remove(id) ?: 0L
-            mediaSizes.remove(id)
-            mediaLastUsed.remove(id)
-        }
-    }
-
-    private fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): GlesTexture {
+    private fun createGlMediaTexture(
+        width: Int,
+        height: Int,
+        backgroundColorArgb: Int,
+    ): GlesTexture {
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
         val texId = ids[0]
@@ -491,7 +220,10 @@ internal class GlesTextureCache(
         return GlesTexture(texId, hasAlpha = true, width = width, height = height)
     }
 
-    private fun upload(id: UUID, d: TextureData): GlesTexture {
+    private fun uploadTexture(
+        id: UUID,
+        d: TextureData,
+    ): GlesTexture {
         if (d.pixelFormat.isCompressed || d.levels.isEmpty()) {
             return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
         }
@@ -549,13 +281,23 @@ internal class GlesTextureCache(
         )
     }
 
-    private fun createSolidTexture(r: Int, g: Int, b: Int, a: Int): Int {
+    private fun createSolidTexture(
+        r: Int,
+        g: Int,
+        b: Int,
+        a: Int,
+    ): Int {
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
         val texId = ids[0]
         if (texId == 0) return 0
         uploadPool.withScratch(4) { buf ->
-            buf.put(r.toByte()).put(g.toByte()).put(b.toByte()).put(a.toByte()).flip()
+            buf
+                .put(r.toByte())
+                .put(g.toByte())
+                .put(b.toByte())
+                .put(a.toByte())
+                .flip()
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
@@ -566,35 +308,12 @@ internal class GlesTextureCache(
         return texId
     }
 
-    private fun evictFor(incomingBytes: Long) {
-        val entries = textures.keys.map { TextureEviction.Entry(it, bytes[it] ?: 0L, lastUsed[it] ?: 0L) }
-        for (victim in TextureEviction.selectVictims(entries, incomingBytes, budgetBytes, usedThisFrame)) {
-            textures.remove(victim)?.let { deleteGlTexture(it.glId) }
-            if (!mediaTextures.containsKey(victim)) residentFullIds.remove(victim)
-            bytesUsed -= bytes.remove(victim) ?: 0L
-            lastUsed.remove(victim)
-        }
-    }
-
     private fun deleteGlTexture(glId: Int) {
         if (glId != 0) GLES20.glDeleteTextures(1, intArrayOf(glId), 0)
     }
 
     fun destroy() {
-        loadQueue.clear()
-        for (t in textures.values) deleteGlTexture(t.glId)
-        textures.clear()
-        residentFullIds.clear()
-        lastUsed.clear()
-        bytes.clear()
-        usedThisFrame.clear()
-        bytesUsed = 0L
-        for (t in mediaTextures.values) deleteGlTexture(t.glId)
-        mediaTextures.clear()
-        mediaSizes.clear()
-        mediaBytes.clear()
-        mediaLastUsed.clear()
-        mediaBytesUsed = 0L
+        coordinator.destroy()
         deleteGlTexture(whiteTextureId)
         whiteTextureId = 0
         deleteGlTexture(transparentTextureId)

@@ -371,38 +371,83 @@ private fun LiveDesignPreviewCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val previewShape = MaterialTheme.shapes.medium
+    val look = LocalLinkpointLook.current
     val chrome = activeLayout.navChrome
+    val previewLook = remember(activeLayout, cs, lp, look) {
+        if (look.layoutKey == activeLayout.key) look else LookResolver.resolve(activeLayout, cs, lp)
+    }
+    val previewShape = when (previewLook.previewCardChrome) {
+        PreviewCardChrome.SWISS_HAIRLINE,
+        PreviewCardChrome.BRUTALIST_FRAME,
+        PreviewCardChrome.SKEUOMORPH_TACTILE,
+        PreviewCardChrome.CYBERPUNK_CHAMFER,
+        -> previewLook.cardShape
+
+        else -> MaterialTheme.shapes.medium
+    }
     val isPipBoy = chrome == NavChrome.PIP_BOY
     val supportsGlass = chrome.supportsGlassEffects()
 
-    val cardModifier = when (chrome) {
-        NavChrome.LIQUID_GLASS ->
+    val cardModifier = when (previewLook.previewCardChrome) {
+        PreviewCardChrome.LIQUID_GLASS ->
             Modifier
                 .fillMaxWidth()
                 .themedLiquidGlass(cornerRadius = activeLayout.cornerMedium, alpha = 0.80f, refractionStrength = 1.0f)
 
-        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
+        PreviewCardChrome.BEVEL_3D ->
             Modifier
                 .fillMaxWidth()
                 .bevel3DFrame(raised = true, thickness = 2.dp)
 
-        NavChrome.FRUTIGER_AERO ->
+        PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
             Modifier
                 .fillMaxWidth()
                 .frutigerAeroGloss(cornerRadius = 12.dp, tint = cs.surfaceContainerHigh)
 
-        else -> Modifier.fillMaxWidth()
+        PreviewCardChrome.SWISS_HAIRLINE,
+        PreviewCardChrome.BRUTALIST_FRAME,
+        PreviewCardChrome.SKEUOMORPH_TACTILE,
+        PreviewCardChrome.CYBERPUNK_CHAMFER,
+        PreviewCardChrome.STANDARD,
+        -> Modifier.fillMaxWidth()
+    }
+
+    val cardColor = when (previewLook.previewCardChrome) {
+        PreviewCardChrome.LIQUID_GLASS -> Color.Transparent
+
+        PreviewCardChrome.SWISS_HAIRLINE,
+        PreviewCardChrome.BRUTALIST_FRAME,
+        PreviewCardChrome.SKEUOMORPH_TACTILE,
+        PreviewCardChrome.CYBERPUNK_CHAMFER,
+        -> previewLook.cardSurface
+
+        else -> cs.surfaceContainer
+    }
+    val cardBorder = when (previewLook.previewCardChrome) {
+        PreviewCardChrome.LIQUID_GLASS, PreviewCardChrome.BEVEL_3D -> null
+
+        PreviewCardChrome.SWISS_HAIRLINE -> BorderStroke(1.dp, previewLook.headerDividerColor)
+
+        PreviewCardChrome.BRUTALIST_FRAME -> BorderStroke(previewLook.controlBorderWidth, previewLook.controlBorder)
+
+        PreviewCardChrome.SKEUOMORPH_TACTILE -> previewLook.cardBorder
+
+        PreviewCardChrome.CYBERPUNK_CHAMFER -> BorderStroke(1.5.dp, cs.primary)
+
+        PreviewCardChrome.FRUTIGER_AERO_GLOSS, PreviewCardChrome.STANDARD ->
+            BorderStroke(activeLayout.borderWidth.coerceAtLeast(1.dp), cs.primary.copy(alpha = 0.65f))
+    }
+    val cardElevation = if (previewLook.previewCardChrome == PreviewCardChrome.SKEUOMORPH_TACTILE) {
+        previewLook.cardElevation
+    } else {
+        0.dp
     }
 
     Surface(
         shape = previewShape,
-        color = if (chrome == NavChrome.LIQUID_GLASS) Color.Transparent else cs.surfaceContainer,
-        border = if (chrome == NavChrome.LIQUID_GLASS || chrome == NavChrome.WINAMP_CLASSIC || chrome == NavChrome.WIN95_CLASSIC) {
-            null
-        } else {
-            BorderStroke(activeLayout.borderWidth.coerceAtLeast(1.dp), cs.primary.copy(alpha = 0.65f))
-        },
+        color = cardColor,
+        border = cardBorder,
+        tonalElevation = cardElevation,
         modifier = cardModifier.testTag("appearance_live_preview_card"),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
