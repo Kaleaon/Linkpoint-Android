@@ -8,6 +8,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsModifier
@@ -19,16 +20,22 @@ import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.WaypointTarget
+import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.JoystickDirection
 import app.linkpoint.viewer.ui.RadarAccessibility
 import app.linkpoint.viewer.ui.RadarMarkerKind
 import app.linkpoint.viewer.ui.TexturePreviewAccessibility
+import app.linkpoint.viewer.ui.TouchJoystickState
+import app.linkpoint.viewer.ui.VirtualJoystickAccessibility
+import app.linkpoint.viewer.ui.VirtualJoystickActionLabels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1419,5 +1426,337 @@ class AccessibleControlsTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun holdActionAccessibilityHandlesKeyboardHoldFocusLossAndSemantics() {
+        for (activationKey in listOf(Key.Enter, Key.NumPadEnter, Key.Spacebar, Key.DirectionCenter)) {
+            assertTrue("Expected $activationKey to be an activation key", HoldActionAccessibility.isActivationKey(activationKey))
+        }
+        assertFalse(HoldActionAccessibility.isActivationKey(Key.Tab))
+        assertFalse(HoldActionAccessibility.isActivationKey(Key.Escape))
+        assertFalse(HoldActionAccessibility.isActivationKey(Key.DirectionUp))
+
+        var starts = 0
+        var ends = 0
+        var active = false
+
+        // Initial KeyDown starts hold and consumes event
+        assertTrue(
+            HoldActionAccessibility.handleHoldKeyEvent(
+                key = Key.Spacebar,
+                type = KeyEventType.KeyDown,
+                active = active,
+                onHoldStart = {
+                    active = true
+                    starts++
+                },
+                onHoldEnd = {
+                    active = false
+                    ends++
+                },
+            ),
+        )
+        assertTrue(active)
+        assertEquals(1, starts)
+        assertEquals(0, ends)
+
+        // Repeat KeyDown while already active consumes event without re-triggering onHoldStart
+        assertTrue(
+            HoldActionAccessibility.handleHoldKeyEvent(
+                key = Key.Spacebar,
+                type = KeyEventType.KeyDown,
+                active = active,
+                onHoldStart = { starts++ },
+                onHoldEnd = { ends++ },
+            ),
+        )
+        assertEquals(1, starts)
+
+        // KeyUp releases hold and consumes event
+        assertTrue(
+            HoldActionAccessibility.handleHoldKeyEvent(
+                key = Key.Spacebar,
+                type = KeyEventType.KeyUp,
+                active = active,
+                onHoldStart = { starts++ },
+                onHoldEnd = {
+                    active = false
+                    ends++
+                },
+            ),
+        )
+        assertFalse(active)
+        assertEquals(1, ends)
+
+        // Non-activation key is not consumed
+        assertFalse(
+            HoldActionAccessibility.handleHoldKeyEvent(
+                key = Key.Tab,
+                type = KeyEventType.KeyDown,
+                active = false,
+                onHoldStart = { starts++ },
+                onHoldEnd = { ends++ },
+            ),
+        )
+
+        // Focus loss releases keyboard-held action; gaining focus or blur when idle is a no-op
+        var focusReleases = 0
+        HoldActionAccessibility.handleFocusChanged(isFocused = true, keyboardHeld = true) { focusReleases++ }
+        assertEquals(0, focusReleases)
+        HoldActionAccessibility.handleFocusChanged(isFocused = false, keyboardHeld = false) { focusReleases++ }
+        assertEquals(0, focusReleases)
+        HoldActionAccessibility.handleFocusChanged(isFocused = false, keyboardHeld = true) { focusReleases++ }
+        assertEquals(1, focusReleases)
+
+        // Semantics expose Role.Button, contentDescription, stateDescription, and onClick fallback
+        var activated = 0
+        val cfg = SemanticsConfiguration().apply(
+            HoldActionAccessibility.buildHoldActionSemantics(
+                contentDescription = "Hold to fire",
+                stateDescription = "Ready",
+                onAccessibleActivate = { activated++ },
+            ),
+        )
+        assertEquals(Role.Button, cfg[SemanticsProperties.Role])
+        assertEquals(listOf("Hold to fire"), cfg[SemanticsProperties.ContentDescription])
+        assertEquals("Ready", cfg[SemanticsProperties.StateDescription])
+        val clickAction = cfg[SemanticsActions.OnClick]
+        assertEquals("Hold to fire", clickAction.label)
+        assertTrue(clickAction.action?.invoke() == true)
+        assertEquals(1, activated)
+    }
+
+    @Test
+    fun holdActionAndJoystickFocusIndicatorsMeetWcagContrastAcrossAllPaletteByLayoutCombinations() {
+        assertEquals(62, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val tag = "${palette.key}×${layout.key}"
+                val scheme = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val look = LookResolver.resolve(layout, scheme, extra)
+
+                val focusColor = HoldActionAccessibility.resolveFocusIndicatorColor(
+                    preferredFocusColor = look.inputFocusedBorder,
+                    surface = scheme.surface,
+                )
+                val surfaceRatio = ColorContrast.contrastRatio(focusColor, scheme.surface)
+                assertTrue("$tag hold focus vs surface was $surfaceRatio (< 2.95)", surfaceRatio >= 2.95)
+
+                val joystickFocus = VirtualJoystickAccessibility.resolveFocusRingColor(
+                    preferredFocusColor = look.inputFocusedBorder,
+                    surface = scheme.surface,
+                )
+                val joystickRatio = ColorContrast.contrastRatio(joystickFocus, scheme.surface)
+                assertTrue("$tag joystick focus vs surface was $joystickRatio (< 2.95)", joystickRatio >= 2.95)
+            }
+        }
+    }
+
+    @Test
+    fun virtualJoystickAccessibilityHandlesDirectionalKeysShiftRunAndCustomActions() {
+        val pressed = mutableSetOf<JoystickDirection>()
+        var latestState = TouchJoystickState.NEUTRAL
+        var latestKnob = 0f to 0f
+
+        // Arrow Up walks forward
+        assertTrue(
+            VirtualJoystickAccessibility.handleJoystickKeyEvent(
+                key = Key.DirectionUp,
+                type = KeyEventType.KeyDown,
+                isShiftPressed = false,
+                pressedDirections = pressed,
+                horizontalMode = JoystickHorizontalMode.TURN,
+                onStateResolved = { s, k ->
+                    latestState = s
+                    latestKnob = k
+                },
+            ),
+        )
+        assertEquals(1, latestState.forwardDir)
+        assertFalse(latestState.runDetent)
+        assertTrue(latestState.active)
+        assertEquals(VirtualJoystickAccessibility.WALK_KNOB_MAGNITUDE, latestKnob.second, 1e-4f)
+
+        // Pressing Shift while moving activates run detent
+        assertTrue(
+            VirtualJoystickAccessibility.handleJoystickKeyEvent(
+                key = Key.ShiftLeft,
+                type = KeyEventType.KeyDown,
+                isShiftPressed = true,
+                pressedDirections = pressed,
+                horizontalMode = JoystickHorizontalMode.TURN,
+                onStateResolved = { s, k ->
+                    latestState = s
+                    latestKnob = k
+                },
+            ),
+        )
+        assertTrue(latestState.runDetent)
+        assertEquals(VirtualJoystickAccessibility.RUN_KNOB_MAGNITUDE, latestKnob.second, 1e-4f)
+
+        // Releasing Arrow Up resets to NEUTRAL
+        assertTrue(
+            VirtualJoystickAccessibility.handleJoystickKeyEvent(
+                key = Key.DirectionUp,
+                type = KeyEventType.KeyUp,
+                isShiftPressed = true,
+                pressedDirections = pressed,
+                horizontalMode = JoystickHorizontalMode.TURN,
+                onStateResolved = { s, k ->
+                    latestState = s
+                    latestKnob = k
+                },
+            ),
+        )
+        assertEquals(TouchJoystickState.NEUTRAL, latestState)
+        assertEquals(0f to 0f, latestKnob)
+
+        // Horizontal keys turn in TURN mode and strafe in STRAFE mode
+        assertTrue(
+            VirtualJoystickAccessibility.handleJoystickKeyEvent(
+                key = Key.DirectionLeft,
+                type = KeyEventType.KeyDown,
+                isShiftPressed = false,
+                pressedDirections = pressed,
+                horizontalMode = JoystickHorizontalMode.TURN,
+                onStateResolved = { s, _ -> latestState = s },
+            ),
+        )
+        assertEquals(1f, latestState.turnRate, 1e-4f)
+        assertEquals(0, latestState.strafeDir)
+        pressed.clear()
+
+        assertTrue(
+            VirtualJoystickAccessibility.handleJoystickKeyEvent(
+                key = Key.DirectionRight,
+                type = KeyEventType.KeyDown,
+                isShiftPressed = true,
+                pressedDirections = pressed,
+                horizontalMode = JoystickHorizontalMode.STRAFE,
+                onStateResolved = { s, _ -> latestState = s },
+            ),
+        )
+        assertEquals(-1, latestState.strafeDir)
+        assertEquals(0f, latestState.turnRate, 1e-4f)
+        assertTrue(latestState.runDetent)
+
+        // Unrelated key is ignored
+        assertFalse(
+            VirtualJoystickAccessibility.handleJoystickKeyEvent(
+                key = Key.Tab,
+                type = KeyEventType.KeyDown,
+                isShiftPressed = false,
+                pressedDirections = pressed,
+                horizontalMode = JoystickHorizontalMode.STRAFE,
+                onStateResolved = { _, _ -> },
+            ),
+        )
+
+        // Semantics customActions expose discrete movement steps and Switch to D-Pad
+        val labels = VirtualJoystickActionLabels(
+            moveForward = "Move forward",
+            moveBackward = "Move backward",
+            turnLeft = "Turn left",
+            turnRight = "Turn right",
+            strafeLeft = "Strafe left",
+            strafeRight = "Strafe right",
+            switchToDpad = "Switch to D-Pad",
+        )
+        val stepped = mutableListOf<JoystickDirection>()
+        var switchedToDpad = 0
+        val turnCfg = SemanticsConfiguration().apply(
+            VirtualJoystickAccessibility.buildJoystickSemantics(
+                contentDescription = "Virtual movement joystick",
+                stateDescription = "Neutral",
+                horizontalMode = JoystickHorizontalMode.TURN,
+                labels = labels,
+                onStepDirection = { stepped += it },
+                onSwitchToDpad = { switchedToDpad++ },
+            ),
+        )
+        assertEquals(listOf("Virtual movement joystick"), turnCfg[SemanticsProperties.ContentDescription])
+        assertEquals("Neutral", turnCfg[SemanticsProperties.StateDescription])
+        val turnActions = turnCfg[SemanticsActions.CustomActions]
+        assertEquals(
+            listOf("Move forward", "Move backward", "Turn left", "Turn right", "Switch to D-Pad"),
+            turnActions.map { it.label },
+        )
+        val _ = turnActions.first { it.label == "Move forward" }.action()
+        val _ = turnActions.first { it.label == "Turn left" }.action()
+        val _ = turnActions.first { it.label == "Switch to D-Pad" }.action()
+        assertEquals(listOf(JoystickDirection.FORWARD, JoystickDirection.LEFT), stepped)
+        assertEquals(1, switchedToDpad)
+
+        val strafeCfg = SemanticsConfiguration().apply(
+            VirtualJoystickAccessibility.buildJoystickSemantics(
+                contentDescription = "Virtual movement joystick",
+                stateDescription = "Moving",
+                horizontalMode = JoystickHorizontalMode.STRAFE,
+                labels = labels,
+                onStepDirection = { stepped += it },
+                onSwitchToDpad = null,
+            ),
+        )
+        assertEquals(
+            listOf("Move forward", "Move backward", "Strafe left", "Strafe right"),
+            strafeCfg[SemanticsActions.CustomActions].map { it.label },
+        )
+    }
+
+    @Test
+    fun interactivePointerInputControlsExposeFocusableAndKeyHandlers() {
+        // Verify migrated hold controls use ThemedHoldActionButton (no raw pointerInput)
+        val worldSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()
+        val fireButtonFn = worldSrc.substringAfter("private fun ContextualFireButton(").substringBefore("internal fun resolveSitTargetId(")
+        assertTrue("ContextualFireButton must delegate to ThemedHoldActionButton", fireButtonFn.contains("ThemedHoldActionButton("))
+        assertFalse("ContextualFireButton must not use raw pointerInput", fireButtonFn.contains(".pointerInput("))
+        assertTrue("ContextualFireButton must preserve world_fire_button testTag", fireButtonFn.contains("world_fire_button"))
+
+        val voiceSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt").readText()
+        assertTrue("voice_ptt_hold_button must delegate to ThemedHoldActionButton", voiceSrc.contains("ThemedHoldActionButton("))
+        assertFalse("VoiceUi must not use raw pointerInput", voiceSrc.contains(".pointerInput("))
+        assertTrue("VoiceUi must preserve voice_ptt_hold_button testTag", voiceSrc.contains("voice_ptt_hold_button"))
+
+        val joystickSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/VirtualTouchJoystick.kt").readText()
+        assertTrue("VirtualTouchJoystick must be focusable", joystickSrc.contains(".focusable()"))
+        assertTrue("VirtualTouchJoystick must handle key events", joystickSrc.contains(".onKeyEvent"))
+        assertTrue("VirtualTouchJoystick must reset on focus loss", joystickSrc.contains(".onFocusChanged"))
+        assertTrue("VirtualTouchJoystick must load localized strings via stringResource", joystickSrc.contains("stringResource("))
+        assertFalse(
+            "VirtualTouchJoystick must not hardcode English drag contentDescription",
+            joystickSrc.contains("Virtual movement joystick: drag to walk"),
+        )
+
+        // Source guardrail: interactive pointerInput containers in viewer/ui/ (outside components/ and MapScreen baseline)
+        // must pair with focusable() and onKeyEvent (passive PointerEventPass.Final observers are exempt).
+        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        val legacyExemptFiles = setOf("MapScreen.kt")
+        val violations = mutableListOf<String>()
+        uiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .filterNot { it.path.contains("${File.separator}components${File.separator}") }
+            .filterNot { it.name in legacyExemptFiles }
+            .forEach { file ->
+                val src = file.readText()
+                val pointerMatches = Regex("""\.pointerInput\s*\(""").findAll(src).toList()
+                if (pointerMatches.isEmpty()) return@forEach
+                val hasFocusable = src.contains(".focusable(")
+                val hasOnKeyEvent = src.contains(".onKeyEvent")
+                for (match in pointerMatches) {
+                    val window = src.substring(match.range.first, (match.range.first + 280).coerceAtMost(src.length))
+                    if (window.contains("PointerEventPass.Final")) continue
+                    if (!hasFocusable || !hasOnKeyEvent) {
+                        val line = src.substring(0, match.range.first).count { it == '\n' } + 1
+                        violations += "${file.name}:$line uses raw pointerInput without focusable() and onKeyEvent"
+                    }
+                }
+            }
+        assertTrue(
+            "Interactive pointerInput controls must support keyboard focus and key events:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
     }
 }

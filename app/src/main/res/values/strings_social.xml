@@ -273,6 +273,8 @@
     <string name="social_voice_ptt_transmitting">Transmitting…</string>
     <string name="social_voice_ptt_tap_to_talk">Tap to Talk</string>
     <string name="social_voice_ptt_tap_to_mute">Transmitting · Tap to Mute</string>
+    <string name="social_voice_ptt_state_transmitting">Transmitting</string>
+    <string name="social_voice_ptt_state_idle">Idle</string>
     <string name="social_voice_moderator_muted_self">A moderator muted your microphone. Press Push-to-Talk to speak again once unmuted.</string>
     <string name="social_voice_moderator_unmuted_self">A moderator lifted your mute. Press Push-to-Talk when you are ready to speak.</string>
     <string name="social_voice_moderation_title">Spatial Moderation</string>

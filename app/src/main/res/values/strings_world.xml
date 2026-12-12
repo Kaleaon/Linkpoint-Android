@@ -411,4 +411,18 @@
     <string name="world_shared_media_action_focus">Focus</string>
     <string name="world_shared_media_action_open_external">Open External</string>
     <string name="world_shared_media_details_heading">Object &amp; Media Details</string>
+    <string name="world_fire_button_state_firing">Firing</string>
+    <string name="world_fire_button_state_ready">Ready</string>
+    <string name="world_touch_joystick_turn_cd">Virtual movement joystick: drag or use arrow keys to walk, run, and turn</string>
+    <string name="world_touch_joystick_strafe_cd">Virtual movement joystick: drag or use arrow keys to walk, run, and strafe</string>
+    <string name="world_touch_joystick_state_neutral">Neutral</string>
+    <string name="world_touch_joystick_state_active">Moving</string>
+    <string name="world_touch_joystick_state_running">Running</string>
+    <string name="world_touch_joystick_action_forward">Move forward</string>
+    <string name="world_touch_joystick_action_backward">Move backward</string>
+    <string name="world_touch_joystick_action_turn_left">Turn left</string>
+    <string name="world_touch_joystick_action_turn_right">Turn right</string>
+    <string name="world_touch_joystick_action_strafe_left">Strafe left</string>
+    <string name="world_touch_joystick_action_strafe_right">Strafe right</string>
+    <string name="world_touch_joystick_action_switch_dpad">Switch to D-Pad</string>
 </resources>
