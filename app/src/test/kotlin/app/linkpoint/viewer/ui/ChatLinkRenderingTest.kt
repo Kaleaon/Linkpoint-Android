@@ -31,8 +31,8 @@ class ChatLinkRenderingTest {
         val annotated = buildChatLinkAnnotatedString(
             text = text,
             linkColor = Color.Cyan,
-            onSlurlClick = { slurls.add(it) },
-            onWebLinkClick = { webUrls.add(it) },
+            onSlurlClick = { slurls += it },
+            onWebLinkClick = { webUrls += it },
         )
 
         assertEquals(text, annotated.text)
