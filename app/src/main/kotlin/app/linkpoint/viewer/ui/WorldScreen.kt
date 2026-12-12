@@ -756,6 +756,7 @@ fun WorldScreen(
 
     val latestIsActive by rememberUpdatedState(isActive)
     DisposableEffect(renderer, host) {
+        host.registerActiveRenderEngine(renderer)
         host.activeWorldCaptureHook = { includeScene, includeSnapshot, resolveMissingNames ->
             var sceneMd = ""
             var objCount = 0
@@ -791,6 +792,7 @@ fun WorldScreen(
             )
         }
         onDispose {
+            host.unregisterActiveRenderEngine(renderer)
             host.activeWorldCaptureHook = null
         }
     }

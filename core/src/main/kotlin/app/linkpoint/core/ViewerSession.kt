@@ -463,6 +463,9 @@ class ViewerSession(
     private val _notifications = MutableStateFlow<List<NotificationRecord>>(emptyList())
     /** Unified persistent Notification Center feed (alerts, links, offers, dialogs, script permissions), newest first. */
     val notifications: StateFlow<List<NotificationRecord>> = _notifications
+    private val _liveNotifications = MutableSharedFlow<NotificationRecord>(extraBufferCapacity = 64)
+    /** Live event stream of newly arrived simulator alerts and scripted web links (never replayed from stored history). */
+    val liveNotifications: SharedFlow<NotificationRecord> = _liveNotifications.asSharedFlow()
     private val _unreadNotificationCount = MutableStateFlow(0)
     /** Count of unread notifications in [notifications]. */
     val unreadNotificationCount: StateFlow<Int> = _unreadNotificationCount
@@ -615,6 +618,15 @@ class ViewerSession(
     val activeGroupId: StateFlow<UUID?> = _activeGroupId
     private val _groupProfiles = MutableStateFlow<Map<UUID, GroupProfile>>(emptyMap())
     val groupProfiles: StateFlow<Map<UUID, GroupProfile>> = _groupProfiles
+    private val _groupTitles = MutableStateFlow<Map<UUID, List<GroupTitle>>>(emptyMap())
+    /** Per-group role titles available to the resident (`GroupTitlesReply`, Low 376). */
+    val groupTitles: StateFlow<Map<UUID, List<GroupTitle>>> = _groupTitles
+    private val _groupRoles = MutableStateFlow<Map<UUID, List<GroupRoleData>>>(emptyMap())
+    /** Per-group role definitions (`GroupRoleDataReply`, Low 372). */
+    val groupRoles: StateFlow<Map<UUID, List<GroupRoleData>>> = _groupRoles
+    private val _groupMembers = MutableStateFlow<Map<UUID, GroupMembersState>>(emptyMap())
+    /** Per-group incrementally assembled member roster (`GroupMembersReply`, Low 367). */
+    val groupMembers: StateFlow<Map<UUID, GroupMembersState>> = _groupMembers
     private val _groupNoticeSummaries = MutableStateFlow<Map<UUID, List<GroupNoticeSummary>>>(emptyMap())
     /** Per-group archived notice summaries returned by `GroupNoticesListReply` (Low 59). */
     val groupNoticeSummaries: StateFlow<Map<UUID, List<GroupNoticeSummary>>> = _groupNoticeSummaries
@@ -677,6 +689,12 @@ class ViewerSession(
     private val eventInfoWaits = java.util.concurrent.ConcurrentHashMap<Long, CompletableDeferred<EventDirectoryInfo>>()
     private val joinGroupWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Boolean>>()
     private val groupProfileWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<GroupProfile>>()
+    private val ejectGroupWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Boolean>>()
+    private val activeTitleRequests = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
+    private val activeMemberRequests = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
+    private val memberBuffers = java.util.concurrent.ConcurrentHashMap<UUID, LinkedHashMap<UUID, GroupMember>>()
+    private val activeRoleRequests = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
+    private val roleBuffers = java.util.concurrent.ConcurrentHashMap<UUID, LinkedHashMap<UUID, GroupRoleData>>()
     private data class PendingLinkRequest(
         val callbackId: Long,
         val transactionId: UUID,
@@ -1422,6 +1440,9 @@ class ViewerSession(
         _sitCamera.value = null
         _activeGroupId.value = null
         _groupProfiles.value = emptyMap(); _groupNoticeSummaries.value = emptyMap(); _receivedGroupNotices.value = emptyList()
+        _groupTitles.value = emptyMap(); _groupRoles.value = emptyMap(); _groupMembers.value = emptyMap()
+        activeTitleRequests.clear(); activeMemberRequests.clear(); memberBuffers.clear()
+        activeRoleRequests.clear(); roleBuffers.clear()
         _taskInventories.value = emptyMap(); _taskInventoryStates.value = emptyMap(); _scriptRunningStates.value = emptyMap(); _estateCovenant.value = null
         _appearanceEditingDirty.value = false
         _mapServerUrl.value = result.mapServerUrl
@@ -1441,6 +1462,7 @@ class ViewerSession(
         eventInfoWaits.values.forEach { it.cancel() }; eventInfoWaits.clear()
         joinGroupWaits.values.forEach { it.cancel() }; joinGroupWaits.clear()
         groupProfileWaits.values.forEach { it.cancel() }; groupProfileWaits.clear()
+        ejectGroupWaits.values.forEach { it.cancel() }; ejectGroupWaits.clear()
         pendingLinkRequests.values.forEach { it.deferred.complete(null) }; pendingLinkRequests.clear()
         activeSearchQueryId = null
         mediaImpls.clear(); mediaFrameQueue.clear()
@@ -2566,17 +2588,23 @@ class ViewerSession(
                 onTeleportFailed(reason)
             }
             "AgentGroupDataUpdate" -> {
-                val list = e.body["GroupData"].asLlsdList().orEmpty().mapNotNull { g ->
-                    val m = g.asLlsdMap() ?: return@mapNotNull null
-                    val gid = m["GroupID"] as? UUID ?: return@mapNotNull null
-                    if (gid == UUID(0, 0)) return@mapNotNull null
+                val newGroupData = e.body["NewGroupData"].asLlsdList().orEmpty()
+                val list = e.body["GroupData"].asLlsdList().orEmpty().mapIndexedNotNull { idx, g ->
+                    val m = g.asLlsdMap() ?: return@mapIndexedNotNull null
+                    val gid = m["GroupID"] as? UUID ?: return@mapIndexedNotNull null
+                    if (gid == UUID(0, 0)) return@mapIndexedNotNull null
                     val contribution = (m["Contribution"] as? Number)?.toInt() ?: 0
+                    val newEntry = newGroupData.getOrNull(idx).asLlsdMap()
+                    val listInProfile = (newEntry?.get("ListInProfile") as? Boolean)
+                        ?: (m["ListInProfile"] as? Boolean)
+                        ?: true
                     GroupInfo(
                         id = gid,
                         name = m["GroupName"]?.toString() ?: "",
                         acceptNotices = m["AcceptNotices"] == true,
                         powers = parseGroupPowers(m["GroupPowers"]),
                         contribution = contribution,
+                        listInProfile = listInProfile,
                     )
                 }
                 if (list.isNotEmpty()) applyAgentGroupList(list)
@@ -3392,7 +3420,82 @@ class ViewerSession(
                 if (m.profile.groupId != UUID(0, 0) && m.profile.name.isNotBlank()) {
                     applyGroupNames(mapOf(m.profile.groupId to m.profile.name))
                 }
+                if (m.profile.powersMask != 0L) {
+                    _groups.update { list ->
+                        list.map { g ->
+                            if (g.id == m.profile.groupId && g.powers == 0L) {
+                                g.copy(powers = m.profile.powersMask)
+                            } else g
+                        }
+                    }
+                }
                 groupProfileWaits.remove(m.profile.groupId)?.complete(m.profile)
+            }
+            is Incoming.GroupTitlesReply -> {
+                val expectedReq = activeTitleRequests[m.groupId]
+                if (expectedReq == null || expectedReq == m.requestId) {
+                    _groupTitles.update { it + (m.groupId to m.titles) }
+                    val selectedTitle = m.titles.firstOrNull { it.selected }?.title
+                    if (!selectedTitle.isNullOrBlank()) {
+                        _groupProfiles.update { map ->
+                            val existing = map[m.groupId] ?: return@update map
+                            map + (m.groupId to existing.copy(memberTitle = selectedTitle))
+                        }
+                    }
+                }
+            }
+            is Incoming.GroupMembersReply -> {
+                val expectedReq = activeMemberRequests[m.groupId]
+                if (expectedReq == null || expectedReq == m.requestId) {
+                    val buf = memberBuffers.computeIfAbsent(m.requestId) { LinkedHashMap() }
+                    val newIds = ArrayList<UUID>(m.members.size)
+                    val snapshot = synchronized(buf) {
+                        for (member in m.members) {
+                            if (!buf.containsKey(member.agentId)) newIds += member.agentId
+                            buf[member.agentId] = member
+                        }
+                        buf.values.toList()
+                    }
+                    val total = maxOf(m.totalMemberCount, snapshot.size)
+                    val isComplete = m.members.isEmpty() || snapshot.size >= total
+                    _groupMembers.update {
+                        it + (
+                            m.groupId to GroupMembersState(
+                                groupId = m.groupId,
+                                totalCount = total,
+                                members = snapshot,
+                                loading = !isComplete,
+                                complete = isComplete,
+                            )
+                        )
+                    }
+                    if (newIds.isNotEmpty()) requestNames(newIds)
+                    if (isComplete) {
+                        memberBuffers.remove(m.requestId)
+                    }
+                }
+            }
+            is Incoming.GroupRoleDataReply -> {
+                val expectedReq = activeRoleRequests[m.groupId]
+                if (expectedReq == null || expectedReq == m.requestId) {
+                    val buf = roleBuffers.computeIfAbsent(m.requestId) { LinkedHashMap() }
+                    val snapshot = synchronized(buf) {
+                        for (role in m.roles) {
+                            buf[role.roleId] = role
+                        }
+                        buf.values.toList()
+                    }
+                    _groupRoles.update { it + (m.groupId to snapshot) }
+                    if (m.roles.isEmpty() || snapshot.size >= m.totalRoleCount) {
+                        roleBuffers.remove(m.requestId)
+                    }
+                }
+            }
+            is Incoming.EjectGroupMemberReply -> {
+                ejectGroupWaits.remove(m.groupId)?.complete(m.success)
+                if (!m.success) {
+                    _notices.tryEmit(ViewerNotice.Error("Could not eject member from group"))
+                }
             }
             is Incoming.GroupNoticesListReply -> {
                 _groupNoticeSummaries.update { it + (m.groupId to m.notices.sortedByDescending { n -> n.timestamp }) }
@@ -3421,6 +3524,12 @@ class ViewerSession(
                     _groups.update { list -> list.filterNot { it.id == m.groupId } }
                     _groupProfiles.update { it - m.groupId }
                     _groupNoticeSummaries.update { it - m.groupId }
+                    _groupTitles.update { it - m.groupId }
+                    _groupRoles.update { it - m.groupId }
+                    _groupMembers.update { it - m.groupId }
+                    activeTitleRequests.remove(m.groupId)
+                    activeMemberRequests.remove(m.groupId)?.let { memberBuffers.remove(it) }
+                    activeRoleRequests.remove(m.groupId)?.let { roleBuffers.remove(it) }
                     if (_activeGroupId.value == m.groupId) _activeGroupId.value = null
                     system("Left group")
                 } else {
@@ -4267,6 +4376,10 @@ class ViewerSession(
                 acc = (acc shl 8) or (raw[i].toLong() and 0xFFL)
             }
             acc
+        }
+        is String -> raw.trim().let { s ->
+            if (s.startsWith("0x", ignoreCase = true)) s.substring(2).toULongOrNull(16)?.toLong() ?: 0L
+            else s.toLongOrNull() ?: s.toULongOrNull()?.toLong() ?: 0L
         }
         else -> 0L
     }
@@ -7925,6 +8038,181 @@ class ViewerSession(
     }
 
     /**
+     * Update notice reception and profile visibility preferences for [groupId]
+     * (`SetGroupAcceptNotices`, Low 370), updating local state immediately.
+     */
+    fun setGroupAcceptNotices(groupId: UUID, acceptNotices: Boolean, listInProfile: Boolean) {
+        requireConnected()
+        circuit!!.send(
+            Messages.setGroupAcceptNotices(
+                agentId = agentId,
+                sessionId = sessionId,
+                groupId = groupId,
+                acceptNotices = acceptNotices,
+                listInProfile = listInProfile,
+            ),
+        )
+        _groups.update { list ->
+            list.map { g ->
+                if (g.id == groupId) g.copy(acceptNotices = acceptNotices, listInProfile = listInProfile) else g
+            }
+        }
+    }
+
+    /** Request the list of role titles available to the resident in [groupId] (`GroupTitlesRequest`, Low 375). */
+    fun requestGroupTitles(groupId: UUID) {
+        requireConnected()
+        val reqId = UUID.randomUUID()
+        activeTitleRequests[groupId] = reqId
+        circuit!!.send(Messages.groupTitlesRequest(agentId, sessionId, groupId, reqId))
+    }
+
+    /** Switch the resident's active role title in [groupId] (`GroupTitleUpdate`, Low 377). */
+    fun updateGroupTitle(groupId: UUID, roleId: UUID) {
+        requireConnected()
+        circuit!!.send(Messages.groupTitleUpdate(agentId, sessionId, groupId, roleId))
+        var chosenTitle: String? = null
+        _groupTitles.update { map ->
+            val current = map[groupId] ?: return@update map
+            val updated = current.map { t ->
+                val isSelected = t.roleId == roleId
+                if (isSelected) chosenTitle = t.title
+                t.copy(selected = isSelected)
+            }
+            map + (groupId to updated)
+        }
+        chosenTitle?.takeIf { it.isNotBlank() }?.let { title ->
+            _groupProfiles.update { map ->
+                val existing = map[groupId] ?: return@update map
+                map + (groupId to existing.copy(memberTitle = title))
+            }
+        }
+    }
+
+    /**
+     * Post an outgoing group notice (`ImDialog.GROUP_NOTICE`, dialog = 32) with [subject], [body],
+     * and an optional inventory item [attachment] encoded via [Messages.encodeGroupNoticeBucket].
+     */
+    fun sendGroupNotice(
+        groupId: UUID,
+        subject: String,
+        body: String,
+        attachment: InventoryItem? = null,
+    ) {
+        requireConnected()
+        val cleanSubject = subject.trim()
+        val cleanBody = body.trim()
+        require(cleanSubject.isNotEmpty()) { "Notice subject must not be empty" }
+        val payload = "$cleanSubject|$cleanBody"
+        val bucket = Messages.encodeGroupNoticeBucket(
+            groupId = groupId,
+            hasAttachment = attachment != null,
+            assetType = attachment?.assetType ?: 0,
+            itemName = attachment?.name.orEmpty(),
+        )
+        circuit!!.send(
+            Messages.instantMessage(
+                agentId = agentId,
+                sessionId = sessionId,
+                fromName = login!!.fullName,
+                toId = groupId,
+                text = payload,
+                dialog = ImDialog.GROUP_NOTICE,
+                sessionIdForIm = groupId,
+                binaryBucket = bucket,
+                fromGroup = false,
+            ),
+        )
+        system("Sent group notice: $cleanSubject")
+    }
+
+    /** Request the paginated member roster of [groupId] (`GroupMembersRequest`, Low 366). */
+    fun requestGroupMembers(groupId: UUID) {
+        requireConnected()
+        val reqId = UUID.randomUUID()
+        activeMemberRequests.put(groupId, reqId)?.let { oldReqId ->
+            memberBuffers.remove(oldReqId)
+        }
+        memberBuffers[reqId] = LinkedHashMap()
+        val expectedTotal = _groupProfiles.value[groupId]?.memberCount ?: 0
+        _groupMembers.update {
+            it + (
+                groupId to GroupMembersState(
+                    groupId = groupId,
+                    totalCount = expectedTotal,
+                    members = emptyList(),
+                    loading = true,
+                    complete = false,
+                )
+            )
+        }
+        circuit!!.send(Messages.groupMembersRequest(agentId, sessionId, groupId, reqId))
+    }
+
+    /** Request the role definitions of [groupId] (`GroupRoleDataRequest`, Low 371). */
+    fun requestGroupRoles(groupId: UUID) {
+        requireConnected()
+        val reqId = UUID.randomUUID()
+        activeRoleRequests.put(groupId, reqId)?.let { oldReqId ->
+            roleBuffers.remove(oldReqId)
+        }
+        roleBuffers[reqId] = LinkedHashMap()
+        circuit!!.send(Messages.groupRoleDataRequest(agentId, sessionId, groupId, reqId))
+    }
+
+    /** Invite [inviteeId] to [groupId] with optional [roleId] (defaults to Everyone / NULL_UUID). */
+    fun inviteGroupMember(groupId: UUID, inviteeId: UUID, roleId: UUID = Messages.NULL_UUID) {
+        requireConnected()
+        if (inviteeId == Messages.NULL_UUID) return
+        circuit!!.send(
+            Messages.inviteGroupRequest(
+                agentId = agentId,
+                sessionId = sessionId,
+                groupId = groupId,
+                invites = listOf(inviteeId to roleId),
+            ),
+        )
+        val targetName = names[inviteeId] ?: "resident"
+        system("Invited $targetName to group")
+    }
+
+    /** Eject [ejecteeId] from [groupId] (`EjectGroupMemberRequest` -> `EjectGroupMemberReply`). */
+    suspend fun ejectGroupMember(groupId: UUID, ejecteeId: UUID): Boolean {
+        requireConnected()
+        if (ejecteeId == Messages.NULL_UUID) return false
+        val wait = CompletableDeferred<Boolean>()
+        ejectGroupWaits.put(groupId, wait)?.cancel()
+        circuit!!.send(
+            Messages.ejectGroupMemberRequest(
+                agentId = agentId,
+                sessionId = sessionId,
+                groupId = groupId,
+                ejecteeIds = listOf(ejecteeId),
+            ),
+        )
+        val ok = try {
+            withTimeoutOrNull(8_000) { wait.await() } ?: false
+        } finally {
+            ejectGroupWaits.remove(groupId, wait)
+        }
+        if (ok) {
+            _groupMembers.update { map ->
+                val state = map[groupId] ?: return@update map
+                val remaining = state.members.filterNot { it.agentId == ejecteeId }
+                map + (
+                    groupId to state.copy(
+                        totalCount = (state.totalCount - 1).coerceAtLeast(remaining.size),
+                        members = remaining,
+                    )
+                )
+            }
+            val targetName = names[ejecteeId] ?: "member"
+            system("Ejected $targetName from group")
+        }
+        return ok
+    }
+
+    /**
      * Attach an object/mesh inventory item to [attachmentPt] (0 = Default) via `RezSingleAttachmentFromInv`.
      * Clothing (`assetType == 5`) and body parts (`assetType == 13`) are automatically routed to [wearItem].
      */
@@ -8356,23 +8644,23 @@ class ViewerSession(
         val title = if (senderIsObject) "Object Alert" else "Simulator Alert"
         val subtitle = senderName.trim()
         system(if (subtitle.isNotEmpty()) "[$title · $subtitle] $clean" else "[$title] $clean")
-        addNotification(
-            NotificationRecord(
-                id = "alert:${nextId()}:${clock()}",
-                category = NotificationCategory.ALERTS,
-                kind = NotificationKind.SIMULATOR_ALERT,
-                title = title,
-                subtitle = subtitle,
-                body = clean,
-                timestampMs = clock(),
-                status = NotificationStatus.UNREAD,
-                modal = modal,
-                senderId = senderId?.toString(),
-                senderName = subtitle.ifEmpty { null },
-                senderIsObject = senderIsObject,
-                sessionBound = false,
-            ),
+        val record = NotificationRecord(
+            id = "alert:${nextId()}:${clock()}",
+            category = NotificationCategory.ALERTS,
+            kind = NotificationKind.SIMULATOR_ALERT,
+            title = title,
+            subtitle = subtitle,
+            body = clean,
+            timestampMs = clock(),
+            status = NotificationStatus.UNREAD,
+            modal = modal,
+            senderId = senderId?.toString(),
+            senderName = subtitle.ifEmpty { null },
+            senderIsObject = senderIsObject,
+            sessionBound = false,
         )
+        addNotification(record)
+        _liveNotifications.tryEmit(record)
     }
 
     private fun onMeanCollisionAlert(collisions: List<MeanCollisionEntry>) {
@@ -8443,24 +8731,24 @@ class ViewerSession(
                 "[Web Link] $senderLabel sent a link: $cleanUrl"
             },
         )
-        addNotification(
-            NotificationRecord(
-                id = "url:${nextId()}:${clock()}",
-                category = NotificationCategory.LINKS,
-                kind = NotificationKind.WEB_LINK,
-                title = "Web Link Request",
-                subtitle = senderLabel,
-                body = cleanMessage,
-                timestampMs = clock(),
-                status = NotificationStatus.UNREAD,
-                url = cleanUrl,
-                host = validHost,
-                senderId = objectId.takeIf { it != Messages.NULL_UUID }?.toString(),
-                senderName = senderLabel,
-                senderIsObject = true,
-                sessionBound = false,
-            ),
+        val record = NotificationRecord(
+            id = "url:${nextId()}:${clock()}",
+            category = NotificationCategory.LINKS,
+            kind = NotificationKind.WEB_LINK,
+            title = "Web Link Request",
+            subtitle = senderLabel,
+            body = cleanMessage,
+            timestampMs = clock(),
+            status = NotificationStatus.UNREAD,
+            url = cleanUrl,
+            host = validHost,
+            senderId = objectId.takeIf { it != Messages.NULL_UUID }?.toString(),
+            senderName = senderLabel,
+            senderIsObject = true,
+            sessionBound = false,
         )
+        addNotification(record)
+        _liveNotifications.tryEmit(record)
     }
 
     private fun recordScriptPermissionNotification(prompt: ScriptPermissionPrompt) {
@@ -12759,6 +13047,14 @@ class ViewerSession(
         _groupProfiles.value = emptyMap()
         _groupNoticeSummaries.value = emptyMap()
         _receivedGroupNotices.value = emptyList()
+        _groupTitles.value = emptyMap()
+        _groupRoles.value = emptyMap()
+        _groupMembers.value = emptyMap()
+        activeTitleRequests.clear()
+        activeMemberRequests.clear()
+        memberBuffers.clear()
+        activeRoleRequests.clear()
+        roleBuffers.clear()
         _taskInventories.value = emptyMap()
         _taskInventoryStates.value = emptyMap()
         _scriptRunningStates.value = emptyMap()
@@ -12781,6 +13077,7 @@ class ViewerSession(
         eventInfoWaits.values.forEach { it.cancel() }; eventInfoWaits.clear()
         joinGroupWaits.values.forEach { it.cancel() }; joinGroupWaits.clear()
         groupProfileWaits.values.forEach { it.cancel() }; groupProfileWaits.clear()
+        ejectGroupWaits.values.forEach { it.cancel() }; ejectGroupWaits.clear()
         pendingLinkRequests.values.forEach { it.deferred.complete(null) }; pendingLinkRequests.clear()
         activeSearchQueryId = null
         activeMuteXfers.clear()
