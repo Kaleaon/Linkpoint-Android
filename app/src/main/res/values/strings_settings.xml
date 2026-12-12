@@ -198,6 +198,10 @@
     <string name="settings_parcel_admin_save_parcel_changes">Save Parcel Changes</string>
     <string name="settings_parcel_admin_apply_permissions">Apply Permissions</string>
     <string name="settings_parcel_admin_resident_uuid_to_add">Search resident name or paste UUID</string>
+    <string name="settings_parcel_admin_selected_resident">Selected: %1$s</string>
+    <string name="settings_parcel_admin_hide_advanced_uuid">Hide advanced UUID entry</string>
+    <string name="settings_parcel_admin_advanced_enter_uuid">Advanced: enter UUID</string>
+    <string name="settings_parcel_admin_resident_uuid_advanced">Resident UUID (advanced)</string>
     <string name="settings_parcel_admin_add_allowed">Add Allowed</string>
     <string name="settings_parcel_admin_ban_resident">Ban Resident</string>
     <string name="settings_parcel_admin_allowed">Allowed (%1$s)</string>
@@ -222,6 +226,9 @@
     <string name="settings_rlva_remove_trusted_owner_cd">Remove trusted owner %1$s</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint is an open-source third-party viewer. It is not made by, affiliated with, or endorsed by Linden Lab. Second Life is a trademark of Linden Lab.</string>
+    <string name="settings_reduce_motion">Reduce motion</string>
+    <string name="settings_reduce_motion_enabled_summary">Enabled — decorative branding and recovery animations snap to static frames immediately</string>
+    <string name="settings_reduce_motion_disabled_summary">Follows Android Remove Animations setting; turn on to disable non-essential motion in Linkpoint</string>
     <string name="settings_lovense_panel_title">Lovense Haptics (Standard API)</string>
     <string name="settings_lovense_subtitle_disabled">Disabled (opt-in)</string>
     <string name="settings_lovense_subtitle_paused">Paused · Panic stop active</string>

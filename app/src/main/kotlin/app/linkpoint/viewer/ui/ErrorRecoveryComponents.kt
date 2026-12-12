@@ -81,6 +81,7 @@ fun ErrorRecoveryBanner(host: ViewerHost, modifier: Modifier = Modifier) {
                 color = bannerFg,
                 fontWeight = FontWeight.Medium,
             ),
+            boundedAnimation = true,
             action = if (isOnline) {
                 {
                     ThemedButton(
