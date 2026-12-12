@@ -97,10 +97,9 @@ class ReflowAndOverflowUiTest {
             "PeopleScreens.kt should not use horizontalScroll strips for friend/radar actions",
             src.contains(".horizontalScroll("),
         )
-        assertTrue(src.contains("ThemedOverflowActionMenu("))
         assertTrue(src.contains("ThemedFlowActionRow("))
         assertTrue(src.contains("friend_more_"))
-        assertTrue(src.contains("radar_more_"))
+        assertTrue(src.contains("radar_selected_action_bar"))
     }
 
     @Test

@@ -59,7 +59,7 @@ enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, 
 
 sealed class ViewerNotice {
     data class Teleport(val text: String) : ViewerNotice()
-    data class Disconnected(val reason: String) : ViewerNotice()
+    data class Disconnected(val reason: String, val kicked: Boolean = false) : ViewerNotice()
     data class Error(val text: String) : ViewerNotice()
 }
 

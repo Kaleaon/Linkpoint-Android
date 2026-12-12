@@ -194,7 +194,7 @@ data class ViewerTime(
 class ViewerSession(
     private val http: Http,
     private val scope: CoroutineScope,
-    circuitFactory: ((CoroutineScope, String, Int) -> Circuit)? = null,
+    private val circuitFactory: ((CoroutineScope, String, Int) -> Circuit)? = null,
     private val clock: () -> Long = System::currentTimeMillis,
     private val handshakeTimeoutMs: Long = 30_000,
     private val silenceTimeoutMs: Long = 60_000,
@@ -215,6 +215,12 @@ class ViewerSession(
     private val teleportTimeoutMs: Long = 45_000L,
     private val reconnectProbeMs: Long = 3_000L,
     private val eventQueueBaseBackoffMs: Long = 1_000L,
+    private val pingIntervalMs: Long = 5_000L,
+    private val pingTimeoutMs: Long = 5_000L,
+    private val maxMissedPings: Int = 3,
+    private val agentUpdateIdleIntervalMs: Long = AGENT_UPDATE_IDLE_MS,
+    private val agentUpdatePausedIntervalMs: Long = 5_000L,
+    private val backgroundPauseDelayMs: Long = 10_000L,
     private val appearanceBakeDebounceMs: Long = AppearanceBakeCoordinator.DEFAULT_DEBOUNCE_MS,
     private val appearanceBakeRetryBaseDelayMs: Long = AppearanceBakeCoordinator.DEFAULT_RETRY_BASE_DELAY_MS,
     private val meanCollisionCooldownMs: Long = DEFAULT_MEAN_COLLISION_COOLDOWN_MS,
@@ -222,10 +228,19 @@ class ViewerSession(
     initialDisplayNameFormat: DisplayNameFormat = DisplayNameFormat.DEFAULT,
     private val objectMetadataFlushWindowMs: Long = OBJECT_METADATA_FLUSH_WINDOW_MS,
 ) {
-    private val circuitFactory: (CoroutineScope, String, Int) -> Circuit =
-        circuitFactory ?: { s, h, p -> Circuit.to(s, h, p, endpointPolicy) }
+    private fun createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit =
+        circuitFactory?.invoke(circuitScope, host, port) ?: Circuit(
+            scope = circuitScope,
+            remote = InetSocketAddress(endpointPolicy.resolveAndValidate(host).first(), port),
+            pingIntervalMs = pingIntervalMs,
+            pingTimeoutMs = pingTimeoutMs,
+            maxMissedPings = maxMissedPings,
+            clock = clock,
+            endpointPolicy = endpointPolicy,
+        )
     private val ids = AtomicLong(1)
     private val pingSeq = java.util.concurrent.atomic.AtomicInteger(0)
+    private val pauseSerial = java.util.concurrent.atomic.AtomicInteger(0)
     @Volatile private var currentSeedCapability: String = ""
     @Volatile private var seedCapabilityConsumed: Boolean = false
     /** Offline IMs are fetched once per login (not per region/teleport). */
@@ -253,6 +268,12 @@ class ViewerSession(
     @Volatile private var currentCircuitCode: Int = 0
     @Volatile private var lastRebindStartedAt: Long = 0L
     private val handoverInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val recoveryInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var appInForeground: Boolean = true
+    private var pauseTimerJob: Job? = null
+    private val _isAgentPaused = MutableStateFlow(false)
+    /** True while `AgentPause` is active because the app has been backgrounded past the debounce window. */
+    val isAgentPaused: StateFlow<Boolean> = _isAgentPaused
     private var teleportDeadlineJob: Job? = null
     private var teleportHandoffJob: Job? = null
     @Volatile private var teleportCancelled: Boolean = false
@@ -442,6 +463,9 @@ class ViewerSession(
     private val _notifications = MutableStateFlow<List<NotificationRecord>>(emptyList())
     /** Unified persistent Notification Center feed (alerts, links, offers, dialogs, script permissions), newest first. */
     val notifications: StateFlow<List<NotificationRecord>> = _notifications
+    private val _liveNotifications = MutableSharedFlow<NotificationRecord>(extraBufferCapacity = 64)
+    /** Live event stream of newly arrived simulator alerts and scripted web links (never replayed from stored history). */
+    val liveNotifications: SharedFlow<NotificationRecord> = _liveNotifications.asSharedFlow()
     private val _unreadNotificationCount = MutableStateFlow(0)
     /** Count of unread notifications in [notifications]. */
     val unreadNotificationCount: StateFlow<Int> = _unreadNotificationCount
@@ -1480,6 +1504,9 @@ class ViewerSession(
             }
             enterSimulator(result.simIp, result.simPort, result.seedCapability)
             _state.value = ConnectionState.CONNECTED
+            if (!appInForeground) {
+                scheduleAgentPauseIfNeeded()
+            }
             val rlvCh = Channel<RlvaEffect>(Channel.UNLIMITED)
             rlvaSharedEffectsChannel = rlvCh
             jobs += scope.launch { processRlvaSharedEffectsLoop(rlvCh) }
@@ -1534,8 +1561,10 @@ class ViewerSession(
         teleportCancelled = false
         lastTeleportRequest = msg; teleportRetriesLeft = 1
         teleportAskedAt = clock()
-        teleportProtocolStage = TeleportProtocolStage.AWAITING_TELEPORT_START
-        lastTeleportProgressMessage = ""
+        if (teleportProtocolStage == TeleportProtocolStage.IDLE) {
+            teleportProtocolStage = TeleportProtocolStage.AWAITING_TELEPORT_START
+            lastTeleportProgressMessage = ""
+        }
         // TeleportFinish is delivered via EventQueueGet: if the EventQueue supervisor is not
         // running while we already hold the region's EventQueueGet capability, restart it now
         // so the upcoming TeleportFinish cannot be missed.
@@ -1597,6 +1626,8 @@ class ViewerSession(
         lovense.onSafetyStop("Teleport")
         teleportCancelled = false
         teleportDeadlineJob?.cancel()
+        teleportProtocolStage = TeleportProtocolStage.AWAITING_TELEPORT_START
+        lastTeleportProgressMessage = ""
         val state = TeleportSessionState(
             active = true,
             destination = destination,
@@ -1757,7 +1788,7 @@ class ViewerSession(
         val key = "$ip:$port"
         val root = circuit?.remote
         if (children.containsKey(key) || (root != null && root.address.hostAddress == ip && root.port == port)) return
-        val c = circuitFactory(scope, ip, port)
+        val c = createCircuit(scope, ip, port)
         lateinit var child: Child
         c.start()
         val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -1865,7 +1896,7 @@ class ViewerSession(
         // A neighbour we already hold a circuit to is promoted: it has seen UseCircuitCode, so only the movement completes.
         val promoted = children.remove("$ip:$port")
         promoted?.job?.cancel()
-        val fresh = promoted?.circuit ?: circuitFactory(scope, ip, port)
+        val fresh = promoted?.circuit ?: createCircuit(scope, ip, port)
         val done = CompletableDeferred<Unit>()
         movementDone = done
         circuitJobs = mutableListOf()
@@ -1873,6 +1904,9 @@ class ViewerSession(
         currentCircuitCode = code
         lastRebindStartedAt = 0L
         seedCapabilityConsumed = false
+        pauseTimerJob?.cancel()
+        pauseTimerJob = null
+        _isAgentPaused.value = false
         if (promoted == null) fresh.start()
         // UNDISPATCHED: the flows do not replay, so we must be subscribed before the first packet can arrive.
         circuitJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -1893,6 +1927,18 @@ class ViewerSession(
                     lastRebindStartedAt == 0L
                 ) {
                     _notices.tryEmit(ViewerNotice.Error("The simulator did not answer the circuit request"))
+                }
+            }
+        }
+        circuitJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            fresh.pingTimeout.collect { missed ->
+                if (_state.value == ConnectionState.CONNECTED && circuit === fresh) {
+                    errorRecoveryManager?.logTelemetry(
+                        "session",
+                        "PING_TIMEOUT",
+                        "Simulator did not answer $missed consecutive keepalive pings",
+                    )
+                    scope.launch { recoverFromUnresponsiveCircuit(fresh) }
                 }
             }
         }
@@ -1921,6 +1967,9 @@ class ViewerSession(
         }
         if (_state.value == ConnectionState.CONNECTED && !wearablesSyncedFromServer) {
             circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+        }
+        if (_state.value == ConnectionState.CONNECTED && !appInForeground) {
+            scheduleAgentPauseIfNeeded()
         }
         _capabilities.value = emptyMap()
         _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
@@ -2031,6 +2080,9 @@ class ViewerSession(
     private fun startCaps(seed: String, preserveEnvironment: Boolean = false, reuseExistingCaps: Boolean = false) {
         capsJob?.cancel()
         currentSeedCapability = seed
+        if (!reuseExistingCaps) {
+            lastEventQueueAck = null
+        }
         if (!preserveEnvironment && !reuseExistingCaps) {
             seedCapabilityConsumed = false
             // A new region means a new environment: forget the old parcel, cancel
@@ -3138,7 +3190,12 @@ class ViewerSession(
                 }
             }
             is Incoming.KickUser -> {
-                _notices.tryEmit(ViewerNotice.Disconnected(m.reason.ifBlank { "You were disconnected by the simulator" }))
+                _notices.tryEmit(
+                    ViewerNotice.Disconnected(
+                        reason = m.reason.ifBlank { "You were disconnected by the simulator" },
+                        kicked = true,
+                    ),
+                )
                 scope.launch { teardown(preserveVoiceIntent = true) }
             }
             Incoming.LogoutReply -> logoutDone?.complete(Unit)
@@ -8302,23 +8359,23 @@ class ViewerSession(
         val title = if (senderIsObject) "Object Alert" else "Simulator Alert"
         val subtitle = senderName.trim()
         system(if (subtitle.isNotEmpty()) "[$title · $subtitle] $clean" else "[$title] $clean")
-        addNotification(
-            NotificationRecord(
-                id = "alert:${nextId()}:${clock()}",
-                category = NotificationCategory.ALERTS,
-                kind = NotificationKind.SIMULATOR_ALERT,
-                title = title,
-                subtitle = subtitle,
-                body = clean,
-                timestampMs = clock(),
-                status = NotificationStatus.UNREAD,
-                modal = modal,
-                senderId = senderId?.toString(),
-                senderName = subtitle.ifEmpty { null },
-                senderIsObject = senderIsObject,
-                sessionBound = false,
-            ),
+        val record = NotificationRecord(
+            id = "alert:${nextId()}:${clock()}",
+            category = NotificationCategory.ALERTS,
+            kind = NotificationKind.SIMULATOR_ALERT,
+            title = title,
+            subtitle = subtitle,
+            body = clean,
+            timestampMs = clock(),
+            status = NotificationStatus.UNREAD,
+            modal = modal,
+            senderId = senderId?.toString(),
+            senderName = subtitle.ifEmpty { null },
+            senderIsObject = senderIsObject,
+            sessionBound = false,
         )
+        addNotification(record)
+        _liveNotifications.tryEmit(record)
     }
 
     private fun onMeanCollisionAlert(collisions: List<MeanCollisionEntry>) {
@@ -8389,24 +8446,24 @@ class ViewerSession(
                 "[Web Link] $senderLabel sent a link: $cleanUrl"
             },
         )
-        addNotification(
-            NotificationRecord(
-                id = "url:${nextId()}:${clock()}",
-                category = NotificationCategory.LINKS,
-                kind = NotificationKind.WEB_LINK,
-                title = "Web Link Request",
-                subtitle = senderLabel,
-                body = cleanMessage,
-                timestampMs = clock(),
-                status = NotificationStatus.UNREAD,
-                url = cleanUrl,
-                host = validHost,
-                senderId = objectId.takeIf { it != Messages.NULL_UUID }?.toString(),
-                senderName = senderLabel,
-                senderIsObject = true,
-                sessionBound = false,
-            ),
+        val record = NotificationRecord(
+            id = "url:${nextId()}:${clock()}",
+            category = NotificationCategory.LINKS,
+            kind = NotificationKind.WEB_LINK,
+            title = "Web Link Request",
+            subtitle = senderLabel,
+            body = cleanMessage,
+            timestampMs = clock(),
+            status = NotificationStatus.UNREAD,
+            url = cleanUrl,
+            host = validHost,
+            senderId = objectId.takeIf { it != Messages.NULL_UUID }?.toString(),
+            senderName = senderLabel,
+            senderIsObject = true,
+            sessionBound = false,
         )
+        addNotification(record)
+        _liveNotifications.tryEmit(record)
     }
 
     private fun recordScriptPermissionNotification(prompt: ScriptPermissionPrompt) {
@@ -12636,6 +12693,10 @@ class ViewerSession(
         teleportDeadlineJob?.cancel()
         teleportHandoffJob?.cancel()
         teleportCancelled = false
+        pauseTimerJob?.cancel()
+        pauseTimerJob = null
+        _isAgentPaused.value = false
+        pauseSerial.set(0)
         teleportAskedAt = 0L
         teleportRetriesLeft = 0
         awaitingRetryStart = false
@@ -13155,17 +13216,50 @@ class ViewerSession(
         private const val MAX_LOCAL_INVENTORY_TX_IDS = 128
     }
 
+    /**
+     * Lumiya-style background bandwidth throttling: when no UI activities are visible for
+     * [backgroundPauseDelayMs] (~10s), send `AgentPause` so the simulator stops streaming heavy
+     * world updates while keeping chat, IMs, EventQueue, and UDP keepalives alive. Returning to
+     * foreground cancels any pending pause timer and immediately sends `AgentResume` + `AgentUpdate`.
+     */
+    fun setAppForeground(inForeground: Boolean) {
+        appInForeground = inForeground
+        if (inForeground) {
+            pauseTimerJob?.cancel()
+            pauseTimerJob = null
+            if (_isAgentPaused.value) {
+                _isAgentPaused.value = false
+                if (_state.value == ConnectionState.CONNECTED) {
+                    circuit?.send(Messages.agentResume(agentId, sessionId, pauseSerial.incrementAndGet()))
+                    sendAgentUpdate()
+                }
+            }
+        } else {
+            scheduleAgentPauseIfNeeded()
+        }
+    }
+
+    private fun scheduleAgentPauseIfNeeded() {
+        if (appInForeground || _state.value != ConnectionState.CONNECTED || _isAgentPaused.value) return
+        if (pauseTimerJob?.isActive == true) return
+        pauseTimerJob = scope.launch {
+            if (backgroundPauseDelayMs > 0L) delay(backgroundPauseDelayMs)
+            if (!appInForeground && _state.value == ConnectionState.CONNECTED && !_isAgentPaused.value) {
+                _isAgentPaused.value = true
+                circuit?.send(Messages.agentPause(agentId, sessionId, pauseSerial.incrementAndGet()))
+            }
+        }
+    }
+
     internal fun agentUpdateDelayMs(): Long {
         val now = clock()
-        return if (
+        return when {
             controlFlags != 0L ||
-            _autoPilot.value !is AutoPilotState.Idle ||
-            now < standUpLatchUntilMs ||
-            now < sitOnGroundLatchUntilMs
-        ) {
-            AGENT_UPDATE_ACTIVE_MS
-        } else {
-            AGENT_UPDATE_IDLE_MS
+                _autoPilot.value !is AutoPilotState.Idle ||
+                now < standUpLatchUntilMs ||
+                now < sitOnGroundLatchUntilMs -> AGENT_UPDATE_ACTIVE_MS
+            _isAgentPaused.value -> agentUpdatePausedIntervalMs
+            else -> agentUpdateIdleIntervalMs
         }
     }
 
@@ -13173,7 +13267,9 @@ class ViewerSession(
         while (currentCoroutineContext().isActive) {
             followOwnAvatar()
             stepAutoPilot()
-            sendAgentUpdate()
+            if (_state.value == ConnectionState.CONNECTED) {
+                sendAgentUpdate()
+            }
             val woken = withTimeoutOrNull(agentUpdateDelayMs()) { agentUpdateWake.receive() } != null
             if (woken) {
                 delay(AGENT_UPDATE_ACTIVE_MS)
@@ -13186,52 +13282,64 @@ class ViewerSession(
             delay(watchdogIntervalMs)
             val c = circuit ?: continue
             if (_state.value == ConnectionState.CONNECTED && clock() - c.lastReceivedAt > silenceTimeoutMs) {
-                val recovery = errorRecoveryManager
-                if (recovery == null) {
-                    _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
-                    teardown(preserveVoiceIntent = true)
-                    return
-                }
-                _state.value = ConnectionState.RECONNECTING
-                if (!recovery.isOnline.value) {
-                    withTimeoutOrNull(silenceTimeoutMs) {
-                        recovery.isOnline.first { it }
-                    }
-                }
-                if (_state.value == ConnectionState.CONNECTED) continue
-                if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) return
-
-                if (recovery.isOnline.value) {
-                    recovery.enqueueRetry(
-                        category = "session",
-                        code = "CIRCUIT_TIMEOUT",
-                        description = "Reconnecting to region simulator",
-                        maxRetries = 2,
-                        reportErrorOnFailure = false,
-                    ) {
-                        if (_state.value == ConnectionState.CONNECTED) return@enqueueRetry
-                        // Same current-socket stamp as the handover probe: a stale
-                        // pre-rebind datagram processed late is not an answer.
-                        val rebound = rebindActiveTransport()
-                        val deadline = clock() + reconnectProbeMs
-                        while (clock() < deadline && _state.value == ConnectionState.RECONNECTING && c.lastReceivedOnCurrentSocketAt == 0L) {
-                            delay(50)
-                        }
-                        if (rebound && c.lastReceivedOnCurrentSocketAt != 0L) {
-                            _state.value = ConnectionState.CONNECTED
-                            recovery.clearActiveError()
-                        } else {
-                            throw java.io.IOException("Simulator did not respond after rebind")
-                        }
-                    }
-                }
-                if (_state.value == ConnectionState.CONNECTED) continue
-                if (_state.value != ConnectionState.DISCONNECTED) {
-                    _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
-                    teardown(preserveVoiceIntent = true)
+                recoverFromUnresponsiveCircuit(c)
+                if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
                     return
                 }
             }
+        }
+    }
+
+    private suspend fun recoverFromUnresponsiveCircuit(c: Circuit) {
+        if (!recoveryInProgress.compareAndSet(false, true)) return
+        try {
+            if (_state.value != ConnectionState.CONNECTED || circuit !== c) return
+            val recovery = errorRecoveryManager
+            if (recovery == null) {
+                _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
+                teardown(preserveVoiceIntent = true)
+                return
+            }
+            _state.value = ConnectionState.RECONNECTING
+            if (!recovery.isOnline.value) {
+                withTimeoutOrNull(silenceTimeoutMs) {
+                    recovery.isOnline.first { it }
+                }
+            }
+            if (_state.value == ConnectionState.CONNECTED) return
+            if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) return
+
+            if (recovery.isOnline.value) {
+                recovery.enqueueRetry(
+                    category = "session",
+                    code = "CIRCUIT_TIMEOUT",
+                    description = "Reconnecting to region simulator",
+                    maxRetries = 2,
+                    reportErrorOnFailure = false,
+                ) {
+                    if (_state.value == ConnectionState.CONNECTED) return@enqueueRetry
+                    // Same current-socket stamp as the handover probe: a stale
+                    // pre-rebind datagram processed late is not an answer.
+                    val rebound = rebindActiveTransport()
+                    val deadline = clock() + reconnectProbeMs
+                    while (clock() < deadline && _state.value == ConnectionState.RECONNECTING && c.lastReceivedOnCurrentSocketAt == 0L) {
+                        delay(50)
+                    }
+                    if (rebound && c.lastReceivedOnCurrentSocketAt != 0L) {
+                        _state.value = ConnectionState.CONNECTED
+                        recovery.clearActiveError()
+                    } else {
+                        throw java.io.IOException("Simulator did not respond after rebind")
+                    }
+                }
+            }
+            if (_state.value == ConnectionState.CONNECTED) return
+            if (_state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
+                _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
+                teardown(preserveVoiceIntent = true)
+            }
+        } finally {
+            recoveryInProgress.set(false)
         }
     }
 

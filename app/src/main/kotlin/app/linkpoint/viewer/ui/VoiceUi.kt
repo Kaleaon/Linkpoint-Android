@@ -134,9 +134,12 @@ fun VoiceCockpitPill(
     val micPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        if (voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.CONNECTING) {
+        val currentState = voice.state.value
+        if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
             if (granted) {
-                scope.launch { runCatching { host.session.voice.rejoinActiveWithMicrophone() } }
+                scope.launch { runCatching { voice.rejoinActiveWithMicrophone() } }
+            } else {
+                voice.setMicrophoneMuted(true)
             }
         } else {
             joinVoice(listenOnlyJoin = !granted)
@@ -188,31 +191,34 @@ fun VoiceCockpitPill(
             onClick = {
                 when (voiceState) {
                     VoiceSessionState.CONNECTED -> {
-                        if (listenOnly) {
-                            val hasMic = ContextCompat.checkSelfPermission(
-                                ctx,
-                                Manifest.permission.RECORD_AUDIO,
-                            ) == PackageManager.PERMISSION_GRANTED
-                            if (hasMic) {
-                                scope.launch {
-                                    try {
-                                        voice.rejoinActiveWithMicrophone()
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (_: Exception) {
+                        when {
+                            listenOnly -> {
+                                val hasMic = ContextCompat.checkSelfPermission(
+                                    ctx,
+                                    Manifest.permission.RECORD_AUDIO,
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (hasMic) {
+                                    scope.launch {
+                                        try {
+                                            voice.rejoinActiveWithMicrophone()
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (_: Exception) {
+                                        }
                                     }
+                                } else {
+                                    micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                 }
-                            } else {
-                                micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }
-                        } else if (pttEnabled) {
-                            if (pttToggleMode) {
-                                voice.toggleUserPttState()
-                            } else {
-                                onOpenControls()
+                            moderatorMuted -> Unit
+                            pttEnabled -> {
+                                if (pttToggleMode) {
+                                    voice.toggleUserPttState()
+                                } else {
+                                    onOpenControls()
+                                }
                             }
-                        } else {
-                            voice.setMicrophoneMuted(!micMuted)
+                            else -> voice.setMicrophoneMuted(!micMuted)
                         }
                     }
                     VoiceSessionState.CONNECTING -> Unit
@@ -406,7 +412,8 @@ fun VoiceControlsSheet(
     val micPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        if (state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CONNECTING) {
+        val currentState = voice.state.value
+        if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
             pendingActionAfterMicPerm = null
             if (granted) {
                 scope.launch {
@@ -417,6 +424,8 @@ fun VoiceControlsSheet(
                     } catch (_: Exception) {
                     }
                 }
+            } else {
+                voice.setMicrophoneMuted(true)
             }
         } else {
             if (!granted) {
@@ -695,25 +704,27 @@ fun VoiceControlsSheet(
             } else {
                 ThemedButton(
                     onClick = {
-                        if (listenOnly) {
-                            val hasMic = ContextCompat.checkSelfPermission(
-                                ctx,
-                                Manifest.permission.RECORD_AUDIO,
-                            ) == PackageManager.PERMISSION_GRANTED
-                            if (hasMic) {
-                                scope.launch {
-                                    try {
-                                        voice.rejoinActiveWithMicrophone()
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (_: Exception) {
+                        when {
+                            listenOnly -> {
+                                val hasMic = ContextCompat.checkSelfPermission(
+                                    ctx,
+                                    Manifest.permission.RECORD_AUDIO,
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (hasMic) {
+                                    scope.launch {
+                                        try {
+                                            voice.rejoinActiveWithMicrophone()
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (_: Exception) {
+                                        }
                                     }
+                                } else {
+                                    micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                 }
-                            } else {
-                                micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }
-                        } else {
-                            voice.setMicrophoneMuted(!micMuted)
+                            moderatorMuted -> Unit
+                            else -> voice.setMicrophoneMuted(!micMuted)
                         }
                     },
                     variant = ThemedButtonVariant.PRIMARY,
