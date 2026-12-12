@@ -781,4 +781,74 @@ class LoginTest {
         assertFalse(err.message.orEmpty().contains(LoginClient.hashPassword(secretPassword)))
         assertFalse(err.message.orEmpty().contains("654321"))
     }
+
+    @Test fun presetGridAccountUrlsAndOpenSimRecoveryUrlParsingAndSanitization() = runBlocking {
+        // Official Second Life presets populate HTTPS register, password, and help URLs; LOCAL stays blank.
+        for (preset in listOf(Grid.AGNI, Grid.ADITI)) {
+            assertTrue(preset.registerUrl.startsWith("https://"))
+            assertTrue(preset.passwordUrl.startsWith("https://"))
+            assertTrue(preset.helpUrl.startsWith("https://"))
+        }
+        assertEquals("", Grid.LOCAL.registerUrl)
+        assertEquals("", Grid.LOCAL.passwordUrl)
+        assertEquals("", Grid.LOCAL.helpUrl)
+
+        val validXml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <gridinfo>
+                <gridnick>osrecovery</gridnick>
+                <gridname>Recovery Grid</gridname>
+                <login>https://login.recovery.example:8002/</login>
+                <welcome>https://recovery.example/welcome</welcome>
+                <economy>https://recovery.example/economy</economy>
+                <register>https://recovery.example/register</register>
+                <password>https://recovery.example/forgot-password</password>
+                <help>https://recovery.example/help</help>
+            </gridinfo>
+        """.trimIndent()
+        val probed = LoginClient.parseGridInfoXml(validXml)
+        assertNotNull(probed)
+        assertEquals("https://recovery.example/register", probed!!.registerUrl)
+        assertEquals("https://recovery.example/forgot-password", probed.passwordUrl)
+        assertEquals("https://recovery.example/help", probed.helpUrl)
+
+        val http = FakeHttp { _, _ -> ok(validXml) }
+        val resolved = LoginClient.resolveCustomGrid(http, "https://login.recovery.example:8002/")
+        assertEquals("https://recovery.example/register", resolved.registerUrl)
+        assertEquals("https://recovery.example/forgot-password", resolved.passwordUrl)
+        assertEquals("https://recovery.example/help", resolved.helpUrl)
+
+        val liveInfo = GridInfoClient.parseOpenSimGridInfo(validXml, "Fallback")
+        assertEquals("https://recovery.example/welcome", liveInfo.welcomeUrl)
+        assertEquals("https://recovery.example/economy", liveInfo.economyUrl)
+        assertEquals("https://recovery.example/register", liveInfo.registerUrl)
+        assertEquals("https://recovery.example/forgot-password", liveInfo.passwordUrl)
+        assertEquals("https://recovery.example/help", liveInfo.helpUrl)
+
+        // Non-HTTP(S) schemes and credentialed URIs are rejected in both parsers.
+        val unsafeXml = """
+            <gridinfo>
+                <gridnick>unsafe</gridnick>
+                <login>http://unsafe.example:8002/</login>
+                <welcome>javascript:alert(1)</welcome>
+                <economy>file:///etc/passwd</economy>
+                <register>ftp://unsafe.example/register</register>
+                <password>javascript:void(0)</password>
+                <help>https://user:pass@unsafe.example/help</help>
+            </gridinfo>
+        """.trimIndent()
+        val unsafeProbed = LoginClient.parseGridInfoXml(unsafeXml)
+        assertNotNull(unsafeProbed)
+        assertEquals("", unsafeProbed!!.splashUrl)
+        assertEquals("", unsafeProbed.registerUrl)
+        assertEquals("", unsafeProbed.passwordUrl)
+        assertEquals("", unsafeProbed.helpUrl)
+
+        val unsafeLive = GridInfoClient.parseOpenSimGridInfo(unsafeXml, "Unsafe")
+        assertEquals("", unsafeLive.welcomeUrl)
+        assertEquals("", unsafeLive.economyUrl)
+        assertEquals("", unsafeLive.registerUrl)
+        assertEquals("", unsafeLive.passwordUrl)
+        assertEquals("", unsafeLive.helpUrl)
+    }
 }

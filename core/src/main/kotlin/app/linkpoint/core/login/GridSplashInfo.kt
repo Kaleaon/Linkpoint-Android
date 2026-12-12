@@ -18,6 +18,7 @@ data class GridLiveInfo(
     val economyUrl: String = "",
     val helpUrl: String = "",
     val registerUrl: String = "",
+    val passwordUrl: String = "",
     val activeIncidents: List<String> = emptyList(),
     val error: String? = null,
 )
@@ -79,10 +80,11 @@ object GridInfoClient {
             gridName = gridName,
             statusIndicator = "online",
             statusDescription = "OpenSim Grid Info reachable",
-            welcomeUrl = tag("welcome"),
-            economyUrl = tag("economy"),
-            helpUrl = tag("help"),
-            registerUrl = tag("register"),
+            welcomeUrl = LoginClient.sanitizeOptionalHttpUrl(tag("welcome")),
+            economyUrl = LoginClient.sanitizeOptionalHttpUrl(tag("economy")),
+            helpUrl = LoginClient.sanitizeOptionalHttpUrl(tag("help")),
+            registerUrl = LoginClient.sanitizeOptionalHttpUrl(tag("register")),
+            passwordUrl = LoginClient.sanitizeOptionalHttpUrl(tag("password")),
         )
     }
 

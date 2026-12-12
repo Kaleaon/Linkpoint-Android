@@ -1,5 +1,11 @@
 package app.linkpoint.core.scene
 
+import kotlin.math.PI
+import kotlin.math.acos
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 data class Vec3(val x: Float, val y: Float, val z: Float) {
@@ -16,6 +22,12 @@ data class Vec3(val x: Float, val y: Float, val z: Float) {
     companion object { val ZERO = Vec3(0f, 0f, 0f) }
 }
 
+/** 4-component vector, used for simulator collision planes `(nx, ny, nz, d)` where `n · p + d = 0`. */
+data class Vec4(val x: Float, val y: Float, val z: Float, val w: Float) {
+    fun normalLength(): Float = sqrt(x * x + y * y + z * z)
+    companion object { val ZERO = Vec4(0f, 0f, 0f, 0f) }
+}
+
 data class Quat(val x: Float, val y: Float, val z: Float, val w: Float) {
     operator fun times(o: Quat) = Quat(
         w * o.x + x * o.w + y * o.z - z * o.y,
@@ -23,6 +35,8 @@ data class Quat(val x: Float, val y: Float, val z: Float, val w: Float) {
         w * o.z + x * o.y - y * o.x + z * o.w,
         w * o.w - x * o.x - y * o.y - z * o.z,
     )
+
+    fun dot(o: Quat): Float = x * o.x + y * o.y + z * o.z + w * o.w
 
     fun rotate(v: Vec3): Vec3 {
         val u = Vec3(x, y, z)
@@ -38,6 +52,57 @@ data class Quat(val x: Float, val y: Float, val z: Float, val w: Float) {
         return if (l > eps) Quat(x / l, y / l, z / l, w / l) else fallback
     }
 
+    /**
+     * Advance this orientation by parent-frame angular velocity [omega] (rad/s) over [dtSeconds],
+     * returning a unit-length quaternion.
+     */
+    fun stepAngularVelocity(omega: Vec3, dtSeconds: Float): Quat {
+        if (!dtSeconds.isFinite() || dtSeconds == 0f) return normalized()
+        val speed = omega.length()
+        val angle = speed * dtSeconds
+        if (!angle.isFinite() || angle < 1e-6f) return normalized()
+        val invSpeed = 1f / speed
+        val half = angle * 0.5f
+        val s = sin(half)
+        val delta = Quat(omega.x * invSpeed * s, omega.y * invSpeed * s, omega.z * invSpeed * s, cos(half))
+        return (delta * this).normalized()
+    }
+
+    /**
+     * Normalize and flip sign when [w] < 0 so the implied `w >= 0` reconstruction in
+     * [fromPacked] and `Messages.multipleObjectUpdate` matches this exact rotation.
+     */
+    fun toPackedXyz(): Vec3 {
+        val n = normalized()
+        return if (n.w < 0f) Vec3(-n.x, -n.y, -n.z) else Vec3(n.x, n.y, n.z)
+    }
+
+    /**
+     * Convert this quaternion to Second Life Euler angles `(xDeg, yDeg, zDeg)` in degrees
+     * (intrinsic XYZ / extrinsic ZYX: `q = qZ(z) * qY(y) * qX(x)`).
+     */
+    fun toEulerDegrees(): Vec3 {
+        val n = normalized()
+        val sinrCosp = 2f * (n.w * n.x + n.y * n.z)
+        val cosrCosp = 1f - 2f * (n.x * n.x + n.y * n.y)
+        val roll = atan2(sinrCosp, cosrCosp)
+
+        val sinp = (2f * (n.w * n.y - n.z * n.x)).coerceIn(-1f, 1f)
+        val pitch = asin(sinp)
+
+        val sinyCosp = 2f * (n.w * n.z + n.x * n.y)
+        val cosyCosp = 1f - 2f * (n.y * n.y + n.z * n.z)
+        val yaw = atan2(sinyCosp, cosyCosp)
+
+        val radToDeg = (180.0 / PI).toFloat()
+        fun cleanZero(v: Float): Float = if (v == 0f) 0f else v
+        return Vec3(
+            cleanZero(roll * radToDeg),
+            cleanZero(pitch * radToDeg),
+            cleanZero(yaw * radToDeg),
+        )
+    }
+
     companion object {
         val IDENTITY = Quat(0f, 0f, 0f, 1f)
 
@@ -47,7 +112,73 @@ data class Quat(val x: Float, val y: Float, val z: Float, val w: Float) {
             return Quat(x, y, z, if (s > 0f) sqrt(s) else 0f)
         }
 
-        fun aroundZ(angle: Float) = Quat(0f, 0f, kotlin.math.sin(angle / 2), kotlin.math.cos(angle / 2))
+        fun aroundZ(angle: Float) = Quat(0f, 0f, sin(angle / 2f), cos(angle / 2f))
+
+        fun fromAxisAngle(axis: Vec3, angleRad: Float): Quat {
+            val len = axis.length()
+            if (!angleRad.isFinite() || len < 1e-6f) return IDENTITY
+            val half = angleRad * 0.5f
+            val s = sin(half) / len
+            return Quat(axis.x * s, axis.y * s, axis.z * s, cos(half)).normalized()
+        }
+
+        /** Shortest-path spherical linear interpolation between unit quaternions [a] and [b]. */
+        fun slerp(a: Quat, b: Quat, t: Float): Quat {
+            val u = a.normalized()
+            var v = b.normalized()
+            val clamped = t.coerceIn(0f, 1f)
+            if (clamped <= 0f) return u
+            if (clamped >= 1f) return v
+            var d = u.dot(v)
+            if (d < 0f) {
+                v = Quat(-v.x, -v.y, -v.z, -v.w)
+                d = -d
+            }
+            if (d > 0.9995f) {
+                val w0 = 1f - clamped
+                return Quat(
+                    w0 * u.x + clamped * v.x,
+                    w0 * u.y + clamped * v.y,
+                    w0 * u.z + clamped * v.z,
+                    w0 * u.w + clamped * v.w,
+                ).normalized()
+            }
+            val theta = acos(d.coerceIn(-1f, 1f))
+            val sinTheta = sin(theta)
+            val w0 = sin((1f - clamped) * theta) / sinTheta
+            val w1 = sin(clamped * theta) / sinTheta
+            return Quat(
+                w0 * u.x + w1 * v.x,
+                w0 * u.y + w1 * v.y,
+                w0 * u.z + w1 * v.z,
+                w0 * u.w + w1 * v.w,
+            ).normalized()
+        }
+
+        /**
+         * Build a unit quaternion from Second Life Euler angles `(xDeg, yDeg, zDeg)` in degrees
+         * (intrinsic XYZ / extrinsic ZYX: `q = qZ(z) * qY(y) * qX(x)`).
+         */
+        fun fromEulerDegrees(xDeg: Float, yDeg: Float, zDeg: Float): Quat {
+            val degToRad = (PI / 180.0).toFloat()
+            val hx = xDeg * degToRad * 0.5f
+            val hy = yDeg * degToRad * 0.5f
+            val hz = zDeg * degToRad * 0.5f
+            val cr = cos(hx)
+            val sr = sin(hx)
+            val cp = cos(hy)
+            val sp = sin(hy)
+            val cy = cos(hz)
+            val sy = sin(hz)
+            return Quat(
+                x = sr * cp * cy - cr * sp * sy,
+                y = cr * sp * cy + sr * cp * sy,
+                z = cr * cp * sy - sr * sp * cy,
+                w = cr * cp * cy + sr * sp * sy,
+            ).normalized()
+        }
+
+        fun fromEulerDegrees(eulerDeg: Vec3): Quat = fromEulerDegrees(eulerDeg.x, eulerDeg.y, eulerDeg.z)
     }
 }
 
@@ -56,6 +187,48 @@ fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
     if (edge0 == edge1) return if (x < edge0) 0f else 1f
     val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
     return t * t * (3f - 2f * t)
+}
+
+/** Write column-major 4x4 `T * R * diag(sx, sy, sz)` into [out] starting at [outOffset]. */
+fun composeTrsMatrixInto(
+    px: Float,
+    py: Float,
+    pz: Float,
+    qx: Float,
+    qy: Float,
+    qz: Float,
+    qw: Float,
+    sx: Float,
+    sy: Float,
+    sz: Float,
+    out: FloatArray,
+    outOffset: Int,
+) {
+    val xx = qx * qx
+    val yy = qy * qy
+    val zz = qz * qz
+    val xy = qx * qy
+    val xz = qx * qz
+    val yz = qy * qz
+    val wx = qw * qx
+    val wy = qw * qy
+    val wz = qw * qz
+    out[outOffset] = (1f - 2f * (yy + zz)) * sx
+    out[outOffset + 1] = 2f * (xy + wz) * sx
+    out[outOffset + 2] = 2f * (xz - wy) * sx
+    out[outOffset + 3] = 0f
+    out[outOffset + 4] = 2f * (xy - wz) * sy
+    out[outOffset + 5] = (1f - 2f * (xx + zz)) * sy
+    out[outOffset + 6] = 2f * (yz + wx) * sy
+    out[outOffset + 7] = 0f
+    out[outOffset + 8] = 2f * (xz + wy) * sz
+    out[outOffset + 9] = 2f * (yz - wx) * sz
+    out[outOffset + 10] = (1f - 2f * (xx + yy)) * sz
+    out[outOffset + 11] = 0f
+    out[outOffset + 12] = px
+    out[outOffset + 13] = py
+    out[outOffset + 14] = pz
+    out[outOffset + 15] = 1f
 }
 
 /** Write column-major 4x4 `T * R * diag(sx, sy, sz)` into [out] and return it. */
@@ -72,31 +245,7 @@ fun composeTrsMatrix(
     sz: Float,
     out: FloatArray = FloatArray(16),
 ): FloatArray {
-    val xx = qx * qx
-    val yy = qy * qy
-    val zz = qz * qz
-    val xy = qx * qy
-    val xz = qx * qz
-    val yz = qy * qz
-    val wx = qw * qx
-    val wy = qw * qy
-    val wz = qw * qz
-    out[0] = (1f - 2f * (yy + zz)) * sx
-    out[1] = 2f * (xy + wz) * sx
-    out[2] = 2f * (xz - wy) * sx
-    out[3] = 0f
-    out[4] = 2f * (xy - wz) * sy
-    out[5] = (1f - 2f * (xx + zz)) * sy
-    out[6] = 2f * (yz + wx) * sy
-    out[7] = 0f
-    out[8] = 2f * (xz + wy) * sz
-    out[9] = 2f * (yz - wx) * sz
-    out[10] = (1f - 2f * (xx + yy)) * sz
-    out[11] = 0f
-    out[12] = px
-    out[13] = py
-    out[14] = pz
-    out[15] = 1f
+    composeTrsMatrixInto(px, py, pz, qx, qy, qz, qw, sx, sy, sz, out, 0)
     return out
 }
 

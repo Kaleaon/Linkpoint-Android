@@ -1,52 +1,118 @@
 package app.linkpoint.viewer
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.model.ConnectionState
 
 /**
- * Keeps the process (and so the UDP circuit, parcel music/media streams, and optional WebRTC
- * voice call) alive while the resident is logged in.
+ * Keeps the process (and so the UDP circuit, instant messages, parcel music/media streams, and
+ * optional WebRTC voice call) alive while the resident is logged in or automatically reconnecting.
  *
- * Uses `remoteMessaging` on Android 14+ (API 34+) to keep persistent grid chat/messaging sessions
- * alive without Android 15's 6-hour `dataSync` cap, falling back to `dataSync` on API 29-33,
- * adding `mediaPlayback` while music/media is playing, and adding `microphone` only while a live
- * voice session is active and `RECORD_AUDIO` has been granted.
+ * Uses `remoteMessaging` on API 34+ (and `0` on API 26–33) so long background sessions do not hit
+ * Android 15's 6-hour `dataSync` timeout. Optionally promotes `mediaPlayback` while music/media is
+ * playing and `microphone` only while a live voice session is active, `RECORD_AUDIO` is granted,
+ * and the app is foreground-eligible.
  *
- * Lumiya model: `START_STICKY`, an ongoing notification showing grid/region status with quick
- * Return and Disconnect actions, and a Wi-Fi lock while connected (`keep_wifi_on`, default on)
- * so backgrounding or swiping the task away does not log the resident out. Explicit logout or the
- * Disconnect notification action stops the service cleanly.
+ * Returns `START_NOT_STICKY` so OS process death does not restart an orphaned service or hold a
+ * Wi-Fi lock without an active session. Ongoing status and voice/media updates use
+ * [NotificationManager.notify] in place when backgrounded instead of calling
+ * `startForegroundService` from the background. Explicit logout or the Disconnect notification
+ * action stops the service cleanly.
  */
-class ViewerService : Service() {
+open class ViewerService : Service() {
     private var fallbackLockManager: PowerAndWifiLockManager? = null
+
+    @Volatile
+    internal var currentFgsType: Int = 0
+
+    @Volatile
+    internal var lastConnectionState: ConnectionState = ConnectionState.CONNECTED
+
+    @Volatile
+    internal var lastGridName: String? = null
+
+    @Volatile
+    internal var lastRegionName: String? = null
+
+    @Volatile
+    internal var lastStatusText: String = DEFAULT_STATUS
+
+    @Volatile
+    internal var lastVoiceActive: Boolean = false
+
+    @Volatile
+    internal var lastMediaActive: Boolean = false
+
+    @Volatile
+    internal var lastNowPlaying: String? = null
+
+    @Volatile
+    internal var lastMasterMuted: Boolean = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Swiping the task away must not log the resident out (Lumiya behavior):
+        // Swiping the task away must not log the resident out:
         // the started foreground service keeps the session and notifications alive.
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        // Stop cleanly if the OS ever enforces a foreground service timeout.
-        stopSelf(startId)
+        logWarning("onTimeout(startId=$startId, fgsType=$fgsType, currentFgsType=$currentFgsType)")
+        if (!isRunning) {
+            requestStopSelf(startId)
+            return
+        }
+        val sdkInt = currentSdkInt()
+        val baseType = computeBaseForegroundServiceType(sdkInt)
+        // Release only timed-out / non-essential types while keeping remoteMessaging alive.
+        val remainingType = if (fgsType == 0) {
+            baseType
+        } else {
+            (currentFgsType and fgsType.inv()) or baseType
+        }
+        if (sdkInt >= Build.VERSION_CODES.R && (fgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) != 0) {
+            lastVoiceActive = false
+        }
+        if (sdkInt >= Build.VERSION_CODES.Q && (fgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) != 0) {
+            lastMediaActive = false
+        }
+        val notification = buildNotification(
+            context = this,
+            statusText = lastStatusText,
+            voiceActive = lastVoiceActive,
+            mediaActive = lastMediaActive,
+            nowPlaying = lastNowPlaying,
+        )
+        applyForegroundNotification(
+            notification = notification,
+            requestedFgsType = remainingType,
+            baseFgsType = baseType,
+        )
     }
 
     override fun onDestroy() {
+        isRunning = false
+        if (activeInstance === this) {
+            activeInstance = null
+        }
+        currentFgsType = 0
         resolveLockManager()?.releaseAll()
         fallbackLockManager = null
         super.onDestroy()
@@ -57,141 +123,273 @@ class ViewerService : Service() {
 
     private fun resolveLockManager(): PowerAndWifiLockManager? {
         resolveHost()?.let { return it.powerAndWifiLocks }
-        return fallbackLockManager ?: PowerAndWifiLockManager.create(this).also { fallbackLockManager = it }
+        return fallbackLockManager ?: runCatching { PowerAndWifiLockManager.create(this) }
+            .getOrNull()
+            ?.also { fallbackLockManager = it }
     }
 
-    private fun toAndroidForegroundServiceType(capabilities: Set<ForegroundServiceCapability>): Int {
-        var mask = 0
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-            ForegroundServiceCapability.REMOTE_MESSAGING in capabilities
-        ) {
-            mask = mask or ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
+    internal open fun currentSdkInt(): Int = Build.VERSION.SDK_INT
+
+    internal open fun hasRecordAudioPermission(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    internal open fun startForegroundCompat(notification: Notification, fgsType: Int) {
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
+    }
+
+    internal open fun postNotificationInPlace(notification: Notification) {
+        val nm = getSystemService(NotificationManager::class.java)
+        runCatching { nm?.notify(NOTIFICATION_ID, notification) }
+    }
+
+    internal open fun requestStopSelf(startId: Int) {
+        stopSelf(startId)
+    }
+
+    internal open fun logWarning(message: String, error: Throwable? = null) {
+        runCatching {
+            if (error != null) Log.w(TAG, message, error) else Log.w(TAG, message)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            ForegroundServiceCapability.DATA_SYNC in capabilities
-        ) {
-            mask = mask or ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+    }
+
+    internal open fun syncWifiLock() {
+        val keepWifiOn = app.linkpoint.viewer.data.Prefs(this).keepWifiOn
+        val sessionActive = lastConnectionState != ConnectionState.DISCONNECTED &&
+            lastConnectionState != ConnectionState.LOGGING_OUT
+        resolveLockManager()?.syncWifiLock(keepWifiOn = keepWifiOn, sessionActive = sessionActive)
+    }
+
+    internal open fun buildNotification(
+        context: Context,
+        statusText: String,
+        voiceActive: Boolean,
+        mediaActive: Boolean,
+        nowPlaying: String?,
+    ): Notification = createSessionNotification(
+        context = context,
+        statusText = statusText,
+        voiceActive = voiceActive,
+        mediaActive = mediaActive,
+        nowPlaying = nowPlaying,
+        connectionState = lastConnectionState,
+        gridName = lastGridName,
+        regionName = lastRegionName,
+        masterMuted = lastMasterMuted,
+    )
+
+    internal fun applyForegroundNotification(
+        notification: Notification,
+        requestedFgsType: Int,
+        baseFgsType: Int,
+    ): Boolean {
+        try {
+            startForegroundCompat(notification, requestedFgsType)
+            currentFgsType = requestedFgsType
+            return true
+        } catch (e: SecurityException) {
+            logWarning("startForeground rejected for type=$requestedFgsType; falling back", e)
+        } catch (e: IllegalStateException) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
+                logWarning("startForeground not allowed from background for type=$requestedFgsType", e)
+            } else {
+                logWarning("startForeground failed with IllegalStateException for type=$requestedFgsType", e)
+            }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            ForegroundServiceCapability.MEDIA_PLAYBACK in capabilities
-        ) {
-            mask = mask or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+
+        if (requestedFgsType != baseFgsType) {
+            try {
+                startForegroundCompat(notification, baseFgsType)
+                currentFgsType = baseFgsType
+                return true
+            } catch (e: SecurityException) {
+                logWarning("Base startForeground rejected for type=$baseFgsType; using notify fallback", e)
+            } catch (e: IllegalStateException) {
+                logWarning("Base startForeground failed for type=$baseFgsType; using notify fallback", e)
+            }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-            ForegroundServiceCapability.MICROPHONE in capabilities
-        ) {
-            mask = mask or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+
+        postNotificationInPlace(notification)
+        return false
+    }
+
+    internal fun updateVoiceAndMediaInInstance(
+        statusText: String,
+        voiceActive: Boolean,
+        mediaActive: Boolean,
+        nowPlaying: String?,
+        foregroundEligible: Boolean,
+        masterMuted: Boolean? = null,
+    ) {
+        lastStatusText = statusText
+        lastVoiceActive = voiceActive
+        lastMediaActive = mediaActive
+        lastNowPlaying = nowPlaying
+        if (masterMuted != null) {
+            lastMasterMuted = masterMuted
         }
-        return mask
+
+        val notification = buildNotification(
+            context = this,
+            statusText = statusText,
+            voiceActive = voiceActive,
+            mediaActive = mediaActive,
+            nowPlaying = nowPlaying,
+        )
+
+        if (!foregroundEligible) {
+            postNotificationInPlace(notification)
+            return
+        }
+
+        val sdkInt = currentSdkInt()
+        val baseType = computeBaseForegroundServiceType(sdkInt)
+        val requestedType = computeForegroundServiceType(
+            sdkInt = sdkInt,
+            voiceActive = voiceActive,
+            hasMicPerm = hasRecordAudioPermission(),
+            mediaActive = mediaActive,
+            foregroundEligible = true,
+        )
+        applyForegroundNotification(
+            notification = notification,
+            requestedFgsType = requestedType,
+            baseFgsType = baseType,
+        )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_DISCONNECT) {
+            isRunning = false
+            if (activeInstance === this) {
+                activeInstance = null
+            }
             resolveHost()?.logout()
             resolveLockManager()?.releaseAll()
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            stopSelf(startId)
+            runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
+            requestStopSelf(startId)
             return START_NOT_STICKY
         }
 
+        if (intent?.action == ACTION_TOGGLE_MASTER_MUTE) {
+            val host = resolveHost()
+            val sessionActive = isRunning || (host?.session?.state?.value?.let {
+                it != ConnectionState.DISCONNECTED && it != ConnectionState.LOGGING_OUT
+            } == true)
+            if (!sessionActive) {
+                isRunning = false
+                if (activeInstance === this) {
+                    activeInstance = null
+                }
+                requestStopSelf(startId)
+                return START_NOT_STICKY
+            }
+            host?.toggleMasterMute()
+            lastMasterMuted = host?.audioSettings?.value?.masterMuted ?: !lastMasterMuted
+            host?.session?.state?.value?.let { lastConnectionState = it }
+            host?.session?.region?.value?.name?.takeIf { it.isNotBlank() }?.let { lastRegionName = it }
+            val notification = buildNotification(
+                context = this,
+                statusText = lastStatusText,
+                voiceActive = lastVoiceActive,
+                mediaActive = lastMediaActive,
+                nowPlaying = lastNowPlaying,
+            )
+            if (isRunning) {
+                postNotificationInPlace(notification)
+            } else {
+                val baseType = computeBaseForegroundServiceType(currentSdkInt())
+                val promoted = applyForegroundNotification(
+                    notification = notification,
+                    requestedFgsType = baseType,
+                    baseFgsType = baseType,
+                )
+                if (promoted) {
+                    isRunning = true
+                    activeInstance = this
+                    syncWifiLock()
+                } else {
+                    requestStopSelf(startId)
+                }
+            }
+            return START_NOT_STICKY
+        }
+
+        if (!hasActiveSession(intent)) {
+            isRunning = false
+            if (activeInstance === this) {
+                activeInstance = null
+            }
+            requestStopSelf(startId)
+            return START_NOT_STICKY
+        }
+
+        val safeIntent = intent!!
         val host = resolveHost()
-        val stateName = intent?.getStringExtra(EXTRA_STATE)
+        val stateName = safeIntent.getStringExtra(EXTRA_STATE)
         val connectionState = stateName?.let { raw ->
             ConnectionState.entries.firstOrNull { it.name == raw }
         } ?: host?.session?.state?.value ?: ConnectionState.CONNECTED
-        val gridName = intent?.getStringExtra(EXTRA_GRID_NAME)?.takeIf { it.isNotBlank() }
-        val regionName = intent?.getStringExtra(EXTRA_REGION_NAME)?.takeIf { it.isNotBlank() }
+        val gridName = safeIntent.getStringExtra(EXTRA_GRID_NAME)?.takeIf { it.isNotBlank() }
+        val regionName = safeIntent.getStringExtra(EXTRA_REGION_NAME)?.takeIf { it.isNotBlank() }
             ?: host?.session?.region?.value?.name?.takeIf { it.isNotBlank() }
-        val voiceActive = intent?.getBooleanExtra(EXTRA_VOICE_ACTIVE, false) == true
-        val mediaActive = intent?.getBooleanExtra(EXTRA_MEDIA_ACTIVE, false) == true
-        val nowPlaying = intent?.getStringExtra(EXTRA_NOW_PLAYING)?.takeIf { it.isNotBlank() }
-        val statusText = intent?.getStringExtra(EXTRA_STATUS)?.takeIf { it.isNotBlank() }
-        val hasMicPerm = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, getString(R.string.service_channel), NotificationManager.IMPORTANCE_LOW),
-        )
-        val openIntent = Intent(this, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val voiceActive = safeIntent.getBooleanExtra(EXTRA_VOICE_ACTIVE, false)
+        val mediaActive = safeIntent.getBooleanExtra(EXTRA_MEDIA_ACTIVE, false)
+        val nowPlaying = safeIntent.getStringExtra(EXTRA_NOW_PLAYING)?.takeIf { it.isNotBlank() }
+        val statusText = safeIntent.getStringExtra(EXTRA_STATUS)?.takeIf { it.isNotBlank() } ?: DEFAULT_STATUS
+        val foregroundEligible = safeIntent.getBooleanExtra(EXTRA_FOREGROUND_ELIGIBLE, false)
+        val masterMuted = if (safeIntent.hasExtra(EXTRA_MASTER_MUTED)) {
+            safeIntent.getBooleanExtra(EXTRA_MASTER_MUTED, false)
+        } else {
+            host?.audioSettings?.value?.masterMuted ?: lastMasterMuted
         }
-        val openPending = PendingIntent.getActivity(
-            this,
-            REQ_RETURN,
-            openIntent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val disconnectIntent = Intent(this, ViewerService::class.java).apply {
-            action = ACTION_DISCONNECT
-        }
-        val disconnectPending = PendingIntent.getService(
-            this,
-            REQ_DISCONNECT,
-            disconnectIntent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
 
-        val info = ConnectionNotificationInfo(
-            connectionState = connectionState,
-            gridName = gridName,
-            regionName = regionName,
+        lastConnectionState = connectionState
+        lastGridName = gridName
+        lastRegionName = regionName
+        lastStatusText = statusText
+        lastVoiceActive = voiceActive
+        lastMediaActive = mediaActive
+        lastNowPlaying = nowPlaying
+        lastMasterMuted = masterMuted
+
+        val notification = buildNotification(
+            context = this,
+            statusText = statusText,
             voiceActive = voiceActive,
             mediaActive = mediaActive,
             nowPlaying = nowPlaying,
-            statusOverride = statusText,
         )
-        val n: Notification = NotificationCompat.Builder(this, CHANNEL)
-            .setContentTitle(
-                info.formatTitle(
-                    appName = getString(R.string.app_name),
-                    connectedFallbackTitle = getString(R.string.service_title),
-                ),
-            )
-            .setContentText(info.formatContentText())
-            .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentIntent(openPending)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .addAction(
-                android.R.drawable.ic_menu_view,
-                getString(R.string.service_action_return),
-                openPending,
-            )
-            .addAction(
-                android.R.drawable.ic_menu_close_clear_cancel,
-                getString(R.string.service_action_disconnect),
-                disconnectPending,
-            )
-            .build()
 
-        val capabilities = resolveForegroundServiceCapabilities(
-            sdkInt = Build.VERSION.SDK_INT,
+        val sdkInt = currentSdkInt()
+        val baseType = computeBaseForegroundServiceType(sdkInt)
+        val fgsType = computeForegroundServiceType(
+            sdkInt = sdkInt,
             voiceActive = voiceActive,
+            hasMicPerm = hasRecordAudioPermission(),
             mediaActive = mediaActive,
-            hasRecordAudioPermission = hasMicPerm,
+            foregroundEligible = foregroundEligible,
         )
-        val fgsType = toAndroidForegroundServiceType(capabilities)
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, n, fgsType)
 
-        // If the OS restarted a sticky service after process death and no session is active,
-        // stop cleanly after satisfying startForeground.
-        if (intent == null && host?.session?.state?.value == ConnectionState.DISCONNECTED) {
-            resolveLockManager()?.releaseAll()
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            stopSelf(startId)
-            return START_NOT_STICKY
+        val promoted = applyForegroundNotification(
+            notification = notification,
+            requestedFgsType = fgsType,
+            baseFgsType = baseType,
+        )
+        if (promoted || isRunning) {
+            isRunning = true
+            activeInstance = this
+            syncWifiLock()
+        } else {
+            requestStopSelf(startId)
         }
-
-        val keepWifiOn = app.linkpoint.viewer.data.Prefs(this).keepWifiOn
-        val sessionActive = connectionState != ConnectionState.DISCONNECTED &&
-            connectionState != ConnectionState.LOGGING_OUT
-        resolveLockManager()?.syncWifiLock(keepWifiOn = keepWifiOn, sessionActive = sessionActive)
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     companion object {
+        const val NOTIFICATION_ID = 1
+        const val ACTION_TOGGLE_MASTER_MUTE = "app.linkpoint.viewer.action.TOGGLE_MASTER_MUTE"
         const val ACTION_DISCONNECT = "app.linkpoint.viewer.action.DISCONNECT"
+        const val EXTRA_ACTIVE_SESSION = "active_session"
         const val EXTRA_STATE = "connection_state"
         const val EXTRA_GRID_NAME = "grid_name"
         const val EXTRA_REGION_NAME = "region_name"
@@ -199,9 +397,262 @@ class ViewerService : Service() {
         const val EXTRA_MEDIA_ACTIVE = "media_active"
         const val EXTRA_NOW_PLAYING = "now_playing"
         const val EXTRA_STATUS = "status"
+        const val EXTRA_FOREGROUND_ELIGIBLE = "foreground_eligible"
+        const val EXTRA_MASTER_MUTED = "master_muted"
+        internal const val DEFAULT_STATUS = "Connected"
+        private const val REQUEST_CODE_TOGGLE_MUTE = 1001
         private const val CHANNEL = "connection"
-        private const val NOTIFICATION_ID = 1
+        private const val TAG = "ViewerService"
         private const val REQ_RETURN = 10
         private const val REQ_DISCONNECT = 11
+
+        @Volatile
+        var isRunning: Boolean = false
+            internal set
+
+        @Volatile
+        internal var activeInstance: ViewerService? = null
+
+        internal fun hasActiveSession(intent: Intent?): Boolean {
+            if (intent == null) return false
+            if (intent.getBooleanExtra(EXTRA_ACTIVE_SESSION, false)) return true
+            if (!intent.getStringExtra(EXTRA_STATUS).isNullOrBlank()) return true
+            val stateName = intent.getStringExtra(EXTRA_STATE)
+            if (!stateName.isNullOrBlank() && stateName != ConnectionState.DISCONNECTED.name) return true
+            return false
+        }
+
+        @SuppressLint("InlinedApi")
+        internal fun computeBaseForegroundServiceType(sdkInt: Int): Int =
+            if (sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
+            } else {
+                0
+            }
+
+        @SuppressLint("InlinedApi")
+        internal fun computeForegroundServiceType(
+            sdkInt: Int,
+            voiceActive: Boolean,
+            hasMicPerm: Boolean,
+            mediaActive: Boolean,
+            foregroundEligible: Boolean,
+        ): Int {
+            var fgsType = computeBaseForegroundServiceType(sdkInt)
+            if (mediaActive && sdkInt >= Build.VERSION_CODES.Q) {
+                fgsType = fgsType or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            }
+            if (voiceActive && hasMicPerm && foregroundEligible && sdkInt >= Build.VERSION_CODES.R) {
+                fgsType = fgsType or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            }
+            return fgsType
+        }
+
+        internal fun formatNotificationContentText(
+            statusText: String?,
+            voiceActive: Boolean,
+            mediaActive: Boolean,
+            nowPlaying: String?,
+        ): String {
+            val statusParts = buildList {
+                add(statusText?.takeIf { it.isNotBlank() } ?: DEFAULT_STATUS)
+                if (voiceActive) add("Voice active")
+                if (mediaActive) add(nowPlaying?.takeIf { it.isNotBlank() } ?: "Music playing")
+            }
+            return statusParts.joinToString(" • ")
+        }
+
+        internal fun createSessionNotification(
+            context: Context,
+            statusText: String?,
+            voiceActive: Boolean,
+            mediaActive: Boolean,
+            nowPlaying: String?,
+            connectionState: ConnectionState = ConnectionState.CONNECTED,
+            gridName: String? = null,
+            regionName: String? = null,
+            masterMuted: Boolean = false,
+        ): Notification {
+            val nm = context.getSystemService(NotificationManager::class.java)
+            nm?.createNotificationChannel(
+                NotificationChannel(CHANNEL, context.getString(R.string.service_channel), NotificationManager.IMPORTANCE_LOW),
+            )
+            val openIntent = Intent(context, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            val toggleMuteIntent = Intent(context, ViewerService::class.java).setAction(ACTION_TOGGLE_MASTER_MUTE)
+            val toggleMutePi = PendingIntent.getService(
+                context,
+                REQUEST_CODE_TOGGLE_MUTE,
+                toggleMuteIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val muteActionIcon = if (masterMuted) {
+                android.R.drawable.ic_lock_silent_mode_off
+            } else {
+                android.R.drawable.ic_lock_silent_mode
+            }
+            val muteActionLabel = if (masterMuted) "Unmute audio" else "Mute audio"
+            val openPending = PendingIntent.getActivity(
+                context,
+                REQ_RETURN,
+                openIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val disconnectIntent = Intent(context, ViewerService::class.java).apply {
+                action = ACTION_DISCONNECT
+            }
+            val disconnectPending = PendingIntent.getService(
+                context,
+                REQ_DISCONNECT,
+                disconnectIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val statusOverride = statusText?.takeIf { it.isNotBlank() && (regionName.isNullOrBlank() || it != DEFAULT_STATUS) }
+            val info = ConnectionNotificationInfo(
+                connectionState = connectionState,
+                gridName = gridName,
+                regionName = regionName,
+                voiceActive = voiceActive,
+                mediaActive = mediaActive,
+                nowPlaying = nowPlaying,
+                statusOverride = statusOverride,
+                masterMuted = masterMuted,
+            )
+            return NotificationCompat.Builder(context, CHANNEL)
+                .setContentTitle(
+                    info.formatTitle(
+                        appName = context.getString(R.string.app_name),
+                        connectedFallbackTitle = context.getString(R.string.service_title),
+                    ),
+                )
+                .setContentText(info.formatContentText())
+                .setSmallIcon(android.R.drawable.stat_notify_sync)
+                .setContentIntent(openPending)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                .addAction(muteActionIcon, muteActionLabel, toggleMutePi)
+                .addAction(
+                    android.R.drawable.ic_menu_view,
+                    context.getString(R.string.service_action_return),
+                    openPending,
+                )
+                .addAction(
+                    android.R.drawable.ic_menu_close_clear_cancel,
+                    context.getString(R.string.service_action_disconnect),
+                    disconnectPending,
+                )
+                .build()
+        }
+
+        /**
+         * Updates the ongoing foreground service notification in place using
+         * [NotificationManager.notify], avoiding `startForegroundService` calls from the background.
+         * Returns `true` if the service is active and the update was dispatched.
+         */
+        fun updateNotification(
+            context: Context,
+            statusText: String? = null,
+            voiceActive: Boolean? = null,
+            mediaActive: Boolean? = null,
+            nowPlaying: String? = null,
+            connectionState: ConnectionState? = null,
+            gridName: String? = null,
+            regionName: String? = null,
+            masterMuted: Boolean? = null,
+        ): Boolean {
+            if (!isRunning) return false
+            val instance = activeInstance
+            val resolvedStatus = statusText?.takeIf { it.isNotBlank() }
+                ?: instance?.lastStatusText
+                ?: DEFAULT_STATUS
+            val resolvedVoice = voiceActive ?: instance?.lastVoiceActive ?: false
+            val resolvedMedia = mediaActive ?: instance?.lastMediaActive ?: false
+            val resolvedNowPlaying = nowPlaying?.takeIf { it.isNotBlank() } ?: instance?.lastNowPlaying
+            val resolvedState = connectionState ?: instance?.lastConnectionState ?: ConnectionState.CONNECTED
+            val resolvedGrid = gridName?.takeIf { it.isNotBlank() } ?: instance?.lastGridName
+            val resolvedRegion = regionName?.takeIf { it.isNotBlank() } ?: instance?.lastRegionName
+            val resolvedMasterMuted = masterMuted ?: instance?.lastMasterMuted ?: false
+
+            if (instance != null) {
+                instance.lastConnectionState = resolvedState
+                instance.lastGridName = resolvedGrid
+                instance.lastRegionName = resolvedRegion
+                instance.lastStatusText = resolvedStatus
+                instance.lastVoiceActive = resolvedVoice
+                instance.lastMediaActive = resolvedMedia
+                instance.lastNowPlaying = resolvedNowPlaying
+                instance.lastMasterMuted = resolvedMasterMuted
+                val notification = instance.buildNotification(
+                    context = instance,
+                    statusText = resolvedStatus,
+                    voiceActive = resolvedVoice,
+                    mediaActive = resolvedMedia,
+                    nowPlaying = resolvedNowPlaying,
+                )
+                instance.postNotificationInPlace(notification)
+                return true
+            }
+
+            val notification = createSessionNotification(
+                context = context,
+                statusText = resolvedStatus,
+                voiceActive = resolvedVoice,
+                mediaActive = resolvedMedia,
+                nowPlaying = resolvedNowPlaying,
+                connectionState = resolvedState,
+                gridName = resolvedGrid,
+                regionName = resolvedRegion,
+                masterMuted = resolvedMasterMuted,
+            )
+            val nm = context.getSystemService(NotificationManager::class.java)
+            runCatching { nm?.notify(NOTIFICATION_ID, notification) }
+            return true
+        }
+
+        /**
+         * Synchronizes voice and parcel media state with the running [ViewerService].
+         * When [foregroundEligible] is `true`, safely promotes/demotes foreground service types on
+         * the active service instance; when backgrounded, updates the notification in place via
+         * [NotificationManager.notify] without calling `startForegroundService`.
+         */
+        fun syncMediaAndVoice(
+            context: Context,
+            statusText: String? = null,
+            voiceActive: Boolean,
+            mediaActive: Boolean,
+            nowPlaying: String?,
+            foregroundEligible: Boolean,
+            masterMuted: Boolean? = null,
+        ): Boolean {
+            if (!isRunning) return false
+            val instance = activeInstance
+            val resolvedStatus = statusText?.takeIf { it.isNotBlank() }
+                ?: instance?.lastStatusText
+                ?: DEFAULT_STATUS
+            val resolvedNowPlaying = nowPlaying?.takeIf { it.isNotBlank() }
+
+            if (instance != null) {
+                instance.updateVoiceAndMediaInInstance(
+                    statusText = resolvedStatus,
+                    voiceActive = voiceActive,
+                    mediaActive = mediaActive,
+                    nowPlaying = resolvedNowPlaying,
+                    foregroundEligible = foregroundEligible,
+                    masterMuted = masterMuted,
+                )
+                return true
+            }
+
+            return updateNotification(
+                context = context,
+                statusText = resolvedStatus,
+                voiceActive = voiceActive,
+                mediaActive = mediaActive,
+                nowPlaying = resolvedNowPlaying,
+                masterMuted = masterMuted,
+            )
+        }
     }
 }

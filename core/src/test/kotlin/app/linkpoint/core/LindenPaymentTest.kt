@@ -1,5 +1,7 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
@@ -12,6 +14,8 @@ import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PaymentSubmissionResult
 import app.linkpoint.core.model.PaymentValidationResult
 import app.linkpoint.core.model.PaymentValidator
+import app.linkpoint.core.model.UploadQuoteExpiredException
+import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
@@ -520,6 +524,122 @@ class LindenPaymentTest {
                 s.knownObjectOwnerName(vendorId)?.takeIf { it == "Creators Guild (Group)" }
             }
             assertEquals("Guild Donation Box", s.knownNames.value[vendorId])
+
+            s.logout()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun meshUploadQuoteParsesDynamicPriceFreeOpenSimAndExpiredUploader() = runBlocking {
+        assertTrue("Caps.WANTED must request MeshUploadFlag", "MeshUploadFlag" in Caps.WANTED)
+
+        val expectedAssetId = UUID.fromString("99999999-aaaa-bbbb-cccc-dddddddddddd")
+        var nextQuotePrice = 27
+        var uploaderStatus = 200
+
+        val http = FakeHttp { url, _ ->
+            when (url) {
+                "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "NewFileAgentInventory" to "http://sim.test/cap/upload",
+                            "MeshUploadFlag" to "http://sim.test/cap/mesh_flag",
+                        ),
+                    ).toByteArray(),
+                )
+                "http://sim.test/cap/upload" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "state" to "upload",
+                            "uploader" to "http://sim.test/cap/uploader/once",
+                            "upload_price" to nextQuotePrice,
+                            "resource_cost" to 3.5,
+                            "mesh_streaming_cost" to 2.1,
+                            "physics_cost" to 1.4,
+                        ),
+                    ).toByteArray(),
+                )
+                "http://sim.test/cap/uploader/once" -> if (uploaderStatus == 200) {
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "state" to "complete",
+                                "new_asset" to expectedAssetId,
+                            ),
+                        ).toByteArray(),
+                    )
+                } else {
+                    HttpResponse(uploaderStatus, ByteArray(0))
+                }
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(
+                LoginResult(
+                    agentId = sim.agent.toString(),
+                    sessionId = UUID.randomUUID().toString(),
+                    secureSessionId = "",
+                    circuitCode = 102,
+                    simIp = "127.0.0.1",
+                    simPort = sim.socket.localPort,
+                    seedCapability = "http://sim.test/seed",
+                    firstName = "Mesh",
+                    lastName = "Builder",
+                    regionX = 256000,
+                    regionY = 256256,
+                    message = "",
+                    buddies = emptyList(),
+                    inventoryRootId = null,
+                    mfaHash = null,
+                    raw = emptyMap(),
+                ),
+            )
+            eventually(what = "upload capability loaded") { s.hasUploadCapability().takeIf { it } }
+
+            // 1. Dynamic mesh fee quote (L$27) does NOT upload bytes yet and does NOT hardcode 10
+            val meshBytes = byteArrayOf(1, 2, 3, 4, 5)
+            val quote = s.requestMeshUploadQuote(name = "Sculpted Chair", llMeshBytes = meshBytes)
+            assertEquals(27, quote.uploadPrice)
+            assertEquals("http://sim.test/cap/uploader/once", quote.uploaderUrl)
+            assertEquals(3.5, quote.resourceCost ?: 0.0, 1e-6)
+            assertEquals(2.1, quote.downloadCost ?: 0.0, 1e-6)
+            assertEquals(1.4, quote.physicsCost ?: 0.0, 1e-6)
+            assertFalse(
+                "Quoting must not POST raw bytes to uploader URL yet",
+                http.requests.any { it.first == "http://sim.test/cap/uploader/once" },
+            )
+            val quoteReqBody = http.requests.last { it.first == "http://sim.test/cap/upload" }.second
+            val quoteReqMap = Llsd.parseXml(quoteReqBody.toByteArray(Charsets.UTF_8)).asLlsdMap()!!
+            assertNull("Mesh quote must not hardcode expected_upload_cost = 10", quoteReqMap["expected_upload_cost"])
+
+            // 2. Confirmed upload commits directly to the quoted uploaderUrl without re-quoting
+            val uploaded = s.uploadMeshModel(name = "Sculpted Chair", llMeshBytes = meshBytes, quote = quote)
+            assertEquals(expectedAssetId, uploaded.assetId)
+            assertEquals(1, http.requests.count { it.first == "http://sim.test/cap/upload" })
+            assertEquals(1, http.requests.count { it.first == "http://sim.test/cap/uploader/once" })
+
+            // 3. Free OpenSimulator grid returning upload_price = 0 preserves 0 instead of falling back to 10
+            nextQuotePrice = 0
+            val freeQuote = s.requestMeshUploadQuote(name = "OpenSim Crate", llMeshBytes = meshBytes)
+            assertEquals(0, freeQuote.uploadPrice)
+
+            // 4. Expired uploader URL (HTTP 410) throws UploadQuoteExpiredException
+            uploaderStatus = 410
+            val expiredError = runCatching {
+                s.completeAssetUpload(freeQuote, meshBytes)
+            }.exceptionOrNull()
+            assertTrue(
+                "Expected UploadQuoteExpiredException on HTTP 410, got $expiredError",
+                expiredError is UploadQuoteExpiredException,
+            )
 
             s.logout()
             scope.cancel()

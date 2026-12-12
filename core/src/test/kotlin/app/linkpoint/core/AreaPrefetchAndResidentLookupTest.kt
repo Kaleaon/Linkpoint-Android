@@ -67,7 +67,10 @@ class AreaPrefetchAndResidentLookupTest {
                     session.knownName(benchId)?.takeIf { it.isNotBlank() }
                 }
                 assertNotNull(resolvedBenchName)
-                assertEquals(resolvedBenchName, session.knownNames.value[benchId])
+                val publishedBenchName = eventually(what = "coalesced knownNames snapshot for Mock Bench") {
+                    session.knownNames.value[benchId]?.takeIf { it.isNotBlank() }
+                }
+                assertEquals(resolvedBenchName, publishedBenchName)
 
                 // Re-running prefetch (simulating reopening AreaSearchPanel) must not resend duplicate packets.
                 val sentSecond = session.prefetchMissingObjectNames(batchSize = 4, batchDelayMs = 15L)

@@ -172,6 +172,8 @@ class WorldObjectInteractionTest {
                 }
 
                 session.logout()
+                assertFalse("sitOn must return false instead of throwing when disconnected", session.sitOn(benchId))
+                assertFalse("standUp must return false instead of throwing when disconnected", session.standUp())
             } finally {
                 scope.cancel()
             }

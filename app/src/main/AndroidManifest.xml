@@ -67,7 +67,7 @@
         <service
             android:name=".ViewerService"
             android:exported="false"
-            android:foregroundServiceType="remoteMessaging|dataSync|microphone|mediaPlayback" />
+            android:foregroundServiceType="remoteMessaging|microphone|mediaPlayback" />
 
         <service
             android:name=".LocalGridService"

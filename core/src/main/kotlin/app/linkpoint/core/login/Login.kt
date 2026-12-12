@@ -20,6 +20,9 @@ data class ProbedGridInfo(
     val loginUrl: String = "",
     val splashUrl: String = "",
     val destinationsUrl: String = "",
+    val registerUrl: String = "",
+    val passwordUrl: String = "",
+    val helpUrl: String = "",
 )
 
 /** A grid a resident can log in to, including its official splash, destinations, and info endpoints. */
@@ -38,6 +41,12 @@ data class Grid(
     val buyCurrencyUrl: String = "",
     /** HTTPS web portal URL for viewing account L$ transaction history, or empty when unsupported. */
     val transactionHistoryUrl: String = "",
+    /** HTTP(S) URL for creating a new account on this grid, or empty when unpublished. */
+    val registerUrl: String = "",
+    /** HTTP(S) URL for resetting a forgotten password on this grid, or empty when unpublished. */
+    val passwordUrl: String = "",
+    /** HTTP(S) URL for login support or help documentation on this grid, or empty when unpublished. */
+    val helpUrl: String = "",
 ) {
     val isCustom: Boolean get() = key !in PRESET_KEYS
 
@@ -56,6 +65,9 @@ data class Grid(
             termsUrl = "https://lindenlab.com/legal/second-life-terms-and-conditions",
             buyCurrencyUrl = "https://secondlife.com/my/lindex/buy.php",
             transactionHistoryUrl = "https://secondlife.com/my/account/transactions.php",
+            registerUrl = "https://join.secondlife.com/",
+            passwordUrl = "https://secondlife.com/my/account/request.php",
+            helpUrl = "https://secondlife.com/support",
         )
         val ADITI = Grid(
             key = "aditi",
@@ -67,6 +79,9 @@ data class Grid(
             termsUrl = "https://lindenlab.com/legal/second-life-terms-and-conditions",
             buyCurrencyUrl = "https://secondlife.com/my/lindex/buy.php",
             transactionHistoryUrl = "https://secondlife.com/my/account/transactions.php",
+            registerUrl = "https://join.secondlife.com/",
+            passwordUrl = "https://secondlife.com/my/account/request.php",
+            helpUrl = "https://secondlife.com/support",
         )
         val OSGRID = Grid(
             key = "osgrid",
@@ -130,6 +145,9 @@ data class Grid(
                     termsUrl = LoginClient.sanitizeOptionalHttpUrl(g.termsUrl),
                     buyCurrencyUrl = LoginClient.sanitizeOptionalHttpsUrl(g.buyCurrencyUrl),
                     transactionHistoryUrl = LoginClient.sanitizeOptionalHttpsUrl(g.transactionHistoryUrl),
+                    registerUrl = LoginClient.sanitizeOptionalHttpUrl(g.registerUrl),
+                    passwordUrl = LoginClient.sanitizeOptionalHttpUrl(g.passwordUrl),
+                    helpUrl = LoginClient.sanitizeOptionalHttpUrl(g.helpUrl),
                 )
             }.take(MAX_CUSTOM_GRIDS)
         }
@@ -586,7 +604,8 @@ object LoginClient {
         return URI(uri.scheme, null, uri.host, uri.port, infoPath, null, null).toASCIIString()
     }
 
-    internal fun sanitizeOptionalHttpUrl(raw: String): String {
+    /** Validate an optional HTTP(S) URL, rejecting non-HTTP(S) schemes, userInfo, or blank hosts. */
+    fun sanitizeOptionalHttpUrl(raw: String): String {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return ""
         val uri = runCatching { URI(trimmed) }.getOrNull() ?: return ""
@@ -645,12 +664,18 @@ object LoginClient {
         val destinations = sanitizeOptionalHttpUrl(
             fields["destination"]?.takeIf { it.isNotBlank() } ?: fields["destinations"].orEmpty(),
         )
+        val register = sanitizeOptionalHttpUrl(fields["register"].orEmpty())
+        val password = sanitizeOptionalHttpUrl(fields["password"].orEmpty())
+        val help = sanitizeOptionalHttpUrl(fields["help"].orEmpty())
         return ProbedGridInfo(
             gridNick = fields["gridnick"].orEmpty(),
             gridName = fields["gridname"].orEmpty(),
             loginUrl = validLogin,
             splashUrl = welcome,
             destinationsUrl = destinations,
+            registerUrl = register,
+            passwordUrl = password,
+            helpUrl = help,
         )
     }
 
@@ -686,6 +711,9 @@ object LoginClient {
             splashUrl = probed?.splashUrl.orEmpty(),
             destinationsUrl = probed?.destinationsUrl.orEmpty(),
             gridInfoUrl = if (probed != null) probeUrl else "",
+            registerUrl = probed?.registerUrl.orEmpty(),
+            passwordUrl = probed?.passwordUrl.orEmpty(),
+            helpUrl = probed?.helpUrl.orEmpty(),
         )
     }
 }

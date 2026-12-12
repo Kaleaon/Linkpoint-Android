@@ -118,10 +118,12 @@ class MobileNetworkHandoverAndDisconnectUiTest {
         val recoverySrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt").readText()
         val loginSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
 
-        // ViewerHost wires monitor, recovery manager, service stop on DISCONNECTED, and login cancel.
+        // ViewerHost wires monitor, recovery manager, reconnect-aware ViewerService retention/stop on DISCONNECTED, and login cancel.
         assertTrue(hostSrc.contains("networkMonitor = networkMonitor"))
         assertTrue(hostSrc.contains("errorRecoveryManager = errorRecoveryManager"))
         assertTrue(hostSrc.contains("app.stopService(Intent(app, ViewerService::class.java))"))
+        assertTrue(hostSrc.contains("val willAutoReconnect ="))
+        assertTrue(hostSrc.contains("if (!willAutoReconnect)"))
         assertTrue(hostSrc.contains("fun cancelLogin()"))
         assertTrue(hostSrc.contains("fun dismissDisconnectNotice()"))
         assertTrue(hostSrc.contains("fun retryActiveRecovery()"))
@@ -132,10 +134,14 @@ class MobileNetworkHandoverAndDisconnectUiTest {
         assertTrue(rootSrc.contains("connecting_cancel_button"))
         assertTrue(rootSrc.contains("host.cancelLogin()"))
 
-        // ShellScaffoldFrame renders ErrorRecoveryBanner(state.host) and all 4 DesignPackShells enable it.
-        assertTrue(rootSrc.contains("ErrorRecoveryBanner(state.host)"))
-        val bannerOccurrences = Regex("""showErrorBannerInBody\s*=\s*true""").findAll(designPackSrc).count()
-        assertTrue("Expected showErrorBannerInBody = true in all 4 DesignPackShells, found $bannerOccurrences", bannerOccurrences >= 4)
+        val primitivesSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/ShellChromePrimitives.kt").readText()
+        // ShellTopBarFrame renders ErrorRecoveryBanner(host) in the Scaffold topBar slot and all 4 DesignPackShells mount it.
+        assertTrue(primitivesSrc.contains("ErrorRecoveryBanner(host)"))
+        val topBarBannerOccurrences = Regex("""ShellTopBarFrame\(\s*host\s*=\s*state\.host""").findAll(designPackSrc).count()
+        assertTrue(
+            "Expected ShellTopBarFrame(host = state.host in all 4 DesignPackShells, found $topBarBannerOccurrences",
+            topBarBannerOccurrences >= 4,
+        )
 
         // ErrorRecoveryComponents wires Safe Home to teleportHome() and removes raw jargon.
         assertTrue(recoverySrc.contains("host.session.teleportHome()"))

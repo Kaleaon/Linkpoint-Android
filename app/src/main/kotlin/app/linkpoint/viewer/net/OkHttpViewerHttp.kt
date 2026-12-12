@@ -147,7 +147,11 @@ class OkHttpViewerHttp @JvmOverloads constructor(
                                     val bytes = respBody.byteStream().use { stream ->
                                         readBoundedBytes(stream, respBody.contentLength(), effectiveCap)
                                     }
-                                    HopResult.Final(HttpResponse(resp.code, bytes))
+                                    val respHeaders = LinkedHashMap<String, String>()
+                                    for (i in 0 until resp.headers.size) {
+                                        respHeaders[resp.headers.name(i).lowercase()] = resp.headers.value(i)
+                                    }
+                                    HopResult.Final(HttpResponse(resp.code, bytes, respHeaders))
                                 }
                             }
                             if (cont.isActive) cont.resume(result)

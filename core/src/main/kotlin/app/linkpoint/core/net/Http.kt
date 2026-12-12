@@ -60,9 +60,17 @@ fun readBoundedBytes(
     return out.toByteArray()
 }
 
-class HttpResponse(val status: Int, val body: ByteArray) {
+class HttpResponse(
+    val status: Int,
+    val body: ByteArray,
+    val headers: Map<String, String> = emptyMap(),
+) {
     val text: String get() = body.toString(Charsets.UTF_8)
     val ok: Boolean get() = status in 200..299
+
+    /** Case-insensitive header lookup. */
+    fun header(name: String): String? =
+        headers[name] ?: headers[name.lowercase()] ?: headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
 }
 
 /** HTTP failure carrying the server status code so callers can distinguish permanent 4xx from transient errors. */
@@ -272,7 +280,13 @@ class UrlConnectionHttp @JvmOverloads constructor(
                     }
                     val stream = if (status >= 400) conn.errorStream else conn.inputStream
                     val respBytes = stream?.use { readBoundedBytes(it, declaredLength, effectiveCap) } ?: ByteArray(0)
-                    val response = HttpResponse(status, respBytes)
+                    val respHeaders = LinkedHashMap<String, String>()
+                    conn.headerFields?.forEach { (k, values) ->
+                        if (!k.isNullOrBlank() && !values.isNullOrEmpty()) {
+                            respHeaders[k.lowercase()] = values.last()
+                        }
+                    }
+                    val response = HttpResponse(status, respBytes, respHeaders)
                     if (cont.isActive) cont.resumeWith(Result.success(response))
                     break
                 }
@@ -396,7 +410,7 @@ class UrlConnectionHttp @JvmOverloads constructor(
                     }
                     else -> readBoundedBytes(input, declaredLength = -1L, maxBytes = effectiveCap)
                 }
-                return HttpResponse(status, respBody)
+                return HttpResponse(status, respBody, respHeaders)
             }
         } finally {
             activeSocket?.set(null)
