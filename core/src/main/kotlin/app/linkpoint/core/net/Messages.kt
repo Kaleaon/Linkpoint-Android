@@ -71,7 +71,7 @@ object ImDialog {
 }
 
 /** A message ready to be sent on a circuit. */
-class Outgoing(val id: Int, val body: ByteArray, val reliable: Boolean)
+class Outgoing(val id: Int, val body: ByteArray, val reliable: Boolean, val zeroCoded: Boolean = false)
 
 /** Messages the viewer receives, decoded. Anything not listed arrives as [Unhandled]. */
 sealed class Incoming {
@@ -113,7 +113,7 @@ sealed class Incoming {
         val groups: List<AvatarGroupEntry>,
         val listInProfile: Boolean = true,
     ) : Incoming()
-    /** AvatarAppearance (Low 158): baked texture entry, visual shape parameters, and hover offset for an avatar. */
+    /** AvatarAppearance (Low 158): baked texture entry, visual shape parameters, hover offset, and attachments for an avatar. */
     data class AvatarAppearance(
         val avatarId: UUID,
         val isTrial: Boolean,
@@ -122,6 +122,7 @@ sealed class Incoming {
         val appearanceVersion: Int = 0,
         val cofVersion: Int = 0,
         val hoverHeight: Vec3 = Vec3.ZERO,
+        val attachments: List<Pair<UUID, Int>> = emptyList(),
     ) : Incoming()
     /** AvatarAnimation (High 20): active animation UUIDs currently playing on an avatar. */
     data class AvatarAnimation(
@@ -2234,7 +2235,7 @@ object Messages {
         for (i in 0 until count) {
             w.u8(visualParams[i].toInt() and 0xFF)
         }
-        return Outgoing(Msg.AgentSetAppearance, w.toByteArray(), true)
+        return Outgoing(Msg.AgentSetAppearance, w.toByteArray(), true, zeroCoded = true)
     }
 
     /** `RebakeAvatarTextures` (Low 87, Trusted, Unencoded): server-to-client request to rebake a texture UUID (also used in tests). */
@@ -2309,6 +2310,27 @@ object Messages {
         true,
     )
 
+    /**
+     * Simulator-only `AgentWearablesUpdate` (Low 382, Trusted, Zerocoded): kept for simulator-side
+     * test mocks; clients must transmit `AgentIsNowWearing` (Low 383) instead.
+     */
+    fun agentWearablesUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        serialNum: Long,
+        wearables: List<WornWearable>,
+    ): Outgoing {
+        val list = wearables.take(255)
+        val w = agentData(agentId, sessionId)
+            .u32(serialNum)
+            .u8(list.size)
+        for (entry in list) {
+            w.uuid(entry.itemId)
+                .uuid(entry.assetId)
+                .u8(entry.wearableType.code and 0xFF)
+        }
+        return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true)
+    }
     fun agentCachedTexture(
         agentId: UUID,
         sessionId: UUID,
@@ -2985,26 +3007,39 @@ object Messages {
                 val avatar = r.uuid()
                 val isTrial = r.bool()
                 val te = r.bin2()
-                val paramCount = r.u8()
-                val params = ByteArray(paramCount) { r.u8().toByte() }
+                val paramCount = if (r.remaining >= 1) r.u8() else 0
+                val actualParams = minOf(paramCount, r.remaining)
+                val params = ByteArray(actualParams) { r.u8().toByte() }
                 var appVer = 0
                 var cofVer = 0
-                if (r.remaining > 0) {
+                if (r.remaining >= 1) {
                     val dataCount = r.u8()
-                    repeat(dataCount) { i ->
+                    for (i in 0 until dataCount) {
+                        if (r.remaining < 9) break
                         val v = r.u8(); val c = r.s32(); r.u32()
                         if (i == 0) { appVer = v; cofVer = c }
                     }
                 }
                 var hover = Vec3.ZERO
-                if (r.remaining > 0) {
+                if (r.remaining >= 1) {
                     val hoverCount = r.u8()
-                    repeat(hoverCount) { i ->
+                    for (i in 0 until hoverCount) {
+                        if (r.remaining < 12) break
                         val h = r.vec3()
                         if (i == 0) hover = Vec3(h[0], h[1], h[2])
                     }
                 }
-                Incoming.AvatarAppearance(avatar, isTrial, te, params, appVer, cofVer, hover)
+                val attachments = ArrayList<Pair<UUID, Int>>()
+                if (r.remaining >= 1) {
+                    val attachCount = r.u8()
+                    for (i in 0 until attachCount) {
+                        if (r.remaining < 17) break
+                        val id = r.uuid()
+                        val point = r.u8()
+                        attachments += id to point
+                    }
+                }
+                Incoming.AvatarAppearance(avatar, isTrial, te, params, appVer, cofVer, hover, attachments)
             }
             Msg.AvatarAnimation -> {
                 val avatar = r.uuid()
@@ -3760,10 +3795,10 @@ object Messages {
                 val count = if (r.remaining >= 1) r.u8() else 0
                 val entries = ArrayList<Incoming.CachedTextureEntry>(count)
                 for (i in 0 until count) {
-                    if (r.remaining < 18) break
+                    if (r.remaining < 17) break
                     val textureId = r.uuid()
                     val textureIndex = r.u8()
-                    val hostName = r.str1()
+                    val hostName = if (r.remaining >= 1) runCatching { r.str1() }.getOrDefault("") else ""
                     entries.add(Incoming.CachedTextureEntry(textureIndex = textureIndex, textureId = textureId, hostName = hostName))
                 }
                 Incoming.AgentCachedTextureResponse(aid, sid, serial, entries)

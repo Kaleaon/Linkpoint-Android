@@ -9,7 +9,6 @@ import app.linkpoint.core.appearance.WearableAssetParser
 import app.linkpoint.core.appearance.WearableAssetSerializer
 import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.cache.DiskByteCache
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.ensureActive
 import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.EnvironmentSerializer
@@ -50,7 +49,9 @@ import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAnimations
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BvhToAnimCompiler
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.MaterialWriter
@@ -98,7 +99,10 @@ import app.linkpoint.core.tools.SlurlDestination
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.BufferOverflow
@@ -390,6 +394,8 @@ class ViewerSession(
     val appearanceSyncState: StateFlow<AppearanceSyncState> = _appearanceSyncState
     private val wearableSerial = AtomicLong(1L)
     private val cofSyncMutex = kotlinx.coroutines.sync.Mutex()
+    @Volatile private var wearablesSyncedFromServer = false
+    private val wearablesRequestSent = AtomicBoolean(false)
     private val lastAppliedSelfCofVersion = java.util.concurrent.atomic.AtomicInteger(Int.MIN_VALUE)
     private val wornAttachmentTracker = WornAttachmentTracker()
     private val cofCoordinator = CofSyncCoordinator(
@@ -409,7 +415,7 @@ class ViewerSession(
         onLocalInventoryIdsCreated = { ids -> recordLocalInventoryIds(*ids.toTypedArray()) },
     )
     private val appearanceBakeJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
-    private val cachedTextureSerial = java.util.concurrent.atomic.AtomicInteger(1)
+    private val cachedTextureSerial = AtomicInteger(1)
     private val cachedTextureWaits = ConcurrentHashMap<Int, CompletableDeferred<Incoming.AgentCachedTextureResponse>>()
     private val lastBakedTextures = ConcurrentHashMap<Int, UUID>()
     private val lastBakeCacheHashes = ConcurrentHashMap<Int, UUID>()
@@ -434,7 +440,6 @@ class ViewerSession(
         onBakeState = { _appearanceSyncState.value = it },
     )
     @Volatile private var rlvaSharedEffectsChannel: Channel<RlvaEffect>? = null
-    @Volatile private var wearablesSyncedFromServer = false
     private val _groups = MutableStateFlow<List<GroupInfo>>(emptyList())
     val groups: StateFlow<List<GroupInfo>> = _groups
     private val _groupChat = MutableStateFlow<Map<UUID, List<GroupChatEntry>>>(emptyMap())
@@ -1483,7 +1488,7 @@ class ViewerSession(
         activeMuteXfers.clear(); clearTaskInventoryXfers(); muteListSyncedFromServer = false
         offlineMsgsFetched.set(false); seenOfflineImKeys.clear()
         clearOfferProvenance()
-        wearablesSyncedFromServer = false; _wornWearables.value = emptyMap(); wearableSerial.set(1L)
+        wearablesSyncedFromServer = false; wearablesRequestSent.set(false); _wornWearables.value = emptyMap(); wearableSerial.set(1L)
         attachedItemIds.clear(); wornAttachmentTracker.clear()
         _appearanceSyncState.value = AppearanceSyncState.Idle
         appearanceBakeJob.getAndSet(null)?.cancel()
@@ -1546,7 +1551,7 @@ class ViewerSession(
             rlvaSharedEffectsChannel = rlvCh
             jobs += scope.launch { processRlvaSharedEffectsLoop(rlvCh) }
             requestMuteListFromServer()
-            if (!wearablesSyncedFromServer) {
+            if (!wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
                 circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
             }
             jobs += scope.launch { agentUpdateLoop() }
@@ -2001,7 +2006,7 @@ class ViewerSession(
         if (_state.value == ConnectionState.CONNECTED && !muteListSyncedFromServer) {
             requestMuteListFromServer()
         }
-        if (_state.value == ConnectionState.CONNECTED && !wearablesSyncedFromServer) {
+        if (_state.value == ConnectionState.CONNECTED && !wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
             circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
         }
         if (_state.value == ConnectionState.CONNECTED && !appInForeground) {
@@ -3009,7 +3014,9 @@ class ViewerSession(
                 seedCurrentRegionMapBlock()
                 movementDone?.complete(Unit)
                 sendAgentUpdate()
-                circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+                if (!wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
+                    circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+                }
                 completeTeleportSession(_region.value?.name)
             }
             is Incoming.SimulatorViewerTime -> _viewerTime.value = ViewerTime(
@@ -3334,10 +3341,25 @@ class ViewerSession(
                         }
                     }
                     _wornWearables.value = updated.mapValues { (_, list) -> list.toList() }
+                    if (!_capabilities.value.containsKey("UpdateAvatarAppearance") && circuit != null) {
+                        syncAppearanceToGrid()
+                    }
                 }
             }
             is Incoming.AgentCachedTextureResponse -> {
-                cachedTextureWaits.remove(m.serialNum)?.complete(m)
+                val waiter = cachedTextureWaits.remove(m.serialNum)
+                if (m.agentId == agentId || m.agentId == Messages.NULL_UUID) {
+                    for (entry in m.wearables) {
+                        if (entry.textureId != Messages.NULL_UUID && !AvatarTextureSlots.isUnsetTexture(entry.textureId)) {
+                            lastBakedTextures[entry.textureIndex] = entry.textureId
+                        }
+                    }
+                }
+                if (waiter != null) {
+                    waiter.complete(m)
+                } else if ((m.agentId == agentId || m.agentId == Messages.NULL_UUID) && circuit != null) {
+                    sendAgentSetAppearance()
+                }
             }
             is Incoming.RebakeAvatarTextures -> {
                 if (m.textureId != Messages.NULL_UUID) {
@@ -6962,6 +6984,61 @@ class ViewerSession(
         circuit!!.send(Messages.agentWearablesRequest(agentId, sessionId))
     }
 
+    private fun buildAppearanceTextureEntry(): TextureEntry {
+        var te = scene.avatarAppearance(selfId)?.textures ?: TextureEntry(
+            FaceAppearance(AvatarTextureSlots.IMG_DEFAULT_AVATAR, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+            emptyMap(),
+        )
+        for ((bakeIdx, cachedTexId) in lastBakedTextures) {
+            val slot = AvatarTextureSlots.bakedIndexToSlot(bakeIdx) ?: continue
+            if (cachedTexId == Messages.NULL_UUID || AvatarTextureSlots.isUnsetTexture(cachedTexId)) continue
+            val hasExisting = slot in te.explicitFaces && !AvatarTextureSlots.isUnsetTexture(te.face(slot).textureId)
+            if (!hasExisting) {
+                te = te.withFace(slot, FaceAppearance(cachedTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f))
+            }
+        }
+        return te
+    }
+
+    private fun sendAgentSetAppearance(visualParams: ByteArray? = null) {
+        val c = circuit ?: return
+        val appearance = scene.avatarAppearance(selfId)
+        val existingParams = appearance?.visualParams
+        val params = when {
+            visualParams != null && visualParams.isNotEmpty() -> visualParams
+            existingParams != null && existingParams.isNotEmpty() -> existingParams
+            else -> VisualParams.defaultParams()
+        }
+        val size = selfAvatarBoundingSize(params)
+        val existingTe = appearance?.textures
+        val hasNewCachedBake = lastBakedTextures.any { (bakeIdx, cachedTexId) ->
+            val slot = AvatarTextureSlots.bakedIndexToSlot(bakeIdx) ?: return@any false
+            cachedTexId != Messages.NULL_UUID &&
+                !AvatarTextureSlots.isUnsetTexture(cachedTexId) &&
+                (existingTe == null || slot !in existingTe.explicitFaces || AvatarTextureSlots.isUnsetTexture(existingTe.face(slot).textureId))
+        }
+        val teBytes = if (!hasNewCachedBake && appearance?.textureEntryBytes?.isNotEmpty() == true) {
+            appearance.textureEntryBytes
+        } else {
+            buildAppearanceTextureEntry().serialize()
+        }
+        val wearableData = lastBakeCacheHashes.entries
+            .sortedBy { it.key }
+            .map { (bakedIndex, cacheId) -> bakedIndex to cacheId }
+        val serial = appearanceSerial.getAndIncrement()
+        c.send(
+            Messages.agentSetAppearance(
+                agentId = agentId,
+                sessionId = sessionId,
+                serialNum = serial,
+                size = size,
+                visualParams = params,
+                textureEntry = teBytes,
+                wearableData = wearableData,
+            ),
+        )
+    }
+
     /** Clear any completed or failed appearance sync status back to [AppearanceSyncState.Idle]. */
     fun clearAppearanceSyncStatus() {
         if (!_appearanceSyncState.value.isActive) {
@@ -7038,6 +7115,13 @@ class ViewerSession(
         if (isRebake) {
             c.send(Messages.agentWearablesRequest(agentId, sessionId))
         }
+        val hasUploadCap = !_capabilities.value["UploadBakedTexture"].isNullOrBlank() ||
+            !_capabilities.value["NewFileAgentInventory"].isNullOrBlank()
+        if (_wornWearables.value.isEmpty() && (forcedRebakeIndices.isEmpty() || !hasUploadCap)) {
+            appearanceBakeJob.getAndSet(null)?.cancel()
+            sendAgentSetAppearance()
+            return
+        }
         val nextJob = scope.launch(Dispatchers.Default) {
             _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
             try {
@@ -7067,22 +7151,12 @@ class ViewerSession(
             VisualParams.defaultParams()
         }
 
-        // If no wearables are known yet, preserve the simulator-cached baked TextureEntry
-        // instead of overwriting it with empty bake slots or blocking on cache queries.
-        if (wearablesSnapshot.isEmpty()) {
-            val cachedTextureEntry = appearance?.textureEntryBytes ?: ByteArray(0)
-            val avatarSize = VisualParams.computeAvatarSize(params)
-            val appSerial = appearanceSerial.getAndIncrement()
-            circuit?.send(
-                Messages.agentSetAppearance(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    serialNum = appSerial,
-                    size = avatarSize,
-                    visualParams = params,
-                    textureEntry = cachedTextureEntry,
-                ),
-            )
+        // If no wearables are known yet and no explicit rebake was requested (or no upload cap is available),
+        // preserve the simulator-cached baked TextureEntry instead of overwriting it with empty bake slots.
+        val hasUploadCap = !_capabilities.value["UploadBakedTexture"].isNullOrBlank() ||
+            !_capabilities.value["NewFileAgentInventory"].isNullOrBlank()
+        if (wearablesSnapshot.isEmpty() && (forcedRebakeIndices.isEmpty() || !hasUploadCap)) {
+            sendAgentSetAppearance(params)
             return
         }
 
@@ -7293,6 +7367,7 @@ class ViewerSession(
         if (!wearablesSyncedFromServer) return
         val c = circuit ?: return
         val list = flattenWornWearables(wearablesMap).take(WearableType.MAX_WORN_WEARABLES)
+        wearableSerial.getAndIncrement()
         c.send(Messages.agentIsNowWearing(agentId, sessionId, list.map { it.itemId to it.wearableType.code }, includeAllSlots = true))
         if (list.any { it.assetId == Messages.NULL_UUID }) {
             c.send(Messages.agentWearablesRequest(agentId, sessionId))
@@ -8116,7 +8191,7 @@ class ViewerSession(
         } else if (visualParams != null) {
             VisualParams.computeAvatarSize(visualParams)
         } else {
-            app.linkpoint.core.scene.Vec3(0.45f, 0.6f, 1.75f)
+            VisualParams.DEFAULT_AVATAR_SIZE
         }
     }
 
@@ -8256,19 +8331,8 @@ class ViewerSession(
         if (ssaCap == null) {
             _appearanceSyncState.value = AppearanceSyncState.Baking("Syncing body shape to grid…")
             return try {
-                val cachedTextureEntry = scene.avatarAppearance(selfId)?.textureEntryBytes ?: ByteArray(0)
-                val avatarSize = selfAvatarBoundingSize(visualParams)
-                val serial = appearanceSerial.getAndIncrement()
-                circuit?.send(
-                    Messages.agentSetAppearance(
-                        agentId = agentId,
-                        sessionId = sessionId,
-                        serialNum = serial,
-                        size = avatarSize,
-                        visualParams = visualParams,
-                        textureEntry = cachedTextureEntry,
-                    ),
-                ) ?: throw java.io.IOException("Not connected to a grid.")
+                if (circuit == null) throw java.io.IOException("Not connected to a grid.")
+                sendAgentSetAppearance(visualParams)
                 _appearanceSyncState.value = AppearanceSyncState.Succeeded("Synced body shape to grid")
                 system("Synced body shape appearance to grid")
                 true
@@ -8443,6 +8507,24 @@ class ViewerSession(
             )
             return
         }
+        if (_capabilities.value["UpdateAvatarAppearance"].isNullOrBlank()) {
+            val myId = selfId
+            if (myId != null) {
+                val prev = scene.avatarAppearance(myId)
+                scene.applyAvatarAppearance(
+                    avatarId = myId,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = visualParams.copyOf(),
+                    appearanceVersion = prev?.appearanceVersion ?: 1,
+                    cofVersion = prev?.cofVersion ?: 1,
+                    hoverHeight = prev?.hoverHeight ?: Vec3.ZERO,
+                )
+            }
+            sendAgentSetAppearance(visualParams)
+            _appearanceSyncState.value = AppearanceSyncState.Succeeded("Synced body shape to grid")
+            system("Synced body shape appearance to grid")
+            return
+        }
         val nextJob = scope.launch(Dispatchers.Default) {
             saveAndSyncShape(visualParams)
         }
@@ -8473,19 +8555,7 @@ class ViewerSession(
                 )
             }
         } else {
-            val cachedTextureEntry = scene.avatarAppearance(selfId)?.textureEntryBytes ?: ByteArray(0)
-            val avatarSize = selfAvatarBoundingSize(visualParams)
-            val serial = appearanceSerial.getAndIncrement()
-            circuit?.send(
-                Messages.agentSetAppearance(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    serialNum = serial,
-                    size = avatarSize,
-                    visualParams = visualParams,
-                    textureEntry = cachedTextureEntry,
-                ),
-            )
+            sendAgentSetAppearance(visualParams)
             _appearanceSyncState.value = AppearanceSyncState.Succeeded(successMessage)
         }
     }
@@ -14509,6 +14579,7 @@ class ViewerSession(
         clearOfferProvenance()
         muteListSyncedFromServer = false
         wearablesSyncedFromServer = false
+        wearablesRequestSent.set(false)
         _wornWearables.value = emptyMap()
         _appearanceSyncState.value = AppearanceSyncState.Idle
         wearableSerial.set(1L)
