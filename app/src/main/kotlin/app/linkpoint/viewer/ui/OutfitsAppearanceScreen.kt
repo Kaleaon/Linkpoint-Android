@@ -206,13 +206,16 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
     val wornWearableItemIds = remember(wornWearablesList) {
         wornWearablesList.map { it.itemId }.toSet()
     }
-    val wornAttachments = remember(wornItems, wornWearableItemIds) {
+    val wornAttachments = remember(inv, wornItems, wornWearableItemIds) {
         wornItems.filter { item ->
-            item.assetType != 25 &&
+            val effType = inv.effectiveAssetType(item)
+            val targetId = inv.linkTargetId(item)
+            effType != InventoryActionLogic.ASSET_LINK_FOLDER &&
                 item.id !in wornWearableItemIds &&
+                targetId !in wornWearableItemIds &&
                 (item.assetId == null || item.assetId !in wornWearableItemIds) &&
-                item.assetType != 5 &&
-                item.assetType != 13
+                effType != InventoryActionLogic.ASSET_CLOTHING &&
+                effType != InventoryActionLogic.ASSET_BODY_PART
         }
     }
     val totalCurrentlyWorn = wornWearablesList.size + wornAttachments.size

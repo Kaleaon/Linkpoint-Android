@@ -64,6 +64,10 @@ class VoiceChannelSession(
     private val initialIceServers: () -> List<IceServerConfig> = { emptyList() },
     /** Invoked when provisioning returns a non-empty list of ICE servers so the controller can cache them. */
     private val onIceServersProvisioned: (List<IceServerConfig>) -> Unit = {},
+    /** Grace period after ICE enters DISCONNECTED before falling back to session re-provision. */
+    private val iceDisconnectGraceMs: Long = ICE_DISCONNECT_GRACE_MS,
+    /** Invoked when ICE transitions to CONNECTED/COMPLETED so the controller can reset retry budgets. */
+    private val onIceConnected: () -> Unit = {},
 ) {
     private val scope: CoroutineScope =
         CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
@@ -106,6 +110,9 @@ class VoiceChannelSession(
     @Volatile private var remoteDescriptionSet = false
     @Volatile private var iceGatheringComplete = false
     @Volatile private var joinSent = false
+    private val iceGraceLock = Any()
+    private var iceDisconnectGraceJob: Job? = null
+    private var trickleFlushJob: Job? = null
 
     /** Candidates gathered before the answer lands; drained by the flush loop. */
     private val pendingIce = ArrayDeque<VoiceCandidate>()
@@ -262,6 +269,7 @@ class VoiceChannelSession(
             else -> Unit
         }
         _state.value = VoiceSessionState.CLOSING
+        cancelIceDisconnectGraceTimer()
         // NonCancellable: a caller being cancelled mid-leave (a region
         // switch cancelling the caps job is the realistic case) must not
         // strand the engine peer half-closed.
@@ -310,6 +318,15 @@ class VoiceChannelSession(
         }
         microphoneEnabled = enabled
         peer?.setMicrophoneEnabled(enabled)
+    }
+
+    /**
+     * Trigger an ICE restart after a mobile network handover (e.g. Wi-Fi <-> cellular)
+     * so an active voice call can re-establish media without tearing down the session.
+     */
+    fun onNetworkHandover() {
+        if (_state.value != VoiceSessionState.CONNECTED) return
+        restartIceInternal()
     }
 
     /** Region-crossing primary swap: a frame, not a renegotiation. */
@@ -411,7 +428,8 @@ class VoiceChannelSession(
     }
 
     private fun startTrickleFlush() {
-        scope.launch {
+        trickleFlushJob?.cancel()
+        trickleFlushJob = scope.launch {
             val signalingUrl = caps()["VoiceSignalingRequest"]
             if (signalingUrl == null) {
                 // Cap absent -> trickle is silently dropped, exactly the
@@ -510,6 +528,54 @@ class VoiceChannelSession(
         _events.tryEmit(VoiceEvent.SelfModeratorMuted(muted))
     }
 
+    private fun restartIceInternal() {
+        val pc = peer ?: return
+        if (_state.value != VoiceSessionState.CONNECTED) return
+        try {
+            pc.restartIce()
+        } catch (_: Exception) { /* peer may already be closing */ }
+        if (remoteDescriptionSet && trickleFlushJob?.isActive != true) {
+            iceGatheringComplete = false
+            startTrickleFlush()
+        }
+    }
+
+    private fun startIceDisconnectGraceTimer() {
+        synchronized(iceGraceLock) {
+            if (iceDisconnectGraceJob?.isActive == true) return
+            iceDisconnectGraceJob = scope.launch {
+                delay(iceDisconnectGraceMs)
+                if (_state.value == VoiceSessionState.CONNECTED) {
+                    handleIceFailure("ICE connection timed out after disconnect")
+                }
+            }
+        }
+    }
+
+    private fun cancelIceDisconnectGraceTimer() {
+        synchronized(iceGraceLock) {
+            iceDisconnectGraceJob?.cancel()
+            iceDisconnectGraceJob = null
+        }
+    }
+
+    private suspend fun handleIceFailure(reason: String) {
+        if (_state.value != VoiceSessionState.CONNECTED) return
+        cancelIceDisconnectGraceTimer()
+        _events.tryEmit(VoiceEvent.IceConnectionFailed)
+        fail(reason)
+        // The viewer logs the voice session out on ICE failure.
+        val session = viewerSession
+        val provisionUrl = caps()["ProvisionVoiceAccountRequest"]
+        if (session != null && provisionUrl != null) {
+            try {
+                signaling.logout(provisionUrl, session)
+            } catch (e: Exception) { /* teardown continues */ }
+        }
+        closePeer()
+        scope.cancel()
+    }
+
     // ------------------------------------------------------------------
     // Engine callbacks (engine threads — enqueue only, never block)
     // ------------------------------------------------------------------
@@ -523,22 +589,23 @@ class VoiceChannelSession(
             iceGatheringComplete = true
         }
 
-        override fun onIceConnectionFailed() {
+        override fun onIceConnectionDisconnected() {
             scope.launch {
-                if (_state.value == VoiceSessionState.CONNECTED) {
-                    _events.tryEmit(VoiceEvent.IceConnectionFailed)
-                    fail("ICE connection failed")
-                    // The viewer logs the voice session out on ICE failure.
-                    val session = viewerSession
-                    val provisionUrl = caps()["ProvisionVoiceAccountRequest"]
-                    if (session != null && provisionUrl != null) {
-                        try {
-                            signaling.logout(provisionUrl, session)
-                        } catch (e: Exception) { /* teardown continues */ }
-                    }
-                    closePeer()
-                    scope.cancel()
-                }
+                if (_state.value != VoiceSessionState.CONNECTED) return@launch
+                restartIceInternal()
+                startIceDisconnectGraceTimer()
+            }
+        }
+
+        override fun onIceConnectionConnected() {
+            cancelIceDisconnectGraceTimer()
+            onIceConnected()
+        }
+
+        override fun onIceConnectionFailed() {
+            cancelIceDisconnectGraceTimer()
+            scope.launch {
+                handleIceFailure("ICE connection failed")
             }
         }
     }
@@ -557,5 +624,7 @@ class VoiceChannelSession(
     companion object {
         /** ICE batching window: candidates trickle in small batches. */
         const val TRICKLE_FLUSH_INTERVAL_MS: Long = 150L
+        /** Grace window after ICE enters DISCONNECTED before escalating to re-provision. */
+        const val ICE_DISCONNECT_GRACE_MS: Long = 5_000L
     }
 }

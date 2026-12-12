@@ -56,6 +56,8 @@ object Caps {
         "ChatSessionRequest",
         "ReadOfflineMsgs",
         "SimulatorFeatures",
+        "GetDisplayNames",
+        "SetDisplayName",
         "UpdateAvatarAppearance",
         "FetchInventory2",
         "MapLayer",
