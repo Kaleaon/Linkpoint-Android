@@ -71,12 +71,14 @@ object ObjectDecoder {
             val soundId = r.uuid(); val soundOwner = r.uuid(); val soundGain = r.f32(); val soundFlags = r.u8(); val soundRadius = r.f32()
             r.u8(); r.vec3(); r.vec3()                    // joint
 
-            val (pos, rot) = motionBlock(motion)
+            val m = motionBlock(motion)
             val ex = parseExtra(extra)
             out += ObjectChange.Full(
                 SimObject(
                     localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = attachItemId, pcode = pcode, scale = scale,
-                    position = pos ?: Vec3.ZERO, rotation = rot ?: Quat.IDENTITY,
+                    position = m.position ?: Vec3.ZERO, rotation = m.rotation ?: Quat.IDENTITY,
+                    velocity = m.velocity, acceleration = m.acceleration, angularVelocity = m.angularVelocity,
+                    collisionPlane = m.collisionPlane,
                     params = PrimParams(
                         pathCurve, profileCurve,
                         pathBegin * CUT, (50000 - pathEnd) * CUT,
@@ -110,12 +112,28 @@ object ObjectDecoder {
             val c = Bytes(d)
             val localId = c.u32(); c.u8()
             val avatar = c.u8() != 0
-            if (avatar) c.skip(16)
+            val collisionPlane = if (avatar) Vec4(c.f32(), c.f32(), c.f32(), c.f32()) else null
             val pos = Vec3(c.f32(), c.f32(), c.f32())
-            c.skip(6) // velocity: 3 x u16 compressed
-            val rot = Quat(c.u16f(-1f, 1f), c.u16f(-1f, 1f), c.u16f(-1f, 1f), c.u16f(-1f, 1f))
+            val vel = Vec3(c.u16f(-128f, 128f), c.u16f(-128f, 128f), c.u16f(-128f, 128f))
+            val acc = Vec3(c.u16f(-64f, 64f), c.u16f(-64f, 64f), c.u16f(-64f, 64f))
+            val rot = Quat(c.u16f(-1f, 1f), c.u16f(-1f, 1f), c.u16f(-1f, 1f), c.u16f(-1f, 1f)).normalized()
+            val angVel = if (c.pos + 6 <= d.size) {
+                Vec3(c.u16f(-64f, 64f), c.u16f(-64f, 64f), c.u16f(-64f, 64f))
+            } else {
+                Vec3.ZERO
+            }
             val tex = if (te.size > 4) TextureEntry.parse(te, 4, te.size - 4) else null
-            out += ObjectChange.Motion(localId, pos, rot, avatar, tex)
+            out += ObjectChange.Motion(
+                localId = localId,
+                position = pos,
+                rotation = rot,
+                isAvatar = avatar,
+                textures = tex,
+                velocity = vel,
+                acceleration = acc,
+                angularVelocity = angVel,
+                collisionPlane = collisionPlane,
+            )
         }
         return out
     }
@@ -145,7 +163,7 @@ object ObjectDecoder {
             val rot = Quat.fromPacked(c.f32(), c.f32(), c.f32())
             val flags = c.u32()
             val ownerId = c.uuid()
-            if (flags and 0x80 != 0L) c.skip(12)
+            val angVel = if (flags and 0x80 != 0L) Vec3(c.f32(), c.f32(), c.f32()) else Vec3.ZERO
             val parent = if (flags and 0x20 != 0L) c.u32() else 0L
             if (flags and 0x02 != 0L) c.skip(1) else if (flags and 0x01 != 0L) c.skip(c.u8())
             var text: String? = null
@@ -183,7 +201,8 @@ object ObjectDecoder {
                 }
             }
             return SimObject(
-                localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = attachItemId, pcode = pcode, scale = scale, position = pos, rotation = rot,
+                localId = localId, fullId = fullId, parentId = parent, attachmentPoint = AttachmentPoint.fromState(state), attachItemId = attachItemId, pcode = pcode, scale = scale, position = pos, rotation = rot.normalized(),
+                angularVelocity = angVel,
                 params = PrimParams(
                     pathCurve, profileCurve, pathBegin * CUT, (50000 - pathEnd) * CUT,
                     (200 - sx) * 0.01f, (200 - sy) * 0.01f, shx * 0.01f, shy * 0.01f, tw * 0.01f, twb * 0.01f, ro * 0.01f,
@@ -289,22 +308,37 @@ object ObjectDecoder {
         return Extra(sculpt, flexible, flexibleParams, isAnimesh, materialIds, light, lightImage)
     }
 
-    private fun motionBlock(m: ByteArray): Pair<Vec3?, Quat?> {
+    private data class MotionData(
+        val position: Vec3? = null,
+        val rotation: Quat? = null,
+        val velocity: Vec3 = Vec3.ZERO,
+        val acceleration: Vec3 = Vec3.ZERO,
+        val angularVelocity: Vec3 = Vec3.ZERO,
+        val collisionPlane: Vec4? = null,
+    )
+
+    private fun motionBlock(m: ByteArray): MotionData {
         val c = Bytes(m)
         return when (m.size) {
             76, 60 -> {
-                if (m.size == 76) c.skip(16)
+                val plane = if (m.size == 76) Vec4(c.f32(), c.f32(), c.f32(), c.f32()) else null
                 val p = Vec3(c.f32(), c.f32(), c.f32())
-                c.skip(24)
-                p to Quat.fromPacked(c.f32(), c.f32(), c.f32())
+                val v = Vec3(c.f32(), c.f32(), c.f32())
+                val a = Vec3(c.f32(), c.f32(), c.f32())
+                val r = Quat.fromPacked(c.f32(), c.f32(), c.f32()).normalized()
+                val av = Vec3(c.f32(), c.f32(), c.f32())
+                MotionData(position = p, rotation = r, velocity = v, acceleration = a, angularVelocity = av, collisionPlane = plane)
             }
             48, 32 -> {
-                if (m.size == 48) c.skip(16)
+                val plane = if (m.size == 48) Vec4(c.f32(), c.f32(), c.f32(), c.f32()) else null
                 val p = Vec3(c.u16f(-128f, 384f), c.u16f(-128f, 384f), c.u16f(-256f, 768f))
-                c.skip(12)
-                p to Quat(c.u16f(-1f, 1f), c.u16f(-1f, 1f), c.u16f(-1f, 1f), c.u16f(-1f, 1f))
+                val v = Vec3(c.u16f(-256f, 256f), c.u16f(-256f, 256f), c.u16f(-256f, 256f))
+                val a = Vec3(c.u16f(-64f, 64f), c.u16f(-64f, 64f), c.u16f(-64f, 64f))
+                val r = Quat(c.u16f(-1f, 1f), c.u16f(-1f, 1f), c.u16f(-1f, 1f), c.u16f(-1f, 1f)).normalized()
+                val av = Vec3(c.u16f(-64f, 64f), c.u16f(-64f, 64f), c.u16f(-64f, 64f))
+                MotionData(position = p, rotation = r, velocity = v, acceleration = a, angularVelocity = av, collisionPlane = plane)
             }
-            else -> null to null
+            else -> MotionData()
         }
     }
 
@@ -320,7 +354,13 @@ object ObjectDecoder {
         fun u32(): Long = u16().toLong() or (u16().toLong() shl 16)
         fun f32(): Float = java.lang.Float.intBitsToFloat(u32().toInt())
         fun skip(n: Int) { if (n < 0 || pos + n > d.size) throw IndexOutOfBoundsException(); pos += n }
-        fun u16f(lo: Float, hi: Float): Float = u16() / 65535f * (hi - lo) + lo
+        /** Matches Second Life's `U16_to_F32` including zero-snap within one quantization step. */
+        fun u16f(lo: Float, hi: Float): Float {
+            val delta = hi - lo
+            val v = u16() / 65535f * delta + lo
+            val maxError = delta / 65535f
+            return if (kotlin.math.abs(v) < maxError) 0f else v
+        }
         fun uuid(): UUID { val u = uuidAt(pos); pos += 16; return u }
         fun uuidAt(p: Int): UUID {
             var msb = 0L; var lsb = 0L
