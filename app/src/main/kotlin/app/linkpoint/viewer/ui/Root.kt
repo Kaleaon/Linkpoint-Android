@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -638,14 +639,15 @@ private fun UriChatCommandConfirmDialog(host: ViewerHost) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
-                OutlinedButton(
+                ThemedButton(
                     onClick = host::dismissPendingChatCommand,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_cancel"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Text(stringResource(R.string.shell_login_cancel))
                 }
-                Button(
+                ThemedButton(
                     onClick = host::confirmPendingChatCommand,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_confirm"),
@@ -707,9 +709,10 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = host::dismissGroupInspector,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.uri_dialog_close))
                         }
@@ -743,7 +746,7 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     ) {
                         if (isMember) {
-                            Button(
+                            ThemedButton(
                                 onClick = {
                                     host.groupTarget.value = profile.groupId to profile.name
                                     host.dismissGroupInspector()
@@ -755,7 +758,7 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                                 Text(stringResource(R.string.commerce_grid_search_group_chat))
                             }
                         } else if (profile.openEnrollment) {
-                            Button(
+                            ThemedButton(
                                 enabled = !joining,
                                 onClick = {
                                     scope.launch {
@@ -782,10 +785,11 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                                 )
                             }
                         } else {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = {},
                                 enabled = false,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.uri_group_inspector_invite_only))
                             }
@@ -844,9 +848,10 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = host::dismissParcelInspector,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.uri_dialog_close))
                         }
@@ -879,7 +884,7 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     ) {
                         if (info.ownerId != app.linkpoint.core.net.Messages.NULL_UUID) {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = {
                                     val ownerId = info.ownerId
                                     val ownerName = host.session.knownName(ownerId).orEmpty()
@@ -889,12 +894,13 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("uri_parcel_inspector_owner"),
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.commerce_grid_search_owner_profile))
                             }
                         }
                         if (info.simName.isNotBlank()) {
-                            Button(
+                            ThemedButton(
                                 onClick = {
                                     val dest = app.linkpoint.core.tools.SlurlDestination(
                                         region = info.simName,
@@ -1260,7 +1266,7 @@ internal fun HeaderActionIcons(
                                 supportingContent = {
                                     Text(
                                         if (savedAccounts.size > 1) {
-                                            stringResource(R.string.shell_root_saved_accounts_ready, savedAccounts.size)
+                                            pluralStringResource(R.plurals.shell_root_saved_accounts_ready, savedAccounts.size, savedAccounts.size)
                                         } else {
                                             stringResource(R.string.shell_root_manage_saved_accounts)
                                         },
