@@ -1079,4 +1079,54 @@ class MobileNetworkRecoveryTest {
             sc.cancel()
         }
     }
+
+    @Test
+    fun overlappingHandoverDuringActiveProbeTriggersImmediateFollowUpRebind(): Unit = runBlocking {
+        FakeSim("FlapHandoverSim").use { sim ->
+            val sc = scope()
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s =
+                ViewerSession(
+                    http = noHttp,
+                    scope = sc,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    reconnectProbeMs = 3_000L,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                assertEquals(1, sim.distinctClients)
+
+                // Drop packets from the first rebound socket (simulating a stale interface during rapid Wi-Fi/cell flap),
+                // while allowing the subsequent rebound socket to communicate normally.
+                sim.ignoreFirstClients = 1
+
+                val startedAt = System.nanoTime()
+                val firstHandover = sc.launch { s.probeOrReconnectAfterHandover() }
+
+                // Wait until the first handover has rebound to the dead interface and entered its 3-second probe loop.
+                eventually(timeoutMs = 2_000) { sim.distinctClients.takeIf { it >= 2 } }
+                val stalePort = s.currentCircuit!!.localPort
+
+                // Trigger a second overlapping handover while the first 3-second probe is still active.
+                s.probeOrReconnectAfterHandover()
+                withTimeout(2_000) { firstHandover.join() }
+                val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                assertTrue("Expected coalesced follow-up rebind to allocate a new socket", sim.distinctClients >= 3)
+                assertNotEquals("Expected active socket to move off the stale interface port", stalePort, s.currentCircuit!!.localPort)
+                assertTrue(
+                    "Expected coalesced handover to break the 3s probe early (elapsed=${elapsedMs}ms)",
+                    elapsedMs < 2_500L,
+                )
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
 }
