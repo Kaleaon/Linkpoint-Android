@@ -45,6 +45,7 @@ import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.notifications.ActiveChatView
 import androidx.compose.foundation.BorderStroke
@@ -56,6 +57,7 @@ import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
@@ -81,8 +83,10 @@ fun ChatScreen(host: ViewerHost) {
     val unreadGroupTotal = remember(unreadGroups, unreadNotices) { unreadGroups.values.sum() + unreadNotices }
     val target by host.imTarget.collectAsState()
     val groupTarget by host.groupTarget.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val chatEntries = remember { host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_CHAT) }
+    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_CHAT] ?: "local"
     val chatTabTarget by host.chatTabTarget.collectAsState()
-    var mode by rememberSaveable { mutableIntStateOf(0) }
     val coalescer = remember { ChatAnnouncementCoalescer() }
     var liveAnnouncement by remember { mutableStateOf("") }
     var pendingVersion by remember { mutableIntStateOf(0) }
@@ -92,24 +96,33 @@ fun ChatScreen(host: ViewerHost) {
         onDispose { host.setChatScreenVisible(false) }
     }
 
-    LaunchedEffect(target) { if (target != null) mode = 1 }
-    LaunchedEffect(groupTarget) { if (groupTarget != null) mode = 2 }
+    LaunchedEffect(target) {
+        if (target != null) host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+    }
+    LaunchedEffect(groupTarget) {
+        if (groupTarget != null) host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+    }
     LaunchedEffect(chatTabTarget) {
         chatTabTarget?.let { (_, requestedMode) ->
-            mode = requestedMode.coerceIn(0, 2)
+            val subViewId = when (requestedMode.coerceIn(0, 2)) {
+                1 -> "im"
+                2 -> "group"
+                else -> "local"
+            }
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, subViewId)
             host.chatTabTarget.value = null
         }
     }
-    LaunchedEffect(mode) {
-        if (mode == 0) {
+    LaunchedEffect(activeSubView) {
+        if (activeSubView == "local") {
             host.setActiveChatView(ActiveChatView.LocalChat)
         }
     }
     DisposableEffect(host) {
         onDispose { host.setActiveChatView(ActiveChatView.None) }
     }
-    LaunchedEffect(mode, unreadLocal) {
-        if (mode == 0 && unreadLocal > 0) {
+    LaunchedEffect(activeSubView, unreadLocal) {
+        if (activeSubView == "local" && unreadLocal > 0) {
             host.session.markLocalChatRead()
         }
     }
@@ -227,56 +240,45 @@ fun ChatScreen(host: ViewerHost) {
                     )
                 }
             }
-            SecondaryTabRow(selectedTabIndex = mode) {
-                Tab(
-                    selected = mode == 0,
-                    onClick = {
-                        mode = 0
-                        host.session.markLocalChatRead()
-                    },
-                    text = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(stringResource(R.string.social_chat_local), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            LinkpointBadge(count = unreadLocal, tag = "chat_tab_local_badge")
-                        }
-                    },
-                    modifier = Modifier.testTag("chat_tab_local"),
-                )
-                Tab(
-                    selected = mode == 1,
-                    onClick = { mode = 1 },
-                    text = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(stringResource(R.string.social_chat_messages), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            LinkpointBadge(count = unreadImTotal, tag = "chat_tab_messages_badge")
-                        }
-                    },
-                    modifier = Modifier.testTag("chat_tab_messages"),
-                )
-                Tab(
-                    selected = mode == 2,
-                    onClick = { mode = 2 },
-                    text = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(stringResource(R.string.social_chat_groups), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            LinkpointBadge(count = unreadGroupTotal, tag = "chat_tab_groups_badge")
-                        }
-                    },
-                    modifier = Modifier.testTag("chat_tab_groups"),
-                )
-            }
-            when (mode) {
-                0 -> LocalChat(host, chat.filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM })
-                1 -> Messages(host, chat.filter { it.kind == ChatKind.IM }, target)
+            ThemedSegmentedSubViewBar(
+                entries = chatEntries,
+                selectedId = activeSubView,
+                onSelect = {
+                    host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, it)
+                    if (it == "local") host.session.markLocalChatRead()
+                },
+                labelProvider = { entry ->
+                    when (entry.id) {
+                        "local" -> stringResource(R.string.social_chat_local)
+                        "im" -> stringResource(R.string.social_chat_messages)
+                        else -> stringResource(R.string.social_chat_groups)
+                    }
+                },
+                badgeCountProvider = { entry ->
+                    when (entry.id) {
+                        "local" -> unreadLocal
+                        "im" -> unreadImTotal
+                        else -> unreadGroupTotal
+                    }
+                },
+                badgeTagProvider = { entry ->
+                    when (entry.id) {
+                        "local" -> "chat_tab_local_badge"
+                        "im" -> "chat_tab_messages_badge"
+                        else -> "chat_tab_groups_badge"
+                    }
+                },
+                testTagProvider = { entry ->
+                    when (entry.id) {
+                        "local" -> "chat_tab_local"
+                        "im" -> "chat_tab_messages"
+                        else -> "chat_tab_groups"
+                    }
+                },
+            )
+            when (activeSubView) {
+                "local" -> LocalChat(host, chat.filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM })
+                "im" -> Messages(host, chat.filter { it.kind == ChatKind.IM }, target)
                 else -> GroupsChat(host, groupTarget)
             }
         }

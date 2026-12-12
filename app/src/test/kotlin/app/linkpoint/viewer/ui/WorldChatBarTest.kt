@@ -237,10 +237,14 @@ class WorldChatBarTest {
     @Test
     fun dispatchChatOrSlashCommandResultReturnsStructuredStatusAndErrorWithoutClearingUnmatchedQuery() = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-slash-result-test").toFile()
-        val http = UrlConnectionHttp()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
-            val session = ViewerSession(http = http, scope = scope)
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
 
             // Disconnected session ignores commands cleanly
             val disconnected = dispatchChatOrSlashCommandResult(session, "/stop")
