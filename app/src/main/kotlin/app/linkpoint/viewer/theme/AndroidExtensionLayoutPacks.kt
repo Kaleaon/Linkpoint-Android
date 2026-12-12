@@ -128,30 +128,6 @@ object AndroidExtensionLayoutPacks {
         ),
     )
 
-    val WIN95 = LayoutPack(
-        key = "win95",
-        name = "Windows 95",
-        subtitle = "Chiseled 3D beveled frames, classic titlebars & Start taskbar",
-        navChrome = NavChrome.WIN95_CLASSIC,
-        cornerSmall = 0.dp,
-        cornerMedium = 0.dp,
-        cornerLarge = 0.dp,
-        borderWidth = 1.5.dp,
-        useVoidBackground = false,
-        uppercaseHeaders = false,
-        displayFontFamily = FontFamily.SansSerif,
-        bodyFontFamily = FontFamily.SansSerif,
-        spacingUnit = 8.dp,
-        headerLetterSpacing = 0.0f,
-        look = LayoutLook(
-            head = HeadStyle.SWEEP,
-            card = CardStyle.BOX,
-            seg = SegStyle.FILL,
-            chips = false,
-            gap = 8.dp,
-        ),
-    )
-
     val PSP_XMB = LayoutPack(
         key = "psp_xmb",
         name = "PSP XMB",
@@ -206,7 +182,6 @@ object AndroidExtensionLayoutPacks {
         COMPACT,
         STARGATE,
         WINAMP,
-        WIN95,
         PSP_XMB,
         MAC_AQUA,
     )
