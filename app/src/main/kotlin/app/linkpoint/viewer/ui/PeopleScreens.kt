@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -44,14 +45,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -215,9 +225,79 @@ internal object RadarAccessibility {
         }
     }
 
-    fun buildRadarCanvasSemantics(summary: String): SemanticsPropertyReceiver.() -> Unit = {
-        role = Role.Image
+    fun findNearestAvatar(nearby: List<NearbyAvatar>, selfPosition: FloatArray?): NearbyAvatar? {
+        if (nearby.isEmpty()) return null
+        val self = selfPosition?.takeIf {
+            it.size >= 2 && it[0].isFinite() && it[1].isFinite()
+        }
+        return nearby.minByOrNull { avatar ->
+            avatar.distance?.takeIf { it.isFinite() && it >= 0.0 }
+                ?: if (self != null) {
+                    hypot((avatar.x - self[0]).toDouble(), (avatar.y - self[1]).toDouble())
+                } else {
+                    Double.MAX_VALUE
+                }
+        }
+    }
+
+    fun buildRadarCanvasSemantics(
+        summary: String,
+        nearestAvatar: NearbyAvatar? = null,
+        tapToTeleportMode: Boolean = false,
+        hideNames: Boolean = false,
+        onSelectNearest: ((NearbyAvatar) -> Unit)? = null,
+        onActivateCenter: (() -> Unit)? = null,
+    ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = summary
+        val actions = buildList {
+            if (nearestAvatar != null && onSelectNearest != null) {
+                val targetName = if (hideNames) {
+                    "nearest resident"
+                } else {
+                    nearestAvatar.name?.takeIf { it.isNotBlank() } ?: "nearest resident"
+                }
+                add(
+                    CustomAccessibilityAction("Select $targetName") {
+                        onSelectNearest(nearestAvatar)
+                        true
+                    },
+                )
+            }
+            if (onActivateCenter != null) {
+                val centerLabel = if (tapToTeleportMode) {
+                    "Teleport to region center"
+                } else {
+                    "Walk to region center"
+                }
+                add(
+                    CustomAccessibilityAction(centerLabel) {
+                        onActivateCenter()
+                        true
+                    },
+                )
+            }
+        }
+        if (actions.isNotEmpty()) {
+            stateDescription = if (tapToTeleportMode) "Tap mode: Teleport" else "Tap mode: Walk To"
+            customActions = actions
+        } else {
+            role = Role.Image
+        }
+    }
+
+    fun handleRadarKeyEvent(
+        key: Key,
+        type: KeyEventType,
+        onActivate: () -> Unit,
+    ): Boolean {
+        if (type != KeyEventType.KeyDown) return false
+        return when (key) {
+            Key.Enter, Key.Spacebar, Key.DirectionCenter -> {
+                onActivate()
+                true
+            }
+            else -> false
+        }
     }
 }
 
@@ -878,10 +958,36 @@ fun RadarScreen(host: ViewerHost) {
                                 .background(lp.overlayScrim.copy(alpha = if (navChrome == NavChrome.PIP_BOY) 0.54f else 0.42f)),
                         )
                     }
+                    val selfPosArray = agentPosState.value?.let { floatArrayOf(it.x, it.y, it.z) }
+                    val nearestAvatar = remember(nearby, selfPosArray) {
+                        RadarAccessibility.findNearestAvatar(nearby, selfPosArray)
+                    }
+                    val activateRegionCenter: () -> Unit = {
+                        val safeZ = host.session.agentPosition.value?.z ?: 30f
+                        if (tapToTeleportMode) {
+                            host.session.teleportLocal(128f, 128f, safeZ)
+                        } else {
+                            host.session.startAutoPilotTo(128f, 128f, safeZ)
+                        }
+                    }
                     Canvas(
                         Modifier
                             .fillMaxSize()
                             .testTag("radar_canvas")
+                            .focusable()
+                            .onKeyEvent { event ->
+                                RadarAccessibility.handleRadarKeyEvent(
+                                    key = event.key,
+                                    type = event.type,
+                                    onActivate = {
+                                        if (nearestAvatar != null) {
+                                            selectedAvatarId = nearestAvatar.id
+                                        } else {
+                                            activateRegionCenter()
+                                        }
+                                    },
+                                )
+                            }
                             .pointerInput(nearby, tapToTeleportMode) {
                                 detectTapGestures { offset ->
                                     val w = size.width.toFloat()
@@ -912,7 +1018,16 @@ fun RadarScreen(host: ViewerHost) {
                                     }
                                 }
                             }
-                            .semantics(properties = RadarAccessibility.buildRadarCanvasSemantics(radarSummary)),
+                            .semantics(
+                                properties = RadarAccessibility.buildRadarCanvasSemantics(
+                                    summary = radarSummary,
+                                    nearestAvatar = nearestAvatar,
+                                    tapToTeleportMode = tapToTeleportMode,
+                                    hideNames = hideNames,
+                                    onSelectNearest = { avatar -> selectedAvatarId = avatar.id },
+                                    onActivateCenter = activateRegionCenter,
+                                ),
+                            ),
                     ) {
                         val scopeCenter = Offset(size.width / 2f, size.height / 2f)
                         val scopeRadius = min(size.width, size.height) * 0.46f
@@ -1374,6 +1489,7 @@ fun RadarScreen(host: ViewerHost) {
                         containerColor = if (isSelected) cs.secondaryContainer.copy(alpha = 0.45f) else Color.Transparent,
                         modifier = Modifier
                             .testTag("radar_row_${a.id}")
+                            .semantics { selected = isSelected }
                             .clickable(role = Role.Button) {
                                 selectedAvatarId = if (selectedAvatarId == a.id) null else a.id
                             },
