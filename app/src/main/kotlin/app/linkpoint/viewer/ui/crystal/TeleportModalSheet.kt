@@ -436,14 +436,12 @@ fun TeleportModalSheetContent(
                                 containerColor = cs.primary,
                                 contentColor = cs.onPrimary,
                             ),
-                            shape = MaterialTheme.shapes.small,
                         ) {
                             Text(stringResource(R.string.shell_error_recovery_retry), fontWeight = FontWeight.SemiBold)
                         }
                         ThemedButton(
                             onClick = onRetryHome,
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                            shape = MaterialTheme.shapes.small,
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.shell_login_home), fontWeight = FontWeight.SemiBold)

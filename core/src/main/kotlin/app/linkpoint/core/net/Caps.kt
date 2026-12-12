@@ -46,13 +46,11 @@ object Caps {
         "ObjectMedia",
         "ObjectMediaNavigate",
         "NewFileAgentInventory",
-        "UpdateAgentInventory",
         "MeshUploadFlag",
         "UpdateScriptTask",
         "UpdateScriptAgent",
         "UpdateNotecardTaskInventory",
         "UpdateNotecardAgentInventory",
-        "UpdateWearableAgentInventory",
         "ChatSessionRequest",
         "ReadOfflineMsgs",
         "SimulatorFeatures",
@@ -64,6 +62,7 @@ object Caps {
         "MapLayer",
         "ServerReleaseNotes",
         "UploadBakedTexture",
+        "SendUserReportWithScreenshot",
     )
 
     private val LOCAL_WANTED = listOf(
