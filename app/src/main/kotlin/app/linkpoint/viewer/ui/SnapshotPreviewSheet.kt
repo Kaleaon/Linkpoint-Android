@@ -78,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -266,6 +267,8 @@ fun SnapshotPreviewSheet(
         uploadState is SnapshotUploadState.Uploading
     val canDismiss = uploadState !is SnapshotUploadState.Uploading
 
+    val sheetTitle = stringResource(R.string.snapshot_preview_title)
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -287,6 +290,7 @@ fun SnapshotPreviewSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
+                .accessibleOverlayPane(sheetTitle)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -327,7 +331,7 @@ fun SnapshotPreviewSheet(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = stringResource(R.string.snapshot_preview_title),
+                        text = sheetTitle,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
