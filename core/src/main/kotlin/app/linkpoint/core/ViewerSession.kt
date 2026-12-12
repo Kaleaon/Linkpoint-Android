@@ -122,6 +122,15 @@ private const val TELEPORT_ARRIVAL_TIMEOUT_MS = 12_000L
 /** Unanswered script dialogs kept in the queue; the oldest are dropped past this (React-Linkpoint's cap). */
 private const val MAX_PENDING_DIALOGS = 25
 
+/** Outcome of [ViewerSession.wearOutfitFolderResult], distinguishing RLVa blocks from other failures. */
+sealed class WearOutfitResult {
+    data class Applied(val itemCount: Int) : WearOutfitResult()
+    data class BlockedByRlva(val message: String = "Blocked by RLVa") : WearOutfitResult()
+    data class Failed(val message: String) : WearOutfitResult()
+
+    val isSuccess: Boolean get() = this is Applied
+}
+
 /** Maximum concurrent active group chat sessions kept joined at once so large group lists never stall mobile networks. */
 internal const val MAX_ACTIVE_GROUP_SESSIONS = 16
 
@@ -1396,7 +1405,8 @@ class ViewerSession(
         activeMuteXfers.clear(); activeTaskInvXfers.clear(); muteListSyncedFromServer = false
         offlineMsgsFetched.set(false); seenOfflineImKeys.clear()
         clearOfferProvenance()
-        wearablesSyncedFromServer = false; _wornWearables.value = emptyMap(); wearableSerial.set(1L); wornAttachmentTracker.clear()
+        wearablesSyncedFromServer = false; _wornWearables.value = emptyMap(); wearableSerial.set(1L)
+        attachedItemIds.clear(); wornAttachmentTracker.clear()
         appearanceBakeJob.getAndSet(null)?.cancel()
         cachedTextureWaits.values.forEach { it.cancel() }; cachedTextureWaits.clear()
         lastBakedTextures.clear(); lastBakeCacheHashes.clear(); cachedTextureSerial.set(1)
@@ -1453,6 +1463,9 @@ class ViewerSession(
             rlvaSharedEffectsChannel = rlvCh
             jobs += scope.launch { processRlvaSharedEffectsLoop(rlvCh) }
             requestMuteListFromServer()
+            if (!wearablesSyncedFromServer) {
+                circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+            }
             jobs += scope.launch { agentUpdateLoop() }
             jobs += scope.launch { watchdog() }
             requestNames(_friends.value.map { it.id })
@@ -1886,7 +1899,6 @@ class ViewerSession(
             requestMuteListFromServer()
         }
         if (_state.value == ConnectionState.CONNECTED && !wearablesSyncedFromServer) {
-            wearablesSyncedFromServer = true
             circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
         }
         _capabilities.value = emptyMap()
@@ -3179,6 +3191,7 @@ class ViewerSession(
             is Incoming.AvatarSitResponse -> onAvatarSitResponse(m)
             is Incoming.AgentWearablesUpdate -> {
                 if (m.agentId == agentId || m.agentId == Messages.NULL_UUID) {
+                    wearablesSyncedFromServer = true
                     val nextSerial = m.serialNum + 1L
                     wearableSerial.updateAndGet { cur -> if (nextSerial > cur) nextSerial else cur }
                     val existing = _wornWearables.value
@@ -6667,6 +6680,7 @@ class ViewerSession(
     }
 
     private fun transmitWornWearables(wearablesMap: Map<WearableType, WornWearable>) {
+        if (!wearablesSyncedFromServer) return
         val c = circuit ?: return
         val worn = wearablesMap.values.map { it.itemId to it.wearableType.code }
         c.send(Messages.agentIsNowWearing(agentId, sessionId, worn, includeAllSlots = true))
@@ -6844,6 +6858,11 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
             return false
         }
+        if (!wearablesSyncedFromServer) {
+            circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+            _notices.tryEmit(ViewerNotice.Error("Syncing current wearables from server; try again in a moment"))
+            return false
+        }
         val updated = LinkedHashMap(_wornWearables.value)
         updated[slot] = WornWearable(
             wearableType = slot,
@@ -6969,18 +6988,33 @@ class ViewerSession(
 
     /**
      * Wear an outfit folder (fetching contents if needed): equips clothing & body parts via
-     * `AgentWearablesUpdate` + `AgentIsNowWearing`, rezzes object/mesh attachments via
-     * `RezSingleAttachmentFromInv`, syncs `FT_CURRENT_OUTFIT` links, and pushes `AgentSetAppearance`.
+     * `AgentIsNowWearing`, rezzes object/mesh attachments via `RezSingleAttachmentFromInv`,
+     * syncs `FT_CURRENT_OUTFIT` links, and pushes `AgentSetAppearance`.
      */
-    suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean = true): Boolean {
-        requireConnected()
+    suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean = true): Boolean =
+        wearOutfitFolderResult(folderId, replace).isSuccess
+
+    /**
+     * Same as [wearOutfitFolder], returning a [WearOutfitResult] that distinguishes RLVa denials
+     * from other failures (e.g. disconnected state, folder load errors, empty folder, or pending wearable sync).
+     */
+    suspend fun wearOutfitFolderResult(folderId: UUID, replace: Boolean = true): WearOutfitResult {
+        if (_state.value != ConnectionState.CONNECTED || circuit == null) {
+            return WearOutfitResult.Failed("Not connected to simulator")
+        }
         val rlvAllowed = if (replace) rlva.canModifyOutfit() else rlva.canAddOutfit()
         if (!rlvAllowed) {
             _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
-            return false
+            return WearOutfitResult.BlockedByRlva()
         }
         if (folderId !in _inventory.value.loaded) {
-            fetchInventoryFolder(folderId)
+            try {
+                fetchInventoryFolder(folderId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return WearOutfitResult.Failed(e.message ?: "Could not load outfit folder")
+            }
         }
         val cofId = currentOutfitFolderId()
         if (cofId != null) {
@@ -7014,6 +7048,13 @@ class ViewerSession(
                 slot != null -> wearableItems += slot to item
                 effType == 6 || effType == 49 -> attachmentItems += item
             }
+        }
+        if (folderItems.isEmpty()) {
+            return WearOutfitResult.Failed("Outfit folder is empty")
+        }
+        if (wearableItems.isNotEmpty() && !wearablesSyncedFromServer) {
+            circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+            return WearOutfitResult.Failed("Syncing current wearables from server; try again in a moment")
         }
 
         val incomingTargetIds = (wearableItems.map { inv.linkTargetId(it.second) } + attachmentItems.map { inv.linkTargetId(it) }).toSet()
@@ -7070,10 +7111,12 @@ class ViewerSession(
         }
 
         val appliedWearableItems = mutableListOf<InventoryItem>()
+        var rlvaBlockedCount = 0
         for ((slot, item) in wearableItems) {
             val layerName = slot.name.lowercase()
             val prev = updatedWearables[slot]
             if (!rlva.canAddOutfit(layerName) || (prev != null && !rlva.canRemoveOutfit(layerName))) {
+                rlvaBlockedCount++
                 continue
             }
             val targetId = inv.linkTargetId(item)
@@ -7107,8 +7150,18 @@ class ViewerSession(
             transmitWornWearables(updatedWearables)
         }
 
+        var attachedCount = 0
         for (att in attachmentItems) {
-            attachInventoryItem(att, 0x80)
+            if (attachInventoryItem(att, 0x80)) {
+                attachedCount++
+            } else if (!rlva.canAddOutfit()) {
+                rlvaBlockedCount++
+            }
+        }
+
+        val totalApplied = appliedWearableItems.size + attachedCount
+        if (totalApplied == 0 && rlvaBlockedCount > 0) {
+            return WearOutfitResult.BlockedByRlva()
         }
 
         val folder = _inventory.value.folders[folderId]
@@ -7125,9 +7178,8 @@ class ViewerSession(
         }
 
         val folderName = folder?.name ?: "Outfit"
-        val totalApplied = appliedWearableItems.size + attachmentItems.size
         system("Applied outfit \"$folderName\" ($totalApplied items)")
-        return true
+        return WearOutfitResult.Applied(totalApplied)
     }
 
     @Volatile private var localHoverHeightOverride: Float? = null
@@ -7632,6 +7684,26 @@ class ViewerSession(
         attachedItemIds.remove(itemId)
         wornAttachmentTracker.removeFallback(targetId)
         wornAttachmentTracker.removeFallback(itemId)
+        rlva.releaseObject(targetId)
+        if (itemId != targetId) rlva.releaseObject(itemId)
+        val selfObj = scene.findByFullId(agentId)
+        if (selfObj != null) {
+            val inv = _inventory.value
+            val itemName = inv.findItem(targetId)?.name?.takeIf { it.isNotBlank() }
+                ?: inv.findItem(itemId)?.name?.takeIf { it.isNotBlank() }
+            val attachedObjs = scene.bodyAttachmentsOf(selfObj.localId) + scene.wornHudCandidates(selfObj.localId)
+            for (obj in attachedObjs) {
+                val fullId = obj.fullId ?: continue
+                val nameMatches = itemName != null && _objectProperties.value[fullId]?.name?.equals(itemName, ignoreCase = true) == true
+                if (fullId == targetId || fullId == itemId || nameMatches) {
+                    rlva.releaseObject(fullId)
+                }
+            }
+        }
+        if (rlva.enabled) {
+            _rlvaRestrictions.value = rlva.activeRestrictions()
+            _rlvaVisionSphere.value = rlva.visionSphereState()
+        }
         if (syncCof) {
             scope.launch {
                 if (cofId != null) {

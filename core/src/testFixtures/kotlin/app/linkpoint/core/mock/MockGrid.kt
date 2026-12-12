@@ -459,8 +459,8 @@ class MockGrid(
                         val folderId = r.uuid()
                         val transactionId = r.uuid()
                         val oldItemId = r.uuid()
-                        val assetType = r.u8()
-                        val invType = r.u8()
+                        val assetType = r.s8()
+                        val invType = r.s8()
                         val name = r.str1()
                         val description = r.str1()
                         if (replyToLinkInventoryItem) {
