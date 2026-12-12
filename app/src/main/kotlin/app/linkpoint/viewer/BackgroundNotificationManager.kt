@@ -1,0 +1,982 @@
+package app.linkpoint.viewer
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.ScriptDialog
+import app.linkpoint.core.model.ScriptPermissionPrompt
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * Dedicated Android notification channels for background Linkpoint events.
+ *
+ * Intentionally separate from [ViewerService]'s ongoing `"connection"` channel (ID `1`,
+ * `IMPORTANCE_LOW`) so residents can tune private IMs, group chat, local chat, and world alerts
+ * independently in Android system notification settings.
+ */
+enum class BackgroundNotificationChannel(
+    val channelId: String,
+    val displayName: String,
+    val description: String,
+    val importance: Int,
+    val showBadge: Boolean = true,
+) {
+    PRIVATE_IM(
+        channelId = "private_im",
+        displayName = "Private IMs",
+        description = "Direct instant messages and scripted object IMs while Linkpoint is in the background",
+        importance = NotificationManager.IMPORTANCE_HIGH,
+    ),
+    GROUP_CHAT(
+        channelId = "group_chat",
+        displayName = "Group Chat",
+        description = "Incoming group chat messages while Linkpoint is in the background",
+        importance = NotificationManager.IMPORTANCE_DEFAULT,
+    ),
+    LOCAL_CHAT(
+        channelId = "local_chat",
+        displayName = "Local Chat",
+        description = "Nearby local chat messages while Linkpoint is in the background",
+        importance = NotificationManager.IMPORTANCE_DEFAULT,
+    ),
+    WORLD_ALERTS(
+        channelId = "world_alerts",
+        displayName = "World Alerts",
+        description = "Teleport lures, friend requests, inventory offers, group invites, script dialogs, and simulator alerts",
+        importance = NotificationManager.IMPORTANCE_HIGH,
+    ),
+}
+
+/** Deep-link target destinations encoded into background notification [PendingIntent]s. */
+enum class NotificationDestination(val wireValue: String) {
+    PRIVATE_IM("private_im"),
+    GROUP_CHAT("group_chat"),
+    LOCAL_CHAT("local_chat"),
+    WORLD_ALERTS("world_alerts");
+
+    companion object {
+        fun fromWireValue(raw: String?): NotificationDestination? =
+            entries.firstOrNull { it.wireValue.equals(raw?.trim(), ignoreCase = true) }
+    }
+}
+
+/**
+ * Structured deep-link payload attached to every background notification [PendingIntent]
+ * and parsed by [MainActivity] on launch or `onNewIntent`.
+ */
+data class NotificationDeepLink(
+    val destination: NotificationDestination,
+    val targetId: UUID? = null,
+    val displayName: String? = null,
+) {
+    fun toExtrasMap(): Map<String, String> = buildMap {
+        put(EXTRA_DESTINATION, destination.wireValue)
+        targetId?.let { put(EXTRA_TARGET_ID, it.toString()) }
+        displayName?.takeIf { it.isNotBlank() }?.let { put(EXTRA_DISPLAY_NAME, it) }
+    }
+
+    fun applyToIntent(intent: Intent): Intent = intent.apply {
+        for ((k, v) in toExtrasMap()) {
+            putExtra(k, v)
+        }
+    }
+
+    companion object {
+        const val EXTRA_DESTINATION = "app.linkpoint.extra.NOTIFICATION_DESTINATION"
+        const val EXTRA_TARGET_ID = "app.linkpoint.extra.NOTIFICATION_TARGET_ID"
+        const val EXTRA_DISPLAY_NAME = "app.linkpoint.extra.NOTIFICATION_DISPLAY_NAME"
+
+        fun parseFromExtras(
+            destination: String?,
+            targetId: String?,
+            displayName: String?,
+        ): NotificationDeepLink? {
+            val dest = NotificationDestination.fromWireValue(destination) ?: return null
+            val parsedUuid = targetId?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+                runCatching { UUID.fromString(raw) }.getOrNull()
+            }
+            val cleanName = displayName?.trim()?.takeIf { it.isNotEmpty() }
+            return NotificationDeepLink(
+                destination = dest,
+                targetId = parsedUuid,
+                displayName = cleanName,
+            )
+        }
+
+        fun parseFromIntent(intent: Intent?): NotificationDeepLink? {
+            if (intent == null) return null
+            return parseFromExtras(
+                destination = intent.getStringExtra(EXTRA_DESTINATION),
+                targetId = intent.getStringExtra(EXTRA_TARGET_ID),
+                displayName = intent.getStringExtra(EXTRA_DISPLAY_NAME),
+            )
+        }
+
+        fun clearFromIntent(intent: Intent?) {
+            if (intent == null) return
+            intent.removeExtra(EXTRA_DESTINATION)
+            intent.removeExtra(EXTRA_TARGET_ID)
+            intent.removeExtra(EXTRA_DISPLAY_NAME)
+        }
+    }
+}
+
+/**
+ * Deterministic, collision-free notification ID allocator.
+ *
+ * Reserves fixed IDs for the group summary, local chat, and world alerts well above
+ * [ViewerService]'s ongoing foreground notification ID (`1`), and assigns monotonically
+ * increasing slot IDs per stable conversation key for private IMs and group chats.
+ */
+internal class NotificationIdAllocator {
+    private val dynamicIds = LinkedHashMap<String, Int>()
+    private var nextDynamicId = DYNAMIC_START_ID
+
+    @Synchronized
+    fun idFor(conversationKey: String): Int = when (conversationKey) {
+        KEY_SUMMARY -> SUMMARY_NOTIFICATION_ID
+        KEY_LOCAL_CHAT -> LOCAL_CHAT_NOTIFICATION_ID
+        KEY_WORLD_ALERTS -> WORLD_ALERTS_NOTIFICATION_ID
+        else -> dynamicIds.getOrPut(conversationKey) { nextDynamicId++ }
+    }
+
+    @Synchronized
+    fun allAssignedIds(): Set<Int> = buildSet {
+        add(SUMMARY_NOTIFICATION_ID)
+        add(LOCAL_CHAT_NOTIFICATION_ID)
+        add(WORLD_ALERTS_NOTIFICATION_ID)
+        addAll(dynamicIds.values)
+    }
+
+    companion object {
+        /** Ongoing [ViewerService] notification ID; never allocated or cancelled here. */
+        const val FOREGROUND_SERVICE_NOTIFICATION_ID = 1
+        const val SUMMARY_NOTIFICATION_ID = 2000
+        const val LOCAL_CHAT_NOTIFICATION_ID = 2001
+        const val WORLD_ALERTS_NOTIFICATION_ID = 2002
+        const val DYNAMIC_START_ID = 2100
+
+        const val KEY_SUMMARY = "__summary__"
+        const val KEY_LOCAL_CHAT = "local_chat"
+        const val KEY_WORLD_ALERTS = "world_alerts"
+    }
+}
+
+/** Single unread entry retained in an [UnreadConversationSnapshot]. */
+internal data class UnreadLine(
+    val text: String,
+    val timestampMs: Long,
+    val entryKey: String? = null,
+)
+
+/** Immutable snapshot of a conversation's unread state ready for `InboxStyle` rendering. */
+internal data class UnreadConversationSnapshot(
+    val conversationKey: String,
+    val notificationId: Int,
+    val channel: BackgroundNotificationChannel,
+    val title: String,
+    val deepLink: NotificationDeepLink,
+    val totalUnreadCount: Int,
+    val inboxLines: List<String>,
+    val latestLine: String,
+    val latestTimestampMs: Long,
+)
+
+/** Immutable snapshot of the grouped summary card across all active background conversations. */
+internal data class UnreadSummarySnapshot(
+    val notificationId: Int,
+    val channel: BackgroundNotificationChannel,
+    val totalUnreadCount: Int,
+    val conversationCount: Int,
+    val inboxLines: List<String>,
+    val deepLink: NotificationDeepLink,
+)
+
+/**
+ * Pure-Kotlin in-memory unread aggregator modeled on Lumiya's `UnreadNotificationManager`.
+ *
+ * Appends incoming messages without overwriting earlier unread lines, retains up to
+ * [MAX_INBOX_LINES] recent lines per card while tracking the exact [UnreadConversationSnapshot.totalUnreadCount],
+ * and supports per-conversation clearing as well as individual world-alert resolution.
+ */
+internal class UnreadNotificationStore(
+    private val allocator: NotificationIdAllocator = NotificationIdAllocator(),
+) {
+    private data class MutableConversation(
+        val conversationKey: String,
+        val notificationId: Int,
+        val channel: BackgroundNotificationChannel,
+        var title: String,
+        var deepLink: NotificationDeepLink,
+        var totalUnreadCount: Int = 0,
+        val lines: ArrayDeque<UnreadLine> = ArrayDeque(),
+    )
+
+    private val conversations = LinkedHashMap<String, MutableConversation>()
+
+    @Synchronized
+    fun appendMessage(
+        conversationKey: String,
+        channel: BackgroundNotificationChannel,
+        title: String,
+        lineText: String,
+        timestampMs: Long,
+        deepLink: NotificationDeepLink,
+        entryKey: String? = null,
+    ): UnreadConversationSnapshot? {
+        val cleanLine = lineText.trim().take(MAX_LINE_LENGTH)
+        if (cleanLine.isEmpty()) return null
+        val cleanTitle = title.trim().ifEmpty { "Linkpoint" }
+
+        val convo = conversations.getOrPut(conversationKey) {
+            MutableConversation(
+                conversationKey = conversationKey,
+                notificationId = allocator.idFor(conversationKey),
+                channel = channel,
+                title = cleanTitle,
+                deepLink = deepLink,
+            )
+        }
+
+        if (entryKey != null && convo.lines.any { it.entryKey == entryKey }) {
+            return null
+        }
+
+        convo.title = cleanTitle
+        convo.deepLink = deepLink
+        convo.totalUnreadCount += 1
+        convo.lines.addLast(UnreadLine(text = cleanLine, timestampMs = timestampMs, entryKey = entryKey))
+        while (convo.lines.size > MAX_INBOX_LINES) {
+            convo.lines.removeFirst()
+        }
+        return convo.toSnapshot()
+    }
+
+    /**
+     * Removes a single resolved entry (e.g. an accepted/declined offer or dismissed dialog) from
+     * [conversationKey]. Returns the updated snapshot if unread entries remain, or `null` paired
+     * with the notification ID to cancel when the conversation is now empty.
+     */
+    @Synchronized
+    fun removeEntry(conversationKey: String, entryKey: String): Pair<Int?, UnreadConversationSnapshot?> {
+        val convo = conversations[conversationKey] ?: return null to null
+        val removed = convo.lines.removeAll { it.entryKey == entryKey }
+        if (!removed) return null to null
+        convo.totalUnreadCount = (convo.totalUnreadCount - 1).coerceAtLeast(convo.lines.size)
+        if (convo.lines.isEmpty()) {
+            conversations.remove(conversationKey)
+            return convo.notificationId to null
+        }
+        return null to convo.toSnapshot()
+    }
+
+    @Synchronized
+    fun clearConversation(conversationKey: String): Int? =
+        conversations.remove(conversationKey)?.notificationId
+
+    @Synchronized
+    fun clearAll(): Set<Int> {
+        val ids = LinkedHashSet<Int>()
+        ids.addAll(allocator.allAssignedIds())
+        conversations.values.forEach { ids.add(it.notificationId) }
+        conversations.clear()
+        ids.remove(NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID)
+        return ids
+    }
+
+    @Synchronized
+    fun activeConversations(): List<UnreadConversationSnapshot> =
+        conversations.values.map { it.toSnapshot() }
+
+    @Synchronized
+    fun summarySnapshot(): UnreadSummarySnapshot? {
+        if (conversations.isEmpty()) return null
+        val snapshots = conversations.values.map { it.toSnapshot() }
+            .sortedByDescending { it.latestTimestampMs }
+        val totalCount = snapshots.sumOf { it.totalUnreadCount }
+        val highestChannel = snapshots
+            .map { it.channel }
+            .maxByOrNull { channelPriority(it) }
+            ?: BackgroundNotificationChannel.PRIVATE_IM
+        val summaryLines = snapshots.take(MAX_INBOX_LINES).map { convo ->
+            if (convo.totalUnreadCount > 1) {
+                "${convo.title} (${convo.totalUnreadCount}): ${convo.latestLine}"
+            } else {
+                "${convo.title}: ${convo.latestLine}"
+            }
+        }
+        val primaryDeepLink = if (snapshots.size == 1) {
+            snapshots.first().deepLink
+        } else if (snapshots.any { it.channel == BackgroundNotificationChannel.WORLD_ALERTS } &&
+            snapshots.all { it.channel == BackgroundNotificationChannel.WORLD_ALERTS }
+        ) {
+            NotificationDeepLink(NotificationDestination.WORLD_ALERTS)
+        } else {
+            NotificationDeepLink(NotificationDestination.LOCAL_CHAT)
+        }
+        return UnreadSummarySnapshot(
+            notificationId = NotificationIdAllocator.SUMMARY_NOTIFICATION_ID,
+            channel = highestChannel,
+            totalUnreadCount = totalCount,
+            conversationCount = snapshots.size,
+            inboxLines = summaryLines,
+            deepLink = primaryDeepLink,
+        )
+    }
+
+    private fun MutableConversation.toSnapshot(): UnreadConversationSnapshot {
+        val inbox = lines.map { it.text }
+        val last = lines.last()
+        return UnreadConversationSnapshot(
+            conversationKey = conversationKey,
+            notificationId = notificationId,
+            channel = channel,
+            title = title,
+            deepLink = deepLink,
+            totalUnreadCount = totalUnreadCount,
+            inboxLines = inbox,
+            latestLine = last.text,
+            latestTimestampMs = last.timestampMs,
+        )
+    }
+
+    private fun channelPriority(channel: BackgroundNotificationChannel): Int = when (channel) {
+        BackgroundNotificationChannel.WORLD_ALERTS -> 4
+        BackgroundNotificationChannel.PRIVATE_IM -> 3
+        BackgroundNotificationChannel.GROUP_CHAT -> 2
+        BackgroundNotificationChannel.LOCAL_CHAT -> 1
+    }
+
+    companion object {
+        const val MAX_INBOX_LINES = 6
+        const val MAX_LINE_LENGTH = 240
+    }
+}
+
+/** Platform abstraction for registering channels and posting/cancelling notifications (testable on JVM). */
+internal interface BackgroundNotificationPoster {
+    fun ensureChannelsRegistered()
+    fun postConversation(snapshot: UnreadConversationSnapshot)
+    fun postSummary(snapshot: UnreadSummarySnapshot)
+    fun cancel(notificationId: Int)
+}
+
+/** Android implementation using [NotificationManager] and [NotificationCompat.InboxStyle]. */
+private class AndroidBackgroundNotificationPoster(
+    private val context: Context,
+) : BackgroundNotificationPoster {
+
+    @Volatile
+    private var channelsRegistered = false
+
+    override fun ensureChannelsRegistered() {
+        if (channelsRegistered) return
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        for (ch in BackgroundNotificationChannel.entries) {
+            val channel = NotificationChannel(ch.channelId, ch.displayName, ch.importance).apply {
+                description = ch.description
+                setShowBadge(ch.showBadge)
+            }
+            nm.createNotificationChannel(channel)
+        }
+        channelsRegistered = true
+    }
+
+    override fun postConversation(snapshot: UnreadConversationSnapshot) {
+        if (!canPostNotifications()) return
+        ensureChannelsRegistered()
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+
+        val pendingIntent = buildContentIntent(snapshot.notificationId, snapshot.deepLink)
+        val style = NotificationCompat.InboxStyle()
+            .setBigContentTitle(
+                if (snapshot.totalUnreadCount > 1) {
+                    "${snapshot.title} (${snapshot.totalUnreadCount})"
+                } else {
+                    snapshot.title
+                },
+            )
+            .setSummaryText(summaryFooterFor(snapshot.channel, snapshot.totalUnreadCount))
+        for (line in snapshot.inboxLines) {
+            style.addLine(line)
+        }
+
+        val icon = when (snapshot.channel) {
+            BackgroundNotificationChannel.WORLD_ALERTS -> android.R.drawable.ic_dialog_info
+            else -> android.R.drawable.stat_notify_chat
+        }
+        val category = when (snapshot.channel) {
+            BackgroundNotificationChannel.WORLD_ALERTS -> NotificationCompat.CATEGORY_EVENT
+            else -> NotificationCompat.CATEGORY_MESSAGE
+        }
+
+        val notification = NotificationCompat.Builder(context, snapshot.channel.channelId)
+            .setSmallIcon(icon)
+            .setContentTitle(snapshot.title)
+            .setContentText(snapshot.latestLine)
+            .setStyle(style)
+            .setNumber(snapshot.totalUnreadCount)
+            .setWhen(snapshot.latestTimestampMs)
+            .setShowWhen(true)
+            .setCategory(category)
+            .setGroup(BackgroundNotificationManager.GROUP_KEY_MESSAGES)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .build()
+
+        safeNotify(nm, snapshot.notificationId, notification)
+    }
+
+    override fun postSummary(snapshot: UnreadSummarySnapshot) {
+        if (!canPostNotifications()) return
+        ensureChannelsRegistered()
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+
+        val pendingIntent = buildContentIntent(snapshot.notificationId, snapshot.deepLink)
+        val summaryTitle = if (snapshot.totalUnreadCount == 1) {
+            "1 unread notification"
+        } else {
+            "${snapshot.totalUnreadCount} unread notifications"
+        }
+        val style = NotificationCompat.InboxStyle()
+            .setBigContentTitle(summaryTitle)
+            .setSummaryText(
+                if (snapshot.conversationCount == 1) {
+                    "1 conversation"
+                } else {
+                    "${snapshot.conversationCount} conversations"
+                },
+            )
+        for (line in snapshot.inboxLines) {
+            style.addLine(line)
+        }
+
+        val notification = NotificationCompat.Builder(context, snapshot.channel.channelId)
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(summaryTitle)
+            .setContentText(snapshot.inboxLines.firstOrNull() ?: summaryTitle)
+            .setStyle(style)
+            .setNumber(snapshot.totalUnreadCount)
+            .setGroup(BackgroundNotificationManager.GROUP_KEY_MESSAGES)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .build()
+
+        safeNotify(nm, snapshot.notificationId, notification)
+    }
+
+    override fun cancel(notificationId: Int) {
+        if (notificationId == NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) return
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        try {
+            nm.cancel(notificationId)
+        } catch (_: Exception) {
+            // Ignore system service cancellation errors.
+        }
+    }
+
+    private fun buildContentIntent(requestCode: Int, deepLink: NotificationDeepLink): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        deepLink.applyToIntent(intent)
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
+    private fun canPostNotifications(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return false
+        }
+        return true
+    }
+
+    private fun safeNotify(nm: NotificationManager, id: Int, notification: android.app.Notification) {
+        if (id == NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) return
+        try {
+            nm.notify(id, notification)
+        } catch (_: SecurityException) {
+            // Permission was revoked between check and notify; ignore cleanly.
+        }
+    }
+
+    private fun summaryFooterFor(channel: BackgroundNotificationChannel, count: Int): String =
+        when (channel) {
+            BackgroundNotificationChannel.WORLD_ALERTS ->
+                if (count == 1) "1 pending alert" else "$count pending alerts"
+            else ->
+                if (count == 1) "1 unread message" else "$count unread messages"
+        }
+}
+
+/**
+ * Coordinates Lumiya-style channel-separated background notifications, `InboxStyle` unread
+ * aggregation, group summaries, deep-link intents, and automatic cancellation.
+ */
+class BackgroundNotificationManager internal constructor(
+    private val session: ViewerSession,
+    private val scope: CoroutineScope,
+    private val appInForeground: StateFlow<Boolean>,
+    private val notifyPrivateIm: StateFlow<Boolean>,
+    private val notifyGroupChat: StateFlow<Boolean>,
+    private val notifyLocalChat: StateFlow<Boolean>,
+    private val notifyWorldAlerts: StateFlow<Boolean>,
+    private val poster: BackgroundNotificationPoster,
+    internal val store: UnreadNotificationStore = UnreadNotificationStore(),
+    private val clock: () -> Long = { System.currentTimeMillis() },
+) {
+    constructor(
+        context: Context,
+        session: ViewerSession,
+        scope: CoroutineScope,
+        appInForeground: StateFlow<Boolean>,
+        notifyPrivateIm: StateFlow<Boolean>,
+        notifyGroupChat: StateFlow<Boolean>,
+        notifyLocalChat: StateFlow<Boolean>,
+        notifyWorldAlerts: StateFlow<Boolean>,
+    ) : this(
+        session = session,
+        scope = scope,
+        appInForeground = appInForeground,
+        notifyPrivateIm = notifyPrivateIm,
+        notifyGroupChat = notifyGroupChat,
+        notifyLocalChat = notifyLocalChat,
+        notifyWorldAlerts = notifyWorldAlerts,
+        poster = AndroidBackgroundNotificationPoster(context.applicationContext),
+    )
+
+    private val seenWorldAlertKeys = LinkedHashSet<String>()
+    @Volatile
+    private var started = false
+
+    fun ensureChannelsRegistered() {
+        poster.ensureChannelsRegistered()
+    }
+
+    fun start() {
+        if (started) return
+        started = true
+        poster.ensureChannelsRegistered()
+        observeChat()
+        observeGroupChat()
+        observeOffers()
+        observeDialogs()
+        observeScriptPermissions()
+        observeNotifications()
+    }
+
+    /** Called when [MainActivity.onStart] brings Linkpoint back to the foreground. */
+    fun onAppForegrounded() {
+        cancelAllBackgroundNotifications()
+    }
+
+    /** Called on logout, disconnect, or account switch. Never cancels [ViewerService] ID `1`. */
+    fun cancelAllBackgroundNotifications() {
+        val ids = store.clearAll()
+        for (id in ids) {
+            if (id != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {
+                poster.cancel(id)
+            }
+        }
+        synchronized(seenWorldAlertKeys) {
+            seenWorldAlertKeys.clear()
+        }
+    }
+
+    fun clearPrivateIm(targetId: UUID) {
+        clearConversation(privateImKey(targetId))
+    }
+
+    fun clearGroupChat(groupId: UUID) {
+        clearConversation(groupChatKey(groupId))
+    }
+
+    fun clearLocalChat() {
+        clearConversation(NotificationIdAllocator.KEY_LOCAL_CHAT)
+    }
+
+    fun clearWorldAlerts() {
+        clearConversation(NotificationIdAllocator.KEY_WORLD_ALERTS)
+    }
+
+    internal fun clearConversation(conversationKey: String) {
+        val removedId = store.clearConversation(conversationKey) ?: return
+        poster.cancel(removedId)
+        syncSummary()
+    }
+
+    internal fun onIncomingChatEntry(entry: ChatEntry) {
+        if (appInForeground.value || entry.outgoing) return
+        when (entry.kind) {
+            ChatKind.IM -> {
+                if (!notifyPrivateIm.value) return
+                val targetId = entry.fromId ?: entry.sessionId
+                val senderName = entry.fromName.ifBlank {
+                    targetId?.let { session.knownName(it) } ?: "Resident"
+                }
+                val convoKey = targetId?.let { privateImKey(it) } ?: "im:name:${senderName.lowercase()}"
+                val snapshot = store.appendMessage(
+                    conversationKey = convoKey,
+                    channel = BackgroundNotificationChannel.PRIVATE_IM,
+                    title = senderName,
+                    lineText = entry.text,
+                    timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
+                    deepLink = NotificationDeepLink(
+                        destination = NotificationDestination.PRIVATE_IM,
+                        targetId = targetId,
+                        displayName = senderName,
+                    ),
+                ) ?: return
+                poster.postConversation(snapshot)
+                syncSummary()
+            }
+            ChatKind.OBJECT_IM -> {
+                if (!notifyPrivateIm.value) return
+                val objectName = entry.fromName.ifBlank { "Scripted Object" }
+                val targetId = entry.fromId ?: entry.sessionId
+                val convoKey = targetId?.let { "obj_im:$it" } ?: "obj_im:name:${objectName.lowercase()}"
+                val snapshot = store.appendMessage(
+                    conversationKey = convoKey,
+                    channel = BackgroundNotificationChannel.PRIVATE_IM,
+                    title = objectName,
+                    lineText = entry.text,
+                    timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
+                    deepLink = NotificationDeepLink(
+                        destination = NotificationDestination.LOCAL_CHAT,
+                        targetId = targetId,
+                        displayName = objectName,
+                    ),
+                ) ?: return
+                poster.postConversation(snapshot)
+                syncSummary()
+            }
+            ChatKind.LOCAL -> {
+                if (!notifyLocalChat.value) return
+                val senderName = entry.fromName.ifBlank { "Nearby" }
+                val snapshot = store.appendMessage(
+                    conversationKey = NotificationIdAllocator.KEY_LOCAL_CHAT,
+                    channel = BackgroundNotificationChannel.LOCAL_CHAT,
+                    title = "Local Chat",
+                    lineText = "$senderName: ${entry.text}",
+                    timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
+                    deepLink = NotificationDeepLink(
+                        destination = NotificationDestination.LOCAL_CHAT,
+                        displayName = "Local Chat",
+                    ),
+                ) ?: return
+                poster.postConversation(snapshot)
+                syncSummary()
+            }
+            ChatKind.SYSTEM -> Unit
+        }
+    }
+
+    internal fun onIncomingGroupMessage(groupId: UUID, groupName: String, entry: GroupChatEntry) {
+        if (appInForeground.value || entry.outgoing || !notifyGroupChat.value) return
+        val cleanGroup = groupName.ifBlank { "Group" }
+        val sender = entry.fromName.ifBlank { "Member" }
+        val snapshot = store.appendMessage(
+            conversationKey = groupChatKey(groupId),
+            channel = BackgroundNotificationChannel.GROUP_CHAT,
+            title = cleanGroup,
+            lineText = "$sender: ${entry.text}",
+            timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.GROUP_CHAT,
+                targetId = groupId,
+                displayName = cleanGroup,
+            ),
+        ) ?: return
+        poster.postConversation(snapshot)
+        syncSummary()
+    }
+
+    internal fun onNewWorldAlert(alertKey: String, summaryLine: String, timestampMs: Long = clock()) {
+        val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
+        if (!newlySeen) return
+        if (appInForeground.value || session.doNotDisturb.value || !notifyWorldAlerts.value) return
+        val snapshot = store.appendMessage(
+            conversationKey = NotificationIdAllocator.KEY_WORLD_ALERTS,
+            channel = BackgroundNotificationChannel.WORLD_ALERTS,
+            title = "World Alerts",
+            lineText = summaryLine,
+            timestampMs = timestampMs.takeIf { it > 0L } ?: clock(),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.WORLD_ALERTS,
+                displayName = "World Alerts",
+            ),
+            entryKey = alertKey,
+        ) ?: return
+        poster.postConversation(snapshot)
+        syncSummary()
+    }
+
+    internal fun onWorldAlertResolved(alertKey: String) {
+        synchronized(seenWorldAlertKeys) {
+            seenWorldAlertKeys.remove(alertKey)
+        }
+        val (cancelledId, updatedSnapshot) = store.removeEntry(
+            conversationKey = NotificationIdAllocator.KEY_WORLD_ALERTS,
+            entryKey = alertKey,
+        )
+        if (cancelledId != null) {
+            poster.cancel(cancelledId)
+            syncSummary()
+        } else if (updatedSnapshot != null) {
+            poster.postConversation(updatedSnapshot)
+            syncSummary()
+        }
+    }
+
+    private fun syncSummary() {
+        val summary = store.summarySnapshot()
+        if (summary == null) {
+            poster.cancel(NotificationIdAllocator.SUMMARY_NOTIFICATION_ID)
+        } else {
+            poster.postSummary(summary)
+        }
+    }
+
+    private fun observeChat() {
+        scope.launch {
+            var lastChatId = -1L
+            var firstEmission = true
+            session.chat.collect { entries ->
+                if (firstEmission) {
+                    firstEmission = false
+                    if (entries.isNotEmpty()) lastChatId = entries.maxOf { it.id }
+                    return@collect
+                }
+                if (entries.isEmpty()) {
+                    lastChatId = -1L
+                    return@collect
+                }
+                val fresh = entries.filter { it.id > lastChatId }
+                lastChatId = maxOf(lastChatId, entries.maxOf { it.id })
+                for (entry in fresh) {
+                    onIncomingChatEntry(entry)
+                }
+            }
+        }
+    }
+
+    private fun observeGroupChat() {
+        scope.launch {
+            val seenCounts = HashMap<UUID, Int>()
+            session.groupChat.collect { byGroup ->
+                seenCounts.keys.retainAll(byGroup.keys)
+                for ((gid, list) in byGroup) {
+                    val prev = seenCounts[gid]
+                    if (prev == null || list.size < prev) {
+                        seenCounts[gid] = list.size
+                        continue
+                    }
+                    seenCounts[gid] = list.size
+                    if (list.size == prev) continue
+                    val groupName = session.groups.value.firstOrNull { it.id == gid }?.name ?: "Group"
+                    for (idx in prev until list.size) {
+                        onIncomingGroupMessage(gid, groupName, list[idx])
+                    }
+                }
+            }
+        }
+    }
+
+    private fun observeOffers() {
+        scope.launch {
+            var activeKeys = emptySet<String>()
+            var firstEmission = true
+            session.offers.collect { offers ->
+                val currentByKey = offers.associateBy { offerAlertKey(it) }
+                if (firstEmission) {
+                    firstEmission = false
+                    activeKeys = currentByKey.keys
+                    synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.addAll(activeKeys) }
+                    return@collect
+                }
+                val removed = activeKeys - currentByKey.keys
+                for (key in removed) onWorldAlertResolved(key)
+                val added = currentByKey.keys - activeKeys
+                for (key in added) {
+                    val offer = currentByKey[key] ?: continue
+                    onNewWorldAlert(key, formatOfferLine(offer))
+                }
+                activeKeys = currentByKey.keys
+            }
+        }
+    }
+
+    private fun observeDialogs() {
+        scope.launch {
+            var activeKeys = emptySet<String>()
+            var firstEmission = true
+            session.dialogs.collect { dialogs ->
+                val currentByKey = dialogs.associateBy { dialogAlertKey(it) }
+                if (firstEmission) {
+                    firstEmission = false
+                    activeKeys = currentByKey.keys
+                    synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.addAll(activeKeys) }
+                    return@collect
+                }
+                val removed = activeKeys - currentByKey.keys
+                for (key in removed) onWorldAlertResolved(key)
+                val added = currentByKey.keys - activeKeys
+                for (key in added) {
+                    val dialog = currentByKey[key] ?: continue
+                    onNewWorldAlert(key, formatDialogLine(dialog), dialog.receivedAt)
+                }
+                activeKeys = currentByKey.keys
+            }
+        }
+    }
+
+    private fun observeScriptPermissions() {
+        scope.launch {
+            var activeKeys = emptySet<String>()
+            var firstEmission = true
+            session.scriptPermissions.collect { prompts ->
+                val currentByKey = prompts.associateBy { permissionAlertKey(it) }
+                if (firstEmission) {
+                    firstEmission = false
+                    activeKeys = currentByKey.keys
+                    synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.addAll(activeKeys) }
+                    return@collect
+                }
+                val removed = activeKeys - currentByKey.keys
+                for (key in removed) onWorldAlertResolved(key)
+                val added = currentByKey.keys - activeKeys
+                for (key in added) {
+                    val prompt = currentByKey[key] ?: continue
+                    onNewWorldAlert(key, formatPermissionLine(prompt), prompt.receivedAt)
+                }
+                activeKeys = currentByKey.keys
+            }
+        }
+    }
+
+    private fun observeNotifications() {
+        scope.launch {
+            var activeUnreadKeys = emptySet<String>()
+            var firstEmission = true
+            session.notifications.collect { records ->
+                val unreadByKey = records
+                    .filter { it.status == NotificationStatus.UNREAD }
+                    .associateBy { recordAlertKey(it) }
+                if (firstEmission) {
+                    firstEmission = false
+                    activeUnreadKeys = unreadByKey.keys
+                    synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.addAll(activeUnreadKeys) }
+                    return@collect
+                }
+                val resolved = activeUnreadKeys - unreadByKey.keys
+                for (key in resolved) onWorldAlertResolved(key)
+                val added = unreadByKey.keys - activeUnreadKeys
+                for (key in added) {
+                    val record = unreadByKey[key] ?: continue
+                    onNewWorldAlert(key, formatNotificationRecordLine(record), record.timestampMs)
+                }
+                activeUnreadKeys = unreadByKey.keys
+            }
+        }
+    }
+
+    companion object {
+        const val GROUP_KEY_MESSAGES = "linkpoint_messages"
+
+        fun privateImKey(targetId: UUID): String = "im:$targetId"
+        fun groupChatKey(groupId: UUID): String = "group:$groupId"
+
+        internal fun offerAlertKey(offer: PendingOffer): String = "offer:${offer.id}"
+
+        internal fun dialogAlertKey(dialog: ScriptDialog): String =
+            "dlg:${dialog.objectId}:${dialog.channel}:${dialog.receivedAt}"
+
+        internal fun permissionAlertKey(prompt: ScriptPermissionPrompt): String =
+            "perm:${prompt.taskId}:${prompt.itemId}:${prompt.questions}"
+
+        internal fun recordAlertKey(record: NotificationRecord): String = when (record.kind) {
+            NotificationKind.OFFER -> "offer:${record.referenceId ?: record.id}"
+            NotificationKind.SCRIPT_DIALOG -> record.referenceId ?: "notif:${record.id}"
+            NotificationKind.SCRIPT_PERMISSION -> record.referenceId ?: "notif:${record.id}"
+            NotificationKind.SIMULATOR_ALERT,
+            NotificationKind.WEB_LINK -> "notif:${record.id}"
+        }
+
+        internal fun formatOfferLine(offer: PendingOffer): String = when (offer) {
+            is PendingOffer.Lure ->
+                "Teleport lure from ${offer.fromName.ifBlank { "Resident" }}: ${offer.text.ifBlank { "Offered a teleport" }}"
+            is PendingOffer.TeleportRequest ->
+                "Teleport request from ${offer.fromName.ifBlank { "Resident" }}: ${offer.text.ifBlank { "Requested a teleport" }}"
+            is PendingOffer.Friend ->
+                "Friend request from ${offer.fromName.ifBlank { "Resident" }}"
+            is PendingOffer.InventoryOffer ->
+                "${offer.assetTypeLabel} from ${offer.fromName.ifBlank { "Resident" }}: ${offer.text.ifBlank { "Item" }}"
+            is PendingOffer.GroupInvitation ->
+                "Group invite to ${offer.groupName.ifBlank { "Group" }} from ${offer.fromName.ifBlank { "Resident" }}"
+        }
+
+        internal fun formatDialogLine(dialog: ScriptDialog): String {
+            val obj = dialog.objectName.ifBlank { "Scripted Object" }
+            val msg = dialog.message.trim().replace('\n', ' ').ifBlank { "Script menu awaiting response" }
+            return "$obj: $msg"
+        }
+
+        internal fun formatPermissionLine(prompt: ScriptPermissionPrompt): String {
+            val obj = prompt.objectName.ifBlank { "Scripted Object" }
+            val perms = prompt.permissionLabels.joinToString(", ").ifBlank { "Script permission" }
+            return if (prompt.isDebitRequest) {
+                "L$ Debit warning ($obj): $perms"
+            } else {
+                "Permission request ($obj): $perms"
+            }
+        }
+
+        internal fun formatNotificationRecordLine(record: NotificationRecord): String {
+            val title = record.title.trim()
+            val body = record.body.trim().replace('\n', ' ')
+            return when {
+                title.isNotEmpty() && body.isNotEmpty() -> "$title: $body"
+                title.isNotEmpty() -> title
+                body.isNotEmpty() -> body
+                else -> "World alert"
+            }
+        }
+
+        /** Builds an Android intent that opens system notification settings for [channel]. */
+        fun buildChannelSettingsIntent(packageName: String, channel: BackgroundNotificationChannel): Intent =
+            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                putExtra(Settings.EXTRA_CHANNEL_ID, channel.channelId)
+            }
+    }
+}
