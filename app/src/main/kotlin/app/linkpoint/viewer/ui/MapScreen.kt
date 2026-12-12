@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -907,7 +906,6 @@ fun MapScreen(host: ViewerHost) {
                     Spacer(Modifier.width(8.dp))
                     ThemedButton(
                         onClick = host::openPlacesDrawer,
-                        shape = MaterialTheme.shapes.extraLarge,
                         variant = ThemedButtonVariant.TONAL,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
