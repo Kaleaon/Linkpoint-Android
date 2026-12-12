@@ -79,6 +79,8 @@ class BoundedRenderCachesTest {
         override var shadowDetail: Int = 1
         override var shadowResolutionScale: Float = 1f
         override var glowOn: Boolean = true
+        override var bounceLightLevel: Int = 0
+        override var adaptiveExposureEnabled: Boolean = false
         override var gpuSkinningEnabled: Boolean = true
         override var stereoPreviewEnabled: Boolean = false
         override var stereoHeadTrackingPaused: Boolean = false

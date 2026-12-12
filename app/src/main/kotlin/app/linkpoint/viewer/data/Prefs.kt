@@ -193,6 +193,16 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("glow_on", app.linkpoint.core.scene.GLOW_DEFAULT)
         set(v) = sp.edit { putBoolean("glow_on", v) }
 
+    // Interior bounce light + adaptive exposure (Afterlight study,
+    // core/scene/InteriorLight.kt): preset-driven, off at Mid and below.
+    var bounceLightLevel: Int
+        get() = sp.getInt("bounce_light_level", app.linkpoint.core.scene.BOUNCE_LIGHT_DEFAULT)
+        set(v) = sp.edit { putInt("bounce_light_level", v.coerceIn(0, 2)) }
+
+    var adaptiveExposure: Boolean
+        get() = sp.getBoolean("adaptive_exposure", app.linkpoint.core.scene.ADAPTIVE_EXPOSURE_DEFAULT)
+        set(v) = sp.edit { putBoolean("adaptive_exposure", v) }
+
     // Object-media auto-play (design §6, Phase 5 playback): the viewer's
     // ParcelMediaAutoPlayEnable (S32, default 1 — 0 no autoplay, 1 autoplay,
     // 2 ask; the trunk reads it as a boolean, on for 1 and 2) and

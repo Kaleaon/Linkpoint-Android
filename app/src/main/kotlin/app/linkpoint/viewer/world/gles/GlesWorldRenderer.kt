@@ -230,6 +230,10 @@ class GlesWorldRenderer(
     @Volatile override var shadowResolutionScale: Float = 1f
 
     @Volatile override var glowOn: Boolean = true
+    // Bounce tint / adaptive exposure are Filament-path features for now;
+    // the GLES post chain keeps its fixed ACES curve (see glowOn above).
+    @Volatile override var bounceLightLevel: Int = 0
+    @Volatile override var adaptiveExposureEnabled: Boolean = false
 
     @Volatile override var gpuSkinningEnabled: Boolean = true
 
