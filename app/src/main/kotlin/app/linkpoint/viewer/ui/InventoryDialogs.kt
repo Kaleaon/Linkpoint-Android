@@ -80,11 +80,13 @@ private data class ShareRecipientOption(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ResidentPickerDialog(
-    target: InventoryTarget,
+    target: InventoryTarget?,
     requiresNoCopyConfirm: Boolean,
     host: ViewerHost,
     onDismiss: () -> Unit,
     onConfirmShare: (recipientId: UUID, recipientName: String) -> Unit,
+    dialogTitleOverride: String? = null,
+    noCopyNameOverride: String? = null,
 ) {
     val friends by host.session.friends.collectAsState()
     val nearby by host.session.nearby.collectAsState()
@@ -147,7 +149,7 @@ internal fun ResidentPickerDialog(
                 Text(
                     stringResource(
                         R.string.inventory_share_nocopy_body,
-                        target.name,
+                        noCopyNameOverride ?: target?.name.orEmpty(),
                         recipient.displayName,
                     ),
                 )
@@ -179,7 +181,7 @@ internal fun ResidentPickerDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = stringResource(R.string.inventory_share_dialog_title, target.name),
+                text = dialogTitleOverride ?: stringResource(R.string.inventory_share_dialog_title, target?.name.orEmpty()),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -194,18 +196,18 @@ internal fun ResidentPickerDialog(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
                         modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("inventory_share_tab_friends"),
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_share_tab_friends"),
                         text = { Text(stringResource(R.string.inventory_share_tab_friends)) },
                     )
                     Tab(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
                         modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("inventory_share_tab_nearby"),
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_share_tab_nearby"),
                         text = { Text(stringResource(R.string.inventory_share_tab_nearby)) },
                     )
                 }
@@ -223,21 +225,21 @@ internal fun ResidentPickerDialog(
                     },
                     singleLine = true,
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("inventory_share_search_input"),
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("inventory_share_search_input"),
                 )
                 if (activeList.isEmpty()) {
                     Text(
                         text =
-                            stringResource(
-                                if (selectedTab == 0) {
-                                    R.string.inventory_share_empty_friends
-                                } else {
-                                    R.string.inventory_share_empty_nearby
-                                },
-                            ),
+                        stringResource(
+                            if (selectedTab == 0) {
+                                R.string.inventory_share_empty_friends
+                            } else {
+                                R.string.inventory_share_empty_nearby
+                            },
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 12.dp),
@@ -245,9 +247,9 @@ internal fun ResidentPickerDialog(
                 } else {
                     LazyColumn(
                         modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 260.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp),
                     ) {
                         items(activeList, key = { it.id }) { option ->
                             SafeListItem(
@@ -261,15 +263,15 @@ internal fun ResidentPickerDialog(
                                 supportingContent = { Text(option.subtitle) },
                                 leadingContent = { Icon(Icons.Filled.Person, contentDescription = null) },
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .clickable(role = Role.Button) {
-                                            if (requiresNoCopyConfirm) {
-                                                pendingNoCopyRecipient = option
-                                            } else {
-                                                onConfirmShare(option.id, option.displayName)
-                                            }
-                                        },
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clickable(role = Role.Button) {
+                                        if (requiresNoCopyConfirm) {
+                                            pendingNoCopyRecipient = option
+                                        } else {
+                                            onConfirmShare(option.id, option.displayName)
+                                        }
+                                    },
                             )
                         }
                     }
@@ -353,11 +355,11 @@ internal fun InventoryPropertiesSheet(
     ) {
         Column(
             modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
-                    .padding(bottom = 24.dp),
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -398,10 +400,10 @@ internal fun InventoryPropertiesSheet(
                 enabled = item.canOwnerModify && !saving,
                 singleLine = true,
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("inventory_properties_description_input"),
+                Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("inventory_properties_description_input"),
             )
 
             HorizontalDivider()
@@ -505,10 +507,10 @@ internal fun InventoryPropertiesSheet(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("inventory_properties_sale_price_input"),
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("inventory_properties_sale_price_input"),
                 )
             }
 
@@ -555,9 +557,9 @@ internal fun InventoryPropertiesSheet(
                     },
                     enabled = !saving,
                     modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_properties_save"),
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_properties_save"),
                 ) {
                     Text(stringResource(R.string.inventory_properties_save))
                 }
@@ -601,15 +603,15 @@ private fun PermissionSwitchRow(
 ) {
     Row(
         modifier =
-            modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .toggleable(
-                    value = checked,
-                    enabled = enabled,
-                    role = Role.Switch,
-                    onValueChange = onCheckedChange,
-                ).padding(vertical = 4.dp),
+        modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            ).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -617,11 +619,11 @@ private fun PermissionSwitchRow(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             color =
-                if (enabled) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                },
+            if (enabled) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+            },
         )
         ThemedSwitch(
             checked = checked,
