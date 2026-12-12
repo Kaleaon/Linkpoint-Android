@@ -198,6 +198,10 @@
     <string name="settings_parcel_admin_save_parcel_changes">Save Parcel Changes</string>
     <string name="settings_parcel_admin_apply_permissions">Apply Permissions</string>
     <string name="settings_parcel_admin_resident_uuid_to_add">Search resident name or paste UUID</string>
+    <string name="settings_parcel_admin_selected_resident">Selected: %1$s</string>
+    <string name="settings_parcel_admin_hide_advanced_uuid">Hide advanced UUID entry</string>
+    <string name="settings_parcel_admin_advanced_enter_uuid">Advanced: enter UUID</string>
+    <string name="settings_parcel_admin_resident_uuid_advanced">Resident UUID (advanced)</string>
     <string name="settings_parcel_admin_add_allowed">Add Allowed</string>
     <string name="settings_parcel_admin_ban_resident">Ban Resident</string>
     <string name="settings_parcel_admin_allowed">Allowed (%1$s)</string>
