@@ -35,6 +35,7 @@ check_exec_file() {
 check_exec_file "gradlew"
 check_exec_file ".githooks/pre-commit"
 check_exec_file "tools/compile_materials.sh"
+check_exec_file "tools/ci/setup_filament_matc.sh"
 ./tools/ci/check_pinned_actions.sh
 
 # 2. Verify Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 before invoking ./gradlew.
