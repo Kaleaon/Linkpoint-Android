@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -62,17 +60,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import java.util.UUID
-import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.util.UUID
 
 /**
  * Full-screen/adaptive LSL Script Editor IDE modal for reading, editing, syntax-highlighting,
@@ -127,6 +128,9 @@ private fun LslScriptEditorDialogContent(
     val isTaskScript = objectId != null
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
+    val sessionState by host.session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val runningMap by host.session.scriptRunningStates.collectAsState()
     val runState = if (objectId != null) runningMap[objectId to itemId] else null
 
@@ -147,7 +151,9 @@ private fun LslScriptEditorDialogContent(
 
     LaunchedEffect(itemId, assetId, objectId) {
         if (objectId != null) {
-            host.session.queryScriptRunning(objectId, itemId)
+            val _ = runConnectedSessionAction(host.session) {
+                host.session.queryScriptRunning(objectId, itemId)
+            }
         }
         val aid = assetId
         if (aid == null || (aid.mostSignificantBits == 0L && aid.leastSignificantBits == 0L)) {
@@ -156,12 +162,14 @@ private fun LslScriptEditorDialogContent(
             return@LaunchedEffect
         }
         loading = true
-        runCatching { host.session.fetchAssetText(aid, assetType = 10) }
+        val fetchResult = runCatching { host.session.fetchAssetText(aid, assetType = 10) }
+        fetchResult
             .onSuccess { text ->
                 source = text
                 statusText = null
             }
             .onFailure { err ->
+                if (err is CancellationException) throw err
                 statusText = err.message ?: "Could not load script source"
                 source = "// Could not download LSL source (${err.message ?: "error"})\n"
             }
@@ -201,272 +209,307 @@ private fun LslScriptEditorDialogContent(
                 color = cs.surface,
                 tonalElevation = 6.dp,
             ) {
-            Column(Modifier.fillMaxSize()) {
-                // Header bar
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(cs.surfaceContainerHigh)
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = scriptName,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                        )
-                        val vmLabel = if (isMono) {
-                            stringResource(R.string.world_lsl_script_editor_mono)
-                        } else {
-                            stringResource(R.string.world_lsl_script_editor_lsl2)
-                        }
-                        Text(
-                            text = if (isTaskScript) {
-                                if (running) {
-                                    stringResource(R.string.world_lsl_script_editor_status_running, vmLabel)
-                                } else {
-                                    stringResource(R.string.world_lsl_script_editor_status_stopped, vmLabel)
-                                }
-                            } else {
-                                stringResource(R.string.world_lsl_script_editor_status_inventory, vmLabel)
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (!isTaskScript || running) cs.primary else cs.error,
-                        )
-                    }
-                    if (objectId != null) {
-                        ThemedChip(
-                            selected = running,
-                            onClick = {
-                                val next = !running
-                                running = next
-                                host.session.setScriptRunning(objectId, itemId, next)
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = if (running) Icons.Filled.PlayArrow else Icons.Filled.Stop,
-                                    contentDescription = if (running) {
-                                        stringResource(R.string.world_lsl_script_editor_running)
-                                    } else {
-                                        stringResource(R.string.world_lsl_script_editor_stopped)
-                                    },
-                                )
-                            },
-                            label = {
-                                Text(
-                                    if (running) {
-                                        stringResource(R.string.world_lsl_script_editor_running)
-                                    } else {
-                                        stringResource(R.string.world_lsl_script_editor_stopped)
-                                    },
-                                )
-                            },
-                            modifier = Modifier.testTag("lsl_running_toggle"),
-                        )
-                    }
-                    ThemedChip(
-                        selected = isMono,
-                        onClick = { isMono = !isMono },
-                        label = {
-                            Text(
-                                if (isMono) {
-                                    stringResource(R.string.world_lsl_script_editor_mono)
-                                } else {
-                                    stringResource(R.string.world_lsl_script_editor_lsl2)
-                                },
-                            )
-                        },
-                        modifier = Modifier.testTag("lsl_mono_toggle"),
-                    )
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("lsl_close_button"),
-                    ) {
-                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_lsl_script_editor_close))
-                    }
-                }
-
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
-
-                // Persistent label for the LSL source editor (WCAG 2.2 SC 3.3.2)
-                Text(
-                    text = "LSL",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(cs.surfaceContainerLow)
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
-                        .testTag("lsl_source_label"),
-                )
-
-                // Code editor body with tabular line numbers
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .background(cs.surfaceContainerLowest),
-                ) {
-                    if (loading) {
-                        LinkpointLoadingState(
-                            label = stringResource(R.string.world_lsl_script_editor_loading),
-                            layout = LinkpointLoadingLayout.Block,
-                            modifier = Modifier.align(Alignment.Center),
-                        )
-                    } else {
-                        val vScroll = rememberScrollState()
-                        val hScroll = rememberScrollState()
-                        val lineCount = remember(source) { maxOf(1, source.count { it == '\n' } + 1) }
-                        val lineNumbersText = remember(lineCount) {
-                            (1..lineCount).joinToString("\n")
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(vScroll)
-                                .padding(vertical = 8.dp),
-                        ) {
-                            Text(
-                                text = lineNumbersText,
-                                style = TextStyle(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 13.sp,
-                                    lineHeight = 19.sp,
-                                    fontFeatureSettings = "tnum",
-                                    color = cs.onSurfaceVariant.copy(alpha = 0.55f),
-                                ),
-                                modifier = Modifier
-                                    .width(44.dp)
-                                    .padding(horizontal = 8.dp),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .width(1.dp)
-                                    .fillMaxHeight()
-                                    .background(cs.outlineVariant.copy(alpha = 0.4f)),
-                            )
-                            BasicTextField(
-                                value = source,
-                                onValueChange = { source = it },
-                                textStyle = TextStyle(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 13.sp,
-                                    lineHeight = 19.sp,
-                                    color = cs.onSurface,
-                                ),
-                                cursorBrush = SolidColor(cs.primary),
-                                visualTransformation = lslTransformation,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .horizontalScroll(hScroll)
-                                    .padding(horizontal = 10.dp)
-                                    .worldTextInputFocus(host.worldInput)
-                                    .semantics {
-                                        contentDescription = "LSL script source code"
-                                    }
-                                    .testTag("lsl_source_input"),
-                            )
-                        }
-                    }
-                }
-
-                if (compileErrors.isNotEmpty() || !statusText.isNullOrBlank()) {
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
-                    Column(
+                Column(Modifier.fillMaxSize()) {
+                    // Header bar
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 120.dp)
-                            .verticalScroll(rememberScrollState())
-                            .background(if (compileErrors.isNotEmpty()) cs.errorContainer.copy(alpha = 0.4f) else cs.surfaceContainerLow)
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .background(cs.surfaceContainerHigh)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        statusText?.let {
-                            Text(it, style = MaterialTheme.typography.labelMedium, color = cs.primary)
-                        }
-                        for (err in compileErrors) {
+                        Column(Modifier.weight(1f)) {
                             Text(
-                                text = err,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                color = cs.error,
+                                text = scriptName,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                            )
+                            val vmLabel = if (isMono) {
+                                stringResource(R.string.world_lsl_script_editor_mono)
+                            } else {
+                                stringResource(R.string.world_lsl_script_editor_lsl2)
+                            }
+                            Text(
+                                text = if (isTaskScript) {
+                                    if (running) {
+                                        stringResource(R.string.world_lsl_script_editor_status_running, vmLabel)
+                                    } else {
+                                        stringResource(R.string.world_lsl_script_editor_status_stopped, vmLabel)
+                                    }
+                                } else {
+                                    stringResource(R.string.world_lsl_script_editor_status_inventory, vmLabel)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (!isTaskScript || running) cs.primary else cs.error,
                             )
                         }
-                    }
-                }
-
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (objectId != null) {
-                        ThemedButton(
-                            onClick = {
-                                host.session.resetScript(objectId, itemId)
-                                statusText = "Script reset sent"
+                        if (objectId != null) {
+                            ThemedChip(
+                                selected = running,
+                                enabled = isConnected,
+                                onClick = {
+                                    val next = !running
+                                    if (runConnectedSessionAction(
+                                            session = host.session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = { statusText = it },
+                                        ) {
+                                            host.session.setScriptRunning(objectId, itemId, next)
+                                        }
+                                    ) {
+                                        running = next
+                                    }
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (running) Icons.Filled.PlayArrow else Icons.Filled.Stop,
+                                        contentDescription = if (running) {
+                                            stringResource(R.string.world_lsl_script_editor_running)
+                                        } else {
+                                            stringResource(R.string.world_lsl_script_editor_stopped)
+                                        },
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        if (running) {
+                                            stringResource(R.string.world_lsl_script_editor_running)
+                                        } else {
+                                            stringResource(R.string.world_lsl_script_editor_stopped)
+                                        },
+                                    )
+                                },
+                                modifier = Modifier.testTag("lsl_running_toggle"),
+                            )
+                        }
+                        ThemedChip(
+                            selected = isMono,
+                            onClick = { isMono = !isMono },
+                            label = {
+                                Text(
+                                    if (isMono) {
+                                        stringResource(R.string.world_lsl_script_editor_mono)
+                                    } else {
+                                        stringResource(R.string.world_lsl_script_editor_lsl2)
+                                    },
+                                )
                             },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lsl_reset_button"),
-                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier.testTag("lsl_mono_toggle"),
+                        )
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("lsl_close_button"),
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                            Text(stringResource(R.string.world_lsl_script_editor_reset))
+                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_lsl_script_editor_close))
                         }
                     }
-                    ThemedButton(
-                        enabled = !saving && !loading,
-                        onClick = {
-                            saving = true
-                            compileErrors = emptyList()
-                            statusText = "Compiling & uploading script…"
-                            scope.launch {
-                                runCatching {
-                                    if (objectId != null) {
-                                        host.session.saveTaskScript(
-                                            taskId = objectId,
-                                            itemId = itemId,
-                                            source = source,
-                                            isMono = isMono,
-                                            running = running,
-                                        )
-                                    } else {
-                                        host.session.saveAgentScript(
-                                            itemId = itemId,
-                                            source = source,
-                                            isMono = isMono,
-                                        )
-                                    }
-                                }.onSuccess { res ->
-                                    compileErrors = res.errors
-                                    statusText = when {
-                                        res.compiled && isTaskScript && res.running -> "Compiled cleanly & running"
-                                        res.compiled && isTaskScript -> "Compiled cleanly (stopped)"
-                                        res.compiled -> "Compiled & saved to Inventory"
-                                        else -> "Compile failed (${res.errors.size} error(s))"
-                                    }
-                                }.onFailure { err ->
-                                    statusText = err.message ?: "Save failed"
-                                }
-                                saving = false
-                            }
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lsl_save_compile_button"),
-                    ) {
-                        Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                        Text(
-                            if (saving) {
-                                stringResource(R.string.world_lsl_script_editor_saving)
-                            } else {
-                                stringResource(R.string.world_lsl_script_editor_save_compile)
-                            },
+
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+
+                    if (!isConnected) {
+                        SimulatorReconnectingBanner(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            testTag = "lsl_reconnecting_banner",
                         )
+                    }
+
+                    // Persistent label for the LSL source editor (WCAG 2.2 SC 3.3.2)
+                    Text(
+                        text = "LSL",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(cs.surfaceContainerLow)
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .testTag("lsl_source_label"),
+                    )
+
+                    // Code editor body with tabular line numbers
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .background(cs.surfaceContainerLowest),
+                    ) {
+                        if (loading) {
+                            LinkpointLoadingState(
+                                label = stringResource(R.string.world_lsl_script_editor_loading),
+                                layout = LinkpointLoadingLayout.Block,
+                                modifier = Modifier.align(Alignment.Center),
+                            )
+                        } else {
+                            val vScroll = rememberScrollState()
+                            val hScroll = rememberScrollState()
+                            val lineCount = remember(source) { maxOf(1, source.count { it == '\n' } + 1) }
+                            val lineNumbersText = remember(lineCount) {
+                                (1..lineCount).joinToString("\n")
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(vScroll)
+                                    .padding(vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = lineNumbersText,
+                                    style = TextStyle(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 13.sp,
+                                        lineHeight = 19.sp,
+                                        fontFeatureSettings = "tnum",
+                                        color = cs.onSurfaceVariant.copy(alpha = 0.55f),
+                                    ),
+                                    modifier = Modifier
+                                        .width(44.dp)
+                                        .padding(horizontal = 8.dp),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.dp)
+                                        .fillMaxHeight()
+                                        .background(cs.outlineVariant.copy(alpha = 0.4f)),
+                                )
+                                BasicTextField(
+                                    value = source,
+                                    onValueChange = { source = it },
+                                    textStyle = TextStyle(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 13.sp,
+                                        lineHeight = 19.sp,
+                                        color = cs.onSurface,
+                                    ),
+                                    cursorBrush = SolidColor(cs.primary),
+                                    visualTransformation = lslTransformation,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .horizontalScroll(hScroll)
+                                        .padding(horizontal = 10.dp)
+                                        .worldTextInputFocus(host.worldInput)
+                                        .semantics {
+                                            contentDescription = "LSL script source code"
+                                        }
+                                        .testTag("lsl_source_input"),
+                                )
+                            }
+                        }
+                    }
+
+                    if (compileErrors.isNotEmpty() || !statusText.isNullOrBlank()) {
+                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 120.dp)
+                                .verticalScroll(rememberScrollState())
+                                .background(if (compileErrors.isNotEmpty()) cs.errorContainer.copy(alpha = 0.4f) else cs.surfaceContainerLow)
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            statusText?.let {
+                                Text(it, style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                            }
+                            for (err in compileErrors) {
+                                Text(
+                                    text = err,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = cs.error,
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (objectId != null) {
+                            ThemedButton(
+                                enabled = isConnected,
+                                onClick = {
+                                    if (runConnectedSessionAction(
+                                            session = host.session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = { statusText = it },
+                                        ) {
+                                            host.session.resetScript(objectId, itemId)
+                                        }
+                                    ) {
+                                        statusText = "Script reset sent"
+                                    }
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lsl_reset_button"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                                Text(stringResource(R.string.world_lsl_script_editor_reset))
+                            }
+                        }
+                        ThemedButton(
+                            enabled = isConnected && !saving && !loading,
+                            onClick = {
+                                if (!host.session.isConnected()) {
+                                    statusText = disconnectedMsg
+                                    return@ThemedButton
+                                }
+                                saving = true
+                                compileErrors = emptyList()
+                                statusText = "Compiling & uploading script…"
+                                scope.launch {
+                                    val saveResult = runCatching {
+                                        if (objectId != null) {
+                                            host.session.saveTaskScript(
+                                                taskId = objectId,
+                                                itemId = itemId,
+                                                source = source,
+                                                isMono = isMono,
+                                                running = running,
+                                            )
+                                        } else {
+                                            host.session.saveAgentScript(
+                                                itemId = itemId,
+                                                source = source,
+                                                isMono = isMono,
+                                            )
+                                        }
+                                    }
+                                    saveResult.onSuccess { res ->
+                                        compileErrors = res.errors
+                                        statusText = when {
+                                            res.compiled && isTaskScript && res.running -> "Compiled cleanly & running"
+                                            res.compiled && isTaskScript -> "Compiled cleanly (stopped)"
+                                            res.compiled -> "Compiled & saved to Inventory"
+                                            else -> "Compile failed (${res.errors.size} error(s))"
+                                        }
+                                    }.onFailure { err ->
+                                        if (err is CancellationException) throw err
+                                        statusText = if (err is IllegalStateException) {
+                                            disconnectedMsg
+                                        } else {
+                                            err.message ?: "Save failed"
+                                        }
+                                    }
+                                    saving = false
+                                }
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lsl_save_compile_button"),
+                        ) {
+                            Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                            Text(
+                                if (saving) {
+                                    stringResource(R.string.world_lsl_script_editor_saving)
+                                } else {
+                                    stringResource(R.string.world_lsl_script_editor_save_compile)
+                                },
+                            )
+                        }
                     }
                 }
             }
-        }
         }
     }
 }

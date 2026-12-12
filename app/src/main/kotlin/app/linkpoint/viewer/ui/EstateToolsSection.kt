@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ParcelBuyAvailability
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
@@ -27,7 +28,6 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import kotlinx.coroutines.CancellationException
 import java.text.DateFormat
 import java.util.Date
 import java.util.UUID
@@ -43,6 +43,9 @@ fun EstateToolsSection(
     onStatus: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val sessionState by host.session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val covenant by host.session.estateCovenant.collectAsState()
     val groups by host.session.groups.collectAsState()
     val activeGroupId by host.session.activeGroupId.collectAsState()
@@ -57,17 +60,18 @@ fun EstateToolsSection(
     var showBuyLandModal by remember { mutableStateOf(false) }
     var confirmAction by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        try {
-            host.session.requestEstateCovenant()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // Covenant status remains in loading state until refreshed
+    LaunchedEffect(isConnected) {
+        if (isConnected) {
+            val _ = runConnectedSessionAction(host.session) {
+                host.session.requestEstateCovenant()
+            }
         }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (!isConnected) {
+            SimulatorReconnectingBanner(testTag = "estate_reconnecting_banner")
+        }
         ThemedSectionTitle("Parcel Ownership & Deed")
         val buyAvailability = ParcelPurchaseValidator.checkAvailability(parcel, host.session.selfId)
         val formattedArea = BuyLandModalDefaults.formatWholeNumber(parcel.areaSqm)
@@ -99,7 +103,7 @@ fun EstateToolsSection(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ThemedButton(
                 onClick = { showBuyLandModal = true },
-                enabled = buyAvailability is ParcelBuyAvailability.Available,
+                enabled = isConnected && buyAvailability is ParcelBuyAvailability.Available,
                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("parcel_buy_btn"),
             ) {
                 Icon(Icons.Filled.ShoppingCart, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -108,6 +112,7 @@ fun EstateToolsSection(
             }
             ThemedButton(
                 onClick = { confirmAction = "RECLAIM" },
+                enabled = isConnected,
                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("parcel_reclaim_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
@@ -121,13 +126,12 @@ fun EstateToolsSection(
             val passDurationText = BuyLandModalDefaults.formatPassDuration(parcel.passHours)
             ThemedButton(
                 onClick = {
-                    try {
+                    val _ = runConnectedSessionAction(host.session) {
                         host.session.refreshBalance()
-                    } catch (_: Exception) {
-                        // Balance check handles unavailable state
                     }
                     confirmAction = "BUY_PASS"
                 },
+                enabled = isConnected,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("parcel_buy_pass_btn"),
             ) {
@@ -159,7 +163,7 @@ fun EstateToolsSection(
             }
             ThemedButton(
                 onClick = { confirmAction = "DEED" },
-                enabled = selectedDeedGroup != null,
+                enabled = isConnected && selectedDeedGroup != null,
                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("parcel_deed_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
@@ -186,9 +190,14 @@ fun EstateToolsSection(
         }
         ThemedButton(
             onClick = {
-                host.session.requestEstateCovenant()
-                onStatus("Requested estate covenant.")
+                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                        host.session.requestEstateCovenant()
+                    }
+                ) {
+                    onStatus("Requested estate covenant.")
+                }
             },
+            enabled = isConnected,
             modifier = Modifier.fillMaxWidth().testTag("estate_refresh_covenant_btn"),
             variant = ThemedButtonVariant.OUTLINED,
         ) { Text(stringResource(R.string.settings_estate_tools_refresh_estate_covenant)) }
@@ -209,11 +218,16 @@ fun EstateToolsSection(
             ThemedButton(
                 onClick = {
                     val sender = host.session.selfId?.let { host.session.knownName(it) } ?: "Estate Manager"
-                    host.session.sendEstateOwnerMessage("simulatormessage", listOf(sender, broadcastMsg.trim()))
-                    onStatus("Sent estate region broadcast.")
-                    broadcastMsg = ""
+                    val trimmedMsg = broadcastMsg.trim()
+                    if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                            host.session.sendEstateOwnerMessage("simulatormessage", listOf(sender, trimmedMsg))
+                        }
+                    ) {
+                        onStatus("Sent estate region broadcast.")
+                        broadcastMsg = ""
+                    }
                 },
-                enabled = broadcastMsg.isNotBlank(),
+                enabled = isConnected && broadcastMsg.isNotBlank(),
                 modifier = Modifier.weight(1f).testTag("estate_broadcast_btn"),
             ) {
                 Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -222,16 +236,22 @@ fun EstateToolsSection(
             }
             ThemedButton(
                 onClick = {
-                    host.session.sendEstateOwnerMessage("gettopscripts")
-                    onStatus("Requested Top Scripts report.")
+                    if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                            host.session.sendEstateOwnerMessage("gettopscripts")
+                        }
+                    ) {
+                        onStatus("Requested Top Scripts report.")
+                    }
                 },
-                modifier = Modifier.weight(1f),
+                enabled = isConnected,
+                modifier = Modifier.weight(1f).testTag("estate_top_scripts_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) { Text(stringResource(R.string.settings_estate_tools_top_scripts)) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ThemedButton(
                 onClick = { confirmAction = "RESTART" },
+                enabled = isConnected,
                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("estate_restart_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
@@ -241,9 +261,14 @@ fun EstateToolsSection(
             }
             ThemedButton(
                 onClick = {
-                    host.session.sendEstateOwnerMessage("restart", listOf("-1"))
-                    onStatus("Requested region restart cancellation.")
+                    if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                            host.session.sendEstateOwnerMessage("restart", listOf("-1"))
+                        }
+                    ) {
+                        onStatus("Requested region restart cancellation.")
+                    }
                 },
+                enabled = isConnected,
                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("estate_cancel_restart_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) { Text(stringResource(R.string.settings_estate_tools_cancel_restart)) }
@@ -284,7 +309,7 @@ fun EstateToolsSection(
 
             else -> "Restart Region?" to "Schedule a simulator restart in 120 seconds for all residents in this region?"
         }
-        val confirmEnabled = act != "BUY_PASS" || passValidation is ParcelPurchaseValidationResult.Valid
+        val confirmEnabled = isConnected && (act != "BUY_PASS" || passValidation is ParcelPurchaseValidationResult.Valid)
         AlertDialog(
             onDismissRequest = { confirmAction = null },
             title = { Text(title) },
@@ -331,20 +356,32 @@ fun EstateToolsSection(
                             }
 
                             "RECLAIM" -> {
-                                host.session.reclaimCurrentParcel()
-                                onStatus("Sent parcel reclaim request.")
+                                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                                        host.session.reclaimCurrentParcel()
+                                    }
+                                ) {
+                                    onStatus("Sent parcel reclaim request.")
+                                }
                             }
 
                             "DEED" -> {
                                 selectedDeedGroup?.let { gid ->
-                                    host.session.deedCurrentParcelToGroup(gid)
-                                    onStatus("Deeded parcel to group.")
+                                    if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                                            host.session.deedCurrentParcelToGroup(gid)
+                                        }
+                                    ) {
+                                        onStatus("Deeded parcel to group.")
+                                    }
                                 }
                             }
 
                             "RESTART" -> {
-                                host.session.sendEstateOwnerMessage("restart", listOf("120"))
-                                onStatus("Scheduled 120s region restart.")
+                                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                                        host.session.sendEstateOwnerMessage("restart", listOf("120"))
+                                    }
+                                ) {
+                                    onStatus("Scheduled 120s region restart.")
+                                }
                             }
                         }
                         confirmAction = null
