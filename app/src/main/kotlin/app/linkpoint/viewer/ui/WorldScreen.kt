@@ -108,6 +108,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -134,6 +135,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -453,8 +455,8 @@ fun WorldScreen(
     var capturingPhoto by remember { mutableStateOf(false) }
     var capturing360 by remember { mutableStateOf(false) }
     var captureStatus by remember { mutableStateOf<String?>(null) }
-    var selectedSnapshotFormat by remember { mutableStateOf(SnapshotFormat.JPEG) }
-    var selectedSnapshotResolution by remember { mutableStateOf(SnapshotResolution.NATIVE) }
+    var selectedSnapshotFormat by rememberSaveable { mutableStateOf(SnapshotFormat.JPEG) }
+    var selectedSnapshotResolution by rememberSaveable { mutableStateOf(SnapshotResolution.NATIVE) }
     val connectionState by host.session.state.collectAsState()
     var hudMenuOpen by remember { mutableStateOf(false) }
     var hudEditLayoutMode by remember { mutableStateOf(false) }
@@ -1498,7 +1500,7 @@ fun WorldScreen(
                         ThemedHudChip(
                             label = "Quick",
                             icon = Icons.Filled.Tune,
-                            active = activeTool == ActiveWorldTool.QUICK_PREFS,
+                            checked = activeTool == ActiveWorldTool.QUICK_PREFS,
                             accent = cs.primary,
                             onClick = {
                                 selectedPick = null
@@ -1512,7 +1514,7 @@ fun WorldScreen(
                         ThemedHudChip(
                             label = "Tools",
                             icon = Icons.Filled.Apps,
-                            active = secondaryToolActive,
+                            checked = secondaryToolActive,
                             accent = cs.tertiary,
                             onClick = {
                                 selectedPick = null
@@ -1538,7 +1540,7 @@ fun WorldScreen(
                                     if (stereoHeadTrackingPaused) R.string.world_xr_head_track_off
                                     else R.string.world_xr_head_track_on,
                                 ),
-                                active = stereoHeadTrackingPaused,
+                                checked = stereoHeadTrackingPaused,
                                 accent = cs.primary,
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -3172,10 +3174,10 @@ fun WorldScreen(
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .semantics {
-                                                        contentDescription = if (statsVisible) {
-                                                            "Hide Filament and OpenGL ES render stats"
+                                                        stateDescription = if (statsVisible) {
+                                                            "Filament and OpenGL ES render stats visible"
                                                         } else {
-                                                            "Show Filament and OpenGL ES render stats"
+                                                            "Filament and OpenGL ES render stats hidden"
                                                         }
                                                     }
                                                     .testTag("world_stats_toggle_chip"),
