@@ -257,7 +257,7 @@ class NotificationCenterAndLoadUrlTest {
     fun typingStartAndStopUpdateTypingPeersWithoutCreatingFriendOffers() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val session = ViewerSession(noHttp, sc)
+            val session = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             session.connect(login(sim))
 
             val peerId = UUID.randomUUID()
@@ -292,7 +292,7 @@ class NotificationCenterAndLoadUrlTest {
     fun udpAndEventQueueAlertsAndLoadUrlPopulateNotificationCenter() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val session = ViewerSession(noHttp, sc)
+            val session = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             session.connect(login(sim))
 
             val kioskId = UUID.randomUUID()
@@ -386,7 +386,7 @@ class NotificationCenterAndLoadUrlTest {
     fun answeringDebitPermissionLogsNearbyChatAuditAndResolvesNotification() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val session = ViewerSession(noHttp, sc)
+            val session = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             session.connect(login(sim))
 
             val taskId = UUID.randomUUID()
@@ -432,7 +432,7 @@ class NotificationCenterAndLoadUrlTest {
         val store = InMemoryNotificationStore()
         FakeSim().use { sim ->
             val sc1 = scope()
-            val session1 = ViewerSession(noHttp, sc1, notificationStore = store)
+            val session1 = ViewerSession(noHttp, sc1, notificationStore = store, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             session1.connect(login(sim))
 
             session1.setDoNotDisturb(true)
@@ -463,7 +463,7 @@ class NotificationCenterAndLoadUrlTest {
 
             // Reconnect a brand new ViewerSession with the same agentId and shared store.
             val sc2 = scope()
-            val session2 = ViewerSession(noHttp, sc2, notificationStore = store)
+            val session2 = ViewerSession(noHttp, sc2, notificationStore = store, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             session2.connect(login(sim))
 
             assertTrue("Do Not Disturb should persist across reconnect", session2.doNotDisturb.value)
@@ -524,7 +524,7 @@ class NotificationCenterAndLoadUrlTest {
 
         FakeSim().use { sim ->
             val sc = scope()
-            val session = ViewerSession(noHttp, sc, notificationStore = store)
+            val session = ViewerSession(noHttp, sc, notificationStore = store, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val accountA = sim.agent
 
             session.connect(login(sim))
@@ -574,7 +574,7 @@ class NotificationCenterAndLoadUrlTest {
     fun offerNotificationsPersistSubtypeAndDecodeLegacyJsonWithNullSubtype() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val session = ViewerSession(noHttp, sc)
+            val session = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             session.connect(login(sim))
 
             val friendOfferId = UUID.randomUUID()
@@ -664,7 +664,7 @@ class NotificationCenterAndLoadUrlTest {
         val store = InMemoryNotificationStore()
         FakeSim().use { sim ->
             val sc1 = scope()
-            val session1 = ViewerSession(noHttp, sc1, notificationStore = store)
+            val session1 = ViewerSession(noHttp, sc1, notificationStore = store, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             session1.connect(login(sim))
 
             sim.inject(Outgoing(Msg.AlertMessage, alertMessageBody("Alert one"), true))
@@ -694,7 +694,7 @@ class NotificationCenterAndLoadUrlTest {
             sc1.cancel()
 
             val sc2 = scope()
-            val session2 = ViewerSession(noHttp, sc2, notificationStore = store)
+            val session2 = ViewerSession(noHttp, sc2, notificationStore = store, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             session2.connect(login(sim))
 
             assertEquals(3, session2.notifications.value.size)

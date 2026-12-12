@@ -204,7 +204,7 @@ class LLWearableCodecAndUploadTest {
             ),
         )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val session = ViewerSession(http, scope, assetDiskCache = cache)
+        val session = ViewerSession(http, scope, assetDiskCache = cache, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim))
             assertTrue(waitUntil { session.capabilities.value["ViewerAsset"] != null })
@@ -256,7 +256,7 @@ class LLWearableCodecAndUploadTest {
             },
         )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val session = ViewerSession(http, scope)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim))
             assertTrue(waitUntil { session.capabilities.value["UpdateWearableAgentInventory"] != null })
@@ -327,7 +327,7 @@ class LLWearableCodecAndUploadTest {
             onNewFileUpload = { _, _ -> copiedSkinItemId to copiedSkinAssetId },
         )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val session = ViewerSession(http, scope)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim))
             assertTrue(waitUntil { session.capabilities.value["NewFileAgentInventory"] != null })
@@ -411,7 +411,7 @@ class LLWearableCodecAndUploadTest {
         val sim = FakeSim()
         val http = buildMockHttp(calls = CopyOnWriteArrayList(), includeUpdateCap = true)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val session = ViewerSession(http, scope)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim))
 
