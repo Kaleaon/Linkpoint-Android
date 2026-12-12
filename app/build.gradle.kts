@@ -112,6 +112,9 @@ android {
 
     buildTypes {
         debug {
+            // Never stamp the live bug-report key into debug/unit-test builds:
+            // AutoBugReporterTest pins blank-in-debug unless explicitly
+            // overridden via -PdebugBugReportKey=... for local diagnostics.
             val debugBugReportKey = normalizeBugReportKey(
                 providers.gradleProperty("debugBugReportKey").orNull,
             )
@@ -154,10 +157,11 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkReleaseBuilds = true
+        // AGP 9.5.3 updated Kotlin UAST/PSI APIs that androidx.lifecycle:lifecycle-runtime:2.9.1's
+        // bundled lint.jar still references (KtLightModifierList#getKotlinOrigin), emitting
+        // ObsoleteLintCustomCheck as a warning (promoted to error by warningsAsErrors = true).
+        disable += "ObsoleteLintCustomCheck"
         informational += "LintBaseline"
-        // androidx.lifecycle:lifecycle-runtime 2.9.1 ships a custom lint.jar that
-        // references KtLightModifierList#getKotlinOrigin(), removed in AGP 9.5.3.
-        informational += "ObsoleteLintCustomCheck"
         error += "LintBaselineFixed"
         baseline = file("lint-baseline.xml")
     }
@@ -169,7 +173,6 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
     implementation(libs.compose.icons.extended)
-    implementation(libs.compose.ui.tooling.preview)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.kotlinx.coroutines.android)
@@ -187,7 +190,6 @@ dependencies {
     // Real org.json for JVM unit tests (android.jar's copy is a stub that
     // returns defaults); the app itself uses the platform's org.json.
     testImplementation(libs.org.json)
-    debugImplementation(libs.compose.ui.tooling)
 }
 
 // Kotlin 2.4 removed the legacy android.kotlinOptions String jvmTarget
