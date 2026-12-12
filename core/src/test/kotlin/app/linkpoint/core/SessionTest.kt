@@ -134,12 +134,6 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
                     send(Outgoing(Msg.MapBlockReply, w.toByteArray(), true))
                 }
                 Msg.LogoutRequest -> if (!suppressLogoutReply) send(Outgoing(Msg.LogoutReply, WireWriter().uuid(agent).uuid(agent).u8(1).uuid(UUID(0, 0)).toByteArray(), true))
-                Msg.AgentWearablesRequest -> {
-                    val r = WireReader(p.body)
-                    val reqAgent = r.uuid()
-                    val reqSession = r.uuid()
-                    send(Outgoing(Msg.AgentWearablesUpdate, WireWriter().uuid(reqAgent).uuid(reqSession).u32(1L).u8(0).toByteArray(), true))
-                }
                 Msg.UUIDNameRequest -> if (!suppressUuidNameReply) {
                     val r = WireReader(p.body); val n = r.u8(); val ids = List(n) { r.uuid() }
                     val w = WireWriter().u8(n); ids.forEach { w.uuid(it).str1("Pal").str1("Friendly") }
