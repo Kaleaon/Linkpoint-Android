@@ -74,9 +74,15 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.text.DateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 import java.util.UUID
+
+private val chatTimeFmt: DateTimeFormatter =
+    DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1320,7 +1326,10 @@ private fun GroupTranscript(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(lines, key = { it.id }) { e ->
-            val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(e.timestampMs))
+            val time =
+                Instant.ofEpochMilli(e.timestampMs)
+                    .atZone(ZoneId.systemDefault())
+                    .format(chatTimeFmt.withLocale(Locale.getDefault()))
             val sender = e.fromName.trim()
             val header = if (e.outgoing) "You" else sender.ifEmpty { "Incoming" }
             val speakerId = e.fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID }
@@ -1460,7 +1469,10 @@ private fun Transcript(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(lines, key = { it.id }) { e ->
-            val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(e.timestampMs))
+            val time =
+                Instant.ofEpochMilli(e.timestampMs)
+                    .atZone(ZoneId.systemDefault())
+                    .format(chatTimeFmt.withLocale(Locale.getDefault()))
             val senderId = e.fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID }
             val canBlock = onToggleBlock != null && !e.outgoing && e.kind != ChatKind.SYSTEM && senderId != null && senderId != selfId
             val isMuted = senderId != null && senderId in mutedIds

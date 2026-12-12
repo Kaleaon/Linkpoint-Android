@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -10,6 +11,57 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+/**
+ * Semantic slider track geometry driven by [ResolvedLook.sliderTrackStyle].
+ */
+enum class SliderTrackStyle {
+    ROUNDED,
+    SHARP,
+    HAIRLINE,
+    TACTILE_GROOVE,
+    CHAMFERED,
+    SEGMENTED_BLOCKS,
+    SEGMENTED_PILLS,
+}
+
+/**
+ * Semantic login header chrome treatment driven by [ResolvedLook.loginHeaderStyle].
+ */
+enum class LoginHeaderStyle {
+    NONE,
+    LCARS_ELBOW,
+    EDITORIAL_RULES,
+    TERMINAL_BANNER,
+    ORBITAL_BEACON,
+    PIP_BOY_CONSOLE,
+    STARGATE_CHEVRONS,
+    LIQUID_GLASS_PILL,
+    M3_EXPRESSIVE_PILL,
+    WINAMP_DECK,
+    WIN95_TITLEBAR,
+    FRUTIGER_AERO_GLOSS,
+    PSP_XMB_DOT,
+    MAC_AQUA_TITLEBAR,
+    SWISS_GRID_RULE,
+    BRUTALIST_BLOCK,
+    SKEUOMORPH_BEZEL,
+    CYBERPUNK_HUD,
+}
+
+/**
+ * Semantic chrome treatment for profile cards and Appearance Studio live previews.
+ */
+enum class PreviewCardChrome {
+    STANDARD,
+    LIQUID_GLASS,
+    BEVEL_3D,
+    FRUTIGER_AERO_GLOSS,
+    SWISS_HAIRLINE,
+    BRUTALIST_FRAME,
+    SKEUOMORPH_TACTILE,
+    CYBERPUNK_CHAMFER,
+}
 
 /**
  * Resolved, WCAG 2.2 AA contrast-verified visual tokens computed from a [LayoutPack]'s
@@ -81,6 +133,15 @@ data class ResolvedLook(
     val controlThumbOn: Color,
     val controlThumbOff: Color,
     val controlBorder: Color,
+    val controlTrackShape: Shape,
+    val controlThumbShape: Shape,
+    val checkboxShape: Shape,
+    val radioShape: Shape,
+    val sliderTrackStyle: SliderTrackStyle,
+    // Profile, login, and preview card chrome tokens
+    val avatarClipShape: Shape,
+    val loginHeaderStyle: LoginHeaderStyle,
+    val previewCardChrome: PreviewCardChrome,
     // Spacing & typography flags
     val listSpacing: Dp,
     val controlBorderWidth: Dp,
@@ -129,49 +190,68 @@ object LookResolver {
     /** Resolves card shape for the given [LayoutPack] and [LayoutLook]. */
     fun cardShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
         CardStyle.FLAT -> RectangleShape
+
         CardStyle.CAP -> RoundedCornerShape(
             topStart = 0.dp,
             bottomStart = 0.dp,
             topEnd = layout.cornerMedium,
             bottomEnd = layout.cornerMedium,
         )
+
         CardStyle.CHAMFER -> CutCornerShape(layout.cornerMedium.coerceAtLeast(6.dp))
+
         CardStyle.BOX -> if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+
         CardStyle.RULE -> RoundedCornerShape(layout.cornerMedium)
+
         CardStyle.QUIET -> RoundedCornerShape(layout.cornerMedium)
+
         CardStyle.SOFT -> RoundedCornerShape(layout.cornerMedium)
+
         CardStyle.TONAL -> RoundedCornerShape(layout.cornerMedium)
     }
 
     /** Resolves panel shape for floating [ThemedToolPanel] containers. */
     fun panelShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
         CardStyle.FLAT -> RectangleShape
+
         CardStyle.CAP -> RoundedCornerShape(
             topStart = 24.dp,
             topEnd = 10.dp,
             bottomStart = 24.dp,
             bottomEnd = 10.dp,
         )
+
         CardStyle.CHAMFER -> CutCornerShape(8.dp)
+
         CardStyle.BOX -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
+
         CardStyle.RULE -> RoundedCornerShape(layout.cornerMedium)
+
         CardStyle.QUIET -> RoundedCornerShape(layout.cornerMedium)
+
         CardStyle.SOFT -> RoundedCornerShape(layout.cornerLarge)
+
         CardStyle.TONAL -> RoundedCornerShape(layout.cornerLarge)
     }
 
     /** Resolves input field shape modeled on `look.js` and the Stitch LCARS mockup. */
     fun inputShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
         CardStyle.FLAT -> RectangleShape
+
         CardStyle.CAP -> RoundedCornerShape(
             topStart = 6.dp,
             bottomStart = 6.dp,
             topEnd = 999.dp,
             bottomEnd = 999.dp,
         )
+
         CardStyle.CHAMFER -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
+
         CardStyle.BOX -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
+
         CardStyle.RULE, CardStyle.QUIET -> RoundedCornerShape(layout.cornerSmall.coerceAtLeast(2.dp))
+
         CardStyle.SOFT, CardStyle.TONAL -> RoundedCornerShape(layout.cornerSmall.coerceAtLeast(10.dp))
     }
 
@@ -202,33 +282,305 @@ object LookResolver {
                 val fg = ColorContrast.bestOnColor(bg, preferred, colorScheme.onSurface, ColorContrast.WCAG_AA_TEXT)
                 fg to bg
             }
+
             look.card == CardStyle.CHAMFER -> {
                 val bg = ColorContrast.blend(colorScheme.surfaceContainerLow, accentColor, 0.14f)
                 val fg = ColorContrast.ensureMinContrast(accentColor, bg, ColorContrast.WCAG_AA_TEXT)
                 fg to bg
             }
+
             look.card == CardStyle.BOX && layout.uppercaseHeaders -> {
                 val baseBg = if (layout.cornerSmall == 0.dp) colorScheme.surfaceContainerHighest else colorScheme.background
                 val bg = ColorContrast.blend(baseBg, accentColor, 0.14f)
                 val fg = ColorContrast.ensureMinContrast(accentColor, bg, ColorContrast.WCAG_AA_TEXT)
                 fg to bg
             }
+
             look.head == HeadStyle.PIVOT -> {
                 val bg = if (look.card == CardStyle.FLAT) colorScheme.surface else colorScheme.surfaceContainerLow
                 val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
                 fg to bg
             }
+
             look.card == CardStyle.SOFT || look.card == CardStyle.TONAL -> {
                 val bg = ColorContrast.blend(colorScheme.surfaceContainerHigh, accentColor, 0.08f)
                 val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
                 fg to bg
             }
+
             else -> {
                 val bg = colorScheme.surfaceContainer
                 val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
                 fg to bg
             }
         }
+    }
+
+    /** Resolves semantic switch/control track shape for a [LayoutPack]. */
+    fun controlTrackShapeFor(layout: LayoutPack): Shape = when (layout.navChrome) {
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        NavChrome.TOP_PIVOT,
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        -> RectangleShape
+
+        NavChrome.CYBERPUNK,
+        NavChrome.STARGATE_COMMAND,
+        -> CutCornerShape(4.dp)
+
+        NavChrome.PIP_BOY,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.LEFT_RAIL,
+        NavChrome.BOTTOM_EDITORIAL,
+        -> RoundedCornerShape(2.dp)
+
+        NavChrome.COMPACT_DOCK -> RoundedCornerShape(6.dp)
+
+        NavChrome.SKEUOMORPH,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.MAC_AQUA,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.PSP_XMB,
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.M3_EXPRESSIVE,
+        -> RoundedCornerShape(999.dp)
+    }
+
+    /** Resolves semantic switch/slider thumb shape for a [LayoutPack]. */
+    fun controlThumbShapeFor(layout: LayoutPack): Shape = when (layout.navChrome) {
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        NavChrome.TOP_PIVOT,
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.LEFT_RAIL,
+        -> RectangleShape
+
+        NavChrome.CYBERPUNK,
+        NavChrome.STARGATE_COMMAND,
+        -> CutCornerShape(3.dp)
+
+        NavChrome.PIP_BOY,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.BOTTOM_EDITORIAL,
+        -> RoundedCornerShape(1.dp)
+
+        NavChrome.SKEUOMORPH,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.MAC_AQUA,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.PSP_XMB,
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.M3_EXPRESSIVE,
+        -> CircleShape
+    }
+
+    /** Resolves semantic checkbox shape for a [LayoutPack]. */
+    fun checkboxShapeFor(layout: LayoutPack): Shape = when (layout.navChrome) {
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        NavChrome.TOP_PIVOT,
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.LEFT_RAIL,
+        -> RectangleShape
+
+        NavChrome.CYBERPUNK,
+        NavChrome.STARGATE_COMMAND,
+        -> CutCornerShape(4.dp)
+
+        NavChrome.PIP_BOY,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.BOTTOM_EDITORIAL,
+        -> RoundedCornerShape(2.dp)
+
+        NavChrome.LCARS_SPLIT_FRAME -> RoundedCornerShape(999.dp)
+
+        NavChrome.COMPACT_DOCK -> RoundedCornerShape(4.dp)
+
+        NavChrome.SKEUOMORPH,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.MAC_AQUA,
+        NavChrome.LIQUID_GLASS,
+        -> RoundedCornerShape(6.dp)
+
+        NavChrome.PSP_XMB,
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.ORBITAL_HUD,
+        -> RoundedCornerShape(5.dp)
+    }
+
+    /** Resolves semantic radio indicator shape for a [LayoutPack]. */
+    fun radioShapeFor(layout: LayoutPack): Shape = when (layout.navChrome) {
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        NavChrome.LEFT_RAIL,
+        -> RectangleShape
+
+        NavChrome.CYBERPUNK,
+        NavChrome.STARGATE_COMMAND,
+        -> CutCornerShape(5.dp)
+
+        NavChrome.LCARS_SPLIT_FRAME -> RoundedCornerShape(999.dp)
+
+        NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(3.dp)
+
+        NavChrome.SKEUOMORPH,
+        NavChrome.PIP_BOY,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.TOP_PIVOT,
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.MAC_AQUA,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.PSP_XMB,
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.M3_EXPRESSIVE,
+        -> CircleShape
+    }
+
+    /** Resolves semantic slider track style for a [LayoutPack]. */
+    fun sliderTrackStyleFor(layout: LayoutPack): SliderTrackStyle = when (layout.navChrome) {
+        NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL -> SliderTrackStyle.SEGMENTED_BLOCKS
+
+        NavChrome.LCARS_SPLIT_FRAME -> SliderTrackStyle.SEGMENTED_PILLS
+
+        NavChrome.SWISS_GRID -> SliderTrackStyle.HAIRLINE
+
+        NavChrome.BRUTALIST,
+        NavChrome.TOP_PIVOT,
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.PSP_XMB,
+        -> SliderTrackStyle.SHARP
+
+        NavChrome.SKEUOMORPH -> SliderTrackStyle.TACTILE_GROOVE
+
+        NavChrome.CYBERPUNK -> SliderTrackStyle.CHAMFERED
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.LEFT_RAIL,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.STARGATE_COMMAND,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.MAC_AQUA,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.M3_EXPRESSIVE,
+        -> SliderTrackStyle.ROUNDED
+    }
+
+    /** Resolves semantic avatar clip shape for a [LayoutPack]. */
+    fun avatarClipShapeFor(layout: LayoutPack): Shape = when (layout.navChrome) {
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        NavChrome.PIP_BOY,
+        NavChrome.STARGATE_COMMAND,
+        NavChrome.TOP_PIVOT,
+        -> RectangleShape
+
+        NavChrome.CYBERPUNK -> CutCornerShape(6.dp)
+
+        NavChrome.SKEUOMORPH -> RoundedCornerShape(10.dp)
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.LEFT_RAIL,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.PSP_XMB,
+        NavChrome.MAC_AQUA,
+        -> CircleShape
+    }
+
+    /** Resolves semantic login header style for a [LayoutPack]. */
+    fun loginHeaderStyleFor(layout: LayoutPack): LoginHeaderStyle = when (layout.navChrome) {
+        NavChrome.LCARS_SPLIT_FRAME -> LoginHeaderStyle.LCARS_ELBOW
+
+        NavChrome.BOTTOM_EDITORIAL -> LoginHeaderStyle.EDITORIAL_RULES
+
+        NavChrome.BOTTOM_TERMINAL -> LoginHeaderStyle.TERMINAL_BANNER
+
+        NavChrome.ORBITAL_HUD -> LoginHeaderStyle.ORBITAL_BEACON
+
+        NavChrome.PIP_BOY -> LoginHeaderStyle.PIP_BOY_CONSOLE
+
+        NavChrome.STARGATE_COMMAND -> LoginHeaderStyle.STARGATE_CHEVRONS
+
+        NavChrome.LIQUID_GLASS -> LoginHeaderStyle.LIQUID_GLASS_PILL
+
+        NavChrome.M3_EXPRESSIVE -> LoginHeaderStyle.M3_EXPRESSIVE_PILL
+
+        NavChrome.WINAMP_CLASSIC -> LoginHeaderStyle.WINAMP_DECK
+
+        NavChrome.WIN95_CLASSIC -> LoginHeaderStyle.WIN95_TITLEBAR
+
+        NavChrome.FRUTIGER_AERO -> LoginHeaderStyle.FRUTIGER_AERO_GLOSS
+
+        NavChrome.PSP_XMB -> LoginHeaderStyle.PSP_XMB_DOT
+
+        NavChrome.MAC_AQUA -> LoginHeaderStyle.MAC_AQUA_TITLEBAR
+
+        NavChrome.SWISS_GRID -> LoginHeaderStyle.SWISS_GRID_RULE
+
+        NavChrome.BRUTALIST -> LoginHeaderStyle.BRUTALIST_BLOCK
+
+        NavChrome.SKEUOMORPH -> LoginHeaderStyle.SKEUOMORPH_BEZEL
+
+        NavChrome.CYBERPUNK -> LoginHeaderStyle.CYBERPUNK_HUD
+
+        NavChrome.BOTTOM_DOCK, NavChrome.COMPACT_DOCK, NavChrome.LEFT_RAIL, NavChrome.TOP_PIVOT ->
+            LoginHeaderStyle.NONE
+    }
+
+    /** Resolves semantic profile & Appearance Studio preview card chrome for a [LayoutPack]. */
+    fun previewCardChromeFor(layout: LayoutPack): PreviewCardChrome = when (layout.navChrome) {
+        NavChrome.LIQUID_GLASS -> PreviewCardChrome.LIQUID_GLASS
+
+        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> PreviewCardChrome.BEVEL_3D
+
+        NavChrome.FRUTIGER_AERO -> PreviewCardChrome.FRUTIGER_AERO_GLOSS
+
+        NavChrome.SWISS_GRID -> PreviewCardChrome.SWISS_HAIRLINE
+
+        NavChrome.BRUTALIST -> PreviewCardChrome.BRUTALIST_FRAME
+
+        NavChrome.SKEUOMORPH -> PreviewCardChrome.SKEUOMORPH_TACTILE
+
+        NavChrome.CYBERPUNK -> PreviewCardChrome.CYBERPUNK_CHAMFER
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.TOP_PIVOT,
+        NavChrome.LEFT_RAIL,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.PIP_BOY,
+        NavChrome.STARGATE_COMMAND,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.PSP_XMB,
+        NavChrome.MAC_AQUA,
+        -> PreviewCardChrome.STANDARD
     }
 
     /** Pure, exhaustive resolver producing a WCAG-verified [ResolvedLook] for any palette × layout pair. */
@@ -315,6 +667,7 @@ object LookResolver {
         )
         val cardBorder = when (look.card) {
             CardStyle.FLAT, CardStyle.CAP, CardStyle.TONAL -> null
+
             CardStyle.BOX, CardStyle.CHAMFER, CardStyle.RULE, CardStyle.QUIET, CardStyle.SOFT ->
                 if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
         }
@@ -392,6 +745,7 @@ object LookResolver {
         }
         val segActiveFg = when (look.seg) {
             SegStyle.FILL -> chipActiveFg
+
             SegStyle.PIVOT, SegStyle.TEXT -> ColorContrast.ensureMinContrast(
                 colorScheme.primary,
                 colorScheme.surface,
@@ -511,6 +865,14 @@ object LookResolver {
             controlThumbOn = controlThumbOn,
             controlThumbOff = controlThumbOff,
             controlBorder = controlBorder,
+            controlTrackShape = controlTrackShapeFor(layout),
+            controlThumbShape = controlThumbShapeFor(layout),
+            checkboxShape = checkboxShapeFor(layout),
+            radioShape = radioShapeFor(layout),
+            sliderTrackStyle = sliderTrackStyleFor(layout),
+            avatarClipShape = avatarClipShapeFor(layout),
+            loginHeaderStyle = loginHeaderStyleFor(layout),
+            previewCardChrome = previewCardChromeFor(layout),
             listSpacing = listSpacingFor(layout),
             controlBorderWidth = layout.borderWidth.coerceAtLeast(1.dp),
             uppercaseLabels = layout.uppercaseHeaders,
