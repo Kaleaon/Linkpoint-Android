@@ -435,8 +435,8 @@ class AccessibleControlsTest {
 
     @Test
     fun statusBadgeColorsMeetWcagContrastAcrossAll952PaletteByLayoutCombinations() {
-        assertEquals(56, Palettes.ALL.size)
-        assertEquals(17, LayoutPacks.ALL.size)
+        assertEquals(62, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
         for (palette in Palettes.ALL) {
             for (layout in LayoutPacks.ALL) {
                 val scheme = buildLinkpointColorScheme(palette, layout)
