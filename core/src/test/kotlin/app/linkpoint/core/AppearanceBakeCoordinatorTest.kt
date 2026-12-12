@@ -98,16 +98,31 @@ class AppearanceBakeCoordinatorTest {
         throw AssertionError("Timed out waiting for condition")
     }
 
+    /**
+     * Deliver the simulator's initial `AgentWearablesUpdate` (shape only) and wait until it is
+     * applied. `ViewerSession.wearItem`/`wearOutfitFolder` refuse to run before this sync
+     * (they would transmit `AgentIsNowWearing` without knowing the mandatory body parts), and
+     * FakeSim does not answer `AgentWearablesRequest`, so tests that wear items must seed it.
+     */
     private suspend fun syncInitialWearables(sim: FakeSim, session: ViewerSession) {
-        val markerId = UUID.randomUUID()
-        val markerAssetId = UUID.randomUUID()
-        val w1 = WireWriter().uuid(sim.agent).uuid(UUID.randomUUID()).u32(1L).u8(1)
-            .uuid(markerId).uuid(markerAssetId).u8(WearableType.SHAPE.code)
-        sim.inject(Outgoing(Msg.AgentWearablesUpdate, w1.toByteArray(), reliable = true))
-        eventually { session.wornWearables.value[WearableType.SHAPE]?.takeIf { list -> list.any { it.itemId == markerId } } }
-        val w2 = WireWriter().uuid(sim.agent).uuid(UUID.randomUUID()).u32(2L).u8(0)
-        sim.inject(Outgoing(Msg.AgentWearablesUpdate, w2.toByteArray(), reliable = true))
-        eventually { session.wornWearables.value.isEmpty().takeIf { it } }
+        val shapeItemId = UUID.fromString("44444444-0000-4000-8000-000000000001")
+        val shapeAssetId = UUID.fromString("55555555-0000-4000-8000-000000000001")
+        sim.inject(
+            Outgoing(
+                Msg.AgentWearablesUpdate,
+                WireWriter()
+                    .uuid(sim.agent)
+                    .uuid(UUID.randomUUID())
+                    .u32(1L)
+                    .u8(1)
+                    .uuid(shapeItemId)
+                    .uuid(shapeAssetId)
+                    .u8(WearableType.SHAPE.code)
+                    .toByteArray(),
+                true,
+            ),
+        )
+        eventually { session.wornWearables.value[WearableType.SHAPE] }
     }
 
     /** Minimal valid TextureEntry binary payload setting the default texture to [textureId]. */
@@ -468,9 +483,9 @@ class AppearanceBakeCoordinatorTest {
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 10))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
-                syncInitialWearables(sim, session)
                 session.fetchInventoryFolder(cofId)
                 session.fetchInventoryFolder(receivedFolderId)
+                syncInitialWearables(sim, session)
 
                 // 1. wearItem
                 val shirt = InventoryItem(shirtItemId, clothingFolderId, "SSA Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
