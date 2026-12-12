@@ -129,10 +129,6 @@ import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.OkHttpViewerHttp
-import app.linkpoint.viewer.notifications.ActiveChatView
-import app.linkpoint.viewer.notifications.BackgroundChatNotificationManager
-import app.linkpoint.viewer.notifications.ChatDeepLinkTarget
-import app.linkpoint.viewer.notifications.ConversationKey
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
@@ -789,9 +785,6 @@ class ViewerHost(
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
 
-    /** Lumiya-style background chat notification manager (separate channels, unread grouping, deep links). */
-    val chatNotifications = BackgroundChatNotificationManager(app)
-
     /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
     val keepWifiOn = MutableStateFlow(prefs.keepWifiOn)
 
@@ -827,7 +820,6 @@ class ViewerHost(
 
     private fun onAppForegroundChanged(inForeground: Boolean) {
         session.setAppForeground(inForeground)
-        chatNotifications.setAppInForeground(inForeground)
         bugReporter.recordBreadcrumb("lifecycle", if (inForeground) "App entered foreground" else "App moved to background")
         session.setForeground(inForeground)
         if (inForeground) {
@@ -1311,7 +1303,6 @@ class ViewerHost(
                     pendingMapRegionQuery.value = null
                     notificationPresentation.reset()
                     backgroundNotifications.cancelAllBackgroundNotifications()
-                    chatNotifications.clearAll()
                     subViews.reset()
                     unpackProgress.value = UnpackProgressState.Idle
                     miniMapState.update { it.copy(activeWaypoint = null) }
@@ -2319,6 +2310,9 @@ class ViewerHost(
                     val label = deepLink.displayName?.takeIf { it.isNotBlank() }
                         ?: session.groups.value.firstOrNull { it.id == groupId }?.name
                         ?: "Group"
+                    if (deepLink.showNotices) {
+                        groupNoticeTarget.value = groupId
+                    }
                     groupTarget.value = groupId to label
                     backgroundNotifications.clearGroupChat(groupId)
                 } else {
@@ -2337,67 +2331,11 @@ class ViewerHost(
         }
     }
 
-    fun setActiveChatView(view: ActiveChatView) {
-        chatNotifications.setActiveChatView(view)
-    }
-
-    fun handleChatNotificationDeepLink(target: ChatDeepLinkTarget) {
-        when (target) {
-            ChatDeepLinkTarget.LocalChat -> {
-                chatTabTarget.value = (++chatNavSeq) to 0
-                chatNotifications.markConversationRead(ConversationKey.LocalChat)
-            }
-
-            ChatDeepLinkTarget.MessagesList -> {
-                chatTabTarget.value = (++chatNavSeq) to 1
-            }
-
-            ChatDeepLinkTarget.GroupsList -> {
-                chatTabTarget.value = (++chatNavSeq) to 2
-            }
-
-            is ChatDeepLinkTarget.PrivateIm -> {
-                val resolvedPeerId = target.peerId
-                    ?: target.sessionId?.let { sid ->
-                        session.chat.value.lastOrNull { it.kind == ChatKind.IM && it.sessionId == sid && !it.outgoing }?.fromId
-                            ?: session.chat.value.lastOrNull { it.kind == ChatKind.IM && it.sessionId == sid }?.fromId
-                    }
-                val resolvedName = target.peerName.ifBlank {
-                    resolvedPeerId?.let { session.knownName(it) } ?: "Resident"
-                }
-                val resolvedSessionId = target.sessionId ?: resolvedPeerId
-                if (resolvedSessionId != null) {
-                    chatNotifications.markConversationRead(
-                        ConversationKey.PrivateIm(peerId = resolvedPeerId, sessionId = resolvedSessionId),
-                    )
-                }
-                if (resolvedPeerId != null) {
-                    imTarget.value = resolvedPeerId to resolvedName
-                } else {
-                    chatTabTarget.value = (++chatNavSeq) to 1
-                }
-            }
-
-            is ChatDeepLinkTarget.GroupChat -> {
-                val resolvedName = target.groupName.ifBlank {
-                    session.groups.value.firstOrNull { it.id == target.groupId }?.name ?: "Group"
-                }
-                chatNotifications.markConversationRead(ConversationKey.GroupChat(target.groupId))
-                if (target.showNotices) {
-                    groupNoticeTarget.value = target.groupId
-                }
-                groupTarget.value = target.groupId to resolvedName
-            }
-        }
-    }
-
     /**
      * Observes incoming group notices for chat-log persistence and background group-notice
-     * notifications via [chatNotifications] (while [backgroundNotifications] handles private IMs,
-     * group chat, local chat, and world alerts).
+     * notifications via [backgroundNotifications].
      */
     private fun startBackgroundMessageNotifications() {
-        chatNotifications.ensureChannels()
         scope.launch {
             val seenNoticeIds = HashSet<UUID>()
             var firstEmission = true
@@ -2438,10 +2376,7 @@ class ViewerHost(
                             )
                         }
                     }
-                    chatNotifications.onIncomingGroupNotice(
-                        notice = notice,
-                        notifyImGroup = notifyGroupChat.value,
-                    )
+                    backgroundNotifications.onIncomingGroupNotice(notice)
                 }
             }
         }
@@ -2454,7 +2389,6 @@ class ViewerHost(
         userInitiatedLogout = true
         lastDisconnectNotice.value = null
         backgroundNotifications.cancelAllBackgroundNotifications()
-        chatNotifications.clearAll()
         scope.launch {
             activeBeacon.value = null
             paymentTarget.value = null
