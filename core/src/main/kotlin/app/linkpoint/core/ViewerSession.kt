@@ -2212,12 +2212,12 @@ class ViewerSession(
                             if (goneRefreshes >= MAX_CAP_REFRESHES || seed.isBlank()) {
                                 _capabilities.value = emptyMap()
                                 environmentBaseUrl = null
+                                teardown()
                                 _notices.tryEmit(
                                     ViewerNotice.Disconnected(
                                         "The region's event queue expired (HTTP 404)",
                                     ),
                                 )
-                                teardown()
                                 return@launch
                             }
                             if (eventQueueBaseBackoffMs > 0L) delay(eventQueueBaseBackoffMs * goneRefreshes)
@@ -13300,8 +13300,8 @@ class ViewerSession(
             if (_state.value != ConnectionState.CONNECTED || circuit !== c) return
             val recovery = errorRecoveryManager
             if (recovery == null) {
-                _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
                 teardown(preserveVoiceIntent = true)
+                _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
                 return
             }
             _state.value = ConnectionState.RECONNECTING
@@ -13339,8 +13339,8 @@ class ViewerSession(
             }
             if (_state.value == ConnectionState.CONNECTED) return
             if (_state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
-                _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
                 teardown(preserveVoiceIntent = true)
+                _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
             }
         } finally {
             recoveryInProgress.set(false)
