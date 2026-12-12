@@ -77,11 +77,9 @@ class ViewportTouchController(
                 val touchExploration = worldSv?.isTouchExplorationEnabled() == true
                 val upTimeMs = if (touchExploration) lastDownTimeMs else e.eventTime
                 if (handlePointerUp(pid, x, y, upTimeMs)) {
-                    if (worldSv != null) {
-                        worldSv.recordTapPosition(x, y)
-                        v.performClick()
-                    } else {
-                        v.performClick()
+                    worldSv?.recordTapPosition(x, y)
+                    v.performClick()
+                    if (worldSv == null) {
                         onFallbackTap(v, x, y)
                     }
                 }
@@ -97,11 +95,9 @@ class ViewportTouchController(
                 val touchExploration = worldSv?.isTouchExplorationEnabled() == true
                 val upTimeMs = if (touchExploration) lastDownTimeMs else e.eventTime
                 if (handlePointerUp(pid, x, y, upTimeMs)) {
-                    if (worldSv != null) {
-                        worldSv.recordTapPosition(x, y)
-                        v.performClick()
-                    } else {
-                        v.performClick()
+                    worldSv?.recordTapPosition(x, y)
+                    v.performClick()
+                    if (worldSv == null) {
                         onFallbackTap(v, x, y)
                     }
                 }

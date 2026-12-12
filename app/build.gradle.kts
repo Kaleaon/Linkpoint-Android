@@ -9,11 +9,7 @@ plugins {
 
 android {
     namespace = "app.linkpoint.viewer"
-    compileSdk {
-        version = release(37) {
-            minorApiLevel = 2
-        }
-    }
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "app.linkpoint.viewer"
