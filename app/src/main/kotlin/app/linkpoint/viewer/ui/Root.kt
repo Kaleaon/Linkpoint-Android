@@ -140,6 +140,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -294,7 +295,6 @@ private fun ConnectingScreen(
         Spacer(Modifier.height(24.dp))
         ThemedButton(
             onClick = { host.cancelLogin() },
-            shape = MaterialTheme.shapes.small,
             modifier =
             Modifier
                 .defaultMinSize(minWidth = 140.dp, minHeight = 48.dp)
@@ -891,7 +891,7 @@ private fun UriChatCommandConfirmDialog(host: ViewerHost) {
                 color = cs.onSurfaceVariant,
             )
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = LocalLinkpointLook.current.cardShape,
                 color = cs.surfaceContainerLowest,
                 border = BorderStroke(1.dp, cs.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
@@ -910,7 +910,6 @@ private fun UriChatCommandConfirmDialog(host: ViewerHost) {
                 ThemedButton(
                     onClick = host::dismissPendingChatCommand,
                     variant = ThemedButtonVariant.OUTLINED,
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_cancel"),
                 ) {
                     Text(stringResource(R.string.shell_login_cancel))
@@ -918,7 +917,6 @@ private fun UriChatCommandConfirmDialog(host: ViewerHost) {
                 ThemedButton(
                     onClick = host::confirmPendingChatCommand,
                     variant = ThemedButtonVariant.PRIMARY,
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_confirm"),
                 ) {
                     Text(stringResource(R.string.uri_chat_confirm_send))
@@ -1264,7 +1262,6 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
             ) {
                 ThemedButton(
                     onClick = host::dismissPendingTeleport,
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("external_teleport_cancel"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
@@ -1272,7 +1269,6 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
                 }
                 ThemedButton(
                     onClick = host::confirmPendingTeleport,
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("external_teleport_confirm"),
                 ) {
                     Text(stringResource(R.string.shell_root_teleport))
@@ -1486,6 +1482,7 @@ internal fun HeaderActionIcons(
         ModalBottomSheet(
             onDismissRequest = { showAccountHub = false },
             sheetState = sheetState,
+            shape = RoundedCornerShape(topStart = layout.cornerLarge, topEnd = layout.cornerLarge),
             containerColor = cs.surfaceContainerLow,
             contentColor = cs.onSurface,
             modifier = Modifier.testTag("account_hub_sheet"),
@@ -1550,7 +1547,6 @@ internal fun HeaderActionIcons(
                             showAccountHub = false
                             onOpenMyProfile()
                         },
-                        shape = MaterialTheme.shapes.small,
                         modifier =
                         Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -1617,7 +1613,6 @@ internal fun HeaderActionIcons(
                                     host.session.teleportBack()
                                 },
                                 enabled = teleportHistory.canGoBack,
-                                shape = MaterialTheme.shapes.small,
                                 modifier =
                                 Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -1638,7 +1633,6 @@ internal fun HeaderActionIcons(
                                     host.session.teleportForward()
                                 },
                                 enabled = teleportHistory.canGoForward,
-                                shape = MaterialTheme.shapes.small,
                                 modifier =
                                 Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -1706,7 +1700,6 @@ internal fun HeaderActionIcons(
                         showAccountHub = false
                         showLogoutConfirm = true
                     },
-                    shape = MaterialTheme.shapes.small,
                     border = BorderStroke(1.dp, cs.error.copy(alpha = 0.65f)),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                     modifier =
@@ -3334,6 +3327,7 @@ fun ScriptDialogCard(host: ViewerHost) {
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .semantics { paneTitle = "Script dialog from $objectLabel" }
             .testTag("script_dialog_card"),
+        shape = LocalLinkpointLook.current.cardShape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

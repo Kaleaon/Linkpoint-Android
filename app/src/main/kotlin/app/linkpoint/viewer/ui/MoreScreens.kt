@@ -476,7 +476,7 @@ fun MoreScreen(
                                     if (navChrome == NavChrome.PIP_BOY || navChrome == NavChrome.STARGATE_COMMAND ||
                                         navChrome == NavChrome.TOP_PIVOT
                                     ) {
-                                        RoundedCornerShape(0.dp)
+                                        RectangleShape
                                     } else {
                                         CircleShape
                                     },
@@ -654,7 +654,7 @@ fun MoreScreen(
                                                     .size(36.dp)
                                                     .clip(
                                                         when (navChrome) {
-                                                            NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(12.dp)
+                                                            NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> MaterialTheme.shapes.medium
                                                             NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
                                                             else -> MaterialTheme.shapes.small
                                                         },
@@ -2387,6 +2387,7 @@ private fun AddBlockDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = LocalLinkpointLook.current.panelShape,
         title = { Text(stringResource(R.string.shell_more_add_to_block_list)) },
         text = {
             Column(

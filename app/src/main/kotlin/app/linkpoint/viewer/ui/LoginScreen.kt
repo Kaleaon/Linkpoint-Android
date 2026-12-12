@@ -920,7 +920,6 @@ fun LoginScreen(host: ViewerHost) {
                                 host.login(grid, name, password, rememberMe, "last", mfa, savePassword, effectiveTosAccepted)
                             },
                             enabled = canReconnect,
-                            shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1418,7 +1417,7 @@ fun LoginScreen(host: ViewerHost) {
                     val showResetInError = LoginRecoveryUiLogic.shouldShowResetPassword(u, grid)
                     val showHelpInError = LoginRecoveryUiLogic.shouldShowHelpInError(u, grid)
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = LocalLinkpointLook.current.cardShape,
                         color = cs.errorContainer.copy(alpha = 0.35f),
                         contentColor = cs.onErrorContainer,
                         border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f)),
@@ -1497,7 +1496,6 @@ fun LoginScreen(host: ViewerHost) {
                     ThemedButton(
                         onClick = {},
                         enabled = false,
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1514,7 +1512,6 @@ fun LoginScreen(host: ViewerHost) {
                     }
                     ThemedButton(
                         onClick = { host.cancelLogin() },
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1529,7 +1526,6 @@ fun LoginScreen(host: ViewerHost) {
                 ThemedButton(
                     onClick = submitLogin,
                     enabled = canSubmit,
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1579,7 +1575,6 @@ fun LoginScreen(host: ViewerHost) {
                         ThemedButton(
                             onClick = { val _ = runCatching { uriHandler.openUri(registerUrl) } },
                             enabled = !working,
-                            shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1733,7 +1728,6 @@ fun LoginScreen(host: ViewerHost) {
                 ThemedButton(
                     onClick = { startupOverlay = StartupOverlay.SOUND },
                     variant = ThemedButtonVariant.OUTLINED,
-                    shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -1752,7 +1746,6 @@ fun LoginScreen(host: ViewerHost) {
             val appearanceButton: @Composable (Modifier) -> Unit = { btnMod ->
                 ThemedButton(
                     onClick = { showAppearance = true },
-                    shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = btnMod
                         .defaultMinSize(minHeight = 48.dp)
@@ -1773,7 +1766,6 @@ fun LoginScreen(host: ViewerHost) {
             val settingsButton: @Composable () -> Unit = {
                 ThemedButton(
                     onClick = { startupOverlay = StartupOverlay.SETTINGS },
-                    shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -1914,7 +1906,6 @@ fun LoginScreen(host: ViewerHost) {
                         openedDiagnosticsDirectly = true
                         startupOverlay = StartupOverlay.DIAGNOSTICS
                     },
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .widthIn(min = 200.dp, max = 520.dp)
                         .fillMaxWidth()
@@ -1980,6 +1971,7 @@ private fun AddCustomGridDialog(
 
     AlertDialog(
         onDismissRequest = { if (!probing) onDismiss() },
+        shape = LocalLinkpointLook.current.panelShape,
         title = { Text(stringResource(R.string.shell_login_add_custom_grid_2)) },
         text = {
             Column(
