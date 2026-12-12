@@ -230,8 +230,8 @@ fun BomWearablesStatusCard(
             val name = resolved.name.ifBlank { item.name }
             entries.add(WornWearableChipEntry(slot, slotLabel, name, resolved))
         }
-        for ((slot, wornList) in liveWearables.entries.sortedBy { it.key.code }) {
-            for (worn in wornList) {
+        for ((slot, layers) in liveWearables.entries.sortedBy { it.key.code }) {
+            for (worn in layers) {
                 if (seenIds.add(worn.itemId)) {
                     val resolved = inv.findItem(worn.itemId)?.let { inv.resolveItem(it) }
                     val itemName = resolved?.name?.takeIf { it.isNotBlank() }
