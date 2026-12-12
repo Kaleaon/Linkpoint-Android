@@ -3,6 +3,13 @@
     <string name="render_engine_filament_subtitle">Physically based PBR materials, sky IBL, cascaded sun shadows, and bloom</string>
     <string name="render_engine_gles_name">OpenGL ES (Lumiya)</string>
     <string name="render_engine_gles_subtitle">Lightweight GLES 3.0 (with ES 2.0 fallback) shader &amp; draw-list engine modeled on Lumiya</string>
+    <string name="filament_api_section_title">Filament Graphics API</string>
+    <string name="filament_api_auto_name">Auto</string>
+    <string name="filament_api_auto_subtitle">Uses Vulkan on verified Vulkan 1.1+ (Android 11+) GPUs and OpenGL ES otherwise</string>
+    <string name="filament_api_vulkan_name">Vulkan</string>
+    <string name="filament_api_vulkan_subtitle">Explicit Vulkan backend with automatic OpenGL ES fallback if initialization fails</string>
+    <string name="filament_api_opengl_es_name">OpenGL ES</string>
+    <string name="filament_api_opengl_es_subtitle">Forces Filament to use the OpenGL ES 3.0+ backend</string>
     <string name="settings_appearance_picker_structural_geometry_framing_typography_a">Structural geometry, framing, typography and navigation chrome — pairs independently with any of the %1$s colour presets.</string>
     <string name="settings_appearance_picker_active">Active: %1$s</string>
     <string name="settings_appearance_picker_tap_any_preset_group_below">%1$s · Tap any preset group below to expand</string>

@@ -411,6 +411,9 @@ object WorldRenderOptimization {
     const val BATTERY_SAVER_FRAME_TOLERANCE_NS = 2_000_000L
     const val BATTERY_SAVER_MIN_RES_SCALE = 0.50f
     const val BATTERY_SAVER_MAX_RES_SCALE = 0.72f
+    const val THERMAL_PRE_THROTTLE_MAX_RES_SCALE = 0.90f
+    const val THERMAL_PROTECT_MIN_RES_SCALE = BATTERY_SAVER_MIN_RES_SCALE
+    const val THERMAL_PROTECT_MAX_RES_SCALE = BATTERY_SAVER_MAX_RES_SCALE
     const val SHADOW_MAX_CASTER_DISTANCE = 96f
     const val SHADOW_TINY_OBJECT_RADIUS = 0.28f
     const val SHADOW_TINY_OBJECT_MAX_DISTANCE = 28f
@@ -425,6 +428,7 @@ object WorldRenderOptimization {
         val minScale: Float,
         val maxScale: Float,
         val highQualityUpscaling: Boolean,
+        val capOptionalPostFx: Boolean = false,
     )
 
     /**
@@ -590,28 +594,46 @@ object WorldRenderOptimization {
     /**
      * Resolve the active 3D render resolution profile for Filament.
      *
-     * When [batterySaverEnabled] is active, forces reduced 3D render resolution capped at
-     * [BATTERY_SAVER_MAX_RES_SCALE] (72% linear / ~52% fragment fill-rate) with a floor of
-     * [BATTERY_SAVER_MIN_RES_SCALE] (50%) and lightweight upscaling to minimize mobile GPU power draw.
+     * - [ThermalHeadroomTier.NORMAL]: full quality and target refresh rate (respecting user dynamic-res toggle).
+     * - [ThermalHeadroomTier.PRE_THROTTLE] (`0.75f..0.90f`): steps down dynamic resolution ceiling by 10%
+     *   ([THERMAL_PRE_THROTTLE_MAX_RES_SCALE]) and caps optional post-FX before OS throttling triggers.
+     * - [ThermalHeadroomTier.THROTTLED] (`>= 0.90f` or `THERMAL_STATUS_MODERATE`) or [batterySaverEnabled]:
+     *   engages full thermal/eco protection capped at [THERMAL_PROTECT_MAX_RES_SCALE] (72% linear / ~52%
+     *   fragment fill-rate) with a floor of [THERMAL_PROTECT_MIN_RES_SCALE] (50%), lightweight upscaling,
+     *   and optional post-FX capped.
      */
     fun resolveRenderResolutionProfile(
         dynamicResolutionEnabled: Boolean,
         drawDistanceMeters: Float,
         maxDrawnObjects: Int,
         batterySaverEnabled: Boolean,
-    ): RenderResolutionProfile = if (batterySaverEnabled) {
-        RenderResolutionProfile(
+        thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+    ): RenderResolutionProfile = when {
+        batterySaverEnabled || thermalTier == ThermalHeadroomTier.THROTTLED -> RenderResolutionProfile(
             enabled = true,
-            minScale = BATTERY_SAVER_MIN_RES_SCALE,
-            maxScale = BATTERY_SAVER_MAX_RES_SCALE,
+            minScale = THERMAL_PROTECT_MIN_RES_SCALE,
+            maxScale = THERMAL_PROTECT_MAX_RES_SCALE,
             highQualityUpscaling = false,
+            capOptionalPostFx = true,
         )
-    } else {
-        RenderResolutionProfile(
+
+        thermalTier == ThermalHeadroomTier.PRE_THROTTLE -> {
+            val baseMin = dynamicResolutionMinScale(drawDistanceMeters, maxDrawnObjects)
+            RenderResolutionProfile(
+                enabled = true,
+                minScale = baseMin.coerceAtMost(THERMAL_PRE_THROTTLE_MAX_RES_SCALE),
+                maxScale = THERMAL_PRE_THROTTLE_MAX_RES_SCALE,
+                highQualityUpscaling = true,
+                capOptionalPostFx = true,
+            )
+        }
+
+        else -> RenderResolutionProfile(
             enabled = dynamicResolutionEnabled,
             minScale = dynamicResolutionMinScale(drawDistanceMeters, maxDrawnObjects),
             maxScale = 1.0f,
             highQualityUpscaling = true,
+            capOptionalPostFx = false,
         )
     }
 

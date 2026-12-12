@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(linkpoint_voice_apm LANGUAGES CXX)
+project(linkpoint_native LANGUAGES CXX)
 
 add_library(
     linkpoint_voice_apm
@@ -17,3 +17,14 @@ target_link_libraries(
     ${log-lib}
     dl
 )
+
+add_library(
+    linkpoint_texcomp
+    SHARED
+    linkpoint_texcomp.cpp
+    linkpoint_texcomp_jni.cpp
+)
+
+target_compile_features(linkpoint_texcomp PRIVATE cxx_std_17)
+target_compile_options(linkpoint_texcomp PRIVATE -O3 -Wall -Wextra -fvisibility=hidden)
+

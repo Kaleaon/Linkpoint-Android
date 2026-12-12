@@ -2,7 +2,7 @@ package app.linkpoint.core.cache
 
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
-import java.io.IOException
+import app.linkpoint.core.net.HttpResponseTooLargeException
 
 /**
  * Caching [Http] wrapper backed by a [DiskByteCache] for idempotent `GET` downloads.
@@ -30,7 +30,11 @@ class CachingHttp(
         if (cacheable) {
             diskCache.get(cacheKey)?.let { cached ->
                 if (cached.size > maxResponseBytes) {
-                    throw IOException("Cached HTTP response body (${cached.size} bytes) exceeds limit of $maxResponseBytes bytes")
+                    throw HttpResponseTooLargeException(
+                        maxBytes = maxResponseBytes,
+                        declaredLength = cached.size.toLong(),
+                        message = "Cached HTTP response body (${cached.size} bytes) exceeds limit of $maxResponseBytes bytes",
+                    )
                 }
                 return HttpResponse(200, cached)
             }
