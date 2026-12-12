@@ -13,6 +13,50 @@ import org.json.JSONObject
 import kotlin.math.abs
 
 /**
+ * Anti-aliasing mode for Filament's 3D viewport (`View.antiAliasing`,
+ * `View.temporalAntiAliasingOptions`, and `View.multiSampleAntiAliasingOptions`).
+ */
+enum class AntiAliasingMode(
+    val key: String,
+    val label: String,
+    val shortLabel: String,
+) {
+    NONE(key = "none", label = "Off", shortLabel = "Off"),
+    FXAA(key = "fxaa", label = "FXAA", shortLabel = "FXAA"),
+    TAA(key = "taa", label = "TAA", shortLabel = "TAA"),
+    MSAA_4X(key = "msaa_4x", label = "MSAA 4x", shortLabel = "MSAA 4x"),
+    ;
+
+    companion object {
+        val DEFAULT: AntiAliasingMode = FXAA
+
+        fun byKey(key: String?): AntiAliasingMode = entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: DEFAULT
+    }
+}
+
+/**
+ * Screen-Space Ambient Occlusion (SSAO) quality tier mapped to Filament's
+ * `View.AmbientOcclusionOptions`.
+ */
+enum class SsaoQuality(
+    val key: String,
+    val label: String,
+    val shortLabel: String,
+) {
+    OFF(key = "off", label = "Off", shortLabel = "Off"),
+    LOW(key = "low", label = "Low", shortLabel = "Low"),
+    MEDIUM(key = "medium", label = "Medium", shortLabel = "Med"),
+    HIGH(key = "high", label = "High", shortLabel = "High"),
+    ;
+
+    companion object {
+        val DEFAULT: SsaoQuality = MEDIUM
+
+        fun byKey(key: String?): SsaoQuality = entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: DEFAULT
+    }
+}
+
+/**
  * Second Life–standard 7-step Quality & Speed graphics presets (`Low` through `Ultra`),
  * matching the official SL Viewer and Firestorm Preferences → Graphics ladder while
  * staying within safe mobile Filament GPU budgets.
@@ -35,6 +79,9 @@ enum class GraphicsPreset(
     val gpuSkinningEnabled: Boolean,
     val vramBudgetMb: Int,
     val maxAvatarComplexity: Int,
+    val antiAliasingMode: AntiAliasingMode,
+    val ssaoQuality: SsaoQuality,
+    val ssrEnabled: Boolean,
 ) {
     LOW(
         level = 0,
@@ -54,6 +101,9 @@ enum class GraphicsPreset(
         gpuSkinningEnabled = true,
         vramBudgetMb = 128,
         maxAvatarComplexity = 50_000,
+        antiAliasingMode = AntiAliasingMode.FXAA,
+        ssaoQuality = SsaoQuality.OFF,
+        ssrEnabled = false,
     ),
     LOW_MID(
         level = 1,
@@ -73,13 +123,16 @@ enum class GraphicsPreset(
         gpuSkinningEnabled = true,
         vramBudgetMb = 192,
         maxAvatarComplexity = 80_000,
+        antiAliasingMode = AntiAliasingMode.FXAA,
+        ssaoQuality = SsaoQuality.LOW,
+        ssrEnabled = false,
     ),
     MID(
         level = 2,
         key = "mid",
         label = "Mid",
         shortLabel = "Mid",
-        summary = "128m draw · 1000 objects · 1.25x LOD · sun shadows · glow on",
+        summary = "128m draw · 1000 objects · 1.25x LOD · sun shadows · glow & SSAO",
         drawDistanceMeters = 128f,
         maxDrawnObjects = 1000,
         lodFactor = 1.25f,
@@ -92,13 +145,16 @@ enum class GraphicsPreset(
         gpuSkinningEnabled = true,
         vramBudgetMb = 256,
         maxAvatarComplexity = 120_000,
+        antiAliasingMode = AntiAliasingMode.FXAA,
+        ssaoQuality = SsaoQuality.MEDIUM,
+        ssrEnabled = false,
     ),
     MID_HIGH(
         level = 3,
         key = "mid_high",
         label = "Mid-High",
         shortLabel = "Mid-High",
-        summary = "160m draw · 1300 objects · 1.5x LOD · crisp sun shadows · dynamic res",
+        summary = "160m draw · 1300 objects · 1.5x LOD · crisp sun shadows · SSAO",
         drawDistanceMeters = 160f,
         maxDrawnObjects = 1300,
         lodFactor = 1.5f,
@@ -111,13 +167,16 @@ enum class GraphicsPreset(
         gpuSkinningEnabled = true,
         vramBudgetMb = 320,
         maxAvatarComplexity = 160_000,
+        antiAliasingMode = AntiAliasingMode.FXAA,
+        ssaoQuality = SsaoQuality.MEDIUM,
+        ssrEnabled = false,
     ),
     HIGH(
         level = 4,
         key = "high",
         label = "High",
         shortLabel = "High",
-        summary = "224m draw · 1600 objects · 2.0x LOD · sun + projector shadows · native res",
+        summary = "224m draw · 1600 objects · 2.0x LOD · TAA · High SSAO · SSR",
         drawDistanceMeters = 224f,
         maxDrawnObjects = 1600,
         lodFactor = 2.0f,
@@ -130,13 +189,16 @@ enum class GraphicsPreset(
         gpuSkinningEnabled = true,
         vramBudgetMb = 512,
         maxAvatarComplexity = 200_000,
+        antiAliasingMode = AntiAliasingMode.TAA,
+        ssaoQuality = SsaoQuality.HIGH,
+        ssrEnabled = true,
     ),
     HIGH_ULTRA(
         level = 5,
         key = "high_ultra",
         label = "High-Ultra",
         shortLabel = "High+",
-        summary = "320m draw · 2000 objects · 2.5x LOD · high-res shadows & projectors",
+        summary = "320m draw · 2000 objects · 2.5x LOD · TAA · High SSAO · SSR",
         drawDistanceMeters = 320f,
         maxDrawnObjects = 2000,
         lodFactor = 2.5f,
@@ -149,13 +211,16 @@ enum class GraphicsPreset(
         gpuSkinningEnabled = true,
         vramBudgetMb = 768,
         maxAvatarComplexity = 260_000,
+        antiAliasingMode = AntiAliasingMode.TAA,
+        ssaoQuality = SsaoQuality.HIGH,
+        ssrEnabled = true,
     ),
     ULTRA(
         level = 6,
         key = "ultra",
         label = "Ultra",
         shortLabel = "Ultra",
-        summary = "512m draw · 2500 objects · 4.0x LOD · max shadows, VRAM & avatars",
+        summary = "512m draw · 2500 objects · 4.0x LOD · max shadows, TAA, SSAO & SSR",
         drawDistanceMeters = 512f,
         maxDrawnObjects = 2500,
         lodFactor = 4.0f,
@@ -168,7 +233,11 @@ enum class GraphicsPreset(
         gpuSkinningEnabled = true,
         vramBudgetMb = 1024,
         maxAvatarComplexity = 350_000,
-    );
+        antiAliasingMode = AntiAliasingMode.TAA,
+        ssaoQuality = SsaoQuality.HIGH,
+        ssrEnabled = true,
+    ),
+    ;
 
     fun toSnapshot(): GraphicsQualitySnapshot = GraphicsQualitySnapshot(
         drawDistanceMeters = drawDistanceMeters,
@@ -182,13 +251,15 @@ enum class GraphicsPreset(
         gpuSkinningEnabled = gpuSkinningEnabled,
         vramBudgetMb = vramBudgetMb,
         maxAvatarComplexity = maxAvatarComplexity,
+        antiAliasingMode = antiAliasingMode,
+        ssaoQuality = ssaoQuality,
+        ssrEnabled = ssrEnabled,
     )
 
     companion object {
         val RECOMMENDED: GraphicsPreset = MID
 
-        fun byLevel(level: Int): GraphicsPreset =
-            entries[level.coerceIn(0, entries.lastIndex)]
+        fun byLevel(level: Int): GraphicsPreset = entries[level.coerceIn(0, entries.lastIndex)]
 
         fun byKey(key: String?): GraphicsPreset = when (key?.lowercase()) {
             "balanced" -> MID
@@ -213,6 +284,9 @@ data class GraphicsQualitySnapshot(
     val gpuSkinningEnabled: Boolean,
     val vramBudgetMb: Int,
     val maxAvatarComplexity: Int,
+    val antiAliasingMode: AntiAliasingMode = AntiAliasingMode.DEFAULT,
+    val ssaoQuality: SsaoQuality = SsaoQuality.DEFAULT,
+    val ssrEnabled: Boolean = false,
 ) {
     fun clamped(): GraphicsQualitySnapshot = copy(
         drawDistanceMeters = WorldRenderOptimization.clampDrawDistance(drawDistanceMeters),
@@ -224,18 +298,20 @@ data class GraphicsQualitySnapshot(
         maxAvatarComplexity = maxAvatarComplexity.coerceIn(20_000, 350_000),
     )
 
-    fun approxEquals(other: GraphicsQualitySnapshot): Boolean =
-        abs(drawDistanceMeters - other.drawDistanceMeters) < 1f &&
-            maxDrawnObjects == other.maxDrawnObjects &&
-            abs(lodFactor - other.lodFactor) < 0.05f &&
-            dynamicResolutionEnabled == other.dynamicResolutionEnabled &&
-            shadowDetail == other.shadowDetail &&
-            abs(shadowResolutionScale - other.shadowResolutionScale) < 0.05f &&
-            glowOn == other.glowOn &&
-            dynamicSkyIbl == other.dynamicSkyIbl &&
-            gpuSkinningEnabled == other.gpuSkinningEnabled &&
-            vramBudgetMb == other.vramBudgetMb &&
-            maxAvatarComplexity == other.maxAvatarComplexity
+    fun approxEquals(other: GraphicsQualitySnapshot): Boolean = abs(drawDistanceMeters - other.drawDistanceMeters) < 1f &&
+        maxDrawnObjects == other.maxDrawnObjects &&
+        abs(lodFactor - other.lodFactor) < 0.05f &&
+        dynamicResolutionEnabled == other.dynamicResolutionEnabled &&
+        shadowDetail == other.shadowDetail &&
+        abs(shadowResolutionScale - other.shadowResolutionScale) < 0.05f &&
+        glowOn == other.glowOn &&
+        dynamicSkyIbl == other.dynamicSkyIbl &&
+        gpuSkinningEnabled == other.gpuSkinningEnabled &&
+        vramBudgetMb == other.vramBudgetMb &&
+        maxAvatarComplexity == other.maxAvatarComplexity &&
+        antiAliasingMode == other.antiAliasingMode &&
+        ssaoQuality == other.ssaoQuality &&
+        ssrEnabled == other.ssrEnabled
 }
 
 /**
@@ -252,8 +328,7 @@ object SavedGraphicsPresetCodec {
     const val MAX_SAVED_PRESETS = 12
     const val MAX_PRESET_NAME_LENGTH = 32
 
-    fun sanitizeName(raw: String): String =
-        raw.trim().replace(Regex("\\s+"), " ").take(MAX_PRESET_NAME_LENGTH)
+    fun sanitizeName(raw: String): String = raw.trim().replace(Regex("\\s+"), " ").take(MAX_PRESET_NAME_LENGTH)
 
     fun encode(presets: List<SavedGraphicsPreset>): String {
         val arr = JSONArray()
@@ -272,6 +347,9 @@ object SavedGraphicsPresetCodec {
                 .put("gpuSkin", s.gpuSkinningEnabled)
                 .put("vram", s.vramBudgetMb)
                 .put("arc", s.maxAvatarComplexity)
+                .put("aa", s.antiAliasingMode.key)
+                .put("ssao", s.ssaoQuality.key)
+                .put("ssr", s.ssrEnabled)
             arr.put(obj)
         }
         return arr.toString()
@@ -298,6 +376,9 @@ object SavedGraphicsPresetCodec {
                     gpuSkinningEnabled = obj.optBoolean("gpuSkin", true),
                     vramBudgetMb = obj.optInt("vram", 256),
                     maxAvatarComplexity = obj.optInt("arc", 120_000),
+                    antiAliasingMode = AntiAliasingMode.byKey(obj.optString("aa", AntiAliasingMode.DEFAULT.key)),
+                    ssaoQuality = SsaoQuality.byKey(obj.optString("ssao", SsaoQuality.DEFAULT.key)),
+                    ssrEnabled = obj.optBoolean("ssr", false),
                 ).clamped()
                 out += SavedGraphicsPreset(name = name, snapshot = snap)
             }
@@ -346,14 +427,116 @@ object WorldRenderOptimization {
         val highQualityUpscaling: Boolean,
     )
 
-    fun clampDrawDistance(meters: Float): Float =
-        meters.coerceIn(MIN_DRAW_DISTANCE_METERS, MAX_DRAW_DISTANCE_METERS)
+    /**
+     * Resolved Filament 1.81.1 anti-aliasing, SSAO, and Screen-Space Reflections profile for
+     * [WorldRenderer.syncQualityPostOptions], gated by Battery Saver, thermal throttling,
+     * dynamic sky IBL, and post-processing state.
+     */
+    data class QualityPostOptionsProfile(
+        val fxaaEnabled: Boolean,
+        val taaEnabled: Boolean,
+        val msaaSampleCount: Int,
+        val ssaoQuality: SsaoQuality,
+        val ssaoEnabled: Boolean,
+        val ssaoResolution: Float,
+        val ssaoRadius: Float,
+        val ssaoIntensity: Float,
+        val ssaoBilateralThreshold: Float,
+        val ssrEnabled: Boolean,
+        val ssrThickness: Float,
+        val ssrBias: Float,
+        val ssrMaxDistance: Float,
+        val ssrStride: Float,
+        val requiresPostProcessing: Boolean,
+    )
 
-    fun clampMaxObjects(count: Int): Int =
-        count.coerceIn(MIN_DRAWN_OBJECTS, MAX_DRAWN_OBJECTS)
+    /**
+     * Resolve safe Filament 1.81.1 AA, SSAO, and SSR options for the active graphics settings and
+     * power/thermal envelope.
+     *
+     * - Automatically disables SSAO, TAA, MSAA, and SSR when [batterySaverEnabled] or
+     *   [thermalThrottling] is active to protect mobile frame pacing.
+     * - Enables SSR only when [dynamicSkyIbl] is also active so reflection rays have an IBL fallback.
+     * - Sets [QualityPostOptionsProfile.requiresPostProcessing] whenever TAA or SSR is enabled so
+     *   `WorldRenderer.syncGlow()` keeps `view.isPostProcessingEnabled = true` with a neutral
+     *   `ToneMapper.Linear()`.
+     * - When [postProcessingActive] is `false` and TAA was requested (without throttling), falls back
+     *   to 4x MSAA so Filament never runs TAA without an active post-processing pass.
+     */
+    fun resolveQualityPostOptions(
+        antiAliasingMode: AntiAliasingMode,
+        ssaoQuality: SsaoQuality,
+        ssrEnabled: Boolean,
+        dynamicSkyIbl: Boolean,
+        postProcessingActive: Boolean = true,
+        batterySaverEnabled: Boolean = false,
+        thermalThrottling: Boolean = false,
+    ): QualityPostOptionsProfile {
+        val throttled = batterySaverEnabled || thermalThrottling
+        val effectiveSsao = if (throttled) SsaoQuality.OFF else ssaoQuality
+        val effectiveSsr = !throttled && ssrEnabled && dynamicSkyIbl
 
-    fun clampLodFactor(factor: Float): Float =
-        factor.coerceIn(MIN_LOD_FACTOR, MAX_LOD_FACTOR)
+        val wantTaa = !throttled && antiAliasingMode == AntiAliasingMode.TAA
+        val requiresPost = wantTaa || effectiveSsr
+
+        val taaEnabled = wantTaa && postProcessingActive
+        val fxaaEnabled = when {
+            antiAliasingMode == AntiAliasingMode.FXAA -> true
+            else -> false
+        }
+        val msaaSampleCount = when {
+            throttled -> 1
+            antiAliasingMode == AntiAliasingMode.MSAA_4X -> 4
+            wantTaa && !postProcessingActive -> 4
+            else -> 1
+        }
+
+        val ssaoEnabled = effectiveSsao != SsaoQuality.OFF
+        val ssaoResolution = when (effectiveSsao) {
+            SsaoQuality.HIGH -> 1.0f
+            SsaoQuality.OFF, SsaoQuality.LOW, SsaoQuality.MEDIUM -> 0.5f
+        }
+        val ssaoRadius = when (effectiveSsao) {
+            SsaoQuality.OFF, SsaoQuality.LOW -> 0.30f
+            SsaoQuality.MEDIUM -> 0.35f
+            SsaoQuality.HIGH -> 0.40f
+        }
+        val ssaoIntensity = when (effectiveSsao) {
+            SsaoQuality.OFF -> 0f
+            SsaoQuality.LOW -> 0.85f
+            SsaoQuality.MEDIUM -> 1.0f
+            SsaoQuality.HIGH -> 1.15f
+        }
+        val ssaoBilateralThreshold = when (effectiveSsao) {
+            SsaoQuality.OFF, SsaoQuality.MEDIUM -> 0.05f
+            SsaoQuality.LOW -> 0.08f
+            SsaoQuality.HIGH -> 0.04f
+        }
+
+        return QualityPostOptionsProfile(
+            fxaaEnabled = fxaaEnabled,
+            taaEnabled = taaEnabled,
+            msaaSampleCount = msaaSampleCount,
+            ssaoQuality = effectiveSsao,
+            ssaoEnabled = ssaoEnabled,
+            ssaoResolution = ssaoResolution,
+            ssaoRadius = ssaoRadius,
+            ssaoIntensity = ssaoIntensity,
+            ssaoBilateralThreshold = ssaoBilateralThreshold,
+            ssrEnabled = effectiveSsr,
+            ssrThickness = 0.10f,
+            ssrBias = 0.01f,
+            ssrMaxDistance = 3.0f,
+            ssrStride = 2.0f,
+            requiresPostProcessing = requiresPost,
+        )
+    }
+
+    fun clampDrawDistance(meters: Float): Float = meters.coerceIn(MIN_DRAW_DISTANCE_METERS, MAX_DRAW_DISTANCE_METERS)
+
+    fun clampMaxObjects(count: Int): Int = count.coerceIn(MIN_DRAWN_OBJECTS, MAX_DRAWN_OBJECTS)
+
+    fun clampLodFactor(factor: Float): Float = factor.coerceIn(MIN_LOD_FACTOR, MAX_LOD_FACTOR)
 
     /**
      * Decide whether an object should cast shadows into the sun/projector shadow maps.
@@ -455,16 +638,18 @@ object WorldRenderOptimization {
     /**
      * Detect which SL [GraphicsPreset] matches the current settings, or `null` if customized.
      */
-    fun matchingPreset(snapshot: GraphicsQualitySnapshot): GraphicsPreset? =
-        GraphicsPreset.entries.firstOrNull { preset ->
-            abs(preset.drawDistanceMeters - snapshot.drawDistanceMeters) < 1f &&
-                preset.maxDrawnObjects == snapshot.maxDrawnObjects &&
-                abs(preset.lodFactor - snapshot.lodFactor) < 0.05f &&
-                preset.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled &&
-                preset.shadowDetail == snapshot.shadowDetail &&
-                preset.glowOn == snapshot.glowOn &&
-                preset.dynamicSkyIbl == snapshot.dynamicSkyIbl
-        }
+    fun matchingPreset(snapshot: GraphicsQualitySnapshot): GraphicsPreset? = GraphicsPreset.entries.firstOrNull { preset ->
+        abs(preset.drawDistanceMeters - snapshot.drawDistanceMeters) < 1f &&
+            preset.maxDrawnObjects == snapshot.maxDrawnObjects &&
+            abs(preset.lodFactor - snapshot.lodFactor) < 0.05f &&
+            preset.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled &&
+            preset.shadowDetail == snapshot.shadowDetail &&
+            preset.glowOn == snapshot.glowOn &&
+            preset.dynamicSkyIbl == snapshot.dynamicSkyIbl &&
+            preset.antiAliasingMode == snapshot.antiAliasingMode &&
+            preset.ssaoQuality == snapshot.ssaoQuality &&
+            preset.ssrEnabled == snapshot.ssrEnabled
+    }
 
     /**
      * Estimate the nearest SL quality slider step (0..6) for display when settings are customized.
@@ -481,7 +666,10 @@ object WorldRenderOptimization {
                     abs(p.shadowDetail - snapshot.shadowDetail) * 1.6f +
                     (if (p.dynamicSkyIbl == snapshot.dynamicSkyIbl) 0f else 1.2f) +
                     (if (p.glowOn == snapshot.glowOn) 0f else 0.8f) +
-                    (if (p.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled) 0f else 0.6f)
+                    (if (p.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled) 0f else 0.6f) +
+                    (if (p.antiAliasingMode == snapshot.antiAliasingMode) 0f else 0.5f) +
+                    abs(p.ssaoQuality.ordinal - snapshot.ssaoQuality.ordinal) * 0.4f +
+                    (if (p.ssrEnabled == snapshot.ssrEnabled) 0f else 0.6f)
             if (score < bestScore) {
                 bestScore = score
                 best = p
@@ -511,8 +699,7 @@ object WorldRenderOptimization {
     }
 
     /** Scene-sync polling interval: faster while meshes or textures are still streaming in. */
-    fun syncIntervalNanos(hasPendingStreams: Boolean): Long =
-        if (hasPendingStreams) STREAMING_SYNC_INTERVAL_NS else IDLE_SYNC_INTERVAL_NS
+    fun syncIntervalNanos(hasPendingStreams: Boolean): Long = if (hasPendingStreams) STREAMING_SYNC_INTERVAL_NS else IDLE_SYNC_INTERVAL_NS
 
     /**
      * Filament material shader path selected for a single non-avatar face from [ResolvedFaceAlpha],
@@ -548,10 +735,13 @@ object WorldRenderOptimization {
         }
         return when (resolvedAlpha.kind) {
             ResolvedAlphaKind.HIDDEN -> FilamentFaceShader.HIDDEN
+
             ResolvedAlphaKind.OPAQUE ->
                 if (fullbright) FilamentFaceShader.UNLIT_OPAQUE else FilamentFaceShader.OPAQUE_LIT
+
             ResolvedAlphaKind.MASK ->
                 if (fullbright || glow > 0f) FilamentFaceShader.UNLIT_BLEND else FilamentFaceShader.MASKED_LIT
+
             ResolvedAlphaKind.BLEND -> FilamentFaceShader.UNLIT_BLEND
         }
     }
@@ -629,13 +819,12 @@ object WorldRenderOptimization {
         boneCount: Int,
         allFacesRigged: Boolean,
         anyFaceRequiresCpu: Boolean,
-    ): Boolean =
-        gpuSkinningEnabled &&
-            materialReady &&
-            !cpuSkinRequired &&
-            boneCount in 1..255 &&
-            allFacesRigged &&
-            !anyFaceRequiresCpu
+    ): Boolean = gpuSkinningEnabled &&
+        materialReady &&
+        !cpuSkinRequired &&
+        boneCount in 1..255 &&
+        allFacesRigged &&
+        !anyFaceRequiresCpu
 
     /**
      * Gate per-emitter particle stepping and rendering against live [RenderDebugFilter]

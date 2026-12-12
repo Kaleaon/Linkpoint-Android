@@ -45,8 +45,7 @@ enum class RenderEngineBackend(
     companion object {
         val DEFAULT: RenderEngineBackend = FILAMENT
 
-        fun byKey(key: String?): RenderEngineBackend =
-            entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: DEFAULT
+        fun byKey(key: String?): RenderEngineBackend = entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: DEFAULT
     }
 }
 
@@ -66,6 +65,9 @@ interface WorldRenderEngine {
     var shadowDetail: Int
     var shadowResolutionScale: Float
     var glowOn: Boolean
+    var antiAliasingMode: AntiAliasingMode
+    var ssaoQuality: SsaoQuality
+    var ssrEnabled: Boolean
     var gpuSkinningEnabled: Boolean
     var stereoPreviewEnabled: Boolean
     var stereoHeadTrackingPaused: Boolean

@@ -457,6 +457,8 @@ class WorldRenderer(
     private var stereoRefractionWidth: Int = 0
     private var stereoRefractionHeight: Int = 0
     private var appliedPostProcessPlan: FilamentPostProcessPlan? = null
+    private var appliedQualityPostOptions: WorldRenderOptimization.QualityPostOptionsProfile? = null
+    private var appliedQualityPostRequiresPost: Boolean = false
     private var appliedViewFogPlan: FilamentViewFogPlan? = null
     private var latestEnvSample: EnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
     private var latestAuroraFrame: AuroraAtmosphereFrame? = null
@@ -613,6 +615,35 @@ class WorldRenderer(
      */
     @Volatile override var glowOn: Boolean = GLOW_DEFAULT
 
+    @Volatile private var qualityPostDirty: Boolean = true
+
+    /** Filament anti-aliasing mode (`Off`, `FXAA`, `TAA`, `MSAA 4x`). */
+    @Volatile override var antiAliasingMode: AntiAliasingMode = AntiAliasingMode.DEFAULT
+        set(value) {
+            if (field != value) {
+                field = value
+                qualityPostDirty = true
+            }
+        }
+
+    /** Filament Screen-Space Ambient Occlusion quality (`Off`, `Low`, `Medium`, `High`). */
+    @Volatile override var ssaoQuality: SsaoQuality = SsaoQuality.DEFAULT
+        set(value) {
+            if (field != value) {
+                field = value
+                qualityPostDirty = true
+            }
+        }
+
+    /** Filament Screen-Space Reflections toggle (requires Dynamic Sky IBL). */
+    @Volatile override var ssrEnabled: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                qualityPostDirty = true
+            }
+        }
+
     /** Aurora-Viewer shader, god-ray, aurora sky, fog, bloom, and progressive streaming config. */
     @Volatile override var auroraSettings: AuroraRenderSettings = AuroraRenderSettings.DEFAULT
 
@@ -683,6 +714,7 @@ class WorldRenderer(
                 field = value
                 displayPowerMonitor.updateAppBatterySaver(value)
                 dynamicResDirty = true
+                qualityPostDirty = true
                 vsyncDirty = true
                 lastRenderedFrameNanos = 0L
             }
@@ -968,6 +1000,8 @@ class WorldRenderer(
         sharedPool.textureStreamer.onTexturePooled = sharedTexturePooledListener
         syncDynamicResolution()
         syncVSyncAndDisplayInfo()
+        syncGlow()
+        syncQualityPostOptions()
     }
 
     private fun syncDynamicResolution() {
@@ -1754,6 +1788,7 @@ class WorldRenderer(
             }
         }
         syncGlow()
+        syncQualityPostOptions()
         syncAuroraFog(auroraFrame)
         stepParticles(dt)
     }
@@ -4055,8 +4090,9 @@ class WorldRenderer(
         // the direction/colour the entity needs in the same sync.
         syncSunShadows()
         // Glow / bloom (design §6, E-5): the Filament bloom options for
-        // this sync — post-processing on iff glow is on.
+        // this sync — post-processing on iff glow, grading, TAA, or SSR is active.
         syncGlow()
+        syncQualityPostOptions()
         // The sun follows the same Lighting the environment just updated: Filament
         // takes the direction the light travels, which is the negative of
         // Lighting.lightDir ("direction towards the light").
@@ -4196,11 +4232,28 @@ class WorldRenderer(
             filter = renderDebugFilter,
         )
         val grade = CinematicLook.resolve(cinematicLook)
-        if (appliedPostProcessPlan == plan && appliedCinematicGrade == grade) return
+        val thermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling
+        val qualityRequiresPost = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = antiAliasingMode,
+            ssaoQuality = ssaoQuality,
+            ssrEnabled = ssrEnabled,
+            dynamicSkyIbl = dynamicSkyIbl,
+            postProcessingActive = true,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalThrottling = thermalThrottling,
+        ).requiresPostProcessing
+        if (
+            appliedPostProcessPlan == plan &&
+            appliedCinematicGrade == grade &&
+            appliedQualityPostRequiresPost == qualityRequiresPost
+        ) {
+            return
+        }
         appliedPostProcessPlan = plan
         appliedCinematicGrade = grade
+        appliedQualityPostRequiresPost = qualityRequiresPost
 
-        val needsPost = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active
+        val needsPost = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active || qualityRequiresPost
         val bloom = View.BloomOptions()
         if (plan.bloomEnabled && plan.postProcessingEnabled) {
             bloom.enabled = true
@@ -4264,6 +4317,68 @@ class WorldRenderer(
             }
             view.isPostProcessingEnabled = false
         }
+        qualityPostDirty = true
+    }
+
+    /**
+     * Dirty-tracked synchronization of Filament 1.81.1 anti-aliasing (`FXAA`/`TAA`/`MSAA 4x`),
+     * Screen-Space Ambient Occlusion (`AmbientOcclusionOptions`), and Screen-Space Reflections
+     * (`ScreenSpaceReflectionsOptions`), respecting Battery Saver and thermal throttling.
+     */
+    private fun syncQualityPostOptions() {
+        val thermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling
+        val profile = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = antiAliasingMode,
+            ssaoQuality = ssaoQuality,
+            ssrEnabled = ssrEnabled,
+            dynamicSkyIbl = dynamicSkyIbl,
+            postProcessingActive = view.isPostProcessingEnabled,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalThrottling = thermalThrottling,
+        )
+        if (!qualityPostDirty && appliedQualityPostOptions == profile) return
+        qualityPostDirty = false
+        appliedQualityPostOptions = profile
+
+        view.antiAliasing = if (profile.fxaaEnabled) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
+
+        val taa = View.TemporalAntiAliasingOptions()
+        taa.enabled = profile.taaEnabled
+        if (profile.taaEnabled) {
+            taa.feedback = 0.04f
+        }
+        view.temporalAntiAliasingOptions = taa
+
+        val msaa = View.MultiSampleAntiAliasingOptions()
+        msaa.enabled = profile.msaaSampleCount > 1
+        msaa.sampleCount = profile.msaaSampleCount
+        view.multiSampleAntiAliasingOptions = msaa
+
+        val ao = View.AmbientOcclusionOptions()
+        ao.enabled = profile.ssaoEnabled
+        if (profile.ssaoEnabled) {
+            ao.resolution = profile.ssaoResolution
+            ao.radius = profile.ssaoRadius
+            ao.intensity = profile.ssaoIntensity
+            ao.bilateralThreshold = profile.ssaoBilateralThreshold
+            ao.quality = when (profile.ssaoQuality) {
+                SsaoQuality.LOW -> View.QualityLevel.LOW
+                SsaoQuality.MEDIUM -> View.QualityLevel.MEDIUM
+                SsaoQuality.HIGH -> View.QualityLevel.HIGH
+                SsaoQuality.OFF -> View.QualityLevel.LOW
+            }
+        }
+        view.ambientOcclusionOptions = ao
+
+        val ssr = View.ScreenSpaceReflectionsOptions()
+        ssr.enabled = profile.ssrEnabled
+        if (profile.ssrEnabled) {
+            ssr.thickness = profile.ssrThickness
+            ssr.bias = profile.ssrBias
+            ssr.maxDistance = profile.ssrMaxDistance
+            ssr.stride = profile.ssrStride
+        }
+        view.screenSpaceReflectionsOptions = ssr
     }
 
     private fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {

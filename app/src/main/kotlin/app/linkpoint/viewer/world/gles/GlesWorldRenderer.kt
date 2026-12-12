@@ -235,6 +235,14 @@ class GlesWorldRenderer(
 
     @Volatile override var glowOn: Boolean = true
 
+    @Volatile override var antiAliasingMode: app.linkpoint.viewer.world.AntiAliasingMode =
+        app.linkpoint.viewer.world.AntiAliasingMode.DEFAULT
+
+    @Volatile override var ssaoQuality: app.linkpoint.viewer.world.SsaoQuality =
+        app.linkpoint.viewer.world.SsaoQuality.DEFAULT
+
+    @Volatile override var ssrEnabled: Boolean = false
+
     @Volatile override var gpuSkinningEnabled: Boolean = true
 
     @Volatile override var stereoPreviewEnabled: Boolean = false
