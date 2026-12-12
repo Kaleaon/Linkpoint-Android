@@ -3,24 +3,32 @@ package app.linkpoint.core
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.mock.MockGrid
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.AgentControl
+import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.ErrorRecoveryManager
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.tools.AoSlot
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * End-to-end verification of `ViewerSession.sitOnGround()`, animation-backed ground-sit tracking
@@ -96,12 +104,29 @@ class GroundSitTest {
                 assertTrue(session.locomotion.value.isGroundSitting)
                 assertEquals(AoSlot.GROUND_SIT, session.locomotion.value.detectSlot())
 
-                // 2. RLVa @unsit=n blocks standUp() from a ground sit.
-                session.rlva.processCommand(controllerId, "Restrictor", "@unsit=n")
-                assertFalse("RLVa @unsit=n must block standUp() from ground sit", session.standUp())
-                assertTrue(session.isSeated.value)
-                assertTrue(session.isGroundSitting.value)
-                session.rlva.processCommand(controllerId, "Restrictor", "@unsit=y")
+                // 2. RLVa @unsit=n blocks standUp() and sitOnGround() while seated.
+                val notices = CopyOnWriteArrayList<ViewerNotice>()
+                val noticeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    session.notices.collect { notices.add(it) }
+                }
+                try {
+                    session.rlva.processCommand(controllerId, "Restrictor", "@unsit=n")
+                    assertFalse("RLVa @unsit=n must block sitOnGround() while seated", session.sitOnGround())
+                    eventually(what = "RLVa unsit error notice on sitOnGround()") {
+                        notices.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                            it.text == "Standing up is restricted by RLVa"
+                        }
+                    }
+                    assertTrue(session.isSeated.value)
+                    assertTrue(session.isGroundSitting.value)
+
+                    assertFalse("RLVa @unsit=n must block standUp() from ground sit", session.standUp())
+                    assertTrue(session.isSeated.value)
+                    assertTrue(session.isGroundSitting.value)
+                    session.rlva.processCommand(controllerId, "Restrictor", "@unsit=y")
+                } finally {
+                    noticeJob.cancel()
+                }
 
                 // 3. Standing up maintains AgentControl.STAND_UP while simulator still holds SIT_GROUND animation.
                 grid.holdGroundSitOnStandUp = true
@@ -130,6 +155,151 @@ class GroundSitTest {
             } finally {
                 scope.cancel()
             }
+        }
+    }
+
+    @Test
+    fun unconfirmedSitOnGroundLatchUsesMonotonicClockAndReturnsToIdleInForegroundAndBackground() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val wallClock = java.util.concurrent.atomic.AtomicLong(1_700_000_000_000L)
+            val monoClock = java.util.concurrent.atomic.AtomicLong(10_000L)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Ground Mono", "pw", deviceId = "ground-mono"),
+                )
+                val session = ViewerSession(
+                    http = http,
+                    scope = scope,
+                    clock = wallClock::get,
+                    monotonicClock = monoClock::get,
+                    backgroundPauseDelayMs = 100L,
+                    foregroundIdleUpdateIntervalMs = 1_000L,
+                    backgroundIdleUpdateIntervalMs = 2_000L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                eventually(what = "own avatar in scene") { session.scene.get(40L) }
+                assertEquals(1_000L, session.agentUpdateDelayMs())
+
+                // Suppress ground-sit confirmation so sitOnGround() remains unconfirmed.
+                grid.ignoreSitOnGround = true
+                assertTrue(session.sitOnGround())
+                assertEquals("Ground-sit latch must keep active 100ms cadence", 100L, session.agentUpdateDelayMs())
+
+                // Wall-clock jump backward must not affect the 600ms monotonic latch window.
+                wallClock.addAndGet(-60_000L)
+                monoClock.addAndGet(599L)
+                assertEquals(100L, session.agentUpdateDelayMs())
+
+                // Advancing monotonic clock to 600ms returns to 1000ms foreground idle cadence.
+                monoClock.addAndGet(1L)
+                assertEquals(
+                    "Foreground idle 1000ms must resume after 600ms monotonic latch expires",
+                    1_000L,
+                    session.agentUpdateDelayMs(),
+                )
+
+                // Enter background paused state (2000ms idle cadence) and verify unconfirmed sitOnGround()
+                // returns to 2000ms both on monotonic latch expiry and on pendingSitUntilMs timeout.
+                session.setForeground(false)
+                monoClock.addAndGet(100L)
+                eventually(what = "session enters background paused state") {
+                    if (session.agentPaused.value && session.agentUpdateDelayMs() == 2_000L) true else null
+                }
+
+                assertTrue(session.sitOnGround())
+                assertEquals(100L, session.agentUpdateDelayMs())
+
+                // Expire pendingSitUntilMs on wall clock while monotonic latch is still active;
+                // followOwnAvatar() timeout branch must clear sitOnGroundLatchUntilMs.
+                wallClock.addAndGet(3_500L)
+                monoClock.addAndGet(50L)
+                eventually(what = "background idle 2000ms restored after ground-sit timeout") {
+                    if (session.agentUpdateDelayMs() == 2_000L) true else null
+                }
+                assertFalse("Avatar reverts to standing after unconfirmed ground-sit timeout", session.isSeated.value)
+                assertFalse(session.isGroundSitting.value)
+
+                // Also verify monotonic 600ms expiry alone restores 2000ms in background paused mode.
+                assertTrue(session.sitOnGround())
+                assertEquals(100L, session.agentUpdateDelayMs())
+                monoClock.addAndGet(600L)
+                assertEquals(2_000L, session.agentUpdateDelayMs())
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun sitOnGroundReturnsFalseWhenDisconnectedOrReconnecting() = runBlocking {
+        val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sim = FakeSim("GroundSitReconnectSim")
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val recovery = ErrorRecoveryManager(monitor, scope)
+        val session = ViewerSession(
+            http = noHttp,
+            scope = scope,
+            silenceTimeoutMs = 250L,
+            watchdogIntervalMs = 50L,
+            networkMonitor = monitor,
+            errorRecoveryManager = recovery,
+            reconnectProbeMs = 2_000L,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            // 1. Disconnected before login: must return false without throwing.
+            assertEquals(ConnectionState.DISCONNECTED, session.state.value)
+            assertFalse("sitOnGround() must return false when disconnected", session.sitOnGround())
+            assertFalse(session.isSeated.value)
+            assertFalse(session.isGroundSitting.value)
+
+            // 2. Connect, then drop simulator so session enters RECONNECTING.
+            session.connect(
+                LoginResult(
+                    agentId = sim.agent.toString(),
+                    sessionId = UUID.randomUUID().toString(),
+                    secureSessionId = "",
+                    circuitCode = 101,
+                    simIp = "127.0.0.1",
+                    simPort = sim.socket.localPort,
+                    seedCapability = "",
+                    firstName = "Test",
+                    lastName = "Resident",
+                    regionX = 256000,
+                    regionY = 256256,
+                    message = "",
+                    buddies = emptyList(),
+                    inventoryRootId = null,
+                    mfaHash = null,
+                    raw = emptyMap(),
+                ),
+            )
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+            sim.close()
+
+            eventually(timeoutMs = 5_000L, what = "RECONNECTING state") {
+                session.state.value.takeIf { it == ConnectionState.RECONNECTING }
+            }
+            assertFalse("sitOnGround() must return false when reconnecting", session.sitOnGround())
+            assertFalse(session.isSeated.value)
+            assertFalse(session.isGroundSitting.value)
+        } finally {
+            try {
+                sim.close()
+            } catch (_: Exception) {
+            }
+            if (session.state.value != ConnectionState.DISCONNECTED) {
+                session.logout()
+            }
+            scope.cancel()
         }
     }
 }

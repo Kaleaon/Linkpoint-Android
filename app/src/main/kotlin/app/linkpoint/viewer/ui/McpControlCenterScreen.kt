@@ -83,9 +83,13 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private val mcpAuditTimeFmt: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US)
 
 /**
  * Full **MCP Agent Control Center** (accessible pre-login & in-world):
@@ -155,7 +159,6 @@ fun McpControlCenterScreen(
 
         McpAccessScope.LOOPBACK -> running?.endpointUrl ?: "http://127.0.0.1:$port/mcp"
     }
-    val timeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
 
     fun copyText(
         label: String,
@@ -1039,8 +1042,12 @@ fun McpControlCenterScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
+                            val auditTime =
+                                Instant.ofEpochMilli(entry.timestampMs)
+                                    .atZone(ZoneId.systemDefault())
+                                    .format(mcpAuditTimeFmt)
                             Text(
-                                text = "${timeFmt.format(Date(entry.timestampMs))} · ${entry.action}",
+                                text = "$auditTime · ${entry.action}",
                                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
                                 fontWeight = FontWeight.SemiBold,
                             )

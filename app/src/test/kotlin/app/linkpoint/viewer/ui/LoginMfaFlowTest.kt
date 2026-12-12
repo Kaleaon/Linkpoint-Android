@@ -8,6 +8,7 @@ import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.ensureLocalGridReady
+import app.linkpoint.viewer.resolveLocalLoginTarget
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -440,5 +441,107 @@ class LoginMfaFlowTest {
         assertEquals(null, LoginRecoveryUiLogic.helpUrl(unsafeGrid))
         assertFalse(LoginRecoveryUiLogic.shouldShowResetPassword(badCreds, unsafeGrid))
         assertFalse(LoginRecoveryUiLogic.shouldShowHelpInError(badCreds, unsafeGrid))
+    }
+
+    @Test
+    fun passwordIsOptionalOnlyForLocalGridAndAllowsBlankPasswordSubmission() {
+        assertTrue(LoginMfaUiLogic.isPasswordOptional(Grid.LOCAL.key))
+        assertFalse(LoginMfaUiLogic.isPasswordOptional(Grid.AGNI.key))
+        assertFalse(LoginMfaUiLogic.isPasswordOptional(Grid.ADITI.key))
+        assertFalse(LoginMfaUiLogic.isPasswordOptional(Grid.OSGRID.key))
+        assertFalse(LoginMfaUiLogic.isPasswordOptional("custom-grid-1234"))
+
+        // Grid.LOCAL allows login submission with an empty password and without ToS acceptance.
+        assertNull(
+            LoginMfaUiLogic.submitBlockerReason(
+                ui = LoginUi.Idle,
+                gridLabel = Grid.LOCAL.label,
+                name = "Alex Resident",
+                password = "",
+                tosAccepted = false,
+                customStartMode = false,
+                hasSelectedDestination = false,
+                mfaInput = "",
+                requiresTos = LoginMfaUiLogic.requiresTermsAcceptance(Grid.LOCAL.key),
+                passwordOptional = LoginMfaUiLogic.isPasswordOptional(Grid.LOCAL.key),
+            ),
+        )
+        assertTrue(
+            LoginMfaUiLogic.canSubmitLogin(
+                ui = LoginUi.Idle,
+                name = "Alex Resident",
+                password = "",
+                tosAccepted = false,
+                customStartMode = false,
+                hasSelectedDestination = false,
+                mfaInput = "",
+                requiresTos = LoginMfaUiLogic.requiresTermsAcceptance(Grid.LOCAL.key),
+                passwordOptional = LoginMfaUiLogic.isPasswordOptional(Grid.LOCAL.key),
+            ),
+        )
+
+        // External grids still block empty passwords even when ToS is accepted.
+        assertFalse(
+            LoginMfaUiLogic.canSubmitLogin(
+                ui = LoginUi.Idle,
+                name = "Alex Resident",
+                password = "",
+                tosAccepted = true,
+                customStartMode = false,
+                hasSelectedDestination = false,
+                mfaInput = "",
+                requiresTos = LoginMfaUiLogic.requiresTermsAcceptance(Grid.AGNI.key),
+                passwordOptional = LoginMfaUiLogic.isPasswordOptional(Grid.AGNI.key),
+            ),
+        )
+    }
+
+    @Test
+    fun resolveLocalLoginTargetUsesPostStartupHostingUrlAndSecret() = runBlocking {
+        val statusFlow = MutableStateFlow<LocalGridStatus>(LocalGridStatus.Stopped)
+        var runtimeSecret: String? = null
+        val liveUrl = "http://127.0.0.1:41234/login"
+
+        val readyStatus = ensureLocalGridReady(statusFlow = statusFlow, timeoutMs = 1_000L) {
+            statusFlow.value = LocalGridStatus.Starting
+            launch {
+                delay(20L)
+                runtimeSecret = "generated-local-secret"
+                statusFlow.value = LocalGridStatus.Hosting(
+                    loginUrl = liveUrl,
+                    shareable = false,
+                    inviteCode = null,
+                )
+            }
+        }
+
+        val resolved = resolveLocalLoginTarget(
+            grid = Grid.LOCAL,
+            enteredPassword = "",
+            readyStatus = readyStatus,
+            activeSecret = runtimeSecret,
+        )
+        assertEquals(liveUrl, resolved.grid.loginUrl)
+        assertEquals("generated-local-secret", resolved.password)
+
+        // If activeSecret is unexpectedly null while Hosting, fall back to the entered password.
+        val fallbackResolved = resolveLocalLoginTarget(
+            grid = Grid.LOCAL,
+            enteredPassword = "lan-invite-code",
+            readyStatus = readyStatus,
+            activeSecret = null,
+        )
+        assertEquals(liveUrl, fallbackResolved.grid.loginUrl)
+        assertEquals("lan-invite-code", fallbackResolved.password)
+
+        // Non-local grids are never rewritten even if a Hosting status and secret are passed.
+        val externalResolved = resolveLocalLoginTarget(
+            grid = Grid.AGNI,
+            enteredPassword = "user-pass",
+            readyStatus = readyStatus,
+            activeSecret = "generated-local-secret",
+        )
+        assertEquals(Grid.AGNI, externalResolved.grid)
+        assertEquals("user-pass", externalResolved.password)
     }
 }

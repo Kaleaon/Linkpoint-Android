@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.OndemandVideo
@@ -384,6 +385,21 @@ fun WorldActionSheet(
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_derender_perm"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(R.string.report_abuse_title),
+                            icon = Icons.Filled.Flag,
+                            accent = cs.error,
+                            onClick = {
+                                host.openAbuseReport(
+                                    ViewerHost.AbuseReportTarget(
+                                        abuserId = targetId,
+                                        abuserName = displayName,
+                                        position = hit.worldPoint,
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_report_abuse"),
                         )
                     }
                 }
@@ -747,6 +763,26 @@ fun WorldActionSheet(
                             )
                         }
                     }
+                    ThemedHudChip(
+                        label = stringResource(R.string.report_abuse_title),
+                        icon = Icons.Filled.Flag,
+                        accent = cs.error,
+                        onClick = {
+                            val resolvedOwnerId = ownerId?.takeUnless {
+                                it.mostSignificantBits == 0L && it.leastSignificantBits == 0L
+                            }
+                            host.openAbuseReport(
+                                ViewerHost.AbuseReportTarget(
+                                    abuserId = resolvedOwnerId,
+                                    abuserName = ownerName.takeUnless { it == "—" },
+                                    objectId = targetId,
+                                    objectName = displayName,
+                                    position = hit.worldPoint,
+                                ),
+                            )
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_report_abuse"),
+                    )
                 }
             }
 

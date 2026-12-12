@@ -46,7 +46,6 @@ import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrustumCuller
-import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MaterialFetcher
@@ -79,8 +78,6 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.scene.effectiveBaseColorTexture
 import app.linkpoint.core.scene.effectiveSlotTexture
-import app.linkpoint.viewer.ui.components.HapticEffect
-import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
@@ -88,7 +85,6 @@ import app.linkpoint.viewer.world.DevicePowerState
 import app.linkpoint.viewer.world.Geometry
 import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudOption
-import app.linkpoint.viewer.world.HudPickHit
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.PendingTrimSignal
@@ -108,12 +104,12 @@ import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
+import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
-import app.linkpoint.viewer.world.shared.SharedWornHudTracker
 import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -182,6 +178,9 @@ class GlesWorldRenderer(
     private var lastRegionHandle = 0L
     private val pendingTrim = PendingTrimSignal()
     private val drawn = HashMap<Long, GlesDrawnObject>()
+    private val dynamicDrawnIndex = GlesDynamicDrawnIndex()
+    private val animatedDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.animatedDrawnIds
+    private val flexDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.flexDrawnIds
     private var readyAttachmentsVersion: Long = 0L
     private val primCache = BoundedGpuGeometryCache<PrimCacheKey, GlesMeshBuffer>(
         maxEntries = MAX_PRIM_CACHE_ENTRIES,
@@ -348,23 +347,38 @@ class GlesWorldRenderer(
     @Volatile override var stats: WorldStats = WorldStats(engineLabel = "GLES 3.0")
         private set
 
-    @Volatile override var wornHuds: List<HudOption> = emptyList()
-        private set
     private val multiHudState = MultiHudState(
         minScale = HUD_SCALE_MIN,
         maxScale = HUD_SCALE_MAX,
         maxOffset = HUD_OFFSET_MAX,
     )
-    override val visibleHudIds: List<Long> get() = multiHudState.visibleHudIds
-    override val displayedHudId: Long? get() = multiHudState.displayedHudId
+    private val hudControls = SharedHudControlCoordinator(
+        session = session,
+        multiHudState = multiHudState,
+        isDestroyed = { destroyed },
+        isStereoPreviewEnabled = { stereoPreviewEnabled },
+        isDiagnosticPickMode = { diagnosticPickMode },
+        isHapticsEnabled = { hapticsEnabled },
+        surfaceProvider = { attachedSurface },
+        pickAt = { x, y, w, h -> hudPass?.pickAt(visibleHudIds, ::hudTransformFor, x, y, w, h) },
+        pickHud = { hudRootId, x, y, w, h -> hudPass?.pickHud(hudRootId, hudTransformFor(hudRootId), x, y, w, h) },
+        onTap = { x, y, w, h -> hudPass?.onTap(visibleHudIds, ::hudTransformFor, x, y, w, h) == true },
+        activateVirtualPrim = { localId, centerX, centerY, w, h ->
+            hudPass?.activateVirtualPrim(visibleHudIds, ::hudTransformFor, localId, centerX, centerY, w, h) == true
+        },
+    )
 
-    @Volatile override var hudEditLayoutMode: Boolean = false
-    override val hudScaleFactor: Float get() = multiHudState.activeTransform().scaleFactor
-    override val hudOffsetX: Float get() = multiHudState.activeTransform().offsetX
-    override val hudOffsetY: Float get() = multiHudState.activeTransform().offsetY
-
-    @Volatile private var activeHudGrab: HudPickHit? = null
-    private val wornHudTracker = SharedWornHudTracker(session.scene, session::knownName)
+    override val wornHuds: List<HudOption> get() = hudControls.wornHuds
+    override val visibleHudIds: List<Long> get() = hudControls.visibleHudIds
+    override val displayedHudId: Long? get() = hudControls.displayedHudId
+    override var hudEditLayoutMode: Boolean
+        get() = hudControls.hudEditLayoutMode
+        set(value) {
+            hudControls.hudEditLayoutMode = value
+        }
+    override val hudScaleFactor: Float get() = hudControls.hudScaleFactor
+    override val hudOffsetX: Float get() = hudControls.hudOffsetX
+    override val hudOffsetY: Float get() = hudControls.hudOffsetY
 
     // ---- Lifecycle & timing ----
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
@@ -426,6 +440,7 @@ class GlesWorldRenderer(
     private val scratchDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     private val retainedDrawCache = RetainedGlesDrawCache<GlesMeshBuffer>()
     private var hasPendingDrawTextures: Boolean = true
+    private var lastMaterialCompletionVersion: Long = -1L
     private val frameGovernor = AdaptiveFrameGovernor()
 
     @Volatile private var currentBudget = frameGovernor.currentSnapshot
@@ -500,105 +515,33 @@ class GlesWorldRenderer(
         forceSync = true
     }
 
-    override fun hudTransformFor(id: Long): HudLayoutTransform = multiHudState.transformFor(id)
-    override fun hudLayoutSnapshots(): Map<Long, HudLayoutTransform> = multiHudState.layoutSnapshots()
+    override fun hudTransformFor(id: Long): HudLayoutTransform = hudControls.hudTransformFor(id)
+    override fun hudLayoutSnapshots(): Map<Long, HudLayoutTransform> = hudControls.hudLayoutSnapshots()
 
-    override fun selectHud(id: Long?) {
-        multiHudState.selectHud(id)
-        if (displayedHudId == null) {
-            hudEditLayoutMode = false
-            cancelActiveHudGrab()
-        }
-        attachedSurface?.invalidateVirtualNodes()
-    }
+    override fun selectHud(id: Long?) = hudControls.selectHud(id)
 
-    override fun setHudVisible(id: Long, visible: Boolean) {
-        if (multiHudState.setVisible(id, visible)) {
-            if (!visible && activeHudGrab?.hudRootId == id) cancelActiveHudGrab()
-            if (visibleHudIds.isEmpty()) hudEditLayoutMode = false
-            attachedSurface?.invalidateVirtualNodes()
-        }
-    }
+    override fun setHudVisible(id: Long, visible: Boolean) = hudControls.setHudVisible(id, visible)
 
-    override fun toggleHudVisibility(id: Long) {
-        val wasVisible = id in visibleHudIds
-        setHudVisible(id, !wasVisible)
-    }
+    override fun toggleHudVisibility(id: Long) = hudControls.toggleHudVisibility(id)
 
-    override fun showAllHuds() {
-        if (multiHudState.showAll(wornHuds.map { it.localId })) {
-            attachedSurface?.invalidateVirtualNodes()
-        }
-    }
+    override fun showAllHuds() = hudControls.showAllHuds()
 
-    override fun hideAllHuds() {
-        if (multiHudState.hideAll()) {
-            hudEditLayoutMode = false
-            cancelActiveHudGrab()
-            attachedSurface?.invalidateVirtualNodes()
-        }
-    }
+    override fun hideAllHuds() = hudControls.hideAllHuds()
 
-    override fun startEditingHud(id: Long) {
-        cancelActiveHudGrab()
-        multiHudState.focusForEdit(id)
-        hudEditLayoutMode = true
-        attachedSurface?.invalidateVirtualNodes()
-    }
+    override fun startEditingHud(id: Long) = hudControls.startEditingHud(id)
 
-    override fun adjustHudScale(delta: Float) {
-        val res = multiHudState.adjustScale(delta)
-        if (res != null && res.second) {
-            LinkpointHaptics.perform(attachedSurface, HapticEffect.SLIDER_STEP, hapticsEnabled)
-        }
-        attachedSurface?.invalidateVirtualNodes()
-    }
+    override fun adjustHudScale(delta: Float) = hudControls.adjustHudScale(delta)
 
-    override fun nudgeHudOffset(deltaX: Float, deltaY: Float) {
-        multiHudState.nudgeOffset(deltaX, deltaY)
-        attachedSurface?.invalidateVirtualNodes()
-    }
+    override fun nudgeHudOffset(deltaX: Float, deltaY: Float) = hudControls.nudgeHudOffset(deltaX, deltaY)
 
     override fun nudgeCameraPitch(deltaRadians: Float) {
         cameraRig.orbit(deltaYaw = 0f, deltaPitch = deltaRadians)
         attachedSurface?.invalidateVirtualNodes()
     }
 
-    override fun activateFocusedHudPrim(): Boolean {
-        if (destroyed || stereoPreviewEnabled) return false
-        if (visibleHudIds.isEmpty()) return false
-        val sv = attachedSurface ?: return false
-        val w = sv.width
-        val h = sv.height
-        if (w <= 0 || h <= 0) return false
-        val focused = sv.focusedVirtualNode()?.takeIf { it.isHudPrim }
-        if (focused != null) {
-            val handled = hudPass?.activateVirtualPrim(
-                visibleHudIds,
-                ::hudTransformFor,
-                focused.localId,
-                focused.centerXPx,
-                focused.centerYPx,
-                w,
-                h,
-            ) == true
-            if (handled) LinkpointHaptics.perform(sv, HapticEffect.HUD_TAP, hapticsEnabled)
-            return handled
-        }
-        if (!hudEditLayoutMode &&
-            hudPass?.onTap(visibleHudIds, ::hudTransformFor, w * 0.5f, h * 0.5f, w, h) == true
-        ) {
-            LinkpointHaptics.perform(sv, HapticEffect.HUD_TAP, hapticsEnabled)
-            return true
-        }
-        return false
-    }
+    override fun activateFocusedHudPrim(): Boolean = hudControls.activateFocusedHudPrim()
 
-    override fun resetHudLayout() {
-        multiHudState.resetActiveLayout()
-        LinkpointHaptics.perform(attachedSurface, HapticEffect.CONFIRM, hapticsEnabled)
-        attachedSurface?.invalidateVirtualNodes()
-    }
+    override fun resetHudLayout() = hudControls.resetHudLayout()
 
     override fun restoreHudLayout(
         displayedHudId: Long?,
@@ -608,25 +551,15 @@ class GlesWorldRenderer(
         visibleHudIds: List<Long>,
         layouts: Map<Long, HudLayoutTransform>,
         knownWornHudIds: List<Long>,
-    ) {
-        multiHudState.restore(
-            displayedHudId = displayedHudId,
-            scaleFactor = scaleFactor,
-            offsetX = offsetX,
-            offsetY = offsetY,
-            visibleIds = visibleHudIds,
-            savedLayouts = layouts,
-            knownWornIds = knownWornHudIds,
-        )
-        if (this.displayedHudId == null) hudEditLayoutMode = false
-        attachedSurface?.invalidateVirtualNodes()
-    }
-
-    private fun cancelActiveHudGrab() {
-        val grab = activeHudGrab ?: return
-        activeHudGrab = null
-        session.endTouchObject(grab.pick.localId, grab.pick.faceIndex, grab.position, grab.pick.uv, grab.pick.st)
-    }
+    ) = hudControls.restoreHudLayout(
+        displayedHudId = displayedHudId,
+        scaleFactor = scaleFactor,
+        offsetX = offsetX,
+        offsetY = offsetY,
+        visibleHudIds = visibleHudIds,
+        layouts = layouts,
+        knownWornHudIds = knownWornHudIds,
+    )
 
     override fun currentEyePosition(): Vec3 = lastCameraPose.eye
 
@@ -756,7 +689,7 @@ class GlesWorldRenderer(
     }
 
     override fun stop() {
-        cancelActiveHudGrab()
+        hudControls.cancelActiveHudGrab()
         started = false
         lastFrameNanos = 0L
         lastRenderedFrameNanos = 0L
@@ -808,7 +741,16 @@ class GlesWorldRenderer(
         }
         val env = GlesEnvironmentPasses(texCache, isEs3 = glContext.isEs3).also { it.initGpuResources() }
         val hud =
-            GlesHudPass(session, meshes, sculpts, texCache, isEs3 = glContext.isEs3, sharedPool = sharedPool).also {
+            GlesHudPass(
+                session = session,
+                meshes = meshes,
+                sculpts = sculpts,
+                textures = texCache,
+                isEs3 = glContext.isEs3,
+                sharedPool = sharedPool,
+                lodFactorProvider = { lodFactor },
+                geometrySignature = { objectSignature(it, null, 0L) },
+            ).also {
                 it.setViewport(viewportWidth, viewportHeight)
             }
         val post = GlesPostBloomPass(isEs3 = glContext.isEs3).also { it.initGpuResources() }
@@ -1215,6 +1157,7 @@ class GlesWorldRenderer(
             if (d != null && d.signature != sig) {
                 d.destroy()
                 drawn.remove(o.localId)
+                dynamicDrawnIndex.remove(o.localId)
                 readyAttachmentsVersion++
                 d = null
                 drawSetMutated = true
@@ -1235,6 +1178,7 @@ class GlesWorldRenderer(
                     continue
                 }
                 drawn[o.localId] = d
+                dynamicDrawnIndex.register(o, d)
                 readyAttachmentsVersion++
                 created++
                 drawSetMutated = true
@@ -1248,6 +1192,7 @@ class GlesWorldRenderer(
         val toRemove = drawn.keys.filter { it !in keep }
         for (id in toRemove) {
             drawn.remove(id)?.destroy()
+            dynamicDrawnIndex.remove(id)
             readyAttachmentsVersion++
             drawSetMutated = true
         }
@@ -1815,51 +1760,20 @@ class GlesWorldRenderer(
         skin: LlMesh.MeshSkin,
         pose: AvatarPose,
         rawFaces: List<MeshFace>,
-    ) {
-        val faceJoints = d.faceActiveJoints
-        if (faceJoints != null) {
-            val flatPal = avatarTracker.flattenBonePalette(skin, pose, d.boneScratch)
-            d.boneScratch = flatPal
-            val scratch =
-                d.faceBoneScratch?.takeIf { it.size == d.faces.size }
-                    ?: arrayOfNulls<FloatArray?>(d.faces.size).also { d.faceBoneScratch = it }
-            var cpuPal: Array<FloatArray>? = null
-            for (i in d.faces.indices) {
-                val active = faceJoints.getOrNull(i)
-                if (active != null && d.faces[i].isRigged) {
-                    scratch[i] = MeshSkinner.flattenCompactedPalette(flatPal, active, scratch[i])
-                } else {
-                    val rawFace = rawFaces.firstOrNull { it.faceIndex == d.faces[i].faceIndex } ?: rawFaces.getOrNull(i)
-                    if (rawFace != null) {
-                        val pal =
-                            cpuPal ?: Array(skin.jointNames.size) { j ->
-                                flatPal.copyOfRange(j * 16, j * 16 + 16)
-                            }.also { cpuPal = it }
-                        GlesGeometryBuilder.updateStaticVertices(
-                            d.faces[i],
-                            MeshSkinner.skinFace(rawFace, skin, pose, pal),
-                            scratchPool = sharedPool.geometryScratchPool,
-                        )
-                    }
-                }
-            }
-            return
-        }
-        if (d.isGpuSkinned) {
-            d.boneScratch = avatarTracker.flattenBonePalette(skin, pose, d.boneScratch)
-            return
-        }
-        val pal = MeshSkinner.palette(skin, pose)
-        for (i in d.faces.indices) {
-            if (i < rawFaces.size) {
-                GlesGeometryBuilder.updateStaticVertices(
-                    d.faces[i],
-                    MeshSkinner.skinFace(rawFaces[i], skin, pose, pal),
-                    scratchPool = sharedPool.geometryScratchPool,
-                )
-            }
-        }
-    }
+    ): Boolean = updateGlesRiggedPoseInPlace(
+        d = d,
+        skin = skin,
+        pose = pose,
+        rawFaces = rawFaces,
+        flattenBonePalette = avatarTracker::flattenBonePalette,
+        updateStaticVertices = { buf, face ->
+            GlesGeometryBuilder.updateStaticVertices(
+                buf,
+                face,
+                scratchPool = sharedPool.geometryScratchPool,
+            )
+        },
+    )
 
     private fun updateObjectTransform(
         d: GlesDrawnObject,
@@ -1932,102 +1846,138 @@ class GlesWorldRenderer(
     )
 
     private fun stepDynamicGeometry(dt: Float, nowNanos: Long) {
-        var drawCacheInvalidated = false
+        val drawCacheInvalidated =
+            GlesDynamicGeometryStepper.step(
+                drawn = drawn,
+                animatedDrawnIds = animatedDrawnIds,
+                flexDrawnIds = flexDrawnIds,
+                scene = session.scene,
+                avatarTracker = avatarTracker,
+                dt = dt,
+                nowNanos = nowNanos,
+                elapsedSeconds = elapsedSeconds,
+                updateObjectTransform = ::updateObjectTransform,
+                updateRiggedPose = ::updateRiggedPose,
+                updateStaticVertices = { buf, face ->
+                    GlesGeometryBuilder.updateStaticVertices(
+                        buf,
+                        face,
+                        scratchPool = sharedPool.geometryScratchPool,
+                    )
+                },
+            )
+        if (drawCacheInvalidated) retainedDrawCache.invalidate()
+    }
 
-        fun reskinRiggedIfNeeded(
-            d: GlesDrawnObject,
-            ownerLocalId: Long,
-            isAnimesh: Boolean,
-        ) {
-            val decoded = d.riggedDecoded ?: return
-            val skin = decoded.skin ?: return
-            val pose: AvatarPose
-            val poseRevision: Long
-            if (isAnimesh) {
-                val st = avatarTracker.animeshStateFor(ownerLocalId) ?: return
-                pose = st.pose
-                poseRevision = st.poseRevision
-            } else {
-                val st = avatarTracker.stateFor(ownerLocalId) ?: return
-                if (st.jellyDolled) return
-                pose = st.pose
-                poseRevision = st.poseRevision
-            }
-            if (d.appliedPoseRevision != poseRevision) {
-                updateRiggedPose(d, skin, pose, decoded.faces)
-                d.appliedPoseRevision = poseRevision
-                drawCacheInvalidated = true
-            }
-        }
-        for ((localId, d) in drawn.entries) {
-            val o = session.scene.get(localId) ?: continue
-            if (o.isAvatar) {
-                session.scene.interpolatedWorldTransform(o, nowNanos)?.let { wt ->
-                    updateObjectTransform(d, o, wt.first, wt.second, null, null)
+    /**
+     * Pure-Kotlin dynamic-geometry stepper backing [stepDynamicGeometry]: iterates only tracked
+     * [animatedDrawnIds] and [flexDrawnIds] instead of scanning every entry in [drawn], and
+     * returns `true` only when [RetainedGlesDrawCache] must be invalidated (JellyDoll state
+     * transition or newly allocated/resized bone scratch arrays).
+     */
+    internal object GlesDynamicGeometryStepper {
+        fun step(
+            drawn: Map<Long, GlesDrawnObject>,
+            animatedDrawnIds: Set<Long>,
+            flexDrawnIds: Set<Long>,
+            scene: SceneStore,
+            avatarTracker: SharedAvatarPoseCoordinator,
+            dt: Float,
+            nowNanos: Long,
+            elapsedSeconds: Float,
+            updateObjectTransform: (GlesDrawnObject, SimObject, Vec3, Quat, SimObject?, SimObject?) -> Unit,
+            updateRiggedPose: (GlesDrawnObject, LlMesh.MeshSkin, AvatarPose, List<MeshFace>) -> Boolean,
+            updateStaticVertices: (GlesMeshBuffer, MeshFace) -> Unit,
+        ): Boolean {
+            var drawCacheInvalidated = false
+
+            fun reskinRiggedIfNeeded(
+                d: GlesDrawnObject,
+                ownerLocalId: Long,
+                isAnimesh: Boolean,
+            ) {
+                val decoded = d.riggedDecoded ?: return
+                val skin = decoded.skin ?: return
+                val pose: AvatarPose
+                val poseRevision: Long
+                if (isAnimesh) {
+                    val st = avatarTracker.animeshStateFor(ownerLocalId) ?: return
+                    pose = st.pose
+                    poseRevision = st.poseRevision
+                } else {
+                    val st = avatarTracker.stateFor(ownerLocalId) ?: return
+                    if (st.jellyDolled) return
+                    pose = st.pose
+                    poseRevision = st.poseRevision
                 }
-                val st = avatarTracker.stateFor(localId) ?: continue
-                if (d.appliedJellyDoll != st.jellyDolled) {
-                    d.appliedJellyDoll = st.jellyDolled
-                    drawCacheInvalidated = true
+                if (d.appliedPoseRevision != poseRevision) {
+                    if (updateRiggedPose(d, skin, pose, decoded.faces)) {
+                        drawCacheInvalidated = true
+                    }
+                    d.appliedPoseRevision = poseRevision
                 }
-                if (d.appliedPoseRevision != st.poseRevision) {
-                    if (d.isGpuSkinned) {
-                        updateRiggedPose(d, AvatarBodyMesh.SKIN, st.pose, AvatarBodyMesh.FACES)
-                    } else {
-                        val skinned = AvatarBodyMesh.skinFor(st.pose)
-                        for (i in d.faces.indices) {
-                            if (i < skinned.size) {
-                                GlesGeometryBuilder.updateStaticVertices(
-                                    d.faces[i],
-                                    skinned[i],
-                                    scratchPool = sharedPool.geometryScratchPool,
-                                )
+            }
+
+            for (localId in animatedDrawnIds) {
+                val d = drawn[localId] ?: continue
+                val o = scene.get(localId) ?: continue
+                if (o.isAvatar) {
+                    scene.interpolatedWorldTransform(o, nowNanos)?.let { wt ->
+                        updateObjectTransform(d, o, wt.first, wt.second, null, null)
+                    }
+                    val st = avatarTracker.stateFor(localId) ?: continue
+                    if (d.appliedJellyDoll != st.jellyDolled) {
+                        d.appliedJellyDoll = st.jellyDolled
+                        drawCacheInvalidated = true
+                    }
+                    if (d.appliedPoseRevision != st.poseRevision) {
+                        if (d.isGpuSkinned) {
+                            if (updateRiggedPose(d, AvatarBodyMesh.SKIN, st.pose, AvatarBodyMesh.FACES)) {
+                                drawCacheInvalidated = true
+                            }
+                        } else {
+                            val skinned = AvatarBodyMesh.skinFor(st.pose)
+                            for (i in d.faces.indices) {
+                                if (i < skinned.size) {
+                                    updateStaticVertices(d.faces[i], skinned[i])
+                                }
                             }
                         }
+                        d.appliedPoseRevision = st.poseRevision
                     }
-                    d.appliedPoseRevision = st.poseRevision
-                    drawCacheInvalidated = true
-                }
-            } else if (d.isBodyAttachment && d.ownerAvatarLocalId != null) {
-                val ownerAv = session.scene.get(d.ownerAvatarLocalId)
-                val attachRoot = session.scene.attachmentRoot(o)
-                if (ownerAv != null && attachRoot != null) {
-                    session.scene.interpolatedWorldTransform(ownerAv, nowNanos)?.let { avWt ->
-                        updateObjectTransform(d, o, avWt.first, avWt.second, ownerAv, attachRoot)
+                } else if (d.isBodyAttachment && d.ownerAvatarLocalId != null) {
+                    val ownerAv = scene.get(d.ownerAvatarLocalId)
+                    val attachRoot = scene.attachmentRoot(o)
+                    if (ownerAv != null && attachRoot != null) {
+                        scene.interpolatedWorldTransform(ownerAv, nowNanos)?.let { avWt ->
+                            updateObjectTransform(d, o, avWt.first, avWt.second, ownerAv, attachRoot)
+                        }
                     }
+                    if (d.isRiggedAttachment && d.riggedDecoded?.skin != null) {
+                        reskinRiggedIfNeeded(d, d.ownerAvatarLocalId, isAnimesh = false)
+                    }
+                } else if (d.isAnimesh && d.riggedDecoded?.skin != null) {
+                    reskinRiggedIfNeeded(d, localId, isAnimesh = true)
                 }
-                if (d.isRiggedAttachment && d.riggedDecoded?.skin != null) {
-                    reskinRiggedIfNeeded(d, d.ownerAvatarLocalId, isAnimesh = false)
-                } else if (d.baseFlexMesh != null && o.flexible != null && dt > 0f) {
-                    val flex = o.flexible!!
+            }
+
+            if (dt > 0f && flexDrawnIds.isNotEmpty()) {
+                for (localId in flexDrawnIds) {
+                    val d = drawn[localId] ?: continue
+                    val baseFlex = d.baseFlexMesh ?: continue
+                    val o = scene.get(localId) ?: continue
+                    val flex = o.flexible ?: continue
                     for (i in d.faces.indices) {
-                        if (i < d.baseFlexMesh.size) {
-                            val deformed = flex.deformFace(d.baseFlexMesh[i], elapsedSeconds)
-                            GlesGeometryBuilder.updateStaticVertices(
-                                d.faces[i],
-                                deformed,
-                                scratchPool = sharedPool.geometryScratchPool,
-                            )
+                        if (i < baseFlex.size) {
+                            val deformed = flex.deformFace(baseFlex[i], elapsedSeconds)
+                            updateStaticVertices(d.faces[i], deformed)
                         }
                     }
                 }
-            } else if (d.isAnimesh && d.riggedDecoded?.skin != null) {
-                reskinRiggedIfNeeded(d, localId, isAnimesh = true)
-            } else if (d.baseFlexMesh != null && o.flexible != null && dt > 0f) {
-                val flex = o.flexible!!
-                for (i in d.faces.indices) {
-                    if (i < d.baseFlexMesh.size) {
-                        val deformed = flex.deformFace(d.baseFlexMesh[i], elapsedSeconds)
-                        GlesGeometryBuilder.updateStaticVertices(
-                            d.faces[i],
-                            deformed,
-                            scratchPool = sharedPool.geometryScratchPool,
-                        )
-                    }
-                }
             }
+
+            return drawCacheInvalidated
         }
-        if (drawCacheInvalidated) retainedDrawCache.invalidate()
     }
 
     private fun syncLights(eye: Vec3) {
@@ -2221,9 +2171,17 @@ class GlesWorldRenderer(
 
         sharedPool.pumpAsyncStreams(textureFetcher, prepareTopDownSlab = false)
         val preUploaded = tex.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
-        if (preUploaded.isNotEmpty()) {
+        val matVersion = materialFetcher?.completionVersion ?: 0L
+        if (shouldInvalidateDrawCacheForTextures(
+                preUploadedCount = preUploaded.size,
+                hasPendingDrawTextures = hasPendingDrawTextures,
+                materialVersion = matVersion,
+                lastMaterialVersion = lastMaterialCompletionVersion,
+            )
+        ) {
             retainedDrawCache.invalidate()
         }
+        lastMaterialCompletionVersion = matVersion
         @Suppress("ktlint:standard:multiline-expression-wrapping")
         val buckets = retainedDrawCache.getOrRebuild(
             sceneVersion = session.scene.structuralVersion,
@@ -2231,7 +2189,7 @@ class GlesWorldRenderer(
             camX = camPos[0],
             camY = camPos[1],
             camZ = camPos[2],
-            hasPendingTextures = hasPendingDrawTextures,
+            hasPendingTextures = false,
         ) {
             var pending = buildDrawItems(tex)
             if (pending && tex.canAcceptForegroundUpload()) {
@@ -2244,7 +2202,6 @@ class GlesWorldRenderer(
             hasPendingDrawTextures = pending || tex.uploadsDeferredThisFrame
             scratchDrawItems
         }
-        if (hasPendingDrawTextures) retainedDrawCache.invalidate()
 
         val lookSnap = cinematicLook
         val grade = CinematicLook.resolve(lookSnap)
@@ -3146,19 +3103,7 @@ class GlesWorldRenderer(
         }
     }
 
-    private fun updateWornHuds() = wornHudTracker.updateMultiHud(
-        ownLocalId = ownLocalId,
-        multiHudState = multiHudState,
-        onWornHudsChanged = { wornHuds = it },
-        onVisibilityChanged = {
-            val activeGrab = activeHudGrab
-            if (activeGrab != null && activeGrab.hudRootId !in visibleHudIds) {
-                cancelActiveHudGrab()
-            }
-            if (visibleHudIds.isEmpty()) hudEditLayoutMode = false
-            attachedSurface?.invalidateVirtualNodes()
-        },
-    )
+    private fun updateWornHuds() = hudControls.updateWornHuds(ownLocalId)
 
     private fun dispatchViewportTap(
         hostView: android.view.View,
@@ -3169,13 +3114,7 @@ class GlesWorldRenderer(
         val h = hostView.height
         if (w <= 0 || h <= 0) return false
         val isDiagPick = diagnosticPickMode
-        if (!isDiagPick && visibleHudIds.isNotEmpty()) {
-            if (hudEditLayoutMode) return false
-            if (hudPass?.onTap(visibleHudIds, ::hudTransformFor, tapX, tapY, w, h) == true) {
-                LinkpointHaptics.perform(hostView, HapticEffect.HUD_TAP, hapticsEnabled)
-                return true
-            }
-        }
+        hudControls.dispatchHudTap(hostView, tapX, tapY, isDiagPick)?.let { return it }
         val pose = lastCameraPose
         val fov = fovDegrees
         val stereoEyes =
@@ -3444,6 +3383,7 @@ class GlesWorldRenderer(
         if (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow()) {
             for (d in drawn.values) d.destroy()
             drawn.clear()
+            dynamicDrawnIndex.clear()
             readyAttachmentsVersion++
             retainedDrawCache.clear()
             particleBatches.clear()
@@ -3473,81 +3413,13 @@ class GlesWorldRenderer(
         cameraRig = cameraRig,
         touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(16f),
         tapMaxDurationMs = ViewportTapDetector.DEFAULT_TAP_MAX_DURATION_MS,
-        isHudEditActive = { displayedHudId != null && hudEditLayoutMode },
-        onHudPinch = { ratio ->
-            multiHudState.multiplyScale(ratio)
-        },
-        onHudPan = { panDx, panDy, viewHeight ->
-            val unit = (viewHeight.coerceAtLeast(1) / 2f)
-            multiHudState.nudgeOffset(-panDx / unit, -panDy / unit)
-        },
-        onHudGrabDown = { v, x, y ->
-            val hudEditActive = displayedHudId != null && hudEditLayoutMode
-            if (!hudEditActive && !diagnosticPickMode && visibleHudIds.isNotEmpty() && v.width > 0 && v.height > 0) {
-                val hit = hudPass?.pickAt(visibleHudIds, ::hudTransformFor, x, y, v.width, v.height)
-                if (hit != null && session.beginTouchObject(
-                        hit.pick.localId,
-                        hit.pick.faceIndex,
-                        hit.position,
-                        hit.pick.uv,
-                        hit.pick.st,
-                    )
-                ) {
-                    activeHudGrab = hit
-                    LinkpointHaptics.perform(v, HapticEffect.HUD_TAP, hapticsEnabled)
-                    true
-                } else {
-                    activeHudGrab = null
-                    false
-                }
-            } else {
-                cancelActiveHudGrab()
-                false
-            }
-        },
-        onHudGrabMove = { v, x, y ->
-            val grab = activeHudGrab ?: return@ViewportTouchController
-            val repick = if (v.width > 0 && v.height > 0) {
-                hudPass?.pickHud(grab.hudRootId, hudTransformFor(grab.hudRootId), x, y, v.width, v.height)
-            } else {
-                null
-            }
-            val nextPos = repick?.position
-                ?: HudLayout.touchPosition(
-                    grab.point,
-                    x,
-                    y,
-                    v.width.coerceAtLeast(1).toFloat(),
-                    v.height.coerceAtLeast(1).toFloat(),
-                )
-            val nextFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
-            val nextUv = repick?.pick?.uv ?: grab.pick.uv
-            val nextSt = repick?.pick?.st ?: grab.pick.st
-            activeHudGrab = repick ?: grab.copy(position = nextPos)
-            session.updateTouchObject(grab.pick.localId, nextFace, nextPos, nextUv, nextSt)
-        },
-        onHudGrabUp = { v, x, y ->
-            val grab = activeHudGrab ?: return@ViewportTouchController
-            activeHudGrab = null
-            val repick = if (v.width > 0 && v.height > 0) {
-                hudPass?.pickHud(grab.hudRootId, hudTransformFor(grab.hudRootId), x, y, v.width, v.height)
-            } else {
-                null
-            }
-            val endPos = repick?.position
-                ?: HudLayout.touchPosition(
-                    grab.point,
-                    x,
-                    y,
-                    v.width.coerceAtLeast(1).toFloat(),
-                    v.height.coerceAtLeast(1).toFloat(),
-                )
-            val endFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
-            val endUv = repick?.pick?.uv ?: grab.pick.uv
-            val endSt = repick?.pick?.st ?: grab.pick.st
-            session.endTouchObject(grab.pick.localId, endFace, endPos, endUv, endSt)
-        },
-        onHudGrabCancel = { cancelActiveHudGrab() },
+        isHudEditActive = hudControls::isHudEditActive,
+        onHudPinch = hudControls::onHudPinch,
+        onHudPan = hudControls::onHudPan,
+        onHudGrabDown = hudControls::onHudGrabDown,
+        onHudGrabMove = hudControls::onHudGrabMove,
+        onHudGrabUp = hudControls::onHudGrabUp,
+        onHudGrabCancel = hudControls::onHudGrabCancel,
         isHapticsEnabled = { hapticsEnabled },
         onFallbackTap = { view, x, y -> dispatchViewportTap(view, x, y) },
     )
@@ -3615,3 +3487,121 @@ internal fun modulateSunLightForLightning(
     outRgb[2] = (baseLightRgb[2] * scale).coerceAtMost(3.5f)
     return outRgb
 }
+
+/**
+ * Tracks the subset of drawn OpenGL ES objects that require per-frame dynamic updates
+ * (avatars, body attachments, rigged Animesh, and flexible prims) so
+ * [GlesWorldRenderer.GlesDynamicGeometryStepper] avoids scanning static world prims on every 60 Hz frame.
+ */
+internal class GlesDynamicDrawnIndex {
+    val animatedDrawnIds = HashSet<Long>()
+    val flexDrawnIds = HashSet<Long>()
+
+    fun register(
+        o: SimObject,
+        d: GlesDrawnObject,
+    ) {
+        val id = o.localId
+        if (o.isAvatar ||
+            (d.isBodyAttachment && d.ownerAvatarLocalId != null) ||
+            (d.isAnimesh && d.riggedDecoded?.skin != null)
+        ) {
+            animatedDrawnIds += id
+        } else {
+            animatedDrawnIds.remove(id)
+        }
+        if (d.baseFlexMesh != null && o.flexible != null) {
+            flexDrawnIds += id
+        } else {
+            flexDrawnIds.remove(id)
+        }
+    }
+
+    fun remove(localId: Long) {
+        animatedDrawnIds.remove(localId)
+        flexDrawnIds.remove(localId)
+    }
+
+    fun clear() {
+        animatedDrawnIds.clear()
+        flexDrawnIds.clear()
+    }
+}
+
+/**
+ * Updates bone palettes or CPU-skinned vertices in place for a rigged [GlesDrawnObject].
+ *
+ * Returns `true` only when a backing `FloatArray` (or `faceBoneScratch` array) reference changed
+ * (first allocation or size growth), indicating that cached [GlesDrawItem.boneMatrices] pointers
+ * must be rebuilt. Steady-state in-place updates return `false`.
+ */
+internal fun updateGlesRiggedPoseInPlace(
+    d: GlesDrawnObject,
+    skin: LlMesh.MeshSkin,
+    pose: AvatarPose,
+    rawFaces: List<MeshFace>,
+    flattenBonePalette: (LlMesh.MeshSkin, AvatarPose, FloatArray?) -> FloatArray,
+    updateStaticVertices: (GlesMeshBuffer, MeshFace) -> Unit,
+): Boolean {
+    val faceJoints = d.faceActiveJoints
+    if (faceJoints != null) {
+        val prevBoneScratch = d.boneScratch
+        val flatPal = flattenBonePalette(skin, pose, prevBoneScratch)
+        d.boneScratch = flatPal
+        var refChanged = flatPal !== prevBoneScratch
+        val prevFaceScratch = d.faceBoneScratch
+        val scratch =
+            prevFaceScratch?.takeIf { it.size == d.faces.size }
+                ?: arrayOfNulls<FloatArray?>(d.faces.size).also {
+                    d.faceBoneScratch = it
+                    refChanged = true
+                }
+        var cpuPal: Array<FloatArray>? = null
+        for (i in d.faces.indices) {
+            val active = faceJoints.getOrNull(i)
+            if (active != null && d.faces[i].isRigged) {
+                val prevFaceArr = scratch[i]
+                val nextFaceArr = MeshSkinner.flattenCompactedPalette(flatPal, active, prevFaceArr)
+                scratch[i] = nextFaceArr
+                if (nextFaceArr !== prevFaceArr) {
+                    refChanged = true
+                }
+            } else {
+                val rawFace = rawFaces.firstOrNull { it.faceIndex == d.faces[i].faceIndex } ?: rawFaces.getOrNull(i)
+                if (rawFace != null) {
+                    val pal =
+                        cpuPal ?: Array(skin.jointNames.size) { j ->
+                            flatPal.copyOfRange(j * 16, j * 16 + 16)
+                        }.also { cpuPal = it }
+                    updateStaticVertices(d.faces[i], MeshSkinner.skinFace(rawFace, skin, pose, pal))
+                }
+            }
+        }
+        return refChanged
+    }
+    if (d.isGpuSkinned) {
+        val prevBoneScratch = d.boneScratch
+        val flatPal = flattenBonePalette(skin, pose, prevBoneScratch)
+        d.boneScratch = flatPal
+        return flatPal !== prevBoneScratch
+    }
+    val pal = MeshSkinner.palette(skin, pose)
+    for (i in d.faces.indices) {
+        if (i < rawFaces.size) {
+            updateStaticVertices(d.faces[i], MeshSkinner.skinFace(rawFaces[i], skin, pose, pal))
+        }
+    }
+    return false
+}
+
+/**
+ * Pure-Kotlin helper deciding whether [RetainedGlesDrawCache] should be invalidated before drawing
+ * a frame based on actual texture uploads or newly completed materials rather than unconditionally
+ * invalidating whenever pending textures remain in flight.
+ */
+internal fun shouldInvalidateDrawCacheForTextures(
+    preUploadedCount: Int,
+    hasPendingDrawTextures: Boolean,
+    materialVersion: Long,
+    lastMaterialVersion: Long,
+): Boolean = preUploadedCount > 0 || (hasPendingDrawTextures && materialVersion != lastMaterialVersion)

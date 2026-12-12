@@ -1,5 +1,6 @@
 package app.linkpoint.core.tools
 
+import app.linkpoint.core.model.InventoryItem
 import java.util.UUID
 import kotlin.random.Random
 
@@ -106,7 +107,9 @@ enum class AoSlot(val label: String, val shortLabel: String) {
     SIT("Sitting", "Sit"),
     GROUND_SIT("Ground Sit", "Ground Sit"),
     JUMP("Jumping", "Jump"),
+    FALL("Falling", "Fall"),
     CROUCH("Crouching", "Crouch"),
+    CROUCH_WALK("Crouch Walking", "Crouch Walk"),
     TURN_LEFT("Turning Left", "Turn L"),
     TURN_RIGHT("Turning Right", "Turn R"),
     ;
@@ -175,6 +178,10 @@ data class AoLocomotionState(
     val isRunning: Boolean = false,
     val isSeated: Boolean = false,
     val isGroundSitting: Boolean = false,
+    val isFalling: Boolean = false,
+    val isJumping: Boolean = false,
+    val isCrouching: Boolean = false,
+    val isCrouchWalking: Boolean = false,
 ) {
     fun detectSlot(): AoSlot = when {
         isGroundSitting -> AoSlot.GROUND_SIT
@@ -188,9 +195,13 @@ data class AoLocomotionState(
             else -> AoSlot.HOVER
         }
 
-        up > 0 -> AoSlot.JUMP
+        isFalling -> AoSlot.FALL
 
-        up < 0 -> AoSlot.CROUCH
+        isJumping || up > 0 -> AoSlot.JUMP
+
+        isCrouchWalking || ((isCrouching || up < 0) && (forward != 0 || strafe != 0)) -> AoSlot.CROUCH_WALK
+
+        isCrouching || up < 0 -> AoSlot.CROUCH
 
         forward != 0 || strafe != 0 -> if (isRunning) AoSlot.RUN else AoSlot.WALK
 
@@ -336,6 +347,7 @@ class ClientAoController(
         if (direct.isNotEmpty()) return direct
         return when (slot) {
             AoSlot.RUN -> set.animationsFor(AoSlot.WALK)
+            AoSlot.CROUCH_WALK -> set.animationsFor(AoSlot.CROUCH)
             AoSlot.FLY_UP, AoSlot.FLY_DOWN -> set.animationsFor(AoSlot.FLY).ifEmpty { set.animationsFor(AoSlot.HOVER) }
             AoSlot.HOVER -> set.animationsFor(AoSlot.FLY)
             AoSlot.TURN_LEFT, AoSlot.TURN_RIGHT -> set.animationsFor(AoSlot.STAND)
@@ -434,5 +446,218 @@ object AoCodec {
         }
         val resolvedActive = if (sets.any { it.id == activeId }) activeId else sets.first().id
         return AoProfile(enabled = enabled, activeSetId = resolvedActive, sets = sets)
+    }
+}
+
+/** Parsed animation name mappings extracted from a ZHAO-II / Firestorm AO notecard. */
+data class ZhaoAoParseResult(
+    val slots: Map<AoSlot, List<String>> = emptyMap(),
+    val ignoredHeaders: List<String> = emptyList(),
+) {
+    val totalReferencedCount: Int get() = slots.values.sumOf { it.size }
+    val isEmpty: Boolean get() = slots.isEmpty()
+}
+
+/** Outcome of resolving and importing a ZHAO-II AO notecard against inventory animations. */
+data class ZhaoAoImportResult(
+    val setId: String?,
+    val setName: String,
+    val importedCount: Int,
+    val populatedSlotCount: Int,
+    val missingAnimations: List<String> = emptyList(),
+    val resolvedSlots: Map<AoSlot, List<AoAnimEntry>> = emptyMap(),
+)
+
+/**
+ * Pure, JVM-testable parser and inventory animation resolver for standard ZHAO-II and Firestorm
+ * AO configuration notecards (`[ Standing ] anim1|anim2`, comments starting with `#` or `//`).
+ */
+object ZhaoAoNotecardParser {
+    const val ANIMATION_ASSET_TYPE = 20
+
+    private val HEADER_TO_SLOT: Map<String, AoSlot> =
+        mapOf(
+            "standing" to AoSlot.STAND,
+            "walking" to AoSlot.WALK,
+            "running" to AoSlot.RUN,
+            "flying" to AoSlot.FLY,
+            "hovering" to AoSlot.HOVER,
+            "hovering up" to AoSlot.FLY_UP,
+            "flying up" to AoSlot.FLY_UP,
+            "hovering down" to AoSlot.FLY_DOWN,
+            "flying down" to AoSlot.FLY_DOWN,
+            "sitting" to AoSlot.SIT,
+            "sitting on ground" to AoSlot.GROUND_SIT,
+            "ground sitting" to AoSlot.GROUND_SIT,
+            "ground sit" to AoSlot.GROUND_SIT,
+            "jumping" to AoSlot.JUMP,
+            "crouching" to AoSlot.CROUCH,
+            "turning left" to AoSlot.TURN_LEFT,
+            "turning right" to AoSlot.TURN_RIGHT,
+        )
+
+    private val WHITESPACE_REGEX = Regex("\\s+")
+
+    /**
+     * Parses a ZHAO-II or Firestorm AO notecard body into [AoSlot] -> ordered unique animation
+     * names. Supports inline (`[ Standing ]stand1|stand2`) and multi-line section entries,
+     * case-insensitive headers with extra internal spaces, and `#`/`//` comment lines.
+     */
+    fun parse(text: String): ZhaoAoParseResult {
+        if (text.isBlank()) return ZhaoAoParseResult()
+        val slotBuckets = LinkedHashMap<AoSlot, LinkedHashMap<String, String>>()
+        val ignoredHeaders = LinkedHashMap<String, String>()
+        var currentSlot: AoSlot? = null
+        var firstLine = true
+
+        for (rawLine in text.lineSequence()) {
+            val cleanedLine = if (firstLine) {
+                firstLine = false
+                rawLine.removePrefix("\uFEFF")
+            } else {
+                rawLine
+            }
+            val trimmed = cleanedLine.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("//")) {
+                continue
+            }
+
+            if (trimmed.startsWith("[")) {
+                val closeIdx = trimmed.indexOf(']')
+                if (closeIdx > 0) {
+                    val rawHeader = trimmed.substring(1, closeIdx).trim()
+                    val normalizedHeader = normalizeHeader(rawHeader)
+                    val matchedSlot = HEADER_TO_SLOT[normalizedHeader]
+                    if (matchedSlot != null) {
+                        currentSlot = matchedSlot
+                        val remainder = trimmed.substring(closeIdx + 1).trim()
+                        if (remainder.isNotEmpty()) {
+                            addPipeSeparatedNames(slotBuckets, matchedSlot, remainder)
+                        }
+                    } else {
+                        currentSlot = null
+                        if (rawHeader.isNotEmpty()) {
+                            ignoredHeaders.putIfAbsent(normalizedHeader, rawHeader)
+                        }
+                    }
+                    continue
+                }
+            }
+
+            val activeSlot = currentSlot ?: continue
+            addPipeSeparatedNames(slotBuckets, activeSlot, trimmed)
+        }
+
+        val resolvedSlots = LinkedHashMap<AoSlot, List<String>>()
+        for ((slot, namesByLower) in slotBuckets) {
+            if (namesByLower.isNotEmpty()) {
+                resolvedSlots[slot] = namesByLower.values.toList()
+            }
+        }
+        return ZhaoAoParseResult(
+            slots = resolvedSlots,
+            ignoredHeaders = ignoredHeaders.values.toList(),
+        )
+    }
+
+    /**
+     * Resolves parsed animation names against [preferredAnimations] (typically sibling items in
+     * the notecard's parent folder) first, then [fallbackAnimations] (other loaded inventory
+     * animations). Only items with [InventoryItem.assetType] == [ANIMATION_ASSET_TYPE] are matched.
+     */
+    fun resolve(
+        parsed: ZhaoAoParseResult,
+        preferredAnimations: Iterable<InventoryItem>,
+        fallbackAnimations: Iterable<InventoryItem> = emptyList(),
+        setName: String = "Imported AO",
+    ): ZhaoAoImportResult {
+        val preferredExact = HashMap<String, InventoryItem>()
+        val preferredLower = HashMap<String, InventoryItem>()
+        indexAnimations(preferredAnimations, preferredExact, preferredLower)
+
+        val fallbackExact = HashMap<String, InventoryItem>()
+        val fallbackLower = HashMap<String, InventoryItem>()
+        indexAnimations(fallbackAnimations, fallbackExact, fallbackLower)
+
+        val resolvedSlots = LinkedHashMap<AoSlot, List<AoAnimEntry>>()
+        val missingByLower = LinkedHashMap<String, String>()
+
+        for ((slot, animNames) in parsed.slots) {
+            val entries = ArrayList<AoAnimEntry>(animNames.size)
+            val seenAssetIds = HashSet<UUID>()
+            for (animName in animNames) {
+                val lower = animName.lowercase()
+                val match = preferredExact[animName]
+                    ?: preferredLower[lower]
+                    ?: fallbackExact[animName]
+                    ?: fallbackLower[lower]
+                if (match != null) {
+                    val assetId = match.assetId ?: match.id
+                    if (seenAssetIds.add(assetId)) {
+                        entries += AoAnimEntry(
+                            itemId = match.id,
+                            assetId = assetId,
+                            name = match.name.ifBlank { animName },
+                        )
+                    }
+                } else {
+                    missingByLower.putIfAbsent(lower, animName)
+                }
+            }
+            if (entries.isNotEmpty()) {
+                resolvedSlots[slot] = entries
+            }
+        }
+
+        return ZhaoAoImportResult(
+            setId = null,
+            setName = setName.trim().ifBlank { "Imported AO" },
+            importedCount = resolvedSlots.values.sumOf { it.size },
+            populatedSlotCount = resolvedSlots.size,
+            missingAnimations = missingByLower.values.toList(),
+            resolvedSlots = resolvedSlots,
+        )
+    }
+
+    fun parseAndResolve(
+        text: String,
+        preferredAnimations: Iterable<InventoryItem>,
+        fallbackAnimations: Iterable<InventoryItem> = emptyList(),
+        setName: String = "Imported AO",
+    ): ZhaoAoImportResult = resolve(
+        parsed = parse(text),
+        preferredAnimations = preferredAnimations,
+        fallbackAnimations = fallbackAnimations,
+        setName = setName,
+    )
+
+    private fun normalizeHeader(raw: String): String = raw.trim().replace(WHITESPACE_REGEX, " ").lowercase()
+
+    private fun addPipeSeparatedNames(
+        buckets: MutableMap<AoSlot, LinkedHashMap<String, String>>,
+        slot: AoSlot,
+        rawList: String,
+    ) {
+        val slotMap = buckets.getOrPut(slot) { LinkedHashMap() }
+        for (part in rawList.split('|')) {
+            val name = part.trim()
+            if (name.isNotEmpty()) {
+                slotMap.putIfAbsent(name.lowercase(), name)
+            }
+        }
+    }
+
+    private fun indexAnimations(
+        items: Iterable<InventoryItem>,
+        exactMap: MutableMap<String, InventoryItem>,
+        lowerMap: MutableMap<String, InventoryItem>,
+    ) {
+        for (item in items) {
+            if (item.assetType != ANIMATION_ASSET_TYPE) continue
+            val trimmed = item.name.trim()
+            if (trimmed.isEmpty()) continue
+            exactMap.putIfAbsent(trimmed, item)
+            lowerMap.putIfAbsent(trimmed.lowercase(), item)
+        }
     }
 }

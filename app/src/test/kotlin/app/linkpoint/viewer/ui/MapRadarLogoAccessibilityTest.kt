@@ -212,11 +212,11 @@ class MapRadarLogoAccessibilityTest {
         assertFalse(RadarAccessibility.handleRadarKeyEvent(Key.Escape, KeyEventType.KeyDown) { keyActivated++ })
         assertEquals(2, keyActivated)
 
-        // Verify clickable resident rows carry Role.Button and selected state in PeopleScreens.kt
+        // Verify clickable resident & radar object rows carry Role.Button and selected state in PeopleScreens.kt
         val peopleSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
         assertEquals(
-            "Both FriendsScreen and RadarScreen clickable resident rows should specify role = Role.Button",
-            2,
+            "FriendsScreen, RadarScreen avatar, and RadarScreen object clickable rows should specify role = Role.Button",
+            3,
             Regex("""role\s*=\s*Role\.Button""").findAll(peopleSource).count(),
         )
         assertTrue(

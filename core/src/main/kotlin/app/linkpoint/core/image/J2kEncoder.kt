@@ -41,7 +41,6 @@ data class J2kEncodeResult(
  */
 object J2kEncoder {
     const val SL_MAX_TEXTURE_DIMENSION = 1024
-    const val MAX_SL_TEXTURE_DIMENSION = SL_MAX_TEXTURE_DIMENSION
     private const val MIN_POT_DIMENSION = 4
     private const val CODE_BLOCK_LOG2 = 6 // 64x64 code-blocks
     private const val GUARD_BITS = 2
@@ -166,51 +165,6 @@ object J2kEncoder {
             }
         }
         return dst
-    }
-
-    /**
-     * Computes the nearest valid Second Life power-of-two texture dimensions for [width] × [height],
-     * clamped to `[1, maxDimension]`.
-     */
-    fun targetPowerOfTwoDimensions(
-        width: Int,
-        height: Int,
-        maxDimension: Int = MAX_SL_TEXTURE_DIMENSION,
-    ): Pair<Int, Int> {
-        require(width > 0 && height > 0) { "Image dimensions must be positive ($width x $height)" }
-        val maxPot = highestPowerOfTwoAtMost(maxDimension.coerceAtLeast(1))
-        return nearestPowerOfTwo(width, maxPot) to nearestPowerOfTwo(height, maxPot)
-    }
-
-    /**
-     * Encodes an interleaved 8-bit RGBA buffer ([width] × [height] × 4 bytes, top row first) into
-     * a lossless reversible 5/3 JPEG 2000 codestream. When [stripOpaqueAlpha] is true and every
-     * pixel has alpha == 255, encodes a 3-component RGB codestream instead of 4-component RGBA.
-     */
-    fun encodeRgba(
-        rgba: ByteArray,
-        width: Int,
-        height: Int,
-        stripOpaqueAlpha: Boolean = false,
-    ): ByteArray {
-        require(width > 0 && height > 0) { "Invalid dimensions: $width x $height" }
-        val expected = width * height * 4
-        require(rgba.size >= expected) { "RGBA buffer too small: ${rgba.size} < $expected" }
-        if (stripOpaqueAlpha && isAllOpaque(rgba, width * height)) {
-            val rgb = ByteArray(width * height * 3)
-            var s = 0
-            var d = 0
-            val count = width * height
-            for (i in 0 until count) {
-                rgb[d] = rgba[s]
-                rgb[d + 1] = rgba[s + 1]
-                rgb[d + 2] = rgba[s + 2]
-                s += 4
-                d += 3
-            }
-            return encodeCodestream(rgb, width, height, components = 3)
-        }
-        return encodeCodestream(rgba, width, height, components = 4)
     }
 
     /**
@@ -395,36 +349,6 @@ object J2kEncoder {
         // EOC
         u16(0xFFD9)
         return out.toByteArray()
-    }
-
-    private fun isAllOpaque(
-        rgba: ByteArray,
-        pixelCount: Int,
-    ): Boolean {
-        var idx = 3
-        for (i in 0 until pixelCount) {
-            if (rgba[idx] != (-1).toByte()) return false
-            idx += 4
-        }
-        return true
-    }
-
-    private fun highestPowerOfTwoAtMost(v: Int): Int {
-        var p = 1
-        while ((p shl 1) in 1..v) p = p shl 1
-        return p
-    }
-
-    private fun nearestPowerOfTwo(
-        v: Int,
-        maxPot: Int,
-    ): Int {
-        if (v <= 1) return 1
-        if (v >= maxPot) return maxPot
-        if ((v and (v - 1)) == 0) return v
-        val lower = highestPowerOfTwoAtMost(v)
-        val upper = min(lower shl 1, maxPot)
-        return if (v - lower < upper - v) lower else upper
     }
 
     private fun maxLevelsFor(
@@ -1196,10 +1120,9 @@ object J2kEncoder {
             }
         }
 
-        private fun zcContextAny(i: Int): Boolean =
-            (
-                sig(i - 1) + sig(i + 1) + sig(i - stride) + sig(i - stride - 1) + sig(i - stride + 1) +
-                    sig(i + stride) + sig(i + stride - 1) + sig(i + stride + 1)
+        private fun zcContextAny(i: Int): Boolean = (
+            sig(i - 1) + sig(i + 1) + sig(i - stride) + sig(i - stride - 1) + sig(i - stride + 1) +
+                sig(i + stride) + sig(i + stride - 1) + sig(i + stride + 1)
             ) != 0
 
         private fun signContribution(

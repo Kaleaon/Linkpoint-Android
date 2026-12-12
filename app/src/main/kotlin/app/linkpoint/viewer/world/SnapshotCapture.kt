@@ -25,8 +25,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.math.abs
@@ -89,9 +90,11 @@ object SnapshotCapture {
 
     private const val MAX_ENDPOINT_THUMBNAIL_RAW_BYTES = 28 * 1024
     private const val ASPECT_EPSILON = 1e-3
+    private val snapshotTimestampFmt: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.US)
 
     /** Default inventory/file name for a newly captured snapshot (`Linkpoint Snapshot yyyyMMdd_HHmmss`). */
-    fun defaultSnapshotName(now: Date = Date()): String = "Linkpoint Snapshot ${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(now)}"
+    fun defaultSnapshotName(now: Instant = Instant.now()): String = "Linkpoint Snapshot ${now.atZone(ZoneId.systemDefault()).format(snapshotTimestampFmt)}"
 
     /** Resolve the pixel dimensions for [resolution] given a source viewport size. */
     fun computeTargetDimensions(
@@ -330,6 +333,31 @@ object SnapshotCapture {
         } finally {
             if (framed !== bitmap && !framed.isRecycled) {
                 framed.recycle()
+            }
+        }
+    }
+
+    /**
+     * Decode an existing [CapturedSnapshot.jpegBytes] buffer and encode it into a power-of-two
+     * `.j2c` codestream via [encodeBitmapToJ2c] and [J2kEncoder], reusing the canonical snapshot
+     * encoding pipeline without introducing a duplicate capture path.
+     */
+    suspend fun encodeJpegBytesToJ2c(
+        jpegBytes: ByteArray,
+        maxDimension: Int = 512,
+    ): SnapshotJ2kPayload? = withContext(Dispatchers.Default) {
+        if (jpegBytes.isEmpty()) return@withContext null
+        val bmp = BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size) ?: return@withContext null
+        try {
+            encodeBitmapToJ2c(
+                bitmap = bmp,
+                resolution = SnapshotResolution.NATIVE,
+                framingMode = SnapshotFramingMode.FIT,
+                maxDimension = maxDimension,
+            )
+        } finally {
+            if (!bmp.isRecycled) {
+                bmp.recycle()
             }
         }
     }
@@ -710,5 +738,5 @@ object SnapshotCapture {
         return fileName
     }
 
-    private fun timestamp(): String = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+    private fun timestamp(): String = Instant.now().atZone(ZoneId.systemDefault()).format(snapshotTimestampFmt)
 }

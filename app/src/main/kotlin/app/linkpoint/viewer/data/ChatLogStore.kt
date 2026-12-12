@@ -1,8 +1,9 @@
 package app.linkpoint.viewer.data
 
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** A single persisted local chat, direct IM, or group chat transcript line. */
@@ -71,12 +72,12 @@ class ChatLogStore(
         const val CHANNEL_LOCAL = "local"
         private const val MAX_LOG_BYTES = 4L * 1024L * 1024L
         private const val MAX_RETAINED_LINES = 8_000
+        private val exportTimeFmt: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.US)
 
-        fun sanitizeKey(raw: String): String =
-            raw.trim().lowercase(Locale.US).replace(Regex("[^a-z0-9._-]"), "_").ifBlank { "default" }
+        fun sanitizeKey(raw: String): String = raw.trim().lowercase(Locale.US).replace(Regex("[^a-z0-9._-]"), "_").ifBlank { "default" }
 
-        private fun esc(s: String): String =
-            s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "")
+        private fun esc(s: String): String = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "")
 
         private fun unesc(s: String): String {
             val sb = StringBuilder(s.length)
@@ -99,8 +100,7 @@ class ChatLogStore(
             return sb.toString()
         }
 
-        fun encodeRecord(r: ChatLogRecord): String =
-            "${r.timestampMs}\t${esc(r.channelKey)}\t${esc(r.channelLabel)}\t${esc(r.senderName)}\t${if (r.outgoing) "1" else "0"}\t${esc(r.message)}"
+        fun encodeRecord(r: ChatLogRecord): String = "${r.timestampMs}\t${esc(r.channelKey)}\t${esc(r.channelLabel)}\t${esc(r.senderName)}\t${if (r.outgoing) "1" else "0"}\t${esc(r.message)}"
 
         fun decodeRecord(line: String): ChatLogRecord? {
             if (line.isBlank()) return null
@@ -151,17 +151,17 @@ class ChatLogStore(
             records: List<ChatLogRecord>,
             accountLabel: String,
             channelLabel: String = "All Channels",
-        ): String {
-            val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
-            return buildString {
-                appendLine("# Linkpoint Chat Log — $accountLabel ($channelLabel)")
-                appendLine("# Entries: ${records.size}")
-                appendLine()
-                for (r in records) {
-                    val ts = fmt.format(Date(r.timestampMs))
-                    val dir = if (r.outgoing) "You" else r.senderName.ifBlank { "Unknown" }
-                    appendLine("[$ts] [${r.channelLabel}] $dir: ${r.message}")
-                }
+        ): String = buildString {
+            appendLine("# Linkpoint Chat Log — $accountLabel ($channelLabel)")
+            appendLine("# Entries: ${records.size}")
+            appendLine()
+            for (r in records) {
+                val ts =
+                    Instant.ofEpochMilli(r.timestampMs)
+                        .atZone(ZoneId.systemDefault())
+                        .format(exportTimeFmt)
+                val dir = if (r.outgoing) "You" else r.senderName.ifBlank { "Unknown" }
+                appendLine("[$ts] [${r.channelLabel}] $dir: ${r.message}")
             }
         }
     }

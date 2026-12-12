@@ -86,6 +86,67 @@ class GlesEngineTest {
     }
 
     @Test
+    fun shaderCatalogEnforcesDialectTokensVersionHeaderAndEs2IsolationForAllPrograms() {
+        for (id in GlesShaderProgramId.entries) {
+            val es3 = GlesShaderCatalog.shaderPair(id, useEs3 = true)
+            val es2 = GlesShaderCatalog.shaderPair(id, useEs3 = false)
+
+            assertEquals("${id.name} ES3 label", "gles30", es3.glslVersionLabel)
+            assertEquals("${id.name} ES2 label", "gles20", es2.glslVersionLabel)
+
+            // Line 1 must be the exact #version directive with zero leading blank lines or whitespace.
+            assertEquals("${id.name} ES3 VS line 1", "#version 300 es", es3.vertexSource.lineSequence().first())
+            assertEquals("${id.name} ES3 FS line 1", "#version 300 es", es3.fragmentSource.lineSequence().first())
+            assertEquals("${id.name} ES2 VS line 1", "#version 100", es2.vertexSource.lineSequence().first())
+            assertEquals("${id.name} ES2 FS line 1", "#version 100", es2.fragmentSource.lineSequence().first())
+
+            // ES 3.0 dialect checks: no ES 2.0 keywords or legacy built-ins.
+            assertFalse("${id.name} ES3 VS must not use attribute", es3.vertexSource.contains("attribute "))
+            assertFalse("${id.name} ES3 VS must not use varying", es3.vertexSource.contains("varying "))
+            assertFalse("${id.name} ES3 FS must not use varying", es3.fragmentSource.contains("varying "))
+            assertFalse("${id.name} ES3 FS must not use gl_FragColor", es3.fragmentSource.contains("gl_FragColor"))
+            assertFalse("${id.name} ES3 FS must not use texture2D(", es3.fragmentSource.contains("texture2D("))
+            assertTrue("${id.name} ES3 VS must declare in attributes", es3.vertexSource.contains("in vec"))
+            assertTrue("${id.name} ES3 FS must assign fragColor", es3.fragmentSource.contains("fragColor ="))
+
+            // ES 2.0 dialect and fallback isolation checks: no ES 3.0 UBOs, derivatives, shadow maps, or texture(.
+            assertTrue("${id.name} ES2 VS must declare attribute", es2.vertexSource.contains("attribute "))
+            assertFalse("${id.name} ES2 FS must not declare out vec4 fragColor", es2.fragmentSource.contains("out vec4 fragColor"))
+            val combinedEs2 = es2.vertexSource + "\n" + es2.fragmentSource
+            assertFalse("${id.name} ES2 must not use FrameUniforms", combinedEs2.contains("FrameUniforms"))
+            assertFalse("${id.name} ES2 must not use BoneUniforms", combinedEs2.contains("BoneUniforms"))
+            assertFalse("${id.name} ES2 must not use dFdx(", combinedEs2.contains("dFdx("))
+            assertFalse("${id.name} ES2 must not use uShadowMap", combinedEs2.contains("uShadowMap"))
+            assertFalse("${id.name} ES2 must not use ES3 texture(", combinedEs2.contains("texture("))
+        }
+
+        // Rigged shaders must preserve ES3 (56) vs ES2 (24) bone budgets.
+        for (riggedId in listOf(GlesShaderProgramId.RIGGED_MESH, GlesShaderProgramId.SHADOW_RIGGED)) {
+            val es3Vs = GlesShaderCatalog.shaderPair(riggedId, useEs3 = true).vertexSource
+            val es2Vs = GlesShaderCatalog.shaderPair(riggedId, useEs3 = false).vertexSource
+            assertTrue("${riggedId.name} ES3 must size uBones to MAX_GPU_BONES_ES3", es3Vs.contains("uBones[${GlesShaderCatalog.MAX_GPU_BONES_ES3}]"))
+            assertTrue("${riggedId.name} ES3 must wrap uBones in BoneUniforms", es3Vs.contains("BoneUniforms"))
+            assertTrue("${riggedId.name} ES2 must size uBones to MAX_GPU_BONES_ES2", es2Vs.contains("uBones[${GlesShaderCatalog.MAX_GPU_BONES_ES2}]"))
+        }
+
+        // Preserve intentional ES3 vs ES2 visual/math divergences.
+        val skyEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.SKY, useEs3 = true).fragmentSource
+        val skyEs2 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.SKY, useEs3 = false).fragmentSource
+        assertTrue("SKY ES3 must include hash21 star field", skyEs3.contains("hash21("))
+        assertFalse("SKY ES2 must omit hash21 star field", skyEs2.contains("hash21("))
+
+        val terrainEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.TERRAIN, useEs3 = true).fragmentSource
+        val terrainEs2 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.TERRAIN, useEs3 = false).fragmentSource
+        assertTrue("TERRAIN ES3 must include hemispherical ambient modulation", terrainEs3.contains("mix(0.78, 1.12, hemi)"))
+        assertFalse("TERRAIN ES2 must omit hemispherical ambient modulation", terrainEs2.contains("mix(0.78, 1.12, hemi)"))
+
+        val waterEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WATER, useEs3 = true).fragmentSource
+        val waterEs2 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WATER, useEs3 = false).fragmentSource
+        assertTrue("WATER ES3 must use 96.0 specular power", waterEs3.contains("96.0) * 0.95"))
+        assertTrue("WATER ES2 must use 64.0 specular power", waterEs2.contains("64.0) * 0.85"))
+    }
+
+    @Test
     fun litGlesShadersUseInverseTransposeNormalsOnBothEsVersions() {
         for (program in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
             for (useEs3 in listOf(true, false)) {
@@ -201,7 +262,6 @@ class GlesEngineTest {
     fun uiAndSettingsWireSelectableOpenGlEsEngineCleanly() {
         val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
         val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
-        val diagnostics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldDiagnosticsPanel.kt")
         val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
 
         val probe = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/RenderBackendProbe.kt")
@@ -224,17 +284,13 @@ class GlesEngineTest {
             root.contains("key(renderEngineBackend)"),
         )
         assertTrue(
-            "WorldScreen must key inner AndroidView on renderEngineBackend",
-            worldScreen.contains("key(renderEngineBackend)"),
+            "WorldScreen must key inner AndroidView on renderEngineBackend and filamentGraphicsApi",
+            worldScreen.contains("key(renderEngineBackend, filamentGraphicsApi)"),
         )
         assertTrue(
             "WorldScreen must transfer camera and HUD state on engine swap",
             worldScreen.contains("engine.cameraRig.copyFrom(previous.cameraRig)") &&
                 worldScreen.contains("engine.restoreHudLayout("),
-        )
-        assertTrue(
-            "WorldDiagnosticsPanel must accept WorldRenderEngine",
-            diagnostics.contains("renderer: WorldRenderEngine"),
         )
         assertTrue(
             "GraphicsSettingsSection must expose RenderEngineBackend radio selector",

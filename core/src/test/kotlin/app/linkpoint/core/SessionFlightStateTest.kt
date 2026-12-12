@@ -2,12 +2,15 @@ package app.linkpoint.core
 
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ParcelFlags
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.PCode
@@ -16,22 +19,23 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.AoSlot
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.util.UUID
-import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Verifies session-owned flight state (`ViewerSession.isFlying`), movement halting that preserves
@@ -62,8 +66,16 @@ class SessionFlightStateTest {
         raw = emptyMap(),
     )
 
-    private fun controlFlagsOf(agentUpdateBody: ByteArray): Long =
-        ByteBuffer.wrap(agentUpdateBody).order(ByteOrder.LITTLE_ENDIAN).getInt(109).toLong() and 0xFFFFFFFFL
+    private fun controlFlagsOf(agentUpdateBody: ByteArray): Long = ByteBuffer.wrap(agentUpdateBody).order(ByteOrder.LITTLE_ENDIAN).getInt(109).toLong() and 0xFFFFFFFFL
+
+    private fun alwaysRunFlags(sim: FakeSim): List<Boolean> = sim.packets
+        .filter { it.first == Msg.SetAlwaysRun }
+        .map { (_, body) ->
+            val r = WireReader(body)
+            r.uuid() // agentId
+            r.uuid() // sessionId
+            r.bool()
+        }
 
     private fun avatarAnimationPacket(avatarId: UUID, vararg animIds: UUID): Outgoing {
         val w = WireWriter()
@@ -147,6 +159,111 @@ class SessionFlightStateTest {
                 assertEquals(AgentControl.FLY, haltedFlags)
             } finally {
                 s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun haltMovementResetsTransientSprintWithoutAlteringPersistentAlwaysRun() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                assertFalse(s.alwaysRun.value)
+
+                // Transient sprint sends SetAlwaysRun(true); haltMovement resets it to false.
+                s.setMovement(forward = 1, strafe = 0, fast = true)
+                eventually { alwaysRunFlags(sim).takeIf { it == listOf(true) } }
+                assertFalse(s.alwaysRun.value)
+                assertTrue(s.locomotion.value.isRunning)
+
+                s.haltMovement()
+                eventually { alwaysRunFlags(sim).takeIf { it == listOf(true, false) } }
+                assertFalse("haltMovement must not enable persistent alwaysRun", s.alwaysRun.value)
+                assertFalse(s.locomotion.value.isRunning)
+
+                // Persistent alwaysRun remains true across haltMovement without emitting SetAlwaysRun(false).
+                s.setAlwaysRun(true)
+                eventually { alwaysRunFlags(sim).takeIf { it == listOf(true, false, true) } }
+                s.setMovement(forward = 1, strafe = 0, fast = true)
+                s.haltMovement()
+                delay(80)
+                assertTrue("haltMovement must preserve persistent alwaysRun", s.alwaysRun.value)
+                assertEquals(listOf(true, false, true), alwaysRunFlags(sim))
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun haltMovementEmitsPrimaryFireReleaseFlagsAndClearsPendingFlagsWhenDisconnected() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+
+                // 1. Third-person primary fire held -> haltMovement emits LBUTTON_UP once.
+                s.setMovement(forward = 1, strafe = 0, mouselook = false, primaryFire = true)
+                eventually {
+                    sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
+                        (f and AgentControl.LBUTTON_DOWN) != 0L
+                    }
+                }
+                sim.agentUpdates.clear()
+                s.haltMovement()
+                val thirdPersonUp = eventually {
+                    sim.agentUpdates.map(::controlFlagsOf).firstOrNull { f ->
+                        (f and AgentControl.LBUTTON_UP) != 0L
+                    }
+                }
+                assertEquals(0L, thirdPersonUp and AgentControl.LBUTTON_DOWN)
+                assertEquals(0L, thirdPersonUp and AgentControl.AT_POS)
+
+                // Subsequent haltMovement must not re-emit LBUTTON_UP.
+                sim.agentUpdates.clear()
+                s.haltMovement()
+                val afterClear = eventually { sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf) }
+                assertEquals(0L, afterClear and AgentControl.LBUTTON_UP)
+
+                // 2. Mouselook primary fire while flying -> haltMovement preserves FLY and emits ML_LBUTTON_UP.
+                s.setFlying(true)
+                s.setMovement(forward = 1, strafe = 0, fly = true, mouselook = true, primaryFire = true)
+                eventually {
+                    sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
+                        (f and AgentControl.ML_LBUTTON_DOWN) != 0L && (f and AgentControl.FLY) != 0L
+                    }
+                }
+                sim.agentUpdates.clear()
+                s.haltMovement()
+                val mouselookUp = eventually {
+                    sim.agentUpdates.map(::controlFlagsOf).firstOrNull { f ->
+                        (f and AgentControl.ML_LBUTTON_UP) != 0L
+                    }
+                }
+                assertEquals(AgentControl.FLY or AgentControl.ML_LBUTTON_UP, mouselookUp)
+                assertTrue(s.isFlying.value)
+
+                // 3. Disconnected haltMovement clears pendingFireUpFlags and transientRunActive so nothing leaks on reconnect.
+                s.logout()
+                assertEquals(ConnectionState.DISCONNECTED, s.state.value)
+                s.setMovement(forward = 1, strafe = 0, fast = true, mouselook = true, primaryFire = true)
+                s.haltMovement()
+
+                sim.agentUpdates.clear()
+                sim.packets.clear()
+                s.connect(login(sim.socket.localPort, sim.agent))
+                s.setMovement(forward = 0, strafe = 0)
+                val reconnectedFlags = eventually { sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf) }
+                assertEquals(0L, reconnectedFlags and (AgentControl.LBUTTON_UP or AgentControl.ML_LBUTTON_UP))
+                delay(80)
+                assertEquals(emptyList<Boolean>(), alwaysRunFlags(sim))
+            } finally {
+                if (s.state.value != ConnectionState.DISCONNECTED) s.logout()
                 sc.cancel()
             }
         }
@@ -337,12 +454,14 @@ class SessionFlightStateTest {
                         200,
                         Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
                     )
+
                     url.endsWith("/eq") -> events.poll()?.let {
                         HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to listOf(it))).toByteArray())
                     } ?: run {
                         Thread.sleep(25)
                         HttpResponse(499, ByteArray(0))
                     }
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
@@ -389,7 +508,7 @@ class SessionFlightStateTest {
                 )
                 eventually { if (s.parcelAllowsFly.value) true else null }
 
-                // AutoPilot flying to a high altitude updates ViewerSession.isFlying = true, and stopping clears it.
+                // AutoPilot flying to a high altitude updates ViewerSession.isFlying = true, and stopping preserves hover.
                 s.setFlying(false)
                 assertFalse(s.isFlying.value)
                 s.startAutoPilotTo(x = 140f, y = 140f, z = 120f, label = "Sky Platform")
@@ -397,8 +516,388 @@ class SessionFlightStateTest {
                 assertTrue(s.isFlying.value)
 
                 s.stopAutoPilot("Test stop")
-                assertFalse("Stopping AutoPilot must clear isFlying", s.isFlying.value)
+                assertTrue("Stopping airborne AutoPilot must preserve hover flight", s.isFlying.value)
+                assertTrue(s.locomotion.value.isFlying)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun stopAutoPilotWhileFlyingPreservesHoverAndTwoDAutoPilotPreservesFlight() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                s.setAgentPositionForTest(Vec3(100f, 100f, 60f))
+                s.setFlying(true)
+                assertTrue(s.isFlying.value)
+
+                // 2D AutoPilot (targetZ == null) while already flying must not drop flight.
+                assertTrue(s.startAutoPilotTo(x = 140f, y = 100f, z = null, label = "2D Aerial Waypoint"))
+                assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
+                assertTrue("2D AutoPilot must keep active flight", s.isFlying.value)
+                assertTrue("2D AutoPilot locomotion must stay flying", s.locomotion.value.isFlying)
+                assertEquals(1, s.locomotion.value.forward)
+                assertEquals(0, s.locomotion.value.up)
+
+                eventually {
+                    sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
+                        (f and AgentControl.FLY) != 0L && (f and AgentControl.AT_POS) != 0L
+                    }
+                }
+
+                // Stopping AutoPilot while airborne must zero directional movement while preserving FLY.
+                s.stopAutoPilot("Hover stop")
+                assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                assertTrue("stopAutoPilot must keep isFlying true while airborne", s.isFlying.value)
+                assertTrue("stopAutoPilot must keep locomotion.isFlying true", s.locomotion.value.isFlying)
+                assertEquals(0, s.locomotion.value.forward)
+                assertEquals(0, s.locomotion.value.strafe)
+                assertEquals(0, s.locomotion.value.up)
+                assertEquals(0, s.locomotion.value.turn)
+                assertFalse(s.locomotion.value.isRunning)
+
+                val stoppedFlags = eventually {
+                    sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
+                        (f and AgentControl.AT_POS) == 0L &&
+                            (f and AgentControl.LEFT_POS) == 0L &&
+                            (f and AgentControl.UP_POS) == 0L &&
+                            (f and AgentControl.FAST_AT) == 0L
+                    }
+                }
+                assertEquals(AgentControl.FLY, stoppedFlags)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun teleportLocalClearsAutoPilotFlightSitStateCameraAndLatches() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val nowMs = AtomicLong(30_000L)
+            val s = ViewerSession(
+                noHttp,
+                sc,
+                clock = { nowMs.get() },
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                s.setAgentPositionForTest(Vec3(120f, 120f, 25f))
+
+                // Phase 1: Seated with a custom sit camera -> TeleportLocal clears seated state and sitCamera.
+                val seatId = UUID.randomUUID()
+                assertTrue(s.sitOn(seatId))
+                val sitResp = WireWriter()
+                    .uuid(seatId)
+                    .bool(false)
+                    .vec3(0f, 0f, 0.5f)
+                    .quat(0f, 0f, 0f)
+                    .vec3(0f, -2f, 1f)
+                    .vec3(0f, 0f, 0.5f)
+                    .bool(false)
+                sim.inject(Outgoing(Msg.AvatarSitResponse, sitResp.toByteArray(), reliable = true))
+                eventually { s.sitCamera.value }
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 41L,
+                        fullId = sim.agent,
+                        parentId = 99L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(120f, 120f, 25f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                eventually { if (s.isSeated.value) true else null }
+
+                // Unparent avatar as simulator does on teleport, then inject TeleportLocal.
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 41L,
+                        fullId = sim.agent,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(150f, 150f, 30f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                val tpLocal1 = WireWriter()
+                    .uuid(sim.agent)
+                    .u32(0)
+                    .vec3(150f, 150f, 30f)
+                    .vec3(1f, 0f, 0f)
+                    .u32(0)
+                sim.inject(Outgoing(Msg.TeleportLocal, tpLocal1.toByteArray(), reliable = true))
+                eventually {
+                    if (!s.isSeated.value && !s.isGroundSitting.value && s.sitCamera.value == null) true else null
+                }
+                assertFalse(s.isSeated.value)
+                assertFalse(s.isGroundSitting.value)
+                assertFalse(s.locomotion.value.isSeated)
+                assertFalse(s.locomotion.value.isGroundSitting)
+                assertNull(s.sitCamera.value)
+
+                // Phase 2: Arm stand-up latch + active AutoPilot + flight before TeleportLocal arrives.
+                assertTrue(s.standUp())
+                s.setFlying(true)
+                assertTrue(s.startAutoPilotTo(x = 180f, y = 180f, z = 80f, label = "Pre-TP Target"))
+                assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
+                assertTrue(s.isFlying.value)
+
+                val tpLocal2 = WireWriter()
+                    .uuid(sim.agent)
+                    .u32(0)
+                    .vec3(160f, 160f, 30f)
+                    .vec3(1f, 0f, 0f)
+                    .u32(0)
+                sim.inject(Outgoing(Msg.TeleportLocal, tpLocal2.toByteArray(), reliable = true))
+
+                eventually {
+                    if (s.autoPilot.value is AutoPilotState.Idle && !s.isFlying.value) true else null
+                }
+                assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                assertFalse(s.isFlying.value)
                 assertFalse(s.locomotion.value.isFlying)
+
+                val postTpFlags = eventually {
+                    sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
+                        (f and AgentControl.FLY) == 0L &&
+                            (f and AgentControl.AT_POS) == 0L &&
+                            (f and AgentControl.STAND_UP) == 0L &&
+                            (f and AgentControl.SIT_ON_GROUND) == 0L
+                    }
+                }
+                assertEquals(0L, postTpFlags)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun setFlyingTrueWhileSeatedIsNoOpAndEmitsErrorNoticeWithoutSettingFlyFlag(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val notices = ConcurrentLinkedQueue<ViewerNotice>()
+            val noticeJob = sc.launch {
+                s.notices.collect { notices.add(it) }
+            }
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                // Seat the avatar by parenting it in SceneStore.
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 40L,
+                        fullId = sim.agent,
+                        parentId = 99L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 25f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                eventually { if (s.isSeated.value) true else null }
+                assertTrue("Avatar must be seated before testing seated flight guard", s.isSeated.value)
+                assertFalse(s.isFlying.value)
+
+                // Attempt to enable flight while seated -> must be rejected with ViewerNotice.Error.
+                s.setFlying(true)
+                assertFalse("setFlying(true) while seated must leave isFlying false", s.isFlying.value)
+                assertFalse("setFlying(true) while seated must leave locomotion.isFlying false", s.locomotion.value.isFlying)
+
+                val notice = eventually {
+                    notices.firstOrNull { it is ViewerNotice.Error } as? ViewerNotice.Error
+                }
+                assertTrue(
+                    "Notice should prompt the user to stand up first, got: ${notice.text}",
+                    notice.text.contains("stand", ignoreCase = true),
+                )
+
+                // Verify AgentControl.FLY is never latched on outgoing AgentUpdate packets.
+                s.haltMovement()
+                val flags = eventually {
+                    sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf)
+                }
+                assertEquals("AgentControl.FLY must remain unset while seated", 0L, flags and AgentControl.FLY)
+
+                // Standing up allows setFlying(true) again.
+                s.standUp()
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 40L,
+                        fullId = sim.agent,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 25f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                eventually { if (!s.isSeated.value) true else null }
+                s.setFlying(true)
+                assertTrue("setFlying(true) must succeed after standing up", s.isFlying.value)
+                assertTrue(s.locomotion.value.isFlying)
+                eventually {
+                    sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { (it and AgentControl.FLY) != 0L }
+                }
+            } finally {
+                noticeJob.cancel()
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun avatarAnimationsInferPostureStateSeparatesCrouchWalkFallJumpAndCustomUuids() {
+        val fall = UUID.fromString("666307d9-a860-572d-6fd4-c3ab8865c094")
+        val jump = UUID.fromString("2305bd75-1ca9-b03b-1faa-b176b8a8c49e")
+        val preJump = UUID.fromString("7a4e87fe-de39-6fcb-6223-024b00893244")
+        val crouch = UUID.fromString("201f3fdf-cb1f-dbec-201f-7333e328ae7c")
+        val crouchWalk = UUID.fromString("47f5f6fb-22e5-ae44-f871-73aaaf4a6022")
+        val stand = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
+        val walk = UUID.fromString("6ed24bd8-91aa-4b12-ccc7-c97c857ab4e0")
+        val hover = UUID.fromString("4ae8016b-31b9-03bb-c401-b1ea941db41d")
+        val sit = UUID.fromString("1a5fe8ac-a804-8a5d-7cbd-56bd83184568")
+        val customAo = UUID.randomUUID()
+
+        assertNull(AvatarAnimations.inferPostureState(emptyList()))
+        assertNull(AvatarAnimations.inferPostureState(listOf(customAo)))
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isFalling = true),
+            AvatarAnimations.inferPostureState(listOf(fall, customAo)),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isJumping = true),
+            AvatarAnimations.inferPostureState(listOf(jump)),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isJumping = true),
+            AvatarAnimations.inferPostureState(listOf(preJump)),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isCrouching = true),
+            AvatarAnimations.inferPostureState(listOf(crouch)),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isCrouchWalking = true),
+            AvatarAnimations.inferPostureState(listOf(crouchWalk)),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(),
+            AvatarAnimations.inferPostureState(listOf(stand)),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(),
+            AvatarAnimations.inferPostureState(listOf(walk)),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(),
+            AvatarAnimations.inferPostureState(listOf(hover, fall)),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(),
+            AvatarAnimations.inferPostureState(listOf(sit, crouch)),
+        )
+    }
+
+    @Test
+    fun ownAvatarAnimationReconcilesFallJumpCrouchAndCrouchWalkAcrossMovementAndClearsOnTransitions() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val fallUuid = UUID.fromString("666307d9-a860-572d-6fd4-c3ab8865c094")
+            val jumpUuid = UUID.fromString("2305bd75-1ca9-b03b-1faa-b176b8a8c49e")
+            val crouchUuid = UUID.fromString("201f3fdf-cb1f-dbec-201f-7333e328ae7c")
+            val crouchWalkUuid = UUID.fromString("47f5f6fb-22e5-ae44-f871-73aaaf4a6022")
+            val standUuid = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
+            val customAoUuid = UUID.randomUUID()
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+
+                // 1. Mid-jump animation persists after releasing Jump key (setMovement(0, 0)) and custom AO packets.
+                s.setMovement(forward = 0, strafe = 0, up = 1)
+                assertEquals(AoSlot.JUMP, s.locomotion.value.detectSlot())
+                sim.inject(avatarAnimationPacket(sim.agent, jumpUuid))
+                eventually { if (s.locomotion.value.isJumping) true else null }
+                s.setMovement(forward = 0, strafe = 0, up = 0)
+                assertTrue(s.locomotion.value.isJumping)
+                assertEquals(AoSlot.JUMP, s.locomotion.value.detectSlot())
+
+                sim.inject(avatarAnimationPacket(sim.agent, customAoUuid))
+                delay(120)
+                assertTrue("Custom-only packet must not clear isJumping", s.locomotion.value.isJumping)
+
+                // 2. Falling animation transitions slot to FALL and survives setMovement(0, 0) and haltMovement().
+                sim.inject(avatarAnimationPacket(sim.agent, fallUuid))
+                eventually { if (s.locomotion.value.isFalling && !s.locomotion.value.isJumping) true else null }
+                assertEquals(AoSlot.FALL, s.locomotion.value.detectSlot())
+
+                s.setMovement(forward = 0, strafe = 0)
+                assertTrue(s.locomotion.value.isFalling)
+                assertEquals(AoSlot.FALL, s.locomotion.value.detectSlot())
+
+                s.haltMovement()
+                assertTrue("haltMovement must preserve simulator falling state", s.locomotion.value.isFalling)
+                assertEquals(AoSlot.FALL, s.locomotion.value.detectSlot())
+
+                // Landing (STAND) clears falling state.
+                sim.inject(avatarAnimationPacket(sim.agent, standUuid))
+                eventually { if (!s.locomotion.value.isFalling) true else null }
+                assertEquals(AoSlot.STAND, s.locomotion.value.detectSlot())
+
+                // 3. Crouch & crouch-walk reconciliation + zero-latency local horizontal move while crouched.
+                sim.inject(avatarAnimationPacket(sim.agent, crouchUuid))
+                eventually { if (s.locomotion.value.isCrouching) true else null }
+                assertEquals(AoSlot.CROUCH, s.locomotion.value.detectSlot())
+
+                s.setMovement(forward = 1, strafe = 0)
+                assertTrue(s.locomotion.value.isCrouching)
+                assertEquals(AoSlot.CROUCH_WALK, s.locomotion.value.detectSlot())
+
+                sim.inject(avatarAnimationPacket(sim.agent, crouchWalkUuid))
+                eventually { if (s.locomotion.value.isCrouchWalking) true else null }
+                s.setMovement(forward = 0, strafe = 0)
+                assertTrue(s.locomotion.value.isCrouchWalking)
+                assertEquals(AoSlot.CROUCH_WALK, s.locomotion.value.detectSlot())
+
+                // 4. Entering flight clears reconciled posture flags.
+                s.setFlying(true)
+                assertFalse(s.locomotion.value.isCrouchWalking)
+                assertFalse(s.locomotion.value.isCrouching)
+                assertEquals(AoSlot.HOVER, s.locomotion.value.detectSlot())
+                s.setFlying(false)
+
+                // 5. TeleportLocal clears reconciled posture flags.
+                sim.inject(avatarAnimationPacket(sim.agent, fallUuid))
+                eventually { if (s.locomotion.value.isFalling) true else null }
+                val tpLocal = WireWriter()
+                    .uuid(sim.agent)
+                    .u32(0)
+                    .vec3(140f, 140f, 22f)
+                    .vec3(1f, 0f, 0f)
+                    .u32(0)
+                sim.inject(Outgoing(Msg.TeleportLocal, tpLocal.toByteArray(), reliable = true))
+                eventually { if (!s.locomotion.value.isFalling) true else null }
+                assertEquals(AoSlot.STAND, s.locomotion.value.detectSlot())
+
+                // 6. Ground sit clears reconciled posture flags.
+                sim.inject(avatarAnimationPacket(sim.agent, fallUuid))
+                eventually { if (s.locomotion.value.isFalling) true else null }
+                assertTrue(s.sitOnGround())
+                assertFalse(s.locomotion.value.isFalling)
+                assertEquals(AoSlot.GROUND_SIT, s.locomotion.value.detectSlot())
             } finally {
                 s.logout()
                 sc.cancel()

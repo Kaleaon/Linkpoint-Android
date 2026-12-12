@@ -2,30 +2,45 @@ package app.linkpoint.core
 
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
-import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginFailure
+import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.XmlRpc
-import app.linkpoint.core.net.Msg
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.ObjectChange
 import app.linkpoint.core.scene.ObjectDecoder
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalSimPhysics
 import app.linkpoint.core.terrain.TerrainDecoder
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
-import java.nio.file.Files
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.BufferedInputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.Socket
+import java.nio.file.Files
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.ThreadPoolExecutor
 
 class LocalGridServerTest {
     @Test
@@ -48,7 +63,9 @@ class LocalGridServerTest {
                 UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL),
                 LoginRequest(
                     LoginClient.resolveCustomGrid(UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL), "http://127.0.0.1:${server.endpoint.httpPort}"),
-                    "Ada Resident", "local", deviceId = "test-device",
+                    "Ada Resident",
+                    "local",
+                    deviceId = "test-device",
                 ),
             )
             assertEquals("Ada Resident", result.fullName)
@@ -189,7 +206,8 @@ class LocalGridServerTest {
             bodyYaw = yawNorth,
         )
         val reader = WireReader(packet.body)
-        reader.uuid(); reader.uuid()
+        reader.uuid()
+        reader.uuid()
         val bodyRot = reader.vec3()
         val headRot = reader.vec3()
         reader.u8()
@@ -549,7 +567,13 @@ class LocalGridServerTest {
                             val p = PacketCodec.decode(buf, dp.length)
                             if (p.messageId == Msg.ChatFromSimulator) {
                                 val r = WireReader(p.body)
-                                r.str1(); r.uuid(); r.uuid(); r.u8(); r.u8(); r.u8(); r.vec3()
+                                r.str1()
+                                r.uuid()
+                                r.uuid()
+                                r.u8()
+                                r.u8()
+                                r.u8()
+                                r.vec3()
                                 if (r.str2() == "legit-chat-after-truncated") receivedValidChat = true
                             }
                         } catch (_: java.net.SocketTimeoutException) { }
@@ -900,15 +924,21 @@ class LocalGridServerTest {
                 sendMsg(Messages.completeAgentMovement(aid, sid, result.circuitCode))
 
                 val buf = ByteArray(65_507)
+
                 // Helper to extract raw motion block (collisionPlane, velocity) from an avatar ObjectUpdate.
                 fun parseAvatarMotionBlock(body: ByteArray): Pair<FloatArray, FloatArray>? {
                     val r = WireReader(body)
-                    r.u64(); r.u16()
+                    r.u64()
+                    r.u16()
                     val count = r.u8()
                     repeat(count) {
-                        r.u32(); r.u8()
+                        r.u32()
+                        r.u8()
                         val fullId = r.uuid()
-                        r.u32(); r.u8(); r.u8(); r.u8()
+                        r.u32()
+                        r.u8()
+                        r.u8()
+                        r.u8()
                         r.vec3() // scale
                         val motion = r.bin1()
                         if (fullId == aid && motion.size == 76) {
@@ -1044,6 +1074,429 @@ class LocalGridServerTest {
         } finally {
             server.close()
             dir.deleteRecursively()
+        }
+    }
+
+    private suspend fun <T> eventually(timeoutMs: Long = 8_000L, what: String, condition: () -> T?): T {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            condition()?.let { return it }
+            delay(25)
+        }
+        throw AssertionError("Timed out waiting for $what")
+    }
+
+    @Test
+    fun viewerSessionSitOnObjectAndStandUpAgainstLocalGrid(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-sit-obj").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "sit-obj"))
+            val agentId = UUID.fromString(login.agentId)
+            session.connect(login)
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+            val prim2Id = UUID(0x1234, 2L)
+            eventually(what = "own avatar and prim 2 in scene") {
+                val me = session.scene.findByFullId(agentId)
+                val prim = session.scene.findByFullId(prim2Id)
+                if (me != null && prim != null) true else null
+            }
+
+            assertTrue(session.sitOn(prim2Id))
+            eventually(timeoutMs = 3_000L, what = "seated on prim 2") {
+                val me = session.scene.findByFullId(agentId)
+                if (session.isSeated.value && !session.isGroundSitting.value && me?.parentId == 2L) true else null
+            }
+
+            assertTrue(session.standUp())
+            eventually(timeoutMs = 3_000L, what = "stood up from prim 2") {
+                val me = session.scene.findByFullId(agentId)
+                if (!session.isSeated.value && !session.isGroundSitting.value && me?.parentId == 0L) true else null
+            }
+        } finally {
+            val _ = runCatching { session.logout() }
+            scope.cancel()
+            server.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun viewerSessionRejectsUnknownAndNullSitTargetsAgainstLocalGrid() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-sit-reject").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val notices = CopyOnWriteArrayList<ViewerNotice>()
+        val collector = scope.launch { session.notices.collect { notices += it } }
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "sit-reject"))
+            val agentId = UUID.fromString(login.agentId)
+            session.connect(login)
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+            eventually(what = "own avatar in scene") { session.scene.findByFullId(agentId) }
+
+            assertTrue(session.sitOn(UUID.randomUUID()))
+            eventually(timeoutMs = 3_000L, what = "sit rejection notice for unknown target") {
+                notices.filterIsInstance<ViewerNotice.Error>()
+                    .firstOrNull { it.text.contains("Unable to sit on target object") }
+            }
+            assertFalse(session.isSeated.value)
+            assertEquals(0L, session.scene.findByFullId(agentId)?.parentId)
+
+            notices.clear()
+            assertTrue(session.sitOn(Messages.NULL_UUID))
+            eventually(timeoutMs = 3_000L, what = "sit rejection notice for NULL_UUID") {
+                notices.filterIsInstance<ViewerNotice.Error>()
+                    .firstOrNull { it.text.contains("Unable to sit on target object") }
+            }
+            assertFalse(session.isSeated.value)
+            assertEquals(0L, session.scene.findByFullId(agentId)?.parentId)
+        } finally {
+            collector.cancel()
+            val _ = runCatching { session.logout() }
+            scope.cancel()
+            server.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun viewerSessionGroundSitPersistsPastGraceAndClearsOnStandUpOrPrimSit(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-sit-ground").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "sit-ground"))
+            val agentId = UUID.fromString(login.agentId)
+            session.connect(login)
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+            val prim2Id = UUID(0x1234, 2L)
+            eventually(what = "own avatar and prim 2 in scene") {
+                if (session.scene.findByFullId(agentId) != null && session.scene.findByFullId(prim2Id) != null) true else null
+            }
+
+            assertTrue(session.sitOnGround())
+            eventually(timeoutMs = 3_000L, what = "ground sit animation from LocalGridServer") {
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                if (AvatarAnimations.isGroundSitting(anims)) true else null
+            }
+
+            // Wait past ViewerSession.SIT_TRANSITION_GRACE_MS (3_000ms) and verify Stand Up stays active.
+            delay(3_300L)
+            assertTrue("isSeated should remain true past SIT_TRANSITION_GRACE_MS", session.isSeated.value)
+            assertTrue("isGroundSitting should remain true past SIT_TRANSITION_GRACE_MS", session.isGroundSitting.value)
+            assertTrue(
+                "Ground-sit animation should remain active",
+                AvatarAnimations.isGroundSitting(session.scene.avatarAppearance(agentId)?.animations.orEmpty()),
+            )
+
+            // Stand up clears both seated state and ground-sit animation.
+            assertTrue(session.standUp())
+            eventually(timeoutMs = 3_000L, what = "stand up from ground sit") {
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                if (!session.isSeated.value && !session.isGroundSitting.value && !AvatarAnimations.isGroundSitting(anims)) {
+                    true
+                } else {
+                    null
+                }
+            }
+
+            // Transitioning directly from ground sit to object sit clears ground-sit animation.
+            assertTrue(session.sitOnGround())
+            eventually(timeoutMs = 3_000L, what = "re-entering ground sit") {
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                if (AvatarAnimations.isGroundSitting(anims)) true else null
+            }
+            assertTrue(session.sitOn(prim2Id))
+            eventually(timeoutMs = 3_000L, what = "switching from ground sit to prim 2") {
+                val me = session.scene.findByFullId(agentId)
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                if (session.isSeated.value &&
+                    !session.isGroundSitting.value &&
+                    me?.parentId == 2L &&
+                    !AvatarAnimations.isGroundSitting(anims)
+                ) {
+                    true
+                } else {
+                    null
+                }
+            }
+        } finally {
+            val _ = runCatching { session.logout() }
+            scope.cancel()
+            server.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun joiningVisitorReceivesExistingGroundSitAnimation(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-sit-visitor").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val sitter = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val joiner = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val sitterLogin = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "sitter"))
+            val sitterId = UUID.fromString(sitterLogin.agentId)
+            sitter.connect(sitterLogin)
+            eventually(what = "sitter avatar in scene") { sitter.scene.findByFullId(sitterId) }
+
+            assertTrue(sitter.sitOnGround())
+            eventually(timeoutMs = 3_000L, what = "sitter ground-sit animation") {
+                val anims = sitter.scene.avatarAppearance(sitterId)?.animations.orEmpty()
+                if (AvatarAnimations.isGroundSitting(anims)) true else null
+            }
+
+            val joinerLogin = LoginClient.login(http, LoginRequest(grid, "Grace Resident", "local", deviceId = "joiner"))
+            joiner.connect(joinerLogin)
+            eventually(timeoutMs = 4_000L, what = "joiner sees sitter ground-sit animation") {
+                val anims = joiner.scene.avatarAppearance(sitterId)?.animations.orEmpty()
+                if (AvatarAnimations.isGroundSitting(anims)) true else null
+            }
+        } finally {
+            val _ = runCatching { joiner.logout() }
+            val _ = runCatching { sitter.logout() }
+            scope.cancel()
+            server.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun httpWorkersAreBoundedUnderConcurrentIdleSocketsAndRejectionsReturn503() {
+        val dir = Files.createTempDirectory("linkpoint-local-grid-workers").toFile()
+        val server = LocalGridServer(
+            dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            bindAddress = "127.0.0.1",
+        ).start()
+        val sockets = ArrayList<Socket>()
+        try {
+            val httpPort = server.endpoint.httpPort
+            repeat(32) {
+                sockets += Socket("127.0.0.1", httpPort).apply { soTimeout = 1_500 }
+            }
+            Thread.sleep(300)
+
+            val workersField = LocalGridServer::class.java.getDeclaredField("workers").apply { isAccessible = true }
+            val executor = workersField.get(server) as ThreadPoolExecutor
+            val liveWorkers = Thread.getAllStackTraces().keys.count {
+                it.isAlive && it.name.startsWith("linkpoint-local-grid-http-worker-")
+            }
+            assertTrue(
+                "Expected at most ${LocalGridServer.MAX_HTTP_WORKERS} HTTP worker threads, saw $liveWorkers",
+                liveWorkers <= LocalGridServer.MAX_HTTP_WORKERS,
+            )
+            assertTrue(
+                "Executor largestPoolSize (${executor.largestPoolSize}) must not exceed ${LocalGridServer.MAX_HTTP_WORKERS}",
+                executor.largestPoolSize <= LocalGridServer.MAX_HTTP_WORKERS,
+            )
+
+            // Saturate both workers and bounded queue so excess sockets hit RejectedExecutionException -> HTTP 503.
+            val overflowSockets = ArrayList<Socket>()
+            try {
+                val extraCount = LocalGridServer.MAX_HTTP_WORKERS + LocalGridServer.MAX_HTTP_QUEUE_CAPACITY - sockets.size + 6
+                repeat(extraCount) {
+                    overflowSockets += Socket("127.0.0.1", httpPort).apply { soTimeout = 1_500 }
+                }
+                Thread.sleep(200)
+                val saw503 = overflowSockets.any { sock ->
+                    val raw = try {
+                        BufferedInputStream(sock.getInputStream()).readBytes().toString(Charsets.US_ASCII)
+                    } catch (_: Exception) {
+                        ""
+                    }
+                    raw.startsWith("HTTP/1.1 503 ")
+                }
+                assertTrue("Expected overloaded sockets past worker+queue cap to receive HTTP 503", saw503)
+            } finally {
+                overflowSockets.forEach { val _ = runCatching { it.close() } }
+            }
+
+            // Close idle sockets and verify the accept loop is still alive and serving requests.
+            sockets.forEach { val _ = runCatching { it.close() } }
+            sockets.clear()
+            Thread.sleep(150)
+
+            val infoResponse = rawHttpRequest(httpPort, "GET", "/get_grid_info")
+            assertEquals("Accept loop must keep serving after overload", 200, infoResponse.status)
+            assertTrue(infoResponse.body.contains("<gridnick>linkpointlocal</gridnick>"))
+        } finally {
+            sockets.forEach { val _ = runCatching { it.close() } }
+            server.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun loginLocksOutIpAfterFiveFailuresAndRecoversAfterCooldown() {
+        val dir = Files.createTempDirectory("linkpoint-local-grid-throttle").toFile()
+        var nowMs = 1_000_000L
+        val inviteCode = "73190428"
+        val server = LocalGridServer(
+            dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            bindAddress = "127.0.0.1",
+            inviteCode = inviteCode,
+            clock = { nowMs },
+        ).start()
+        try {
+            val httpPort = server.endpoint.httpPort
+            val wrongHash = LoginClient.hashPassword("00000000")
+            val rightHash = LoginClient.hashPassword(inviteCode)
+
+            // First 5 consecutive wrong invite code attempts return XML-RPC login=false (HTTP 200).
+            repeat(LocalGridServer.MAX_LOGIN_FAILURES) { attempt ->
+                val resp = postLoginXmlRpc(httpPort, wrongHash)
+                assertEquals("Attempt ${attempt + 1} should return HTTP 200 XML-RPC failure", 200, resp.status)
+                val parsed = XmlRpc.parseResponse(resp.body) as Map<*, *>
+                assertEquals("false", parsed["login"])
+                assertEquals("key", parsed["reason"])
+            }
+
+            // Attempts 6..10 are locked out with HTTP 429 and Retry-After.
+            repeat(5) {
+                val resp = postLoginXmlRpc(httpPort, wrongHash)
+                assertEquals(429, resp.status)
+                assertEquals("60", resp.headers["retry-after"])
+            }
+
+            // Even the correct invite code is blocked mid-cooldown, with updated Retry-After.
+            nowMs += 30_000L
+            val blockedValid = postLoginXmlRpc(httpPort, rightHash)
+            assertEquals(429, blockedValid.status)
+            assertEquals("30", blockedValid.headers["retry-after"])
+
+            // Once the lockout window expires, a valid login succeeds.
+            nowMs += 30_000L
+            val recovered = postLoginXmlRpc(httpPort, rightHash)
+            assertEquals(200, recovered.status)
+            val recoveredParsed = XmlRpc.parseResponse(recovered.body) as Map<*, *>
+            assertEquals("true", recoveredParsed["login"])
+
+            // A successful login clears prior failures: 4 failures + 1 success + 4 failures must not lock out.
+            repeat(LocalGridServer.MAX_LOGIN_FAILURES - 1) {
+                assertEquals(200, postLoginXmlRpc(httpPort, wrongHash).status)
+            }
+            val resetSuccess = postLoginXmlRpc(httpPort, rightHash)
+            assertEquals(200, resetSuccess.status)
+            assertEquals("true", (XmlRpc.parseResponse(resetSuccess.body) as Map<*, *>)["login"])
+
+            repeat(LocalGridServer.MAX_LOGIN_FAILURES - 1) {
+                val resp = postLoginXmlRpc(httpPort, wrongHash)
+                assertEquals(200, resp.status)
+                assertEquals("false", (XmlRpc.parseResponse(resp.body) as Map<*, *>)["login"])
+            }
+            // 5th consecutive failure triggers lockout on the next request.
+            assertEquals(200, postLoginXmlRpc(httpPort, wrongHash).status)
+            assertEquals(429, postLoginXmlRpc(httpPort, wrongHash).status)
+        } finally {
+            server.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun passwordlessLoginDoesNotRateLimitWhenInviteCodeIsNull() {
+        val dir = Files.createTempDirectory("linkpoint-local-grid-no-invite").toFile()
+        val server = LocalGridServer(
+            dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            bindAddress = "127.0.0.1",
+            inviteCode = null,
+        ).start()
+        try {
+            val httpPort = server.endpoint.httpPort
+            val arbitraryHash = LoginClient.hashPassword("anything")
+            repeat(10) {
+                val resp = postLoginXmlRpc(httpPort, arbitraryHash)
+                assertEquals(200, resp.status)
+                assertEquals("true", (XmlRpc.parseResponse(resp.body) as Map<*, *>)["login"])
+            }
+        } finally {
+            server.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    private data class RawHttpResp(
+        val status: Int,
+        val headers: Map<String, String>,
+        val body: String,
+    )
+
+    private fun postLoginXmlRpc(httpPort: Int, passwordHash: String): RawHttpResp {
+        val body = XmlRpc.methodCall(
+            "login_to_simulator",
+            mapOf(
+                "first" to "Ada",
+                "last" to "Resident",
+                "passwd" to passwordHash,
+            ),
+        )
+        return rawHttpRequest(httpPort, "POST", "/login", body, "text/xml")
+    }
+
+    private fun rawHttpRequest(
+        httpPort: Int,
+        method: String,
+        path: String,
+        body: String = "",
+        contentType: String = "text/plain",
+    ): RawHttpResp {
+        val bodyBytes = body.toByteArray(Charsets.UTF_8)
+        Socket("127.0.0.1", httpPort).use { sock ->
+            sock.soTimeout = 5_000
+            val request = buildString {
+                append("$method $path HTTP/1.1\r\n")
+                append("Host: 127.0.0.1:$httpPort\r\n")
+                if (bodyBytes.isNotEmpty()) {
+                    append("Content-Type: $contentType\r\n")
+                    append("Content-Length: ${bodyBytes.size}\r\n")
+                }
+                append("Connection: close\r\n\r\n")
+            }
+            val out = sock.getOutputStream()
+            out.write(request.toByteArray(Charsets.US_ASCII))
+            if (bodyBytes.isNotEmpty()) out.write(bodyBytes)
+            out.flush()
+
+            val raw = BufferedInputStream(sock.getInputStream()).readBytes().toString(Charsets.UTF_8)
+            val split = raw.indexOf("\r\n\r\n")
+            val head = if (split >= 0) raw.substring(0, split) else raw
+            val respBody = if (split >= 0) raw.substring(split + 4) else ""
+            val lines = head.split("\r\n")
+            val status = lines.firstOrNull()?.split(' ')?.getOrNull(1)?.toIntOrNull() ?: 0
+            val headers = HashMap<String, String>()
+            lines.drop(1).forEach { line ->
+                val colon = line.indexOf(':')
+                if (colon > 0) {
+                    headers[line.substring(0, colon).trim().lowercase()] = line.substring(colon + 1).trim()
+                }
+            }
+            return RawHttpResp(status, headers, respBody)
         }
     }
 }

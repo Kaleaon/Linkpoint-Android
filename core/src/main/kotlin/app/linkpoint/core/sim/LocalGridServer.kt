@@ -13,6 +13,7 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.terrain.BitWriter
 import app.linkpoint.core.terrain.TerrainDecoder
 import app.linkpoint.core.tools.MapTiles
@@ -29,10 +30,13 @@ import java.net.SocketException
 import java.security.MessageDigest
 import java.util.Properties
 import java.util.UUID
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
@@ -56,6 +60,7 @@ class LocalGridServer(
     private val udpPort: Int = DEFAULT_UDP_PORT,
     private val bindAddress: String = "127.0.0.1",
     private val inviteCode: String? = null,
+    private val clock: () -> Long = { System.currentTimeMillis() },
 ) : AutoCloseable {
     data class Endpoint(val host: String, val httpPort: Int, val udpPort: Int) {
         val loginUrl: String get() = "http://$host:$httpPort/login"
@@ -136,13 +141,35 @@ class LocalGridServer(
         var pendingSitOffsetZ: Float = 0.55f,
     )
 
+    private data class AuthFailureBucket(
+        val failures: Int,
+        val blockedUntilMs: Long,
+        val lastFailureAtMs: Long,
+    )
+
     private val accountByName = ConcurrentHashMap<String, Account>()
     private val peerByCircuit = ConcurrentHashMap<Int, Peer>()
     private val peerByAgent = ConcurrentHashMap<UUID, Peer>()
     private val capabilityOwners = ConcurrentHashMap<String, Account>()
+    private val loginFailures = ConcurrentHashMap<String, AuthFailureBucket>()
     private val sequence = AtomicInteger()
+    private val httpWorkerIds = AtomicInteger()
     private val localMapTilePng: ByteArray by lazy { generateTerrainMapTilePng() }
-    private val workers: ExecutorService = Executors.newCachedThreadPool()
+    private val workers: ExecutorService = ThreadPoolExecutor(
+        MAX_HTTP_WORKERS,
+        MAX_HTTP_WORKERS,
+        30L,
+        TimeUnit.SECONDS,
+        ArrayBlockingQueue(MAX_HTTP_QUEUE_CAPACITY),
+        { runnable ->
+            Thread(runnable, "linkpoint-local-grid-http-worker-${httpWorkerIds.incrementAndGet()}").apply {
+                isDaemon = true
+            }
+        },
+        ThreadPoolExecutor.AbortPolicy(),
+    ).apply {
+        allowCoreThreadTimeOut(true)
+    }
     private var physicsScheduler: ScheduledExecutorService? = null
 
     @Volatile private var running = false
@@ -246,7 +273,33 @@ class LocalGridServer(
         while (running) {
             try {
                 val client = http?.accept() ?: return
-                workers.execute { client.use(::handleHttp) }
+                try {
+                    workers.execute {
+                        client.use { socket ->
+                            try {
+                                handleHttp(socket)
+                            } catch (_: java.io.IOException) {
+                                // Client disconnected or timed out while reading/writing HTTP traffic.
+                            }
+                        }
+                    }
+                } catch (_: RejectedExecutionException) {
+                    client.use { rejected ->
+                        if (running) {
+                            try {
+                                rejected.soTimeout = 1_000
+                                writeHttp(
+                                    rejected,
+                                    503,
+                                    "text/plain",
+                                    "Local region is busy. Please retry.".toByteArray(Charsets.UTF_8),
+                                )
+                            } catch (_: java.io.IOException) {
+                                // Ignore write failures on overloaded or closed sockets.
+                            }
+                        }
+                    }
+                }
             } catch (_: SocketException) {
                 if (running) close()
                 return
@@ -292,10 +345,15 @@ class LocalGridServer(
         } catch (_: Exception) {
             HttpResponse(500, "text/plain", ByteArray(0))
         }
-        writeHttp(socket, response.status, response.type, response.body)
+        writeHttp(socket, response.status, response.type, response.body, response.extraHeaders)
     }
 
-    private data class HttpResponse(val status: Int, val type: String, val body: ByteArray)
+    private data class HttpResponse(
+        val status: Int,
+        val type: String,
+        val body: ByteArray,
+        val extraHeaders: Map<String, String> = emptyMap(),
+    )
 
     private fun route(request: HttpRequest, remoteAddress: InetAddress): HttpResponse {
         if (request.method == "GET" && request.path == "/get_grid_info") {
@@ -356,6 +414,18 @@ class LocalGridServer(
     }
 
     private fun login(body: ByteArray, remoteAddress: InetAddress): HttpResponse {
+        val remoteIp = remoteAddress.hostAddress ?: "unknown"
+        if (inviteCode != null) {
+            val retryAfterSeconds = remainingLockoutSeconds(remoteIp)
+            if (retryAfterSeconds > 0L) {
+                return HttpResponse(
+                    status = 429,
+                    type = "text/plain",
+                    body = "Too many failed login attempts. Retry after cooldown.".toByteArray(Charsets.UTF_8),
+                    extraHeaders = mapOf("Retry-After" to retryAfterSeconds.toString()),
+                )
+            }
+        }
         val call = XmlRpc.parseMethodCall(String(body, Charsets.UTF_8))
         require(call.method == "login_to_simulator")
         val params = call.parameters.firstOrNull() as? Map<*, *> ?: throw IllegalArgumentException("Missing login fields")
@@ -363,6 +433,7 @@ class LocalGridServer(
             val supplied = params["passwd"]?.toString()?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
             val expected = LoginClient.hashPassword(inviteCode).toByteArray(Charsets.UTF_8)
             if (!MessageDigest.isEqual(supplied, expected)) {
+                recordLoginFailure(remoteIp)
                 return xmlRpc(
                     XmlRpc.methodResponse(
                         mapOf(
@@ -373,6 +444,7 @@ class LocalGridServer(
                     ),
                 )
             }
+            loginFailures.remove(remoteIp)
         }
         val first = normalizeName(params["first"]?.toString(), "Resident")
         val last = normalizeName(params["last"]?.toString(), "Visitor")
@@ -499,7 +571,55 @@ class LocalGridServer(
         throw IllegalArgumentException("HTTP header too large")
     }
 
-    private fun writeHttp(socket: Socket, status: Int, type: String, body: ByteArray) {
+    private fun remainingLockoutSeconds(remoteIp: String): Long {
+        val bucket = loginFailures[remoteIp] ?: return 0L
+        val now = clock()
+        if (bucket.blockedUntilMs > now) {
+            return ((bucket.blockedUntilMs - now + 999L) / 1000L).coerceAtLeast(1L)
+        }
+        if (bucket.blockedUntilMs in 1..now) {
+            loginFailures.remove(remoteIp, bucket)
+        }
+        return 0L
+    }
+
+    private fun recordLoginFailure(remoteIp: String) {
+        val now = clock()
+        evictLoginFailuresIfNeeded(now, remoteIp)
+        loginFailures.compute(remoteIp) { _, prev ->
+            val priorFailures = if (prev == null || prev.blockedUntilMs in 1..now) 0 else prev.failures
+            val count = priorFailures + 1
+            val blockedUntil = if (count >= MAX_LOGIN_FAILURES) now + LOGIN_LOCKOUT_MS else 0L
+            AuthFailureBucket(
+                failures = count,
+                blockedUntilMs = blockedUntil,
+                lastFailureAtMs = now,
+            )
+        }
+    }
+
+    private fun evictLoginFailuresIfNeeded(now: Long, incomingIp: String) {
+        if (loginFailures.size < MAX_TRACKED_AUTH_IPS) return
+        loginFailures.entries.removeIf { (_, bucket) ->
+            bucket.blockedUntilMs in 1..now ||
+                (bucket.blockedUntilMs == 0L && now - bucket.lastFailureAtMs >= LOGIN_LOCKOUT_MS)
+        }
+        if (loginFailures.size >= MAX_TRACKED_AUTH_IPS && !loginFailures.containsKey(incomingIp)) {
+            val excess = loginFailures.size - MAX_TRACKED_AUTH_IPS + 1
+            loginFailures.entries
+                .sortedBy { it.value.lastFailureAtMs }
+                .take(excess)
+                .forEach { (ip, bucket) -> loginFailures.remove(ip, bucket) }
+        }
+    }
+
+    private fun writeHttp(
+        socket: Socket,
+        status: Int,
+        type: String,
+        body: ByteArray,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ) {
         val reason = when (status) {
             200 -> "OK"
             400 -> "Bad Request"
@@ -507,10 +627,22 @@ class LocalGridServer(
             404 -> "Not Found"
             405 -> "Method Not Allowed"
             413 -> "Payload Too Large"
+            429 -> "Too Many Requests"
             431 -> "Request Header Fields Too Large"
+            503 -> "Service Unavailable"
             else -> "Internal Server Error"
         }
-        val headers = "HTTP/1.1 $status $reason\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n"
+        val headers = buildString {
+            append("HTTP/1.1 $status $reason\r\n")
+            append("Content-Type: $type\r\n")
+            append("Content-Length: ${body.size}\r\n")
+            append("Connection: close\r\n")
+            append("Cache-Control: no-store\r\n")
+            for ((name, value) in extraHeaders) {
+                append("$name: $value\r\n")
+            }
+            append("\r\n")
+        }
         socket.getOutputStream().apply {
             write(headers.toByteArray(Charsets.US_ASCII))
             write(body)
@@ -626,10 +758,24 @@ class LocalGridServer(
                 }
                 sendInitialRegion(peer, state)
                 val selfUpdate = avatarUpdate(peer, state)
+                val selfGroundAnim = if (state.sittingOnGround) {
+                    avatarAnimation(peer.account.id, listOf(AvatarAnimations.SIT_GROUND_IDS.first()))
+                } else {
+                    null
+                }
+                if (selfGroundAnim != null) {
+                    send(peer, selfGroundAnim)
+                }
                 peerByAgent.values.filter { it.account.id != peer.account.id }.forEach { visitor ->
                     val visitorState = synchronized(visitor) { visitor.physics }
                     send(visitor, selfUpdate)
+                    if (selfGroundAnim != null) {
+                        send(visitor, selfGroundAnim)
+                    }
                     send(peer, avatarUpdate(visitor, visitorState))
+                    if (visitorState.sittingOnGround) {
+                        send(peer, avatarAnimation(visitor.account.id, listOf(AvatarAnimations.SIT_GROUND_IDS.first())))
+                    }
                 }
             }
 
@@ -672,24 +818,24 @@ class LocalGridServer(
                 r.uuid()
                 val targetId = r.uuid()
                 val off = r.vec3()
+                val prim = resolveSitTarget(targetId)
                 synchronized(peer) {
-                    peer.pendingSitTargetId = targetId
-                    peer.pendingSitOffsetX = off[0]
-                    peer.pendingSitOffsetY = off[1]
-                    peer.pendingSitOffsetZ = off[2]
+                    if (prim != null) {
+                        peer.pendingSitTargetId = targetId
+                        peer.pendingSitOffsetX = off[0]
+                        peer.pendingSitOffsetY = off[1]
+                        peer.pendingSitOffsetZ = off[2]
+                    } else {
+                        peer.pendingSitTargetId = null
+                    }
                 }
+                send(peer, avatarSitResponse(prim, targetId, off[0], off[1], off[2]))
             }
 
             Msg.AgentSit -> {
-                val seatedState = synchronized(peer) {
-                    val target = peer.pendingSitTargetId
-                    val prim = SCENE_COLLIDERS.firstOrNull { UUID(0x1234, it.localId) == target }
-                        ?: if (target != null && target.mostSignificantBits == 0x1234L) {
-                            SCENE_COLLIDERS.firstOrNull { it.localId == target.leastSignificantBits }
-                        } else {
-                            null
-                        }
-                        ?: SCENE_COLLIDERS.first()
+                val sitTransition = synchronized(peer) {
+                    val prim = resolveSitTarget(peer.pendingSitTargetId) ?: return@synchronized null
+                    val wasSittingOnGround = peer.physics.sittingOnGround
                     val next = LocalSimPhysics.sitOnPrim(
                         state = peer.physics,
                         prim = prim,
@@ -699,10 +845,17 @@ class LocalGridServer(
                     )
                     peer.physics = next
                     peer.input = peer.input.copy(controlFlags = 0L)
-                    next
-                }
+                    next to wasSittingOnGround
+                } ?: return
+                val (seatedState, wasSittingOnGround) = sitTransition
                 val update = avatarUpdate(peer, seatedState)
-                peerByAgent.values.forEach { send(it, update) }
+                val clearGroundAnim = if (wasSittingOnGround) avatarAnimation(peer.account.id, emptyList()) else null
+                peerByAgent.values.forEach { recipient ->
+                    send(recipient, update)
+                    if (clearGroundAnim != null) {
+                        send(recipient, clearGroundAnim)
+                    }
+                }
             }
 
             Msg.MapBlockRequest -> {
@@ -996,6 +1149,7 @@ class LocalGridServer(
         val peers = peerByAgent.values.toList()
         for (peer in peers) {
             var broadcastState: LocalSimPhysics.AvatarPhysicsState? = null
+            var groundSitChangedTo: Boolean? = null
             synchronized(peer) {
                 val prev = peer.physics
                 val next = LocalSimPhysics.step(
@@ -1014,15 +1168,28 @@ class LocalGridServer(
                     }
                 }
                 peer.physics = next
+                if (next.sittingOnGround != prev.sittingOnGround) {
+                    groundSitChangedTo = next.sittingOnGround
+                }
                 val moving = next.vx != 0f || next.vy != 0f || next.vz != 0f || next.angularVelZ != 0f
                 if (next != prev || moving) {
                     broadcastState = next
                 }
             }
-            val snapshot = broadcastState ?: continue
-            val update = avatarUpdate(peer, snapshot)
-            for (recipient in peers) {
-                send(recipient, update)
+            val snapshot = broadcastState
+            if (snapshot != null) {
+                val update = avatarUpdate(peer, snapshot)
+                for (recipient in peers) {
+                    send(recipient, update)
+                }
+            }
+            val groundSit = groundSitChangedTo
+            if (groundSit != null) {
+                val anims = if (groundSit) listOf(AvatarAnimations.SIT_GROUND_IDS.first()) else emptyList()
+                val animUpdate = avatarAnimation(peer.account.id, anims)
+                for (recipient in peers) {
+                    send(recipient, animUpdate)
+                }
             }
         }
     }
@@ -1105,6 +1272,47 @@ class LocalGridServer(
             .uuid(UUID(0, 0)).uuid(UUID(0, 0)).f32(0f).u8(0).f32(0f).u8(0)
             .vec3(0f, 0f, 0f).vec3(0f, 0f, 0f)
         return Outgoing(Msg.ObjectUpdate, body.toByteArray(), false)
+    }
+
+    private fun resolveSitTarget(targetId: UUID?): LocalSimPhysics.PrimCollider? {
+        if (targetId == null || targetId == Messages.NULL_UUID) return null
+        return SCENE_COLLIDERS.firstOrNull { UUID(0x1234, it.localId) == targetId }
+    }
+
+    private fun avatarSitResponse(
+        prim: LocalSimPhysics.PrimCollider?,
+        targetId: UUID,
+        offsetX: Float,
+        offsetY: Float,
+        offsetZ: Float,
+    ): Outgoing {
+        val responseTarget = if (prim != null) targetId else Messages.NULL_UUID
+        val hasCustomOffset = prim != null && (offsetX != 0f || offsetY != 0f || offsetZ != 0f)
+        val sitX = if (hasCustomOffset) offsetX else 0f
+        val sitY = if (hasCustomOffset) offsetY else 0f
+        val sitZ = when {
+            prim == null -> 0f
+            hasCustomOffset -> offsetZ
+            else -> 0.55f
+        }
+        val body = WireWriter()
+            .uuid(responseTarget)
+            .bool(false) // AutoPilot
+            .vec3(sitX, sitY, sitZ) // SitPosition
+            .vec3(0f, 0f, 0f) // SitRotation (packed identity quaternion)
+            .vec3(0f, 0f, 0f) // CameraEyeOffset
+            .vec3(0f, 0f, 0f) // CameraAtOffset
+            .bool(false) // ForceMouselook
+            .toByteArray()
+        return Outgoing(Msg.AvatarSitResponse, body, true)
+    }
+
+    private fun avatarAnimation(avatarId: UUID, animations: List<UUID>): Outgoing {
+        val body = WireWriter().uuid(avatarId).u8(animations.size)
+        for ((index, animId) in animations.withIndex()) {
+            body.uuid(animId).s32(index + 1)
+        }
+        return Outgoing(Msg.AvatarAnimation, body.toByteArray(), true)
     }
 
     private fun send(peer: Peer, message: Outgoing) {
@@ -1201,6 +1409,7 @@ class LocalGridServer(
             peerByAgent.clear()
             peerByCircuit.clear()
             capabilityOwners.clear()
+            loginFailures.clear()
         }
     }
 
@@ -1295,6 +1504,11 @@ class LocalGridServer(
         const val SPAWN_X = 128f
         const val SPAWN_Y = 128f
         const val SPAWN_Z = TERRAIN_HEIGHT + LocalSimPhysics.STANDING_HALF_HEIGHT
+        const val MAX_HTTP_WORKERS = 16
+        const val MAX_HTTP_QUEUE_CAPACITY = 32
+        const val MAX_LOGIN_FAILURES = 5
+        const val LOGIN_LOCKOUT_MS = 60_000L
+        private const val MAX_TRACKED_AUTH_IPS = 256
         private const val MAX_HEADER_BYTES = 16 * 1024
         private const val MAX_BODY_BYTES = 1 * 1024 * 1024
         private const val EVENT_QUEUE_POLL_MS = 8_000L
