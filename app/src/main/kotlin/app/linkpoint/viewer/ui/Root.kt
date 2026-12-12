@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -648,7 +649,6 @@ private fun UriChatCommandConfirmDialog(host: ViewerHost) {
                 }
                 ThemedButton(
                     onClick = host::confirmPendingChatCommand,
-                    variant = ThemedButtonVariant.PRIMARY,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_confirm"),
                 ) {
@@ -751,7 +751,6 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                                     host.groupTarget.value = profile.groupId to profile.name
                                     host.dismissGroupInspector()
                                 },
-                                variant = ThemedButtonVariant.PRIMARY,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("uri_group_inspector_chat"),
@@ -761,7 +760,6 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                         } else if (profile.openEnrollment) {
                             ThemedButton(
                                 enabled = !joining,
-                                variant = ThemedButtonVariant.PRIMARY,
                                 onClick = {
                                     scope.launch {
                                         joining = true
@@ -913,7 +911,6 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                                     host.dismissParcelInspector()
                                     host.pendingTeleportPrompt.value = dest
                                 },
-                                variant = ThemedButtonVariant.PRIMARY,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("uri_parcel_inspector_teleport"),
@@ -1269,7 +1266,7 @@ internal fun HeaderActionIcons(
                                 supportingContent = {
                                     Text(
                                         if (savedAccounts.size > 1) {
-                                            stringResource(R.string.shell_root_saved_accounts_ready, savedAccounts.size)
+                                            pluralStringResource(R.plurals.shell_root_saved_accounts_ready, savedAccounts.size, savedAccounts.size)
                                         } else {
                                             stringResource(R.string.shell_root_manage_saved_accounts)
                                         },

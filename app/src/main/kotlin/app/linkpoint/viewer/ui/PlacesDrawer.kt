@@ -60,6 +60,8 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -139,7 +141,7 @@ fun FavoritesBar(
                 if (favorites.isEmpty()) {
                     Surface(
                         onClick = host::openPlacesDrawer,
-                        shape = MaterialTheme.shapes.extraLarge,
+                        shape = LocalLinkpointLook.current.chipShape,
                         color = cs.surfaceContainerHigh,
                         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
                         modifier = Modifier
@@ -177,7 +179,7 @@ fun FavoritesBar(
                                     }
                                 },
                                 enabled = resolvedAssetId != null,
-                                shape = MaterialTheme.shapes.extraLarge,
+                                shape = LocalLinkpointLook.current.chipShape,
                                 color = cs.surfaceContainerHigh,
                                 border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
                                 modifier = Modifier
@@ -204,7 +206,7 @@ fun FavoritesBar(
                 // Trailing Places pill button matching Stitch design
                 Surface(
                     onClick = host::openPlacesDrawer,
-                    shape = MaterialTheme.shapes.extraLarge,
+                    shape = LocalLinkpointLook.current.chipShape,
                     color = cs.surfaceContainerHigh,
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
                     modifier = Modifier
@@ -298,7 +300,7 @@ fun PlacesDrawer(
         )
 
         Surface(
-            shape = MaterialTheme.shapes.large,
+            shape = LocalLinkpointLayout.current.startDockedDrawerShape(),
             color = cs.surfaceContainer,
             contentColor = cs.onSurface,
             border = BorderStroke(1.dp, cs.outlineVariant),
