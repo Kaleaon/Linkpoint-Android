@@ -11047,12 +11047,31 @@ class ViewerSession(
      * [app.linkpoint.core.scene.buildOverrideDocument] — null there means
      * nothing changed, so no commit is attempted.
      */
-    suspend fun commitFaceMaterialEdit(objectId: UUID, side: Int, material: GltfMaterial): Boolean {
+    suspend fun commitFaceMaterialEdit(objectId: UUID, side: Int, material: GltfMaterial): Boolean =
+        commitFacesMaterialEdit(objectId, listOf(side), material)
+
+    /**
+     * Commit one live material edit across multiple [sides] in a single batched
+     * `ModifyMaterialParams` HTTP POST: filters to distinct non-negative face indices,
+     * queues all valid face updates into [materialWriter], and executes one
+     * [flushMaterialUpdates] call. Returns false while another commit is in flight,
+     * when no valid sides are provided, or when the flush fails.
+     */
+    suspend fun commitFacesMaterialEdit(objectId: UUID, sides: Collection<Int>, material: GltfMaterial): Boolean {
         requireConnected()
         if (materialEditInFlight) return false
+        val validSides = sides.asSequence().filter { it >= 0 }.distinct().toList()
+        if (validSides.isEmpty()) return false
         materialEditInFlight = true
         try {
-            if (!queueFaceMaterialModify(objectId, side, material)) return false
+            val gltfJson = material.toGltfJson()
+            var queuedAny = false
+            for (side in validSides) {
+                if (materialWriter.queueModify(objectId, side, gltfJson)) {
+                    queuedAny = true
+                }
+            }
+            if (!queuedAny) return false
             return flushMaterialUpdates()
         } finally {
             materialEditInFlight = false
