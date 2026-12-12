@@ -348,9 +348,9 @@ class AccessibleControlsTest {
             listOf("Zoom in", "Zoom out", "Pan left", "Pan right", "Pan up", "Pan down", "Reset view"),
             custom2x.map { it.label },
         )
-        custom2x.first { it.label == "Zoom in" }.action()
-        custom2x.first { it.label == "Pan left" }.action()
-        custom2x.first { it.label == "Reset view" }.action()
+        val _ = custom2x.first { it.label == "Zoom in" }.action()
+        val _ = custom2x.first { it.label == "Pan left" }.action()
+        val _ = custom2x.first { it.label == "Reset view" }.action()
         assertEquals(1, zoomedIn)
         assertEquals(Offset(TexturePreviewAccessibility.PAN_STEP, 0f), lastPan)
         assertEquals(1, resets)

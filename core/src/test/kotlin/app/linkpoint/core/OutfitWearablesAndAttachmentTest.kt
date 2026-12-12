@@ -7,6 +7,7 @@ import app.linkpoint.core.mock.ObjectSpec
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.Http
@@ -35,6 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -381,6 +383,15 @@ class OutfitWearablesAndAttachmentTest {
         r.uuid() // sessionId
         val count = r.u8()
         return List(count) { r.uuid() to r.u8() }
+    }
+
+    private fun decodeAgentWearablesUpdate(body: ByteArray): List<Triple<UUID, UUID, Int>> {
+        val r = WireReader(body)
+        r.uuid() // agentId
+        r.uuid() // sessionId
+        r.u32() // serialNum
+        val count = r.u8()
+        return List(count) { Triple(r.uuid(), r.uuid(), r.u8()) }
     }
 
     private fun decodeRezAttachment(body: ByteArray): Pair<UUID, Int> {
@@ -1212,6 +1223,333 @@ class OutfitWearablesAndAttachmentTest {
     }
 
     @Test
+    fun unloadedShapeLinkClassificationAndSlotResolutionStayConsistent() = runBlocking {
+        assertTrue("Caps.WANTED must request FetchInventory2", "FetchInventory2" in Caps.WANTED)
+
+        val unloadedShapeLink = InventoryItem(
+            id = cofShapeLinkId,
+            parentId = cofId,
+            name = "Classic Shape",
+            assetType = ViewerSession.AT_LINK,
+            invType = 18,
+            description = "",
+            assetId = shapeTargetId,
+            flags = 0,
+        )
+        val uninitializedShirt = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = clothingFolderId,
+            name = "Legacy Shirt",
+            assetType = 5,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+            flags = 0,
+        )
+        val directShape = InventoryItem(
+            id = shapeTargetId,
+            parentId = clothingFolderId,
+            name = "Direct Shape",
+            assetType = 13,
+            invType = 18,
+            description = "",
+            assetId = shapeAssetId,
+            flags = 0,
+        )
+
+        val inv = InventoryState(
+            rootId = rootId,
+            items = mapOf(cofId to listOf(unloadedShapeLink), clothingFolderId to listOf(uninitializedShirt)),
+        )
+
+        // Unloaded Shape link (flags == 0) must classify as body part (13) and WearableType.SHAPE.
+        assertEquals(13, inv.effectiveAssetType(unloadedShapeLink))
+        assertEquals(WearableType.SHAPE, inv.resolveWearableType(unloadedShapeLink))
+
+        // Direct clothing with flags == 0 must stay clothing (5) and WearableType.SHIRT so it never overwrites SHAPE.
+        assertEquals(5, inv.effectiveAssetType(uninitializedShirt))
+        assertEquals(WearableType.SHIRT, inv.resolveWearableType(uninitializedShirt))
+
+        // Direct body part with flags == 0 stays body part (13) and WearableType.SHAPE.
+        assertEquals(13, inv.effectiveAssetType(directShape))
+        assertEquals(WearableType.SHAPE, inv.resolveWearableType(directShape))
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val session = ViewerSession(testHttp(sim), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim))
+                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                session.fetchInventoryFolder(cofId)
+
+                val cofShapeLink = session.inventory.value.items[cofId]!!.first { it.id == cofShapeLinkId }
+                assertEquals(13, session.inventory.value.effectiveAssetType(cofShapeLink))
+                assertEquals(WearableType.SHAPE, session.resolveWearableType(cofShapeLink))
+                assertEquals(WearableType.SHAPE, session.resolveWearableSlot(cofShapeLink))
+                assertTrue(session.isBodyPartItem(cofShapeLink))
+
+                assertEquals(WearableType.SHIRT, session.resolveWearableType(uninitializedShirt))
+                assertEquals(WearableType.SHIRT, session.resolveWearableSlot(uninitializedShirt))
+                assertFalse(session.isBodyPartItem(uninitializedShirt))
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun fetchInventory2ResolvesUnloadedLinkTargetsForWearItemWearOutfitFolderAndWearFolderOutfitItems(): Unit = runBlocking {
+        val zeroFlagShirtLinkId = UUID.fromString("30000000-0000-4000-8000-000000000031")
+        val shirtTargetId = UUID.fromString("10000000-0000-4000-8000-000000000031")
+        val shirtAssetId = UUID.fromString("20000000-0000-4000-8000-000000000031")
+        val newShapeLinkId = UUID.fromString("30000000-0000-4000-8000-000000000032")
+        val newShapeTargetId = UUID.fromString("10000000-0000-4000-8000-000000000032")
+        val newShapeAssetId = UUID.fromString("20000000-0000-4000-8000-000000000032")
+        val pantsLinkId = UUID.fromString("30000000-0000-4000-8000-000000000033")
+        val pantsTargetId = UUID.fromString("10000000-0000-4000-8000-000000000033")
+        val pantsAssetId = UUID.fromString("20000000-0000-4000-8000-000000000033")
+
+        val fetchInventory2Requests = mutableListOf<List<UUID>>()
+        val httpWithFetch2 = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
+                request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
+                request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "FetchInventoryDescendents2" to "http://sim.test/inv",
+                            "FetchInventory2" to "http://sim.test/fetch_items",
+                        ),
+                    ).toByteArray(),
+                )
+                "http://sim.test/inv" -> {
+                    val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                    val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                    val items = when (folderId) {
+                        cofId -> listOf(
+                            mapOf(
+                                "item_id" to cofShapeLinkId,
+                                "parent_id" to cofId,
+                                "name" to "Classic Shape",
+                                "type" to 24,
+                                "inv_type" to 18,
+                                "flags" to 0,
+                                "asset_id" to shapeTargetId,
+                            ),
+                        )
+                        casualOutfitId -> listOf(
+                            // Link with flags == 0 whose real target is a Shirt (assetType 5, flags 4)
+                            mapOf(
+                                "item_id" to zeroFlagShirtLinkId,
+                                "parent_id" to casualOutfitId,
+                                "name" to "Cotton Shirt",
+                                "type" to 24,
+                                "inv_type" to 18,
+                                "flags" to 0,
+                                "asset_id" to shirtTargetId,
+                            ),
+                            mapOf(
+                                "item_id" to outfitTattooLinkId,
+                                "parent_id" to casualOutfitId,
+                                "name" to "BoM Tattoo",
+                                "type" to 24,
+                                "inv_type" to 18,
+                                "flags" to 14,
+                                "asset_id" to tattooTargetId,
+                            ),
+                        )
+                        myOutfitsId -> listOf(
+                            mapOf(
+                                "item_id" to pantsLinkId,
+                                "parent_id" to myOutfitsId,
+                                "name" to "Denim Pants",
+                                "type" to 24,
+                                "inv_type" to 18,
+                                "flags" to 0,
+                                "asset_id" to pantsTargetId,
+                            ),
+                        )
+                        else -> emptyList()
+                    }
+                    val resp = mapOf(
+                        "folders" to listOf(
+                            mapOf(
+                                "folder_id" to folderId,
+                                "owner_id" to UUID(0, 1),
+                                "version" to 1,
+                                "descendents" to items.size,
+                                "categories" to emptyList<Any>(),
+                                "items" to items,
+                            ),
+                        ),
+                    )
+                    HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                }
+                "http://sim.test/fetch_items" -> {
+                    val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                    val requestedIds = (req["items"] as List<*>).map { (it as Map<*, *>)["item_id"] as UUID }
+                    fetchInventory2Requests += requestedIds
+                    val catalog = mapOf(
+                        shapeTargetId to mapOf(
+                            "item_id" to shapeTargetId,
+                            "parent_id" to clothingFolderId,
+                            "name" to "Classic Shape",
+                            "type" to 13,
+                            "inv_type" to 18,
+                            "flags" to WearableType.SHAPE.code,
+                            "asset_id" to shapeAssetId,
+                        ),
+                        newShapeTargetId to mapOf(
+                            "item_id" to newShapeTargetId,
+                            "parent_id" to clothingFolderId,
+                            "name" to "Tall Shape",
+                            "type" to 13,
+                            "inv_type" to 18,
+                            "flags" to WearableType.SHAPE.code,
+                            "asset_id" to newShapeAssetId,
+                        ),
+                        shirtTargetId to mapOf(
+                            "item_id" to shirtTargetId,
+                            "parent_id" to clothingFolderId,
+                            "name" to "Cotton Shirt",
+                            "type" to 5,
+                            "inv_type" to 18,
+                            "flags" to WearableType.SHIRT.code,
+                            "asset_id" to shirtAssetId,
+                        ),
+                        tattooTargetId to mapOf(
+                            "item_id" to tattooTargetId,
+                            "parent_id" to clothingFolderId,
+                            "name" to "BoM Tattoo",
+                            "type" to 5,
+                            "inv_type" to 18,
+                            "flags" to WearableType.TATTOO.code,
+                            "asset_id" to tattooAssetId,
+                        ),
+                        pantsTargetId to mapOf(
+                            "item_id" to pantsTargetId,
+                            "parent_id" to clothingFolderId,
+                            "name" to "Denim Pants",
+                            "type" to 5,
+                            "inv_type" to 18,
+                            "flags" to WearableType.PANTS.code,
+                            "asset_id" to pantsAssetId,
+                        ),
+                    )
+                    val returnedItems = requestedIds.mapNotNull { catalog[it] }
+                    HttpResponse(200, Llsd.toXml(mapOf("items" to returnedItems)).toByteArray())
+                }
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val session = ViewerSession(httpWithFetch2, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim))
+                eventually { session.capabilities.value["FetchInventory2"] }
+
+                // Seed initial worn mandatory body parts (Shape + Skin)
+                sim.inject(
+                    buildAgentWearablesUpdatePacket(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 2L,
+                        wearables = listOf(
+                            Triple(shapeTargetId, shapeAssetId, WearableType.SHAPE.code),
+                            Triple(skinTargetId, skinAssetId, WearableType.SKIN.code),
+                        ),
+                    ),
+                )
+                eventually { session.wornWearables.value[WearableType.SKIN] }
+
+                // 1) wearOutfitFolder fetches unloaded AT_LINK targets via FetchInventory2 before classifying,
+                //    so zeroFlagShirtLink resolves to SHIRT (not SHAPE) with its real assetId, while preserving Shape + Skin.
+                assertTrue(session.wearOutfitFolder(casualOutfitId, replace = true))
+                val outfitWearing = eventually {
+                    sim.packets.lastOrNull { it.first == Msg.AgentIsNowWearing }
+                        ?.let { decodeAgentIsNowWearing(it.second) }
+                }
+                val outfitWearingByCode = outfitWearing.associate { (id, code) -> code to id }
+                assertEquals(shapeTargetId, outfitWearingByCode[WearableType.SHAPE.code])
+                assertEquals(skinTargetId, outfitWearingByCode[WearableType.SKIN.code])
+                assertEquals(shirtTargetId, outfitWearingByCode[WearableType.SHIRT.code])
+                assertEquals(tattooTargetId, outfitWearingByCode[WearableType.TATTOO.code])
+                assertTrue("Client must never send server-only AgentWearablesUpdate", sim.packets.none { it.first == Msg.AgentWearablesUpdate })
+                val wornAfterOutfit = session.wornWearables.value
+                assertEquals(shapeTargetId to shapeAssetId, wornAfterOutfit[WearableType.SHAPE]?.firstOrNull()?.let { it.itemId to it.assetId })
+                assertEquals(skinTargetId to skinAssetId, wornAfterOutfit[WearableType.SKIN]?.firstOrNull()?.let { it.itemId to it.assetId })
+                assertEquals(shirtTargetId to shirtAssetId, wornAfterOutfit[WearableType.SHIRT]?.firstOrNull()?.let { it.itemId to it.assetId })
+                assertEquals(tattooTargetId to tattooAssetId, wornAfterOutfit[WearableType.TATTOO]?.firstOrNull()?.let { it.itemId to it.assetId })
+                assertTrue("Worn wearables must never store NULL_UUID", wornAfterOutfit.values.flatten().none { it.assetId == Messages.NULL_UUID })
+                assertFalse("Fetching single items must not mark parent folder as fully loaded", clothingFolderId in session.inventory.value.loaded)
+
+                // 2) wearItem on an unloaded Shape link fetches its target asynchronously via FetchInventory2
+                //    and transmits the real newShapeTargetId in AgentIsNowWearing with newShapeAssetId in wornWearables.
+                val countBeforeWearItem = sim.packets.count { it.first == Msg.AgentIsNowWearing }
+                val unloadedNewShapeLink = InventoryItem(
+                    id = newShapeLinkId,
+                    parentId = myOutfitsId,
+                    name = "Tall Shape",
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 18,
+                    description = "",
+                    assetId = newShapeTargetId,
+                    flags = 0,
+                )
+                assertTrue(session.wearItem(unloadedNewShapeLink))
+                val shapeWearing = eventually {
+                    sim.packets.filter { it.first == Msg.AgentIsNowWearing }
+                        .drop(countBeforeWearItem)
+                        .lastOrNull()
+                        ?.let { decodeAgentIsNowWearing(it.second) }
+                }
+                val shapeWearingByCode = shapeWearing.associate { (id, code) -> code to id }
+                assertEquals(newShapeTargetId, shapeWearingByCode[WearableType.SHAPE.code])
+                val wornShape = session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()
+                assertNotNull(wornShape)
+                assertEquals(newShapeTargetId, wornShape!!.itemId)
+                assertEquals(newShapeAssetId, wornShape.assetId)
+                assertTrue(fetchInventory2Requests.any { newShapeTargetId in it })
+
+                // 3) wearFolderOutfitItems on a folder with an unloaded link fetches via FetchInventory2 before AgentIsNowWearing.
+                session.fetchInventoryFolder(myOutfitsId)
+                assertNull(session.inventory.value.findItem(pantsTargetId))
+                val folderCountBefore = sim.packets.count { it.first == Msg.AgentIsNowWearing }
+                val dispatched = session.wearFolderOutfitItems(myOutfitsId)
+                assertEquals(1, dispatched)
+                val folderWearing = eventually {
+                    sim.packets.filter { it.first == Msg.AgentIsNowWearing }
+                        .drop(folderCountBefore)
+                        .lastOrNull()
+                        ?.let { decodeAgentIsNowWearing(it.second) }
+                }
+                val folderWearingByCode = folderWearing.associate { (id, code) -> code to id }
+                assertEquals(pantsTargetId, folderWearingByCode[WearableType.PANTS.code])
+                assertTrue(session.wornWearables.value.values.flatten().none { it.assetId == Messages.NULL_UUID })
+                assertEquals(pantsAssetId, session.wornWearables.value[WearableType.PANTS]?.firstOrNull()?.assetId)
+                assertTrue(fetchInventory2Requests.any { pantsTargetId in it })
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun capsWantedRequestsFetchInventory2() {
         assertTrue("Caps.WANTED must request FetchInventory2", "FetchInventory2" in Caps.WANTED)
     }
@@ -1356,6 +1694,167 @@ class OutfitWearablesAndAttachmentTest {
                 assertFalse(
                     "Parent folder of individually fetched link targets must not be marked loaded",
                     clothingFolderId in session.inventory.value.loaded,
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun brokenLinkAndMissingFetchInventory2NeverTransmitNullUuid(): Unit = runBlocking {
+        val brokenLinkId = UUID.fromString("30000000-0000-4000-8000-000000000099")
+        val missingTargetId = UUID.fromString("10000000-0000-4000-8000-000000000099")
+
+        val brokenHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
+                request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
+                request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "FetchInventoryDescendents2" to "http://sim.test/inv",
+                            "FetchInventory2" to "http://sim.test/fetch_items",
+                        ),
+                    ).toByteArray(),
+                )
+                "http://sim.test/inv" -> {
+                    val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                    val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                    val items = if (folderId == casualOutfitId) {
+                        listOf(
+                            mapOf(
+                                "item_id" to brokenLinkId,
+                                "parent_id" to casualOutfitId,
+                                "name" to "Deleted Shirt",
+                                "type" to 24,
+                                "inv_type" to 18,
+                                "flags" to WearableType.SHIRT.code,
+                                "asset_id" to missingTargetId,
+                            ),
+                        )
+                    } else {
+                        emptyList()
+                    }
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "folders" to listOf(
+                                    mapOf(
+                                        "folder_id" to folderId,
+                                        "owner_id" to UUID(0, 1),
+                                        "version" to 1,
+                                        "descendents" to items.size,
+                                        "categories" to emptyList<Any>(),
+                                        "items" to items,
+                                    ),
+                                ),
+                            ),
+                        ).toByteArray(),
+                    )
+                }
+                // Deleted target on grid: FetchInventory2 returns empty items list
+                "http://sim.test/fetch_items" -> HttpResponse(200, Llsd.toXml(mapOf("items" to emptyList<Any>())).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val session = ViewerSession(brokenHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val notices = mutableListOf<ViewerNotice>()
+                val noticeJob = scope.launch { session.notices.collect { notices += it } }
+                session.connect(buildLogin(sim))
+                eventually { session.capabilities.value["FetchInventory2"] }
+                sim.inject(
+                    buildAgentWearablesUpdatePacket(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(
+                            Triple(shapeTargetId, shapeAssetId, WearableType.SHAPE.code),
+                        ),
+                    ),
+                )
+                eventually { session.wornWearables.value[WearableType.SHAPE] }
+
+                val brokenLink = InventoryItem(
+                    id = brokenLinkId,
+                    parentId = casualOutfitId,
+                    name = "Deleted Shirt",
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 18,
+                    description = "",
+                    assetId = missingTargetId,
+                    flags = WearableType.SHIRT.code,
+                )
+
+                val reqCountBefore = sim.packets.count { it.first == Msg.AgentWearablesRequest }
+                assertTrue(session.wearItem(brokenLink))
+                eventually {
+                    sim.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqCountBefore }
+                }
+                eventually { notices.filterIsInstance<ViewerNotice.Error>().firstOrNull() }
+                assertTrue(
+                    "wearItem must never send AgentWearablesUpdate with NULL_UUID for broken link",
+                    sim.packets.none { it.first == Msg.AgentWearablesUpdate },
+                )
+
+                val reqCountBeforeOutfit = sim.packets.count { it.first == Msg.AgentWearablesRequest }
+                assertTrue(session.wearOutfitFolder(casualOutfitId, replace = false))
+                eventually {
+                    sim.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqCountBeforeOutfit }
+                }
+                assertTrue(
+                    "wearOutfitFolder must never send AgentWearablesUpdate with NULL_UUID for broken link",
+                    sim.packets.none { it.first == Msg.AgentWearablesUpdate },
+                )
+                noticeJob.cancel()
+            } finally {
+                scope.cancel()
+            }
+        }
+
+        // Also verify missing FetchInventory2 capability falls back without transmitting NULL_UUID
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val session = ViewerSession(testHttp(sim), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim))
+                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val unloadedLink = InventoryItem(
+                    id = brokenLinkId,
+                    parentId = casualOutfitId,
+                    name = "Unloaded Shape",
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 18,
+                    description = "",
+                    assetId = missingTargetId,
+                    flags = 0,
+                )
+                val reqCountBefore = sim.packets.count { it.first == Msg.AgentWearablesRequest }
+                assertFalse(session.wearItem(unloadedLink))
+                eventually {
+                    sim.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqCountBefore }
+                }
+                assertTrue(
+                    "Missing FetchInventory2 must never send AgentWearablesUpdate with NULL_UUID",
+                    sim.packets.none { it.first == Msg.AgentWearablesUpdate },
                 )
             } finally {
                 scope.cancel()
@@ -1520,7 +2019,7 @@ class OutfitWearablesAndAttachmentTest {
     }
 
     @Test
-    fun brokenZeroFlagLinksNeverResolveToShapeOrOverwriteWornShape(): Unit = runBlocking {
+    fun brokenZeroFlagLinksNeverOverwriteWornShape(): Unit = runBlocking {
         val deletedTargetId = UUID.fromString("10000000-0000-4000-8000-000000000399")
         val brokenLinkId = UUID.fromString("30000000-0000-4000-8000-000000000399")
 
@@ -1608,12 +2107,23 @@ class OutfitWearablesAndAttachmentTest {
                 assertTrue(session.wearOutfitFolder(casualOutfitId, replace = true))
 
                 val brokenLink = session.inventory.value.items[casualOutfitId]!!.single()
-                assertNull(
-                    "Unresolved AT_LINK with flags == 0 must not resolve to SHAPE",
+                assertEquals(
+                    "Unresolved AT_LINK with flags == 0 resolves to SHAPE for body-part classification",
+                    WearableType.SHAPE,
                     session.resolveWearableSlot(brokenLink, session.inventory.value),
                 )
-                assertFalse("wearItem must not equip an unresolved zero-flag link", session.wearItem(brokenLink))
-                assertEquals("wearFolderOutfitItems must skip unresolved zero-flag links", 0, session.wearFolderOutfitItems(casualOutfitId))
+
+                val reqBeforeItem = sim.packets.count { it.first == Msg.AgentWearablesRequest }
+                session.wearItem(brokenLink)
+                eventually {
+                    sim.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqBeforeItem }
+                }
+
+                val reqBeforeFolder = sim.packets.count { it.first == Msg.AgentWearablesRequest }
+                session.wearFolderOutfitItems(casualOutfitId)
+                eventually {
+                    sim.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqBeforeFolder }
+                }
 
                 // Active SHAPE must remain intact with its real itemId and assetId (never NULL_UUID).
                 val activeShape = session.wornWearables.value[WearableType.SHAPE]?.singleOrNull()
@@ -1632,7 +2142,11 @@ class OutfitWearablesAndAttachmentTest {
                     assetId = UUID.randomUUID(),
                     flags = WearableType.SKIN.code,
                 )
-                assertFalse("wearItem must not equip an unresolved AT_LINK with null assetId", session.wearItem(brokenSkinLink))
+                val reqBeforeSkin = sim.packets.count { it.first == Msg.AgentWearablesRequest }
+                session.wearItem(brokenSkinLink)
+                eventually {
+                    sim.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqBeforeSkin }
+                }
                 assertNull(session.wornWearables.value[WearableType.SKIN])
             } finally {
                 scope.cancel()

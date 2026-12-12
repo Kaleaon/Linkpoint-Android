@@ -54,7 +54,7 @@ class OpenSimLiveSessionTest {
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
         val l = connected()
         try {
-            body(l)
+            val _ = body(l)
         } finally {
             l.finish()
         }
@@ -74,7 +74,7 @@ class OpenSimLiveSessionTest {
     }
 
     private suspend fun Live.finish() {
-        runCatching { s.logout() }
+        val _ = runCatching { s.logout() }
         scope.cancel()
     }
 
@@ -84,12 +84,13 @@ class OpenSimLiveSessionTest {
     @Test fun wrongPasswordIsAStructuredLoginFailure() = runBlocking {
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val failure = try {
-            login(http, "not-the-password")
-            null
-        } catch (e: LoginFailure) {
-            e
-        }
+        val failure =
+            try {
+                login(http, "not-the-password")
+                null
+            } catch (e: LoginFailure) {
+                e
+            }
         assertNotNull("a wrong password must raise LoginFailure", failure)
         println("LIVE bad password -> code=${failure!!.code} reason=${failure.reason} message=${failure.message}")
         assertFalse(failure.mfaRequired)

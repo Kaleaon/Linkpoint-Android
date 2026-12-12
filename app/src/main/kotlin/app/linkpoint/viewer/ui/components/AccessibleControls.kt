@@ -454,7 +454,7 @@ fun rememberReducedMotionEnabled(): Boolean {
         animatorScale = AccessibleControlsDefaults.readSystemAnimatorDurationScale(context)
         onDispose {
             if (registered) {
-                runCatching { resolver.unregisterContentObserver(observer) }
+                val _ = runCatching { resolver.unregisterContentObserver(observer) }
             }
         }
     }

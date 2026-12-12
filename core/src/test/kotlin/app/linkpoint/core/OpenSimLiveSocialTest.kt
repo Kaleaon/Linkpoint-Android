@@ -55,7 +55,7 @@ class OpenSimLiveSocialTest {
     }
 
     private suspend fun Who.leave() {
-        runCatching { s.logout() }
+        val _ = runCatching { s.logout() }
         scope.cancel()
     }
 
@@ -64,14 +64,15 @@ class OpenSimLiveSocialTest {
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
         assumeTrue("second account not configured (OPENSIM_USER2)", !user2.isNullOrBlank() && !pass2.isNullOrBlank())
         val a = enter(user1, pass1)
-        val b = try {
-            enter(user2!!, pass2!!)
-        } catch (e: Throwable) {
-            a.leave()
-            throw e
-        }
+        val b =
+            try {
+                enter(user2!!, pass2!!)
+            } catch (e: Throwable) {
+                a.leave()
+                throw e
+            }
         try {
-            body(a, b)
+            val _ = body(a, b)
         } finally {
             b.leave()
             a.leave()

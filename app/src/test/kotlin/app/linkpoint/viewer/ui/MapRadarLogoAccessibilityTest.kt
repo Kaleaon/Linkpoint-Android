@@ -183,8 +183,8 @@ class MapRadarLogoAccessibilityTest {
         assertEquals("Tap mode: Teleport", interactiveConfig[SemanticsProperties.StateDescription])
         val radarActions = interactiveConfig[SemanticsActions.CustomActions]
         assertEquals(listOf("Select Nearest Resident", "Teleport to region center"), radarActions.map { it.label })
-        radarActions[0].action()
-        radarActions[1].action()
+        val _ = radarActions[0].action()
+        val _ = radarActions[1].action()
         assertEquals(nearest?.id, selectedFromAction)
         assertEquals(1, centerActivated)
 
@@ -288,9 +288,9 @@ class MapRadarLogoAccessibilityTest {
             ),
             withPipsActions.map { it.label },
         )
-        withPipsActions[2].action()
+        val _ = withPipsActions[2].action()
         assertEquals(125f to 142f, walkedTo)
-        withPipsActions[3].action()
+        val _ = withPipsActions[3].action()
         assertEquals(125f to 142f, teleportedTo)
 
         // Empty pips omits nearest-avatar actions

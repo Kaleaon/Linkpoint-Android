@@ -200,7 +200,7 @@ class AppearanceBakeCoordinator(
         if (!isSsaEnabled) {
             scope.launch {
                 mutationMutex.withLock {
-                    runCatching { mutation() }
+                    val _ = runCatching { mutation() }
                 }
             }
             if (triggerSync) {

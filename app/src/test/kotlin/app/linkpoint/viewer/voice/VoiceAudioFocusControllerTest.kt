@@ -268,6 +268,7 @@ class VoiceAudioFocusControllerTest {
     }
 
     @Test
+    @Suppress("DEPRECATION") // Exercises API 26-30 legacy SCO_AUDIO_STATE_CONNECTED fallback path.
     fun api26To30BluetoothScoRoutingAndBecomingNoisyFallback() {
         val bridge = FakeAudioBridge(initialSpeakerphone = true).apply {
             availableOutputDevices = listOf(

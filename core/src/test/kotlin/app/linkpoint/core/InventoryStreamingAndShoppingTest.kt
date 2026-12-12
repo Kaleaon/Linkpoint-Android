@@ -483,7 +483,7 @@ class InventoryStreamingAndShoppingTest {
             val resetProps = eventually { session.objectProperties.value[saleObjId]?.takeIf { it.saleType == 0 && it.salePrice == 0 } }
             assertFalse(resetProps.isForSale)
         } finally {
-            runCatching { session.logout() }
+            val _ = runCatching { session.logout() }
             sim.close()
             scope.cancel()
         }

@@ -10,7 +10,7 @@ import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -42,7 +42,7 @@ fun EstateToolsSection(
     parcel: ParcelInfo,
     onStatus: (String) -> Unit,
 ) {
-    val resources = LocalResources.current
+    val context = LocalContext.current
     val covenant by host.session.estateCovenant.collectAsState()
     val groups by host.session.groups.collectAsState()
     val activeGroupId by host.session.activeGroupId.collectAsState()
@@ -308,21 +308,21 @@ fun EstateToolsSection(
                             "BUY_PASS" -> {
                                 when (val res = host.session.buyParcelPass()) {
                                     is ParcelPurchaseSubmissionResult.Sent -> onStatus(
-                                        resources.getString(
+                                        context.getString(
                                             R.string.settings_estate_tools_buy_pass_sent,
                                             BuyLandModalDefaults.formatWholeNumber(res.notice.amount),
                                         ),
                                     )
 
                                     is ParcelPurchaseSubmissionResult.Rejected -> onStatus(
-                                        resources.getString(
+                                        context.getString(
                                             R.string.commerce_buy_land_rejected,
                                             BuyLandModalDefaults.validationSummary(res.reason),
                                         ),
                                     )
 
                                     ParcelPurchaseSubmissionResult.Disconnected -> onStatus(
-                                        resources.getString(
+                                        context.getString(
                                             R.string.commerce_buy_land_rejected,
                                             "Not connected to a simulator.",
                                         ),

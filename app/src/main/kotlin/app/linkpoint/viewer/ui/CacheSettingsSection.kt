@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -209,7 +210,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
         val paletteKey by host.palette.collectAsState()
         val view = LocalView.current
         val hapticsEnabled = LocalHapticsEnabled.current
-        var sliderMb by remember(limitMb) { mutableStateOf(limitMb) }
+        var sliderMb by remember(limitMb) { mutableIntStateOf(limitMb) }
         var inputInGb by remember { mutableStateOf(true) }
         var limitInput by remember(limitMb, inputInGb) {
             mutableStateOf(CacheLimitInputCodec.formatForInput(limitMb, inputInGb))

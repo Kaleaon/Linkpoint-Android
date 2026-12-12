@@ -34,7 +34,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -102,7 +101,6 @@ fun ProfileExtrasDialog(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val resources = LocalResources.current
     val cs = MaterialTheme.colorScheme
     val isOwnProfile = id == host.session.selfId
     var tab by remember(id) { mutableStateOf(ProfileTab.ABOUT) }
@@ -498,7 +496,7 @@ fun ProfileExtrasDialog(
                                             if (safeWebUri != null) {
                                                 ThemedButton(
                                                     onClick = {
-                                                        runCatching {
+                                                        val _ = runCatching {
                                                             context.startActivity(
                                                                 Intent(Intent.ACTION_VIEW, safeWebUri)
                                                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -1650,7 +1648,7 @@ fun ProfileExtrasDialog(
             currentAvatarName = avatarNameEntry,
             onUpdated = { updatedName ->
                 showEditDisplayName = false
-                setStatus(resources.getString(R.string.social_profile_display_name_updated, updatedName))
+                setStatus(context.getString(R.string.social_profile_display_name_updated, updatedName))
             },
             onDismiss = { showEditDisplayName = false },
         )
