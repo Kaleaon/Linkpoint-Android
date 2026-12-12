@@ -2638,7 +2638,7 @@ class WorldRenderer(
                         val baseApp = d.apps.getOrNull(i) ?: WHITE_APPEARANCE
                         val animated = anim.applyTo(baseApp, faceIdx, elapsedSeconds)
                         val mi = rm.getMaterialInstanceAt(inst, i)
-                        runCatching {
+                        val _ = runCatching {
                             val usesLitSkinnedUvParams =
                                 d.isGpuSkinned && d.appliedShaderPath.getOrNull(i) != "prim_unlit_skinned"
                             if (usesLitSkinnedUvParams) {

@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -26,11 +29,13 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.LabelOff
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.AddBox
+import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Clear
@@ -66,6 +71,8 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -179,6 +186,8 @@ fun InventoryScreen(host: ViewerHost) {
     var previewingTexture by remember { mutableStateOf<InventoryItem?>(null) }
     var editingScript by remember { mutableStateOf<InventoryItem?>(null) }
     var notecardEditorMode by remember { mutableStateOf<NotecardEditMode?>(null) }
+    var givingItem by remember { mutableStateOf<InventoryItem?>(null) }
+    var inspectingPropertiesItem by remember { mutableStateOf<InventoryItem?>(null) }
     var addToAoItem by remember { mutableStateOf<InventoryItem?>(null) }
     var outfitNotice by remember { mutableStateOf<String?>(null) }
     var showAssetUpload by remember { mutableStateOf(false) }
@@ -880,6 +889,14 @@ fun InventoryScreen(host: ViewerHost) {
                 editingNotecardError = null
                 editingNotecardItem = item
             },
+            onGiveToResident = { item ->
+                activeSheetTarget = null
+                givingItem = item
+            },
+            onItemProperties = { item ->
+                activeSheetTarget = null
+                inspectingPropertiesItem = item
+            },
             onNewNotecard = { folderId ->
                 activeSheetTarget = null
                 notecardEditorMode = NotecardEditMode.Create(folderId)
@@ -1550,10 +1567,10 @@ fun InventoryScreen(host: ViewerHost) {
                     ThemedButton(onClick = { notecardReloadNonce++ }) {
                         Text(stringResource(R.string.action_retry))
                     }
-                } else if (!notecardLoading) {
+                } else if (!notecardLoading && notecardBody != null) {
                     ThemedButton(
                         onClick = {
-                            val currentBody = notecardBody.orEmpty()
+                            val currentBody = notecardBody ?: return@ThemedButton
                             readingNotecard = null
                             notecardEditorMode = NotecardEditMode.Edit(notecard, currentBody)
                         },
@@ -1689,6 +1706,31 @@ fun InventoryScreen(host: ViewerHost) {
             onDismiss = { addToAoItem = null },
         )
     }
+
+    // Give Transferable Inventory Item to Another Resident
+    givingItem?.let { itemToGive ->
+        GiveInventoryItemDialog(
+            host = host,
+            item = itemToGive,
+            onGiven = { recipientLabel ->
+                givingItem = null
+                outfitNotice = "Offered \"${itemToGive.name}\" to $recipientLabel."
+            },
+            onDismiss = { givingItem = null },
+        )
+    }
+
+    // Item Properties & UUID Inspector Dialog
+    inspectingPropertiesItem?.let { itemToInspect ->
+        ItemPropertiesDialog(
+            item = itemToInspect,
+            inv = inv,
+            onCopiedUuid = { label ->
+                outfitNotice = "Copied $label to clipboard."
+            },
+            onDismiss = { inspectingPropertiesItem = null },
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -1818,6 +1860,8 @@ private fun InventoryActionBottomSheet(
     onPrimaryReadNotecard: (InventoryItem) -> Unit,
     onPreviewTexture: (InventoryItem) -> Unit,
     onEditNotecard: (InventoryItem) -> Unit,
+    onGiveToResident: (InventoryItem) -> Unit,
+    onItemProperties: (InventoryItem) -> Unit,
     onNewNotecard: (UUID) -> Unit,
     onWearFolderOutfit: (InventoryFolder) -> Unit,
     onUnpackBox: (InventoryItem) -> Unit,
@@ -1837,12 +1881,42 @@ private fun InventoryActionBottomSheet(
 ) {
     val caps = remember(inv, target) { InventoryActionLogic.capabilitiesFor(inv, target) }
     val wornWearables by host.session.wornWearables.collectAsState()
+    val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
+    val activeGestures by host.session.activeGestures.collectAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val wornHeaderEntry = (target as? InventoryTarget.Item)?.let { t ->
+        val targetId = inv.linkTargetId(t.item)
+        wornWearables.values.asSequence().flatten().firstOrNull { it.itemId == t.item.id || it.itemId == targetId }
+    }
+    val isAttachedItem = (target as? InventoryTarget.Item)?.let { t ->
+        InventoryActionLogic.isItemAttached(t.item, inv, wornAttachmentIds)
+    } ?: false
+    val isActiveGesture = (target as? InventoryTarget.Item)?.let { t ->
+        val targetId = inv.linkTargetId(t.item)
+        inv.effectiveAssetType(t.item) == InventoryActionLogic.ASSET_GESTURE &&
+            activeGestures.any { it.itemId == t.item.id || it.itemId == targetId }
+    } ?: false
+    val headerIcon = when (target) {
+        is InventoryTarget.Folder -> Icons.Filled.Folder
+        is InventoryTarget.Item -> when (inv.effectiveAssetType(target.item)) {
+            InventoryActionLogic.ASSET_TEXTURE -> Icons.Filled.Image
+            InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
+            InventoryActionLogic.ASSET_NOTECARD -> Icons.Filled.Description
+            InventoryActionLogic.ASSET_ANIMATION,
+            InventoryActionLogic.ASSET_GESTURE -> Icons.Filled.Animation
+            InventoryActionLogic.ASSET_CLOTHING,
+            InventoryActionLogic.ASSET_BODY_PART,
+            InventoryActionLogic.ASSET_OBJECT,
+            InventoryActionLogic.ASSET_MESH -> Icons.Filled.Checkroom
+            else -> Icons.Filled.Inventory2
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.testTag("inventory_action_bottom_sheet"),
     ) {
@@ -1851,517 +1925,892 @@ private fun InventoryActionBottomSheet(
                 .fillMaxWidth()
                 .padding(bottom = 24.dp),
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text(
-                    text = target.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val meta = when (target) {
-                    is InventoryTarget.Folder -> {
-                        if (caps.isProtectedSystemFolder) {
-                            "System folder · ${inv.folderBreadcrumb(target.folder.id)}"
-                        } else {
-                            "Folder · ${inv.folderBreadcrumb(target.folder.id)}"
-                        }
-                    }
-                    is InventoryTarget.Item -> {
-                        val wt = inv.resolveWearableType(target.item)
-                        val typeLabel = InventoryActionLogic.assetTypeLabel(inv, target.item)
-                        if (wt != null) {
-                            "$typeLabel · ${wt.label} · ${inv.folderBreadcrumb(target.item.parentId)}"
-                        } else {
-                            "$typeLabel · ${inv.folderBreadcrumb(target.item.parentId)}"
-                        }
-                    }
-                }
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val wornHeaderEntry = (target as? InventoryTarget.Item)?.let { t ->
-                    val targetId = inv.linkTargetId(t.item)
-                    wornWearables.values.asSequence().flatten().firstOrNull { it.itemId == t.item.id || it.itemId == targetId }
-                }
-                if (wornHeaderEntry != null) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                        modifier = Modifier
-                            .padding(top = 6.dp)
-                            .testTag("inventory_sheet_worn_badge"),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .background(MaterialTheme.colorScheme.primary, CircleShape),
-                            )
-                            Text(
-                                text = stringResource(R.string.social_info_currently_worn_on_layer, wornHeaderEntry.wearableType.label),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                }
-            }
-
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-            // Folder shopping & authoring actions
-            if (target is InventoryTarget.Folder && caps.canCreateSubfolder) {
-                SafeListItem(
-                    headlineContent = { Text(stringResource(R.string.social_info_wear_add_outfit_items)) },
-                    supportingContent = { Text(stringResource(R.string.social_info_attach_wear_clothing_body_parts)) },
-                    leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
-                    modifier = Modifier
-                        .clickable(role = Role.Button) { onWearFolderOutfit(target.folder) }
-                        .testTag("inventory_sheet_wear_folder"),
-                )
-                SafeListItem(
-                    headlineContent = { Text(stringResource(R.string.social_info_new_notecard_here)) },
-                    leadingContent = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
-                    modifier = Modifier
-                        .clickable(role = Role.Button) { onNewNotecard(target.folder.id) }
-                        .testTag("inventory_sheet_new_notecard"),
-                )
-            }
-
-            // Primary / type-specific item actions
-            if (target is InventoryTarget.Item) {
-                val item = target.item
-                val resolved = inv.resolveItem(item)
-                val effType = inv.effectiveAssetType(item)
-                val targetId = inv.linkTargetId(item)
-                when (effType) {
-                    InventoryActionLogic.ASSET_TEXTURE -> {
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.social_info_preview_texture)) },
-                            leadingContent = { Icon(Icons.Filled.Image, contentDescription = null) },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) { onPreviewTexture(resolved) }
-                                .testTag("inventory_sheet_preview_texture"),
-                        )
-                    }
-                    InventoryActionLogic.ASSET_LANDMARK -> {
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.social_info_teleport_to_landmark_2)) },
-                            leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
-                            modifier = Modifier.clickable(role = Role.Button) { onPrimaryLandmarkTeleport(resolved) },
-                        )
-                    }
-                    InventoryActionLogic.ASSET_NOTECARD -> {
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.social_info_read_notecard)) },
-                            leadingContent = { Icon(Icons.Filled.Description, contentDescription = null) },
-                            modifier = Modifier.clickable(role = Role.Button) { onPrimaryReadNotecard(resolved) },
-                        )
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.social_info_edit_notecard)) },
-                            leadingContent = { Icon(Icons.Filled.EditNote, contentDescription = null) },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) { onEditNotecard(resolved) }
-                                .testTag("inventory_sheet_edit_notecard"),
-                        )
-                    }
-                    InventoryActionLogic.ASSET_OBJECT,
-                    InventoryActionLogic.ASSET_MESH -> {
-                        SafeListItem(
-                            headlineContent = {
-                                Text(
-                                    text = stringResource(R.string.world_inventory_rez_in_world),
-                                    modifier = Modifier.testTag("inventory_sheet_rez_in_world"),
-                                )
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = headerIcon,
+                            contentDescription = null,
+                            tint = if (wornHeaderEntry != null || isAttachedItem || isActiveGesture) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            supportingContent = { Text(stringResource(R.string.world_inventory_rez_in_world_desc)) },
-                            leadingContent = { Icon(Icons.Filled.AddBox, contentDescription = null) },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) { onRezItem(item) }
-                                .testTag("inventory_sheet_rez_item"),
                         )
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.social_info_add_stack)) },
-                            supportingContent = { Text(stringResource(R.string.social_info_add_stack_desc)) },
-                            leadingContent = {
-                                Icon(
-                                    Icons.Filled.Layers,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) {
-                                    onDismiss()
-                                    host.session.attachInventoryItem(item, attachmentPt = 0, add = true)
-                                }
-                                .testTag("inventory_sheet_add_attachment"),
-                        )
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.social_info_wear_replace)) },
-                            supportingContent = { Text(stringResource(R.string.social_info_wear_replace_desc)) },
-                            leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) {
-                                    onDismiss()
-                                    host.session.attachInventoryItem(item, attachmentPt = 0, add = false)
-                                }
-                                .testTag("inventory_sheet_wear_attachment"),
-                        )
-                        var stackSlotAttachment by remember(item.id) { mutableStateOf(true) }
-                        Text(
-                            text = stringResource(R.string.social_info_attach_to_slot),
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                        )
-                        Row(
-                            modifier = Modifier
-                                .selectableGroup()
-                                .padding(horizontal = 16.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ThemedChip(
-                                selected = stackSlotAttachment,
-                                onClick = { stackSlotAttachment = true },
-                                label = { Text(stringResource(R.string.social_info_add_stack)) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("attach_picker_mode_add"),
-                            )
-                            ThemedChip(
-                                selected = !stackSlotAttachment,
-                                onClick = { stackSlotAttachment = false },
-                                label = { Text(stringResource(R.string.social_info_wear_replace)) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("attach_picker_mode_wear"),
-                            )
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = target.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val meta = when (target) {
+                        is InventoryTarget.Folder -> {
+                            if (caps.isProtectedSystemFolder) {
+                                "System folder · ${inv.folderBreadcrumb(target.folder.id)}"
+                            } else {
+                                "Folder · ${inv.folderBreadcrumb(target.folder.id)}"
+                            }
                         }
-                        Row(
+                        is InventoryTarget.Item -> {
+                            val resolvedItem = inv.resolveItem(target.item)
+                            val wt = inv.resolveWearableType(target.item)
+                            val typeLabel = InventoryActionLogic.assetTypeLabel(inv, target.item)
+                            val permLabel = InventoryActionLogic.permissionSummary(resolvedItem)
+                            if (wt != null) {
+                                "$typeLabel · ${wt.label} · $permLabel"
+                            } else {
+                                "$typeLabel · $permLabel"
+                            }
+                        }
+                    }
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("inventory_sheet_header_meta"),
+                    )
+                    if (wornHeaderEntry != null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                .padding(top = 6.dp)
+                                .testTag("inventory_sheet_worn_badge"),
                         ) {
-                            for ((slotId, slotName) in AttachmentPoints.ALL) {
-                                ThemedChip(
-                                    selected = false,
-                                    onClick = {
-                                        onDismiss()
-                                        host.session.attachInventoryItem(item, slotId, add = stackSlotAttachment)
-                                    },
-                                    label = { Text(slotName) },
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            ) {
+                                Box(
                                     modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("inventory_sheet_attach_slot_$slotId"),
+                                        .size(6.dp)
+                                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                                )
+                                Text(
+                                    text = stringResource(R.string.social_info_currently_worn_on_layer, wornHeaderEntry.wearableType.label),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
                                 )
                             }
                         }
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.social_info_detach)) },
-                            leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) {
-                                    onDismiss()
-                                    val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
-                                    host.session.detachInventoryItem(targetId, pointName)
-                                }
-                                .testTag("inventory_sheet_detach_item"),
-                        )
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.social_info_unpack_box_rez_copy_contents)) },
-                            supportingContent = { Text(stringResource(R.string.social_info_rezzes_box_copies_contents_into)) },
-                            leadingContent = { Icon(Icons.Filled.Unarchive, contentDescription = null) },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) { onUnpackBox(resolved) }
-                                .testTag("inventory_sheet_unpack_box"),
-                        )
                     }
-                    InventoryActionLogic.ASSET_CLOTHING,
-                    InventoryActionLogic.ASSET_BODY_PART -> {
-                        val wt = inv.resolveWearableType(item)
-                        val wornEntry = wornWearables.values.asSequence().flatten().firstOrNull { it.itemId == item.id || it.itemId == targetId }
-                        SafeListItem(
-                            headlineContent = {
-                                Text(if (wt != null) "Wear (Replace ${wt.label})" else "Wear")
-                            },
-                            supportingContent = wt?.let { slot ->
-                                { Text(stringResource(R.string.social_info_updates_wearable_layer_outfit, slot.label)) }
-                            },
-                            leadingContent = {
-                                Icon(
-                                    Icons.Filled.Checkroom,
-                                    contentDescription = null,
-                                    tint = if (wt != null && wt.allowsMultipleLayers) {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
-                                    },
-                                )
-                            },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) {
-                                    onDismiss()
-                                    host.session.wearItem(item, replace = true)
-                                }
-                                .testTag("inventory_sheet_wear_item"),
-                        )
-                        if (wt != null && wt.isStackable) {
+                }
+            }
+
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                // Folder shopping & authoring actions
+                if (target is InventoryTarget.Folder && caps.canCreateSubfolder) {
+                    SafeListItem(
+                        headlineContent = { Text(stringResource(R.string.social_info_wear_add_outfit_items)) },
+                        supportingContent = { Text(stringResource(R.string.social_info_attach_wear_clothing_body_parts)) },
+                        leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+                        modifier = Modifier
+                            .clickable(role = Role.Button) { onWearFolderOutfit(target.folder) }
+                            .testTag("inventory_sheet_wear_folder"),
+                    )
+                    SafeListItem(
+                        headlineContent = { Text(stringResource(R.string.social_info_new_notecard_here)) },
+                        leadingContent = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
+                        modifier = Modifier
+                            .clickable(role = Role.Button) { onNewNotecard(target.folder.id) }
+                            .testTag("inventory_sheet_new_notecard"),
+                    )
+                }
+
+                // Primary / type-specific item actions
+                if (target is InventoryTarget.Item) {
+                    val item = target.item
+                    val resolved = inv.resolveItem(item)
+                    val effType = inv.effectiveAssetType(item)
+                    val targetId = inv.linkTargetId(item)
+                    when (effType) {
+                        InventoryActionLogic.ASSET_TEXTURE -> {
                             SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
-                                supportingContent = { Text(stringResource(R.string.social_info_wear_on_top_of_layers, wt.label)) },
-                                leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+                                headlineContent = { Text(stringResource(R.string.social_info_preview_texture)) },
+                                leadingContent = { Icon(Icons.Filled.Image, contentDescription = null) },
+                                modifier = Modifier
+                                    .clickable(role = Role.Button) { onPreviewTexture(resolved) }
+                                    .testTag("inventory_sheet_preview_texture"),
+                            )
+                        }
+                        InventoryActionLogic.ASSET_LANDMARK -> {
+                            SafeListItem(
+                                headlineContent = { Text(stringResource(R.string.social_info_teleport_to_landmark_2)) },
+                                leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
+                                modifier = Modifier.clickable(role = Role.Button) { onPrimaryLandmarkTeleport(resolved) },
+                            )
+                        }
+                        InventoryActionLogic.ASSET_NOTECARD -> {
+                            SafeListItem(
+                                headlineContent = { Text(stringResource(R.string.social_info_read_notecard)) },
+                                leadingContent = { Icon(Icons.Filled.Description, contentDescription = null) },
+                                modifier = Modifier.clickable(role = Role.Button) { onPrimaryReadNotecard(resolved) },
+                            )
+                            SafeListItem(
+                                headlineContent = { Text(stringResource(R.string.social_info_edit_notecard)) },
+                                leadingContent = { Icon(Icons.Filled.EditNote, contentDescription = null) },
+                                modifier = Modifier
+                                    .clickable(role = Role.Button) { onEditNotecard(resolved) }
+                                    .testTag("inventory_sheet_edit_notecard"),
+                            )
+                        }
+                        InventoryActionLogic.ASSET_OBJECT,
+                        InventoryActionLogic.ASSET_MESH -> {
+                            SafeListItem(
+                                headlineContent = {
+                                    Text(
+                                        text = stringResource(R.string.world_inventory_rez_in_world),
+                                        modifier = Modifier.testTag("inventory_sheet_rez_in_world"),
+                                    )
+                                },
+                                supportingContent = { Text(stringResource(R.string.world_inventory_rez_in_world_desc)) },
+                                leadingContent = { Icon(Icons.Filled.AddBox, contentDescription = null) },
+                                modifier = Modifier
+                                    .clickable(role = Role.Button) { onRezItem(item) }
+                                    .testTag("inventory_sheet_rez_item"),
+                            )
+                            SafeListItem(
+                                headlineContent = { Text(stringResource(R.string.social_info_add_stack)) },
+                                supportingContent = { Text(stringResource(R.string.social_info_add_stack_desc)) },
+                                leadingContent = {
+                                    Icon(
+                                        Icons.Filled.Layers,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                },
                                 modifier = Modifier
                                     .clickable(role = Role.Button) {
                                         onDismiss()
-                                        host.session.wearItem(item, replace = false)
+                                        host.session.attachInventoryItem(item, attachmentPt = 0, add = true)
                                     }
-                                    .testTag("inventory_sheet_add_layer"),
+                                    .testTag("inventory_sheet_add_attachment"),
                             )
-                        }
-                        if (wornEntry != null) {
-                            val isMandatory = wornEntry.isMandatoryBodyPart
                             SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_take_off)) },
-                                supportingContent = if (isMandatory) {
-                                    { Text(stringResource(R.string.social_info_required_body_part_cannot_be)) }
-                                } else {
-                                    { Text(stringResource(R.string.social_info_remove_from_layer, wornEntry.wearableType.label)) }
+                                headlineContent = { Text(stringResource(R.string.social_info_wear_replace)) },
+                                supportingContent = { Text(stringResource(R.string.social_info_wear_replace_desc)) },
+                                leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+                                modifier = Modifier
+                                    .clickable(role = Role.Button) {
+                                        onDismiss()
+                                        host.session.attachInventoryItem(item, attachmentPt = 0, add = false)
+                                    }
+                                    .testTag("inventory_sheet_wear_attachment"),
+                            )
+                            var stackSlotAttachment by remember(item.id) { mutableStateOf(true) }
+                            Text(
+                                text = stringResource(R.string.social_info_attach_to_slot),
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .selectableGroup()
+                                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ThemedChip(
+                                    selected = stackSlotAttachment,
+                                    onClick = { stackSlotAttachment = true },
+                                    label = { Text(stringResource(R.string.social_info_add_stack)) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("attach_picker_mode_add"),
+                                )
+                                ThemedChip(
+                                    selected = !stackSlotAttachment,
+                                    onClick = { stackSlotAttachment = false },
+                                    label = { Text(stringResource(R.string.social_info_wear_replace)) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("attach_picker_mode_wear"),
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                for ((slotId, slotName) in AttachmentPoints.ALL) {
+                                    ThemedChip(
+                                        selected = false,
+                                        onClick = {
+                                            onDismiss()
+                                            host.session.attachInventoryItem(item, slotId, add = stackSlotAttachment)
+                                        },
+                                        label = { Text(slotName) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("inventory_sheet_attach_slot_$slotId"),
+                                    )
+                                }
+                            }
+                            SafeListItem(
+                                headlineContent = {
+                                    Text(
+                                        text = stringResource(R.string.social_info_detach),
+                                        color = if (isAttachedItem) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                        fontWeight = if (isAttachedItem) FontWeight.Medium else FontWeight.Normal,
+                                    )
                                 },
                                 leadingContent = {
                                     Icon(
                                         Icons.Filled.RemoveCircleOutline,
                                         contentDescription = null,
-                                        tint = if (isMandatory) {
-                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                        tint = if (isAttachedItem) {
+                                            MaterialTheme.colorScheme.primary
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         },
                                     )
                                 },
+                                containerColor = if (isAttachedItem) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
+                                } else {
+                                    Color.Transparent
+                                },
                                 modifier = Modifier
-                                    .clickable(enabled = !isMandatory, role = Role.Button) {
+                                    .clickable(role = Role.Button) {
                                         onDismiss()
-                                        host.session.takeOffWearableItem(wornEntry.itemId)
+                                        val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
+                                        host.session.detachInventoryItem(targetId, pointName)
                                     }
-                                    .testTag("inventory_sheet_takeoff_item"),
+                                    .testTag("inventory_sheet_detach_item"),
+                            )
+                            if (effType == InventoryActionLogic.ASSET_OBJECT) {
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_unpack_box_rez_copy_contents)) },
+                                    supportingContent = { Text(stringResource(R.string.social_info_rezzes_box_copies_contents_into)) },
+                                    leadingContent = { Icon(Icons.Filled.Unarchive, contentDescription = null) },
+                                    modifier = Modifier
+                                        .clickable(role = Role.Button) { onUnpackBox(resolved) }
+                                        .testTag("inventory_sheet_unpack_box"),
+                                )
+                            }
+                        }
+                        InventoryActionLogic.ASSET_CLOTHING,
+                        InventoryActionLogic.ASSET_BODY_PART -> {
+                            val wt = inv.resolveWearableType(item)
+                            val wornEntry = wornWearables.values.asSequence().flatten().firstOrNull { it.itemId == item.id || it.itemId == targetId }
+                            SafeListItem(
+                                headlineContent = {
+                                    Text(if (wt != null) "Wear (Replace ${wt.label})" else "Wear")
+                                },
+                                supportingContent = wt?.let { slot ->
+                                    { Text(stringResource(R.string.social_info_updates_wearable_layer_outfit, slot.label)) }
+                                },
+                                leadingContent = {
+                                    Icon(
+                                        Icons.Filled.Checkroom,
+                                        contentDescription = null,
+                                        tint = if (wt != null && wt.allowsMultipleLayers) {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        },
+                                    )
+                                },
+                                modifier = Modifier
+                                    .clickable(role = Role.Button) {
+                                        onDismiss()
+                                        host.session.wearItem(item, replace = true)
+                                    }
+                                    .testTag("inventory_sheet_wear_item"),
+                            )
+                            if (wt != null && wt.isStackable) {
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
+                                    supportingContent = { Text(stringResource(R.string.social_info_wear_on_top_of_layers, wt.label)) },
+                                    leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+                                    modifier = Modifier
+                                        .clickable(role = Role.Button) {
+                                            onDismiss()
+                                            host.session.wearItem(item, replace = false)
+                                        }
+                                        .testTag("inventory_sheet_add_layer"),
+                                )
+                            }
+                            if (wornEntry != null) {
+                                val isMandatory = wornEntry.isMandatoryBodyPart
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_take_off)) },
+                                    supportingContent = if (isMandatory) {
+                                        { Text(stringResource(R.string.social_info_required_body_part_cannot_be)) }
+                                    } else {
+                                        { Text(stringResource(R.string.social_info_remove_from_layer, wornEntry.wearableType.label)) }
+                                    },
+                                    leadingContent = {
+                                        Icon(
+                                            Icons.Filled.RemoveCircleOutline,
+                                            contentDescription = null,
+                                            tint = if (isMandatory) {
+                                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .clickable(enabled = !isMandatory, role = Role.Button) {
+                                            onDismiss()
+                                            host.session.takeOffWearableItem(wornEntry.itemId)
+                                        }
+                                        .testTag("inventory_sheet_takeoff_item"),
+                                )
+                            }
+                        }
+                        InventoryActionLogic.ASSET_ANIMATION -> {
+                            SafeListItem(
+                                headlineContent = { Text(stringResource(R.string.social_info_add_to_client_side_ao)) },
+                                supportingContent = { Text(stringResource(R.string.social_info_assign_to_stand_walk_run)) },
+                                leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
+                                modifier = Modifier
+                                    .clickable(role = Role.Button) { onAddAnimationToAo(resolved) }
+                                    .testTag("inventory_sheet_add_to_ao"),
+                            )
+                        }
+                        InventoryActionLogic.ASSET_GESTURE -> {
+                            SafeListItem(
+                                headlineContent = { Text(stringResource(R.string.social_info_play_gesture)) },
+                                leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
+                                modifier = Modifier.clickable(role = Role.Button) {
+                                    onDismiss()
+                                    host.session.playGestureItem(resolved)
+                                },
+                            )
+                            SafeListItem(
+                                headlineContent = { Text(stringResource(R.string.social_info_activate_gesture)) },
+                                leadingContent = { Icon(Icons.Filled.AddCircleOutline, contentDescription = null) },
+                                modifier = Modifier.clickable(role = Role.Button) {
+                                    onDismiss()
+                                    host.session.activateGesture(resolved)
+                                },
+                            )
+                            SafeListItem(
+                                headlineContent = {
+                                    Text(
+                                        text = stringResource(R.string.social_info_deactivate_gesture),
+                                        color = if (isActiveGesture) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                        fontWeight = if (isActiveGesture) FontWeight.Medium else FontWeight.Normal,
+                                    )
+                                },
+                                leadingContent = {
+                                    Icon(
+                                        Icons.Filled.RemoveCircleOutline,
+                                        contentDescription = null,
+                                        tint = if (isActiveGesture) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                },
+                                containerColor = if (isActiveGesture) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
+                                } else {
+                                    Color.Transparent
+                                },
+                                modifier = Modifier
+                                    .clickable(role = Role.Button) {
+                                        onDismiss()
+                                        host.session.deactivateGesture(targetId)
+                                    }
+                                    .testTag("inventory_sheet_deactivate_gesture"),
                             )
                         }
                     }
-                    InventoryActionLogic.ASSET_ANIMATION -> {
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.social_info_add_to_client_side_ao)) },
-                            supportingContent = { Text(stringResource(R.string.social_info_assign_to_stand_walk_run)) },
-                            leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) { onAddAnimationToAo(resolved) }
-                                .testTag("inventory_sheet_add_to_ao"),
-                        )
+
+                    val canGive = InventoryActionLogic.canGiveItem(item)
+                    SafeListItem(
+                        headlineContent = { Text(stringResource(R.string.social_info_give_to_resident)) },
+                        supportingContent = if (!canGive) {
+                            {
+                                Text(
+                                    if (item.isLink) {
+                                        "Disabled: Inventory links cannot be given"
+                                    } else {
+                                        "Disabled: No Transfer permission"
+                                    },
+                                )
+                            }
+                        } else {
+                            { Text(stringResource(R.string.social_info_give_item_supporting)) }
+                        },
+                        leadingContent = { Icon(Icons.Filled.CardGiftcard, contentDescription = null) },
+                        modifier = Modifier
+                            .alpha(if (canGive) 1f else 0.45f)
+                            .clickable(enabled = canGive, role = Role.Button) { onGiveToResident(item) }
+                            .testTag("inventory_sheet_give_to_resident"),
+                    )
+
+                    SafeListItem(
+                        headlineContent = { Text(stringResource(R.string.social_info_item_properties)) },
+                        supportingContent = { Text(stringResource(R.string.social_info_item_properties_supporting)) },
+                        leadingContent = { Icon(Icons.Filled.Info, contentDescription = null) },
+                        modifier = Modifier
+                            .clickable(role = Role.Button) { onItemProperties(item) }
+                            .testTag("inventory_sheet_item_properties"),
+                    )
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                }
+
+                // Share action (enabled for transferable items & user folders; disabled with explanation for non-transferable items)
+                if (target is InventoryTarget.Item || caps.canShare) {
+                    val shareSubtitle = when {
+                        caps.canShare -> stringResource(R.string.inventory_action_share_subtitle)
+                        target is InventoryTarget.Item && inv.isItemInTrash(target.item) ->
+                            stringResource(R.string.inventory_action_share_disabled_trash)
+                        target is InventoryTarget.Item && target.item.isLink ->
+                            stringResource(R.string.inventory_action_share_disabled_link)
+                        else -> stringResource(R.string.inventory_action_share_disabled_no_transfer)
                     }
-                    InventoryActionLogic.ASSET_GESTURE -> {
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.social_info_play_gesture)) },
-                            modifier = Modifier.clickable(role = Role.Button) {
-                                onDismiss()
-                                host.session.playGestureItem(resolved)
-                            },
-                        )
-                        SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.social_info_activate_gesture)) },
-                            modifier = Modifier.clickable(role = Role.Button) {
-                                onDismiss()
-                                host.session.activateGesture(resolved)
-                            },
-                        )
+                    val shareTint = if (caps.canShare) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                     }
+                    SafeListItem(
+                        headlineContent = {
+                            Text(
+                                text = stringResource(R.string.inventory_action_share),
+                                color = if (caps.canShare) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                },
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                text = shareSubtitle,
+                                color = shareTint,
+                            )
+                        },
+                        leadingContent = {
+                            Icon(
+                                Icons.Filled.PersonAdd,
+                                contentDescription = null,
+                                tint = shareTint,
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable(enabled = caps.canShare, role = Role.Button) { onShare(target) }
+                            .testTag("inventory_sheet_share"),
+                    )
+                }
+
+                if (caps.canViewProperties && target is InventoryTarget.Item) {
+                    SafeListItem(
+                        headlineContent = { Text(stringResource(R.string.inventory_action_properties)) },
+                        supportingContent = { Text(stringResource(R.string.inventory_action_properties_subtitle)) },
+                        leadingContent = { Icon(Icons.Filled.Info, contentDescription = null) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable(role = Role.Button) { onProperties(target.item) }
+                            .testTag("inventory_sheet_properties"),
+                    )
+                }
+
+                if (caps.canCopy && target is InventoryTarget.Item) {
+                    SafeListItem(
+                        headlineContent = { Text(stringResource(R.string.social_info_copy_to_folder)) },
+                        leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+                        modifier = Modifier
+                            .clickable(role = Role.Button) { onCopy(target.item) }
+                            .testTag("inventory_sheet_copy_item"),
+                    )
+                }
+
+                if (caps.canCreateLink && target is InventoryTarget.Item) {
+                    SafeListItem(
+                        headlineContent = { Text(stringResource(R.string.social_info_create_link)) },
+                        leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
+                        modifier = Modifier
+                            .clickable(role = Role.Button) { onCreateLink(target.item) }
+                            .testTag("inventory_sheet_create_link"),
+                    )
+                }
+
+                if (caps.canRestoreFromTrash) {
+                    SafeListItem(
+                        headlineContent = { Text(stringResource(R.string.social_info_restore_from_trash)) },
+                        leadingContent = { Icon(Icons.Filled.RestoreFromTrash, contentDescription = null) },
+                        modifier = Modifier
+                            .clickable(role = Role.Button) { onRestoreFromTrash(target) }
+                            .testTag("inventory_sheet_restore_from_trash"),
+                    )
+                }
+
+                if (caps.canCreateSubfolder) {
+                    val parentForNew = when (target) {
+                        is InventoryTarget.Folder -> target.folder.id
+                        is InventoryTarget.Item -> target.item.parentId
+                    }
+                    SafeListItem(
+                        headlineContent = { Text(stringResource(R.string.social_info_new_folder)) },
+                        leadingContent = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
+                        modifier = Modifier.clickable(role = Role.Button) { onCreateSubfolder(parentForNew) },
+                    )
+                }
+
+                if (caps.canRename) {
+                    SafeListItem(
+                        headlineContent = { Text(stringResource(R.string.social_info_rename)) },
+                        leadingContent = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        modifier = Modifier.clickable(role = Role.Button) { onRename(target) },
+                    )
+                }
+
+                if (caps.canMove) {
+                    SafeListItem(
+                        headlineContent = { Text(stringResource(R.string.social_info_move_to_folder)) },
+                        leadingContent = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null) },
+                        modifier = Modifier.clickable(role = Role.Button) { onMove(target) },
+                    )
+                }
+
+                if (caps.canMoveToTrash) {
+                    SafeListItem(
+                        headlineContent = { Text(stringResource(R.string.social_info_move_to_trash), color = MaterialTheme.colorScheme.error) },
+                        leadingContent = {
+                            Icon(
+                                Icons.Filled.DeleteOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        modifier = Modifier.clickable(role = Role.Button) { onMoveToTrash(target) },
+                    )
+                }
+
+                if (caps.canDeletePermanentlyWithConfirm) {
+                    SafeListItem(
+                        headlineContent = {
+                            Text(stringResource(R.string.social_info_delete_permanently_3), color = MaterialTheme.colorScheme.error)
+                        },
+                        leadingContent = {
+                            Icon(
+                                Icons.Filled.DeleteForever,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        modifier = Modifier.clickable(role = Role.Button) { onDeletePermanentlyRequest(target) },
+                    )
+                }
+
+                if (caps.canEmptyTrashWithConfirm) {
+                    SafeListItem(
+                        headlineContent = {
+                            Text(stringResource(R.string.social_info_empty_trash_3), color = MaterialTheme.colorScheme.error)
+                        },
+                        leadingContent = {
+                            Icon(
+                                Icons.Filled.DeleteSweep,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        modifier = Modifier.clickable(role = Role.Button) { onEmptyTrashRequest() },
+                    )
+                }
+
+                if (caps.isProtectedSystemFolder && !caps.isTrashRootFolder) {
+                    Text(
+                        text = stringResource(R.string.social_info_protected_system_folders),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    )
                 }
             }
+        }
+    }
+}
 
-            // Share action (enabled for transferable items & user folders; disabled with explanation for non-transferable items)
-            if (target is InventoryTarget.Item || caps.canShare) {
-                val shareSubtitle = when {
-                    caps.canShare -> stringResource(R.string.inventory_action_share_subtitle)
-                    target is InventoryTarget.Item && inv.isItemInTrash(target.item) ->
-                        stringResource(R.string.inventory_action_share_disabled_trash)
-                    target is InventoryTarget.Item && target.item.isLink ->
-                        stringResource(R.string.inventory_action_share_disabled_link)
-                    else -> stringResource(R.string.inventory_action_share_disabled_no_transfer)
+@Composable
+private fun GiveInventoryItemDialog(
+    host: ViewerHost,
+    item: InventoryItem,
+    onGiven: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val friends by host.session.friends.collectAsState()
+    val nearby by host.session.nearby.collectAsState()
+    var query by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    val recipients = remember(friends, nearby, query) {
+        val q = query.trim().lowercase()
+        val seen = LinkedHashMap<UUID, Pair<String, String>>()
+        for (f in friends) {
+            val label = f.name?.takeIf { it.isNotBlank() } ?: f.id.toString()
+            val status = if (f.online == true) "Friend · Online" else "Friend"
+            seen[f.id] = label to status
+        }
+        for (n in nearby) {
+            if (n.id !in seen) {
+                val label = n.name?.takeIf { it.isNotBlank() } ?: n.id.toString()
+                seen[n.id] = label to "Nearby"
+            }
+        }
+        seen.entries
+            .map { (id, info) -> Triple(id, info.first, info.second) }
+            .filter { (id, name, _) ->
+                q.isEmpty() || name.lowercase().contains(q) || id.toString().lowercase().contains(q)
+            }
+            .sortedBy { it.second.lowercase() }
+    }
+    val parsedDirectUuid = remember(query) {
+        runCatching { UUID.fromString(query.trim()) }.getOrNull()
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("inventory_give_dialog"),
+        icon = { Icon(Icons.Filled.CardGiftcard, contentDescription = null) },
+        title = {
+            Text(
+                text = stringResource(R.string.social_info_give_item_title, item.name),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (!item.canCopy) {
+                    Text(
+                        text = stringResource(R.string.social_info_no_copy_transfer_warning),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
-                val shareTint = if (caps.canShare) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                ThemedTextField(
+                    value = query,
+                    onValueChange = {
+                        query = it
+                        error = null
+                    },
+                    label = { Text(stringResource(R.string.social_info_give_recipient_hint)) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("inventory_give_recipient_input"),
+                )
+                error?.let { err ->
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.linkpointPoliteStatus(),
+                    )
+                }
+                if (recipients.isEmpty() && parsedDirectUuid == null) {
+                    Text(
+                        text = stringResource(R.string.social_info_give_no_matching_recipients),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                        items(recipients, key = { it.first }) { (recipientId, label, badge) ->
+                            SafeListItem(
+                                headlineContent = {
+                                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                supportingContent = { Text(badge) },
+                                modifier = Modifier.clickable(role = Role.Button) {
+                                    val sent = host.session.giveInventory(item, recipientId, label)
+                                    if (sent) {
+                                        onGiven(label)
+                                    } else {
+                                        error = "Could not offer item to $label."
+                                    }
+                                },
+                            )
+                        }
+                    }
                 }
-                SafeListItem(
-                    headlineContent = {
-                        Text(
-                            text = stringResource(R.string.inventory_action_share),
-                            color = if (caps.canShare) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                            },
-                        )
+            }
+        },
+        confirmButton = {
+            if (parsedDirectUuid != null) {
+                ThemedButton(
+                    onClick = {
+                        val sent = host.session.giveInventory(item, parsedDirectUuid)
+                        if (sent) {
+                            onGiven(parsedDirectUuid.toString())
+                        } else {
+                            error = "Could not offer item to $parsedDirectUuid."
+                        }
                     },
-                    supportingContent = {
-                        Text(
-                            text = shareSubtitle,
-                            color = shareTint,
-                        )
-                    },
-                    leadingContent = {
-                        Icon(
-                            Icons.Filled.PersonAdd,
-                            contentDescription = null,
-                            tint = shareTint,
-                        )
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clickable(enabled = caps.canShare, role = Role.Button) { onShare(target) }
-                        .testTag("inventory_sheet_share"),
-                )
-            }
-
-            if (caps.canViewProperties && target is InventoryTarget.Item) {
-                SafeListItem(
-                    headlineContent = { Text(stringResource(R.string.inventory_action_properties)) },
-                    supportingContent = { Text(stringResource(R.string.inventory_action_properties_subtitle)) },
-                    leadingContent = { Icon(Icons.Filled.Info, contentDescription = null) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clickable(role = Role.Button) { onProperties(target.item) }
-                        .testTag("inventory_sheet_properties"),
-                )
-            }
-
-            if (caps.canCopy && target is InventoryTarget.Item) {
-                SafeListItem(
-                    headlineContent = { Text(stringResource(R.string.social_info_copy_to_folder)) },
-                    leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
-                    modifier = Modifier
-                        .clickable(role = Role.Button) { onCopy(target.item) }
-                        .testTag("inventory_sheet_copy_item"),
-                )
-            }
-
-            if (caps.canCreateLink && target is InventoryTarget.Item) {
-                SafeListItem(
-                    headlineContent = { Text(stringResource(R.string.social_info_create_link)) },
-                    leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
-                    modifier = Modifier
-                        .clickable(role = Role.Button) { onCreateLink(target.item) }
-                        .testTag("inventory_sheet_create_link"),
-                )
-            }
-
-            if (caps.canRestoreFromTrash) {
-                SafeListItem(
-                    headlineContent = { Text(stringResource(R.string.social_info_restore_from_trash)) },
-                    leadingContent = { Icon(Icons.Filled.RestoreFromTrash, contentDescription = null) },
-                    modifier = Modifier
-                        .clickable(role = Role.Button) { onRestoreFromTrash(target) }
-                        .testTag("inventory_sheet_restore_from_trash"),
-                )
-            }
-
-            if (caps.canCreateSubfolder) {
-                val parentForNew = when (target) {
-                    is InventoryTarget.Folder -> target.folder.id
-                    is InventoryTarget.Item -> target.item.parentId
+                    modifier = Modifier.testTag("inventory_give_uuid_confirm"),
+                ) {
+                    Text(stringResource(R.string.social_info_give_to_uuid))
                 }
-                SafeListItem(
-                    headlineContent = { Text(stringResource(R.string.social_info_new_folder)) },
-                    leadingContent = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
-                    modifier = Modifier.clickable(role = Role.Button) { onCreateSubfolder(parentForNew) },
-                )
             }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+            ) { Text(stringResource(R.string.social_info_cancel)) }
+        },
+    )
+}
 
-            if (caps.canRename) {
-                SafeListItem(
-                    headlineContent = { Text(stringResource(R.string.social_info_rename)) },
-                    leadingContent = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                    modifier = Modifier.clickable(role = Role.Button) { onRename(target) },
-                )
-            }
+@Composable
+private fun ItemPropertiesDialog(
+    item: InventoryItem,
+    inv: InventoryState,
+    onCopiedUuid: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val nullUuid = UUID(0L, 0L)
+    val creatorDisplay = item.creatorId.takeUnless { it == nullUuid }?.toString() ?: "—"
+    val assetDisplay = item.assetId?.takeUnless { it == nullUuid }?.toString() ?: "—"
+    val descDisplay = item.description.ifBlank { "—" }
 
-            if (caps.canMove) {
-                SafeListItem(
-                    headlineContent = { Text(stringResource(R.string.social_info_move_to_folder)) },
-                    leadingContent = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null) },
-                    modifier = Modifier.clickable(role = Role.Button) { onMove(target) },
-                )
-            }
+    fun copyToClipboard(label: String, value: String) {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        cm.setPrimaryClip(ClipData.newPlainText(label, value))
+        onCopiedUuid(label)
+    }
 
-            if (caps.canMoveToTrash) {
-                SafeListItem(
-                    headlineContent = { Text(stringResource(R.string.social_info_move_to_trash), color = MaterialTheme.colorScheme.error) },
-                    leadingContent = {
-                        Icon(
-                            Icons.Filled.DeleteOutline,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    },
-                    modifier = Modifier.clickable(role = Role.Button) { onMoveToTrash(target) },
-                )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("inventory_properties_dialog"),
+        icon = { Icon(Icons.Filled.Info, contentDescription = null) },
+        title = {
+            Text(
+                text = item.name,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PropertyRow("Type", InventoryActionLogic.assetTypeLabel(inv, item))
+                PropertyRow("Location", inv.folderBreadcrumb(item.parentId))
+                PropertyRow("Description", descDisplay)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                PropertyRow("Owner Permissions", InventoryActionLogic.permissionMaskSummary(item.ownerMask))
+                PropertyRow("Next Owner Permissions", InventoryActionLogic.permissionMaskSummary(item.nextOwnerMask))
+                PropertyRow("Base Permissions", InventoryActionLogic.permissionMaskSummary(item.baseMask))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                PropertyRow("Creator UUID", creatorDisplay)
+                PropertyRow("Item UUID", item.id.toString())
+                PropertyRow("Asset UUID", assetDisplay)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedButton(
+                        onClick = { copyToClipboard("Item UUID", item.id.toString()) },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("inventory_properties_copy_item_uuid"),
+                    ) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.social_info_item_uuid), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (assetDisplay != "—") {
+                        ThemedButton(
+                            onClick = { copyToClipboard("Asset UUID", assetDisplay) },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("inventory_properties_copy_asset_uuid"),
+                        ) {
+                            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.social_info_asset_uuid), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
             }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+            ) { Text(stringResource(R.string.social_info_close)) }
+        },
+    )
+}
 
-            if (caps.canDeletePermanentlyWithConfirm) {
-                SafeListItem(
-                    headlineContent = {
-                        Text(stringResource(R.string.social_info_delete_permanently_3), color = MaterialTheme.colorScheme.error)
-                    },
-                    leadingContent = {
-                        Icon(
-                            Icons.Filled.DeleteForever,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    },
-                    modifier = Modifier.clickable(role = Role.Button) { onDeletePermanentlyRequest(target) },
-                )
-            }
-
-            if (caps.canEmptyTrashWithConfirm) {
-                SafeListItem(
-                    headlineContent = {
-                        Text(stringResource(R.string.social_info_empty_trash_3), color = MaterialTheme.colorScheme.error)
-                    },
-                    leadingContent = {
-                        Icon(
-                            Icons.Filled.DeleteSweep,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    },
-                    modifier = Modifier.clickable(role = Role.Button) { onEmptyTrashRequest() },
-                )
-            }
-
-            if (caps.isProtectedSystemFolder && !caps.isTrashRootFolder) {
-                Text(
-                    text = stringResource(R.string.social_info_protected_system_folders),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                )
-            }
+@Composable
+private fun PropertyRow(label: String, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        SelectionContainer {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }
@@ -2435,7 +2884,7 @@ fun GroupsScreen(host: ViewerHost) {
 
         LaunchedEffect(current.id) {
             host.session.markGroupNoticesRead(current.id)
-            runCatching {
+            val _ = runCatching {
                 host.session.requestGroupProfile(current.id)
                 host.session.requestGroupTitles(current.id)
                 host.session.requestGroupNotices(current.id)
@@ -2444,7 +2893,7 @@ fun GroupsScreen(host: ViewerHost) {
 
         LaunchedEffect(current.id, activeTab) {
             if (activeTab == GroupDetailTab.MEMBERS) {
-                runCatching {
+                val _ = runCatching {
                     if (membersState.members.isEmpty() && !membersState.loading) {
                         host.session.requestGroupMembers(current.id)
                     }
@@ -2543,7 +2992,7 @@ fun GroupsScreen(host: ViewerHost) {
                                 canInvite = canInvite,
                                 onPostNotice = { showPostNoticeFor = current },
                                 onInviteMember = {
-                                    runCatching {
+                                    val _ = runCatching {
                                         if (groupRoles.isEmpty()) host.session.requestGroupRoles(current.id)
                                     }
                                     showInviteFor = current
@@ -2575,7 +3024,7 @@ fun GroupsScreen(host: ViewerHost) {
                                                 icon = Icons.Filled.Badge,
                                                 selected = roleTitle.selected,
                                                 onClick = {
-                                                    runCatching {
+                                                    val _ = runCatching {
                                                         host.session.updateGroupTitle(current.id, roleTitle.roleId)
                                                     }
                                                 },
@@ -2597,7 +3046,7 @@ fun GroupsScreen(host: ViewerHost) {
                                     description = stringResource(R.string.group_pref_receive_notices_desc),
                                     checked = current.acceptNotices,
                                     onCheckedChange = { enabled ->
-                                        runCatching {
+                                        val _ = runCatching {
                                             host.session.setGroupAcceptNotices(
                                                 groupId = current.id,
                                                 acceptNotices = enabled,
@@ -2613,7 +3062,7 @@ fun GroupsScreen(host: ViewerHost) {
                                     description = stringResource(R.string.group_pref_show_in_profile_desc),
                                     checked = current.listInProfile,
                                     onCheckedChange = { visible ->
-                                        runCatching {
+                                        val _ = runCatching {
                                             host.session.setGroupAcceptNotices(
                                                 groupId = current.id,
                                                 acceptNotices = current.acceptNotices,
@@ -3465,7 +3914,7 @@ private fun PostGroupNoticeDialog(
                     if (subject.trim().isEmpty()) {
                         validationError = emptySubjectMsg
                     } else {
-                        runCatching {
+                        val _ = runCatching {
                             host.session.sendGroupNotice(
                                 groupId = group.id,
                                 subject = subject,
@@ -3547,7 +3996,7 @@ private fun InviteGroupMemberDialog(
                     ThemedButton(
                         onClick = {
                             if (searchQuery.trim().length >= 2) {
-                                runCatching { host.session.searchPeople(searchQuery.trim()) }
+                                val _ = runCatching { host.session.searchPeople(searchQuery.trim()) }
                             }
                         },
                         variant = ThemedButtonVariant.TONAL,
@@ -3635,7 +4084,7 @@ private fun InviteGroupMemberDialog(
                 enabled = selectedInvitee != null,
                 onClick = {
                     val target = selectedInvitee ?: return@ThemedButton
-                    runCatching {
+                    val _ = runCatching {
                         host.session.inviteGroupMember(
                             groupId = group.id,
                             inviteeId = target.first,
