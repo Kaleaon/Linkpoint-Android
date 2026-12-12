@@ -172,6 +172,9 @@ android {
         warningsAsErrors = true
         checkReleaseBuilds = true
         informational += "LintBaseline"
+        // androidx.lifecycle:lifecycle-runtime 2.9.1 ships a lint.jar referencing a Kotlin PSI
+        // API removed in AGP 9.5.3; treat third-party obsolete custom lint checks as informational.
+        informational += "ObsoleteLintCustomCheck"
         error += "LintBaselineFixed"
         // AGP 9.5.3 updated Kotlin UAST APIs that androidx.lifecycle:lifecycle-runtime:2.9.1's
         // bundled lint.jar still references (KtLightModifierList#getKotlinOrigin), emitting
@@ -201,6 +204,7 @@ dependencies {
     implementation(libs.coil.network.okhttp)
     implementation(libs.okhttp)
     testImplementation(libs.junit)
+    testImplementation(testFixtures(project(":core")))
     // Real org.json for JVM unit tests (android.jar's copy is a stub that
     // returns defaults); the app itself uses the platform's org.json.
     testImplementation(libs.org.json)
