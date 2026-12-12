@@ -1842,7 +1842,11 @@ private fun InventoryActionBottomSheet(
                                 Icon(
                                     Icons.Filled.Checkroom,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = if (wt != null && wt.allowsMultipleLayers) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
                                 )
                             },
                             modifier = Modifier

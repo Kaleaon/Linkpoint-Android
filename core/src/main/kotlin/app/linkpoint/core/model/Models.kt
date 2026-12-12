@@ -239,10 +239,20 @@ enum class WearableType(val code: Int, val label: String, val isBodyPart: Boolea
     val isStackable: Boolean
         get() = !isMandatoryBodyPart && this != PHYSICS
 
+    /**
+     * True when multiple ordered wearables may be stacked in this slot simultaneously
+     * (clothing and Bakes on Mesh layers). Mandatory body parts and [PHYSICS] allow only one active item.
+     */
+    val allowsMultipleLayers: Boolean
+        get() = isStackable
+
     /** Lowercase RLVa wearable slot name for `@addoutfit:<slot>` / `@remoutfit:<slot>`. */
     val rlvaName: String get() = name.lowercase()
 
     companion object {
+        /** Second Life server limit on total worn wearables across all slots. */
+        const val MAX_WORN_WEARABLES: Int = 60
+
         fun fromCode(code: Int): WearableType? = entries.firstOrNull { it.code == code }
     }
 }

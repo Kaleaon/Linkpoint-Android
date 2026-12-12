@@ -410,6 +410,13 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
         items(wornWearablesList, key = { "worn_wearable_${it.wearableType.code}_${it.itemId}" }) { worn ->
             val label = worn.name.ifBlank { worn.wearableType.label }
             val isRequiredBodyPart = worn.isMandatoryBodyPart
+            val slotLayers = wornWearables[worn.wearableType].orEmpty()
+            val layerIndex = slotLayers.indexOfFirst { it.itemId == worn.itemId }
+            val slotSubtitle = when {
+                isRequiredBodyPart -> "${worn.wearableType.label} · Required body part"
+                slotLayers.size > 1 && layerIndex >= 0 -> "${worn.wearableType.label} · Layer ${layerIndex + 1}"
+                else -> worn.wearableType.label
+            }
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = cs.surfaceContainerLow,
@@ -428,7 +435,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = if (isRequiredBodyPart) "${worn.wearableType.label} · Required body part" else worn.wearableType.label,
+                            text = slotSubtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
@@ -593,9 +600,12 @@ private fun AppearanceEditorTab(host: ViewerHost) {
         listOf(WearableType.SHAPE, WearableType.SKIN, WearableType.HAIR, WearableType.EYES)
     }
     val availableSlots = remember(wornWearables) {
-        val wornClothing = wornWearables.keys
-            .filter { !it.isBodyPart }
+        val wornClothing = wornWearables.entries
+            .asSequence()
+            .filter { (slot, layers) -> !slot.isBodyPart && layers.isNotEmpty() }
+            .map { it.key }
             .sortedBy { it.code }
+            .toList()
         baseSlots + wornClothing
     }
 
@@ -644,7 +654,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
         }
     }
 
-    val wornEntry = wornWearables[selectedSlot]?.firstOrNull()
+    val wornEntry = wornWearables[selectedSlot]?.lastOrNull()
     val wornAssetId = wornEntry?.assetId
 
     LaunchedEffect(selectedSlot, wornAssetId) {
