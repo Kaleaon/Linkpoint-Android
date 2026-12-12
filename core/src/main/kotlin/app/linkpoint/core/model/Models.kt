@@ -97,6 +97,9 @@ data class InventoryItem(
     /** True when this entry is an inventory link (`AT_LINK = 24` or `AT_LINK_FOLDER = 25`). */
     val isLink: Boolean get() = assetType == 24 || assetType == 25
 
+    /** True when the current owner has modify permission (`PERM_MODIFY = 0x4000`) on this item. */
+    val canModify: Boolean get() = (ownerMask and PERM_MODIFY) != 0L
+
     /** Classic/BoM wearable slot index (`flags and 0xFF`) when [assetType] is Clothing (5) or Bodypart (13). */
     val wearableType: WearableType?
         get() = if (assetType == 5 || assetType == 13) WearableType.fromCode(flags and 0xFF) else null
@@ -128,6 +131,11 @@ data class InventoryItem(
     )
 
     companion object {
+        const val PERM_TRANSFER = 0x00002000L
+        const val PERM_MODIFY = 0x00004000L
+        const val PERM_COPY = 0x00008000L
+        const val PERM_MOVE = 0x00080000L
+        const val PERM_ALL = 0x7FFFFFFFL
         private const val SALE_TYPE_CRC_MULTIPLIER = 0x07073096L
 
         private fun uuidCrc32(id: UUID): Long {
@@ -322,6 +330,13 @@ data class InventoryState(
             cur = next
         }
         return cur.id
+    }
+
+    /** Return the target folder UUID for an `AT_LINK_FOLDER` (`assetType == 25`) item when present in [folders]. */
+    fun resolveLinkedFolderId(item: InventoryItem): UUID? {
+        if (item.assetType != 25) return null
+        val targetId = item.assetId ?: return null
+        return targetId.takeIf { it in folders }
     }
 
     /**
@@ -623,6 +638,16 @@ data class AvatarProfile(
     val imageId: UUID? = null,
     val flAbout: String = "",
     val flImageId: UUID? = null,
+)
+
+/** A public group entry returned on a resident's profile via `AvatarGroupsReply` (Low 173). */
+data class AvatarGroupEntry(
+    val groupId: UUID,
+    val groupName: String,
+    val groupTitle: String = "",
+    val insigniaId: UUID? = null,
+    val groupPowers: Long = 0L,
+    val acceptNotices: Boolean = false,
 )
 
 data class AvatarPickSummary(
