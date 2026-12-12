@@ -90,7 +90,9 @@ class AgentWearablesAndCofSyncTest {
     private fun buildHttp(
         includeAis: Boolean,
         calls: MutableList<HttpCall>,
+        cofItemsProvider: ((Int) -> List<Map<String, Any>>)? = null,
     ): Http = object : Http {
+        private var cofFetchCount = 0
         override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
             request("GET", url, null, null, headers, timeoutMs)
 
@@ -157,18 +159,21 @@ class AgentWearablesAndCofSyncTest {
                                 "asset_id" to attachObjAssetId,
                             ),
                         )
-                        cofId -> listOf(
-                            mapOf(
-                                "item_id" to UUID.fromString("33333333-0000-4000-8000-000000000001"),
-                                "parent_id" to cofId,
-                                "name" to "Classic Shirt",
-                                "type" to 24,
-                                "inv_type" to 18,
-                                "flags" to WearableType.SHIRT.code,
-                                "desc" to "",
-                                "linked_id" to shirtItemId,
-                            ),
-                        )
+                        cofId -> {
+                            cofFetchCount++
+                            cofItemsProvider?.invoke(cofFetchCount) ?: listOf(
+                                mapOf(
+                                    "item_id" to UUID.fromString("33333333-0000-4000-8000-000000000001"),
+                                    "parent_id" to cofId,
+                                    "name" to "Classic Shirt",
+                                    "type" to 24,
+                                    "inv_type" to 18,
+                                    "flags" to WearableType.SHIRT.code,
+                                    "desc" to "",
+                                    "linked_id" to shirtItemId,
+                                ),
+                            )
+                        }
                         else -> emptyList()
                     }
                     val resp = mapOf(
@@ -258,9 +263,9 @@ class AgentWearablesAndCofSyncTest {
                     session.wornWearables.value.takeIf { it.size == 3 }
                 }
                 val worn = session.wornWearables.value
-                assertEquals(shapeItemId, worn[WearableType.SHAPE]?.itemId)
-                assertEquals(skinItemId, worn[WearableType.SKIN]?.itemId)
-                assertEquals(shirtItemId, worn[WearableType.SHIRT]?.itemId)
+                assertEquals(shapeItemId, worn[WearableType.SHAPE]?.single()?.itemId)
+                assertEquals(skinItemId, worn[WearableType.SKIN]?.single()?.itemId)
+                assertEquals(shirtItemId, worn[WearableType.SHIRT]?.single()?.itemId)
                 assertNull(worn[WearableType.PANTS])
             } finally {
                 session.logout()
@@ -314,7 +319,7 @@ class AgentWearablesAndCofSyncTest {
                     flags = WearableType.JACKET.code,
                 )
                 assertTrue(session.attachInventoryItem(jacket))
-                assertEquals(jacketItemId, session.wornWearables.value[WearableType.JACKET]?.itemId)
+                assertEquals(jacketItemId, session.wornWearables.value[WearableType.JACKET]?.single()?.itemId)
 
                 val wearingSlots = eventually {
                     sim.receivedPackets.lastOrNull { it.first == Msg.AgentIsNowWearing }
@@ -369,7 +374,73 @@ class AgentWearablesAndCofSyncTest {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(buildHttp(includeAis = false, calls = calls), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val session = ViewerSession(
+                buildHttp(
+                    includeAis = false,
+                    calls = calls,
+                    cofItemsProvider = { fetchCount ->
+                        if (fetchCount == 1) {
+                            listOf(
+                                mapOf(
+                                    "item_id" to UUID.fromString("33333333-0000-4000-8000-000000000001"),
+                                    "parent_id" to cofId,
+                                    "name" to "Classic Shirt",
+                                    "type" to 24,
+                                    "inv_type" to 18,
+                                    "flags" to WearableType.SHIRT.code,
+                                    "desc" to "",
+                                    "linked_id" to shirtItemId,
+                                ),
+                            )
+                        } else {
+                            listOf(
+                                mapOf(
+                                    "item_id" to UUID.fromString("33333333-0000-4000-8000-000000000010"),
+                                    "parent_id" to cofId,
+                                    "name" to "Cyberpunk Streetwear",
+                                    "type" to 25,
+                                    "inv_type" to 8,
+                                    "flags" to 0,
+                                    "desc" to "",
+                                    "linked_id" to outfitFolderId,
+                                ),
+                                mapOf(
+                                    "item_id" to UUID.fromString("33333333-0000-4000-8000-000000000011"),
+                                    "parent_id" to cofId,
+                                    "name" to "Neon Jacket",
+                                    "type" to 24,
+                                    "inv_type" to 18,
+                                    "flags" to WearableType.JACKET.code,
+                                    "desc" to "",
+                                    "linked_id" to jacketItemId,
+                                ),
+                                mapOf(
+                                    "item_id" to UUID.fromString("33333333-0000-4000-8000-000000000012"),
+                                    "parent_id" to cofId,
+                                    "name" to "Tall Shape",
+                                    "type" to 24,
+                                    "inv_type" to 18,
+                                    "flags" to WearableType.SHAPE.code,
+                                    "desc" to "",
+                                    "linked_id" to newShapeItemId,
+                                ),
+                                mapOf(
+                                    "item_id" to UUID.fromString("33333333-0000-4000-8000-000000000013"),
+                                    "parent_id" to cofId,
+                                    "name" to "Cyber Visor",
+                                    "type" to 24,
+                                    "inv_type" to 6,
+                                    "flags" to 0,
+                                    "desc" to "",
+                                    "linked_id" to attachObjItemId,
+                                ),
+                            )
+                        }
+                    },
+                ),
+                scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
             try {
                 session.connect(buildLogin(sim))
                 eventually { session.capabilities.value["FetchInventoryDescendents2"] }
@@ -396,11 +467,11 @@ class AgentWearablesAndCofSyncTest {
                 val worn = session.wornWearables.value
                 // Old shirt replaced/removed; new jacket worn; shape replaced; skin/hair/eyes preserved!
                 assertNull("Old shirt should be removed on replace=true", worn[WearableType.SHIRT])
-                assertEquals(jacketItemId, worn[WearableType.JACKET]?.itemId)
-                assertEquals(newShapeItemId, worn[WearableType.SHAPE]?.itemId)
-                assertEquals(skinItemId, worn[WearableType.SKIN]?.itemId)
-                assertEquals(hairItemId, worn[WearableType.HAIR]?.itemId)
-                assertEquals(eyesItemId, worn[WearableType.EYES]?.itemId)
+                assertEquals(jacketItemId, worn[WearableType.JACKET]?.single()?.itemId)
+                assertEquals(newShapeItemId, worn[WearableType.SHAPE]?.single()?.itemId)
+                assertEquals(skinItemId, worn[WearableType.SKIN]?.single()?.itemId)
+                assertEquals(hairItemId, worn[WearableType.HAIR]?.single()?.itemId)
+                assertEquals(eyesItemId, worn[WearableType.EYES]?.single()?.itemId)
 
                 // Verify AgentIsNowWearing carried all wearable slots (with NULL_UUID for removed shirt),
                 // RezSingleAttachmentFromInv was sent ONLY for the 3D object,
@@ -418,15 +489,19 @@ class AgentWearablesAndCofSyncTest {
                 eventually { sim.received.firstOrNull { it == Msg.LinkInventoryItem } }
                 eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
                 assertEquals(
-                    "Only the 3D object attachment should use RezSingleAttachmentFromInv",
+                    "Only the 3D object attachment should use RezMultipleAttachmentsFromInv",
                     1,
-                    sim.received.count { it == Msg.RezSingleAttachmentFromInv },
+                    sim.received.count { it == Msg.RezMultipleAttachmentsFromInv },
                 )
 
-                val cofItems = session.inventory.value.items[cofId].orEmpty()
-                assertTrue("COF should contain AT_LINK_FOLDER (25) for the outfit folder", cofItems.any { it.assetType == 25 && it.assetId == outfitFolderId })
-                assertTrue("COF should contain AT_LINK (24) for the new jacket", cofItems.any { it.assetType == 24 && it.assetId == jacketItemId })
-                assertTrue("COF should contain AT_LINK (24) for the attachment", cofItems.any { it.assetType == 24 && it.assetId == attachObjItemId })
+                val cofItems = eventually {
+                    session.inventory.value.items[cofId].orEmpty().takeIf { items ->
+                        items.any { it.assetType == 25 && it.assetId == outfitFolderId }
+                    }
+                }
+                assertTrue("COF should contain AT_LINK_FOLDER (25) for the outfit folder", cofItems.any { it.assetType == 25 && it.assetId == outfitFolderId && it.id != outfitFolderId })
+                assertTrue("COF should contain AT_LINK (24) for the new jacket", cofItems.any { it.assetType == 24 && it.assetId == jacketItemId && it.id != jacketItemId })
+                assertTrue("COF should contain AT_LINK (24) for the attachment", cofItems.any { it.assetType == 24 && it.assetId == attachObjItemId && it.id != attachObjItemId })
             } finally {
                 session.logout()
                 scope.cancel()
