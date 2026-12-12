@@ -96,7 +96,16 @@ object Caps {
         val simulatorFeatures: Map<String, Any?>? = null,
     )
 
+    // Small fixed-shape capability replies (SetDisplayName, SimulatorFeatures,
+    // GetDisplayNames, legacy material) stay tightly capped.
     const val MAX_CAPABILITY_RESPONSE_BYTES: Int = 1 * 1024 * 1024
+
+    // The seed reply embeds the full capability map plus inline
+    // SimulatorFeatures, and an EventQueueGet batch scales with queued
+    // activity; neither is a small fixed-shape document, and capping either
+    // at 1 MiB can break connect/session outright. Still bounded.
+    const val MAX_SEED_RESPONSE_BYTES: Int = 8 * 1024 * 1024
+    const val MAX_EVENT_QUEUE_RESPONSE_BYTES: Int = 8 * 1024 * 1024
 
     suspend fun fetchWithFeatures(
         http: Http,
@@ -111,7 +120,7 @@ object Caps {
             "application/llsd+xml",
             mapOf("Accept" to "application/llsd+xml"),
             30_000,
-            maxResponseBytes = MAX_CAPABILITY_RESPONSE_BYTES,
+            maxResponseBytes = MAX_SEED_RESPONSE_BYTES,
         )
         if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "Seed capability")
         if (!r.ok) throw HttpStatusException(r.status, "Seed capability answered HTTP ${r.status}")
@@ -175,7 +184,7 @@ class EventQueue(
                     "application/llsd+xml",
                     mapOf("Accept" to "application/llsd+xml"),
                     pollTimeoutMs,
-                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                    maxResponseBytes = Caps.MAX_EVENT_QUEUE_RESPONSE_BYTES,
                 )
                 onStatus(r.status)
                 when {
