@@ -4,12 +4,13 @@ Linkpoint-Android verifies every pull request and publishes releases automatical
 
 ## Continuous integration (`.github/workflows/ci.yml`)
 
-Every `pull_request`, `merge_group` (GitHub Merge Queue), and `push` to `main` (including documentation-only PRs so required branch-protection checks never hang) runs two isolated read-only jobs with per-PR concurrency cancellation:
+Every `pull_request`, `merge_group` (GitHub Merge Queue), and manual `workflow_dispatch` runs two isolated read-only jobs with per-PR concurrency cancellation. Each job first checks changed files against the PR base: if a pull request touches only `**.md` or `docs/**`, JDK, Android SDK, and Gradle steps are skipped so both required branch-protection checks still conclude with `success` immediately.
 
-1. **Core & MockGrid JVM Tests** — verifies executable bits on `gradlew`, `.githooks/*`, and `tools/**/*.sh`, verifies all workflow actions are 40-char SHA-pinned (`./tools/ci/check_pinned_actions.sh`), runs `./gradlew spotlessCheck --build-cache --no-daemon --stacktrace` (ratcheted from `origin/main`), and runs `./gradlew :core:test :mockgrid:classes --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace`
-2. **Android App Unit Tests, Lint & Debug APK** — verifies executable bits, SHA-pinned actions, and `.filamat` material freshness, then runs `./gradlew :app:verifyDesignTokensParity :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace`
+1. **Core & MockGrid JVM Tests** (`core-and-mockgrid`) — verifies repository guardrails (`./tools/ci/check_repo_guardrails.sh`), runs Kotlin style checks (`./gradlew spotlessCheck -Plinkpoint.jvmOnly=true --dependency-verification=strict --build-cache --no-daemon --stacktrace`), and runs purely on JDK 21 without setting up the Android SDK by skipping `:app` in `settings.gradle.kts`:
+   `./gradlew :core:test :mockgrid:classes -Plinkpoint.jvmOnly=true --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace`
+2. **Android App Unit Tests, Lint & Debug APK** (`app-checks`) — verifies repository guardrails and Filament `.filamat` freshness, then runs `./gradlew spotlessCheck :app:verifyDesignTokensParity :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace`
 
-Both workflows cache Gradle state via `gradle/actions/setup-gradle@v5` and cache `$ANDROID_HOME/platforms/android-37.2` + `$ANDROID_HOME/build-tools/37.0.0` via `actions/cache@v5` (re-accepting SDK licenses on every run while skipping `sdkmanager` package downloads on cache hits). On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
+Pull-request runs configure `gradle/actions/setup-gradle@v5` with `cache-read-only: true` so `.github/workflows/publish.yml` remains the sole `main` Gradle cache writer. Android jobs cache `$ANDROID_HOME/platforms/android-37.0` + `$ANDROID_HOME/build-tools/37.0.0` via `actions/cache@v5` (using targeted non-recursive ownership on `platforms/android-37.0`, `build-tools/37.0.0`, and `licenses`, re-accepting SDK licenses on every run while skipping `sdkmanager` package downloads on cache hits). On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
 
 The `:installGitHooks` task runs automatically on the first local Gradle build (`:app:preBuild`, `:core:compileKotlin`, `:mockgrid:compileKotlin`) whenever `.git` is present and `CI` is unset, configuring `core.hooksPath = .githooks` and ensuring `gradlew` and `.githooks/*` (local pre-commit and pre-push guardrails) are executable. You can also run it manually:
 
@@ -71,21 +72,28 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
 
 ## Automatic release publishing (`.github/workflows/publish.yml`)
 
-`.github/workflows/publish.yml` defaults to `permissions: contents: read` and splits building from publishing across two jobs:
+`.github/workflows/publish.yml` is the unified `main` verification and release pipeline. It defaults to `permissions: contents: read` and splits building from publishing across isolated jobs:
 
 1. **Trigger** — every push to `main` that changes code or build files.
-   Pushes that only touch Markdown or `docs/` do not publish.
+   Pushes that only touch Markdown (`**.md`) or `docs/**` do not trigger either workflow.
    The workflow can also be run by hand from the Actions tab
    ("Publish Android release" → "Run workflow").
 2. **`build` job (`contents: read`)** —
-   - Stamps the build with `versionName = 2.0.0.<run number>` and
+   - Verifies executable bits on `gradlew`, `.githooks/pre-commit`, and `tools/compile_materials.sh`, and verifies Filament `.filamat` freshness.
+   - Stamps the release APK manifest with `versionName = 2.0.<run-102>` (tag `v2.0.0.<run number>`) and
      `versionCode = 1000 + <run number>` (passed to Gradle via `env:` as
-     `-PlinkpointVersionCode` / `-PlinkpointVersionName`; see
-     `app/build.gradle.kts`). The code strictly increases, so each APK
+     `LINKPOINT_VERSION_CODE` / `LINKPOINT_VERSION_NAME` — with optional
+     `-PlinkpointVersionCode` / `-PlinkpointVersionName` CLI fallback — and
+     injected lazily into `SingleArtifact.MERGED_MANIFEST` via
+     `androidComponents` in `app/build.gradle.kts` so `BuildConfig` stays static
+     and Gradle configuration/compilation caches stay warm across runs; runtime
+     code reads the installed version from Android `PackageInfo` with `BuildConfig`
+     fallback for JVM tests). The code strictly increases, so each APK
      installs as an update over the previous one.
-   - Runs `:core:test`, `:app:testDebugUnitTest`, `:mockgrid:classes`,
-     `:app:lintDebug`, `:app:assembleRelease` (which also runs
-     `checkReleaseAarMetadata` and release lint checks) and
+   - Runs the full verification suite once on `main`: `spotlessCheck`,
+     `:core:test`, `:app:testDebugUnitTest`, `:mockgrid:classes`,
+     `:app:checkDebugAarMetadata`, `:app:checkReleaseAarMetadata`,
+     `:app:lintDebug`, `:app:assembleRelease` and
      `:app:mergeReleaseNativeDebugMetadata` with `-PrequireReleaseSigning=true`
      using an ephemeral keystore decoded from GitHub Actions secrets into
      `$RUNNER_TEMP` (shredded immediately after the build), and

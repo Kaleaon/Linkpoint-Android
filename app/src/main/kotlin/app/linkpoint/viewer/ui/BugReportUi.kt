@@ -657,11 +657,13 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "session_diagnostics") {
+                val context = LocalContext.current
+                val appVersion = remember(context) { app.linkpoint.viewer.AppVersion.read(context) }
                 ThemedToolPanel(
                     title = "Session Diagnostics",
                     subtitle = "${connState.name} · ${region?.name ?: "No region"}",
                 ) {
-                    Text(stringResource(R.string.shell_bug_report_viewer, app.linkpoint.core.ViewerIdentity.CHANNEL, app.linkpoint.viewer.BuildConfig.VERSION_NAME, app.linkpoint.viewer.BuildConfig.VERSION_CODE), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.shell_bug_report_viewer, app.linkpoint.core.ViewerIdentity.CHANNEL, appVersion.versionName, appVersion.versionCode), style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(R.string.shell_bug_report_circuit, session.currentCircuit?.remote ?: "—"), style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(R.string.shell_bug_report_region_handle, region?.name ?: "—", region?.handle ?: "—"), style = MaterialTheme.typography.bodySmall)
                     Text(

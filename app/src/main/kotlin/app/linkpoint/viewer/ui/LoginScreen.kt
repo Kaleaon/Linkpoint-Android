@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
@@ -62,7 +63,7 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
-import app.linkpoint.viewer.BuildConfig
+import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.LoginUi
@@ -770,13 +771,15 @@ fun LoginScreen(host: ViewerHost) {
             ) {
                 LinkpointLogo(modifier = Modifier.size(78.dp))
                 Column(Modifier.weight(1f)) {
+                    val context = LocalContext.current
+                    val appVersion = remember(context) { AppVersion.read(context) }
                     Text(
                         text = brandHeader,
                         style = MaterialTheme.typography.headlineMedium,
                         color = cs.primary,
                     )
                     Text(
-                        text = "${ViewerIdentity.CHANNEL} ${BuildConfig.VERSION_NAME}",
+                        text = "${ViewerIdentity.CHANNEL} ${appVersion.versionName}",
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
