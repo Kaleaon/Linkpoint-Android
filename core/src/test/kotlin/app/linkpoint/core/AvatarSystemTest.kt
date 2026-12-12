@@ -2,6 +2,8 @@ package app.linkpoint.core
 
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.image.TextureOps
+import app.linkpoint.core.mock.ObjectPackets
+import app.linkpoint.core.mock.ObjectSpec
 import app.linkpoint.core.mock.Wire
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -919,6 +921,286 @@ class AvatarSystemTest {
         store.process(app.linkpoint.core.net.Received(Msg.KillObject, killWriter.toByteArray()))
         assertNull(store.get(50L))
         assertNull(store.avatarAppearance(avatarId))
+    }
+
+    private fun avatarTerseWithTextures(localId: Long, pos: Vec3, textureEntryBytes: ByteArray): ByteArray {
+        val d = WireWriter()
+            .u32(localId)
+            .u8(0)
+            .u8(1) // avatar
+            .f32(0f).f32(0f).f32(1f).f32(0f) // collision plane
+            .vec3(pos.x, pos.y, pos.z)
+            .u16(32768).u16(32768).u16(32768) // velocity
+            .u16(32768).u16(32768).u16(32768) // acceleration
+            .u16(32768).u16(32768).u16(32768).u16(65535) // rotation
+            .u16(32768).u16(32768).u16(32768) // angular velocity
+            .toByteArray()
+        val teWithPrefix = WireWriter().u32(textureEntryBytes.size.toLong()).bytes(textureEntryBytes).toByteArray()
+        return WireWriter().u64(0).u16(0).u8(1).bin1(d).bin2(teWithPrefix).toByteArray()
+    }
+
+    @Test
+    fun authoritativeAvatarAppearanceSyncsSimObjectTexturesAndClearsAlphaMasks() {
+        val store = SceneStore()
+        val localId = 51L
+        val avatarId = UUID.randomUUID()
+        val staleHeadTex = UUID.randomUUID()
+        val newUpperTex = UUID.randomUUID()
+
+        // 1. Pre-appearance ObjectUpdate populates SimObject.textures with head texture + IMG_INVISIBLE lower alpha mask.
+        val initialObjTe = TextureEntry(
+            face(FaceAppearance.BLANK_ID),
+            mapOf(
+                AvatarTextureSlots.HEAD_BAKED to face(staleHeadTex),
+                AvatarTextureSlots.LOWER_BAKED to face(AvatarTextureSlots.IMG_INVISIBLE),
+            ),
+        )
+        store.putForTest(
+            SimObject(
+                localId = localId,
+                fullId = avatarId,
+                pcode = PCode.AVATAR,
+                textures = initialObjTe,
+            ),
+        )
+        // Before authoritative AvatarAppearance arrives, SimObject.textures fallback must work.
+        assertEquals(
+            staleHeadTex,
+            AvatarAppearanceResolver.bakedTextureFor(
+                AvatarTextureSlots.HEAD_BAKED,
+                store.avatarAppearance(avatarId),
+                store.get(localId)?.textures,
+            ),
+        )
+        val preAuthLower = AvatarAppearanceResolver.resolveTexture(
+            AvatarTextureSlots.BOM_LOWER,
+            store.avatarAppearance(avatarId),
+            store.get(localId)?.textures,
+        )
+        assertTrue(preAuthLower.isBom)
+        assertTrue(preAuthLower.isInvisible)
+
+        // 2. First authoritative AvatarAppearance sets LOWER_BAKED to IMG_INVISIBLE (alpha mask worn).
+        assertTrue(
+            store.applyAvatarAppearance(
+                avatarId,
+                simpleTextureEntryBytes(FaceAppearance.BLANK_ID, AvatarTextureSlots.LOWER_BAKED, AvatarTextureSlots.IMG_INVISIBLE),
+                ByteArray(0),
+                1,
+                1,
+                Vec3.ZERO,
+            ),
+        )
+        val afterAlphaWorn = store.avatarAppearance(avatarId)!!
+        assertTrue(afterAlphaWorn.authoritativeTexturesReceived)
+        // Cleared HEAD_BAKED must stay null even when passing store.get(localId)?.textures OR stale initialObjTe.
+        assertNull(AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.HEAD_BAKED, afterAlphaWorn, store.get(localId)?.textures))
+        assertNull(AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.HEAD_BAKED, afterAlphaWorn, initialObjTe))
+        assertEquals(
+            AvatarTextureSlots.IMG_INVISIBLE,
+            AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.LOWER_BAKED, afterAlphaWorn, store.get(localId)?.textures),
+        )
+        assertTrue(AvatarAppearanceResolver.resolveTexture(AvatarTextureSlots.BOM_LOWER, afterAlphaWorn, store.get(localId)?.textures).isInvisible)
+
+        // 3. Second authoritative AvatarAppearance removes the alpha mask and only sets UPPER_BAKED.
+        assertTrue(
+            store.applyAvatarAppearance(
+                avatarId,
+                simpleTextureEntryBytes(FaceAppearance.BLANK_ID, AvatarTextureSlots.UPPER_BAKED, newUpperTex),
+                ByteArray(0),
+                2,
+                2,
+                Vec3.ZERO,
+            ),
+        )
+        val afterAlphaRemoved = store.avatarAppearance(avatarId)!!
+        val syncedObjTextures = store.get(localId)?.textures
+        assertNotNull(syncedObjTextures)
+        assertEquals(newUpperTex, syncedObjTextures!!.face(AvatarTextureSlots.UPPER_BAKED).textureId)
+        assertEquals(FaceAppearance.BLANK_ID, syncedObjTextures.face(AvatarTextureSlots.LOWER_BAKED).textureId)
+
+        // Both bakedTextureFor and resolveTexture must report LOWER_BAKED cleared (not invisible).
+        assertNull(AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.LOWER_BAKED, afterAlphaRemoved, syncedObjTextures))
+        assertNull(AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.LOWER_BAKED, afterAlphaRemoved, initialObjTe))
+        val resolvedLower = AvatarAppearanceResolver.resolveTexture(AvatarTextureSlots.BOM_LOWER, afterAlphaRemoved, syncedObjTextures)
+        assertTrue(resolvedLower.isBom)
+        assertFalse(resolvedLower.isInvisible)
+        assertNull(resolvedLower.textureId)
+        val resolvedUpper = AvatarAppearanceResolver.resolveTexture(AvatarTextureSlots.BOM_UPPER, afterAlphaRemoved, syncedObjTextures)
+        assertTrue(resolvedUpper.isBom)
+        assertFalse(resolvedUpper.isInvisible)
+        assertEquals(newUpperTex, resolvedUpper.textureId)
+    }
+
+    @Test
+    fun outOfOrderObjectUpdatesDoNotOverwriteAuthoritativeAvatarTextures() {
+        val store = SceneStore()
+        val localId = 52L
+        val avatarId = UUID.randomUUID()
+        val authUpperTex = UUID.randomUUID()
+        val staleHeadTex = UUID.randomUUID()
+        val staleLowerTex = UUID.randomUUID()
+
+        // Authoritative AvatarAppearance arrives BEFORE ObjectUpdate.
+        assertTrue(
+            store.applyAvatarAppearance(
+                avatarId,
+                simpleTextureEntryBytes(FaceAppearance.BLANK_ID, AvatarTextureSlots.UPPER_BAKED, authUpperTex),
+                ByteArray(0),
+                1,
+                1,
+                Vec3.ZERO,
+            ),
+        )
+        val revBeforeObjectUpdates = store.avatarAppearance(avatarId)!!.revision
+
+        // Late ObjectUpdate (Full) carrying stale HEAD_BAKED texture must not resurrect it.
+        val fullStaleBody = ObjectPackets.full(
+            ObjectSpec(
+                localId = localId,
+                fullId = avatarId,
+                pcode = PCode.AVATAR,
+                position = Vec3(10f, 20f, 30f),
+                textureEntry = simpleTextureEntryBytes(FaceAppearance.BLANK_ID, AvatarTextureSlots.HEAD_BAKED, staleHeadTex),
+            ),
+        )
+        store.process(app.linkpoint.core.net.Received(Msg.ObjectUpdate, fullStaleBody))
+        assertEquals(revBeforeObjectUpdates, store.avatarAppearance(avatarId)!!.revision)
+        assertNull(
+            AvatarAppearanceResolver.bakedTextureFor(
+                AvatarTextureSlots.HEAD_BAKED,
+                store.avatarAppearance(avatarId),
+                store.get(localId)?.textures,
+            ),
+        )
+        assertEquals(
+            authUpperTex,
+            AvatarAppearanceResolver.bakedTextureFor(
+                AvatarTextureSlots.UPPER_BAKED,
+                store.avatarAppearance(avatarId),
+                store.get(localId)?.textures,
+            ),
+        )
+        assertEquals(authUpperTex, store.get(localId)!!.textures!!.face(AvatarTextureSlots.UPPER_BAKED).textureId)
+        assertEquals(FaceAppearance.BLANK_ID, store.get(localId)!!.textures!!.face(AvatarTextureSlots.HEAD_BAKED).textureId)
+
+        // Late ImprovedTerseObjectUpdate (Motion) carrying stale LOWER_BAKED texture must also be ignored.
+        val terseStaleBody = avatarTerseWithTextures(
+            localId = localId,
+            pos = Vec3(12f, 22f, 30f),
+            textureEntryBytes = simpleTextureEntryBytes(FaceAppearance.BLANK_ID, AvatarTextureSlots.LOWER_BAKED, staleLowerTex),
+        )
+        store.process(app.linkpoint.core.net.Received(Msg.ImprovedTerseObjectUpdate, terseStaleBody))
+        assertEquals(revBeforeObjectUpdates, store.avatarAppearance(avatarId)!!.revision)
+        assertNull(
+            AvatarAppearanceResolver.bakedTextureFor(
+                AvatarTextureSlots.LOWER_BAKED,
+                store.avatarAppearance(avatarId),
+                store.get(localId)?.textures,
+            ),
+        )
+        assertEquals(authUpperTex, store.get(localId)!!.textures!!.face(AvatarTextureSlots.UPPER_BAKED).textureId)
+        assertEquals(FaceAppearance.BLANK_ID, store.get(localId)!!.textures!!.face(AvatarTextureSlots.LOWER_BAKED).textureId)
+    }
+
+    @Test
+    fun emptyTextureEntryShapeEditsAndOpenSimClassicFallbacksWorkCorrectly() {
+        val store = SceneStore()
+        val localId = 53L
+        val avatarId = UUID.randomUUID()
+        val preAuthHeadTex = UUID.randomUUID()
+        val openSimBodypaintTex = UUID.randomUUID()
+
+        store.putForTest(
+            SimObject(
+                localId = localId,
+                fullId = avatarId,
+                pcode = PCode.AVATAR,
+                textures = TextureEntry(
+                    face(FaceAppearance.BLANK_ID),
+                    mapOf(AvatarTextureSlots.HEAD_BAKED to face(preAuthHeadTex)),
+                ),
+            ),
+        )
+
+        // Shape edit with empty textureEntryBytes BEFORE any authoritative textures arrive:
+        // must keep authoritativeTexturesReceived = false and preserve pre-appearance object fallback.
+        store.applyAvatarAppearance(
+            avatarId = avatarId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = byteArrayOf(128.toByte(), 64),
+            appearanceVersion = 1,
+            cofVersion = 1,
+            hoverHeight = Vec3.ZERO,
+            authoritative = false,
+        )
+        val afterPreAuthShapeEdit = store.avatarAppearance(avatarId)!!
+        assertFalse(afterPreAuthShapeEdit.authoritativeTexturesReceived)
+        assertEquals(
+            preAuthHeadTex,
+            AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.HEAD_BAKED, afterPreAuthShapeEdit, store.get(localId)?.textures),
+        )
+
+        // Even an authoritative call with empty textureEntryBytes (e.g. BodyShapeStudio / OutfitsAppearanceScreen)
+        // must NOT mark authoritativeTexturesReceived = true.
+        store.applyAvatarAppearance(
+            avatarId = avatarId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = byteArrayOf(140.toByte(), 64),
+            appearanceVersion = 1,
+            cofVersion = 1,
+            hoverHeight = Vec3.ZERO,
+            authoritative = true,
+        )
+        assertFalse(store.avatarAppearance(avatarId)!!.authoritativeTexturesReceived)
+        assertEquals(
+            preAuthHeadTex,
+            AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.HEAD_BAKED, store.avatarAppearance(avatarId), store.get(localId)?.textures),
+        )
+
+        // Authoritative OpenSim AvatarAppearance carrying unbaked classic UPPER_BODYPAINT (slot 5) instead of UPPER_BAKED (slot 9).
+        store.applyAvatarAppearance(
+            avatarId = avatarId,
+            textureEntryBytes = simpleTextureEntryBytes(FaceAppearance.BLANK_ID, AvatarTextureSlots.UPPER_BODYPAINT, openSimBodypaintTex),
+            visualParams = ByteArray(0),
+            appearanceVersion = 2,
+            cofVersion = 2,
+            hoverHeight = Vec3.ZERO,
+            authoritative = true,
+        )
+        val afterOpenSimAuth = store.avatarAppearance(avatarId)!!
+        assertTrue(afterOpenSimAuth.authoritativeTexturesReceived)
+        // FALLBACK_SLOTS inside state.textures still resolves UPPER_BAKED -> UPPER_BODYPAINT.
+        assertEquals(
+            openSimBodypaintTex,
+            AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, afterOpenSimAuth, store.get(localId)?.textures),
+        )
+        // Stale pre-appearance HEAD_BAKED is cleared.
+        assertNull(AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.HEAD_BAKED, afterOpenSimAuth, store.get(localId)?.textures))
+
+        // Subsequent empty textureEntryBytes shape edit preserves authoritativeTexturesReceived = true and existing textures.
+        store.applyAvatarAppearance(
+            avatarId = avatarId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = byteArrayOf(150.toByte(), 70),
+            appearanceVersion = 2,
+            cofVersion = 2,
+            hoverHeight = Vec3.ZERO,
+            authoritative = false,
+        )
+        val afterPostAuthShapeEdit = store.avatarAppearance(avatarId)!!
+        assertTrue(afterPostAuthShapeEdit.authoritativeTexturesReceived)
+        assertEquals(
+            openSimBodypaintTex,
+            AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, afterPostAuthShapeEdit, store.get(localId)?.textures),
+        )
+
+        // AvatarAppearanceState equals/hashCode includes authoritativeTexturesReceived.
+        val stateFalse = AvatarAppearanceState(avatarId, authoritativeTexturesReceived = false)
+        val stateTrue = AvatarAppearanceState(avatarId, authoritativeTexturesReceived = true)
+        assertNotEquals(stateFalse, stateTrue)
+        assertEquals(stateTrue, AvatarAppearanceState(avatarId, authoritativeTexturesReceived = true))
+        assertEquals(stateTrue.hashCode(), AvatarAppearanceState(avatarId, authoritativeTexturesReceived = true).hashCode())
     }
 
     @Test
