@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import android.view.View
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import java.io.File
@@ -9,6 +10,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ViewportTouchControllerTest {
+
+    private class RecordingView : View(null) {
+        var performClickCount = 0
+
+        override fun performClick(): Boolean {
+            performClickCount++
+            return true
+        }
+    }
 
     private fun readAppSource(relPath: String): String {
         val candidates = listOf(File(relPath), File("app", relPath))
@@ -107,13 +117,64 @@ class ViewportTouchControllerTest {
     }
 
     @Test
+    fun performClickIsCalledOnTapAndNotOnDragOrPinchGestures() {
+        val rig = CameraRig()
+        var fallbackTapCount = 0
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            tapMaxDurationMs = 300L,
+            onFallbackTap = { _, _, _ -> fallbackTapCount++ },
+        )
+        val view = RecordingView()
+
+        // 1. Short single-finger tap within touch slop invokes performClick().
+        controller.handlePointerDown(pointerId = 0, x = 200f, y = 300f, eventTimeMs = 1_000L)
+        controller.handlePointersMove { pid -> if (pid == 0) 204f to 303f else null }
+        val tapped = controller.finishPointerUp(view, pointerId = 0, x = 204f, y = 303f, eventTimeMs = 1_120L)
+        assertTrue("Short single-finger tap must be recognized", tapped)
+        assertEquals("performClick() must be called once on tap", 1, view.performClickCount)
+        assertEquals("Fallback tap callback must run for non-WorldSurfaceView", 1, fallbackTapCount)
+
+        // 2. Single-finger drag exceeding touch slop must NOT invoke performClick().
+        controller.handlePointerDown(pointerId = 0, x = 200f, y = 300f, eventTimeMs = 2_000L)
+        controller.handlePointersMove { pid -> if (pid == 0) 240f to 300f else null }
+        val dragTapped = controller.finishPointerUp(view, pointerId = 0, x = 240f, y = 300f, eventTimeMs = 2_100L)
+        assertFalse("Drag gesture must not be recognized as tap", dragTapped)
+        assertEquals("performClick() must not be called on drag", 1, view.performClickCount)
+        assertEquals(1, fallbackTapCount)
+
+        // 3. Two-finger pinch gesture must NOT invoke performClick() on either pointer lift.
+        controller.handlePointerDown(pointerId = 0, x = 200f, y = 300f, eventTimeMs = 3_000L)
+        controller.handlePointerDown(pointerId = 1, x = 400f, y = 300f, eventTimeMs = 3_020L)
+        controller.handlePointersMove { pid ->
+            when (pid) {
+                0 -> 150f to 300f
+                1 -> 450f to 300f
+                else -> null
+            }
+        }
+        val firstLiftTapped = controller.finishPointerUp(view, pointerId = 1, x = 450f, y = 300f, eventTimeMs = 3_080L)
+        val secondLiftTapped = controller.finishPointerUp(view, pointerId = 0, x = 150f, y = 300f, eventTimeMs = 3_120L)
+        assertFalse("Secondary pinch lift must not trigger tap", firstLiftTapped)
+        assertFalse("Final pinch lift must not trigger tap", secondLiftTapped)
+        assertEquals("performClick() must not be called on pinch", 1, view.performClickCount)
+        assertEquals(1, fallbackTapCount)
+    }
+
+    @Test
     fun bothRenderersUseSharedViewportTouchControllerWithoutDirectDistanceMutation() {
         val filament = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
         val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val surface = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldSurfaceView.kt")
 
         assertTrue("WorldRenderer must use shared ViewportTouchController", filament.contains("ViewportTouchController("))
         assertTrue("GlesWorldRenderer must use shared ViewportTouchController", gles.contains("ViewportTouchController("))
         assertFalse("WorldRenderer must not bypass CameraRig.zoom with 1.5f..80f", filament.contains(".coerceIn(1.5f, 80f)"))
         assertFalse("GlesWorldRenderer must not bypass CameraRig.zoom with 1.5f..80f", gles.contains(".coerceIn(1.5f, 80f)"))
+        assertTrue(
+            "WorldSurfaceView must override performClick() calling super.performClick()",
+            surface.contains("override fun performClick(): Boolean") && surface.contains("super.performClick()"),
+        )
     }
 }

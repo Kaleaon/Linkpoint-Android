@@ -54,6 +54,7 @@ class InventoryMutationsSessionTest {
         val method: String,
         val url: String,
         val body: String?,
+        val contentType: String?,
         val headers: Map<String, String>,
     )
 
@@ -129,7 +130,7 @@ class InventoryMutationsSessionTest {
             timeoutMs: Int,
             maxResponseBytes: Int,
         ): HttpResponse {
-            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), headers)
+            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
             return when {
                 url == "http://sim.test/seed" -> {
                     val caps = LinkedHashMap<String, String>().apply {
@@ -211,22 +212,40 @@ class InventoryMutationsSessionTest {
                     if (aisWebDavStatusOverride != null) {
                         HttpResponse(aisWebDavStatusOverride, "Unsupported".toByteArray())
                     } else if (method == "POST") {
+                        val parentFromPath = url.substringAfter("/category/").substringBefore("?")
                         val reqText = body?.toString(Charsets.UTF_8).orEmpty()
-                        if (reqText.contains("\"links\"") || reqText.contains("<key>links</key>")) {
-                            HttpResponse(
-                                201,
-                                """{"_embedded":{"links":[{"item_id":"${UUID.randomUUID()}"}]}}"""
-                                    .toByteArray(Charsets.UTF_8),
+                        val respXml = if (reqText.contains("<key>links</key>") || reqText.contains("\"links\"")) {
+                            val newLinkId = UUID.randomUUID()
+                            Llsd.toXml(
+                                mapOf(
+                                    "category_id" to UUID.fromString(parentFromPath),
+                                    "_embedded" to mapOf(
+                                        "links" to mapOf(
+                                            newLinkId.toString() to mapOf(
+                                                "item_id" to newLinkId,
+                                            ),
+                                        ),
+                                    ),
+                                ),
                             )
                         } else {
-                            HttpResponse(
-                                201,
-                                """{"_embedded":{"categories":[{"category_id":"$aisCreatedFolderId","name":"AIS Created"}]}}"""
-                                    .toByteArray(Charsets.UTF_8),
+                            Llsd.toXml(
+                                mapOf(
+                                    "category_id" to UUID.fromString(parentFromPath),
+                                    "_embedded" to mapOf(
+                                        "categories" to mapOf(
+                                            aisCreatedFolderId.toString() to mapOf(
+                                                "category_id" to aisCreatedFolderId,
+                                                "name" to "AIS Created",
+                                            ),
+                                        ),
+                                    ),
+                                ),
                             )
                         }
+                        HttpResponse(201, respXml.toByteArray(Charsets.UTF_8))
                     } else {
-                        HttpResponse(200, """{"status":"ok"}""".toByteArray(Charsets.UTF_8))
+                        HttpResponse(200, Llsd.toXml(mapOf("status" to "ok")).toByteArray(Charsets.UTF_8))
                     }
                 }
                 else -> HttpResponse(404, ByteArray(0))
@@ -310,25 +329,27 @@ class InventoryMutationsSessionTest {
                 assertTrue("Purging Trash must clear Trash items", session.inventory.value.items[trashId].orEmpty().isEmpty())
                 assertNotNull("Trash system folder itself must remain", session.inventory.value.folders[trashId])
 
-                // Verify AISv3 HTTP endpoints were called with LLSD XML and PATCH moves, and zero UDP mutation packets were sent
+                // Verify AISv3 HTTP endpoints were called with LLSD-XML and zero UDP inventory mutation packets were sent
                 val aisCalls = calls.filter { it.url.startsWith("http://sim.test/ais/") }
-                assertTrue(aisCalls.any { it.method == "POST" && it.url.endsWith("/category/$userFolderId") })
-                assertTrue(aisCalls.any { it.method == "PATCH" && it.url.endsWith("/category/$createdId") })
-                assertTrue(aisCalls.any { it.method == "PATCH" && it.url.endsWith("/item/$notecardItemId") })
-                assertTrue(
-                    aisCalls.any {
-                        it.method == "PATCH" &&
-                            it.url.endsWith("/item/$notecardItemId") &&
-                            it.body?.contains("<key>parent_id</key>") == true
-                    },
-                )
-                assertTrue(
-                    aisCalls.any {
-                        it.method == "PATCH" &&
-                            it.url.endsWith("/category/$createdId") &&
-                            it.body?.contains("<key>parent_id</key>") == true
-                    },
-                )
+                val createCall = aisCalls.single { it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$userFolderId?tid=") }
+                assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, createCall.contentType)
+                UUID.fromString(createCall.url.substringAfter("?tid="))
+                val createMap = Llsd.parseXml(createCall.body!!).asLlsdMap()!!
+                assertEquals("AIS Subfolder", createMap["categories"].asLlsdList()!!.single().asLlsdMap()!!["name"])
+
+                val categoryPatches = aisCalls.filter { it.method == "PATCH" && it.url.endsWith("/category/$createdId") }
+                assertEquals(2, categoryPatches.size)
+                assertTrue(categoryPatches.all { it.contentType == AisClient.CONTENT_TYPE_LLSD_XML })
+                assertTrue(categoryPatches.any { Llsd.parseXml(it.body!!).asLlsdMap()!!["name"] == "AIS Renamed Folder" })
+                assertTrue(categoryPatches.any { Llsd.parseXml(it.body!!).asLlsdMap()!!["parent_id"] == trashId })
+
+                val itemPatches = aisCalls.filter { it.method == "PATCH" && it.url.endsWith("/item/$notecardItemId") }
+                assertEquals(2, itemPatches.size)
+                assertTrue(itemPatches.all { it.contentType == AisClient.CONTENT_TYPE_LLSD_XML })
+                assertTrue(itemPatches.any { Llsd.parseXml(it.body!!).asLlsdMap()!!["name"] == "Updated Welcome Guide" })
+                assertTrue(itemPatches.any { Llsd.parseXml(it.body!!).asLlsdMap()!!["parent_id"] == createdId })
+
+                assertTrue("AISv3 mutations must not send WebDAV MOVE", aisCalls.none { it.method == "MOVE" })
                 assertTrue(aisCalls.any { it.method == "DELETE" && it.url.endsWith("/category/$trashId/children") })
 
                 val udpMutationIds = setOf(
@@ -470,7 +491,7 @@ class InventoryMutationsSessionTest {
                 assertFalse(savedId in session.inventory.value.loaded)
 
                 val folderPost = calls.firstOrNull {
-                    it.method == "POST" && it.url == "http://sim.test/ais/category/$myOutfitsId"
+                    it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$myOutfitsId?tid=")
                 }
                 assertNotNull("Expected AISv3 folder creation POST", folderPost)
                 val folderPostPayload = Llsd.parseXml(folderPost!!.body.orEmpty().toByteArray()).asLlsdMap()
@@ -479,7 +500,7 @@ class InventoryMutationsSessionTest {
                 assertEquals(47, createdCategory?.get("type_default"))
 
                 val itemLinkPosts = calls.filter {
-                    it.method == "POST" && it.url == "http://sim.test/ais/category/$serverFolderId"
+                    it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$serverFolderId?tid=")
                 }
                 assertEquals(1, itemLinkPosts.size)
                 val itemLinkEntry = Llsd.parseXml(itemLinkPosts.single().body.orEmpty().toByteArray())
@@ -487,7 +508,7 @@ class InventoryMutationsSessionTest {
                 assertEquals(wornItemId, itemLinkEntry?.get("linked_id"))
 
                 val cofLinkPosts = calls.filter {
-                    it.method == "POST" && it.url == "http://sim.test/ais/category/$currentOutfitId"
+                    it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$currentOutfitId?tid=")
                 }
                 assertEquals(1, cofLinkPosts.size)
                 val cofLinkEntry = Llsd.parseXml(cofLinkPosts.single().body.orEmpty().toByteArray())
@@ -592,7 +613,7 @@ class InventoryMutationsSessionTest {
                 assertEquals(serverFolderId, savedId)
                 assertEquals(47, session.inventory.value.folders[savedId]?.typeDefault)
                 val itemLinkPosts = calls.filter {
-                    it.method == "POST" && it.url == "http://sim.test/ais/category/$serverFolderId"
+                    it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$serverFolderId?tid=")
                 }
                 assertEquals(1, itemLinkPosts.size)
                 val itemLinkEntry = Llsd.parseXml(itemLinkPosts.single().body.orEmpty().toByteArray())
@@ -600,7 +621,7 @@ class InventoryMutationsSessionTest {
                 assertEquals(wornShapeId, itemLinkEntry?.get("linked_id"))
                 assertTrue(
                     "Missing COF must not attempt a COF base-outfit link update",
-                    calls.none { it.url.endsWith("/category/$currentOutfitId") },
+                    calls.none { it.url.contains("/category/$currentOutfitId") },
                 )
             } finally {
                 scope.cancel()
@@ -675,6 +696,28 @@ class InventoryMutationsSessionTest {
                 eventually { sim.received.firstOrNull { it == Msg.MoveInventoryFolder } }
             } finally {
                 scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun aisV3Http400And415AutomaticallyFallBackToUdpPackets(): Unit = runBlocking {
+        for (status in listOf(400, 415)) {
+            FakeSim().use { sim ->
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                try {
+                    val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                    val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = status, calls = calls)
+                    val session = ViewerSession(http, scope)
+                    session.connect(buildLogin(sim, "http://sim.test/seed"))
+                    eventually { session.capabilities.value["InventoryAPIv3"] }
+
+                    session.moveInventoryFolderAsync(childFolderId, rootId)
+                    assertEquals(rootId, session.inventory.value.folders[childFolderId]?.parentId)
+                    eventually { sim.received.firstOrNull { it == Msg.MoveInventoryFolder } }
+                } finally {
+                    scope.cancel()
+                }
             }
         }
     }
@@ -824,7 +867,7 @@ class InventoryMutationsSessionTest {
                         maxResponseBytes: Int,
                     ): HttpResponse {
                         if (method == "COPY" && url == "http://sim.test/ais/item/$notecardItemId") {
-                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), headers)
+                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
                             return HttpResponse(
                                 200,
                                 """{"_embedded":{"items":[{"item_id":"$serverCopiedId","name":"Welcome Guide"}]}}"""
@@ -900,6 +943,46 @@ class InventoryMutationsSessionTest {
                 eventually { session.inventory.value.folders[serverFolderId] }
                 assertEquals("Sync Created", session.inventory.value.folders[serverFolderId]?.name)
                 assertEquals(userFolderId, session.inventory.value.folders[serverFolderId]?.parentId)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun customOutfitFoldersAreMutableWhileSystemFoldersRemainProtected(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000047")
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val http = buildTestHttp(includeAis = true, calls = calls)
+                val session = ViewerSession(http, scope)
+                val login = buildLogin(sim, "http://sim.test/seed").copy(
+                    inventorySkeleton = skeletonFolders() + InventoryFolder(
+                        id = outfitFolderId,
+                        parentId = myOutfitsId,
+                        name = "Winter Casual",
+                        typeDefault = 47,
+                        version = 1,
+                    ),
+                )
+                session.connect(login)
+                eventually { session.capabilities.value["InventoryAPIv3"] }
+
+                val state = session.inventory.value
+                assertFalse("User outfit folder (typeDefault=47) must be mutable", state.isProtectedFolder(outfitFolderId))
+                assertTrue("Current Outfit (46) must stay protected", state.isProtectedFolder(currentOutfitId))
+                assertTrue("My Outfits (48) must stay protected", state.isProtectedFolder(myOutfitsId))
+
+                session.renameInventoryFolderAsync(outfitFolderId, "Winter Formal")
+                assertEquals("Winter Formal", session.inventory.value.folders[outfitFolderId]?.name)
+
+                session.moveInventoryFolderAsync(outfitFolderId, userFolderId)
+                assertEquals(userFolderId, session.inventory.value.folders[outfitFolderId]?.parentId)
+
+                session.removeInventoryFolderAsync(outfitFolderId)
+                assertNull(session.inventory.value.folders[outfitFolderId])
             } finally {
                 scope.cancel()
             }
@@ -1052,6 +1135,83 @@ class InventoryMutationsSessionTest {
     }
 
     @Test
+    fun createInventoryLinkUsesAisV3AndFallsBackToUdpAndRejectsLinks(): Unit = runBlocking {
+        // 1. AISv3 path
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val serverLinkId = UUID.fromString("10000000-0000-4000-8000-000000000077")
+                val baseHttp = buildTestHttp(includeAis = true, calls = calls)
+                val http = object : Http by baseHttp {
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (method == "POST" && url.startsWith("http://sim.test/ais/category/$userFolderId")) {
+                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                            return HttpResponse(
+                                201,
+                                """{"_embedded":{"links":[{"item_id":"$serverLinkId","target_id":"$notecardItemId"}]}}"""
+                                    .toByteArray(Charsets.UTF_8),
+                            )
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val session = ViewerSession(http, scope)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                eventually { session.capabilities.value["InventoryAPIv3"] }
+
+                session.fetchInventoryFolder(notecardsId)
+                val linkId = session.createInventoryLinkAsync(notecardItemId, userFolderId)
+                assertEquals(serverLinkId, linkId)
+                val createdLink = session.inventory.value.items[userFolderId].orEmpty().firstOrNull { it.id == serverLinkId }
+                assertNotNull("Expected link item in destination folder", createdLink)
+                assertEquals(24, createdLink!!.assetType)
+                assertEquals(notecardItemId, createdLink.assetId)
+                assertEquals("Welcome Guide", createdLink.name)
+                assertTrue("AISv3 link creation must not send UDP LinkInventoryItem", Msg.LinkInventoryItem !in sim.received)
+
+                // Linking to an existing link must be rejected
+                assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { session.createInventoryLinkAsync(serverLinkId, rootId) }
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+
+        // 2. UDP fallback path when AISv3 returns 405
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 405, calls = calls)
+                val session = ViewerSession(http, scope)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                eventually { session.capabilities.value["InventoryAPIv3"] }
+
+                session.fetchInventoryFolder(notecardsId)
+                val linkId = session.createInventoryLinkAsync(notecardItemId, userFolderId)
+                assertNotEquals("Link item must have a distinct UUID from source item", notecardItemId, linkId)
+                val createdLink = session.inventory.value.items[userFolderId].orEmpty().firstOrNull { it.id == linkId }
+                assertNotNull(createdLink)
+                assertEquals(24, createdLink!!.assetType)
+                assertEquals(notecardItemId, createdLink.assetId)
+                eventually { sim.received.firstOrNull { it == Msg.LinkInventoryItem } }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun localGridServerPersistsUdpInventoryMutationsInLocalFolderTree(): Unit = runBlocking {
         val dir = java.nio.file.Files.createTempDirectory("linkpoint-local-inv-mutations").toFile()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -1106,6 +1266,61 @@ class InventoryMutationsSessionTest {
         } finally {
             scope.cancel()
             dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun restoreFromTrashMovesItemsToDefaultFolderAndFoldersToRootOrMyOutfits(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000047")
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val http = buildTestHttp(includeAis = true, calls = calls)
+                val session = ViewerSession(http, scope)
+                val login = buildLogin(sim, "http://sim.test/seed").copy(
+                    inventorySkeleton = skeletonFolders() + InventoryFolder(
+                        id = outfitFolderId,
+                        parentId = myOutfitsId,
+                        name = "Summer Look",
+                        typeDefault = 47,
+                        version = 1,
+                    ),
+                )
+                session.connect(login)
+                eventually { session.capabilities.value["InventoryAPIv3"] }
+
+                session.fetchInventoryFolder(notecardsId)
+
+                // Restoring a non-trashed item must fail
+                assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { session.restoreFromTrashAsync(notecardItemId) }
+                }
+
+                // Trash and restore notecard -> returns to Notecards (typeDefault == 7)
+                session.trashInventoryItemAsync(notecardItemId)
+                assertTrue(session.inventory.value.isItemInTrash(session.inventory.value.findItem(notecardItemId)!!))
+                val restoredItemDest = session.restoreFromTrashAsync(notecardItemId)
+                assertEquals(notecardsId, restoredItemDest)
+                assertEquals(notecardsId, session.inventory.value.findItem(notecardItemId)?.parentId)
+                assertFalse(session.inventory.value.isItemInTrash(session.inventory.value.findItem(notecardItemId)!!))
+
+                // Trash and restore custom outfit folder -> returns to My Outfits (typeDefault == 48)
+                session.trashInventoryFolderAsync(outfitFolderId)
+                assertTrue(session.inventory.value.isFolderInTrash(outfitFolderId))
+                val restoredOutfitDest = session.restoreFolderFromTrashAsync(outfitFolderId)
+                assertEquals(myOutfitsId, restoredOutfitDest)
+                assertEquals(myOutfitsId, session.inventory.value.folders[outfitFolderId]?.parentId)
+
+                // Trash and restore regular folder -> returns to rootId
+                session.trashInventoryFolderAsync(userFolderId)
+                assertTrue(session.inventory.value.isFolderInTrash(userFolderId))
+                val restoredFolderDest = session.restoreFolderFromTrashAsync(userFolderId)
+                assertEquals(rootId, restoredFolderDest)
+                assertEquals(rootId, session.inventory.value.folders[userFolderId]?.parentId)
+            } finally {
+                scope.cancel()
+            }
         }
     }
 }

@@ -1,0 +1,876 @@
+package app.linkpoint.core
+
+import app.linkpoint.core.inventory.AisOperations
+import app.linkpoint.core.inventory.InventoryRepository
+import app.linkpoint.core.inventory.UdpInventoryDataSource
+import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.ViewerNotice
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.PacketCodec
+import app.linkpoint.core.net.PacketFlags
+import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.ObjectChange
+import app.linkpoint.core.scene.ObjectDecoder
+import app.linkpoint.core.scene.PCode
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CofCoordinatorAndAttachmentTrackerTest {
+
+    private class FakeGridSim : AutoCloseable {
+        val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
+        val agent: UUID = UUID.randomUUID()
+        val events = CopyOnWriteArrayList<String>()
+        val detachedAttachments = CopyOnWriteArrayList<UUID>()
+        val rezzedAttachments = CopyOnWriteArrayList<UUID>()
+        val appearanceCount = CopyOnWriteArrayList<Long>()
+        @Volatile var running = true
+        private var seq = 0
+        @Volatile private var client: java.net.SocketAddress? = null
+
+        private val thread = Thread {
+            val buf = ByteArray(8192)
+            while (running) {
+                val dp = DatagramPacket(buf, buf.size)
+                try {
+                    socket.receive(dp)
+                } catch (_: java.net.SocketTimeoutException) {
+                    continue
+                } catch (_: Exception) {
+                    return@Thread
+                }
+                client = dp.socketAddress
+                val p = PacketCodec.decode(buf, dp.length)
+                if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
+                when (p.messageId) {
+                    Msg.CompleteAgentMovement -> {
+                        send(
+                            Outgoing(
+                                Msg.AgentMovementComplete,
+                                WireWriter()
+                                    .uuid(agent).uuid(UUID.randomUUID())
+                                    .vec3(128f, 128f, 25f).vec3(1f, 0f, 0f)
+                                    .u64((1000L * 256L shl 32) or (1000L * 256L))
+                                    .u32(0).u16(0)
+                                    .toByteArray(),
+                                true,
+                            ),
+                            zero = true,
+                        )
+                    }
+                    Msg.DetachAttachmentIntoInv -> {
+                        val r = WireReader(p.body)
+                        r.uuid() // AgentID
+                        val itemId = r.uuid()
+                        detachedAttachments += itemId
+                        events += "UDP:DETACH:$itemId"
+                    }
+                    Msg.RezSingleAttachmentFromInv -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid()
+                        val itemId = r.uuid()
+                        rezzedAttachments += itemId
+                        events += "UDP:ATTACH:$itemId"
+                    }
+                    Msg.AgentSetAppearance -> {
+                        val r = WireReader(p.body)
+                        r.uuid(); r.uuid()
+                        val serial = r.u32()
+                        appearanceCount += serial
+                        events += "UDP:APPEARANCE:$serial"
+                    }
+                    Msg.LogoutRequest -> {
+                        send(
+                            Outgoing(
+                                Msg.LogoutReply,
+                                WireWriter().uuid(agent).uuid(agent).u8(1).uuid(UUID(0, 0)).toByteArray(),
+                                true,
+                            ),
+                        )
+                    }
+                }
+            }
+        }.apply { isDaemon = true; start() }
+
+        fun inject(m: Outgoing) = send(m)
+
+        private fun send(m: Outgoing, zero: Boolean = false) {
+            val c = client ?: return
+            val s = ++seq
+            val flags = if (m.reliable) PacketFlags.RELIABLE else 0
+            val bytes = if (zero) PacketCodec.encodeZeroCoded(s, flags, m.id, m.body) else PacketCodec.encode(s, flags, m.id, m.body)
+            socket.send(DatagramPacket(bytes, bytes.size, c))
+        }
+
+        override fun close() {
+            running = false
+            socket.close()
+        }
+    }
+
+    private fun buildLogin(
+        sim: FakeGridSim,
+        rootId: UUID,
+        cofId: UUID,
+        myOutfitsId: UUID,
+        outfitFolderId: UUID,
+    ): LoginResult = LoginResult(
+        agentId = sim.agent.toString(),
+        sessionId = UUID.randomUUID().toString(),
+        secureSessionId = "",
+        circuitCode = 42,
+        simIp = "127.0.0.1",
+        simPort = sim.socket.localPort,
+        seedCapability = "http://sim.test/seed",
+        firstName = "Ava",
+        lastName = "Tester",
+        regionX = 256000,
+        regionY = 256000,
+        message = "",
+        buddies = emptyList(),
+        inventoryRootId = rootId.toString(),
+        mfaHash = null,
+        raw = emptyMap(),
+        inventorySkeleton = listOf(
+            InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+            InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+            InventoryFolder(outfitFolderId, myOutfitsId, "New Outfit", -1, 1),
+        ),
+    )
+
+    private fun llsdFolderResponse(
+        folderId: UUID,
+        items: List<InventoryItem>,
+    ): ByteArray {
+        val itemMaps = items.map { item ->
+            mapOf(
+                "item_id" to item.id,
+                "parent_id" to folderId,
+                "name" to item.name,
+                "desc" to item.description,
+                "type" to item.assetType,
+                "inv_type" to item.invType,
+                "flags" to item.flags,
+                "asset_id" to (item.assetId ?: Messages.NULL_UUID),
+            )
+        }
+        val payload = mapOf(
+            "folders" to listOf(
+                mapOf(
+                    "folder_id" to folderId,
+                    "categories" to emptyList<Any>(),
+                    "items" to itemMaps,
+                ),
+            ),
+        )
+        return Llsd.toXml(payload).toByteArray(Charsets.UTF_8)
+    }
+
+    private fun stateByteForPoint(pointId: Int): Int {
+        val p = pointId and 0xFF
+        return ((p and 0x0F) shl 4) or ((p and 0xF0) shr 4)
+    }
+
+    private fun buildFullObjectUpdate(
+        localId: Long,
+        fullId: UUID,
+        parentId: Long,
+        attachmentPoint: Int,
+        pcode: Int = PCode.PRIM,
+        nameValues: String = "",
+    ): ByteArray {
+        val motion = if (pcode == PCode.AVATAR) {
+            WireWriter()
+                .f32(0f).f32(0f).f32(1f).f32(0f)
+                .vec3(128f, 128f, 25f).vec3(0f, 0f, 0f).vec3(0f, 0f, 0f)
+                .vec3(0f, 0f, 0f).vec3(0f, 0f, 0f)
+                .toByteArray()
+        } else {
+            WireWriter()
+                .vec3(0f, 0f, 0f).vec3(0f, 0f, 0f).vec3(0f, 0f, 0f)
+                .vec3(0f, 0f, 0f).vec3(0f, 0f, 0f)
+                .toByteArray()
+        }
+        val w = WireWriter().u64(0).u16(0).u8(1)
+        w.u32(localId).u8(stateByteForPoint(attachmentPoint)).uuid(fullId).u32(0)
+            .u8(pcode).u8(0).u8(0)
+            .vec3(0.5f, 0.5f, 0.5f)
+            .bin1(motion)
+            .u32(parentId).u32(0)
+            .u8(0x10).u8(1).u16(0).u16(0).u8(100).u8(100)
+        repeat(9) { w.u8(0) }
+        w.u16(0).u16(0).u16(0)
+        w.bin2(ByteArray(0)).bin1(ByteArray(0))
+        val nvBytes = if (nameValues.isEmpty()) ByteArray(0) else (nameValues + "\u0000").toByteArray(Charsets.UTF_8)
+        w.bin2(nvBytes).bin2(ByteArray(0))
+        w.str1("").bytes(ByteArray(4)).str1("").bin1(ByteArray(0)).bin1(byteArrayOf(0))
+        w.uuid(UUID(0, 0)).uuid(UUID(0, 0)).f32(0f).u8(0).f32(0f).u8(0).vec3(0f, 0f, 0f).vec3(0f, 0f, 0f)
+        return w.toByteArray()
+    }
+
+    private fun buildCompressedObjectUpdate(
+        localId: Long,
+        fullId: UUID,
+        parentId: Long,
+        attachmentPoint: Int,
+        nameValues: String,
+    ): ByteArray {
+        var flags = 0x100L // HasNameValues
+        if (parentId != 0L) flags = flags or 0x20L
+        val d = WireWriter()
+            .uuid(fullId)
+            .u32(localId)
+            .u8(PCode.PRIM)
+            .u8(stateByteForPoint(attachmentPoint))
+            .u32(0).u8(0).u8(0)
+            .vec3(0.5f, 0.5f, 0.5f)
+            .vec3(0f, 0f, 0f)
+            .vec3(0f, 0f, 0f)
+            .u32(flags)
+            .uuid(UUID(0, 0))
+        if (parentId != 0L) d.u32(parentId)
+        d.u8(0) // extra params count = 0
+        d.bytes((nameValues + "\u0000").toByteArray(Charsets.UTF_8))
+        d.u8(0x10).u16(0).u16(0).u8(100).u8(100)
+        repeat(9) { d.u8(0) }
+        d.u8(1).u16(0).u16(0).u16(0)
+        d.u32(0) // teLen = 0
+        return WireWriter().u64(0).u16(0).u8(1).u32(0).bin2(d.toByteArray()).toByteArray()
+    }
+
+    private suspend fun waitUntil(timeoutMs: Long = 3_000, predicate: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (!predicate() && System.currentTimeMillis() < deadline) {
+            delay(20)
+        }
+        assertTrue("Timed out waiting for condition", predicate())
+    }
+
+    private fun markFolderUnloaded(session: ViewerSession, folderId: UUID) {
+        val field = ViewerSession::class.java.getDeclaredField("_inventory")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(session) as MutableStateFlow<InventoryState>
+        val cur = flow.value
+        flow.value = cur.copy(
+            items = cur.items - folderId,
+            loaded = cur.loaded - folderId,
+        )
+    }
+
+    private fun seedFolderItems(session: ViewerSession, folderId: UUID, items: List<InventoryItem>, markLoaded: Boolean = true) {
+        val field = ViewerSession::class.java.getDeclaredField("_inventory")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(session) as MutableStateFlow<InventoryState>
+        val cur = flow.value
+        flow.value = cur.copy(
+            items = cur.items + (folderId to items),
+            loaded = if (markLoaded) cur.loaded + folderId else cur.loaded - folderId,
+        )
+    }
+
+    @Test
+    fun unloadedCofIsFetchedBeforeMutationAndAppearanceRunsAfterCofWrites(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+
+        val shirtItem = InventoryItem(UUID.randomUUID(), rootId, "Blue Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+        val pantsItem = InventoryItem(UUID.randomUUID(), rootId, "Black Pants", 5, 18, "", UUID.randomUUID(), flags = WearableType.PANTS.code)
+        val socksItem = InventoryItem(UUID.randomUUID(), outfitId, "Wool Socks", 5, 18, "", UUID.randomUUID(), flags = WearableType.SOCKS.code)
+        val collarItem = InventoryItem(UUID.randomUUID(), rootId, "Gold Collar", 6, 6, "", UUID.randomUUID())
+
+        val shirtLinkId = UUID.randomUUID()
+        val pantsLinkId = UUID.randomUUID()
+        val collarLinkId = UUID.randomUUID()
+        val socksLinkId = UUID.randomUUID()
+
+        val serverCofItems = CopyOnWriteArrayList<InventoryItem>(
+            listOf(
+                InventoryItem(pantsLinkId, cofId, pantsItem.name, ViewerSession.AT_LINK, 18, "", pantsItem.id, flags = pantsItem.flags),
+                InventoryItem(collarLinkId, cofId, collarItem.name, ViewerSession.AT_LINK, 6, "", collarItem.id),
+            ),
+        )
+
+        FakeGridSim().use { sim ->
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
+                    HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
+                    request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    return when {
+                        url == "http://sim.test/seed" -> {
+                            val caps = mapOf(
+                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                                "InventoryAPIv3" to "http://sim.test/ais",
+                            )
+                            HttpResponse(200, Llsd.toXml(caps).toByteArray(Charsets.UTF_8))
+                        }
+                        url == "http://sim.test/fetch" -> {
+                            val reqText = body?.toString(Charsets.UTF_8).orEmpty()
+                            delay(40)
+                            if (reqText.contains(cofId.toString())) {
+                                sim.events += "HTTP:FETCH_COF"
+                                HttpResponse(200, llsdFolderResponse(cofId, serverCofItems.toList()))
+                            } else {
+                                sim.events += "HTTP:FETCH_OTHER"
+                                HttpResponse(200, llsdFolderResponse(outfitId, listOf(socksItem)))
+                            }
+                        }
+                        method == "POST" && url.startsWith("http://sim.test/ais/category/$cofId") -> {
+                            val reqText = body?.toString(Charsets.UTF_8).orEmpty()
+                            delay(40)
+                            val assignedId = when {
+                                reqText.contains(shirtItem.id.toString()) -> shirtLinkId
+                                reqText.contains(socksItem.id.toString()) -> socksLinkId
+                                else -> UUID.randomUUID()
+                            }
+                            sim.events += "HTTP:AIS_CREATE:$assignedId"
+                            HttpResponse(200, """{"item_id":"$assignedId"}""".toByteArray(Charsets.UTF_8))
+                        }
+                        method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
+                            val deletedId = url.substringAfterLast('/')
+                            delay(40)
+                            serverCofItems.removeIf { it.id.toString() == deletedId }
+                            sim.events += "HTTP:AIS_DELETE:$deletedId"
+                            HttpResponse(200, ByteArray(0))
+                        }
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                }
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = ViewerSession(http, scope)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
+                waitUntil { session.capabilities.value["InventoryAPIv3"] != null }
+
+                // 1) wearItem on unloaded COF -> fetches COF, creates link, THEN syncs appearance.
+                markFolderUnloaded(session, cofId)
+                sim.events.clear()
+                assertTrue(session.wearItem(shirtItem))
+                waitUntil { sim.events.any { it.startsWith("UDP:APPEARANCE:") } }
+                val wearFetchIdx = sim.events.indexOf("HTTP:FETCH_COF")
+                val wearCreateIdx = sim.events.indexOf("HTTP:AIS_CREATE:$shirtLinkId")
+                val wearAppearIdx = sim.events.indexOfFirst { it.startsWith("UDP:APPEARANCE:") }
+                assertTrue("wearItem must fetch unloaded COF before creating link: ${sim.events}", wearFetchIdx in 0 until wearCreateIdx)
+                assertTrue("wearItem must run syncAppearanceToGrid after COF write: ${sim.events}", wearCreateIdx in 0 until wearAppearIdx)
+
+                // Add shirt link to server COF for takeOffWearable test.
+                serverCofItems += InventoryItem(shirtLinkId, cofId, shirtItem.name, ViewerSession.AT_LINK, 18, "", shirtItem.id, flags = shirtItem.flags)
+
+                // 2) takeOffWearable on unloaded COF -> fetches COF, deletes link, THEN syncs appearance.
+                markFolderUnloaded(session, cofId)
+                sim.events.clear()
+                assertTrue(session.takeOffWearable(WearableType.SHIRT))
+                waitUntil { sim.events.any { it.startsWith("UDP:APPEARANCE:") } }
+                val takeOffFetchIdx = sim.events.indexOf("HTTP:FETCH_COF")
+                val takeOffDelIdx = sim.events.indexOf("HTTP:AIS_DELETE:$shirtLinkId")
+                val takeOffAppearIdx = sim.events.indexOfFirst { it.startsWith("UDP:APPEARANCE:") }
+                assertTrue("takeOffWearable must fetch unloaded COF before deleting link: ${sim.events}", takeOffFetchIdx in 0 until takeOffDelIdx)
+                assertTrue("takeOffWearable must run syncAppearanceToGrid after COF delete: ${sim.events}", takeOffDelIdx in 0 until takeOffAppearIdx)
+
+                // 3) takeOffWearableItem on unloaded COF -> fetches COF, deletes link, THEN syncs appearance.
+                sim.inject(
+                    Messages.agentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 10L,
+                        wearables = listOf(WornWearable(WearableType.PANTS, pantsItem.id, pantsItem.assetId!!)),
+                    ),
+                )
+                waitUntil { session.wornWearables.value[WearableType.PANTS]?.itemId == pantsItem.id }
+                markFolderUnloaded(session, cofId)
+                sim.events.clear()
+                assertTrue(session.takeOffWearableItem(pantsItem.id))
+                waitUntil { sim.events.any { it.startsWith("UDP:APPEARANCE:") } }
+                val itemFetchIdx = sim.events.indexOf("HTTP:FETCH_COF")
+                val itemDelIdx = sim.events.indexOf("HTTP:AIS_DELETE:$pantsLinkId")
+                val itemAppearIdx = sim.events.indexOfFirst { it.startsWith("UDP:APPEARANCE:") }
+                assertTrue("takeOffWearableItem must fetch unloaded COF before deleting link: ${sim.events}", itemFetchIdx in 0 until itemDelIdx)
+                assertTrue("takeOffWearableItem must run syncAppearanceToGrid after COF delete: ${sim.events}", itemDelIdx in 0 until itemAppearIdx)
+
+                // 4) detachInventoryItem on unloaded COF -> fetches COF, deletes attachment link, THEN syncs appearance.
+                markFolderUnloaded(session, cofId)
+                sim.events.clear()
+                assertTrue(session.detachInventoryItem(collarItem.id))
+                waitUntil { sim.events.any { it.startsWith("UDP:APPEARANCE:") } }
+                val detachFetchIdx = sim.events.indexOf("HTTP:FETCH_COF")
+                val detachDelIdx = sim.events.indexOf("HTTP:AIS_DELETE:$collarLinkId")
+                val detachAppearIdx = sim.events.indexOfFirst { it.startsWith("UDP:APPEARANCE:") }
+                assertTrue("detachInventoryItem must fetch unloaded COF before deleting link: ${sim.events}", detachFetchIdx in 0 until detachDelIdx)
+                assertTrue("detachInventoryItem must run syncAppearanceToGrid after COF delete: ${sim.events}", detachDelIdx in 0 until detachAppearIdx)
+
+                // 5) wearFolderOutfitItems on unloaded COF -> fetches COF, creates link, THEN syncs appearance.
+                seedFolderItems(session, outfitId, listOf(socksItem), markLoaded = true)
+                markFolderUnloaded(session, cofId)
+                sim.events.clear()
+                assertEquals(1, session.wearFolderOutfitItems(outfitId))
+                waitUntil { sim.events.any { it.startsWith("UDP:APPEARANCE:") } }
+                val folderFetchIdx = sim.events.indexOf("HTTP:FETCH_COF")
+                val folderCreateIdx = sim.events.indexOf("HTTP:AIS_CREATE:$socksLinkId")
+                val folderAppearIdx = sim.events.indexOfFirst { it.startsWith("UDP:APPEARANCE:") }
+                assertTrue("wearFolderOutfitItems must fetch unloaded COF before creating link: ${sim.events}", folderFetchIdx in 0 until folderCreateIdx)
+                assertTrue("wearFolderOutfitItems must run syncAppearanceToGrid after COF write: ${sim.events}", folderCreateIdx in 0 until folderAppearIdx)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun failingCreateLinkAndDeleteItemNeverFabricateUuidOrMutateLocalCof(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+
+        val existingShirt = InventoryItem(UUID.randomUUID(), rootId, "Existing Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+        val existingLinkId = UUID.randomUUID()
+        val existingCofLink = InventoryItem(existingLinkId, cofId, existingShirt.name, ViewerSession.AT_LINK, 18, "", existingShirt.id, flags = existingShirt.flags)
+        val newJacket = InventoryItem(UUID.randomUUID(), rootId, "Failing Jacket", 5, 18, "", UUID.randomUUID(), flags = WearableType.JACKET.code)
+
+        val failCreate = AtomicBoolean(true)
+        val failDelete = AtomicBoolean(true)
+
+        FakeGridSim().use { sim ->
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
+                    HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
+                    request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    url == "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                                "InventoryAPIv3" to "http://sim.test/ais",
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+                    url == "http://sim.test/fetch" -> HttpResponse(200, llsdFolderResponse(cofId, listOf(existingCofLink)))
+                    method == "POST" && url.startsWith("http://sim.test/ais/category/") ->
+                        if (failCreate.get()) HttpResponse(403, "Forbidden".toByteArray()) else HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray())
+                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") ->
+                        if (failDelete.get()) HttpResponse(403, "Forbidden".toByteArray()) else HttpResponse(200, ByteArray(0))
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = ViewerSession(http, scope)
+            val notices = CopyOnWriteArrayList<ViewerNotice>()
+            val noticeJob = scope.launch { session.notices.collect { notices += it } }
+            try {
+                session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
+                waitUntil { session.capabilities.value["InventoryAPIv3"] != null }
+                seedFolderItems(session, cofId, listOf(existingCofLink), markLoaded = true)
+
+                // 1) Failing createLink must NOT insert a fabricated random UUID into _inventory, must mark COF stale, and emit ViewerNotice.Error.
+                assertTrue(session.wearItem(newJacket))
+                waitUntil { notices.any { it is ViewerNotice.Error } }
+                val cofAfterFailedCreate = session.inventory.value.items[cofId].orEmpty()
+                assertEquals("Failing createLink must leave COF entries unchanged", listOf(existingLinkId), cofAfterFailedCreate.map { it.id })
+                assertFalse("COF must be marked stale after createLink failure", cofId in session.inventory.value.loaded)
+
+                // 2) Failing deleteItem (HTTP 500) must NOT remove local COF entry, must mark COF stale, and emit ViewerNotice.Error.
+                notices.clear()
+                seedFolderItems(session, cofId, listOf(existingCofLink), markLoaded = true)
+                sim.inject(
+                    Messages.agentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 12L,
+                        wearables = listOf(WornWearable(WearableType.SHIRT, existingShirt.id, existingShirt.assetId!!)),
+                    ),
+                )
+                waitUntil { session.wornWearables.value[WearableType.SHIRT]?.itemId == existingShirt.id }
+                assertTrue(session.takeOffWearable(WearableType.SHIRT))
+                waitUntil { notices.any { it is ViewerNotice.Error } }
+                val cofAfterFailedDelete = session.inventory.value.items[cofId].orEmpty()
+                assertEquals("Failing deleteItem must leave COF entries unchanged", listOf(existingLinkId), cofAfterFailedDelete.map { it.id })
+                assertFalse("COF must be marked stale after deleteItem failure", cofId in session.inventory.value.loaded)
+            } finally {
+                noticeJob.cancel()
+                session.logout()
+                scope.cancel()
+            }
+        }
+
+        // 3) Direct CofSyncCoordinator test when deleteItem returns false (without throwing).
+        val invFlow = MutableStateFlow(
+            InventoryState(
+                items = mapOf(cofId to listOf(existingCofLink)),
+                loaded = setOf(cofId),
+            ),
+        )
+        val failures = CopyOnWriteArrayList<String>()
+        val fakeAis = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun renameFolder(folderId: String, newName: String): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = false
+            override suspend fun purgeFolder(folderId: String): Boolean = false
+            override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun renameItem(itemId: String, newName: String): String = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean = false
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun createLink(folderId: String, targetId: String, assetType: Int, invType: Int, name: String, description: String): String = error("unused")
+        }
+        val repo = InventoryRepository(fakeAis, UdpInventoryDataSource())
+        val coordinator = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlow,
+            fetchFolder = {},
+            repositoryProvider = { repo },
+            onSyncFailure = { msg, _ -> failures += msg },
+        )
+        assertFalse(coordinator.removeLinksByIds(cofId, listOf(existingLinkId)))
+        assertEquals(listOf(existingLinkId), invFlow.value.items[cofId]?.map { it.id })
+        assertFalse(cofId in invFlow.value.loaded)
+        assertTrue(failures.isNotEmpty())
+    }
+
+    @Test
+    fun wearOutfitFolderReplaceSingleDeletesAttachmentsAndPreservesLockedWearablesAndAttachments(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val newOutfitId = UUID.randomUUID()
+
+        val shapeId = UUID.randomUUID()
+        val skinId = UUID.randomUUID()
+        val lockedJacketId = UUID.randomUUID()
+        val unlockedShirtId = UUID.randomUUID()
+        val lockedNeckAttachId = UUID.randomUUID()
+        val unlockedHandAttachId = UUID.randomUUID()
+
+        val incomingJacketId = UUID.randomUUID()
+        val incomingPantsId = UUID.randomUUID()
+        val incomingRingId = UUID.randomUUID()
+
+        val cofShapeLink = InventoryItem(UUID.randomUUID(), cofId, "Shape", ViewerSession.AT_LINK, 18, "", shapeId, flags = WearableType.SHAPE.code)
+        val cofSkinLink = InventoryItem(UUID.randomUUID(), cofId, "Skin", ViewerSession.AT_LINK, 18, "", skinId, flags = WearableType.SKIN.code)
+        val cofJacketLink = InventoryItem(UUID.randomUUID(), cofId, "Locked Jacket", ViewerSession.AT_LINK, 18, "", lockedJacketId, flags = WearableType.JACKET.code)
+        val cofShirtLink = InventoryItem(UUID.randomUUID(), cofId, "Old Shirt", ViewerSession.AT_LINK, 18, "", unlockedShirtId, flags = WearableType.SHIRT.code)
+        val cofNeckLink = InventoryItem(UUID.randomUUID(), cofId, "RLV Collar", ViewerSession.AT_LINK, 6, "", lockedNeckAttachId)
+        val cofHandLink = InventoryItem(UUID.randomUUID(), cofId, "Old Purse", ViewerSession.AT_LINK, 6, "", unlockedHandAttachId)
+
+        val incomingJacket = InventoryItem(incomingJacketId, newOutfitId, "New Jacket", 5, 18, "", UUID.randomUUID(), flags = WearableType.JACKET.code)
+        val incomingPants = InventoryItem(incomingPantsId, newOutfitId, "New Pants", 5, 18, "", UUID.randomUUID(), flags = WearableType.PANTS.code)
+        val incomingRing = InventoryItem(incomingRingId, newOutfitId, "New Ring", 6, 6, "", UUID.randomUUID())
+
+        val deletedIds = CopyOnWriteArrayList<String>()
+
+        FakeGridSim().use { sim ->
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
+                    HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
+                    request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    url == "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                                "InventoryAPIv3" to "http://sim.test/ais",
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+                    url == "http://sim.test/fetch" -> {
+                        val req = body?.toString(Charsets.UTF_8).orEmpty()
+                        if (req.contains(cofId.toString())) {
+                            HttpResponse(200, llsdFolderResponse(cofId, listOf(cofShapeLink, cofSkinLink, cofJacketLink, cofShirtLink, cofNeckLink, cofHandLink)))
+                        } else {
+                            HttpResponse(200, llsdFolderResponse(newOutfitId, listOf(incomingJacket, incomingPants, incomingRing)))
+                        }
+                    }
+                    method == "POST" && url.startsWith("http://sim.test/ais/category/") ->
+                        HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray(Charsets.UTF_8))
+                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
+                        deletedIds += url.substringAfterLast('/')
+                        HttpResponse(200, ByteArray(0))
+                    }
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = ViewerSession(http, scope)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, newOutfitId))
+                waitUntil { session.capabilities.value["InventoryAPIv3"] != null }
+
+                // Inject avatar + worn attachments from simulator (simulating pre-login worn items).
+                val avatarLocalId = 100L
+                sim.inject(Outgoing(Msg.ObjectUpdate, buildFullObjectUpdate(avatarLocalId, sim.agent, 0L, 0, PCode.AVATAR), true))
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        buildFullObjectUpdate(
+                            localId = 101L,
+                            fullId = UUID.randomUUID(),
+                            parentId = avatarLocalId,
+                            attachmentPoint = 39, // Neck
+                            nameValues = "AttachItemID STRING RW SV $lockedNeckAttachId",
+                        ),
+                        true,
+                    ),
+                )
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        buildFullObjectUpdate(
+                            localId = 102L,
+                            fullId = UUID.randomUUID(),
+                            parentId = avatarLocalId,
+                            attachmentPoint = 6, // Right Hand
+                            nameValues = "AttachItemID STRING RW SV $unlockedHandAttachId",
+                        ),
+                        true,
+                    ),
+                )
+                waitUntil { session.resolveAttachmentPointName(lockedNeckAttachId) == "neck" && session.resolveAttachmentPointName(unlockedHandAttachId) == "right hand" }
+
+                // Seed initial worn wearables.
+                sim.inject(
+                    Messages.agentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 2L,
+                        wearables = listOf(
+                            WornWearable(WearableType.SHAPE, shapeId, UUID.randomUUID()),
+                            WornWearable(WearableType.SKIN, skinId, UUID.randomUUID()),
+                            WornWearable(WearableType.JACKET, lockedJacketId, UUID.randomUUID()),
+                            WornWearable(WearableType.SHIRT, unlockedShirtId, UUID.randomUUID()),
+                        ),
+                    ),
+                )
+                waitUntil { session.wornWearables.value.size == 4 }
+
+                // Enable RLVa locks: @remoutfit:jacket=n and @detach:neck=n
+                session.setRlvaEnabled(true)
+                session.rlva.processCommand(UUID.randomUUID(), "RLV Collar", "@remoutfit:jacket=n,detach:neck=n")
+
+                // Wear new outfit with replace = true (with COF unloaded initially!).
+                assertTrue(session.wearOutfitFolder(newOutfitId, replace = true))
+                // Wait for the simulator UDP receive thread to process the detach packet.
+                waitUntil { unlockedHandAttachId in sim.detachedAttachments }
+
+                // 1) Locked jacket is preserved (not stripped and not overwritten by incomingJacket).
+                assertEquals(lockedJacketId, session.wornWearables.value[WearableType.JACKET]?.itemId)
+                // 2) Unlocked shirt is stripped, incoming pants is worn, mandatory body parts preserved.
+                assertNull(session.wornWearables.value[WearableType.SHIRT])
+                assertEquals(incomingPantsId, session.wornWearables.value[WearableType.PANTS]?.itemId)
+                assertEquals(shapeId, session.wornWearables.value[WearableType.SHAPE]?.itemId)
+                assertEquals(skinId, session.wornWearables.value[WearableType.SKIN]?.itemId)
+
+                // 3) Locked neck attachment was NOT detached and its COF link was NOT deleted.
+                assertFalse("Locked neck attachment must not be detached", lockedNeckAttachId in sim.detachedAttachments)
+                assertEquals(0, deletedIds.count { it == cofNeckLink.id.toString() })
+                assertTrue("Locked neck attachment COF link must remain", session.inventory.value.items[cofId].orEmpty().any { it.id == cofNeckLink.id })
+
+                // 4) Locked jacket COF link was NOT deleted.
+                assertEquals(0, deletedIds.count { it == cofJacketLink.id.toString() })
+                assertTrue("Locked jacket COF link must remain", session.inventory.value.items[cofId].orEmpty().any { it.id == cofJacketLink.id })
+
+                // 5) Unlocked right-hand attachment was detached and its COF link received AT MOST ONE delete (no double-delete!).
+                assertTrue("Unlocked hand attachment should be detached", unlockedHandAttachId in sim.detachedAttachments)
+                assertEquals("Attachment COF link must be deleted exactly once", 1, deletedIds.count { it == cofHandLink.id.toString() })
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun objectDecoderExtractsAttachItemIdAndDetachBlocksPerPointRlvaWhenCallerOmitsPointName(): Unit = runBlocking {
+        val neckItemId = UUID.randomUUID()
+        val hudItemId = UUID.randomUUID()
+        val compressedItemId = UUID.randomUUID()
+
+        // Verify ObjectDecoder.full extracts AttachItemID from NameValue.
+        val fullBody = buildFullObjectUpdate(
+            localId = 201L,
+            fullId = UUID.randomUUID(),
+            parentId = 99L,
+            attachmentPoint = 39, // Neck
+            nameValues = "Title STRING RW SV Collar\nAttachItemID STRING RW SV $neckItemId\n",
+        )
+        val fullObj = (ObjectDecoder.decode(Msg.ObjectUpdate, fullBody).single() as ObjectChange.Full).obj
+        assertEquals(39, fullObj.attachmentPoint)
+        assertEquals(neckItemId, fullObj.attachItemId)
+
+        // Verify ObjectDecoder.compressed extracts AttachItemID from NameValue.
+        val compBody = buildCompressedObjectUpdate(
+            localId = 202L,
+            fullId = UUID.randomUUID(),
+            parentId = 99L,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            nameValues = "AttachItemID STRING RW DS $compressedItemId",
+        )
+        val compObj = (ObjectDecoder.decode(Msg.ObjectUpdateCompressed, compBody).single() as ObjectChange.Full).obj
+        assertEquals(AttachmentPoint.HUD_CENTER, compObj.attachmentPoint)
+        assertEquals(compressedItemId, compObj.attachItemId)
+
+        // Verify ViewerSession resolves attachment point and enforces @detach:<point>=n even when callers omit attachmentPointName.
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+
+        FakeGridSim().use { sim ->
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
+                    HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
+                    HttpResponse(404, ByteArray(0))
+            }
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = ViewerSession(http, scope)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId).copy(seedCapability = ""))
+                seedFolderItems(session, cofId, emptyList(), markLoaded = true)
+
+                val avatarLocalId = 300L
+                sim.inject(Outgoing(Msg.ObjectUpdate, buildFullObjectUpdate(avatarLocalId, sim.agent, 0L, 0, PCode.AVATAR), true))
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        buildFullObjectUpdate(
+                            localId = 301L,
+                            fullId = UUID.randomUUID(),
+                            parentId = avatarLocalId,
+                            attachmentPoint = 39, // Neck
+                            nameValues = "AttachItemID STRING RW SV $neckItemId",
+                        ),
+                        true,
+                    ),
+                )
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        buildFullObjectUpdate(
+                            localId = 302L,
+                            fullId = UUID.randomUUID(),
+                            parentId = avatarLocalId,
+                            attachmentPoint = AttachmentPoint.HUD_CENTER, // 35 ("HUD Center" / "Center")
+                            nameValues = "AttachItemID STRING RW SV $hudItemId",
+                        ),
+                        true,
+                    ),
+                )
+                waitUntil {
+                    session.resolveAttachmentPointName(neckItemId) == "neck" &&
+                        session.resolveAttachmentPointName(hudItemId) == "hud center"
+                }
+
+                session.setRlvaEnabled(true)
+                val controller = UUID.randomUUID()
+                session.rlva.processCommand(controller, "RLV Collar", "@detach:neck=n,detach:center=n")
+
+                // Calling detachInventoryItem WITHOUT attachmentPointName must still block @detach:neck=n.
+                assertFalse("detachInventoryItem without point name must block @detach:neck=n", session.detachInventoryItem(neckItemId))
+                assertTrue(sim.detachedAttachments.isEmpty())
+
+                // Calling detachInventoryItem WITHOUT attachmentPointName must match AttachmentPoint alias ("center") for HUD Center (35).
+                assertFalse("detachInventoryItem must match both AttachmentPoint ('center') and AttachmentPoints ('hud center')", session.detachInventoryItem(hudItemId))
+                assertTrue(sim.detachedAttachments.isEmpty())
+
+                // takeOffOrDetachItem must also block per-point RLVa lock.
+                val neckInvItem = InventoryItem(neckItemId, rootId, "Collar", 6, 6, "", UUID.randomUUID())
+                assertFalse("takeOffOrDetachItem must enforce @detach:neck=n", session.takeOffOrDetachItem(neckInvItem))
+                assertTrue(sim.detachedAttachments.isEmpty())
+
+                // Fallback map populated by attachInventoryItem (post-login attachment before ObjectUpdate arrives).
+                val braceletItem = InventoryItem(UUID.randomUUID(), rootId, "Bracelet", 6, 6, "", UUID.randomUUID())
+                assertTrue(session.attachInventoryItem(braceletItem, attachmentPt = 0x80 or 19)) // Right Forearm / R Forearm
+                assertEquals("right forearm", session.resolveAttachmentPointName(braceletItem.id))
+                session.rlva.processCommand(controller, "RLV Collar", "@detach:r forearm=n")
+                assertFalse("Fallback attachment point must block @detach:r forearm=n", session.detachInventoryItem(braceletItem.id))
+
+                // Lifting @detach:neck=y allows detaching neckItemId.
+                session.rlva.processCommand(controller, "RLV Collar", "@detach:neck=y")
+                assertTrue(session.detachInventoryItem(neckItemId))
+                waitUntil { neckItemId in sim.detachedAttachments }
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+}
