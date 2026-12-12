@@ -80,6 +80,9 @@ class AdaptiveSplitCockpitTest {
         assertTrue(src.contains("SplitCockpitPane.SEARCH -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }"))
         assertTrue(src.contains("SplitCockpitPane.OUTFITS -> OutfitsAppearanceScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(10.dp)) { VoiceControlsSheet(host = host) }"))
+        assertTrue(src.contains("SplitCockpitPane.OBJECTS -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }"))
+        assertTrue(src.contains("SplitCockpitPane.PARCEL -> ParcelAdminScreen(host)"))
+        assertTrue(src.contains("SplitCockpitPane.SOUND -> SoundScreen(host)"))
         assertTrue(src.contains("role = Role.Tab"))
         assertTrue(src.contains("split_pane_tab_\${pane.name.lowercase()}"))
     }
