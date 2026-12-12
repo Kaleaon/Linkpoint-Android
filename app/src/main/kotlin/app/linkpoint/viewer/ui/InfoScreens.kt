@@ -1774,18 +1774,62 @@ private fun InventoryActionBottomSheet(
                                 .testTag("inventory_sheet_rez_item"),
                         )
                         SafeListItem(
-                            headlineContent = { Text(stringResource(R.string.social_info_wear_attach)) },
-                            leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
-                            modifier = Modifier.clickable(role = Role.Button) {
-                                onDismiss()
-                                host.session.attachInventoryItem(item)
+                            headlineContent = { Text(stringResource(R.string.social_info_add_stack)) },
+                            supportingContent = { Text(stringResource(R.string.social_info_add_stack_desc)) },
+                            leadingContent = {
+                                Icon(
+                                    Icons.Filled.Layers,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
                             },
+                            modifier = Modifier
+                                .clickable(role = Role.Button) {
+                                    onDismiss()
+                                    host.session.attachInventoryItem(item, attachmentPt = 0, add = true)
+                                }
+                                .testTag("inventory_sheet_add_attachment"),
                         )
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.social_info_wear_replace)) },
+                            supportingContent = { Text(stringResource(R.string.social_info_wear_replace_desc)) },
+                            leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+                            modifier = Modifier
+                                .clickable(role = Role.Button) {
+                                    onDismiss()
+                                    host.session.attachInventoryItem(item, attachmentPt = 0, add = false)
+                                }
+                                .testTag("inventory_sheet_wear_attachment"),
+                        )
+                        var stackSlotAttachment by remember(item.id) { mutableStateOf(true) }
                         Text(
                             text = stringResource(R.string.social_info_attach_to_slot),
                             style = MaterialTheme.typography.labelMedium,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                         )
+                        Row(
+                            modifier = Modifier
+                                .selectableGroup()
+                                .padding(horizontal = 16.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ThemedChip(
+                                selected = stackSlotAttachment,
+                                onClick = { stackSlotAttachment = true },
+                                label = { Text(stringResource(R.string.social_info_add_stack)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("attach_picker_mode_add"),
+                            )
+                            ThemedChip(
+                                selected = !stackSlotAttachment,
+                                onClick = { stackSlotAttachment = false },
+                                label = { Text(stringResource(R.string.social_info_wear_replace)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("attach_picker_mode_wear"),
+                            )
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1798,7 +1842,7 @@ private fun InventoryActionBottomSheet(
                                     selected = false,
                                     onClick = {
                                         onDismiss()
-                                        host.session.attachInventoryItem(item, slotId)
+                                        host.session.attachInventoryItem(item, slotId, add = stackSlotAttachment)
                                     },
                                     label = { Text(slotName) },
                                     modifier = Modifier

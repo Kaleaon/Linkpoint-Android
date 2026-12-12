@@ -895,6 +895,25 @@ object Messages {
         return Outgoing(Msg.MultipleObjectUpdate, w.toByteArray(), true)
     }
 
+    /** Bit flag OR'd into `AttachmentPt` / `AttachmentPoint` to stack instead of replacing existing attachments. */
+    const val ATTACHMENT_ADD_FLAG = 0x80
+
+    /** Safe maximum message body size for `RezMultipleAttachmentsFromInv` so UDP packets stay under the 1200-byte SL MTU. */
+    const val MAX_MULTI_ATTACH_BODY_BYTES = 1100
+
+    /** One attachment entry for `RezMultipleAttachmentsFromInv` (Low 396). */
+    data class AttachmentRezItem(
+        val itemId: UUID,
+        val ownerId: UUID,
+        val attachmentPt: Int = ATTACHMENT_ADD_FLAG,
+        val itemFlags: Long = 0L,
+        val groupMask: Long = 0L,
+        val everyoneMask: Long = 0L,
+        val nextOwnerMask: Long = 0L,
+        val name: String = "",
+        val description: String = "",
+    )
+
     /** Attach a single inventory object to an attachment point (RezSingleAttachmentFromInv, Low 395). */
     fun rezSingleAttachmentFromInv(
         agentId: UUID,
@@ -920,20 +939,140 @@ object Messages {
         true,
     )
 
+    /**
+     * Attach multiple inventory objects in a single packet (`RezMultipleAttachmentsFromInv`, Low 396).
+     * Layout follows `message_template.msg`: `AgentData`, `HeaderData` (`CompoundMsgID`, `TotalObjects`,
+     * `FirstDetachAll`), and variable `ObjectData` blocks.
+     */
+    fun rezMultipleAttachmentsFromInv(
+        agentId: UUID,
+        sessionId: UUID,
+        items: List<AttachmentRezItem>,
+        compoundMsgId: UUID = UUID.randomUUID(),
+        totalObjects: Int = items.size,
+        firstDetachAll: Boolean = false,
+    ): Outgoing {
+        require(items.size in 1..255) { "RezMultipleAttachmentsFromInv requires 1..255 items" }
+        require(totalObjects in 1..255) { "TotalObjects must be in 1..255" }
+        val w = agentData(agentId, sessionId)
+            .uuid(compoundMsgId)
+            .u8(totalObjects)
+            .bool(firstDetachAll)
+            .u8(items.size)
+        for (item in items) {
+            w.uuid(item.itemId)
+                .uuid(item.ownerId)
+                .u8(item.attachmentPt and 0xFF)
+                .u32(item.itemFlags)
+                .u32(item.groupMask)
+                .u32(item.everyoneMask)
+                .u32(item.nextOwnerMask)
+                .str1(truncateUtf8Bytes(item.name, 254))
+                .str1(truncateUtf8Bytes(item.description, 254))
+        }
+        return Outgoing(Msg.RezMultipleAttachmentsFromInv, w.toByteArray(), true)
+    }
+
+    /**
+     * Chunk [items] into one or more MTU-safe `RezMultipleAttachmentsFromInv` (Low 396) packets.
+     * Within each compound batch (up to 255 items), all packets share the same `CompoundMsgID`
+     * and `TotalObjects`, and only the very first packet carries [firstDetachAll].
+     */
+    fun rezMultipleAttachmentsFromInvChunked(
+        agentId: UUID,
+        sessionId: UUID,
+        items: List<AttachmentRezItem>,
+        firstDetachAll: Boolean = false,
+        maxBodyBytes: Int = MAX_MULTI_ATTACH_BODY_BYTES,
+    ): List<Outgoing> {
+        if (items.isEmpty()) return emptyList()
+        val fixedHeaderBytes = 32 + 18 + 1 // AgentData (32) + HeaderData (18) + ObjectData count (1)
+        val out = mutableListOf<Outgoing>()
+        var isFirstPacketOverall = true
+        for (batch in items.chunked(255)) {
+            val compoundId = UUID.randomUUID()
+            val totalObjects = batch.size
+            val currentChunk = mutableListOf<AttachmentRezItem>()
+            var currentBytes = fixedHeaderBytes
+            for (item in batch) {
+                val nameBytes = truncateUtf8Bytes(item.name, 254).toByteArray(Charsets.UTF_8).size
+                val descBytes = truncateUtf8Bytes(item.description, 254).toByteArray(Charsets.UTF_8).size
+                // ItemID(16) + OwnerID(16) + AttachmentPt(1) + 4*U32(16) + str1(1+name+1) + str1(1+desc+1)
+                val itemBytes = 49 + (nameBytes + 2) + (descBytes + 2)
+                if (currentChunk.isNotEmpty() && currentBytes + itemBytes > maxBodyBytes) {
+                    out += rezMultipleAttachmentsFromInv(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        items = currentChunk.toList(),
+                        compoundMsgId = compoundId,
+                        totalObjects = totalObjects,
+                        firstDetachAll = isFirstPacketOverall && firstDetachAll,
+                    )
+                    isFirstPacketOverall = false
+                    currentChunk.clear()
+                    currentBytes = fixedHeaderBytes
+                }
+                currentChunk += item
+                currentBytes += itemBytes
+            }
+            if (currentChunk.isNotEmpty()) {
+                out += rezMultipleAttachmentsFromInv(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    items = currentChunk.toList(),
+                    compoundMsgId = compoundId,
+                    totalObjects = totalObjects,
+                    firstDetachAll = isFirstPacketOverall && firstDetachAll,
+                )
+                isFirstPacketOverall = false
+            }
+        }
+        return out
+    }
+
+    /**
+     * Attach one or more rezzed world objects to [attachmentPt] (`ObjectAttach`, Low 112).
+     * Set bit [ATTACHMENT_ADD_FLAG] (`0x80`) on [attachmentPt] to stack without replacing.
+     */
+    fun objectAttach(
+        agentId: UUID,
+        sessionId: UUID,
+        localIds: List<Long>,
+        attachmentPt: Int = ATTACHMENT_ADD_FLAG,
+        rotationX: Float = 0f,
+        rotationY: Float = 0f,
+        rotationZ: Float = 0f,
+    ): Outgoing {
+        require(localIds.size in 1..255) { "ObjectAttach requires 1..255 localIds" }
+        val w = agentData(agentId, sessionId)
+            .u8(attachmentPt and 0xFF)
+            .u8(localIds.size)
+        for (localId in localIds) {
+            w.u32(localId).quat(rotationX, rotationY, rotationZ)
+        }
+        return Outgoing(Msg.ObjectAttach, w.toByteArray(), true)
+    }
+
+    /** Detach one or more worn scene objects by local ID (`ObjectDetach`, Low 113). */
+    fun objectDetach(
+        agentId: UUID,
+        sessionId: UUID,
+        localIds: List<Long>,
+    ): Outgoing {
+        require(localIds.size in 1..255) { "ObjectDetach requires 1..255 localIds" }
+        val w = agentData(agentId, sessionId).u8(localIds.size)
+        for (localId in localIds) {
+            w.u32(localId)
+        }
+        return Outgoing(Msg.ObjectDetach, w.toByteArray(), true)
+    }
+
     /** Detach an attachment back into inventory (DetachAttachmentIntoInv, Low 397). */
     fun detachAttachmentIntoInv(agentId: UUID, itemId: UUID): Outgoing = Outgoing(
         Msg.DetachAttachmentIntoInv,
         WireWriter().uuid(agentId).uuid(itemId).toByteArray(),
         true,
     )
-
-    /** Detach worn attachment(s) by local ID without requiring an inventory item UUID (ObjectDetach, Low 113). */
-    fun objectDetach(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
-        require(localIds.size in 1..255)
-        val w = agentData(agentId, sessionId).u8(localIds.size)
-        localIds.forEach { w.u32(it) }
-        return Outgoing(Msg.ObjectDetach, w.toByteArray(), true)
-    }
 
     /** Rez an inventory object into the world at [rayEnd] (RezObject, Low 293). */
     fun rezObject(
