@@ -267,10 +267,10 @@ class PhototoolsExportTest {
         assertTrue(worldSrc.contains("onUploadSnapshotToSl = { triggerUploadSnapshotToSl() }"))
         assertTrue(worldSrc.contains("onOpenEepEditor = {"))
 
-        // EepEditorDialog is rendered, counted in anyOverlayOpen, and reset on zen/disconnect/logout
-        assertTrue(worldSrc.contains("if (showEepEditor)"))
-        assertTrue(worldSrc.contains("EepEditorDialog("))
-        assertTrue(worldSrc.contains("showEepEditor ||"))
+        // EepEditorDialog is rendered via ActiveWorldTool.EEP_EDITOR, counted in anyOverlayOpen, and reset on zen/disconnect/logout
+        assertTrue(worldSrc.contains("ActiveWorldTool.EEP_EDITOR -> EepEditorDialog("))
+        assertTrue(worldSrc.contains("activeTool = ActiveWorldTool.EEP_EDITOR"))
+        assertTrue(worldSrc.contains("activeTool != ActiveWorldTool.NONE ||"))
         assertTrue(worldSrc.contains("ConnectionState.DISCONNECTED || connectionState == ConnectionState.LOGGING_OUT"))
 
         // 2D snapshot routes through save2dSnapshot instead of captureBugReportSnapshot

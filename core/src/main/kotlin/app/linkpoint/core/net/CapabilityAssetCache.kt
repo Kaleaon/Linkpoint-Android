@@ -4,8 +4,10 @@ import app.linkpoint.core.cache.DiskByteCache
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -61,6 +63,7 @@ internal class CapabilityAssetCache<T>(
     private val lruLock = Any()
     private val lruBytes = LinkedHashMap<UUID, Long>(64, 0.75f, true)
     private var totalCachedBytes = 0L
+    private val generation = AtomicLong(0L)
 
     fun peek(id: UUID): T? {
         val value = cache[id]?.completedValueOrNull() ?: return null
@@ -116,9 +119,13 @@ internal class CapabilityAssetCache<T>(
         val cacheKey = "${cacheKeyPrefix}_$id"
         val cap = capability()
         if (cap == null && diskCache?.contains(cacheKey) != true) return null
+        val reqGen = generation.get()
         val activeGate = if (highPriority) priorityGate else gate
         val job = scope.async(dispatcher, start = CoroutineStart.LAZY) {
             activeGate.withPermit {
+                if (generation.get() != reqGen) {
+                    throw CancellationException("CapabilityAssetCache reset for grid switch")
+                }
                 runCatching {
                     val body = diskCache?.get(cacheKey) ?: run {
                         val activeCap = cap ?: capability()
@@ -129,11 +136,20 @@ internal class CapabilityAssetCache<T>(
                             timeoutMs,
                             maxResponseBytes = maxResponseBytes,
                         )
+                        if (generation.get() != reqGen) {
+                            throw CancellationException("CapabilityAssetCache reset for grid switch")
+                        }
                         if (!r.ok) throw IOException("$label $id: HTTP ${r.status}")
                         diskCache?.put(cacheKey, r.body)
                         r.body
                     }
+                    if (generation.get() != reqGen) {
+                        throw CancellationException("CapabilityAssetCache reset for grid switch")
+                    }
                     val decoded = decode(body)
+                    if (generation.get() != reqGen) {
+                        throw CancellationException("CapabilityAssetCache reset for grid switch")
+                    }
                     trackCached(id, decoded)
                     decoded
                 }
@@ -175,7 +191,12 @@ internal class CapabilityAssetCache<T>(
     }
 
     fun clear() {
+        generation.incrementAndGet()
+        val snapshot = cache.values.toList()
         cache.clear()
+        for (deferred in snapshot) {
+            if (!deferred.isCompleted) deferred.cancel()
+        }
         synchronized(lruLock) {
             lruBytes.clear()
             totalCachedBytes = 0L
