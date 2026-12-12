@@ -1,14 +1,10 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import androidx.core.net.toUri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -41,7 +37,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -56,6 +51,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
@@ -79,6 +75,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -87,6 +84,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.net.toUri
 import app.linkpoint.core.model.LoadUrlValidationResult
 import app.linkpoint.core.model.LoadUrlValidator
 import app.linkpoint.core.model.MuteType
@@ -95,17 +93,19 @@ import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationOfferSubtype
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import java.util.UUID
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import java.util.UUID
 
 /** Filter tabs for [NotificationCenterDrawer], matching the approved Stitch layout. */
 enum class NotificationFilterTab(val label: String) {
@@ -648,6 +648,7 @@ fun LoadUrlCautionModal(
                             color = cs.onSurfaceVariant,
                         )
                     }
+
                     is LoadUrlValidationResult.Rejected -> {
                         Surface(
                             shape = MaterialTheme.shapes.small,
@@ -740,6 +741,7 @@ fun LoadUrlCautionModal(
                             }.onFailure { err ->
                                 launchError = when (err) {
                                     is ActivityNotFoundException -> "No browser app is available to open this link."
+
                                     else -> err.message?.takeIf { it.isNotBlank() }
                                         ?: "Could not open link in an external browser."
                                 }
@@ -769,6 +771,7 @@ fun LoadUrlCautionModal(
 fun NotificationCenterDrawer(
     host: ViewerHost,
     onDismiss: () -> Unit,
+    onOpenNotificationSettings: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val notifications by host.session.notifications.collectAsState()
@@ -836,13 +839,28 @@ fun NotificationCenterDrawer(
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
                     )
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("notification_drawer_close"),
-                    ) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close notifications")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (onOpenNotificationSettings != null) {
+                            IconButton(
+                                onClick = onOpenNotificationSettings,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("notification_drawer_settings"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Settings,
+                                    contentDescription = stringResource(R.string.settings_notification_drawer_settings_cd),
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("notification_drawer_close"),
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = "Close notifications")
+                        }
                     }
                 }
 
@@ -1036,17 +1054,23 @@ private fun NotificationCard(
     val livePermission = remember(item.referenceId, livePermissions) {
         if (item.kind == NotificationKind.SCRIPT_PERMISSION && item.referenceId != null) {
             livePermissions.firstOrNull { host.session.scriptPermissionRefId(it) == item.referenceId }
-        } else null
+        } else {
+            null
+        }
     }
     val liveOffer = remember(item.referenceId, liveOffers) {
         if (item.kind == NotificationKind.OFFER && item.referenceId != null) {
             liveOffers.firstOrNull { it.id.toString() == item.referenceId }
-        } else null
+        } else {
+            null
+        }
     }
     val liveDialog = remember(item.referenceId, liveDialogs) {
         if (item.kind == NotificationKind.SCRIPT_DIALOG && item.referenceId != null) {
             liveDialogs.firstOrNull { host.session.scriptDialogRefId(it) == item.referenceId }
-        } else null
+        } else {
+            null
+        }
     }
 
     val isUnread = item.status == NotificationStatus.UNREAD
@@ -1406,9 +1430,12 @@ internal fun offerNotificationIcon(
 ): ImageVector = when {
     liveOffer is PendingOffer.Friend || (liveOffer == null && offerSubtype == NotificationOfferSubtype.FRIEND) ->
         Icons.Filled.PersonAdd
+
     liveOffer is PendingOffer.InventoryOffer || (liveOffer == null && offerSubtype == NotificationOfferSubtype.INVENTORY) ->
         Icons.Filled.Inventory2
+
     liveOffer is PendingOffer.GroupInvitation || (liveOffer == null && offerSubtype == NotificationOfferSubtype.GROUP_INVITATION) ->
         Icons.Filled.Groups
+
     else -> Icons.Filled.FlightTakeoff
 }

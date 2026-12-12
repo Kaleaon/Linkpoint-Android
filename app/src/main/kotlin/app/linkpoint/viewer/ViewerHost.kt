@@ -936,6 +936,9 @@ class ViewerHost(
     /** One-shot request for MoreScreen to open Settings directly (e.g. from the fallback notice). */
     val openSettingsRequested = MutableStateFlow(false)
 
+    /** Optional one-shot LazyColumn item key for [SettingsScreen] to scroll to on open. */
+    val openSettingsTargetKey = MutableStateFlow<String?>(null)
+
     /** Developer Mode switch gating the floating 3D Render Diagnostics Inspector on WorldScreen. */
     val developerModeEnabled = MutableStateFlow(prefs.developerModeEnabled)
 

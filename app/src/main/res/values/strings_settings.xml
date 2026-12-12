@@ -385,4 +385,19 @@
     <string name="settings_notify_world_alerts_title">World Alert Notifications in Background</string>
     <string name="settings_notify_world_alerts_summary_on">Active — teleport lures, friend requests, offers, and script dialogs notify unless Do Not Disturb is on</string>
     <string name="settings_notify_world_alerts_summary_off">Off — world alerts stay inside the Notification Center drawer</string>
+    <string name="settings_notifications_panel_title">Notifications</string>
+    <plurals name="settings_notifications_panel_subtitle">
+        <item quantity="one">%1$d of %2$d channel active</item>
+        <item quantity="other">%1$d of %2$d channels active</item>
+    </plurals>
+    <string name="settings_connection_panel_title">Connection &amp; Background</string>
+    <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
+    <string name="settings_connection_subtitle_reconnect_on">Auto-reconnect on</string>
+    <string name="settings_connection_subtitle_reconnect_off">Auto-reconnect off</string>
+    <string name="settings_connection_subtitle_battery_unrestricted">Battery Unrestricted</string>
+    <string name="settings_connection_subtitle_battery_optimized">Battery Optimized</string>
+    <string name="settings_connection_auto_reconnect_title">Auto-Reconnect After Network Change</string>
+    <string name="settings_connection_auto_reconnect_summary_on">Active — if the connection drops or you switch networks, Linkpoint logs back in at your last location automatically</string>
+    <string name="settings_connection_auto_reconnect_summary_off">Off — a dropped connection stays logged out until you sign in again</string>
+    <string name="settings_notification_drawer_settings_cd">Notification settings</string>
 </resources>

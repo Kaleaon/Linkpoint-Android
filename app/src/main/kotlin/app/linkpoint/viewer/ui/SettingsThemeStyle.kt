@@ -64,6 +64,8 @@ import app.linkpoint.viewer.update.UpdateSettingsRow
 enum class SettingsSectionRole {
     OVERVIEW,
     APPEARANCE,
+    NOTIFICATIONS,
+    CONNECTIVITY,
     GRAPHICS,
     CONTROLS,
     ADVANCED,
@@ -123,6 +125,8 @@ object SettingsThemeStyle {
             when (role) {
                 SettingsSectionRole.OVERVIEW -> colorScheme.primary
                 SettingsSectionRole.APPEARANCE -> colorScheme.tertiary
+                SettingsSectionRole.NOTIFICATIONS -> extra.info
+                SettingsSectionRole.CONNECTIVITY -> colorScheme.secondary
                 SettingsSectionRole.GRAPHICS -> extra.ok
                 SettingsSectionRole.CONTROLS -> extra.info
                 SettingsSectionRole.ADVANCED -> extra.warn
@@ -135,6 +139,8 @@ object SettingsThemeStyle {
             when (role) {
                 SettingsSectionRole.OVERVIEW -> colorScheme.primary
                 SettingsSectionRole.APPEARANCE -> colorScheme.secondary
+                SettingsSectionRole.NOTIFICATIONS -> extra.info
+                SettingsSectionRole.CONNECTIVITY -> extra.ok
                 SettingsSectionRole.GRAPHICS -> colorScheme.tertiary
                 SettingsSectionRole.CONTROLS -> extra.warn
                 SettingsSectionRole.ADVANCED -> colorScheme.secondary
@@ -147,6 +153,8 @@ object SettingsThemeStyle {
             when (role) {
                 SettingsSectionRole.OVERVIEW -> colorScheme.primary
                 SettingsSectionRole.APPEARANCE -> colorScheme.tertiary
+                SettingsSectionRole.NOTIFICATIONS -> extra.info
+                SettingsSectionRole.CONNECTIVITY -> colorScheme.secondary
                 SettingsSectionRole.GRAPHICS -> colorScheme.primary
                 SettingsSectionRole.CONTROLS -> extra.info
                 SettingsSectionRole.ADVANCED -> extra.warn
@@ -159,6 +167,8 @@ object SettingsThemeStyle {
             when (role) {
                 SettingsSectionRole.OVERVIEW -> colorScheme.primary
                 SettingsSectionRole.APPEARANCE -> colorScheme.secondary
+                SettingsSectionRole.NOTIFICATIONS -> colorScheme.tertiary
+                SettingsSectionRole.CONNECTIVITY -> extra.info
                 SettingsSectionRole.GRAPHICS -> colorScheme.primary
                 SettingsSectionRole.CONTROLS -> extra.info
                 SettingsSectionRole.ADVANCED -> extra.warn
