@@ -21,26 +21,26 @@ class Prefs(private val sp: SharedPreferences) {
 
     var paletteKey: String
         get() = sp.getString("palette", "ink") ?: "ink"
-        set(v) = sp.edit().putString("palette", v).apply()
+        set(v) = sp.edit { putString("palette", v) }
     var layoutKey: String
         get() = sp.getString("layout", "polished") ?: "polished"
-        set(v) = sp.edit().putString("layout", v).apply()
+        set(v) = sp.edit { putString("layout", v) }
     /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
     var crtEffectsEnabled: Boolean
         get() = sp.getBoolean("crt_effects_enabled", true)
-        set(v) = sp.edit().putBoolean("crt_effects_enabled", v).apply()
+        set(v) = sp.edit { putBoolean("crt_effects_enabled", v) }
     /** Optional Liquid Glass AGSL refractive shader, frosted blur, and wave atmosphere effects. */
     var glassEffectsEnabled: Boolean
         get() = sp.getBoolean("glass_effects_enabled", true)
-        set(v) = sp.edit().putBoolean("glass_effects_enabled", v).apply()
+        set(v) = sp.edit { putBoolean("glass_effects_enabled", v) }
     var gridKey: String
         get() {
             val stored = sp.getString("grid", "agni") ?: "agni"
             if (stored != Grid.LEGACY_MOCK_KEY) return stored
-            sp.edit().putString("grid", Grid.LOCAL.key).apply()
+            sp.edit { putString("grid", Grid.LOCAL.key) }
             return Grid.LOCAL.key
         }
-        set(v) = sp.edit().putString("grid", v).apply()
+        set(v) = sp.edit { putString("grid", v) }
 
     /**
      * Active grid cache namespace key used to isolate per-agent cached preferences (mute lists,
@@ -53,19 +53,19 @@ class Prefs(private val sp: SharedPreferences) {
         }
     var rememberedName: String
         get() = sp.getString("name", "") ?: ""
-        set(v) = sp.edit().putString("name", v).apply()
+        set(v) = sp.edit { putString("name", v) }
     var remember: Boolean
         get() = sp.getBoolean("remember", true)
-        set(v) = sp.edit().putBoolean("remember", v).apply()
+        set(v) = sp.edit { putBoolean("remember", v) }
     var startLocation: String
         get() = sp.getString("start", "last") ?: "last"
-        set(v) = sp.edit().putString("start", v).apply()
+        set(v) = sp.edit { putString("start", v) }
     var localGridEnabled: Boolean
         get() = sp.getBoolean("local_grid_enabled", false)
-        set(v) = sp.edit().putBoolean("local_grid_enabled", v).apply()
+        set(v) = sp.edit { putBoolean("local_grid_enabled", v) }
     var localGridShareable: Boolean
         get() = sp.getBoolean("local_grid_shareable", false)
-        set(v) = sp.edit().putBoolean("local_grid_shareable", v).apply()
+        set(v) = sp.edit { putBoolean("local_grid_shareable", v) }
     val localGridAccessCode: String
         get() {
             secrets.get(LOCAL_GRID_ACCESS_CODE).takeIf { it.isNotBlank() }?.let { return it }
@@ -78,37 +78,37 @@ class Prefs(private val sp: SharedPreferences) {
     // Sound, music, parcel media, and local UI feedback sounds.
     var masterMuted: Boolean
         get() = sp.getBoolean("master_muted", false)
-        set(v) = sp.edit().putBoolean("master_muted", v).apply()
+        set(v) = sp.edit { putBoolean("master_muted", v) }
     var masterVolume: Float
         get() = sp.getFloat("master_volume", 1.0f).coerceIn(0f, 1f)
-        set(v) = sp.edit().putFloat("master_volume", v.coerceIn(0f, 1f)).apply()
+        set(v) = sp.edit { putFloat("master_volume", v.coerceIn(0f, 1f)) }
     var soundOn: Boolean
         get() = sp.getBoolean("sound_on", true)
-        set(v) = sp.edit().putBoolean("sound_on", v).apply()
+        set(v) = sp.edit { putBoolean("sound_on", v) }
     var soundVolume: Float
         get() = sp.getFloat("sound_volume", 0.8f).coerceIn(0f, 1f)
-        set(v) = sp.edit().putFloat("sound_volume", v.coerceIn(0f, 1f)).apply()
+        set(v) = sp.edit { putFloat("sound_volume", v.coerceIn(0f, 1f)) }
     var musicOn: Boolean
         get() = sp.getBoolean("music_on", true)
-        set(v) = sp.edit().putBoolean("music_on", v).apply()
+        set(v) = sp.edit { putBoolean("music_on", v) }
     var musicVolume: Float
         get() = sp.getFloat("music_volume", 0.6f).coerceIn(0f, 1f)
-        set(v) = sp.edit().putFloat("music_volume", v.coerceIn(0f, 1f)).apply()
+        set(v) = sp.edit { putFloat("music_volume", v.coerceIn(0f, 1f)) }
     var mediaOn: Boolean
         get() = sp.getBoolean("media_on", true)
-        set(v) = sp.edit().putBoolean("media_on", v).apply()
+        set(v) = sp.edit { putBoolean("media_on", v) }
     var mediaVolume: Float
         get() = sp.getFloat("media_volume", 0.75f).coerceIn(0f, 1f)
-        set(v) = sp.edit().putFloat("media_volume", v.coerceIn(0f, 1f)).apply()
+        set(v) = sp.edit { putFloat("media_volume", v.coerceIn(0f, 1f)) }
     var uiSoundsOn: Boolean
         get() = sp.getBoolean("ui_sounds_on", true)
-        set(v) = sp.edit().putBoolean("ui_sounds_on", v).apply()
+        set(v) = sp.edit { putBoolean("ui_sounds_on", v) }
     var uiSoundsVolume: Float
         get() = sp.getFloat("ui_sounds_volume", 0.7f).coerceIn(0f, 1f)
-        set(v) = sp.edit().putFloat("ui_sounds_volume", v.coerceIn(0f, 1f)).apply()
+        set(v) = sp.edit { putFloat("ui_sounds_volume", v.coerceIn(0f, 1f)) }
     var earsAtCamera: Boolean
         get() = sp.getBoolean("ears_at_camera", true)
-        set(v) = sp.edit().putBoolean("ears_at_camera", v).apply()
+        set(v) = sp.edit { putBoolean("ears_at_camera", v) }
     var voicePttEnabled: Boolean
         get() = sp.getBoolean("voice_ptt_enabled", false)
         set(v) = sp.edit { putBoolean("voice_ptt_enabled", v) }
@@ -117,7 +117,7 @@ class Prefs(private val sp: SharedPreferences) {
         set(v) = sp.edit { putBoolean("voice_ptt_toggle_mode", v) }
     var customMusicUrl: String
         get() = sp.getString("custom_music_url", "") ?: ""
-        set(v) = sp.edit().putString("custom_music_url", v.trim()).apply()
+        set(v) = sp.edit { putString("custom_music_url", v.trim()) }
 
     // WebRTC voice audio processing settings (AEC, AGC, 5-level noise suppression).
     var voiceEchoCancellation: Boolean
@@ -174,7 +174,7 @@ class Prefs(private val sp: SharedPreferences) {
     // restores the flat-colour skybox and the legacy ambient/directional lighting.
     var dynamicSkyIbl: Boolean
         get() = sp.getBoolean("dynamic_sky_ibl", true)
-        set(v) = sp.edit().putBoolean("dynamic_sky_ibl", v).apply()
+        set(v) = sp.edit { putBoolean("dynamic_sky_ibl", v) }
 
     // Shadow detail (design §6, E-3 spot shadows): the viewer's
     // RenderShadowDetail — 0 None, 1 Sun/Moon, 2 Sun/Moon + Projectors.
@@ -182,7 +182,7 @@ class Prefs(private val sp: SharedPreferences) {
     // currently a no-op in the trunk (sun shadows are a later gap).
     var shadowDetail: Int
         get() = sp.getInt("shadow_detail", app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT)
-        set(v) = sp.edit().putInt("shadow_detail", v.coerceIn(0, 2)).apply()
+        set(v) = sp.edit { putInt("shadow_detail", v.coerceIn(0, 2)) }
 
     // Glow / bloom (design §6, E-5): the viewer's RenderGlow — the bloom
     // post-processing effect. Default on (viewer default); off restores
@@ -190,7 +190,7 @@ class Prefs(private val sp: SharedPreferences) {
     // colour, so nothing else changes).
     var glowOn: Boolean
         get() = sp.getBoolean("glow_on", app.linkpoint.core.scene.GLOW_DEFAULT)
-        set(v) = sp.edit().putBoolean("glow_on", v).apply()
+        set(v) = sp.edit { putBoolean("glow_on", v) }
 
     // Object-media auto-play (design §6, Phase 5 playback): the viewer's
     // ParcelMediaAutoPlayEnable (S32, default 1 — 0 no autoplay, 1 autoplay,
@@ -199,14 +199,14 @@ class Prefs(private val sp: SharedPreferences) {
     // entry's auto_play AND both of these are on (isAutoPlayable).
     var mediaAutoPlayEnable: Boolean
         get() = sp.getBoolean("media_auto_play_enable", true)
-        set(v) = sp.edit().putBoolean("media_auto_play_enable", v).apply()
+        set(v) = sp.edit { putBoolean("media_auto_play_enable", v) }
     var mediaTentativeAutoPlay: Boolean
         get() = sp.getBoolean("media_tentative_auto_play", true)
-        set(v) = sp.edit().putBoolean("media_tentative_auto_play", v).apply()
+        set(v) = sp.edit { putBoolean("media_tentative_auto_play", v) }
 
     /** A random id for this install, hashed into the login's id0/mac fields. */
     val deviceId: String
-        get() = sp.getString("device", null) ?: UUID.randomUUID().toString().also { sp.edit().putString("device", it).apply() }
+        get() = sp.getString("device", null) ?: UUID.randomUUID().toString().also { sp.edit { putString("device", it) } }
 
     private val secrets = SecretStore(sp)
     fun mfaHash(grid: String, name: String): String = secrets.get(AccountKey.mfaStorageKey(grid, name))
@@ -219,11 +219,11 @@ class Prefs(private val sp: SharedPreferences) {
     /** Serialized custom camera snap angle (`yawOffset|pitch|distance|decouples`), or empty if unset. */
     var customCameraSnapRaw: String
         get() = sp.getString("custom_camera_snap", "").orEmpty()
-        set(v) = sp.edit().putString("custom_camera_snap", v).apply()
+        set(v) = sp.edit { putString("custom_camera_snap", v) }
 
     var savePasswordEnabled: Boolean
         get() = sp.getBoolean("save_password", false)
-        set(v) = sp.edit().putBoolean("save_password", v).apply()
+        set(v) = sp.edit { putBoolean("save_password", v) }
 
     /**
      * Per-grid Terms of Service acceptance (TPV compliance): true only after the user has
@@ -235,7 +235,7 @@ class Prefs(private val sp: SharedPreferences) {
 
     fun setTosAccepted(gridKey: String, accepted: Boolean) {
         if (gridKey.isBlank()) return
-        sp.edit().putBoolean("tos_accepted_$gridKey", accepted).apply()
+        sp.edit { putBoolean("tos_accepted_$gridKey", accepted) }
     }
 
     fun savedPassword(grid: String, name: String): String {
@@ -264,7 +264,7 @@ class Prefs(private val sp: SharedPreferences) {
     }
 
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
-    fun saveCustomGrids(list: List<Grid>) = sp.edit().putString("custom_grids", Grid.encodeCustomList(list)).apply()
+    fun saveCustomGrids(list: List<Grid>) = sp.edit { putString("custom_grids", Grid.encodeCustomList(list)) }
 
     fun addCustomGrid(grid: Grid): List<Grid> {
         val normalizedUrl = runCatching { LoginClient.normalizeLoginUri(grid.loginUrl) }.getOrDefault(grid.loginUrl)
@@ -285,33 +285,34 @@ class Prefs(private val sp: SharedPreferences) {
         val muteCrcPrefix = "mute_crc_${gridScope}_"
         val notifPrefix = "notifications_${gridScope}_"
         val safeTpKey = "recent_teleports_${cleanKey.replace(Regex("[^a-z0-9._-]"), "_").ifBlank { "default" }}"
-        val editor = sp.edit().putString("custom_grids", Grid.encodeCustomList(updated))
-        for (storedKey in sp.all.keys) {
-            if (
-                storedKey.startsWith(mfaPrefix) ||
+        val matchingKeys = sp.all.keys.filter { storedKey ->
+            storedKey.startsWith(mfaPrefix) ||
                 storedKey.startsWith(pwdPrefix) ||
                 storedKey.startsWith(muteRawPrefix) ||
                 storedKey.startsWith(muteCrcPrefix) ||
                 storedKey.startsWith(notifPrefix) ||
                 storedKey == safeTpKey
-            ) {
-                editor.remove(storedKey)
+        }
+        val resetGrid = gridKey == cleanKey
+        sp.edit {
+            putString("custom_grids", Grid.encodeCustomList(updated))
+            for (storedKey in matchingKeys) {
+                remove(storedKey)
+            }
+            if (resetGrid) {
+                putString("grid", Grid.AGNI.key)
             }
         }
-        if (gridKey == cleanKey) {
-            editor.putString("grid", Grid.AGNI.key)
-        }
-        editor.apply()
         return updated
     }
 
     fun loadContacts(): List<Contact> = Contacts.decode(sp.getString("contacts", null))
-    fun saveContacts(list: List<Contact>) = sp.edit().putString("contacts", Contacts.encode(list)).apply()
+    fun saveContacts(list: List<Contact>) = sp.edit { putString("contacts", Contacts.encode(list)) }
 
     /** Firestorm-compatible RLVa protocol support — strictly OFF by default. */
     var rlvaEnabled: Boolean
         get() = sp.getBoolean("rlva_enabled", false)
-        set(v) = sp.edit().putBoolean("rlva_enabled", v).apply()
+        set(v) = sp.edit { putBoolean("rlva_enabled", v) }
 
     /** Policy controlling which object owners may issue RLVa `@commands` (defaults to [RlvaOwnerVerificationMode.OWNER_ONLY]). */
     var rlvaOwnerVerificationMode: RlvaOwnerVerificationMode
@@ -406,13 +407,13 @@ class Prefs(private val sp: SharedPreferences) {
     /** Configurable GPU texture VRAM budget in megabytes (64..1024 MB, default 256 MB). */
     var vramBudgetMb: Int
         get() = sp.getInt("vram_budget_mb", 256).coerceIn(64, 1024)
-        set(v) = sp.edit().putInt("vram_budget_mb", v.coerceIn(64, 1024)).apply()
+        set(v) = sp.edit { putInt("vram_budget_mb", v.coerceIn(64, 1024)) }
 
     /** Max avatar render complexity (ARC) before JellyDoll fallback (20k..350k, default 120k). */
     var maxAvatarComplexity: Int
         get() = sp.getInt("max_avatar_complexity", app.linkpoint.core.scene.AvatarComplexity.DEFAULT_MAX_COMPLEXITY)
             .coerceIn(20_000, 350_000)
-        set(v) = sp.edit().putInt("max_avatar_complexity", v.coerceIn(20_000, 350_000)).apply()
+        set(v) = sp.edit { putInt("max_avatar_complexity", v.coerceIn(20_000, 350_000)) }
 
     /** OpenXR-ready stereoscopic side-by-side preview toggle (off by default). */
     var stereoPreviewEnabled: Boolean
