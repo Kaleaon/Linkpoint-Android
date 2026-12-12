@@ -256,7 +256,7 @@ class RezAndDeRezTest {
         }
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val session = ViewerSession(http, scope)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, "http://sim.test/seed"))
             eventually { session.capabilities.value["FetchInventoryDescendents2"] }
@@ -336,7 +336,7 @@ class RezAndDeRezTest {
         }
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val session = ViewerSession(http, scope)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, ""))
             session.activateGroup(activeGroupId)
