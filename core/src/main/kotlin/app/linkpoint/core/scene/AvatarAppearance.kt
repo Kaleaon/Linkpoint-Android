@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.model.WearableType
 import java.util.UUID
 
 /**
@@ -10,7 +11,20 @@ import java.util.UUID
  * `LLAvatarAppearanceDefines` (`llavatarappearancedefines.h`).
  */
 object AvatarTextureSlots {
-    // Classic layer slots (fallbacks when a simulator sends unbaked textures).
+    // Official `EBakedTextureIndex` (0..10) used in `AgentCachedTexture` / `AgentSetAppearance.WearableData`.
+    const val BAKED_HEAD = 0
+    const val BAKED_UPPER = 1
+    const val BAKED_LOWER = 2
+    const val BAKED_EYES = 3
+    const val BAKED_SKIRT = 4
+    const val BAKED_HAIR = 5
+    const val BAKED_LEFTARM = 6
+    const val BAKED_LEFTLEG = 7
+    const val BAKED_AUX1 = 8
+    const val BAKED_AUX2 = 9
+    const val BAKED_AUX3 = 10
+
+    // Official `ETextureIndex` (0..44) constants from `LLAvatarAppearanceDefines`.
     const val HEAD_BODYPAINT = 0
     const val UPPER_SHIRT = 1
     const val LOWER_PANTS = 2
@@ -18,20 +32,102 @@ object AvatarTextureSlots {
     const val HAIR = 4
     const val UPPER_BODYPAINT = 5
     const val LOWER_BODYPAINT = 6
-    const val SKIRT = 18
-
-    // Server-side baked / Bakes on Mesh slots.
+    const val LOWER_SHOES = 7
     const val HEAD_BAKED = 8
     const val UPPER_BAKED = 9
     const val LOWER_BAKED = 10
     const val EYES_BAKED = 11
+    const val LOWER_SOCKS = 12
+    const val UPPER_JACKET = 13
+    const val LOWER_JACKET = 14
+    const val UPPER_GLOVES = 15
+    const val UPPER_UNDERSHIRT = 16
+    const val LOWER_UNDERPANTS = 17
+    const val SKIRT = 18
     const val SKIRT_BAKED = 19
     const val HAIR_BAKED = 20
+    const val LOWER_ALPHA = 21
+    const val UPPER_ALPHA = 22
+    const val HEAD_ALPHA = 23
+    const val EYES_ALPHA = 24
+    const val HAIR_ALPHA = 25
+    const val HEAD_TATTOO = 26
+    const val UPPER_TATTOO = 27
+    const val LOWER_TATTOO = 28
+    const val HEAD_UNIVERSAL_TATTOO = 29
+    const val UPPER_UNIVERSAL_TATTOO = 30
+    const val LOWER_UNIVERSAL_TATTOO = 31
+    const val SKIRT_UNIVERSAL_TATTOO = 32
+    const val HAIR_UNIVERSAL_TATTOO = 33
+    const val EYES_UNIVERSAL_TATTOO = 34
+    const val LEFT_ARM_UNIVERSAL_TATTOO = 35
+    const val LEFT_LEG_UNIVERSAL_TATTOO = 36
+    const val AUX1_UNIVERSAL_TATTOO = 37
+    const val AUX2_UNIVERSAL_TATTOO = 38
+    const val AUX3_UNIVERSAL_TATTOO = 39
     const val LEFTARM_BAKED = 40
     const val LEFTLEG_BAKED = 41
     const val AUX1_BAKED = 42
     const val AUX2_BAKED = 43
     const val AUX3_BAKED = 44
+    const val NUM_INDICES = 45
+
+    /** Canonical metadata for one wearable texture slot in `LLAvatarAppearanceDefines::ETextureIndex`. */
+    data class WearableSlotEntry(
+        val teIndex: Int,
+        val wearableType: WearableType,
+        val bakedIndex: Int,
+        val isAlphaMask: Boolean = false,
+        val label: String,
+    )
+
+    /**
+     * Canonical registry of all 34 wearable texture slots across the 15 textured wearable types.
+     * Together with the 11 baked slots in [BAKED_INDEX_TO_SLOT], this covers all 45 official
+     * `ETextureIndex` slots (`0..44`) without gaps or collisions.
+     */
+    val WEARABLE_SLOTS: List<WearableSlotEntry> = listOf(
+        WearableSlotEntry(HEAD_BODYPAINT, WearableType.SKIN, BAKED_HEAD, label = "Head Texture"),
+        WearableSlotEntry(UPPER_BODYPAINT, WearableType.SKIN, BAKED_UPPER, label = "Upper Body Texture"),
+        WearableSlotEntry(LOWER_BODYPAINT, WearableType.SKIN, BAKED_LOWER, label = "Lower Body Texture"),
+        WearableSlotEntry(HAIR, WearableType.HAIR, BAKED_HAIR, label = "Hair Texture"),
+        WearableSlotEntry(EYES_IRIS, WearableType.EYES, BAKED_EYES, label = "Iris Texture"),
+        WearableSlotEntry(UPPER_SHIRT, WearableType.SHIRT, BAKED_UPPER, label = "Shirt Fabric"),
+        WearableSlotEntry(LOWER_PANTS, WearableType.PANTS, BAKED_LOWER, label = "Pants Fabric"),
+        WearableSlotEntry(LOWER_SHOES, WearableType.SHOES, BAKED_LOWER, label = "Shoes Fabric"),
+        WearableSlotEntry(LOWER_SOCKS, WearableType.SOCKS, BAKED_LOWER, label = "Socks Fabric"),
+        WearableSlotEntry(UPPER_JACKET, WearableType.JACKET, BAKED_UPPER, label = "Upper Jacket Fabric"),
+        WearableSlotEntry(LOWER_JACKET, WearableType.JACKET, BAKED_LOWER, label = "Lower Jacket Fabric"),
+        WearableSlotEntry(UPPER_GLOVES, WearableType.GLOVES, BAKED_UPPER, label = "Gloves Fabric"),
+        WearableSlotEntry(UPPER_UNDERSHIRT, WearableType.UNDERSHIRT, BAKED_UPPER, label = "Undershirt Fabric"),
+        WearableSlotEntry(LOWER_UNDERPANTS, WearableType.UNDERPANTS, BAKED_LOWER, label = "Underpants Fabric"),
+        WearableSlotEntry(SKIRT, WearableType.SKIRT, BAKED_SKIRT, label = "Skirt Fabric"),
+        WearableSlotEntry(HEAD_TATTOO, WearableType.TATTOO, BAKED_HEAD, label = "Head Tattoo"),
+        WearableSlotEntry(UPPER_TATTOO, WearableType.TATTOO, BAKED_UPPER, label = "Upper Body Tattoo"),
+        WearableSlotEntry(LOWER_TATTOO, WearableType.TATTOO, BAKED_LOWER, label = "Lower Body Tattoo"),
+        WearableSlotEntry(HEAD_ALPHA, WearableType.ALPHA, BAKED_HEAD, isAlphaMask = true, label = "Head Alpha"),
+        WearableSlotEntry(UPPER_ALPHA, WearableType.ALPHA, BAKED_UPPER, isAlphaMask = true, label = "Upper Body Alpha"),
+        WearableSlotEntry(LOWER_ALPHA, WearableType.ALPHA, BAKED_LOWER, isAlphaMask = true, label = "Lower Body Alpha"),
+        WearableSlotEntry(EYES_ALPHA, WearableType.ALPHA, BAKED_EYES, isAlphaMask = true, label = "Eye Alpha"),
+        WearableSlotEntry(HAIR_ALPHA, WearableType.ALPHA, BAKED_HAIR, isAlphaMask = true, label = "Hair Alpha"),
+        WearableSlotEntry(HEAD_UNIVERSAL_TATTOO, WearableType.UNIVERSAL, BAKED_HEAD, label = "Head Universal"),
+        WearableSlotEntry(UPPER_UNIVERSAL_TATTOO, WearableType.UNIVERSAL, BAKED_UPPER, label = "Upper Body Universal"),
+        WearableSlotEntry(LOWER_UNIVERSAL_TATTOO, WearableType.UNIVERSAL, BAKED_LOWER, label = "Lower Body Universal"),
+        WearableSlotEntry(SKIRT_UNIVERSAL_TATTOO, WearableType.UNIVERSAL, BAKED_SKIRT, label = "Skirt Universal"),
+        WearableSlotEntry(HAIR_UNIVERSAL_TATTOO, WearableType.UNIVERSAL, BAKED_HAIR, label = "Hair Universal"),
+        WearableSlotEntry(EYES_UNIVERSAL_TATTOO, WearableType.UNIVERSAL, BAKED_EYES, label = "Eyes Universal"),
+        WearableSlotEntry(LEFT_ARM_UNIVERSAL_TATTOO, WearableType.UNIVERSAL, BAKED_LEFTARM, label = "Left Arm Universal"),
+        WearableSlotEntry(LEFT_LEG_UNIVERSAL_TATTOO, WearableType.UNIVERSAL, BAKED_LEFTLEG, label = "Left Leg Universal"),
+        WearableSlotEntry(AUX1_UNIVERSAL_TATTOO, WearableType.UNIVERSAL, BAKED_AUX1, label = "Aux 1 Universal"),
+        WearableSlotEntry(AUX2_UNIVERSAL_TATTOO, WearableType.UNIVERSAL, BAKED_AUX2, label = "Aux 2 Universal"),
+        WearableSlotEntry(AUX3_UNIVERSAL_TATTOO, WearableType.UNIVERSAL, BAKED_AUX3, label = "Aux 3 Universal"),
+    )
+
+    private val WEARABLE_SLOTS_BY_INDEX: Map<Int, WearableSlotEntry> = WEARABLE_SLOTS.associateBy { it.teIndex }
+    private val WEARABLE_SLOTS_BY_TYPE: Map<WearableType, List<WearableSlotEntry>> = WEARABLE_SLOTS.groupBy { it.wearableType }
+    private val WEARABLE_SLOTS_BY_BAKED: Map<Int, List<WearableSlotEntry>> = WEARABLE_SLOTS.groupBy { it.bakedIndex }
+    private val WEARABLE_SLOTS_BY_BAKED_AND_TYPE: Map<Pair<Int, WearableType>, List<WearableSlotEntry>> =
+        WEARABLE_SLOTS.groupBy { it.bakedIndex to it.wearableType }
 
     /** Maps `EBakedTextureIndex` (0..10, used in `AgentCachedTexture` / `AgentSetAppearance.WearableData`) to `TextureEntry` face slot. */
     val BAKED_INDEX_TO_SLOT: IntArray = intArrayOf(
@@ -48,7 +144,18 @@ object AvatarTextureSlots {
         AUX3_BAKED, // 10 = BAKED_AUX3
     )
 
+    /** All 45 official `ETextureIndex` slot integers (`0..44`) across wearable and baked channels. */
+    val ALL_TEXTURE_INDICES: Set<Int> = (WEARABLE_SLOTS.map { it.teIndex } + BAKED_INDEX_TO_SLOT.toList()).toSet()
+
     fun bakedIndexToSlot(bakedIndex: Int): Int? = if (bakedIndex in BAKED_INDEX_TO_SLOT.indices) BAKED_INDEX_TO_SLOT[bakedIndex] else null
+
+    fun slotByIndex(teIndex: Int): WearableSlotEntry? = WEARABLE_SLOTS_BY_INDEX[teIndex]
+
+    fun wearableSlotsFor(wearableType: WearableType): List<WearableSlotEntry> = WEARABLE_SLOTS_BY_TYPE[wearableType].orEmpty()
+
+    fun wearableSlotsForBakedLayer(bakedIndex: Int): List<WearableSlotEntry> = WEARABLE_SLOTS_BY_BAKED[bakedIndex].orEmpty()
+
+    fun wearableSlotsFor(bakedIndex: Int, wearableType: WearableType): List<WearableSlotEntry> = WEARABLE_SLOTS_BY_BAKED_AND_TYPE[bakedIndex to wearableType].orEmpty()
 
     /** Official `IMG_INVISIBLE`: fully hides the avatar/attachment face. */
     val IMG_INVISIBLE: UUID = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")

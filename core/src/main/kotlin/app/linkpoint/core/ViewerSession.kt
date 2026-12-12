@@ -7945,14 +7945,22 @@ class ViewerSession(
             }
         }
 
-        val hasSkirt = !wearablesSnapshot[WearableType.SKIRT].isNullOrEmpty()
+        val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
         val wearableTexturesByAsset = HashMap<UUID, Map<Int, UUID>>()
+        val hasSkirt = !wearablesSnapshot[WearableType.SKIRT].isNullOrEmpty() ||
+            hasValidTextureForLayer(BakedTextureLayer.SKIRT, WearableType.UNIVERSAL, wearablesSnapshot, wearableTexturesByAsset, viewerAssetCap)
         val resolvedBaked = LinkedHashMap<Int, UUID>()
 
         for ((bakeIdx, hashId) in hashes) {
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val layer = BakedTextureLayer.fromBakeIndex(bakeIdx) ?: continue
             if (layer == BakedTextureLayer.SKIRT && !hasSkirt) {
+                resolvedBaked[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
+                lastBakedTextures[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
+                lastBakeCacheHashes[bakeIdx] = hashId
+                continue
+            }
+            if (layer.isBomOnly && !hasValidTextureForLayer(layer, WearableType.UNIVERSAL, wearablesSnapshot, wearableTexturesByAsset, viewerAssetCap)) {
                 resolvedBaked[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
                 lastBakedTextures[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
                 lastBakeCacheHashes[bakeIdx] = hashId
@@ -7969,6 +7977,12 @@ class ViewerSession(
 
             // Cache miss or forced rebake: composite wearable textures off UI thread and upload baked J2K.
             val layerInputs = collectWearableLayerInputs(layer, wearablesSnapshot, wearableTexturesByAsset)
+            if (layer.isBomOnly && layerInputs.isEmpty()) {
+                resolvedBaked[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
+                lastBakedTextures[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
+                lastBakeCacheHashes[bakeIdx] = hashId
+                continue
+            }
             val j2kBytes = AvatarLayerCompositor.compositeToJ2k(layer, layerInputs)
             val uploadedId = uploadLegacyBakedTexture(layer, j2kBytes, hashId)
             resolvedBaked[bakeIdx] = uploadedId
@@ -7993,6 +8007,34 @@ class ViewerSession(
         )
     }
 
+    private suspend fun hasValidTextureForLayer(
+        layer: BakedTextureLayer,
+        wearableType: WearableType,
+        wearables: Map<WearableType, List<WornWearable>>,
+        parsedCache: MutableMap<UUID, Map<Int, UUID>>,
+        viewerAssetCap: String?,
+    ): Boolean {
+        val wornList = wearables[wearableType].orEmpty()
+        if (wornList.isEmpty()) return false
+        val slots = layer.textureSlotsFor(wearableType)
+        if (slots.isEmpty()) return false
+        for (worn in wornList) {
+            val cacheKey = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
+            val textures = parsedCache.getOrPut(cacheKey) {
+                fetchWearableTextures(worn, viewerAssetCap)
+            }
+            for (slotEntry in slots) {
+                val texId = textures[slotEntry.teIndex] ?: continue
+                if (!app.linkpoint.core.scene.AvatarTextureSlots.isUnsetTexture(texId) &&
+                    !app.linkpoint.core.scene.AvatarTextureSlots.isInvisibleTexture(texId)
+                ) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     private suspend fun collectWearableLayerInputs(
         layer: BakedTextureLayer,
         wearables: Map<WearableType, List<WornWearable>>,
@@ -8002,20 +8044,22 @@ class ViewerSession(
         val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
         val textureCap = (_capabilities.value["GetTexture"] ?: viewerAssetCap)?.takeIf { it.isNotBlank() }
         for (wType in layer.contributingWearables) {
+            val slotsForWearable = layer.textureSlotsFor(wType)
+            if (slotsForWearable.isEmpty()) continue
             for (worn in wearables[wType].orEmpty()) {
                 val cacheKey = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
                 val textures = parsedCache.getOrPut(cacheKey) {
                     fetchWearableTextures(worn, viewerAssetCap)
                 }
                 if (textures.isEmpty() || textureCap == null) continue
-                for (teSlot in layer.textureSlots) {
-                    val texId = textures[teSlot] ?: continue
-                    if (texId == Messages.NULL_UUID || texId == app.linkpoint.core.scene.AvatarTextureSlots.IMG_DEFAULT_AVATAR) continue
+                for (slotEntry in slotsForWearable) {
+                    val texId = textures[slotEntry.teIndex] ?: continue
+                    if (app.linkpoint.core.scene.AvatarTextureSlots.isUnsetTexture(texId)) continue
                     val j2k = fetchRawTextureBytes(textureCap, texId) ?: continue
                     val decoded = AvatarLayerCompositor.decodeBounded(j2k) ?: continue
                     inputs += AvatarLayerCompositor.LayerInput(
                         image = decoded,
-                        isAlphaMask = wType == WearableType.ALPHA,
+                        isAlphaMask = slotEntry.isAlphaMask,
                     )
                 }
             }
