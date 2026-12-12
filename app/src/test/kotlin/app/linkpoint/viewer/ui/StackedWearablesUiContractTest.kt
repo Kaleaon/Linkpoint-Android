@@ -57,8 +57,8 @@ class StackedWearablesUiContractTest {
                 src.contains("host.session.wearItem(item, replace = true)"),
         )
         assertTrue(
-            "InventoryActionBottomSheet must call takeOffWearableItem(item.id) for per-item removal",
-            src.contains("host.session.takeOffWearableItem(item.id)"),
+            "InventoryActionBottomSheet must call takeOffWearableItem(wornEntry.itemId) for per-item removal",
+            src.contains("host.session.takeOffWearableItem(wornEntry.itemId)"),
         )
     }
 }
