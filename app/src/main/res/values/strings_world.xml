@@ -1,6 +1,9 @@
 <resources>
     <string name="render_fallback_gles_too_low">This device reports OpenGL ES %1$d.%2$d, while Filament requires OpenGL ES 3.0+. Linkpoint automatically switched to the OpenGL ES engine.</string>
     <string name="render_fallback_filament_init_failed">Filament could not initialize on this GPU (%1$s). Linkpoint automatically switched to the OpenGL ES engine.</string>
+    <string name="render_fallback_vulkan_unsupported">This device reports Vulkan %1$d.%2$d, while Linkpoint requires Vulkan 1.1+. Filament automatically switched to OpenGL ES.</string>
+    <string name="render_fallback_vulkan_unavailable">Vulkan 1.1+ hardware support is unavailable on this device. Filament automatically switched to OpenGL ES.</string>
+    <string name="render_fallback_vulkan_init_failed">Filament Vulkan could not initialize on this GPU (%1$s). Filament automatically switched to OpenGL ES.</string>
     <string name="render_fallback_running_gles">Running on OpenGL ES (%1$s).</string>
     <string name="world_area_search_search_nearby_objects_avatars">Search nearby objects &amp; avatars</string>
     <string name="world_area_search_search_name_hover_text_owner">Search name, hover text, owner, UUID…</string>
@@ -418,6 +421,18 @@
     <string name="world_shared_media_action_focus">Focus</string>
     <string name="world_shared_media_action_open_external">Open External</string>
     <string name="world_shared_media_details_heading">Object &amp; Media Details</string>
+    <string name="world_shared_media_scrubber_cd">Media playback position</string>
+    <string name="world_shared_media_scrubber_state">%1$s of %2$s</string>
+    <string name="world_map_canvas_cd">World map</string>
+    <string name="world_map_canvas_state">%1$s · %2$d%% zoom</string>
+    <string name="world_map_action_pan_north">Pan north</string>
+    <string name="world_map_action_pan_south">Pan south</string>
+    <string name="world_map_action_pan_east">Pan east</string>
+    <string name="world_map_action_pan_west">Pan west</string>
+    <string name="world_map_action_zoom_in">Zoom in</string>
+    <string name="world_map_action_zoom_out">Zoom out</string>
+    <string name="world_map_action_recenter">Recenter map</string>
+    <string name="world_snapshot_dismiss_cd">Dismiss snapshot preview</string>
     <string name="world_map_mini_title">Mini Map · %1$s</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <plurals name="world_map_mini_status">

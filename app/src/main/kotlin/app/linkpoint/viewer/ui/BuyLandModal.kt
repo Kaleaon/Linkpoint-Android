@@ -347,7 +347,7 @@ fun BuyLandModal(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .clickable { groupMenuOpen = true }
+                                        .clickable(role = Role.Button) { groupMenuOpen = true }
                                         .testTag("buy_land_group_selector"),
                                 ) {
                                     Row(

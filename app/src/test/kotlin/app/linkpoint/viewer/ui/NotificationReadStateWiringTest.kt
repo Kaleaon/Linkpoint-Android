@@ -1,12 +1,12 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.viewer.closeNotificationDrawerIfOpen
-import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class NotificationReadStateWiringTest {
 
@@ -73,7 +73,7 @@ class NotificationReadStateWiringTest {
         // Unread NotificationCard surface is clickable and marks the notification read.
         val cardSource = uiSource.substringAfter("private fun NotificationCard(")
         assertTrue(cardSource.contains("val isUnread = item.status == NotificationStatus.UNREAD"))
-        assertTrue(cardSource.contains("Modifier.clickable { host.session.markNotificationRead(item.id) }"))
+        assertTrue(cardSource.contains("Modifier.clickable(role = Role.Button) { host.session.markNotificationRead(item.id) }"))
 
         // Open Link button marks the notification read before opening the caution modal.
         val actionsSection = cardSource.substringAfter("// Interactive card actions when active")
