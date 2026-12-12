@@ -6,7 +6,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -36,6 +39,9 @@ import kotlinx.coroutines.launch
 class VoiceController(
     http: Http,
     private val scope: CoroutineScope,
+    private val isOnline: () -> Boolean = { true },
+    private val iceDisconnectGraceMs: Long = VoiceChannelSession.ICE_DISCONNECT_GRACE_MS,
+    private val iceRetryBaseBackoffMs: Long = DEFAULT_ICE_RETRY_BASE_BACKOFF_MS,
     private val capabilities: () -> Map<String, String>,
 ) {
     private val signaling = VoiceSignaling(http)
@@ -110,6 +116,9 @@ class VoiceController(
 
     @Volatile
     private var pendingParcelForRejoin: ParcelVoiceInfo? = null
+
+    @Volatile
+    private var pendingMultiagentForRejoin: VoiceChannelSpec.Multiagent? = null
 
     private val regionGeneration = AtomicLong(0L)
 
@@ -201,6 +210,18 @@ class VoiceController(
         if (regionGeneration.get() != gen) return
         if (features != null) {
             _availability.value = VoiceAvailability.fromFeatures(features)
+            val pendingMulti = pendingMultiagentForRejoin
+            if (pendingMulti != null && _availability.value is VoiceAvailability.WebRtc) {
+                pendingMultiagentForRejoin = null
+                try {
+                    joinInternal(pendingMulti, primary = true, iceRetryAttempt = 0)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Failure is reflected in state/failure flows.
+                }
+                return
+            }
             val pendingInfo = pendingParcelForRejoin
             pendingParcelForRejoin = null
             if (pendingInfo != null &&
@@ -213,22 +234,47 @@ class VoiceController(
         }
     }
 
-    /** The session is going away entirely (logout / disconnect). Fire-and-forget teardown. */
-    fun onDisconnected() {
+    /**
+     * The session is going away (logout or involuntary disconnect). Fire-and-forget teardown.
+     * When [preserveIntent] is `true` (involuntary disconnect that may trigger auto-reconnect),
+     * spatial and multiagent rejoin intent is retained while still closing the dead peer cleanly.
+     */
+    fun onDisconnected(preserveIntent: Boolean = false) {
         regionGeneration.incrementAndGet()
-        spatialJoinDesired = false
-        pendingParcelForRejoin = null
+        if (preserveIntent) {
+            when (val current = activeSpec) {
+                is VoiceChannelSpec.Multiagent -> {
+                    pendingMultiagentForRejoin = current
+                    spatialJoinDesired = false
+                }
+                is VoiceChannelSpec.Local -> {
+                    spatialJoinDesired = true
+                    pendingMultiagentForRejoin = null
+                }
+                null -> Unit
+            }
+            pendingParcelForRejoin = null
+        } else {
+            spatialJoinDesired = false
+            pendingParcelForRejoin = null
+            pendingMultiagentForRejoin = null
+        }
         cachedIceServers = emptyList()
         _peerVolumes.value = emptyMap()
         _pttActive.value = false
         _microphoneMuted.value = if (_pttEnabled.value) true else openMicMuted
         scope.launch {
             try {
-                leaveInternal(clearSpatialIntent = true)
+                leaveInternal(clearSpatialIntent = !preserveIntent)
             } catch (e: Exception) { /* already tearing down */ }
         }
         _availability.value = VoiceAvailability.Unknown
         _parcelVoice.value = null
+    }
+
+    /** Notify the active voice session of a network handover so it can restart ICE. */
+    fun onNetworkHandover() {
+        session?.onNetworkHandover()
     }
 
     /**
@@ -284,7 +330,8 @@ class VoiceController(
     suspend fun join(spec: VoiceChannelSpec, primary: Boolean = true) {
         spatialJoinDesired = spec is VoiceChannelSpec.Local
         pendingParcelForRejoin = null
-        joinInternal(spec, primary, isIceRetry = false)
+        pendingMultiagentForRejoin = null
+        joinInternal(spec, primary, iceRetryAttempt = 0)
     }
 
     private suspend fun applyParcelVoiceForSpatial(info: ParcelVoiceInfo, gen: Long) {
@@ -307,7 +354,7 @@ class VoiceController(
             joinInternal(
                 spec = VoiceChannelSpec.Local(info.parcelLocalId.takeIf { it != 0 }),
                 primary = true,
-                isIceRetry = false,
+                iceRetryAttempt = 0,
             )
         } catch (e: CancellationException) {
             throw e
@@ -316,11 +363,13 @@ class VoiceController(
         }
     }
 
-    private suspend fun joinInternal(spec: VoiceChannelSpec, primary: Boolean, isIceRetry: Boolean) {
+    private suspend fun joinInternal(spec: VoiceChannelSpec, primary: Boolean, iceRetryAttempt: Int) {
         val eng = engine ?: throw VoiceException("No voice engine installed")
         leaveInternal(clearSpatialIntent = false)
         val startedWithCachedIceServers = cachedIceServers.isNotEmpty()
         val retryTriggered = AtomicBoolean(false)
+        val joinGen = regionGeneration.get()
+        var currentIceRetryAttempt = iceRetryAttempt
         activeSpec = spec
         _isSpatialChannel.value = spec is VoiceChannelSpec.Local
         val s = VoiceChannelSession(
@@ -334,6 +383,10 @@ class VoiceController(
             initialIceServers = { cachedIceServers },
             onIceServersProvisioned = { servers ->
                 if (servers.isNotEmpty()) cachedIceServers = servers
+            },
+            iceDisconnectGraceMs = iceDisconnectGraceMs,
+            onIceConnected = {
+                currentIceRetryAttempt = 0
             },
         )
         session = s
@@ -381,7 +434,7 @@ class VoiceController(
                 }
             }
         }
-        mirrorJobs += scope.launch {
+        mirrorJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
             s.events.collect { event ->
                 if (event is VoiceEvent.SelfModeratorMuted) {
                     _moderatorMuted.value = event.muted
@@ -394,15 +447,27 @@ class VoiceController(
                 }
                 _events.tryEmit(event)
                 if (event is VoiceEvent.IceConnectionFailed &&
-                    !isIceRetry &&
-                    !startedWithCachedIceServers &&
-                    cachedIceServers.isNotEmpty() &&
                     session === s &&
+                    currentIceRetryAttempt < MAX_ICE_REPROVISION_ATTEMPTS &&
+                    isOnline() &&
+                    regionGeneration.get() == joinGen &&
                     retryTriggered.compareAndSet(false, true)
                 ) {
+                    val nextAttempt = currentIceRetryAttempt + 1
+                    val immediateTurnRetry = currentIceRetryAttempt == 0 &&
+                        !startedWithCachedIceServers &&
+                        cachedIceServers.isNotEmpty()
+                    val backoffMs = if (immediateTurnRetry) {
+                        0L
+                    } else {
+                        val shift = (if (currentIceRetryAttempt > 0) currentIceRetryAttempt - 1 else 0).coerceAtMost(4)
+                        iceRetryBaseBackoffMs * (1L shl shift)
+                    }
                     iceRetryJob = scope.launch {
                         try {
-                            joinInternal(spec, primary, isIceRetry = true)
+                            if (backoffMs > 0L) delay(backoffMs)
+                            if (!isOnline() || regionGeneration.get() != joinGen || session !== s) return@launch
+                            joinInternal(spec, primary, iceRetryAttempt = nextAttempt)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Exception) {
@@ -443,8 +508,13 @@ class VoiceController(
         if (clearSpatialIntent) {
             spatialJoinDesired = false
             pendingParcelForRejoin = null
+            pendingMultiagentForRejoin = null
         }
-        iceRetryJob?.cancel()
+        val currentJob = currentCoroutineContext()[Job]
+        val retryJob = iceRetryJob
+        if (retryJob != null && retryJob !== currentJob) {
+            retryJob.cancel()
+        }
         iceRetryJob = null
         val s = session
         session = null
@@ -575,7 +645,7 @@ class VoiceController(
             openMicMuted = false
         }
         _microphoneMuted.value = if (_pttEnabled.value) !_pttActive.value else false
-        joinInternal(spec, primary, isIceRetry = false)
+        joinInternal(spec, primary, iceRetryAttempt = 0)
         return _hasMicrophoneCapture.value && !_listenOnly.value
     }
 
@@ -623,6 +693,10 @@ class VoiceController(
     }
 
     companion object {
+        /** Maximum consecutive automatic ICE re-provision attempts before giving up. */
+        const val MAX_ICE_REPROVISION_ATTEMPTS: Int = 3
+        /** Base exponential backoff delay for bounded ICE re-provision retries. */
+        const val DEFAULT_ICE_RETRY_BASE_BACKOFF_MS: Long = 1_000L
         const val DEFAULT_PEER_VOLUME: Float = 0.5f
     }
 }
