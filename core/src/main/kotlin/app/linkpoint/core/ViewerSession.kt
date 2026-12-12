@@ -365,6 +365,10 @@ class ViewerSession(
     @Volatile private var autoPilotStopDistance: Float = 2.5f
     private val _notices = MutableSharedFlow<ViewerNotice>(extraBufferCapacity = 32)
     val notices: SharedFlow<ViewerNotice> = _notices
+    private val _inventoryCrawlProgress = MutableStateFlow(InventoryCrawlProgress())
+    /** Live progress of the throttled background inventory folder crawler. */
+    val inventoryCrawlProgress: StateFlow<InventoryCrawlProgress> = _inventoryCrawlProgress
+    private var inventoryCrawlJob: Job? = null
     /** Raw simulator messages the 3D layer subscribes to (object updates etc.). */
     private val _raw = MutableSharedFlow<Received>(extraBufferCapacity = 2048, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val rawMessages: SharedFlow<Received> = _raw
@@ -4718,6 +4722,10 @@ class ViewerSession(
             circuit?.send(Messages.copyInventoryItem(agentId, sessionId, itemId, targetFolderId, newName))
         }
 
+        override fun updateItem(item: InventoryItem) {
+            circuit?.send(Messages.updateInventoryItem(agentId, sessionId, item))
+        }
+
         override fun removeItem(itemId: UUID) {
             circuit?.send(Messages.removeInventoryItem(agentId, sessionId, itemId))
         }
@@ -5202,6 +5210,134 @@ class ViewerSession(
                 _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not rename item"))
             }
         }
+    }
+
+    /**
+     * Update an inventory item's description, permissions, and/or sale settings via AISv3
+     * `PATCH /item/{itemId}` with automatic UDP `UpdateInventoryItem` fallback.
+     * Enforces [InventoryItem.effectiveAllowedMask] clamping so disallowed permission bits
+     * are never sent to the grid.
+     */
+    suspend fun updateInventoryItemPropertiesAsync(
+        itemId: UUID,
+        update: InventoryItemPropertiesUpdate,
+    ): InventoryItem {
+        requireConnected()
+        val currentItem = _inventory.value.findItem(itemId)
+            ?: throw IllegalArgumentException("Item not found: $itemId")
+        val allowed = currentItem.effectiveAllowedMask()
+        val cleanName = update.name?.trim()?.take(63)?.takeIf { it.isNotEmpty() }
+        val cleanDescription = update.description?.take(127)
+        val clampedNextOwner = update.nextOwnerMask?.let { requested ->
+            (requested and allowed) or (currentItem.nextOwnerMask and InventoryPermissions.PERM_CMT.inv())
+        }
+        val clampedGroup = update.groupMask?.let { requested ->
+            (requested and allowed) or (currentItem.groupMask and InventoryPermissions.PERM_CMT.inv())
+        }
+        val clampedEveryone = update.everyoneMask?.let { requested ->
+            (requested and allowed) or (currentItem.everyoneMask and InventoryPermissions.PERM_CMT.inv())
+        }
+        val validatedSaleType = update.saleType?.also {
+            require(it in InventorySaleType.NOT_FOR_SALE..InventorySaleType.CONTENTS) {
+                "Invalid sale type: $it"
+            }
+        }
+        val validatedSalePrice = update.salePrice?.also {
+            require(it >= 0) { "Sale price cannot be negative" }
+        }
+        val sanitizedUpdate = InventoryItemPropertiesUpdate(
+            name = cleanName,
+            description = cleanDescription,
+            nextOwnerMask = clampedNextOwner,
+            groupMask = clampedGroup,
+            everyoneMask = clampedEveryone,
+            saleType = validatedSaleType,
+            salePrice = validatedSalePrice,
+            groupId = update.groupId,
+            groupOwned = update.groupOwned,
+        )
+        val candidate = currentItem.copy(
+            name = cleanName ?: currentItem.name,
+            description = cleanDescription ?: currentItem.description,
+            nextOwnerMask = clampedNextOwner ?: currentItem.nextOwnerMask,
+            groupMask = clampedGroup ?: currentItem.groupMask,
+            everyoneMask = clampedEveryone ?: currentItem.everyoneMask,
+            saleType = validatedSaleType ?: currentItem.saleType,
+            salePrice = validatedSalePrice ?: currentItem.salePrice,
+            groupId = update.groupId ?: currentItem.groupId,
+            groupOwned = update.groupOwned ?: currentItem.groupOwned,
+        )
+        val updatedItem = candidate.copy(crc32 = candidate.computeCrc32())
+        buildInventoryRepository().updateItemProperties(updatedItem, sanitizedUpdate)
+        _inventory.update { st ->
+            val updatedItems = st.items.mapValues { (_, list) ->
+                if (list.any { it.id == itemId }) {
+                    list.map { if (it.id == itemId) updatedItem else it }
+                        .sortedBy { it.name.lowercase() }
+                } else {
+                    list
+                }
+            }
+            st.copy(items = updatedItems)
+        }
+        return updatedItem
+    }
+
+    /**
+     * Send an outbound inventory offer (`ImDialog.INVENTORY_OFFERED`) for a single transferable item
+     * to [recipientId], matching Official Viewer `llgiveinventory.cpp`.
+     */
+    fun shareInventoryItem(itemId: UUID, recipientId: UUID, recipientName: String = ""): UUID {
+        requireConnected()
+        require(recipientId != Messages.NULL_UUID) { "Recipient UUID cannot be null." }
+        val item = _inventory.value.findItem(itemId)
+            ?: throw IllegalArgumentException("Item not found: $itemId")
+        require(!item.isLink) { "Inventory links cannot be shared directly." }
+        require(item.canOwnerTransfer) { "This item is not transferable." }
+        val offerSessionId = UUID.randomUUID()
+        val bucket = Messages.encodeInventoryOfferBucket(item.assetType, item.id)
+        circuit!!.send(
+            Messages.instantMessage(
+                agentId = agentId,
+                sessionId = sessionId,
+                fromName = login!!.fullName,
+                toId = recipientId,
+                text = item.name,
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionIdForIm = offerSessionId,
+                binaryBucket = bucket,
+            ),
+        )
+        val targetLabel = recipientName.ifBlank { names[recipientId] ?: "resident" }
+        system("Offered \"${item.name}\" to $targetLabel")
+        return offerSessionId
+    }
+
+    /**
+     * Send an outbound inventory offer (`ImDialog.INVENTORY_OFFERED`, `AT_CATEGORY = 8`) for a
+     * non-protected user folder to [recipientId].
+     */
+    fun shareInventoryFolder(folderId: UUID, recipientId: UUID, recipientName: String = ""): UUID {
+        requireConnected()
+        require(recipientId != Messages.NULL_UUID) { "Recipient UUID cannot be null." }
+        val folder = requireMutableFolder(folderId)
+        val offerSessionId = UUID.randomUUID()
+        val bucket = Messages.encodeInventoryOfferBucket(assetType = 8, objectId = folder.id)
+        circuit!!.send(
+            Messages.instantMessage(
+                agentId = agentId,
+                sessionId = sessionId,
+                fromName = login!!.fullName,
+                toId = recipientId,
+                text = folder.name,
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionIdForIm = offerSessionId,
+                binaryBucket = bucket,
+            ),
+        )
+        val targetLabel = recipientName.ifBlank { names[recipientId] ?: "resident" }
+        system("Offered folder \"${folder.name}\" to $targetLabel")
+        return offerSessionId
     }
 
     suspend fun moveInventoryItemAsync(itemId: UUID, newFolderId: UUID, newName: String = "") {
@@ -11758,9 +11894,33 @@ class ViewerSession(
 
     /** Fetch the contents of one inventory folder through the region's inventory capability. */
     suspend fun fetchInventoryFolder(folderId: UUID) {
+        fetchInventoryFoldersBatch(listOf(folderId), requireAllRequested = true)
+    }
+
+    /**
+     * Fetch one or more inventory folders in a single `FetchInventoryDescendents2` LLSD request.
+     * When [requireAllRequested] is true, throws if any requested folder is omitted from the reply.
+     */
+    suspend fun fetchInventoryFoldersBatch(
+        folderIds: List<UUID>,
+        requireAllRequested: Boolean = false,
+    ) {
+        if (folderIds.isEmpty()) return
         requireConnected()
         val cap = _capabilities.value["FetchInventoryDescendents2"] ?: throw java.io.IOException("This region does not offer inventory fetching")
-        val request = Llsd.toXml(mapOf("folders" to listOf(mapOf("folder_id" to folderId, "owner_id" to agentId, "fetch_folders" to true, "fetch_items" to true, "sort_order" to 1))))
+        val request = Llsd.toXml(
+            mapOf(
+                "folders" to folderIds.map { fid ->
+                    mapOf(
+                        "folder_id" to fid,
+                        "owner_id" to agentId,
+                        "fetch_folders" to true,
+                        "fetch_items" to true,
+                        "sort_order" to 1,
+                    )
+                },
+            ),
+        )
         val r = http.post(cap, request.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 60_000)
         if (!r.ok) throw java.io.IOException("Inventory service answered HTTP ${r.status}")
         val response = try {
@@ -11835,9 +11995,10 @@ class ViewerSession(
                 "Skipped $skippedRecords malformed inventory record(s) without a usable ID/parent",
             )
         }
-        if (folderId !in newItems) {
+        if (requireAllRequested && folderIds.any { it !in newItems }) {
             throw java.io.IOException("Inventory service did not return the requested folder.")
         }
+        if (newItems.isEmpty() && folderUpdates.isEmpty()) return
         _inventory.update { st ->
             // Preserve system folder `typeDefault` and known `version` when `FetchInventoryDescendents2`
             // omits `type_default`/`version` or reports `-1` for an already-known system folder.
@@ -11874,7 +12035,7 @@ class ViewerSession(
         }
         recordKnownInventoryIds(
             buildList {
-                add(folderId)
+                addAll(folderIds)
                 folderUpdates.forEach { add(it.id) }
                 newItems.values.forEach { list -> list.forEach { add(it.id) } }
             },
@@ -11996,6 +12157,97 @@ class ViewerSession(
             incomingOfferObjectIds.removeAll(idsToForget)
             knownInventoryIds.addAll(idsToForget)
         }
+    }
+
+    /**
+     * Start a throttled, cancellable background crawler that indexes unloaded inventory folders in
+     * batches of up to [batchSize] (default 8) with at most [maxConcurrentBatches] (default 2)
+     * in-flight HTTP requests at a time. Automatically stops on disconnect or [stopInventoryCrawl].
+     */
+    fun startInventoryCrawl(
+        batchSize: Int = 8,
+        maxConcurrentBatches: Int = 2,
+        batchDelayMs: Long = 50L,
+    ) {
+        if (_state.value != ConnectionState.CONNECTED) return
+        if (_capabilities.value["FetchInventoryDescendents2"].isNullOrBlank()) return
+        if (inventoryCrawlJob?.isActive == true) return
+        val effectiveBatchSize = batchSize.coerceIn(1, 8)
+        val effectiveConcurrency = maxConcurrentBatches.coerceIn(1, 2)
+        inventoryCrawlJob = scope.launch {
+            val attempted = HashSet<UUID>()
+            try {
+                while (isActive && _state.value == ConnectionState.CONNECTED) {
+                    val snapshot = _inventory.value
+                    val unloaded = snapshot.folders.values
+                        .asSequence()
+                        .filter { it.id !in snapshot.loaded && it.id !in attempted }
+                        .sortedWith(
+                            compareBy<InventoryFolder> {
+                                when {
+                                    it.typeDefault == 50 -> 0 // Received Items (Inbox) first
+                                    it.typeDefault == 46 -> 1 // Current Outfit (Worn) second
+                                    snapshot.isFolderInTrash(it.id) || it.typeDefault == 14 -> 3 // Trash last
+                                    else -> 2
+                                }
+                            }.thenBy { it.name.lowercase() },
+                        )
+                        .map { it.id }
+                        .toList()
+                    _inventoryCrawlProgress.value = InventoryCrawlProgress(
+                        isCrawling = unloaded.isNotEmpty(),
+                        loadedFolders = snapshot.loaded.size,
+                        totalFolders = snapshot.folders.size,
+                        indexedItems = snapshot.totalLoadedItemCount(),
+                    )
+                    if (unloaded.isEmpty()) break
+                    val waveBatches = unloaded.chunked(effectiveBatchSize).take(effectiveConcurrency)
+                    waveBatches.forEach { attempted.addAll(it) }
+                    coroutineScope {
+                        waveBatches.map { batch ->
+                            async {
+                                try {
+                                    fetchInventoryFoldersBatch(batch, requireAllRequested = false)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    // Best-effort background crawl: skip failed batch and continue.
+                                }
+                            }
+                        }.awaitAll()
+                    }
+                    val updated = _inventory.value
+                    _inventoryCrawlProgress.value = InventoryCrawlProgress(
+                        isCrawling = true,
+                        loadedFolders = updated.loaded.size,
+                        totalFolders = updated.folders.size,
+                        indexedItems = updated.totalLoadedItemCount(),
+                    )
+                    if (batchDelayMs > 0L) delay(batchDelayMs)
+                }
+            } finally {
+                val finalSnap = _inventory.value
+                _inventoryCrawlProgress.value = InventoryCrawlProgress(
+                    isCrawling = false,
+                    loadedFolders = finalSnap.loaded.size,
+                    totalFolders = finalSnap.folders.size,
+                    indexedItems = finalSnap.totalLoadedItemCount(),
+                )
+            }
+        }
+    }
+
+    /** Pause/cancel any active background inventory folder crawl. */
+    fun stopInventoryCrawl() {
+        inventoryCrawlJob?.cancel()
+        inventoryCrawlJob = null
+        val snap = _inventory.value
+        _inventoryCrawlProgress.value = InventoryCrawlProgress(
+            isCrawling = false,
+            loadedFolders = snap.loaded.size,
+            totalFolders = snap.folders.size,
+            indexedItems = snap.totalLoadedItemCount(),
+        )
     }
 
     /**
@@ -13292,6 +13544,7 @@ class ViewerSession(
     }
 
     private suspend fun teardown(preserveVoiceIntent: Boolean = false) {
+        stopInventoryCrawl()
         voice.onDisconnected(preserveIntent = preserveVoiceIntent)
         appearanceBakeCoordinator.onDisconnected()
         lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
