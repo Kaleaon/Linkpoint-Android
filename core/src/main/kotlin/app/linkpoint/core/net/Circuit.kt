@@ -111,7 +111,7 @@ class Circuit @JvmOverloads constructor(
             socket = fresh
             lastReceivedOnCurrentSocketAt = 0L
         }
-        runCatching { old.close() }.getOrNull()
+        val _ = runCatching { old.close() }
         val now = clock()
         synchronized(pingLock) {
             awaitingPong = false
@@ -151,7 +151,7 @@ class Circuit @JvmOverloads constructor(
                 s.send(DatagramPacket(bytes, bytes.size, remote))
             } catch (_: java.io.IOException) {
                 if (!closed && socket !== s) {
-                    runCatching { socket.send(DatagramPacket(bytes, bytes.size, remote)) }.getOrNull()
+                    val _ = runCatching { socket.send(DatagramPacket(bytes, bytes.size, remote)) }
                 }
                 /* socket closed or network down; resend logic covers reliable messages */
             }
@@ -286,7 +286,7 @@ class Circuit @JvmOverloads constructor(
         sendQueue.close()
         jobs.forEach { it.cancel() }
         synchronized(socketLock) {
-            runCatching { socket.close() }.getOrNull()
+            val _ = runCatching { socket.close() }
         }
     }
 
