@@ -72,7 +72,7 @@ class OpenSimLiveTest {
             s.logout()
             assertEquals(ConnectionState.DISCONNECTED, s.state.value)
         } finally {
-            try { s.logout() } catch (_: Exception) {}
+            val _ = runCatching { s.logout() }
             scope.cancel()
         }
     }
@@ -116,7 +116,7 @@ class OpenSimLiveTest {
                 else println("LIVE  sculpt ${sc.assetId} -> ${sculpts.peek(sc.assetId)?.let { img -> "${Sculpt.build(img, sc.type).vertexCount} verts" } ?: "NOT LOADED"}")
             }
         } finally {
-            try { s.logout() } catch (_: Exception) {}
+            val _ = runCatching { s.logout() }
             scope.cancel()
         }
         assertTrue("geometry failures: $failures", failures.isEmpty())
@@ -181,7 +181,7 @@ class OpenSimLiveTest {
             val sOk = sculptIds.count { sculpts.peek(it) != null }; val sFail = sculptIds.mapNotNull { sculpts.failure(it)?.toString() }
             println("LIVE sculpt maps: requested ${sculptIds.size}, decoded $sOk, failed ${sFail.size}; failures: ${sFail.groupingBy { it.take(90) }.eachCount().entries.take(5)}")
         } finally {
-            try { s.logout() } catch (_: Exception) {}
+            val _ = runCatching { s.logout() }
             scope.cancel()
         }
         assertTrue("geometry failures: ${geoFail.take(5)}", geoFail.isEmpty())
