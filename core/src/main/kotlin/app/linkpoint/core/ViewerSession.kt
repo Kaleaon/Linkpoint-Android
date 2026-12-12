@@ -7758,8 +7758,8 @@ class ViewerSession(
         for ((bakeIdx, cachedTexId) in lastBakedTextures) {
             val slot = AvatarTextureSlots.bakedIndexToSlot(bakeIdx) ?: continue
             if (cachedTexId == Messages.NULL_UUID || AvatarTextureSlots.isUnsetTexture(cachedTexId)) continue
-            val hasExisting = slot in te.explicitFaces && !AvatarTextureSlots.isUnsetTexture(te.face(slot).textureId)
-            if (!hasExisting) {
+            val currentTexId = if (slot in te.explicitFaces) te.face(slot).textureId else null
+            if (currentTexId != cachedTexId) {
                 te = te.withFace(slot, FaceAppearance(cachedTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f))
             }
         }
@@ -7781,7 +7781,7 @@ class ViewerSession(
             val slot = AvatarTextureSlots.bakedIndexToSlot(bakeIdx) ?: return@any false
             cachedTexId != Messages.NULL_UUID &&
                 !AvatarTextureSlots.isUnsetTexture(cachedTexId) &&
-                (existingTe == null || slot !in existingTe.explicitFaces || AvatarTextureSlots.isUnsetTexture(existingTe.face(slot).textureId))
+                (existingTe == null || slot !in existingTe.explicitFaces || existingTe.face(slot).textureId != cachedTexId)
         }
         val teBytes = if (!hasNewCachedBake && appearance?.textureEntryBytes?.isNotEmpty() == true) {
             appearance.textureEntryBytes
@@ -7906,16 +7906,19 @@ class ViewerSession(
         appearanceBakeJob.getAndSet(nextJob)?.cancel()
     }
 
-    private suspend fun performLegacyBake(forcedRebakeIndices: Set<Int>) {
+    private suspend fun performLegacyBake(
+        forcedRebakeIndices: Set<Int>,
+        visualParamsOverride: ByteArray? = null,
+    ) {
         val c = circuit ?: return
         if (_state.value != ConnectionState.CONNECTED) return
         val wearablesSnapshot = HashMap(_wornWearables.value)
         val appearance = scene.avatarAppearance(selfId)
         val existingParams = appearance?.visualParams
-        val params = if (existingParams != null && existingParams.isNotEmpty()) {
-            existingParams.copyOf()
-        } else {
-            VisualParams.defaultParams()
+        val params = when {
+            visualParamsOverride != null && visualParamsOverride.isNotEmpty() -> visualParamsOverride.copyOf()
+            existingParams != null && existingParams.isNotEmpty() -> existingParams.copyOf()
+            else -> VisualParams.defaultParams()
         }
 
         // If no wearables are known yet and no explicit rebake was requested (or no upload cap is available),
@@ -7946,8 +7949,10 @@ class ViewerSession(
         }
 
         val hasSkirt = !wearablesSnapshot[WearableType.SKIRT].isNullOrEmpty()
-        val wearableTexturesByAsset = HashMap<UUID, Map<Int, UUID>>()
+        val parsedWearablesByAsset = HashMap<UUID, app.linkpoint.core.appearance.ParsedWearableAsset?>()
         val resolvedBaked = LinkedHashMap<Int, UUID>()
+        val failedLayers = ArrayList<BakedTextureLayer>()
+        val existingTe = appearance?.textures
 
         for ((bakeIdx, hashId) in hashes) {
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
@@ -7968,18 +7973,35 @@ class ViewerSession(
             }
 
             // Cache miss or forced rebake: composite wearable textures off UI thread and upload baked J2K.
-            val layerInputs = collectWearableLayerInputs(layer, wearablesSnapshot, wearableTexturesByAsset)
+            val layerInputs = collectWearableLayerInputs(layer, wearablesSnapshot, parsedWearablesByAsset)
             val j2kBytes = AvatarLayerCompositor.compositeToJ2k(layer, layerInputs)
-            val uploadedId = uploadLegacyBakedTexture(layer, j2kBytes, hashId)
-            resolvedBaked[bakeIdx] = uploadedId
-            lastBakedTextures[bakeIdx] = uploadedId
-            lastBakeCacheHashes[bakeIdx] = hashId
+            val uploadedId = uploadLegacyBakedTexture(layer, j2kBytes)
+            if (uploadedId != null) {
+                resolvedBaked[bakeIdx] = uploadedId
+                lastBakedTextures[bakeIdx] = uploadedId
+                lastBakeCacheHashes[bakeIdx] = hashId
+            } else {
+                failedLayers += layer
+                val priorValidId = lastBakedTextures[bakeIdx]
+                    ?.takeIf { it != Messages.NULL_UUID && !AvatarTextureSlots.isUnsetTexture(it) }
+                    ?: existingTe
+                        ?.takeIf { layer.textureEntrySlot in it.explicitFaces }
+                        ?.face(layer.textureEntrySlot)
+                        ?.textureId
+                        ?.takeIf { it != Messages.NULL_UUID && !AvatarTextureSlots.isUnsetTexture(it) }
+                if (priorValidId != null) {
+                    resolvedBaked[bakeIdx] = priorValidId
+                }
+            }
         }
 
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         val teBytes = AvatarLayerCompositor.buildBakedTextureEntry(resolvedBaked, hasSkirt).serialize()
         val avatarSize = VisualParams.computeAvatarSize(params)
         val appSerial = appearanceSerial.getAndIncrement()
+        val wearableData = hashes.mapNotNull { (bakeIdx, _) ->
+            lastBakeCacheHashes[bakeIdx]?.let { bakeIdx to it }
+        }
         circuit?.send(
             Messages.agentSetAppearance(
                 agentId = agentId,
@@ -7988,15 +8010,19 @@ class ViewerSession(
                 size = avatarSize,
                 visualParams = params,
                 textureEntry = teBytes,
-                wearableData = hashes,
+                wearableData = wearableData,
             ),
         )
+        if (failedLayers.isNotEmpty()) {
+            val layerNames = failedLayers.joinToString(", ") { it.name.lowercase() }
+            throw java.io.IOException("Failed to upload baked texture(s) for $layerNames.")
+        }
     }
 
     private suspend fun collectWearableLayerInputs(
         layer: BakedTextureLayer,
         wearables: Map<WearableType, List<WornWearable>>,
-        parsedCache: MutableMap<UUID, Map<Int, UUID>>,
+        parsedCache: MutableMap<UUID, app.linkpoint.core.appearance.ParsedWearableAsset?>,
     ): List<AvatarLayerCompositor.LayerInput> {
         val inputs = ArrayList<AvatarLayerCompositor.LayerInput>()
         val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
@@ -8004,10 +8030,12 @@ class ViewerSession(
         for (wType in layer.contributingWearables) {
             for (worn in wearables[wType].orEmpty()) {
                 val cacheKey = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
-                val textures = parsedCache.getOrPut(cacheKey) {
-                    fetchWearableTextures(worn, viewerAssetCap)
-                }
+                val parsed = parsedCache.getOrPut(cacheKey) {
+                    fetchWearableAsset(worn, viewerAssetCap)
+                } ?: continue
+                val textures = parsed.textures
                 if (textures.isEmpty() || textureCap == null) continue
+                val (tintR, tintG, tintB) = AvatarLayerCompositor.extractWearableTint(wType, parsed.parameters)
                 for (teSlot in layer.textureSlots) {
                     val texId = textures[teSlot] ?: continue
                     if (texId == Messages.NULL_UUID || texId == app.linkpoint.core.scene.AvatarTextureSlots.IMG_DEFAULT_AVATAR) continue
@@ -8016,6 +8044,9 @@ class ViewerSession(
                     inputs += AvatarLayerCompositor.LayerInput(
                         image = decoded,
                         isAlphaMask = wType == WearableType.ALPHA,
+                        tintR = tintR,
+                        tintG = tintG,
+                        tintB = tintB,
                     )
                 }
             }
@@ -8023,16 +8054,26 @@ class ViewerSession(
         return inputs
     }
 
-    private suspend fun fetchWearableTextures(worn: WornWearable, viewerAssetCap: String?): Map<Int, UUID> {
-        if (viewerAssetCap == null || worn.assetId == Messages.NULL_UUID) return emptyMap()
+    private suspend fun fetchWearableAsset(
+        worn: WornWearable,
+        viewerAssetCap: String?,
+    ): app.linkpoint.core.appearance.ParsedWearableAsset? {
+        if (worn.assetId == Messages.NULL_UUID) return null
+        val cachedBytes = withContext(Dispatchers.IO) {
+            assetDiskCache?.get(wearableAssetCacheKey(worn.wearableType, worn.assetId))
+        }
+        if (cachedBytes != null && cachedBytes.isNotEmpty()) {
+            WearableAssetParser.parse(cachedBytes)?.let { return it }
+        }
+        if (viewerAssetCap == null) return null
         val paramName = if (worn.wearableType.isBodyPart) "bodypart_id" else "clothing_id"
         val sep = if ('?' in viewerAssetCap) '&' else '?'
         val url = "${viewerAssetCap}${sep}$paramName=${worn.assetId}"
         val resp = runCatching {
             http.get(url, mapOf("Accept" to "application/octet-stream"), 15_000)
-        }.getOrNull() ?: return emptyMap()
-        if (!resp.ok || resp.body.isEmpty()) return emptyMap()
-        return WearableAssetParser.parse(resp.body)?.textures.orEmpty()
+        }.getOrNull() ?: return null
+        if (!resp.ok || resp.body.isEmpty()) return null
+        return WearableAssetParser.parse(resp.body)
     }
 
     private suspend fun fetchRawTextureBytes(textureCap: String, textureId: UUID): ByteArray? {
@@ -8047,8 +8088,7 @@ class ViewerSession(
     private suspend fun uploadLegacyBakedTexture(
         layer: BakedTextureLayer,
         j2kBytes: ByteArray,
-        fallbackHashId: UUID,
-    ): UUID {
+    ): UUID? {
         val uploadBakedCap = _capabilities.value["UploadBakedTexture"]?.takeIf { it.isNotBlank() }
         if (uploadBakedCap != null) {
             val uploaded = runCatching {
@@ -8089,11 +8129,21 @@ class ViewerSession(
                     expectedCost = 0,
                 )
                 if (quote.uploadPrice > 0) return@runCatching null
-                confirmAssetUpload(quote, j2kBytes).assetId
+                val step2 = http.post(
+                    quote.uploaderUrl,
+                    j2kBytes,
+                    "application/octet-stream",
+                    mapOf("Accept" to "application/llsd+xml"),
+                    30_000,
+                )
+                if (!step2.ok) return@runCatching null
+                val m2 = Llsd.parseXml(step2.body).asLlsdMap()
+                if (m2?.get("state")?.toString() != "complete") return@runCatching null
+                (m2["new_asset"] as? UUID) ?: (m2["asset_id"] as? UUID)
             }.getOrNull()
             if (uploaded != null && uploaded != Messages.NULL_UUID) return uploaded
         }
-        return fallbackHashId
+        return null
     }
 
     private fun handleRebakeAvatarTextures(requestedTextureId: UUID) {
@@ -9308,8 +9358,12 @@ class ViewerSession(
      * already been uploaded via [saveWearableInPlace] or [saveWearableAsCopy], updating
      * [appearanceSyncState] without re-uploading a Shape asset.
      */
-    private suspend fun syncWearableAppearanceToGrid(visualParams: ByteArray, successMessage: String) {
-        if (_capabilities.value.containsKey("UpdateAvatarAppearance")) {
+    private suspend fun syncWearableAppearanceToGrid(
+        visualParams: ByteArray,
+        successMessage: String,
+        editedWearableType: WearableType? = null,
+    ) {
+        if (appearanceBakeCoordinator.isSsaEnabled) {
             _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
             val baked = try {
                 requestServerSideBake()
@@ -9327,8 +9381,32 @@ class ViewerSession(
                 )
             }
         } else {
-            sendAgentSetAppearance(visualParams)
-            _appearanceSyncState.value = AppearanceSyncState.Succeeded(successMessage)
+            val forcedIndices = if (editedWearableType != null) {
+                BakedTextureLayer.entries
+                    .filter { editedWearableType in it.contributingWearables }
+                    .map { it.bakeIndex }
+                    .toSet()
+            } else {
+                emptySet()
+            }
+            appearanceBakeJob.getAndSet(null)?.cancel()
+            _appearanceSyncState.value = AppearanceSyncState.Baking("Baking appearance…")
+            try {
+                withContext(Dispatchers.Default) {
+                    performLegacyBake(
+                        forcedRebakeIndices = forcedIndices,
+                        visualParamsOverride = visualParams,
+                    )
+                }
+                _appearanceSyncState.value = AppearanceSyncState.Succeeded(successMessage)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _appearanceSyncState.value = AppearanceSyncState.Failed(
+                    message = e.message?.takeIf { it.isNotBlank() } ?: "Appearance bake failed.",
+                    retryable = true,
+                )
+            }
         }
     }
 
@@ -9873,7 +9951,11 @@ class ViewerSession(
         val effectiveVisualParams = visualParams
             ?: wearable.applyToVisualParams(scene.avatarAppearance(selfId)?.visualParams ?: VisualParams.defaultParams())
         _appearanceEditingDirty.value = false
-        syncWearableAppearanceToGrid(effectiveVisualParams, "Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"")
+        syncWearableAppearanceToGrid(
+            visualParams = effectiveVisualParams,
+            successMessage = "Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"",
+            editedWearableType = wearableType,
+        )
         system("Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"")
         return newAssetId
     }
@@ -9991,7 +10073,11 @@ class ViewerSession(
         val effectiveVisualParams = visualParams
             ?: prepared.applyToVisualParams(scene.avatarAppearance(selfId)?.visualParams ?: VisualParams.defaultParams())
         _appearanceEditingDirty.value = false
-        syncWearableAppearanceToGrid(effectiveVisualParams, "Saved copy \"$cleanName\" and baked on grid")
+        syncWearableAppearanceToGrid(
+            visualParams = effectiveVisualParams,
+            successMessage = "Saved copy \"$cleanName\" and baked on grid",
+            editedWearableType = wearableType,
+        )
         system("Saved copy \"$cleanName\" and equipped it")
         return newWorn
     }

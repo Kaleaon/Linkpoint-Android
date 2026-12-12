@@ -356,7 +356,36 @@ object AvatarLayerCompositor {
     data class LayerInput(
         val image: J2kImage,
         val isAlphaMask: Boolean = false,
+        val tintR: Float = 1f,
+        val tintG: Float = 1f,
+        val tintB: Float = 1f,
     )
+
+    /**
+     * Extract normalized RGB tint multipliers (`0f..1f`) for [wearableType] from parsed `LLWearable`
+     * [parameters], matching `VisualParams` clothing/tattoo/universal tint slider IDs.
+     */
+    fun extractWearableTint(wearableType: WearableType, parameters: Map<Int, Float>): Triple<Float, Float, Float> {
+        val ids = when (wearableType) {
+            WearableType.SHIRT -> Triple(800, 801, 802)
+            WearableType.PANTS -> Triple(805, 806, 807)
+            WearableType.SHOES -> Triple(808, 809, 810)
+            WearableType.SOCKS -> Triple(811, 812, 813)
+            WearableType.JACKET -> Triple(814, 815, 816)
+            WearableType.GLOVES -> Triple(817, 818, 819)
+            WearableType.UNDERSHIRT -> Triple(820, 821, 822)
+            WearableType.UNDERPANTS -> Triple(823, 824, 825)
+            WearableType.SKIRT -> Triple(826, 827, 828)
+            WearableType.TATTOO -> Triple(1071, 1072, 1073)
+            WearableType.UNIVERSAL -> Triple(1200, 1201, 1202)
+            else -> return Triple(1f, 1f, 1f)
+        }
+        fun channel(id: Int): Float {
+            val value = parameters[id] ?: return 1f
+            return if (value.isFinite()) value.coerceIn(0f, 1f) else 1f
+        }
+        return Triple(channel(ids.first), channel(ids.second), channel(ids.third))
+    }
 
     /**
      * Composite [inputs] in order onto a bounded `size x size` RGBA canvas for [layer]
@@ -402,29 +431,58 @@ object AvatarLayerCompositor {
         for (input in inputs) {
             val img = input.image
             if (img.width <= 0 || img.height <= 0 || img.components !in 1..4) continue
-            blendImage(canvas, size, img, input.isAlphaMask)
+            blendImage(
+                dst = canvas,
+                dstSize = size,
+                src = img,
+                isAlphaMask = input.isAlphaMask,
+                tintR = input.tintR,
+                tintG = input.tintG,
+                tintB = input.tintB,
+            )
         }
         return canvas
     }
 
-    /** Choose J2K discard levels so decoded wearable textures stay near [targetSize] and bound RAM. */
-    fun decodeBounded(j2kBytes: ByteArray, targetSize: Int = DEFAULT_BAKE_SIZE): J2kImage? = runCatching {
-        val full = J2kDecoder.decode(j2kBytes, discardLevels = 0)
-        if (max(full.width, full.height) <= targetSize * 2) return@runCatching full
-        var discard = 0
-        var dim = max(full.width, full.height)
-        while (dim > targetSize * 2 && discard < 4) {
-            dim = (dim + 1) / 2
-            discard++
+    /** Choose J2K discard levels from the SIZ header so decoded wearable textures stay near [targetSize] in a single decode pass. */
+    fun decodeBounded(
+        j2kBytes: ByteArray,
+        targetSize: Int = DEFAULT_BAKE_SIZE,
+        decoder: (ByteArray, Int) -> J2kImage = J2kDecoder::decode,
+    ): J2kImage? = runCatching {
+        val safeTarget = targetSize.coerceAtLeast(1)
+        val dims = J2kDecoder.probeDimensions(j2kBytes)
+        val discard = if (dims != null) {
+            var d = 0
+            var dim = max(dims.first, dims.second)
+            while (dim > safeTarget * 2 && d < 4) {
+                dim = (dim + 1) / 2
+                d++
+            }
+            d
+        } else {
+            0
         }
-        if (discard > 0) runCatching { J2kDecoder.decode(j2kBytes, discardLevels = discard) }.getOrDefault(full) else full
+        decoder(j2kBytes, discard)
     }.getOrNull()
 
-    private fun blendImage(dst: ByteArray, dstSize: Int, src: J2kImage, isAlphaMask: Boolean) {
+    private fun blendImage(
+        dst: ByteArray,
+        dstSize: Int,
+        src: J2kImage,
+        isAlphaMask: Boolean,
+        tintR: Float,
+        tintG: Float,
+        tintB: Float,
+    ) {
         val sw = src.width
         val sh = src.height
         val sc = src.components
         val sData = src.data
+        val tr = if (tintR.isFinite()) tintR.coerceIn(0f, 1f) else 1f
+        val tg = if (tintG.isFinite()) tintG.coerceIn(0f, 1f) else 1f
+        val tb = if (tintB.isFinite()) tintB.coerceIn(0f, 1f) else 1f
+        val applyTint = !isAlphaMask && (tr != 1f || tg != 1f || tb != 1f)
         for (y in 0 until dstSize) {
             val sy = (y * sh) / dstSize
             val dstRow = y * dstSize * 4
@@ -432,9 +490,9 @@ object AvatarLayerCompositor {
             for (x in 0 until dstSize) {
                 val sx = (x * sw) / dstSize
                 val sIdx = (srcRow + sx) * sc
-                val sr: Int
-                val sg: Int
-                val sb: Int
+                var sr: Int
+                var sg: Int
+                var sb: Int
                 val sa: Int
                 when (sc) {
                     1 -> {
@@ -442,7 +500,7 @@ object AvatarLayerCompositor {
                         sr = g
                         sg = g
                         sb = g
-                        sa = 255
+                        sa = if (isAlphaMask) g else 255
                     }
 
                     2 -> {
@@ -466,6 +524,11 @@ object AvatarLayerCompositor {
                         sb = sData[sIdx + 2].toInt() and 0xFF
                         sa = sData[sIdx + 3].toInt() and 0xFF
                     }
+                }
+                if (applyTint) {
+                    sr = (sr * tr + 0.5f).toInt().coerceIn(0, 255)
+                    sg = (sg * tg + 0.5f).toInt().coerceIn(0, 255)
+                    sb = (sb * tb + 0.5f).toInt().coerceIn(0, 255)
                 }
                 val dIdx = dstRow + x * 4
                 if (isAlphaMask) {
