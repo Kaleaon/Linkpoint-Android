@@ -121,7 +121,7 @@ class SoundProtocolTest {
 
     @Test fun soundMessagesBecomeSoundEvents() = runBlocking {
         FakeSim().use { sim ->
-            val sc = scope(); val s = ViewerSession(noHttp, sc)
+            val sc = scope(); val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val events = java.util.concurrent.CopyOnWriteArrayList<SoundEvent>()
             sc.launch(start = CoroutineStart.UNDISPATCHED) { s.soundEvents.collect { events += it } }
             s.connect(login(sim))
@@ -141,7 +141,7 @@ class SoundProtocolTest {
 
     @Test fun anObjectWithASoundShowsUpInTheScene() = runBlocking {
         FakeSim().use { sim ->
-            val sc = scope(); val s = ViewerSession(noHttp, sc)
+            val sc = scope(); val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             sim.inject(Outgoing(Msg.ObjectUpdate, ObjectPackets.full(ObjectSpec(70, position = Vec3(9f, 9f, 9f), sound = loop)), false))
             val o = eventually { s.scene.get(70)?.takeIf { it.sound != null } }
@@ -175,7 +175,7 @@ class SoundProtocolTest {
 
     @Test fun parcelPropertiesWithMediaFillTheMediaState() = runBlocking {
         FakeSim().use { sim ->
-            val caps = EventCaps(); val sc = scope(); val s = ViewerSession(caps.http(), sc)
+            val caps = EventCaps(); val sc = scope(); val s = ViewerSession(caps.http(), sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, "http://caps.test/seed"))
             val tex = UUID.randomUUID()
             caps.queue += parcelEvent(
@@ -193,7 +193,7 @@ class SoundProtocolTest {
 
     @Test fun aParcelWithoutMediaHasNoMedia() = runBlocking {
         FakeSim().use { sim ->
-            val caps = EventCaps(); val sc = scope(); val s = ViewerSession(caps.http(), sc)
+            val caps = EventCaps(); val sc = scope(); val s = ViewerSession(caps.http(), sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, "http://caps.test/seed"))
             caps.queue += parcelEvent(mapOf("MediaURL" to "", "MediaID" to UUID(0, 0)))
             eventually { s.parcel.value }
@@ -204,7 +204,7 @@ class SoundProtocolTest {
 
     @Test fun noneSlashNoneMeansNoTypeInBothPaths() = runBlocking {
         FakeSim().use { sim ->
-            val caps = EventCaps(); val sc = scope(); val s = ViewerSession(caps.http(), sc)
+            val caps = EventCaps(); val sc = scope(); val s = ViewerSession(caps.http(), sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, "http://caps.test/seed"))
             caps.queue += parcelEvent(mapOf("MediaURL" to "http://example.test/s.mp3", "MediaID" to UUID(0, 0)), mapOf("MediaType" to "none/none", "MediaDesc" to "", "MediaWidth" to 0, "MediaHeight" to 0, "MediaLoop" to false))
             assertEquals("", eventually { s.parcelMedia.value }.type)
@@ -218,7 +218,7 @@ class SoundProtocolTest {
 
     @Test fun aMediaTextureWithoutAnAddressStillCountsAsMedia() = runBlocking {
         FakeSim().use { sim ->
-            val caps = EventCaps(); val sc = scope(); val s = ViewerSession(caps.http(), sc)
+            val caps = EventCaps(); val sc = scope(); val s = ViewerSession(caps.http(), sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, "http://caps.test/seed"))
             caps.queue += parcelEvent(mapOf("MediaURL" to "", "MediaID" to UUID.randomUUID()))
             assertNotNull(eventually { s.parcelMedia.value })
@@ -228,7 +228,7 @@ class SoundProtocolTest {
 
     @Test fun aParcelMediaUpdateReplacesTheMediaAndAnEmptyOneClearsIt() = runBlocking {
         FakeSim().use { sim ->
-            val sc = scope(); val s = ViewerSession(noHttp, sc)
+            val sc = scope(); val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             sim.inject(Outgoing(Msg.ParcelMediaUpdate, WireWriter().str1("http://example.test/live.mp3").uuid(UUID(0, 0)).u8(0).str1("audio/mpeg").str1("Radio").s32(0).s32(0).u8(0).toByteArray(), true))
             val m = eventually { s.parcelMedia.value }
@@ -243,7 +243,7 @@ class SoundProtocolTest {
 
     @Test fun mediaCommandsDrivePlaybackState() = runBlocking {
         FakeSim().use { sim ->
-            val sc = scope(); val s = ViewerSession(noHttp, sc)
+            val sc = scope(); val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             assertEquals(MediaPlayback(), s.mediaPlayback.value)
             command(sim, 2); assertEquals(MediaState.PLAYING, eventually { s.mediaPlayback.value.takeIf { it.state == MediaState.PLAYING } }.state)
@@ -261,7 +261,7 @@ class SoundProtocolTest {
 
     @Test fun unloadClearsTheMedia() = runBlocking {
         FakeSim().use { sim ->
-            val sc = scope(); val s = ViewerSession(noHttp, sc)
+            val sc = scope(); val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             sim.inject(Outgoing(Msg.ParcelMediaUpdate, WireWriter().str1("http://example.test/x.mp4").uuid(UUID(0, 0)).u8(0).toByteArray(), true))
             eventually { s.parcelMedia.value }; command(sim, 2)
@@ -285,7 +285,7 @@ class SoundProtocolTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val sc = scope(); val s = ViewerSession(http, sc)
+            val sc = scope(); val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(west, "http://caps.test/west/seed"))
             queue("west") += parcelEvent(mapOf("MediaURL" to "http://example.test/west.mp4", "MediaID" to UUID.randomUUID()))
             eventually { s.parcelMedia.value }; command(west, 2); eventually { s.mediaPlayback.value.takeIf { it.state == MediaState.PLAYING } }

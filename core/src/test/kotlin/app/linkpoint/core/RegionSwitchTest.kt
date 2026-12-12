@@ -58,7 +58,7 @@ class RegionSwitchTest {
             origin.knownRegions += Triple("Elsewhere", 2000, 2001)
             val caps = Caps()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val s = ViewerSession(caps.http(), scope)
+            val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
             scope.launch { s.notices.collect { notices += it } }
             s.connect(login(origin, caps.seed("origin")))
@@ -97,7 +97,7 @@ class RegionSwitchTest {
         FakeSim("Origin").use { origin ->
             val caps = Caps()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val s = ViewerSession(caps.http(), scope)
+            val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(origin, caps.seed("origin")))
             val ex = try { s.teleport("Nowhere"); null } catch (e: IllegalArgumentException) { e }
             assertNotNull(ex); assertTrue(ex!!.message!!.contains("Nowhere"))
@@ -112,7 +112,7 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west -> FakeSim("East", 1001, 1001).use { east ->
             val caps = Caps()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val s = ViewerSession(caps.http(), scope)
+            val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(west, caps.seed("west")))
             eventually { s.region.value?.takeIf { it.name == "West" } }
             eventually { s.scene.get(5) }
@@ -138,7 +138,7 @@ class RegionSwitchTest {
         FakeSim("Origin", 1000, 1001).use { origin -> FakeSim("Beach", 3000, 3001).use { beach ->
             val caps = Caps()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val s = ViewerSession(caps.http(), scope)
+            val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(origin, caps.seed("origin")))
             eventually { s.region.value?.takeIf { it.name == "Origin" } }
 
@@ -165,7 +165,7 @@ class RegionSwitchTest {
         FakeSim("Origin").use { origin ->
             val caps = Caps()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val s = ViewerSession(caps.http(), scope)
+            val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(origin, caps.seed("origin")))
             lureIm(origin, UUID.randomUUID())
             val offer = eventually { s.offers.value.firstOrNull() }
@@ -181,7 +181,7 @@ class RegionSwitchTest {
         FakeSim("Away", 1000, 1001).use { away -> FakeSim("Home", 500, 501).use { home ->
             val caps = Caps()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val s = ViewerSession(caps.http(), scope)
+            val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(away, caps.seed("away")))
             eventually { s.region.value?.takeIf { it.name == "Away" } }
 
@@ -200,7 +200,7 @@ class RegionSwitchTest {
         FakeSim("Origin").use { origin ->
             val caps = Caps()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val s = ViewerSession(caps.http(), scope)
+            val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
             scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { notices += it } }
             s.connect(login(origin, caps.seed("origin")))
@@ -214,7 +214,7 @@ class RegionSwitchTest {
     }
 
     @Test fun teleportHomeAndLureRequireAConnection() {
-        val s = ViewerSession(Caps().http(), CoroutineScope(Dispatchers.Default))
+        val s = ViewerSession(Caps().http(), CoroutineScope(Dispatchers.Default), endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         assertThrows(IllegalStateException::class.java) { s.teleportHome() }
         assertThrows(IllegalStateException::class.java) { s.acceptOffer(PendingOffer.Lure(UUID.randomUUID(), "x", "y")) }
     }
@@ -226,7 +226,7 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west -> FakeSim("East", 1001, 1001).use { east ->
             val caps = Caps()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val s = ViewerSession(caps.http(), scope)
+            val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(west, caps.seed("west")))
             eventually { s.region.value?.takeIf { it.name == "West" } }
             assertTrue("no circuit to the neighbour before it is announced", east.received.isEmpty())
@@ -254,7 +254,7 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west -> FakeSim("East", 1001, 1001).use { east ->
             val caps = Caps()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val s = ViewerSession(caps.http(), scope)
+            val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(west, caps.seed("west")))
             caps.queue("west").add(enableSimulator(east))
             eventually { east.received.firstOrNull { it == Msg.UseCircuitCode } }
@@ -283,6 +283,7 @@ class RegionSwitchTest {
                         releaseNeighbourWait.await()
                     }
                 },
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
             s.connect(login(west, caps.seed("west")))
             // Advance past the arrival grace period so only the silent neighbour holds back teleport.
@@ -319,6 +320,7 @@ class RegionSwitchTest {
                         delay(10)
                     }
                 },
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
             s.connect(login(west, caps.seed("west")))
             nowMs.addAndGet(3_000L) // past the arrival grace period, so only the neighbour matters
@@ -349,6 +351,7 @@ class RegionSwitchTest {
                     graceDelayMs.complete(ms)
                     releaseGrace.await()
                 },
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
             s.connect(login(west, caps.seed("west")))
             s.teleportHome()
@@ -366,7 +369,7 @@ class RegionSwitchTest {
             home.ignoreFirstClients = 1 // the first arrival is dropped, as OpenSim does into a region with a stale presence
             val caps = Caps()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val s = ViewerSession(caps.http(), scope, handshakeTimeoutMs = 700)
+            val s = ViewerSession(caps.http(), scope, handshakeTimeoutMs = 700, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
             scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { notices += it } }
             s.connect(login(away, caps.seed("away")))
@@ -405,7 +408,7 @@ class RegionSwitchTest {
             home.ignoreFirstClients = 2 // both arrivals are dropped
             val caps = Caps()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val s = ViewerSession(caps.http(), scope, handshakeTimeoutMs = 600)
+            val s = ViewerSession(caps.http(), scope, handshakeTimeoutMs = 600, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
             scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { notices += it } }
             s.connect(login(away, caps.seed("away")))

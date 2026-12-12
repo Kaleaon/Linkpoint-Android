@@ -345,7 +345,7 @@ class LovenseEngineTest {
         FakeSim().use { sim ->
             val sc = testScope()
             try {
-                val session = ViewerSession(http, sc)
+                val session = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(loginFor(sim))
 
                 fun chatFromViewerReplies(): List<Pair<Int, String>> =

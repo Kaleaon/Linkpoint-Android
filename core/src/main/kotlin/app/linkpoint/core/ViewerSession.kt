@@ -184,7 +184,7 @@ data class ViewerTime(
 class ViewerSession(
     private val http: Http,
     private val scope: CoroutineScope,
-    private val circuitFactory: (CoroutineScope, String, Int) -> Circuit = { s, h, p -> Circuit.to(s, h, p) },
+    circuitFactory: ((CoroutineScope, String, Int) -> Circuit)? = null,
     private val clock: () -> Long = System::currentTimeMillis,
     private val handshakeTimeoutMs: Long = 30_000,
     private val silenceTimeoutMs: Long = 60_000,
@@ -206,10 +206,13 @@ class ViewerSession(
     private val reconnectProbeMs: Long = 3_000L,
     private val eventQueueBaseBackoffMs: Long = 1_000L,
     private val meanCollisionCooldownMs: Long = DEFAULT_MEAN_COLLISION_COOLDOWN_MS,
+    private val endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     initialDisplayNameFormat: DisplayNameFormat = DisplayNameFormat.DEFAULT,
     private val objectMetadataFlushWindowMs: Long = OBJECT_METADATA_FLUSH_WINDOW_MS,
     private val settleDelay: suspend (Long) -> Unit = { delay(it) },
 ) {
+    private val circuitFactory: (CoroutineScope, String, Int) -> Circuit =
+        circuitFactory ?: { s, h, p -> Circuit.to(s, h, p, endpointPolicy) }
     private val ids = AtomicLong(1)
     private val pingSeq = java.util.concurrent.atomic.AtomicInteger(0)
     @Volatile private var currentSeedCapability: String = ""
@@ -1685,6 +1688,7 @@ class ViewerSession(
 
     private fun enableChild(ip: String, port: Int, circuitCode: Int = login!!.circuitCode) {
         if (_state.value == ConnectionState.DISCONNECTED) return
+        endpointPolicy.resolveAndValidate(ip)
         // Opening a child circuit while a teleport is under way makes OpenSim race our UseCircuitCode against the
         // teleport's agent update (it throws and the teleport fails); we will be told about the neighbours again on arrival.
         if (teleportInFlight) {
@@ -1760,6 +1764,7 @@ class ViewerSession(
         clearFlight: Boolean = true,
     ) = switchLock.withLock {
         val code = circuitCode
+        endpointPolicy.resolveAndValidate(ip)
         val previous = circuit
         val previousJobs = circuitJobs
         // Stop listening to the old simulator and forget its region *before* the new circuit starts: the new
@@ -1993,7 +1998,7 @@ class ViewerSession(
                     val seedResult = if (reusedCaps != null) {
                         Caps.SeedResult(reusedCaps, null)
                     } else {
-                        Caps.fetchWithFeatures(http, seed, wantedCaps).also {
+                        Caps.fetchWithFeatures(http, seed, wantedCaps, endpointPolicy = endpointPolicy).also {
                             seedCapabilityConsumed = true
                             seedGoneProbes = 0
                         }
@@ -2127,7 +2132,7 @@ class ViewerSession(
                                         startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
                                     } else {
                                         try {
-                                            val fetched = Caps.fetch(http, seed, wantedCaps).also { seedCapabilityConsumed = true }
+                                            val fetched = Caps.fetch(http, seed, wantedCaps, endpointPolicy = endpointPolicy).also { seedCapabilityConsumed = true }
                                             val updated = capabilitySeparator.updateActiveCapabilities(
                                                 expectedGridKey = capGridKey,
                                                 expectedGeneration = capGen,
@@ -2248,7 +2253,7 @@ class ViewerSession(
                         ) {
                             if (currentSeedCapability == seed && !seedCapabilityConsumed && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
                                 try {
-                                    val refreshedResult = Caps.fetchWithFeatures(http, seed, wantedCaps).also { seedCapabilityConsumed = true }
+                                    val refreshedResult = Caps.fetchWithFeatures(http, seed, wantedCaps, endpointPolicy = endpointPolicy).also { seedCapabilityConsumed = true }
                                     val refreshed = refreshedResult.caps
                                     val updated = capabilitySeparator.updateActiveCapabilities(
                                         expectedGridKey = capGridKey,
