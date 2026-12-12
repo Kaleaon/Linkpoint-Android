@@ -49,10 +49,10 @@ class McpWorldHudSafetyContractTest {
             chipIdx in 0 until bellIdx && bellIdx < zenToggleIdx,
         )
         assertTrue(
-            "onOpenCenter must exit Zen mode before opening ActiveWorldTool.MCP_CENTER",
+            "onOpenCenter must exit Zen mode before opening MCP_AGENT destination",
             topRightRow.contains("if (zenMode)") &&
                 topRightRow.contains("onToggleZen()") &&
-                topRightRow.contains("activeTool = ActiveWorldTool.MCP_CENTER"),
+                topRightRow.contains("onOpenMoreDestination(\"MCP_AGENT\")"),
         )
     }
 
@@ -62,8 +62,8 @@ class McpWorldHudSafetyContractTest {
         val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
 
         val minimapBlock = world
-            .substringAfter("// Floating 3D Mini-Map HUD & Compass Waypoint Autopilot Strip")
-            .substringBefore("// Always-reachable live Agent Action Approval Card")
+            .substringAfter("// Floating 3D Mini-Map HUD")
+            .substringBefore("// Bottom Sheet: Camera Modes")
         assertFalse(
             "McpHudKillSwitchChip must not be gated inside the !zenMode minimap block",
             minimapBlock.contains("McpHudKillSwitchChip("),
@@ -73,17 +73,21 @@ class McpWorldHudSafetyContractTest {
             minimapBlock.contains("McpApprovalOverlayCard("),
         )
 
-        val approvalBlock = world
-            .substringAfter("// Always-reachable live Agent Action Approval Card")
-            .substringBefore("// Persistent 3D local chat bar")
+        val bannerQueueBlock = world
+            .substringAfter("// Slot 3 (Top-Center):")
+            .substringBefore("TopCenterBannerKind.LOVENSE_CONSENT ->")
         assertTrue(
-            "Floating McpApprovalOverlayCard must be gated on activeTool != ActiveWorldTool.MCP_CENTER",
-            approvalBlock.contains("if (activeTool != ActiveWorldTool.MCP_CENTER)") &&
-                approvalBlock.contains("McpApprovalOverlayCard("),
+            "MCP approval priority queue input must stay active outside !zenMode",
+            bannerQueueBlock.contains("mcpApprovalPending = mcpPendingApprovals.isNotEmpty()"),
+        )
+        assertTrue(
+            "Floating McpApprovalOverlayCard must render inside TopCenterBannerKind.MCP_APPROVAL",
+            bannerQueueBlock.contains("TopCenterBannerKind.MCP_APPROVAL ->") &&
+                bannerQueueBlock.contains("McpApprovalOverlayCard("),
         )
         assertFalse(
-            "Floating McpApprovalOverlayCard must not be gated on !zenMode",
-            approvalBlock.contains("if (!zenMode)"),
+            "MCP approval banner must not be gated on !zenMode",
+            bannerQueueBlock.contains("mcpApprovalPending = !zenMode"),
         )
 
         // Root.kt still delegates WORLD tab approvals to WorldScreen.

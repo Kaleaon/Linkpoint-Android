@@ -47,6 +47,7 @@ object ImDialog {
     const val TASK_INVENTORY_ACCEPTED = 10
     const val TASK_INVENTORY_DECLINED = 11
     const val SESSION_GROUP_START = 15
+    const val SESSION_INVITE = 16
     const val SESSION_SEND = 17
     const val SESSION_LEAVE = 18
     const val MESSAGE_FROM_OBJECT = 19
@@ -71,7 +72,7 @@ object ImDialog {
 }
 
 /** A message ready to be sent on a circuit. */
-class Outgoing(val id: Int, val body: ByteArray, val reliable: Boolean)
+class Outgoing(val id: Int, val body: ByteArray, val reliable: Boolean, val zeroCoded: Boolean = false)
 
 /** Messages the viewer receives, decoded. Anything not listed arrives as [Unhandled]. */
 sealed class Incoming {
@@ -113,7 +114,7 @@ sealed class Incoming {
         val groups: List<AvatarGroupEntry>,
         val listInProfile: Boolean = true,
     ) : Incoming()
-    /** AvatarAppearance (Low 158): baked texture entry, visual shape parameters, and hover offset for an avatar. */
+    /** AvatarAppearance (Low 158): baked texture entry, visual shape parameters, hover offset, and attachments for an avatar. */
     data class AvatarAppearance(
         val avatarId: UUID,
         val isTrial: Boolean,
@@ -122,6 +123,7 @@ sealed class Incoming {
         val appearanceVersion: Int = 0,
         val cofVersion: Int = 0,
         val hoverHeight: Vec3 = Vec3.ZERO,
+        val attachments: List<Pair<UUID, Int>> = emptyList(),
     ) : Incoming()
     /** AvatarAnimation (High 20): active animation UUIDs currently playing on an avatar. */
     data class AvatarAnimation(
@@ -246,6 +248,16 @@ sealed class Incoming {
         val objectOwner: String,
         val questions: Int,
     ) : Incoming()
+    /** One Data block entry in a ScriptControlChange (Low 193) packet. */
+    data class ScriptControlChangeEntry(
+        val takeControls: Boolean,
+        val controls: Long,
+        val passToAgent: Boolean,
+    )
+    /** ScriptControlChange (Low 193): simulator notification that a script took or released avatar controls. */
+    data class ScriptControlChange(
+        val entries: List<ScriptControlChangeEntry>,
+    ) : Incoming()
     /** AlertMessage (Low 134): simulator broadcast or region alert with optional AlertInfo pairs. */
     data class AlertMessage(
         val message: String,
@@ -358,6 +370,27 @@ sealed class Incoming {
     data class BulkUpdateInventory(
         val agentId: UUID,
         val transactionId: UUID,
+        val folders: List<InventoryFolder>,
+        val items: List<InventoryItem>,
+        val callbackIds: List<Long> = emptyList(),
+    ) : Incoming()
+    /** DeRezAck (Low 292): simulator acknowledgement of a `DeRezObject` request. */
+    data class DeRezAck(
+        val transactionId: UUID,
+        val success: Boolean,
+    ) : Incoming()
+    /** AssetUploadComplete (Low 334): legacy UDP confirmation of an uploaded asset payload. */
+    data class AssetUploadComplete(
+        val assetId: UUID,
+        val assetType: Int,
+        val success: Boolean,
+    ) : Incoming()
+    /** InventoryDescendents (Low 278): UDP reply to FetchInventoryDescendents with folder children. */
+    data class InventoryDescendents(
+        val folderId: UUID,
+        val ownerId: UUID,
+        val version: Int,
+        val descendents: Int,
         val folders: List<InventoryFolder>,
         val items: List<InventoryItem>,
     ) : Incoming()
@@ -856,13 +889,14 @@ object Messages {
         destination: Int = DEST_TAKE_TO_INVENTORY,
         destFolderId: UUID = NULL_UUID,
         groupId: UUID = NULL_UUID,
+        transactionId: UUID = UUID.randomUUID(),
     ): Outgoing {
         require(localIds.size in 1..255)
         val w = agentData(agentId, sessionId)
             .uuid(groupId)
             .u8(destination)
             .uuid(destFolderId)
-            .uuid(UUID.randomUUID()) // TransactionID
+            .uuid(transactionId) // TransactionID
             .u8(1) // PacketCount
             .u8(0) // PacketNumber
             .u8(localIds.size)
@@ -1204,6 +1238,16 @@ object Messages {
         true,
     )
 
+    /** Force the simulator to release all script-captured controls for this agent (ForceScriptControlRelease, Low 192). */
+    fun forceScriptControlRelease(
+        agentId: UUID,
+        sessionId: UUID,
+    ): Outgoing = Outgoing(
+        Msg.ForceScriptControlRelease,
+        agentData(agentId, sessionId).toByteArray(),
+        true,
+    )
+
     /** Request the resident's mute list from the simulator (`MuteListRequest`, Low 262). */
     fun muteListRequest(
         agentId: UUID,
@@ -1387,6 +1431,28 @@ object Messages {
             .u8(wearableType and 0xFF)
             .str1(truncateUtf8Bytes(name, 254))
             .str1(truncateUtf8Bytes(description, 254))
+            .toByteArray(),
+        true,
+    )
+
+    /**
+     * Legacy UDP `AssetUploadRequest` (Low 333) for OpenSim or regions without `UpdateAgentInventory`.
+     * Encodes `AssetBlock { TransactionID, Type (S8), Tempfile, StoreLocal, AssetData (Variable 2) }`.
+     */
+    fun assetUploadRequest(
+        transactionId: UUID,
+        assetType: Int,
+        assetData: ByteArray,
+        tempfile: Boolean = false,
+        storeLocal: Boolean = false,
+    ): Outgoing = Outgoing(
+        Msg.AssetUploadRequest,
+        WireWriter()
+            .uuid(transactionId)
+            .u8(assetType and 0xFF)
+            .bool(tempfile)
+            .bool(storeLocal)
+            .bin2(assetData)
             .toByteArray(),
         true,
     )
@@ -1778,6 +1844,77 @@ object Messages {
         true,
     )
 
+    /** Request folder children over UDP (`FetchInventoryDescendents`, Low 277). */
+    fun fetchInventoryDescendents(
+        agentId: UUID,
+        sessionId: UUID,
+        folderId: UUID,
+        ownerId: UUID = agentId,
+        sortOrder: Int = 1,
+        fetchFolders: Boolean = true,
+        fetchItems: Boolean = true,
+    ) = Outgoing(
+        Msg.FetchInventoryDescendents,
+        agentData(agentId, sessionId)
+            .uuid(folderId)
+            .uuid(ownerId)
+            .s32(sortOrder)
+            .bool(fetchFolders)
+            .bool(fetchItems)
+            .toByteArray(),
+        true,
+    )
+
+    /** Encode an `InventoryDescendents` (Low 278) reply with child folders and items. */
+    fun inventoryDescendents(
+        folderId: UUID,
+        ownerId: UUID,
+        version: Int,
+        descendents: Int,
+        folders: List<InventoryFolder>,
+        items: List<InventoryItem>,
+    ): Outgoing {
+        val w = WireWriter()
+            .uuid(folderId)
+            .uuid(ownerId)
+            .s32(version)
+            .s32(descendents)
+        val folderChunk = folders.take(255)
+        w.u8(folderChunk.size)
+        for (f in folderChunk) {
+            w.uuid(f.id)
+                .uuid(f.parentId ?: NULL_UUID)
+                .u8(f.typeDefault and 0xFF)
+                .str1(f.name.take(63))
+        }
+        val itemChunk = items.take(255)
+        w.u8(itemChunk.size)
+        for (item in itemChunk) {
+            w.uuid(item.id)
+                .uuid(item.parentId)
+                .uuid(item.creatorId)
+                .uuid(item.ownerId)
+                .uuid(item.groupId)
+                .u32(item.baseMask)
+                .u32(item.ownerMask)
+                .u32(item.groupMask)
+                .u32(item.everyoneMask)
+                .u32(item.nextOwnerMask)
+                .bool(item.groupOwned)
+                .uuid(item.assetId ?: NULL_UUID)
+                .u8(item.assetType and 0xFF)
+                .u8(item.invType and 0xFF)
+                .u32(item.flags.toLong() and 0xFFFFFFFFL)
+                .u8(item.saleType and 0xFF)
+                .s32(item.salePrice)
+                .str1(item.name.take(63))
+                .str1(item.description.take(127))
+                .s32(item.creationDate)
+                .u32(item.crc32)
+        }
+        return Outgoing(Msg.InventoryDescendents, w.toByteArray(), true)
+    }
+
     // ---- Object Inspect, Rename, Buy ----
 
     fun objectBuy(
@@ -2119,6 +2256,8 @@ object Messages {
 
     // ---- Avatar Appearance & Wearables ----
 
+    private val DEFAULT_AVATAR_BOUNDING_SIZE = Vec3(0.45f, 0.6f, 1.75f)
+
     fun agentSetAppearance(
         agentId: UUID,
         sessionId: UUID,
@@ -2128,7 +2267,16 @@ object Messages {
         textureEntry: ByteArray = ByteArray(0),
         wearableData: List<Pair<Int, UUID>> = emptyList(),
     ): Outgoing {
-        val resolvedSize = size ?: VisualParams.computeAvatarSize(visualParams)
+        val candidateSize = size ?: VisualParams.computeAvatarSize(visualParams)
+        val resolvedSize = if (
+            candidateSize.x.isFinite() && candidateSize.x > 0.01f &&
+            candidateSize.y.isFinite() && candidateSize.y > 0.01f &&
+            candidateSize.z.isFinite() && candidateSize.z > 0.01f
+        ) {
+            candidateSize
+        } else {
+            DEFAULT_AVATAR_BOUNDING_SIZE
+        }
         val wearableList = wearableData.take(255)
         val count = visualParams.size.coerceAtMost(255)
         val w = agentData(agentId, sessionId)
@@ -2143,7 +2291,7 @@ object Messages {
         for (i in 0 until count) {
             w.u8(visualParams[i].toInt() and 0xFF)
         }
-        return Outgoing(Msg.AgentSetAppearance, w.toByteArray(), true)
+        return Outgoing(Msg.AgentSetAppearance, w.toByteArray(), true, zeroCoded = true)
     }
 
     /** `RebakeAvatarTextures` (Low 87, Trusted, Unencoded): server-to-client request to rebake a texture UUID (also used in tests). */
@@ -2218,6 +2366,27 @@ object Messages {
         true,
     )
 
+    /**
+     * Simulator-only `AgentWearablesUpdate` (Low 382, Trusted, Zerocoded): kept for simulator-side
+     * test mocks; clients must transmit `AgentIsNowWearing` (Low 383) instead.
+     */
+    fun agentWearablesUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        serialNum: Long,
+        wearables: List<WornWearable>,
+    ): Outgoing {
+        val list = wearables.take(255)
+        val w = agentData(agentId, sessionId)
+            .u32(serialNum)
+            .u8(list.size)
+        for (entry in list) {
+            w.uuid(entry.itemId)
+                .uuid(entry.assetId)
+                .u8(entry.wearableType.code and 0xFF)
+        }
+        return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true)
+    }
     fun agentCachedTexture(
         agentId: UUID,
         sessionId: UUID,
@@ -2846,6 +3015,18 @@ object Messages {
                 objectOwner = r.str1(),
                 questions = r.s32(),
             )
+            Msg.ScriptControlChange -> {
+                val count = r.u8()
+                Incoming.ScriptControlChange(
+                    entries = List(count) {
+                        Incoming.ScriptControlChangeEntry(
+                            takeControls = r.u8() != 0,
+                            controls = r.u32(),
+                            passToAgent = r.u8() != 0,
+                        )
+                    },
+                )
+            }
             Msg.SimulatorViewerTime -> Incoming.SimulatorViewerTime(
                 // Single TimeInfo block, no AgentData (message_template.msg:3440-3453).
                 r.u64(), r.u32(), r.u32(), r.vec3(), r.f32(), r.vec3(),
@@ -2894,26 +3075,39 @@ object Messages {
                 val avatar = r.uuid()
                 val isTrial = r.bool()
                 val te = r.bin2()
-                val paramCount = r.u8()
-                val params = ByteArray(paramCount) { r.u8().toByte() }
+                val paramCount = if (r.remaining >= 1) r.u8() else 0
+                val actualParams = minOf(paramCount, r.remaining)
+                val params = ByteArray(actualParams) { r.u8().toByte() }
                 var appVer = 0
                 var cofVer = 0
-                if (r.remaining > 0) {
+                if (r.remaining >= 1) {
                     val dataCount = r.u8()
-                    repeat(dataCount) { i ->
+                    for (i in 0 until dataCount) {
+                        if (r.remaining < 9) break
                         val v = r.u8(); val c = r.s32(); r.u32()
                         if (i == 0) { appVer = v; cofVer = c }
                     }
                 }
                 var hover = Vec3.ZERO
-                if (r.remaining > 0) {
+                if (r.remaining >= 1) {
                     val hoverCount = r.u8()
-                    repeat(hoverCount) { i ->
+                    for (i in 0 until hoverCount) {
+                        if (r.remaining < 12) break
                         val h = r.vec3()
                         if (i == 0) hover = Vec3(h[0], h[1], h[2])
                     }
                 }
-                Incoming.AvatarAppearance(avatar, isTrial, te, params, appVer, cofVer, hover)
+                val attachments = ArrayList<Pair<UUID, Int>>()
+                if (r.remaining >= 1) {
+                    val attachCount = r.u8()
+                    for (i in 0 until attachCount) {
+                        if (r.remaining < 17) break
+                        val id = r.uuid()
+                        val point = r.u8()
+                        attachments += id to point
+                    }
+                }
+                Incoming.AvatarAppearance(avatar, isTrial, te, params, appVer, cofVer, hover, attachments)
             }
             Msg.AvatarAnimation -> {
                 val avatar = r.uuid()
@@ -3299,58 +3493,153 @@ object Messages {
                 serial = r.s16(),
                 filename = r.str1(),
             )
+            Msg.InventoryDescendents -> {
+                val folderId = r.uuid()
+                val ownerId = r.uuid()
+                val version = r.s32()
+                val descendents = r.s32()
+                val folderCount = r.u8()
+                val folders = buildList(folderCount) {
+                    repeat(folderCount) {
+                        val childId = r.uuid()
+                        val parentId = r.uuid()
+                        val type = r.s8()
+                        val name = r.str1()
+                        if (childId != NULL_UUID) {
+                            add(
+                                InventoryFolder(
+                                    id = childId,
+                                    parentId = parentId.takeIf { it != NULL_UUID } ?: folderId,
+                                    name = name,
+                                    typeDefault = type,
+                                    version = 0,
+                                ),
+                            )
+                        }
+                    }
+                }
+                val itemCount = r.u8()
+                val items = buildList(itemCount) {
+                    repeat(itemCount) {
+                        val itemId = r.uuid()
+                        val itemFolderId = r.uuid()
+                        val creatorId = r.uuid()
+                        val itemOwnerId = r.uuid()
+                        val groupId = r.uuid()
+                        val baseMask = r.u32()
+                        val ownerMask = r.u32()
+                        val groupMask = r.u32()
+                        val everyoneMask = r.u32()
+                        val nextOwnerMask = r.u32()
+                        val groupOwned = r.bool()
+                        val assetId = r.uuid().takeIf { it != NULL_UUID }
+                        val assetType = r.s8()
+                        val invType = r.s8()
+                        val flags = r.u32().toInt()
+                        val saleType = r.u8()
+                        val salePrice = r.s32()
+                        val name = r.str1()
+                        val description = r.str1()
+                        val creationDate = r.s32()
+                        val crc = r.u32()
+                        if (itemId != NULL_UUID) {
+                            add(
+                                InventoryItem(
+                                    id = itemId,
+                                    parentId = itemFolderId.takeIf { it != NULL_UUID } ?: folderId,
+                                    name = name,
+                                    assetType = assetType,
+                                    invType = invType,
+                                    description = description,
+                                    assetId = assetId,
+                                    flags = flags,
+                                    creatorId = creatorId,
+                                    ownerId = itemOwnerId,
+                                    groupId = groupId,
+                                    groupOwned = groupOwned,
+                                    baseMask = baseMask,
+                                    ownerMask = ownerMask,
+                                    groupMask = groupMask,
+                                    everyoneMask = everyoneMask,
+                                    nextOwnerMask = nextOwnerMask,
+                                    saleType = saleType,
+                                    salePrice = salePrice,
+                                    creationDate = creationDate,
+                                    crc32 = crc,
+                                ),
+                            )
+                        }
+                    }
+                }
+                Incoming.InventoryDescendents(
+                    folderId = folderId,
+                    ownerId = ownerId,
+                    version = version,
+                    descendents = descendents,
+                    folders = folders,
+                    items = items,
+                )
+            }
             Msg.UpdateCreateInventoryItem -> {
                 val agentId = r.uuid()
                 val simApproved = r.bool()
                 val transactionId = r.uuid()
-                val count = r.u8()
+                val count = if (r.remaining >= 1) r.u8() else 0
+                val items = ArrayList<InventoryItem>(count)
                 val callbackIds = ArrayList<Long>(count)
-                val items = List(count) {
-                    val itemId = r.uuid()
-                    val folderId = r.uuid()
-                    callbackIds += r.u32() // CallbackID
-                    val creatorId = r.uuid()
-                    val ownerId = r.uuid()
-                    val groupId = r.uuid()
-                    val baseMask = r.u32()
-                    val ownerMask = r.u32()
-                    val groupMask = r.u32()
-                    val everyoneMask = r.u32()
-                    val nextOwnerMask = r.u32()
-                    val groupOwned = r.bool()
-                    val assetId = r.uuid().takeIf { it != NULL_UUID }
-                    val assetType = r.s8()
-                    val invType = r.s8()
-                    val flags = r.u32().toInt()
-                    val saleType = r.u8()
-                    val salePrice = r.s32()
-                    val name = r.str1()
-                    val description = r.str1()
-                    val creationDate = r.s32()
-                    val crc = r.u32()
-                    InventoryItem(
-                        id = itemId,
-                        parentId = folderId,
-                        name = name,
-                        assetType = assetType,
-                        invType = invType,
-                        description = description,
-                        assetId = assetId,
-                        flags = flags,
-                        creatorId = creatorId,
-                        ownerId = ownerId,
-                        groupId = groupId,
-                        groupOwned = groupOwned,
-                        baseMask = baseMask,
-                        ownerMask = ownerMask,
-                        groupMask = groupMask,
-                        everyoneMask = everyoneMask,
-                        nextOwnerMask = nextOwnerMask,
-                        saleType = saleType,
-                        salePrice = salePrice,
-                        creationDate = creationDate,
-                        crc32 = crc,
-                    )
+                for (i in 0 until count) {
+                    if (r.remaining <= 0) break
+                    try {
+                        val itemId = r.uuid()
+                        val folderId = r.uuid()
+                        val callbackId = r.u32()
+                        val creatorId = r.uuid()
+                        val ownerId = r.uuid()
+                        val groupId = r.uuid()
+                        val baseMask = r.u32()
+                        val ownerMask = r.u32()
+                        val groupMask = r.u32()
+                        val everyoneMask = r.u32()
+                        val nextOwnerMask = r.u32()
+                        val groupOwned = r.bool()
+                        val assetId = r.uuid().takeIf { it != NULL_UUID }
+                        val assetType = r.s8()
+                        val invType = r.s8()
+                        val flags = r.u32().toInt()
+                        val saleType = r.u8()
+                        val salePrice = r.s32()
+                        val name = r.str1()
+                        val description = r.str1()
+                        val creationDate = r.s32()
+                        val crc = r.u32()
+                        items += InventoryItem(
+                            id = itemId,
+                            parentId = folderId,
+                            name = name,
+                            assetType = assetType,
+                            invType = invType,
+                            description = description,
+                            assetId = assetId,
+                            flags = flags,
+                            creatorId = creatorId,
+                            ownerId = ownerId,
+                            groupId = groupId,
+                            groupOwned = groupOwned,
+                            baseMask = baseMask,
+                            ownerMask = ownerMask,
+                            groupMask = groupMask,
+                            everyoneMask = everyoneMask,
+                            nextOwnerMask = nextOwnerMask,
+                            saleType = saleType,
+                            salePrice = salePrice,
+                            creationDate = creationDate,
+                            crc32 = crc,
+                        )
+                        callbackIds += callbackId
+                    } catch (_: IllegalArgumentException) {
+                        // Tolerate truncated trailing item blocks without crashing the UDP loop.
+                        break
+                    }
                 }
                 Incoming.UpdateCreateInventoryItem(
                     agentId = agentId,
@@ -3363,75 +3652,100 @@ object Messages {
             Msg.BulkUpdateInventory -> {
                 val agentId = r.uuid()
                 val transactionId = r.uuid()
-                val folderCount = r.u8()
-                val folders = List(folderCount) {
-                    val folderId = r.uuid()
-                    val parentId = r.uuid()
-                    val type = r.s8()
-                    val name = r.str1()
-                    InventoryFolder(
-                        id = folderId,
-                        parentId = parentId.takeIf { it != NULL_UUID },
-                        name = name,
-                        typeDefault = type,
-                        version = 0,
-                    )
+                val folderCount = if (r.remaining >= 1) r.u8() else 0
+                val folders = ArrayList<InventoryFolder>(folderCount)
+                var foldersTruncated = false
+                for (i in 0 until folderCount) {
+                    if (r.remaining <= 0) {
+                        foldersTruncated = true
+                        break
+                    }
+                    try {
+                        val folderId = r.uuid()
+                        val parentId = r.uuid()
+                        val type = r.s8()
+                        val name = r.str1()
+                        folders += InventoryFolder(
+                            id = folderId,
+                            parentId = parentId.takeIf { it != NULL_UUID },
+                            name = name,
+                            typeDefault = type,
+                            version = 0,
+                        )
+                    } catch (_: IllegalArgumentException) {
+                        foldersTruncated = true
+                        break
+                    }
                 }
-                val itemCount = r.u8()
-                val items = List(itemCount) {
-                    val itemId = r.uuid()
-                    r.u32() // CallbackID (precedes FolderID in BulkUpdateInventory.ItemData)
-                    val folderId = r.uuid()
-                    val creatorId = r.uuid()
-                    val ownerId = r.uuid()
-                    val groupId = r.uuid()
-                    val baseMask = r.u32()
-                    val ownerMask = r.u32()
-                    val groupMask = r.u32()
-                    val everyoneMask = r.u32()
-                    val nextOwnerMask = r.u32()
-                    val groupOwned = r.bool()
-                    val assetId = r.uuid().takeIf { it != NULL_UUID }
-                    val assetType = r.s8()
-                    val invType = r.s8()
-                    val flags = r.u32().toInt()
-                    val saleType = r.u8()
-                    val salePrice = r.s32()
-                    val name = r.str1()
-                    val description = r.str1()
-                    val creationDate = r.s32()
-                    val crc = r.u32()
-                    InventoryItem(
-                        id = itemId,
-                        parentId = folderId,
-                        name = name,
-                        assetType = assetType,
-                        invType = invType,
-                        description = description,
-                        assetId = assetId,
-                        flags = flags,
-                        creatorId = creatorId,
-                        ownerId = ownerId,
-                        groupId = groupId,
-                        groupOwned = groupOwned,
-                        baseMask = baseMask,
-                        ownerMask = ownerMask,
-                        groupMask = groupMask,
-                        everyoneMask = everyoneMask,
-                        nextOwnerMask = nextOwnerMask,
-                        saleType = saleType,
-                        salePrice = salePrice,
-                        creationDate = creationDate,
-                        crc32 = crc,
-                    )
+                val itemCount = if (!foldersTruncated && r.remaining >= 1) r.u8() else 0
+                val items = ArrayList<InventoryItem>(itemCount)
+                val callbackIds = ArrayList<Long>(itemCount)
+                for (i in 0 until itemCount) {
+                    if (r.remaining <= 0) break
+                    try {
+                        val itemId = r.uuid()
+                        val callbackId = r.u32() // CallbackID precedes FolderID in BulkUpdateInventory.ItemData
+                        val folderId = r.uuid()
+                        val creatorId = r.uuid()
+                        val ownerId = r.uuid()
+                        val groupId = r.uuid()
+                        val baseMask = r.u32()
+                        val ownerMask = r.u32()
+                        val groupMask = r.u32()
+                        val everyoneMask = r.u32()
+                        val nextOwnerMask = r.u32()
+                        val groupOwned = r.bool()
+                        val assetId = r.uuid().takeIf { it != NULL_UUID }
+                        val assetType = r.s8()
+                        val invType = r.s8()
+                        val flags = r.u32().toInt()
+                        val saleType = r.u8()
+                        val salePrice = r.s32()
+                        val name = r.str1()
+                        val description = r.str1()
+                        val creationDate = r.s32()
+                        val crc = r.u32()
+                        items += InventoryItem(
+                            id = itemId,
+                            parentId = folderId,
+                            name = name,
+                            assetType = assetType,
+                            invType = invType,
+                            description = description,
+                            assetId = assetId,
+                            flags = flags,
+                            creatorId = creatorId,
+                            ownerId = ownerId,
+                            groupId = groupId,
+                            groupOwned = groupOwned,
+                            baseMask = baseMask,
+                            ownerMask = ownerMask,
+                            groupMask = groupMask,
+                            everyoneMask = everyoneMask,
+                            nextOwnerMask = nextOwnerMask,
+                            saleType = saleType,
+                            salePrice = salePrice,
+                            creationDate = creationDate,
+                            crc32 = crc,
+                        )
+                        callbackIds += callbackId
+                    } catch (_: IllegalArgumentException) {
+                        // Tolerate truncated trailing item blocks without crashing the UDP loop.
+                        break
+                    }
                 }
                 Incoming.BulkUpdateInventory(
                     agentId = agentId,
                     transactionId = transactionId,
                     folders = folders,
                     items = items,
+                    callbackIds = callbackIds,
                 )
             }
+            Msg.DeRezAck -> Incoming.DeRezAck(
+                transactionId = r.uuid(),
+                success = r.bool(),
+            )
             Msg.ScriptRunningReply -> Incoming.ScriptRunningReply(
                 objectId = r.uuid(),
                 itemId = r.uuid(),
@@ -3572,6 +3886,11 @@ object Messages {
                 }
                 Incoming.AgentWearablesUpdate(aid, sid, serial, wearables)
             }
+            Msg.AssetUploadComplete -> Incoming.AssetUploadComplete(
+                assetId = r.uuid(),
+                assetType = r.s8(),
+                success = r.bool(),
+            )
             Msg.RebakeAvatarTextures -> {
                 Incoming.RebakeAvatarTextures(textureId = r.uuid())
             }
@@ -3582,10 +3901,10 @@ object Messages {
                 val count = if (r.remaining >= 1) r.u8() else 0
                 val entries = ArrayList<Incoming.CachedTextureEntry>(count)
                 for (i in 0 until count) {
-                    if (r.remaining < 18) break
+                    if (r.remaining < 17) break
                     val textureId = r.uuid()
                     val textureIndex = r.u8()
-                    val hostName = r.str1()
+                    val hostName = if (r.remaining >= 1) runCatching { r.str1() }.getOrDefault("") else ""
                     entries.add(Incoming.CachedTextureEntry(textureIndex = textureIndex, textureId = textureId, hostName = hostName))
                 }
                 Incoming.AgentCachedTextureResponse(aid, sid, serial, entries)

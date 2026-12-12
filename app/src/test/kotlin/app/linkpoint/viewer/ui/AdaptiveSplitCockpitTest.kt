@@ -26,12 +26,14 @@ class AdaptiveSplitCockpitTest {
                 SplitCockpitPane.SEARCH,
                 SplitCockpitPane.OUTFITS,
                 SplitCockpitPane.VOICE,
+                SplitCockpitPane.OBJECTS,
+                SplitCockpitPane.PARCEL,
                 SplitCockpitPane.SOUND,
             ),
             SplitCockpitPane.entries,
         )
         assertEquals(
-            listOf("Chat", "People", "Inventory", "Map", "Search", "Outfits", "Voice", "Sound"),
+            listOf("Chat", "People", "Inventory", "Map", "Search", "Outfits", "Voice", "Objects", "Parcel", "Sound"),
             SplitCockpitPane.entries.map { it.label },
         )
         assertEquals(
@@ -43,6 +45,8 @@ class AdaptiveSplitCockpitTest {
                 "split_pane_tab_search",
                 "split_pane_tab_outfits",
                 "split_pane_tab_voice",
+                "split_pane_tab_objects",
+                "split_pane_tab_parcel",
                 "split_pane_tab_sound",
             ),
             SplitCockpitPane.entries.map { "split_pane_tab_${it.name.lowercase()}" },
@@ -76,6 +80,8 @@ class AdaptiveSplitCockpitTest {
         assertTrue(src.contains("SplitCockpitPane.SEARCH -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }"))
         assertTrue(src.contains("SplitCockpitPane.OUTFITS -> OutfitsAppearanceScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(10.dp)) { VoiceControlsSheet(host = host) }"))
+        assertTrue(src.contains("SplitCockpitPane.OBJECTS -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }"))
+        assertTrue(src.contains("SplitCockpitPane.PARCEL -> ParcelAdminScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.SOUND -> SoundScreen(host)"))
         assertTrue(src.contains("role = Role.Tab"))
         assertTrue(src.contains("split_pane_tab_\${pane.name.lowercase()}"))
@@ -87,15 +93,17 @@ class AdaptiveSplitCockpitTest {
 
         val imEffect = rootSrc.substringAfter("LaunchedEffect(imTarget)").substringBefore("val groupTarget")
         assertTrue(imEffect.contains("shouldRouteChatTriggerToDockedCockpit(tab, splitCockpitAvailable)"))
+        assertTrue(imEffect.contains("resolveDeepLinkNavigation("))
         assertTrue(imEffect.contains("splitCockpitEnabled = true"))
-        assertTrue(imEffect.contains("splitPaneTab = SplitCockpitPane.CHAT"))
-        assertTrue(imEffect.contains("tab = Tab.CHAT"))
+        assertTrue(imEffect.contains("SplitCockpitPane.CHAT"))
+        assertTrue(imEffect.contains("destination = nav.destination"))
 
         val groupEffect = rootSrc.substringAfter("LaunchedEffect(groupTarget)").substringBefore("val debugTab")
         assertTrue(groupEffect.contains("shouldRouteChatTriggerToDockedCockpit(tab, splitCockpitAvailable)"))
+        assertTrue(groupEffect.contains("resolveDeepLinkNavigation("))
         assertTrue(groupEffect.contains("splitCockpitEnabled = true"))
-        assertTrue(groupEffect.contains("splitPaneTab = SplitCockpitPane.CHAT"))
-        assertTrue(groupEffect.contains("tab = Tab.CHAT"))
+        assertTrue(groupEffect.contains("SplitCockpitPane.CHAT"))
+        assertTrue(groupEffect.contains("destination = nav.destination"))
 
         val viewportBlock = rootSrc.substringAfter("val worldViewport = remember(host)").substringBefore("val activeContent = remember(host)")
         assertTrue(viewportBlock.contains("movableContentOf"))
@@ -112,12 +120,12 @@ class AdaptiveSplitCockpitTest {
         assertTrue(worldSrc.contains("onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null"))
         assertTrue(worldSrc.contains("LaunchedEffect(isSplitCockpitDocked)"))
         assertTrue(
-            worldSrc.contains("activeTool == ActiveWorldTool.AREA_SEARCH || activeTool == ActiveWorldTool.VOICE_MIXER"),
+            worldSrc.contains("isSplitCockpitDocked && activeTool == ActiveWorldTool.VOICE_MIXER"),
         )
         assertTrue(worldSrc.contains("onOpenDockedPane(SplitCockpitPane.VOICE)"))
         assertTrue(worldSrc.contains("onOpenDockedPane(SplitCockpitPane.SEARCH)"))
         assertTrue(worldSrc.contains("openDocked(SplitCockpitPane.SEARCH)"))
-        assertTrue(worldSrc.contains("ActiveWorldTool.AREA_SEARCH -> if (!isSplitCockpitDocked)"))
+        assertTrue(worldSrc.contains("onOpenMoreDestination(\"AREA_SEARCH\")"))
         assertTrue(worldSrc.contains("ActiveWorldTool.VOICE_MIXER -> if (!isSplitCockpitDocked)"))
     }
 }

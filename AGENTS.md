@@ -26,7 +26,7 @@ CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build t
   - AAR metadata compatibility checks (`compileSdk = 37`, `targetSdk = 35`, Filament version pinned in `gradle/libs.versions.toml`): `./gradlew :app:checkDebugAarMetadata :app:checkReleaseAarMetadata --dependency-verification=strict`
   - Filament shader freshness (recompile `.filamat` bundles with the pinned `matc` and verify no drift): `./tools/compile_materials.sh && git diff --exit-code -- app/src/main/assets/materials`
   - Debug APK: `./gradlew :app:assembleDebug --dependency-verification=strict`
-  - Release APK (R8 minification, resource shrinking, and vital lint): `./gradlew :app:assembleRelease --dependency-verification=strict`
+  - Release APK (R8 minification, resource shrinking, and vital lint) & symbols (R8 `mapping.txt` + native debug symbols when unstripped `.so` libraries are present): `./gradlew :app:assembleRelease :app:mergeReleaseNativeDebugMetadata --dependency-verification=strict --build-cache` (outputs in `app/build/outputs/apk/release/app-release.apk`, `app/build/outputs/mapping/release/mapping.txt`, and `app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip`)
 - Updating Gradle dependency verification metadata after upgrading plugins or dependencies in `gradle/libs.versions.toml`:
   1. Temporarily enable keyservers (or remove `<key-servers enabled="false"/>`) in `gradle/verification-metadata.xml` if new PGP keys must be fetched, then run:
      `./gradlew :core:test :mockgrid:classes :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --write-verification-metadata pgp,sha256 --export-keys`
