@@ -230,7 +230,7 @@ class ReconnectingSimulatorGateTest {
         )
         assertTrue(
             "LslScriptEditorDialog must gate Save & Compile on isConnected",
-            lslEditor.contains("enabled = isConnected && !saving && !loading,"),
+            lslEditor.contains("enabled = isConnected && canSave,"),
         )
         val runningToggleBlock = lslEditor.substringAfter("selected = running,").substringBefore("leadingIcon =")
         assertTrue(
