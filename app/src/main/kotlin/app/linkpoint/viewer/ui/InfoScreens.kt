@@ -1820,25 +1820,6 @@ private fun InventoryActionBottomSheet(
                     InventoryActionLogic.ASSET_BODY_PART -> {
                         val wt = inv.resolveWearableType(item)
                         val wornEntry = wornWearables.values.asSequence().flatten().firstOrNull { it.itemId == item.id || it.itemId == targetId }
-                        if (wt != null && wt.allowsMultipleLayers) {
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
-                                supportingContent = { Text(stringResource(R.string.social_info_wear_on_top_of_layers, wt.label)) },
-                                leadingContent = {
-                                    Icon(
-                                        Icons.Filled.Layers,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                },
-                                modifier = Modifier
-                                    .clickable(role = Role.Button) {
-                                        onDismiss()
-                                        host.session.wearItem(item, replace = false)
-                                    }
-                                    .testTag("inventory_sheet_add_layer"),
-                            )
-                        }
                         SafeListItem(
                             headlineContent = {
                                 Text(if (wt != null) "Wear (Replace ${wt.label})" else "Wear")
@@ -1864,6 +1845,19 @@ private fun InventoryActionBottomSheet(
                                 }
                                 .testTag("inventory_sheet_wear_item"),
                         )
+                        if (wt != null && wt.isStackable) {
+                            SafeListItem(
+                                headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
+                                supportingContent = { Text(stringResource(R.string.social_info_wear_on_top_of_layers, wt.label)) },
+                                leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+                                modifier = Modifier
+                                    .clickable(role = Role.Button) {
+                                        onDismiss()
+                                        host.session.wearItem(item, replace = false)
+                                    }
+                                    .testTag("inventory_sheet_add_layer"),
+                            )
+                        }
                         if (wornEntry != null) {
                             val isMandatory = wornEntry.isMandatoryBodyPart
                             SafeListItem(
@@ -2200,7 +2194,8 @@ fun GroupsScreen(host: ViewerHost) {
                             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { host.session.requestGroupNoticeBody(n.noticeId) },
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { host.session.requestGroupNoticeBody(n.noticeId) },
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -2255,7 +2250,8 @@ fun GroupsScreen(host: ViewerHost) {
                         border = BorderStroke(1.dp, if (isTagActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { selectedGroup = g }
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable(role = Role.Button) { selectedGroup = g }
                             .testTag("group_row_${g.id}"),
                     ) {
                         Row(

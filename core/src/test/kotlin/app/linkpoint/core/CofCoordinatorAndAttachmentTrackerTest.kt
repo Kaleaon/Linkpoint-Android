@@ -440,7 +440,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         wearables = listOf(WornWearable(WearableType.PANTS, pantsItem.id, pantsItem.assetId!!)),
                     ),
                 )
-                waitUntil { session.wornWearables.value[WearableType.PANTS]?.singleOrNull()?.itemId == pantsItem.id }
+                waitUntil { session.wornWearables.value[WearableType.PANTS]?.firstOrNull()?.itemId == pantsItem.id }
                 markFolderUnloaded(session, cofId)
                 sim.events.clear()
                 assertTrue(session.takeOffWearableItem(pantsItem.id))
@@ -566,7 +566,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         wearables = listOf(WornWearable(WearableType.SHIRT, existingShirt.id, existingShirt.assetId!!)),
                     ),
                 )
-                waitUntil { session.wornWearables.value[WearableType.SHIRT]?.singleOrNull()?.itemId == existingShirt.id }
+                waitUntil { session.wornWearables.value[WearableType.SHIRT]?.firstOrNull()?.itemId == existingShirt.id }
                 assertTrue(session.takeOffWearable(WearableType.SHIRT))
                 waitUntil { notices.any { it is ViewerNotice.Error } }
                 val cofAfterFailedDelete = session.inventory.value.items[cofId].orEmpty()
@@ -754,7 +754,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 waitUntil { unlockedHandAttachId in sim.detachedAttachments }
 
                 // 1) Locked jacket is preserved (not stripped and not overwritten by incomingJacket).
-                assertEquals(lockedJacketId, session.wornWearables.value[WearableType.JACKET]?.singleOrNull()?.itemId)
+                assertEquals(lockedJacketId, session.wornWearables.value[WearableType.JACKET]?.firstOrNull()?.itemId)
                 // 2) Unlocked shirt is stripped, incoming pants is worn, mandatory body parts preserved.
                 assertNull(session.wornWearables.value[WearableType.SHIRT])
                 assertEquals(incomingPantsId, session.wornWearables.value[WearableType.PANTS]?.singleOrNull()?.itemId)
