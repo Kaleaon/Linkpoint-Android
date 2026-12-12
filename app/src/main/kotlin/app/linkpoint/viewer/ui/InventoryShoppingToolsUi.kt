@@ -248,7 +248,9 @@ fun InventoryTexturePreviewDialog(
     var pan by remember { mutableStateOf(Offset.Zero) }
     var copiedNotice by remember { mutableStateOf(false) }
 
-    val assetId = item.assetId
+    val inv by host.session.inventory.collectAsState()
+    val resolved = inv.resolveItem(item)
+    val assetId = resolved.assetId.takeUnless { resolved.assetType == InventoryActionLogic.ASSET_LINK }
     LaunchedEffect(assetId, reloadNonce) {
         if (assetId == null) {
             loading = false
