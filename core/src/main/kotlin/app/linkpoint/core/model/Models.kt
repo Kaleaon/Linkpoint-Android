@@ -1486,6 +1486,41 @@ data class ScriptPermissionPrompt(
     }
 }
 
+/**
+ * Active script control capture state updated from simulator `ScriptControlChange` (Low 193) packets.
+ *
+ * [capturedMask] records all `AgentControl` bit flags currently held by scripts. [passOnMask] is the
+ * subset of [capturedMask] where `PassToAgent` is true (normal avatar movement still applies alongside
+ * script control events); controls in [blockedMask] have normal local locomotion suppressed.
+ */
+data class ScriptControlState(
+    val capturedMask: Long = 0L,
+    val passOnMask: Long = 0L,
+) {
+    /** True when one or more scripts currently hold any avatar controls. */
+    val hasCapturedControls: Boolean get() = capturedMask != 0L
+
+    /** Bitmask of captured controls whose normal avatar locomotion is suppressed (`PassToAgent = false`). */
+    val blockedMask: Long get() = capturedMask and passOnMask.inv()
+
+    /** True when all captured controls pass through to the agent (or when no controls are captured). */
+    val passOn: Boolean get() = blockedMask == 0L
+
+    /** True when any primary-fire / mouse button control (`LBUTTON` or `ML_LBUTTON`) is captured. */
+    val hasButtonCapture: Boolean get() = (capturedMask and BUTTON_CAPTURE_MASK) != 0L
+
+    /** True when [controlBit] is captured by a script with `PassToAgent = false`. */
+    fun isBlocked(controlBit: Long): Boolean = (blockedMask and controlBit) != 0L
+
+    companion object {
+        val NONE = ScriptControlState()
+
+        /** Bitmask covering `LBUTTON_DOWN`, `LBUTTON_UP`, `ML_LBUTTON_DOWN`, and `ML_LBUTTON_UP` (bits 28–31). */
+        const val BUTTON_CAPTURE_MASK: Long =
+            0x10000000L or 0x20000000L or 0x40000000L or 0x80000000L
+    }
+}
+
 /** Standard Second Life attachment point IDs (0 = Default/Last worn, 1..55). */
 object AttachmentPoints {
     val ALL: List<Pair<Int, String>> =

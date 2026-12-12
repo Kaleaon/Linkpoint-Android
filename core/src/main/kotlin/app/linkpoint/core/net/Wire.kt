@@ -169,7 +169,10 @@ object Msg {
     val PickDelete = low(186)
     val ScriptQuestion = low(188)
     val ScriptAnswerYes = low(189)
-
+    /** ForceScriptControlRelease: Low 192, NotTrusted, Unencoded (message_template.msg). Forces simulator to release all script-captured controls for this agent. */
+    val ForceScriptControlRelease = low(192)
+    /** ScriptControlChange: Low 193, Trusted, Unencoded (message_template.msg). Simulator notification of script-captured controls and pass-through behavior. */
+    val ScriptControlChange = low(193)
     /** LoadURL: Low 194, Trusted, Zerocoded (message_template.msg). An object script's llLoadURL web link prompt. */
     val LoadURL = low(194)
     val ParcelPropertiesUpdate = low(198)
@@ -722,4 +725,12 @@ object AgentControl {
     const val TURN_LEFT = 0x2000000L
     const val TURN_RIGHT = 0x4000000L
     const val AWAY = 0x8000000L
+    /** Primary fire / left mouse button down outside Mouselook (1 << 28). */
+    const val LBUTTON_DOWN = 0x10000000L
+    /** Primary fire / left mouse button up outside Mouselook (1 << 29). */
+    const val LBUTTON_UP = 0x20000000L
+    /** Primary fire / left mouse button down in Mouselook (1 << 30). */
+    const val ML_LBUTTON_DOWN = 0x40000000L
+    /** Primary fire / left mouse button up in Mouselook (1 << 31). */
+    const val ML_LBUTTON_UP = 0x80000000L
 }

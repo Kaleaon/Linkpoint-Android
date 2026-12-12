@@ -247,6 +247,16 @@ sealed class Incoming {
         val objectOwner: String,
         val questions: Int,
     ) : Incoming()
+    /** One Data block entry in a ScriptControlChange (Low 193) packet. */
+    data class ScriptControlChangeEntry(
+        val takeControls: Boolean,
+        val controls: Long,
+        val passToAgent: Boolean,
+    )
+    /** ScriptControlChange (Low 193): simulator notification that a script took or released avatar controls. */
+    data class ScriptControlChange(
+        val entries: List<ScriptControlChangeEntry>,
+    ) : Incoming()
     /** AlertMessage (Low 134): simulator broadcast or region alert with optional AlertInfo pairs. */
     data class AlertMessage(
         val message: String,
@@ -1218,6 +1228,16 @@ object Messages {
     ): Outgoing = Outgoing(
         Msg.ScriptAnswerYes,
         agentData(agentId, sessionId).uuid(taskId).uuid(itemId).s32(questions).toByteArray(),
+        true,
+    )
+
+    /** Force the simulator to release all script-captured controls for this agent (ForceScriptControlRelease, Low 192). */
+    fun forceScriptControlRelease(
+        agentId: UUID,
+        sessionId: UUID,
+    ): Outgoing = Outgoing(
+        Msg.ForceScriptControlRelease,
+        agentData(agentId, sessionId).toByteArray(),
         true,
     )
 
@@ -2966,6 +2986,18 @@ object Messages {
                 objectOwner = r.str1(),
                 questions = r.s32(),
             )
+            Msg.ScriptControlChange -> {
+                val count = r.u8()
+                Incoming.ScriptControlChange(
+                    entries = List(count) {
+                        Incoming.ScriptControlChangeEntry(
+                            takeControls = r.u8() != 0,
+                            controls = r.u32(),
+                            passToAgent = r.u8() != 0,
+                        )
+                    },
+                )
+            }
             Msg.SimulatorViewerTime -> Incoming.SimulatorViewerTime(
                 // Single TimeInfo block, no AgentData (message_template.msg:3440-3453).
                 r.u64(), r.u32(), r.u32(), r.vec3(), r.f32(), r.vec3(),
