@@ -57,6 +57,8 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.BuildConfig
+import app.linkpoint.viewer.LocalGridRuntime
+import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -134,9 +136,10 @@ internal object LoginMfaUiLogic {
         customStartMode: Boolean,
         hasSelectedDestination: Boolean,
         mfaInput: String,
+        passwordOptional: Boolean = false,
     ): Boolean {
         if (ui is LoginUi.Working) return false
-        if (name.isBlank() || password.isEmpty() || !tosAccepted) return false
+        if (name.isBlank() || (!passwordOptional && password.isEmpty()) || !tosAccepted) return false
         if (customStartMode && !hasSelectedDestination) return false
         if (ui is LoginUi.NeedsMfa && LoginClient.sanitizeMfaToken(mfaInput).isEmpty()) return false
         return true
@@ -148,6 +151,7 @@ internal object LoginMfaUiLogic {
 fun LoginScreen(host: ViewerHost) {
     val prefs = host.prefs
     val ui by host.loginUi.collectAsState()
+    val localGridStatus by LocalGridRuntime.status.collectAsState()
     val disconnectNotice by host.lastDisconnectNotice.collectAsState()
     val paletteKey by host.palette.collectAsState()
     val layoutKey by host.layout.collectAsState()
@@ -162,6 +166,7 @@ fun LoginScreen(host: ViewerHost) {
     val presetGrids = remember { Grid.ALL }
     var gridKey by rememberSaveable { mutableStateOf(prefs.gridKey) }
     val grid = remember(gridKey, customGrids) { Grid.byKey(gridKey, customGrids) }
+    val localHostingPasswordOptional = grid.key == Grid.LOCAL.key && localGridStatus is LocalGridStatus.Hosting
     var name by rememberSaveable { mutableStateOf(prefs.rememberedName) }
     var rememberMe by rememberSaveable { mutableStateOf(prefs.remember) }
     var savePassword by rememberSaveable { mutableStateOf(prefs.savePasswordEnabled) }
@@ -636,7 +641,7 @@ fun LoginScreen(host: ViewerHost) {
             Spacer(Modifier.height(4.dp))
 
             disconnectNotice?.let { notice ->
-                val canReconnect = !working && name.isNotBlank() && password.isNotEmpty() && tosAccepted
+                val canReconnect = !working && name.isNotBlank() && (password.isNotEmpty() || localHostingPasswordOptional) && tosAccepted
                 val reconnectLabel = if (!notice.regionName.isNullOrBlank()) {
                     stringResource(R.string.login_reconnect_region, notice.regionName)
                 } else {
@@ -898,6 +903,7 @@ fun LoginScreen(host: ViewerHost) {
                 customStartMode = customStartMode,
                 hasSelectedDestination = selectedDest != null,
                 mfaInput = mfa,
+                passwordOptional = localHostingPasswordOptional,
             )
             val submitLogin = {
                 host.login(grid, name, password, rememberMe, start, mfa, savePassword, tosAccepted)

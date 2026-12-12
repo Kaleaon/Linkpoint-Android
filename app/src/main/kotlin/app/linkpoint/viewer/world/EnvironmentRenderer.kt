@@ -578,8 +578,9 @@ class EnvironmentRenderer(
         // modified for the underwater state here — the viewer's
         // `getModifiedWaterFogDensity`, applied in
         // `LLSettingsVOWater::applySpecial` (`llsettingsvo.cpp:1130-1131`) —
-        // and the eye position itself is pushed per frame by `refog`, so the
-        // fog tracks the live camera rather than the ~1/s sync cadence.
+        // while the eye position itself is read directly in-shader via
+        // Filament's `getWorldCameraPosition()`, so camera movement needs no
+        // per-frame fog uniform broadcasts.
         lighting.fogColor = f3(w.fogColor)
         val modifiedFogDensity = WaterFog.modifiedWaterFogDensity(w.fogDensity, w.fogMod, eyeBelow)
         lighting.fogDensity = modifiedFogDensity.toFloat()

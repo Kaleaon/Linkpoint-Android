@@ -358,7 +358,10 @@ class AsyncMaterialPreloadAndStagedInitTest {
             ),
             GlesShaderLibrary.CORE_PROGRAMS,
         )
-        assertEquals(8, GlesShaderLibrary.DEFERRED_PROGRAMS.size)
+        assertEquals(
+            GlesShaderProgramId.entries.size - GlesShaderLibrary.CORE_PROGRAMS.size,
+            GlesShaderLibrary.DEFERRED_PROGRAMS.size,
+        )
         assertEquals(
             GlesShaderProgramId.entries.toSet(),
             (GlesShaderLibrary.CORE_PROGRAMS + GlesShaderLibrary.DEFERRED_PROGRAMS).toSet(),
@@ -398,7 +401,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
         assertEquals(0, lib.warmUpNext(maxPrograms = 1))
         assertEquals(6, compiledOrder.size)
 
-        // Stage 3: Drain remaining 6 deferred shaders at <= 2 per frame.
+        // Stage 3: Drain remaining deferred shaders at <= 2 per frame.
         var frames = 0
         while (lib.hasPendingDeferredPrograms && frames < 10) {
             lib.beginFrame(maxCompilesPerFrame = 2)
@@ -408,14 +411,15 @@ class AsyncMaterialPreloadAndStagedInitTest {
             assertTrue("Per-frame compiles ($compiledThisFrame) must not exceed budget 2", compiledThisFrame in 1..2)
             frames++
         }
+        val totalShaders = GlesShaderProgramId.entries.size
         assertFalse(lib.hasPendingDeferredPrograms)
-        assertEquals(12, compiledOrder.size)
-        assertEquals(12, lib.compileRecords().size)
+        assertEquals(totalShaders, compiledOrder.size)
+        assertEquals(totalShaders, lib.compileRecords().size)
 
         // Failed GOD_RAYS shader is memoized and not retried on subsequent frames.
         lib.beginFrame(maxCompilesPerFrame = 2)
         assertNull(lib[GlesShaderProgramId.GOD_RAYS])
-        assertEquals(12, compiledOrder.size)
+        assertEquals(totalShaders, compiledOrder.size)
         val godRaysRecord = lib.compileRecords().first { it.name == GlesShaderProgramId.GOD_RAYS.programName }
         assertEquals("simulated driver error", godRaysRecord.error)
     }
@@ -502,7 +506,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
         )
         stagedLib.compileCore()
 
-        assertEquals(12, eagerCount)
+        assertEquals(GlesShaderProgramId.entries.size, eagerCount)
         assertEquals(4, stagedCount)
         assertTrue("Staged core init must compile strictly fewer shaders than eager compileAll", stagedCount * 3 <= eagerCount)
     }

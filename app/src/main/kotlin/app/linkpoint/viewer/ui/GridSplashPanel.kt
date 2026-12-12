@@ -1,6 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.webkit.RenderProcessGoneDetail
@@ -16,10 +20,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,11 +47,13 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
-import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 enum class GridSplashTab(val label: String) {
     SPLASH("Splash"),
@@ -70,15 +78,24 @@ fun GridSplashPanel(
 ) {
     var activeTab by rememberSaveable { mutableStateOf(GridSplashTab.SPLASH) }
     var liveInfo by remember(grid.key) { mutableStateOf<GridLiveInfo?>(null) }
+    var infoError by remember(grid.key) { mutableStateOf<String?>(null) }
     var loadingInfo by remember(grid.key) { mutableStateOf(false) }
     var refreshNonce by remember { mutableIntStateOf(0) }
-    val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
 
     LaunchedEffect(grid.key, refreshNonce) {
         loadingInfo = true
-        liveInfo = runCatching { host.fetchGridLiveInfo(grid) }.getOrNull()
-        loadingInfo = false
+        infoError = null
+        try {
+            liveInfo = host.fetchGridLiveInfo(grid)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            liveInfo = null
+            infoError = e.message?.takeIf { it.isNotBlank() } ?: "Could not load live grid status."
+        } finally {
+            loadingInfo = false
+        }
     }
 
     val splashTargetUrl = remember(grid, liveInfo) {
@@ -92,7 +109,7 @@ fun GridSplashPanel(
 
     ThemedToolPanel(
         title = grid.label,
-        subtitle = liveInfo?.statusDescription ?: "Live Grid Splash & Destinations",
+        subtitle = liveInfo?.statusDescription ?: if (infoError != null) "Live status unavailable" else "Live Grid Splash & Destinations",
         modifier = modifier.testTag("grid_splash_panel"),
         headerActions = {
             IconButton(
@@ -222,8 +239,9 @@ fun GridSplashPanel(
                 GridInfoDetails(
                     grid = grid,
                     info = liveInfo,
+                    error = infoError,
                     loading = loadingInfo,
-                    onRefresh = { scope.launch { refreshNonce++ } },
+                    onRefresh = { refreshNonce++ },
                 )
             }
         }
@@ -234,6 +252,7 @@ fun GridSplashPanel(
 private fun GridInfoDetails(
     grid: Grid,
     info: GridLiveInfo?,
+    error: String?,
     loading: Boolean,
     onRefresh: () -> Unit,
 ) {
@@ -258,10 +277,16 @@ private fun GridInfoDetails(
                     style = MaterialTheme.typography.titleSmall,
                     color = cs.primary,
                 )
-                val statusText = info?.statusDescription ?: if (loading) "Checking…" else "—"
-                val statusColor = when (info?.statusIndicator) {
-                    "none" -> cs.primary
-                    "minor", "major", "critical" -> cs.error
+                val statusText = when {
+                    info?.statusDescription != null -> info.statusDescription
+                    loading -> "Checking…"
+                    error != null -> "Unavailable"
+                    else -> "—"
+                }
+                val statusColor = when {
+                    info?.statusIndicator == "none" -> cs.primary
+                    info?.statusIndicator in setOf("minor", "major", "critical") -> cs.error
+                    error != null && !loading -> cs.error
                     else -> cs.onSurfaceVariant
                 }
                 Text(stringResource(R.string.shell_grid_splash_status, statusText), style = MaterialTheme.typography.bodySmall, color = statusColor)
@@ -272,6 +297,52 @@ private fun GridInfoDetails(
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
+                }
+            }
+        }
+
+        if (error != null && !loading) {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = cs.errorContainer.copy(alpha = 0.35f),
+                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .linkpointPoliteStatus()
+                    .testTag("grid_info_error"),
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Warning,
+                            contentDescription = null,
+                            tint = cs.error,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onErrorContainer,
+                        )
+                    }
+                    ThemedButton(
+                        onClick = onRefresh,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("grid_info_retry"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.action_retry))
+                    }
                 }
             }
         }
@@ -334,6 +405,8 @@ private fun SlurlWebView(
     var lastLoaded by remember { mutableStateOf("") }
     var retryCount by remember(reloadKey, url) { mutableIntStateOf(0) }
     var crashOrErrorMessage by remember(reloadKey, url, retryCount) { mutableStateOf<String?>(null) }
+    var browserLaunchError by remember(reloadKey, url, retryCount) { mutableStateOf<String?>(null) }
+    var linkCopied by remember(reloadKey, url, retryCount) { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
     DisposableEffect(reloadKey, url, retryCount) {
@@ -383,15 +456,62 @@ private fun SlurlWebView(
                     }
                     ThemedButton(
                         onClick = {
+                            browserLaunchError = null
+                            linkCopied = false
                             runCatching {
                                 context.startActivity(
                                     Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                                 )
+                            }.onFailure { err ->
+                                browserLaunchError = when (err) {
+                                    is ActivityNotFoundException -> "No browser app is available to open this link."
+                                    else -> err.message?.takeIf { it.isNotBlank() }
+                                        ?: "Could not open link in an external browser."
+                                }
                             }
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     ) {
                         Text(stringResource(R.string.shell_grid_splash_open_in_browser))
+                    }
+                }
+                browserLaunchError?.let { errMsg ->
+                    Spacer(Modifier.height(10.dp))
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .linkpointPoliteStatus()
+                            .testTag("slurl_webview_browser_error"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = errMsg,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                            ThemedButton(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    cm?.setPrimaryClip(ClipData.newPlainText("Grid Link", url))
+                                    linkCopied = true
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("slurl_webview_copy_link"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (linkCopied) "Link Copied" else "Copy Link")
+                            }
+                        }
                     }
                 }
             }
