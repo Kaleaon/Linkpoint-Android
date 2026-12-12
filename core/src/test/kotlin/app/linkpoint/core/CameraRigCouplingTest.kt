@@ -8,14 +8,14 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.Vec3
-import kotlin.math.PI
-import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.abs
 
 class CameraRigCouplingTest {
 
@@ -400,6 +400,167 @@ class CameraRigCouplingTest {
         rig.pitch = 0.32f
         rig.handleTouchDrag(deltaXPx = 0f, deltaYPx = 50f)
         assertTrue("ORBIT touch drag down still increases orbit elevation pitch", rig.pitch > 0.32f)
+    }
+
+    @Test
+    fun orbitAndTouchDragTiltUpwardConsistentlyAcrossAllModes() {
+        val avatarPos = Vec3(128f, 128f, 25f)
+        for (targetMode in CameraMode.entries) {
+            val rig = CameraRig()
+            rig.mode = targetMode
+            rig.pitch = 0f
+            val beforePose = rig.resolveMono(avatarPos)
+            val beforeZ = (beforePose.center - beforePose.eye).z
+
+            rig.orbit(deltaYaw = 0f, deltaPitch = 0.2f)
+            val afterPose = rig.resolveMono(avatarPos)
+            val afterZ = (afterPose.center - afterPose.eye).z
+            assertTrue(
+                "orbit(0, +0.2) must increase look.z in $targetMode (before=$beforeZ, after=$afterZ)",
+                afterZ > beforeZ,
+            )
+        }
+
+        for (targetMode in listOf(CameraMode.ORBIT, CameraMode.FOCUS, CameraMode.MOUSELOOK)) {
+            val rig = CameraRig()
+            rig.mode = targetMode
+            rig.pitch = 0f
+            val beforePose = rig.resolveMono(avatarPos)
+            val beforeZ = (beforePose.center - beforePose.eye).z
+
+            rig.handleTouchDrag(deltaXPx = 0f, deltaYPx = -60f)
+            val afterPose = rig.resolveMono(avatarPos)
+            val afterZ = (afterPose.center - afterPose.eye).z
+            assertTrue(
+                "handleTouchDrag(0, -60) must increase look.z in $targetMode (before=$beforeZ, after=$afterZ)",
+                afterZ > beforeZ,
+            )
+        }
+    }
+
+    @Test
+    fun modeTransitionsAndPersistencePreserveLookDirectionAndRawBookmarks() {
+        val avatarPos = Vec3(128f, 128f, 25f)
+
+        // Direct mode mutation (as in PhototoolsDrawer) negates and clamps pitch across MOUSELOOK boundary.
+        val rig = CameraRig()
+        rig.mode = CameraMode.ORBIT
+        rig.pitch = 0.32f
+        val orbitLookZ = (rig.resolveMono(avatarPos).center - rig.resolveMono(avatarPos).eye).z
+        assertTrue(orbitLookZ < 0f)
+
+        rig.mode = CameraMode.MOUSELOOK
+        assertEquals(-0.32f, rig.pitch, 1e-4f)
+        val mouselookLookZ = (rig.resolveMono(avatarPos).center - rig.resolveMono(avatarPos).eye).z
+        assertTrue(mouselookLookZ < 0f)
+
+        rig.mode = CameraMode.ORBIT
+        assertEquals(0.32f, rig.pitch, 1e-4f)
+
+        // Clamping when crossing the MOUSELOOK boundary in both directions.
+        rig.pitch = 1.4f
+        rig.mode = CameraMode.MOUSELOOK
+        assertEquals(-1.2f, rig.pitch, 1e-4f)
+        rig.pitch = 0.9f
+        rig.mode = CameraMode.ORBIT
+        assertEquals(-0.45f, rig.pitch, 1e-4f)
+
+        // All mode transition helpers convert pitch cleanly without double-negating.
+        rig.mode = CameraMode.ORBIT
+        rig.pitch = 0.32f
+        rig.distance = CameraRig.MIN_DISTANCE
+        rig.zoom(-0.5f)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(-0.32f, rig.pitch, 1e-4f)
+        rig.zoom(0.5f)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(0.32f, rig.pitch, 1e-4f)
+
+        rig.mode = CameraMode.MOUSELOOK
+        rig.pitch = -0.32f
+        rig.pan(deltaRight = 0.5f, deltaUp = 0f)
+        assertEquals(CameraMode.FREE_PAN, rig.mode)
+        assertEquals(0.32f, rig.pitch, 1e-4f)
+
+        rig.mode = CameraMode.MOUSELOOK
+        rig.pitch = -0.32f
+        rig.focusOn(Vec3(130f, 130f, 26f))
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertEquals(0.32f, rig.pitch, 1e-4f)
+
+        rig.mode = CameraMode.MOUSELOOK
+        rig.pitch = -0.32f
+        rig.enterMovementFollow(0.4f)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(0.32f, rig.pitch, 1e-4f)
+
+        rig.mode = CameraMode.MOUSELOOK
+        rig.pitch = -0.32f
+        rig.enterCameraOnlyOrbit()
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertEquals(0.32f, rig.pitch, 1e-4f)
+
+        rig.mode = CameraMode.MOUSELOOK
+        rig.pitch = -0.32f
+        rig.enterCameraOnlyPan()
+        assertEquals(CameraMode.FREE_PAN, rig.mode)
+        assertEquals(0.32f, rig.pitch, 1e-4f)
+
+        rig.cycleMode()
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(-0.32f, rig.pitch, 1e-4f)
+        rig.cycleMode()
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(0.32f, rig.pitch, 1e-4f)
+
+        // copyFrom and applyBookmark restore raw mode and pitch without flipping sign.
+        val mouselookSrc = CameraRig().apply {
+            mode = CameraMode.MOUSELOOK
+            pitch = -0.32f
+        }
+        val orbitDst = CameraRig().apply {
+            mode = CameraMode.ORBIT
+            pitch = 0.5f
+        }
+        orbitDst.copyFrom(mouselookSrc)
+        assertEquals(CameraMode.MOUSELOOK, orbitDst.mode)
+        assertEquals(-0.32f, orbitDst.pitch, 1e-5f)
+
+        val orbitSrc = CameraRig().apply {
+            mode = CameraMode.ORBIT
+            pitch = 0.44f
+        }
+        orbitDst.copyFrom(orbitSrc)
+        assertEquals(CameraMode.ORBIT, orbitDst.mode)
+        assertEquals(0.44f, orbitDst.pitch, 1e-5f)
+
+        orbitDst.applyBookmark(
+            CameraBookmark(id = "ml", name = "ML", yaw = 0.2f, pitch = -0.38f, distance = 2f, mode = CameraMode.MOUSELOOK),
+        )
+        assertEquals(CameraMode.MOUSELOOK, orbitDst.mode)
+        assertEquals(-0.38f, orbitDst.pitch, 1e-5f)
+
+        orbitDst.applyBookmark(
+            CameraBookmark(id = "orb", name = "ORB", yaw = 0.2f, pitch = 0.38f, distance = 5f, mode = CameraMode.ORBIT),
+        )
+        assertEquals(CameraMode.ORBIT, orbitDst.mode)
+        assertEquals(0.38f, orbitDst.pitch, 1e-5f)
+
+        // captureCustomAngle in MOUSELOOK negates pitch so snapToCustomAngle restores the same look direction in ORBIT.
+        val mlRig = CameraRig()
+        mlRig.mode = CameraMode.MOUSELOOK
+        mlRig.yaw = 0.5f
+        mlRig.pitch = -0.35f
+        val captured = mlRig.captureCustomAngle(avatarYaw = 0.5f)
+        assertEquals(0.35f, captured.pitchRad, 1e-4f)
+        assertFalse(captured.decouplesAvatar)
+
+        val restored = CameraRig()
+        restored.snapToCustomAngle(captured, avatarYaw = 0.5f)
+        assertEquals(CameraMode.ORBIT, restored.mode)
+        assertEquals(0.35f, restored.pitch, 1e-4f)
+        val restoredPose = restored.resolveMono(avatarPos)
+        assertTrue((restoredPose.center - restoredPose.eye).z < 0f)
     }
 
     @Test

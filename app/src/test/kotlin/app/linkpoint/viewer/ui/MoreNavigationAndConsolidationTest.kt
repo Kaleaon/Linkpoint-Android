@@ -105,15 +105,16 @@ class MoreNavigationAndConsolidationTest {
 
     @Test
     fun outfitsInventoryAndAreaSearchConsolidateDuplicateToolsAndRemoveDeadScreens() {
+        val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
         val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
         val infoSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt")
         val areaSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt")
         val moreSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
 
-        assertTrue("OutfitsAppearanceScreen must keep Outfits tab", outfitsSrc.contains("outfits_tab_outfits"))
-        assertTrue("OutfitsAppearanceScreen must keep Appearance tab", outfitsSrc.contains("outfits_tab_appearance"))
-        assertFalse("OutfitsAppearanceScreen must remove redundant Body Shape tab", outfitsSrc.contains("outfits_tab_shape"))
-        assertFalse("OutfitsAppearanceScreen must remove redundant Body Shape Studio tab", outfitsSrc.contains("outfits_tab_shape_studio"))
+        assertTrue("Unified shell must keep Outfits tab tag", rootSrc.contains("outfits_tab_outfits"))
+        assertTrue("Unified shell must keep Appearance tab tag", rootSrc.contains("outfits_tab_appearance"))
+        assertFalse("Unified shell must remove redundant Body Shape tab tag", rootSrc.contains("outfits_tab_shape"))
+        assertFalse("Unified shell must remove redundant Body Shape Studio tab tag", rootSrc.contains("outfits_tab_shape_studio"))
         assertFalse("OutfitsAppearanceScreen must remove BodyShapeSlidersTab", outfitsSrc.contains("fun BodyShapeSlidersTab"))
         assertFalse("OutfitsAppearanceScreen must remove BodyShapeStudioTab", outfitsSrc.contains("fun BodyShapeStudioTab"))
         assertFalse("OutfitsAppearanceScreen must remove Wear & Rez tab", outfitsSrc.contains("outfits_tab_wear"))

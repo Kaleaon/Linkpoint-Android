@@ -310,16 +310,60 @@ class ScreenSubViewRegistry(
     }
 
     companion object {
+        const val SCREEN_WORLD = "WORLD"
         const val SCREEN_CHAT = "CHAT"
         const val SCREEN_PEOPLE = "PEOPLE"
         const val SCREEN_RADAR = "RADAR"
         const val SCREEN_MAP = "MAP"
-        const val SCREEN_WORLD = "WORLD"
+        const val SCREEN_INVENTORY = "INVENTORY"
+        const val SCREEN_PROFILE = "PROFILE"
+        const val SCREEN_GROUPS = "GROUPS"
+        const val SCREEN_NOTICES = "NOTICES"
+        const val SCREEN_TELEPORT = "TELEPORT"
+        const val SCREEN_SETTINGS = "SETTINGS"
+        const val SCREEN_CACHE = "CACHE"
+        const val SCREEN_DIAGNOSTICS = "DIAGNOSTICS"
         const val SCREEN_OUTFITS = "OUTFITS"
+        const val SCREEN_OBJECTS = "OBJECTS"
+        const val SCREEN_PARCEL = "PARCEL"
+        const val SCREEN_TRANSACTIONS = "TRANSACTIONS"
+        const val SCREEN_MUTE_LIST = "MUTE_LIST"
+        const val SCREEN_OFFLINE_GRID = "OFFLINE_GRID"
+        const val SCREEN_GRID_CONSOLE = "GRID_CONSOLE"
+        const val SCREEN_SEARCH = "SEARCH"
         const val SCREEN_BUILD = "BUILD"
+
+        /** All 21 canonical screen keys matching `CSUB` in linkpoint-design `constants.js`. */
+        val CANONICAL_SCREENS: Set<String> = linkedSetOf(
+            SCREEN_WORLD,
+            SCREEN_CHAT,
+            SCREEN_PEOPLE,
+            SCREEN_RADAR,
+            SCREEN_MAP,
+            SCREEN_INVENTORY,
+            SCREEN_PROFILE,
+            SCREEN_GROUPS,
+            SCREEN_NOTICES,
+            SCREEN_TELEPORT,
+            SCREEN_SETTINGS,
+            SCREEN_CACHE,
+            SCREEN_DIAGNOSTICS,
+            SCREEN_OUTFITS,
+            SCREEN_OBJECTS,
+            SCREEN_PARCEL,
+            SCREEN_TRANSACTIONS,
+            SCREEN_MUTE_LIST,
+            SCREEN_OFFLINE_GRID,
+            SCREEN_GRID_CONSOLE,
+            SCREEN_SEARCH,
+        )
 
         /** Canonical screen-to-sub-view table (`CSUB`) shared across all layout packs. */
         val CSUB: Map<String, List<SubViewEntry>> = linkedMapOf(
+            SCREEN_WORLD to listOf(
+                SubViewEntry(id = "cam", label = "Camera", shortLabel = "CAM", code = "01"),
+                SubViewEntry(id = "gfx", label = "Graphics", shortLabel = "GFX", code = "02"),
+            ),
             SCREEN_CHAT to listOf(
                 SubViewEntry(id = "local", label = "Local", shortLabel = "LOC", code = "01"),
                 SubViewEntry(id = "im", label = "Messages", shortLabel = "IM", code = "02"),
@@ -331,20 +375,81 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "offline", label = "Offline", shortLabel = "OFF", code = "03"),
             ),
             SCREEN_RADAR to listOf(
-                SubViewEntry(id = "nearby", label = "Nearby", shortLabel = "NBY", code = "01"),
-                SubViewEntry(id = "friends", label = "Friends", shortLabel = "FRD", code = "02"),
+                SubViewEntry(id = "avatar", label = "Avatar", shortLabel = "AVATAR", code = "01"),
+                SubViewEntry(id = "object", label = "Object", shortLabel = "OBJECT", code = "02"),
             ),
             SCREEN_MAP to listOf(
-                SubViewEntry(id = "region", label = "Region", shortLabel = "REG", code = "01"),
-                SubViewEntry(id = "landmarks", label = "Landmarks", shortLabel = "LMK", code = "02"),
+                SubViewEntry(id = "world", label = "World", shortLabel = "WORLD", code = "01"),
+                SubViewEntry(id = "mini", label = "Mini", shortLabel = "MINI", code = "02"),
             ),
-            SCREEN_WORLD to listOf(
-                SubViewEntry(id = "cam", label = "Camera", shortLabel = "CAM", code = "01"),
-                SubViewEntry(id = "gfx", label = "Graphics", shortLabel = "GFX", code = "02"),
+            SCREEN_INVENTORY to listOf(
+                SubViewEntry(id = "all", label = "All", shortLabel = "ALL", code = "01"),
+                SubViewEntry(id = "recent", label = "Recent", shortLabel = "RECENT", code = "02"),
+                SubViewEntry(id = "worn", label = "Worn", shortLabel = "WORN", code = "03"),
+            ),
+            SCREEN_PROFILE to listOf(
+                SubViewEntry(id = "2nd_life", label = "2nd Life", shortLabel = "2ND LIFE", code = "01"),
+                SubViewEntry(id = "picks", label = "Picks", shortLabel = "PICKS", code = "02"),
+            ),
+            SCREEN_GROUPS to listOf(
+                SubViewEntry(id = "groups", label = "Groups", shortLabel = "GROUPS", code = "01"),
+                SubViewEntry(id = "roles", label = "Roles", shortLabel = "ROLES", code = "02"),
+            ),
+            SCREEN_NOTICES to listOf(
+                SubViewEntry(id = "im", label = "IM", shortLabel = "IM", code = "01"),
+                SubViewEntry(id = "system", label = "System", shortLabel = "SYSTEM", code = "02"),
+            ),
+            SCREEN_TELEPORT to listOf(
+                SubViewEntry(id = "landmark", label = "Landmark", shortLabel = "LANDMARK", code = "01"),
+                SubViewEntry(id = "history", label = "History", shortLabel = "HISTORY", code = "02"),
+            ),
+            SCREEN_SETTINGS to listOf(
+                SubViewEntry(id = "prefs", label = "Prefs", shortLabel = "PREFS", code = "01"),
+                SubViewEntry(id = "cache", label = "Cache", shortLabel = "CACHE", code = "02"),
+            ),
+            SCREEN_CACHE to listOf(
+                SubViewEntry(id = "prefs", label = "Prefs", shortLabel = "PREFS", code = "01"),
+                SubViewEntry(id = "cache", label = "Cache", shortLabel = "CACHE", code = "02"),
+            ),
+            SCREEN_DIAGNOSTICS to listOf(
+                SubViewEntry(id = "agni", label = "Agni", shortLabel = "AGNI", code = "01"),
+                SubViewEntry(id = "aditi", label = "Aditi", shortLabel = "ADITI", code = "02"),
             ),
             SCREEN_OUTFITS to listOf(
                 SubViewEntry(id = "outfits", label = "Outfits", shortLabel = "WORN", code = "01"),
                 SubViewEntry(id = "appearance", label = "Appearance", shortLabel = "APP", code = "02"),
+            ),
+            SCREEN_OBJECTS to listOf(
+                SubViewEntry(id = "nearby", label = "Nearby", shortLabel = "NEARBY", code = "01"),
+                SubViewEntry(id = "inspect", label = "Inspect", shortLabel = "INSPECT", code = "02"),
+            ),
+            SCREEN_PARCEL to listOf(
+                SubViewEntry(id = "general", label = "General", shortLabel = "GENERAL", code = "01"),
+                SubViewEntry(id = "media", label = "Media", shortLabel = "MEDIA", code = "02"),
+            ),
+            SCREEN_TRANSACTIONS to listOf(
+                SubViewEntry(id = "all", label = "All", shortLabel = "ALL", code = "01"),
+                SubViewEntry(id = "payments", label = "Payments", shortLabel = "PAYMENTS", code = "02"),
+            ),
+            SCREEN_MUTE_LIST to listOf(
+                SubViewEntry(id = "avatars", label = "Avatars", shortLabel = "AVATARS", code = "01"),
+                SubViewEntry(id = "objects", label = "Objects", shortLabel = "OBJECTS", code = "02"),
+            ),
+            SCREEN_OFFLINE_GRID to listOf(
+                SubViewEntry(id = "status", label = "Status", shortLabel = "STATUS", code = "01"),
+                SubViewEntry(id = "account", label = "Account", shortLabel = "ACCOUNT", code = "02"),
+                SubViewEntry(id = "oar", label = "OAR", shortLabel = "OAR", code = "03"),
+                SubViewEntry(id = "assets", label = "Assets", shortLabel = "ASSETS", code = "04"),
+                SubViewEntry(id = "cache", label = "Cache", shortLabel = "CACHE", code = "05"),
+            ),
+            SCREEN_GRID_CONSOLE to listOf(
+                SubViewEntry(id = "all", label = "All", shortLabel = "ALL", code = "01"),
+                SubViewEntry(id = "errors", label = "Errors", shortLabel = "ERRORS", code = "02"),
+            ),
+            SCREEN_SEARCH to listOf(
+                SubViewEntry(id = "friends", label = "Friends", shortLabel = "FRIENDS", code = "01"),
+                SubViewEntry(id = "nearby", label = "Nearby", shortLabel = "NEARBY", code = "02"),
+                SubViewEntry(id = "search", label = "Search", shortLabel = "SEARCH", code = "03"),
             ),
             SCREEN_BUILD to listOf(
                 SubViewEntry(id = "create", label = "Create", shortLabel = "NEW", code = "01"),
@@ -1111,6 +1216,7 @@ class ViewerHost(
         chatScreenVisible.value = next > 0
     }
     val subViews = ScreenSubViewRegistry()
+    val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val activeMoreSubscreen = MutableStateFlow<String?>(null)
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)

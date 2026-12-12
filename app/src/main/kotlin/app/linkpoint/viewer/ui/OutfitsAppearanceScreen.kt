@@ -93,7 +93,6 @@ import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -251,30 +250,10 @@ fun OutfitsAppearanceScreen(
     modifier: Modifier = Modifier,
 ) {
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
-    val outfitEntries = remember { host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_OUTFITS) }
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_OUTFITS] ?: "outfits"
     var focusShapeSlotNonce by remember { mutableIntStateOf(0) }
 
     Column(modifier = modifier.fillMaxSize()) {
-        ThemedSegmentedSubViewBar(
-            entries = outfitEntries,
-            selectedId = activeSubView,
-            onSelect = { targetId ->
-                host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, targetId)
-            },
-            labelProvider = { entry ->
-                when (entry.id) {
-                    "outfits" -> stringResource(R.string.settings_outfits_appearance_outfits)
-                    else -> stringResource(R.string.settings_outfits_appearance_body_shape)
-                }
-            },
-            testTagProvider = { entry ->
-                when (entry.id) {
-                    "outfits" -> "outfits_tab_outfits"
-                    else -> "outfits_tab_appearance"
-                }
-            },
-        )
         when (activeSubView) {
             "outfits" -> OutfitsAndWornTab(
                 host = host,
