@@ -682,12 +682,10 @@ internal fun GraphicsSettingsPanel(
                     channel = BackgroundNotificationChannel.PRIVATE_IM,
                     onOpenChannelSettings = { ch ->
                         host.backgroundNotifications.ensureChannelsRegistered()
-                        try {
+                        val _ = runCatching {
                             ctx.startActivity(
                                 BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
                             )
-                        } catch (_: Exception) {
-                            // Ignore if settings activity cannot be resolved
                         }
                     },
                     toggleTag = "settings_notify_private_im_toggle",
@@ -705,12 +703,10 @@ internal fun GraphicsSettingsPanel(
                     channel = BackgroundNotificationChannel.GROUP_CHAT,
                     onOpenChannelSettings = { ch ->
                         host.backgroundNotifications.ensureChannelsRegistered()
-                        try {
+                        val _ = runCatching {
                             ctx.startActivity(
                                 BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
                             )
-                        } catch (_: Exception) {
-                            // Ignore if settings activity cannot be resolved
                         }
                     },
                     toggleTag = "settings_notify_group_chat_toggle",
@@ -728,12 +724,10 @@ internal fun GraphicsSettingsPanel(
                     channel = BackgroundNotificationChannel.LOCAL_CHAT,
                     onOpenChannelSettings = { ch ->
                         host.backgroundNotifications.ensureChannelsRegistered()
-                        try {
+                        val _ = runCatching {
                             ctx.startActivity(
                                 BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
                             )
-                        } catch (_: Exception) {
-                            // Ignore if settings activity cannot be resolved
                         }
                     },
                     toggleTag = "settings_notify_local_chat_toggle",
@@ -751,12 +745,10 @@ internal fun GraphicsSettingsPanel(
                     channel = BackgroundNotificationChannel.WORLD_ALERTS,
                     onOpenChannelSettings = { ch ->
                         host.backgroundNotifications.ensureChannelsRegistered()
-                        try {
+                        val _ = runCatching {
                             ctx.startActivity(
                                 BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
                             )
-                        } catch (_: Exception) {
-                            // Ignore if settings activity cannot be resolved
                         }
                     },
                     toggleTag = "settings_notify_world_alerts_toggle",

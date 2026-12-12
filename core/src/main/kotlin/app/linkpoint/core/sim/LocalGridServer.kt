@@ -398,49 +398,47 @@ class LocalGridServer(
     private fun inventory(body: ByteArray, owner: Account): HttpResponse {
         val request = Llsd.parseXml(body) as? Map<*, *> ?: throw IllegalArgumentException("Missing inventory request")
         val folders = request["folders"] as? List<*> ?: emptyList<Any>()
-        val id = ((folders.firstOrNull() as? Map<*, *>)?.get("folder_id") as? UUID)
-            ?: return xml(Llsd.toXml(mapOf("folders" to emptyList<Any>())))
         val inv = owner.inventory
-        val (folderRecord, categories, items) = synchronized(inv.lock) {
-            val f = inv.folders[id] ?: return xml(Llsd.toXml(mapOf("folders" to emptyList<Any>())))
-            val childFolders = inv.folders.values
-                .filter { it.parentId == id }
-                .map { child ->
-                    mapOf(
-                        "category_id" to child.id,
-                        "parent_id" to id,
-                        "name" to child.name,
-                        "type_default" to child.typeDefault,
-                        "version" to child.version,
-                    )
-                }
-            val childItems = inv.items.values
-                .filter { it.parentId == id }
-                .map { item ->
-                    mapOf(
-                        "item_id" to item.id,
-                        "parent_id" to item.parentId,
-                        "name" to item.name,
-                        "type" to item.assetType,
-                        "inv_type" to item.invType,
-                        "desc" to item.description,
-                        "asset_id" to (item.assetId ?: Messages.NULL_UUID),
-                        "owner_id" to item.ownerId,
-                    )
-                }
-            Triple(f, childFolders, childItems)
+        val responseFolders = synchronized(inv.lock) {
+            folders.mapNotNull { entry ->
+                val id = (entry as? Map<*, *>)?.get("folder_id") as? UUID ?: return@mapNotNull null
+                val folderRecord = inv.folders[id] ?: return@mapNotNull null
+                val categories = inv.folders.values
+                    .filter { it.parentId == id }
+                    .map { child ->
+                        mapOf(
+                            "category_id" to child.id,
+                            "parent_id" to id,
+                            "name" to child.name,
+                            "type_default" to child.typeDefault,
+                            "version" to child.version,
+                        )
+                    }
+                val items = inv.items.values
+                    .filter { it.parentId == id }
+                    .map { item ->
+                        mapOf(
+                            "item_id" to item.id,
+                            "parent_id" to item.parentId,
+                            "name" to item.name,
+                            "type" to item.assetType,
+                            "inv_type" to item.invType,
+                            "desc" to item.description,
+                            "asset_id" to (item.assetId ?: Messages.NULL_UUID),
+                            "owner_id" to item.ownerId,
+                        )
+                    }
+                mapOf(
+                    "folder_id" to id,
+                    "owner_id" to owner.id,
+                    "version" to folderRecord.version,
+                    "descendents" to categories.size + items.size,
+                    "categories" to categories,
+                    "items" to items,
+                )
+            }
         }
-        val bodyMap = mapOf(
-            "folders" to listOf(mapOf(
-                "folder_id" to id,
-                "owner_id" to owner.id,
-                "version" to folderRecord.version,
-                "descendents" to categories.size + items.size,
-                "categories" to categories,
-                "items" to items,
-            )),
-        )
-        return xml(Llsd.toXml(bodyMap))
+        return xml(Llsd.toXml(mapOf("folders" to responseFolders)))
     }
 
     private fun inventorySkeleton(owner: Account): List<Map<String, Any>> {
