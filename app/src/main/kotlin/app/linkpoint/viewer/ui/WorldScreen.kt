@@ -72,7 +72,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Vibration
@@ -391,8 +391,6 @@ fun WorldScreen(
     val hideSelfMouselook by host.hideSelfInMouselook.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     LaunchedEffect(renderer, hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
-    val lovenseConfig by host.lovenseConfig.collectAsState()
-    val lovenseStatus by host.session.lovenseStatus.collectAsState()
     val performHaptic = rememberHapticPerformer()
     val xrIpdMm by host.xrIpdMm.collectAsState()
     LaunchedEffect(renderer, xrIpdMm, stereoEnabled) {
@@ -441,6 +439,8 @@ fun WorldScreen(
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val rlvaVisionSphere by host.session.rlvaVisionSphere.collectAsState()
+    val lovenseConfig by host.lovenseConfig.collectAsState()
+    val lovenseStatus by host.lovenseStatus.collectAsState()
     val pendingTeleportPrompt by host.pendingTeleportPrompt.collectAsState()
     val pendingChatCommandPrompt by host.pendingChatCommandPrompt.collectAsState()
     val groupInspectorState by host.groupInspectorState.collectAsState()
@@ -1607,8 +1607,6 @@ fun WorldScreen(
                         }
                     }
 
-                    LovenseConsentBanner(host = host)
-
                     // Automatic Filament -> OpenGL ES fallback notice banner (dismissible)
                     AnimatedVisibility(
                         visible = renderBackendStatus.showFallbackBanner,
@@ -1824,6 +1822,48 @@ fun WorldScreen(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("world_stand_up_chip"),
+                            )
+                        }
+                        if (lovenseConfig.enabled) {
+                            if (lovenseStatus.isActiveOutput) {
+                                ThemedHudChip(
+                                    label = "STOP Toys",
+                                    icon = Icons.Filled.StopCircle,
+                                    active = true,
+                                    accent = cs.error,
+                                    onClick = { host.panicStopLovense() },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics { contentDescription = "Panic stop all Lovense toys" }
+                                        .testTag("world_lovense_panic_stop_chip"),
+                                )
+                            }
+                            ThemedHudChip(
+                                label = when {
+                                    lovenseStatus.panicStopped -> "Lovense · PAUSED"
+                                    lovenseStatus.activeSessions.isNotEmpty() -> "Lovense (${lovenseStatus.activeSessions.size})"
+                                    else -> "Lovense"
+                                },
+                                icon = Icons.Filled.Vibration,
+                                checked = lovenseStatus.isActiveOutput || lovenseStatus.panicStopped || activeTool == ActiveWorldTool.LOVENSE_CONTROL,
+                                stateDescription = when {
+                                    lovenseStatus.panicStopped -> "Paused"
+                                    lovenseStatus.isActiveOutput -> "Active output"
+                                    activeTool == ActiveWorldTool.LOVENSE_CONTROL -> "Controls open"
+                                    else -> "Idle"
+                                },
+                                accent = if (lovenseStatus.panicStopped || lovenseStatus.isActiveOutput) cs.error else cs.tertiary,
+                                onClick = {
+                                    selectedPick = null
+                                    activeTool = if (activeTool == ActiveWorldTool.LOVENSE_CONTROL) {
+                                        ActiveWorldTool.NONE
+                                    } else {
+                                        ActiveWorldTool.LOVENSE_CONTROL
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("world_lovense_badge"),
                             )
                         }
                         if (activeBeacon != null) {
@@ -3486,7 +3526,7 @@ fun WorldScreen(
                             }
                             if (lovenseConfig.enabled) {
                                 ThemedHudChip(
-                                    label = if (lovenseStatus.panicStopped) "Lovense · Paused" else "Lovense",
+                                    label = if (lovenseStatus.panicStopped) "Lovense · PAUSED" else "Lovense",
                                     icon = Icons.Filled.Vibration,
                                     checked = lovenseStatus.isActiveOutput,
                                     stateDescription = when {
@@ -3494,25 +3534,25 @@ fun WorldScreen(
                                         lovenseStatus.isActiveOutput -> "Active output"
                                         else -> "Idle"
                                     },
-                                    accent = cs.tertiary,
+                                    accent = if (lovenseStatus.panicStopped || lovenseStatus.isActiveOutput) cs.error else cs.tertiary,
                                     onClick = {
                                         selectedPick = null
                                         activeTool = ActiveWorldTool.LOVENSE_CONTROL
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("world_lovense_badge"),
+                                        .testTag("world_tools_lovense_chip"),
                                 )
                                 ThemedHudChip(
                                     label = "Panic Stop",
-                                    icon = Icons.Filled.Stop,
+                                    icon = Icons.Filled.StopCircle,
                                     active = lovenseStatus.isActiveOutput,
                                     stateDescription = if (lovenseStatus.isActiveOutput) "Output active" else "Standby",
                                     accent = cs.error,
                                     onClick = { host.panicStopLovense() },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("world_lovense_panic_stop_chip"),
+                                        .testTag("world_tools_lovense_panic_stop_chip"),
                                 )
                             }
                             if (developerMode && !diagnosticPickMode) {

@@ -100,7 +100,9 @@ import app.linkpoint.core.tools.AoSet
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.core.tools.LovenseApiResult
 import app.linkpoint.core.tools.LovenseConfig
+import app.linkpoint.core.tools.LovenseStatusSnapshot
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.SlurlDestination
@@ -583,6 +585,9 @@ class ViewerHost(
     val glowOn = MutableStateFlow(prefs.glowOn)
     /** Firestorm-compatible RLVa toggle — strictly OFF by default. */
     val rlvaEnabled = MutableStateFlow(prefs.rlvaEnabled)
+    /** Opt-in Lovense Standard API local bridge configuration — strictly OFF by default. */
+    val lovenseConfig = MutableStateFlow(prefs.loadLovenseConfig())
+    val lovenseStatus: StateFlow<LovenseStatusSnapshot> get() = session.lovenseStatus
     /** Policy controlling which object owners may issue RLVa `@commands` — defaults to [RlvaOwnerVerificationMode.OWNER_ONLY]. */
     val rlvaOwnerVerificationMode = MutableStateFlow(prefs.rlvaOwnerVerificationMode)
     /** User-configured allowlist of trusted foreign owner UUIDs for [RlvaOwnerVerificationMode.TRUSTED_OWNERS]. */
@@ -822,9 +827,6 @@ class ViewerHost(
     val phototoolsSkyState = MutableStateFlow(PhototoolsSkyState())
     /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops. */
     val cinematicLook = MutableStateFlow(prefs.loadCinematicLook())
-    /** Opt-in Lovense local bridge configuration (strictly disabled by default). */
-    val lovenseConfig = MutableStateFlow(prefs.loadLovenseConfig())
-    val lovenseStatus get() = session.lovenseStatus
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
     val avatarPoseState = MutableStateFlow(AvatarPoseState.INACTIVE)
     val customPosePresets = MutableStateFlow(AvatarPoser.parsePresets(prefs.savedPosePresetsJson))
@@ -878,6 +880,7 @@ class ViewerHost(
         session.voice.setPttToggleMode(prefs.voicePttToggleMode)
         session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
         session.setRlvaEnabled(prefs.rlvaEnabled)
+        session.configureLovense(lovenseConfig.value)
         session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
         session.setRlvaTrustedOwners(rlvaTrustedOwners.value)
         backgroundCache.start()
@@ -1087,7 +1090,6 @@ class ViewerHost(
                 busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
             ),
         )
-        session.lovense.updateConfig(lovenseConfig.value)
         // Drive built-in client-side Animation Overrider whenever locomotion or AO profile changes.
         scope.launch {
             kotlinx.coroutines.flow.combine(
@@ -2414,6 +2416,78 @@ class ViewerHost(
         session.setRlvaEnabled(on)
     }
 
+    fun setLovenseEnabled(on: Boolean) {
+        prefs.lovenseEnabled = on
+        val updated = lovenseConfig.value.copy(enabled = on).normalized()
+        lovenseConfig.value = updated
+        session.configureLovense(updated)
+    }
+
+    fun updateLovenseEndpoint(
+        host: String,
+        httpPort: Int,
+        httpsPort: Int,
+        useHttps: Boolean,
+    ) {
+        val cleanHost = host.trim().ifBlank { LovenseConfig.DEFAULT_HOST }
+        val cleanHttpPort = httpPort.coerceIn(1, 65535)
+        val cleanHttpsPort = httpsPort.coerceIn(1, 65535)
+        prefs.lovenseHost = cleanHost
+        prefs.lovenseHttpPort = cleanHttpPort
+        prefs.lovenseHttpsPort = cleanHttpsPort
+        prefs.lovenseUseHttps = useHttps
+        val updated = lovenseConfig.value.copy(
+            host = cleanHost,
+            httpPort = cleanHttpPort,
+            httpsPort = cleanHttpsPort,
+            useHttps = useHttps,
+        ).normalized()
+        lovenseConfig.value = updated
+        session.configureLovense(updated)
+    }
+
+    fun setLovenseIntensityCap(cap: Int) {
+        val clamped = cap.coerceIn(LovenseConfig.MIN_INTENSITY_CAP, LovenseConfig.MAX_INTENSITY_CAP)
+        prefs.lovenseIntensityCap = clamped
+        val updated = lovenseConfig.value.copy(intensityCap = clamped).normalized()
+        lovenseConfig.value = updated
+        session.configureLovense(updated)
+    }
+
+    suspend fun discoverLovenseToys(): LovenseApiResult = session.lovense.discoverToys()
+
+    suspend fun sendLovenseTestPulse(): LovenseApiResult = session.lovense.sendTestPulse()
+
+    fun panicStopLovense() = session.lovense.panicStop()
+
+    fun resumeLovense() = session.lovense.resume()
+
+    fun approveLovensePrompt(
+        objectId: UUID,
+        approveOwnerForSession: Boolean = false,
+        trustOwnerPermanently: Boolean = false,
+    ) {
+        val updatedTrusted = session.lovense.approvePrompt(
+            objectId = objectId,
+            approveOwnerForSession = approveOwnerForSession,
+            trustOwnerPermanently = trustOwnerPermanently,
+        )
+        if (trustOwnerPermanently) {
+            prefs.saveLovenseTrustedOwners(updatedTrusted)
+            lovenseConfig.value = lovenseConfig.value.copy(trustedOwners = updatedTrusted)
+        }
+    }
+
+    fun denyLovensePrompt(objectId: UUID) = session.lovense.denyPrompt(objectId)
+
+    fun revokeLovenseObject(objectId: UUID) = session.lovense.revokeObject(objectId)
+
+    fun revokeLovenseOwner(ownerId: UUID) {
+        val updatedTrusted = session.lovense.revokeOwner(ownerId)
+        prefs.saveLovenseTrustedOwners(updatedTrusted)
+        lovenseConfig.value = lovenseConfig.value.copy(trustedOwners = updatedTrusted)
+    }
+
     fun setRlvaOwnerVerificationMode(mode: RlvaOwnerVerificationMode) {
         prefs.rlvaOwnerVerificationMode = mode
         rlvaOwnerVerificationMode.value = mode
@@ -2590,17 +2664,13 @@ class ViewerHost(
     }
 
     // ---- Lovense Local Bridge (Opt-In, strictly OFF by default) ----
-    fun setLovenseEnabled(enabled: Boolean) {
-        updateLovenseConfig(lovenseConfig.value.copy(enabled = enabled))
-    }
-
     fun updateLovenseConfig(next: LovenseConfig) {
         val clamped = next.copy(
             host = next.host.trim().ifBlank { LovenseConfig.DEFAULT_HOST },
             httpPort = next.httpPort.coerceIn(1, 65535),
             httpsPort = next.httpsPort.coerceIn(1, 65535),
             intensityCap = next.intensityCap.coerceIn(LovenseConfig.MIN_INTENSITY_CAP, LovenseConfig.MAX_INTENSITY_CAP),
-        )
+        ).normalized()
         prefs.lovenseEnabled = clamped.enabled
         prefs.lovenseHost = clamped.host
         prefs.lovenseHttpPort = clamped.httpPort
@@ -2609,46 +2679,10 @@ class ViewerHost(
         prefs.lovenseIntensityCap = clamped.intensityCap
         prefs.saveLovenseTrustedOwners(clamped.trustedOwners)
         lovenseConfig.value = clamped
-        session.lovense.updateConfig(clamped)
-    }
-
-    fun approveLovensePrompt(
-        objectId: UUID,
-        approveOwnerForSession: Boolean = false,
-        trustOwnerPermanently: Boolean = false,
-    ) {
-        val trusted = session.lovense.approvePrompt(
-            objectId = objectId,
-            approveOwnerForSession = approveOwnerForSession,
-            trustOwnerPermanently = trustOwnerPermanently,
-        )
-        if (trusted != lovenseConfig.value.trustedOwners) {
-            prefs.saveLovenseTrustedOwners(trusted)
-            lovenseConfig.update { it.copy(trustedOwners = trusted) }
-        }
-    }
-
-    fun denyLovensePrompt(objectId: UUID) {
-        session.lovense.denyPrompt(objectId)
-    }
-
-    fun panicStopLovense() {
-        session.lovense.panicStop()
-    }
-
-    fun resumeLovense() {
-        session.lovense.resume()
+        session.configureLovense(clamped)
     }
 
     fun lovenseResume() = resumeLovense()
-
-    fun discoverLovenseToys() {
-        scope.launch { runCatching { session.lovense.discoverToys() } }
-    }
-
-    fun sendLovenseTestPulse() {
-        scope.launch { runCatching { session.lovense.sendTestPulse() } }
-    }
 
     // ---- Black Dragon–Inspired Avatar Poser Studio ----
     fun setAvatarPoserEnabled(enabled: Boolean) {
