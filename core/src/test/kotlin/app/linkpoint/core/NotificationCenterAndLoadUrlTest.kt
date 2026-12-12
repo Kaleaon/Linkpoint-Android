@@ -770,7 +770,7 @@ class NotificationCenterAndLoadUrlTest {
             )
 
             val sc = scope()
-            val session = ViewerSession(noHttp, sc, notificationStore = store)
+            val session = ViewerSession(noHttp, sc, notificationStore = store, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val liveEvents = java.util.Collections.synchronizedList(mutableListOf<NotificationRecord>())
             val collector = sc.launch {
                 session.liveNotifications.collect { liveEvents.add(it) }
