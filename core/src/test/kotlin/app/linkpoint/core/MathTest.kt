@@ -50,6 +50,44 @@ class MathTest {
     }
 
     @Test
+    fun quatSlerpHandlesMidpointHemisphereFlipAndSmallAngles() {
+        val a = Quat.IDENTITY
+        val b = Quat.aroundZ((PI / 2.0).toFloat())
+        val mid = Quat.slerp(a, b, 0.5f)
+        val expectedMid = Quat.aroundZ((PI / 4.0).toFloat())
+        assertEquals(expectedMid.x, mid.x, 1e-5f)
+        assertEquals(expectedMid.y, mid.y, 1e-5f)
+        assertEquals(expectedMid.z, mid.z, 1e-5f)
+        assertEquals(expectedMid.w, mid.w, 1e-5f)
+
+        // Negated target represents the same orientation; slerp must take shortest path.
+        val negatedB = Quat(-b.x, -b.y, -b.z, -b.w)
+        val midNeg = Quat.slerp(a, negatedB, 0.5f)
+        assertEquals(1f, kotlin.math.abs(midNeg.dot(expectedMid)), 1e-5f)
+
+        // Near-identical quaternions take the nlerp path cleanly and stay unit-length.
+        val tiny = Quat.aroundZ(1e-4f)
+        val nearMid = Quat.slerp(a, tiny, 0.5f)
+        assertEquals(1f, sqrt(nearMid.dot(nearMid)), 1e-6f)
+    }
+
+    @Test
+    fun quatStepAngularVelocityAdvancesAndPreservesUnitLength() {
+        var q = Quat.IDENTITY
+        val omega = Vec3(0f, 0f, (PI / 2.0).toFloat()) // 90 deg/s around +Z
+        repeat(100) {
+            q = q.stepAngularVelocity(omega, 0.01f)
+            assertEquals(1f, sqrt(q.dot(q)), 1e-5f)
+        }
+        val expected = Quat.aroundZ((PI / 2.0).toFloat())
+        assertEquals(1f, kotlin.math.abs(q.dot(expected)), 1e-4f)
+
+        // Zero dt or zero omega keeps orientation unchanged.
+        assertEquals(1f, kotlin.math.abs(expected.stepAngularVelocity(Vec3.ZERO, 0.5f).dot(expected)), 1e-6f)
+        assertEquals(1f, kotlin.math.abs(expected.stepAngularVelocity(omega, 0f).dot(expected)), 1e-6f)
+    }
+
+    @Test
     fun smoothstepEvaluatesCurveAndEqualEdgeGuard() {
         assertEquals(0f, smoothstep(0f, 1f, -0.5f), 1e-6f)
         assertEquals(0f, smoothstep(0f, 1f, 0f), 1e-6f)
@@ -167,5 +205,46 @@ class MathTest {
         assertEquals(0f, withPrev[12], 1e-6f)
         assertEquals(0.6f, withPrev[13], 1e-6f)
         assertEquals(0.8f, withPrev[14], 1e-6f)
+    }
+
+    @Test
+    fun quatEulerDegreesRoundTripsAndPackedXyzEnforcesNonNegativeW() {
+        val cases = listOf(
+            Vec3(0f, 0f, 0f),
+            Vec3(0f, 0f, 45f),
+            Vec3(30f, -20f, 60f),
+            Vec3(-45f, 35f, -120f),
+            Vec3(90f, 0f, 0f),
+            Vec3(0f, 45f, 90f),
+        )
+        for (deg in cases) {
+            val q = Quat.fromEulerDegrees(deg)
+            val roundTripped = q.toEulerDegrees()
+            assertEquals("X mismatch for $deg", deg.x, roundTripped.x, 1e-3f)
+            assertEquals("Y mismatch for $deg", deg.y, roundTripped.y, 1e-3f)
+            assertEquals("Z mismatch for $deg", deg.z, roundTripped.z, 1e-3f)
+
+            // Verify packed XYZ reconstructs the exact same rotation via Quat.fromPacked (w >= 0).
+            val packed = q.toPackedXyz()
+            val unpacked = Quat.fromPacked(packed.x, packed.y, packed.z)
+            assertEquals(true, unpacked.w >= 0f)
+            val sampleVec = Vec3(1f, 2f, 3f)
+            val rotatedOriginal = q.rotate(sampleVec)
+            val rotatedUnpacked = unpacked.rotate(sampleVec)
+            assertEquals(rotatedOriginal.x, rotatedUnpacked.x, 1e-4f)
+            assertEquals(rotatedOriginal.y, rotatedUnpacked.y, 1e-4f)
+            assertEquals(rotatedOriginal.z, rotatedUnpacked.z, 1e-4f)
+        }
+
+        // Negative w quaternion (e.g., 270 deg around Z has cos(135 deg) < 0) must negate XYZ when packed.
+        val negW = Quat(0f, 0f, 0.70710677f, -0.70710677f)
+        val packedNeg = negW.toPackedXyz()
+        assertEquals(-0.70710677f, packedNeg.z, 1e-5f)
+        val reconstructed = Quat.fromPacked(packedNeg.x, packedNeg.y, packedNeg.z)
+        assertEquals(0.70710677f, reconstructed.w, 1e-5f)
+        val v = Vec3(1f, 0f, 0f)
+        assertEquals(negW.rotate(v).x, reconstructed.rotate(v).x, 1e-4f)
+        assertEquals(negW.rotate(v).y, reconstructed.rotate(v).y, 1e-4f)
+        assertEquals(negW.rotate(v).z, reconstructed.rotate(v).z, 1e-4f)
     }
 }
