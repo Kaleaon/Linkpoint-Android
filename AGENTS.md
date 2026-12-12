@@ -11,6 +11,10 @@ published APKs and report they work well).
 
 CI (`.github/workflows/ci.yml` and `.github/workflows/opensim-live.yml`) runs every non-skipped unit test, Kotlin style check (`spotlessCheck`), module build target, AAR metadata check, and Android Lint gate on every `pull_request`, `merge_group` (GitHub Merge Queue), and `main` push. Required status checks for `main` are `Core & MockGrid JVM Tests`, `Android App Unit Tests, Lint & Debug APK`, and `OpenSim Live Gate` (see `docs/AUTO-PUBLISH.md` for the `refs/heads/main` ruleset command). Run the exact same suite locally before committing or opening a PR:
 
+- Repository guardrails & local tooling scripts:
+  - Unified repository guardrails (verifies existence, on-disk execute bits, and Git index mode `100755` for `gradlew`, `.githooks/pre-commit`, `.githooks/pre-push`, `tools/compile_materials.sh`, `tools/ci/setup_filament_matc.sh`, `tools/ci/check_pinned_actions.sh`, `tools/ci/check_repo_guardrails.sh`, and `tools/ci/apply_main_ruleset.sh`, runs the action-pinning check, and validates `.github/dependabot.yml` and `.github/rulesets/main-protection.json`): `./tools/ci/check_repo_guardrails.sh`
+  - GitHub Actions SHA-pinning check (verifies all external `uses:` references in `.github/workflows/*.yml` are pinned to 40-character commit SHAs): `./tools/ci/check_pinned_actions.sh`
+  - Filament material compiler (compiles `materials/*.mat` into `app/src/main/assets/materials/*.filamat` using Filament `matc`): `MATC=/path/to/matc ./tools/compile_materials.sh` (or `./tools/compile_materials.sh` when `matc` is on `PATH`)
 - Full CI check suite (Kotlin style + all modules + AAR metadata + lint + debug & release APKs) with strict dependency verification:
   `./gradlew spotlessCheck :core:test :app:testDebugUnitTest :mockgrid:classes :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --dependency-verification=strict --build-cache`
 - Individual checks:
@@ -35,15 +39,16 @@ CI (`.github/workflows/ci.yml` and `.github/workflows/opensim-live.yml`) runs ev
   Needs `dotnet-sdk-8.0` and `libgdiplus`. Exit code is the result; `LIVE ...` lines in the Gradle output show what was measured.
 - Live tests are in `core/src/test/kotlin/app/linkpoint/core/OpenSimLiveTest.kt` and skip themselves unless `OPENSIM_LOGIN_URL` is set.
 
-## Pre-commit hook
+## Git hooks
 
-The `:installGitHooks` task runs automatically on the first local Gradle build (`:app:preBuild`, `:core:compileKotlin`, `:mockgrid:compileKotlin`) whenever `.git` is present and `CI` is unset. It configures `core.hooksPath = .githooks` and ensures `gradlew` and `.githooks/*` are executable. You can also run it manually:
+The `:installGitHooks` task runs automatically on the first local Gradle build (`:app:preBuild`, `:core:compileKotlin`, `:mockgrid:compileKotlin`) whenever `.git` is present and `CI` is unset. It configures `core.hooksPath = .githooks` and ensures `gradlew`, `.githooks/pre-commit`, and `.githooks/pre-push` (all `.githooks/*`) are executable. You can also run it manually:
 
 ```sh
 ./gradlew installGitHooks   # or: git config core.hooksPath .githooks
 ```
 
-`.githooks/pre-commit` enforces `100755` executable mode on `gradlew`, `.githooks/*`, and `tools/**/*.sh`, checks SHA-pinned GitHub Actions (`./tools/ci/check_pinned_actions.sh`), guards binary J2K fixtures against UTF-8 corruption, and runs `spotlessCheck` alongside unit tests, compilation, AAR metadata checks, and Android Lint. Run the pre-commit guardrail directly at any time: `./.githooks/pre-commit`
+- `.githooks/pre-commit` runs `./tools/ci/check_repo_guardrails.sh`, checks staged J2K PNM fixtures for UTF-8 replacement corruption, and runs `spotlessCheck` alongside the Gradle unit test, compilation, AAR metadata, and Android Lint guardrails. Run it directly at any time: `./.githooks/pre-commit`
+- `.githooks/pre-push` blocks direct pushes targeting `refs/heads/main` so changes go through pull requests.
 
 ## Conventions
 
