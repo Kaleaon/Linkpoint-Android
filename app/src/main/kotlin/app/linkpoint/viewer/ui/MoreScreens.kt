@@ -880,7 +880,7 @@ fun MoreScreen(
 
             MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
 
-            MoreScreen.OFFLINE_GRID -> OfflineGridScreen()
+            MoreScreen.OFFLINE_GRID -> OfflineGridScreen(host = host)
 
             MoreScreen.GRID_CONSOLE -> GridConsoleScreen(host)
         }
