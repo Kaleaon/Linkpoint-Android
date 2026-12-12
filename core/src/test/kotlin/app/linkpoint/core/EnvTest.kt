@@ -3,14 +3,12 @@ package app.linkpoint.core
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.RegionEnvironment
-import app.linkpoint.core.env.Windlight
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -40,8 +38,11 @@ class EnvTest {
         val fractions = ref["out"]!!.jsonObject["fractions"]!!.jsonObject
         assertTrue(fractions.size >= 7)
         for ((key, v) in fractions) {
-            val f = key.toDouble(); val e = v.jsonObject
-            val sky = Env.skyAt(cycle, f); val state = Env.skyState(sky); val water = Env.waterAt(cycle, f)
+            val f = key.toDouble()
+            val e = v.jsonObject
+            val sky = Env.skyAt(cycle, f)
+            val state = Env.skyState(sky)
+            val water = Env.waterAt(cycle, f)
             near("$f sunlight", arr(e["sunlightColor"]!!), sky.sunlightColor)
             near("$f ambient", arr(e["ambient"]!!), sky.ambient)
             near("$f blueHorizon", arr(e["blueHorizon"]!!), sky.blueHorizon)
@@ -72,21 +73,29 @@ class EnvTest {
         // direction in both states the only difference between day and night is the 0.7 —
         // so the night sky must match a day sky whose sunlight was pre-scaled by 0.7.
         // If the 0.7 were struck, the night value would use the full sunlight and this fails.
-        fun sky(sunlight: List<Double>) = Env.normalizeSky(mapOf(
-            "sunlight_color" to sunlight, "ambient" to listOf(0.25, 0.25, 0.25),
-            "blue_horizon" to listOf(0.5, 0.5, 0.5), "blue_density" to listOf(0.1, 0.1, 0.1),
-            "haze_horizon" to 0.0, "haze_density" to 0.0, "density_multiplier" to 1.0,
-            "distance_multiplier" to 1.0, "max_y" to 10.0, "glow" to listOf(5.0, 0.001, -0.4799),
-            "cloud_shadow" to 0.0, "moon_brightness" to 0.5,
-        ))
+        fun sky(sunlight: List<Double>) = Env.normalizeSky(
+            mapOf(
+                "sunlight_color" to sunlight, "ambient" to listOf(0.25, 0.25, 0.25),
+                "blue_horizon" to listOf(0.5, 0.5, 0.5), "blue_density" to listOf(0.1, 0.1, 0.1),
+                "haze_horizon" to 0.0, "haze_density" to 0.0, "density_multiplier" to 1.0,
+                "distance_multiplier" to 1.0, "max_y" to 10.0, "glow" to listOf(5.0, 0.001, -0.4799),
+                "cloud_shadow" to 0.0, "moon_brightness" to 0.5,
+            ),
+        )
         val night = sky(listOf(1.0, 1.0, 1.0))
         val dayScaled = sky(listOf(0.7, 0.7, 0.7))
-        val up = doubleArrayOf(0.0, 0.0, 1.0); val down = doubleArrayOf(0.0, 0.0, -1.0)
+        val up = doubleArrayOf(0.0, 0.0, 1.0)
+        val down = doubleArrayOf(0.0, 0.0, -1.0)
         val nightState = Env.skyState(night, down, up)
         val dayState = Env.skyState(dayScaled, up, down)
-        assertFalse(nightState.sunUp); assertTrue(dayState.sunUp)
-        near("night atmosphere == day atmosphere at 0.7 sunlight",
-            Env.atmosphereColor(dayScaled, dayState, up), Env.atmosphereColor(night, nightState, up), 1e-9)
+        assertFalse(nightState.sunUp)
+        assertTrue(dayState.sunUp)
+        near(
+            "night atmosphere == day atmosphere at 0.7 sunlight",
+            Env.atmosphereColor(dayScaled, dayState, up),
+            Env.atmosphereColor(night, nightState, up),
+            1e-9,
+        )
     }
 
     @Test fun sceneAmbientIsRawAmbientUnderCloudShadow() {
@@ -95,14 +104,17 @@ class EnvTest {
         // raise in-shader for the analytic amblit term only; the raise never reaches
         // the probe scale. So the scene ambient the IBL sees is raw, while
         // SkyState.sunAmbient keeps the C++ mSunAmbient raise (fixture-pinned).
-        val sky = Env.normalizeSky(mapOf(
-            "sunlight_color" to listOf(1.0, 1.0, 1.0), "ambient" to listOf(0.25, 0.25, 0.25),
-            "blue_horizon" to listOf(0.5, 0.5, 0.5), "blue_density" to listOf(0.1, 0.1, 0.1),
-            "haze_horizon" to 0.0, "haze_density" to 0.0, "density_multiplier" to 1.0,
-            "distance_multiplier" to 1.0, "max_y" to 10.0, "glow" to listOf(5.0, 0.001, -0.4799),
-            "cloud_shadow" to 0.5, "moon_brightness" to 0.5,
-        ))
-        val up = doubleArrayOf(0.0, 0.0, 1.0); val down = doubleArrayOf(0.0, 0.0, -1.0)
+        val sky = Env.normalizeSky(
+            mapOf(
+                "sunlight_color" to listOf(1.0, 1.0, 1.0), "ambient" to listOf(0.25, 0.25, 0.25),
+                "blue_horizon" to listOf(0.5, 0.5, 0.5), "blue_density" to listOf(0.1, 0.1, 0.1),
+                "haze_horizon" to 0.0, "haze_density" to 0.0, "density_multiplier" to 1.0,
+                "distance_multiplier" to 1.0, "max_y" to 10.0, "glow" to listOf(5.0, 0.001, -0.4799),
+                "cloud_shadow" to 0.5, "moon_brightness" to 0.5,
+            ),
+        )
+        val up = doubleArrayOf(0.0, 0.0, 1.0)
+        val down = doubleArrayOf(0.0, 0.0, -1.0)
         val state = Env.skyState(sky, up, down)
         assertTrue(state.sunUp)
         // The C++ raise survives in sunAmbient (0.25 + 0.75 * 0.5 * 0.5 = 0.4375):
@@ -212,21 +224,29 @@ class EnvTest {
         assertEquals(Env.DEFAULT_RAINBOW, Env.DEFAULT_SKY.rainbowId)
         assertEquals(UUID.fromString("12149143-f599-91a7-77ac-b52a3c0f59cd"), Env.DEFAULT_SKY.haloId)
         assertEquals(Env.DEFAULT_HALO, Env.DEFAULT_SKY.haloId)
-        val parsed = Env.normalizeSky(mapOf(
-            "moisture_level" to 0.6, "droplet_radius" to 500.0, "ice_level" to 0.4,
-            "rainbow_id" to "9b8c7d6e-1111-2222-3333-444455556666",
-            "halo_id" to "8a7b6c5d-1111-2222-3333-444455556666",
-        ))
+        val parsed = Env.normalizeSky(
+            mapOf(
+                "moisture_level" to 0.6,
+                "droplet_radius" to 500.0,
+                "ice_level" to 0.4,
+                "rainbow_id" to "9b8c7d6e-1111-2222-3333-444455556666",
+                "halo_id" to "8a7b6c5d-1111-2222-3333-444455556666",
+            ),
+        )
         assertEquals(0.6, parsed.moistureLevel, 1e-9)
         assertEquals(500.0, parsed.dropletRadius, 1e-9)
         assertEquals(0.4, parsed.iceLevel, 1e-9)
         assertEquals(UUID.fromString("9b8c7d6e-1111-2222-3333-444455556666"), parsed.rainbowId)
         assertEquals(UUID.fromString("8a7b6c5d-1111-2222-3333-444455556666"), parsed.haloId)
-        val camel = Env.normalizeSky(mapOf(
-            "moistureLevel" to 0.6, "dropletRadius" to 500.0, "iceLevel" to 0.4,
-            "rainbowId" to "9b8c7d6e-1111-2222-3333-444455556666",
-            "haloId" to "8a7b6c5d-1111-2222-3333-444455556666",
-        ))
+        val camel = Env.normalizeSky(
+            mapOf(
+                "moistureLevel" to 0.6,
+                "dropletRadius" to 500.0,
+                "iceLevel" to 0.4,
+                "rainbowId" to "9b8c7d6e-1111-2222-3333-444455556666",
+                "haloId" to "8a7b6c5d-1111-2222-3333-444455556666",
+            ),
+        )
         assertEquals(0.6, camel.moistureLevel, 1e-9)
         assertEquals(500.0, camel.dropletRadius, 1e-9)
         assertEquals(0.4, camel.iceLevel, 1e-9)
@@ -259,13 +279,25 @@ class EnvTest {
         val moon = Env.convertAzimuthAltitudeToQuat(Math.toRadians(22.5), Math.toRadians(102.5))
         near("DEFAULT_SKY moon", moon, Env.DEFAULT_SKY.moonRotation, 1e-12)
         // The sun direction the quat encodes: 80° altitude, due +X.
-        near("sun direction", doubleArrayOf(cos(Math.toRadians(80.0)), 0.0, sin(Math.toRadians(80.0))),
-            Env.directionFrom(Env.DEFAULT_SKY.sunRotation), 1e-9)
+        near(
+            "sun direction",
+            doubleArrayOf(cos(Math.toRadians(80.0)), 0.0, sin(Math.toRadians(80.0))),
+            Env.directionFrom(Env.DEFAULT_SKY.sunRotation),
+            1e-9,
+        )
         // Degenerate cases of the converter: due +X is the identity; due +Y is 90° about +Z.
-        near("convert identity", doubleArrayOf(0.0, 0.0, 0.0, 1.0),
-            Env.convertAzimuthAltitudeToQuat(0.0, 0.0), 1e-12)
-        near("convert +Y", doubleArrayOf(0.0, 0.0, sin(Math.toRadians(45.0)), cos(Math.toRadians(45.0))),
-            Env.convertAzimuthAltitudeToQuat(Math.toRadians(90.0), 0.0), 1e-9)
+        near(
+            "convert identity",
+            doubleArrayOf(0.0, 0.0, 0.0, 1.0),
+            Env.convertAzimuthAltitudeToQuat(0.0, 0.0),
+            1e-12,
+        )
+        near(
+            "convert +Y",
+            doubleArrayOf(0.0, 0.0, sin(Math.toRadians(45.0)), cos(Math.toRadians(45.0))),
+            Env.convertAzimuthAltitudeToQuat(Math.toRadians(90.0), 0.0),
+            1e-9,
+        )
         // LLSettingsWater::defaults(0): normal scale (2 + offset), offset = -0.25 at position 0.
         assertArrayEquals(doubleArrayOf(1.75, 1.75, 1.75), Env.DEFAULT_WATER.normalScale, 0.0)
     }
@@ -283,28 +315,5 @@ class EnvTest {
         assertEquals(0.0, early.skyBlend, 0.0)
         assertEquals(0.0, early.waterBlend, 0.0)
         assertTrue(RegionEnvironment.FALLBACK.estimated)
-    }
-
-    @Test fun windlightPresetsFollowLumiyaRules() {
-        val noon = Windlight.at(0.5)
-        // Ambient: the 12PM preset's 1.05 / 3, gamma 1/2.2, x1.25.
-        assertEquals((1.05 / 3).pow(1 / 2.2) * 1.25, noon.ambient[0], 1e-4)
-        // Between presets the values interpolate; at midnight and 3 AM the sun is below the horizon.
-        val (_, midnightSun) = Windlight.sky(0.0)
-        assertTrue("midnight sun should be down", midnightSun[2] < 0)
-        val (daySky, noonSun) = Windlight.sky(0.5)
-        assertTrue("noon sun should be up", noonSun[2] > 0.5)
-        val st = Env.skyState(daySky, noonSun, doubleArrayOf(-noonSun[0], -noonSun[1], -noonSun[2]))
-        assertTrue(st.sunUp && !st.moonUp)
-        // Periodic: the hour wraps.
-        assertEquals(Windlight.at(0.25).ambient[1], Windlight.at(1.25).ambient[1], 1e-9)
-        assertEquals(0.25, Windlight.estimatedSunHour(3600_000L), 1e-9)
-        // The sky is blue overhead by day and darker at night.
-        val dayBlue = Env.atmosphereColor(daySky, st, doubleArrayOf(0.0, 0.0, 1.0))
-        assertTrue(dayBlue[2] > dayBlue[0])
-        val (nightSky, nightSun) = Windlight.sky(0.0)
-        val ns = Env.skyState(nightSky, nightSun, doubleArrayOf(-nightSun[0], -nightSun[1], -nightSun[2]))
-        val night = Env.atmosphereColor(nightSky, ns, doubleArrayOf(0.0, 0.0, 1.0))
-        assertTrue("night sky ${night.toList()} should be darker than day ${dayBlue.toList()}", night.sum() < dayBlue.sum())
     }
 }

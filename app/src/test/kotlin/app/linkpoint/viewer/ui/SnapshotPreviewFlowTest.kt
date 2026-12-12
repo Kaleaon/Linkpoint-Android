@@ -15,7 +15,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
 import java.io.IOException
-import java.util.Date
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -235,7 +235,7 @@ class SnapshotPreviewFlowTest {
 
     @Test
     fun snapshotNameAndDescriptionEnforceSecondLifeLengthLimitsAndTimestampDefault() {
-        val defaultName = SnapshotCapture.defaultSnapshotName(Date(0L))
+        val defaultName = SnapshotCapture.defaultSnapshotName(Instant.EPOCH)
         assertTrue(
             "Default snapshot name must match Linkpoint Snapshot yyyyMMdd_HHmmss, got: $defaultName",
             Regex("""^Linkpoint Snapshot \d{8}_\d{6}$""").matches(defaultName),
