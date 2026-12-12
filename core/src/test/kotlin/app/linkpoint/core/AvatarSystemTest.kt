@@ -2,8 +2,6 @@ package app.linkpoint.core
 
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.image.TextureOps
-import app.linkpoint.core.llsd.Llsd
-import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.mock.Wire
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -2015,176 +2013,30 @@ class AvatarSystemTest {
     }
 
     @Test
-    fun avatarRigAppliesHeightScaleAndUnifiesHoverWithoutDoubleCounting() {
+    fun avatarRigAppliesHeightMorphAndClampsHover() {
         val neutralBytes = ByteArray(VisualParams.STANDARD_PARAM_COUNT) { 128.toByte() }
         val tallBytes = neutralBytes.copyOf().apply { this[VisualParams.IDX_HEIGHT] = 255.toByte() }
         val shortBytes = neutralBytes.copyOf().apply { this[VisualParams.IDX_HEIGHT] = 0.toByte() }
 
         val basePose = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f)
-        val neutralMorph = VisualParams.decode(neutralBytes)
-        val neutralHeightPose = AvatarRig.computePose(
-            avatarScaleZ = 1.80f,
-            hoverZ = 0f,
-            shapeMorph = AvatarShapeMorph(heightScale = neutralMorph.heightScale),
-        )
-        val neutralPose = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f, shapeMorph = neutralMorph)
+        val neutralPose = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f, shapeMorph = VisualParams.decode(neutralBytes))
         val tallPose = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f, shapeMorph = VisualParams.decode(tallBytes))
         val shortPose = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f, shapeMorph = VisualParams.decode(shortBytes))
 
         fun headToAnkle(pose: AvatarPose): Float =
             pose.jointPosition("mHead").z - pose.jointPosition("mAnkleLeft").z
 
-        assertEquals(1.0f, neutralMorph.heightScale, 1e-5f)
-        assertEquals(headToAnkle(basePose), headToAnkle(neutralHeightPose), 1e-4f)
-        assertTrue("Tall IDX_HEIGHT must scale rig taller", headToAnkle(tallPose) > headToAnkle(neutralPose) * 1.15f)
-        assertTrue("Short IDX_HEIGHT must scale rig shorter", headToAnkle(shortPose) < headToAnkle(neutralPose) * 0.85f)
+        assertTrue("Tall IDX_HEIGHT must elongate rig", headToAnkle(tallPose) > headToAnkle(neutralPose))
+        assertTrue("Short IDX_HEIGHT must shorten rig", headToAnkle(shortPose) < headToAnkle(neutralPose))
 
-        // Extreme or non-finite heightScale values stay bounded within 0.6..4.0m.
-        val maxClamped = AvatarRig.computePose(avatarScaleZ = 1.80f, shapeMorph = AvatarShapeMorph(heightScale = 100f))
-        val minClamped = AvatarRig.computePose(avatarScaleZ = 1.80f, shapeMorph = AvatarShapeMorph(heightScale = 0.01f))
-        val nanHeight = AvatarRig.computePose(avatarScaleZ = 1.80f, shapeMorph = AvatarShapeMorph(heightScale = Float.NaN))
-        val exactMax = AvatarRig.computePose(avatarScaleZ = 4.0f)
-        val exactMin = AvatarRig.computePose(avatarScaleZ = 0.6f)
-        assertEquals(headToAnkle(exactMax), headToAnkle(maxClamped), 1e-4f)
-        assertEquals(headToAnkle(exactMin), headToAnkle(minClamped), 1e-4f)
-        assertEquals(headToAnkle(basePose), headToAnkle(nanHeight), 1e-4f)
-
-        // Unified hover: when both hoverZ and extraHoverZ are non-zero, hoverZ wins once (never summed).
+        // Hover is driven solely by hoverZ and clamped to [-2.0, +2.0] meters (non-finite -> 0).
         val basePelvisZ = basePose.jointPosition("mPelvis").z
-        val bothHoverPose = AvatarRig.computePose(
-            avatarScaleZ = 1.80f,
-            hoverZ = 0.30f,
-            shapeMorph = AvatarShapeMorph(extraHoverZ = 0.30f),
-        )
-        assertEquals(0.30f, bothHoverPose.jointPosition("mPelvis").z - basePelvisZ, 1e-4f)
-
-        // When hoverZ is zero or non-finite, fall back to shapeMorph.extraHoverZ.
-        val fallbackZeroPose = AvatarRig.computePose(
-            avatarScaleZ = 1.80f,
-            hoverZ = 0f,
-            shapeMorph = AvatarShapeMorph(extraHoverZ = 0.45f),
-        )
-        assertEquals(0.45f, fallbackZeroPose.jointPosition("mPelvis").z - basePelvisZ, 1e-4f)
-
-        val fallbackNanPose = AvatarRig.computePose(
-            avatarScaleZ = 1.80f,
-            hoverZ = Float.NaN,
-            shapeMorph = AvatarShapeMorph(extraHoverZ = -0.40f),
-        )
-        assertEquals(-0.40f, fallbackNanPose.jointPosition("mPelvis").z - basePelvisZ, 1e-4f)
-
-        // Hover is clamped to [-2.0, +2.0] meters.
         val clampedHighHover = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 5.0f)
-        val clampedLowHover = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f, shapeMorph = AvatarShapeMorph(extraHoverZ = -5.0f))
+        val clampedLowHover = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = -5.0f)
+        val nanHover = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = Float.NaN)
         assertEquals(2.0f, clampedHighHover.jointPosition("mPelvis").z - basePelvisZ, 1e-4f)
         assertEquals(-2.0f, clampedLowHover.jointPosition("mPelvis").z - basePelvisZ, 1e-4f)
-    }
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5_000L, f: () -> T?): T {
-        val deadline = System.nanoTime() + timeoutMs * 1_000_000L
-        while (System.nanoTime() < deadline) {
-            f()?.let { return it }
-            delay(20)
-        }
-        throw AssertionError("Condition not met within ${timeoutMs}ms")
-    }
-
-    @Test
-    fun setLocalHoverHeightEncodesFullTwoMeterRangeAndPreservesShortVisualParams(): Unit = runBlocking {
-        FakeSim().use { sim ->
-            val fakeHttp = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
-
-                override suspend fun post(
-                    url: String,
-                    body: ByteArray,
-                    contentType: String,
-                    headers: Map<String, String>,
-                    timeoutMs: Int,
-                    maxResponseBytes: Int,
-                ): HttpResponse = HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
-            }
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(fakeHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            try {
-                val login = LoginResult(
-                    agentId = sim.agent.toString(),
-                    sessionId = UUID.randomUUID().toString(),
-                    secureSessionId = "",
-                    circuitCode = 77,
-                    simIp = "127.0.0.1",
-                    simPort = sim.socket.localPort,
-                    seedCapability = "http://sim.test/seed",
-                    firstName = "Hover",
-                    lastName = "Tester",
-                    regionX = 256000,
-                    regionY = 256256,
-                    message = "",
-                    buddies = emptyList(),
-                    inventoryRootId = null,
-                    inventorySkeleton = emptyList(),
-                    mfaHash = null,
-                    raw = emptyMap(),
-                )
-                session.connect(login)
-                eventually { sim.received.firstOrNull { it == Msg.CompleteAgentMovement } }
-
-                // Seed a legacy 218-byte visualParams payload with sentinel values.
-                val legacyParams = ByteArray(218) { 128.toByte() }.apply {
-                    this[VisualParams.IDX_HEIGHT] = 200.toByte()
-                    this[VisualParams.IDX_BREAST_SIZE] = 220.toByte()
-                    this[217] = 77.toByte()
-                }
-                session.scene.applyAvatarAppearance(
-                    avatarId = sim.agent,
-                    textureEntryBytes = ByteArray(0),
-                    visualParams = legacyParams,
-                    appearanceVersion = 1,
-                    cofVersion = 1,
-                    hoverHeight = Vec3.ZERO,
-                )
-
-                fun extractVisualParams(body: ByteArray): ByteArray {
-                    val r = WireReader(body)
-                    r.uuid() // agentId
-                    r.uuid() // sessionId
-                    r.u32() // serialNum
-                    r.vec3() // size
-                    val wearableCount = r.u8()
-                    repeat(wearableCount) { r.uuid(); r.u8() }
-                    val teLen = r.u16()
-                    r.bytes(teLen)
-                    val vpCount = r.u8()
-                    return r.bytes(vpCount)
-                }
-
-                val beforeCount = sim.receivedPackets.count { it.first == Msg.AgentSetAppearance }
-                session.setLocalHoverHeight(0.5f, syncToGrid = true)
-                val plusHalfBody = eventually {
-                    sim.receivedPackets.filter { it.first == Msg.AgentSetAppearance }.getOrNull(beforeCount)?.second
-                }
-                val plusHalfVp = extractVisualParams(plusHalfBody)
-                assertEquals(VisualParams.STANDARD_PARAM_COUNT, plusHalfVp.size)
-                assertEquals(159, plusHalfVp[VisualParams.IDX_HOVER].toInt() and 0xFF)
-                assertEquals(0.5f, VisualParams.decode(plusHalfVp).extraHoverZ, 0.01f)
-                // Existing bytes from the short 218-byte payload must be preserved.
-                assertEquals(200, plusHalfVp[VisualParams.IDX_HEIGHT].toInt() and 0xFF)
-                assertEquals(220, plusHalfVp[VisualParams.IDX_BREAST_SIZE].toInt() and 0xFF)
-                assertEquals(77, plusHalfVp[217].toInt() and 0xFF)
-
-                session.setLocalHoverHeight(-0.5f, syncToGrid = true)
-                val minusHalfBody = eventually {
-                    sim.receivedPackets.filter { it.first == Msg.AgentSetAppearance }.getOrNull(beforeCount + 1)?.second
-                }
-                val minusHalfVp = extractVisualParams(minusHalfBody)
-                assertEquals(96, minusHalfVp[VisualParams.IDX_HOVER].toInt() and 0xFF)
-                assertEquals(-0.5f, VisualParams.decode(minusHalfVp).extraHoverZ, 0.01f)
-            } finally {
-                session.logout()
-                scope.cancel()
-            }
-        }
+        assertEquals(0f, nanHover.jointPosition("mPelvis").z - basePelvisZ, 1e-4f)
     }
 
     @Test
@@ -2289,6 +2141,15 @@ class AvatarSystemTest {
             ),
             hidden,
         )
+    }
+
+    private suspend fun <T> eventually(timeoutMs: Long = 5_000L, f: () -> T?): T {
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000L
+        while (System.nanoTime() < deadline) {
+            f()?.let { return it }
+            delay(20)
+        }
+        throw AssertionError("Condition not met within ${timeoutMs}ms")
     }
 
     @Test

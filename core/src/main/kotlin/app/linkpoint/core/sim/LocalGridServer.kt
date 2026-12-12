@@ -3,6 +3,8 @@ package app.linkpoint.core.sim
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.XmlRpc
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
@@ -59,11 +61,63 @@ class LocalGridServer(
         val loginUrl: String get() = "http://$host:$httpPort/login"
     }
 
+    private class AccountInventory(ownerId: UUID, rootId: UUID) {
+        val lock = Any()
+        val folders = LinkedHashMap<UUID, InventoryFolder>()
+        val items = LinkedHashMap<UUID, InventoryItem>()
+
+        init {
+            folders[rootId] = InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1)
+            val objectsId = childId(rootId, "Objects")
+            val notecardsId = childId(rootId, "Notecards")
+            val texturesId = childId(rootId, "Textures")
+            folders[objectsId] = InventoryFolder(objectsId, rootId, "Objects", 6, 1)
+            folders[notecardsId] = InventoryFolder(notecardsId, rootId, "Notecards", 7, 1)
+            folders[texturesId] = InventoryFolder(texturesId, rootId, "Textures", 0, 1)
+            addStarterItem(ownerId, objectsId, "Starter cube", 6)
+            addStarterItem(ownerId, notecardsId, "Welcome", 7)
+            addStarterItem(ownerId, texturesId, "Local texture", 0)
+        }
+
+        private fun childId(root: UUID, name: String) =
+            UUID.nameUUIDFromBytes("$root:$name".toByteArray(Charsets.UTF_8))
+
+        private fun addStarterItem(ownerId: UUID, folderId: UUID, name: String, type: Int) {
+            val itemId = UUID.nameUUIDFromBytes("$folderId:$name".toByteArray(Charsets.UTF_8))
+            val assetId = UUID.nameUUIDFromBytes("$itemId:asset".toByteArray(Charsets.UTF_8))
+            items[itemId] = InventoryItem(
+                id = itemId,
+                parentId = folderId,
+                name = name,
+                assetType = type,
+                invType = type,
+                description = "Local region starter item",
+                assetId = assetId,
+                ownerId = ownerId,
+                creatorId = ownerId,
+            )
+        }
+
+        fun subtreeIds(rootFolderId: UUID): Set<UUID> {
+            val result = LinkedHashSet<UUID>()
+            val queue = ArrayDeque<UUID>()
+            queue.add(rootFolderId)
+            while (queue.isNotEmpty()) {
+                val current = queue.removeFirst()
+                if (result.add(current)) {
+                    folders.values.filter { it.parentId == current }.forEach { queue.add(it.id) }
+                }
+            }
+            return result
+        }
+    }
+
     private data class Account(
         val id: UUID,
         val first: String,
         val last: String,
         val root: UUID,
+        val inventory: AccountInventory = AccountInventory(id, root),
     )
 
     private class Peer(
@@ -335,7 +389,7 @@ class LocalGridServer(
             "map-server-url" to "http://$advertisedHost:${endpoint.httpPort}/map",
             "message" to "Welcome to Linkpoint Local Region",
             "inventory-root" to listOf(mapOf("folder_id" to user.root.toString())),
-            "inventory-skeleton" to inventorySkeleton(user.root),
+            "inventory-skeleton" to inventorySkeleton(user),
             "buddy-list" to emptyList<Any>(),
         )
         return xmlRpc(XmlRpc.methodResponse(response))
@@ -344,62 +398,60 @@ class LocalGridServer(
     private fun inventory(body: ByteArray, owner: Account): HttpResponse {
         val request = Llsd.parseXml(body) as? Map<*, *> ?: throw IllegalArgumentException("Missing inventory request")
         val folders = request["folders"] as? List<*> ?: emptyList<Any>()
-        val id = ((folders.firstOrNull() as? Map<*, *>)?.get("folder_id") as? UUID)
-            ?: return xml(Llsd.toXml(mapOf("folders" to emptyList<Any>())))
-        if (owner.root != id && listOf("Objects", "Notecards", "Textures").none { childId(owner.root, it) == id }) {
-            return xml(Llsd.toXml(mapOf("folders" to emptyList<Any>())))
+        val inv = owner.inventory
+        val responseFolders = synchronized(inv.lock) {
+            folders.mapNotNull { entry ->
+                val id = (entry as? Map<*, *>)?.get("folder_id") as? UUID ?: return@mapNotNull null
+                val folderRecord = inv.folders[id] ?: return@mapNotNull null
+                val categories = inv.folders.values
+                    .filter { it.parentId == id }
+                    .map { child ->
+                        mapOf(
+                            "category_id" to child.id,
+                            "parent_id" to id,
+                            "name" to child.name,
+                            "type_default" to child.typeDefault,
+                            "version" to child.version,
+                        )
+                    }
+                val items = inv.items.values
+                    .filter { it.parentId == id }
+                    .map { item ->
+                        mapOf(
+                            "item_id" to item.id,
+                            "parent_id" to item.parentId,
+                            "name" to item.name,
+                            "type" to item.assetType,
+                            "inv_type" to item.invType,
+                            "desc" to item.description,
+                            "asset_id" to (item.assetId ?: Messages.NULL_UUID),
+                            "owner_id" to item.ownerId,
+                        )
+                    }
+                mapOf(
+                    "folder_id" to id,
+                    "owner_id" to owner.id,
+                    "version" to folderRecord.version,
+                    "descendents" to categories.size + items.size,
+                    "categories" to categories,
+                    "items" to items,
+                )
+            }
         }
-        val isRoot = owner.root == id
-        val categories = if (isRoot) inventoryChildren(owner.root) else emptyList()
-        val items = when (id) {
-            childId(owner.root, "Objects") -> listOf(inventoryItem(owner.id, id, "Starter cube", 6))
-            childId(owner.root, "Notecards") -> listOf(inventoryItem(owner.id, id, "Welcome", 7))
-            childId(owner.root, "Textures") -> listOf(inventoryItem(owner.id, id, "Local texture", 0))
-            else -> emptyList()
-        }
-        val bodyMap = mapOf(
-            "folders" to listOf(mapOf(
-                "folder_id" to id,
-                "owner_id" to owner.id,
-                "version" to 1,
-                "descendents" to categories.size + items.size,
-                "categories" to categories,
-                "items" to items,
-            )),
-        )
-        return xml(Llsd.toXml(bodyMap))
+        return xml(Llsd.toXml(mapOf("folders" to responseFolders)))
     }
 
-    private fun inventorySkeleton(root: UUID): List<Map<String, Any>> =
-        listOf(
-            folder(root, UUID(0, 0), "My Inventory", 8),
-            folder(childId(root, "Objects"), root, "Objects", 6),
-            folder(childId(root, "Notecards"), root, "Notecards", 7),
-            folder(childId(root, "Textures"), root, "Textures", 0),
-        )
-
-    private fun inventoryChildren(root: UUID): List<Map<String, Any>> =
-        listOf("Objects" to 6, "Notecards" to 7, "Textures" to 0).map { (name, type) ->
-            mapOf("category_id" to childId(root, name), "parent_id" to root, "name" to name, "type_default" to type, "version" to 1)
+    private fun inventorySkeleton(owner: Account): List<Map<String, Any>> {
+        val inv = owner.inventory
+        return synchronized(inv.lock) {
+            inv.folders.values.map { f ->
+                folder(f.id, f.parentId ?: UUID(0, 0), f.name, f.typeDefault, f.version)
+            }
         }
-
-    private fun inventoryItem(ownerId: UUID, folderId: UUID, name: String, type: Int): Map<String, Any> {
-        val itemId = UUID.nameUUIDFromBytes("$folderId:$name".toByteArray(Charsets.UTF_8))
-        return mapOf(
-            "item_id" to itemId,
-            "parent_id" to folderId,
-            "name" to name,
-            "type" to type,
-            "inv_type" to type,
-            "desc" to "Local region starter item",
-            "asset_id" to UUID.nameUUIDFromBytes("$itemId:asset".toByteArray(Charsets.UTF_8)),
-            "owner_id" to ownerId,
-        )
     }
 
-    private fun childId(root: UUID, name: String) = UUID.nameUUIDFromBytes("$root:$name".toByteArray(Charsets.UTF_8))
-    private fun folder(id: UUID, parent: UUID, name: String, type: Int) =
-        mapOf("folder_id" to id.toString(), "parent_id" to parent.toString(), "name" to name, "type_default" to type, "version" to 1)
+    private fun folder(id: UUID, parent: UUID, name: String, type: Int, version: Int = 1) =
+        mapOf("folder_id" to id.toString(), "parent_id" to parent.toString(), "name" to name, "type_default" to type, "version" to version)
 
     private fun normalizeName(input: String?, fallback: String): String {
         val cleaned = input.orEmpty().trim().replace(Regex("[^A-Za-z0-9' -]"), "").trim().take(31)
@@ -612,6 +664,200 @@ class LocalGridServer(
                 val query = r.str1().trim()
                 val matches = query.isNotEmpty() && REGION_NAME.contains(query, ignoreCase = true)
                 sendMapBlockReply(peer, flags, matches, sendNotFoundSentinel = !matches)
+            }
+            Msg.CreateInventoryFolder -> {
+                val r = WireReader(body)
+                r.uuid(); r.uuid() // AgentID, SessionID
+                val folderId = r.uuid()
+                val parentId = r.uuid()
+                val type = r.s8()
+                val name = r.str1()
+                val inv = peer.account.inventory
+                synchronized(inv.lock) {
+                    inv.folders[folderId] = InventoryFolder(folderId, parentId, name, type, 1)
+                }
+            }
+            Msg.UpdateInventoryFolder -> {
+                val r = WireReader(body)
+                r.uuid(); r.uuid()
+                val count = r.u8()
+                val inv = peer.account.inventory
+                synchronized(inv.lock) {
+                    repeat(count) {
+                        val folderId = r.uuid()
+                        val parentId = r.uuid()
+                        val type = r.s8()
+                        val name = r.str1()
+                        val prior = inv.folders[folderId]
+                        inv.folders[folderId] = InventoryFolder(
+                            id = folderId,
+                            parentId = parentId,
+                            name = name,
+                            typeDefault = type,
+                            version = (prior?.version ?: 0) + 1,
+                        )
+                    }
+                }
+            }
+            Msg.MoveInventoryFolder -> {
+                val r = WireReader(body)
+                r.uuid(); r.uuid()
+                r.bool() // Stamp
+                val count = r.u8()
+                val inv = peer.account.inventory
+                synchronized(inv.lock) {
+                    repeat(count) {
+                        val folderId = r.uuid()
+                        val newParentId = r.uuid()
+                        val prior = inv.folders[folderId]
+                        if (prior != null) {
+                            inv.folders[folderId] = prior.copy(parentId = newParentId, version = prior.version + 1)
+                        }
+                    }
+                }
+            }
+            Msg.RemoveInventoryFolder -> {
+                val r = WireReader(body)
+                r.uuid(); r.uuid()
+                val count = r.u8()
+                val inv = peer.account.inventory
+                synchronized(inv.lock) {
+                    repeat(count) {
+                        val folderId = r.uuid()
+                        if (folderId != peer.account.root) {
+                            val removed = inv.subtreeIds(folderId)
+                            removed.forEach { inv.folders.remove(it) }
+                            inv.items.entries.removeIf { it.value.parentId in removed }
+                        }
+                    }
+                }
+            }
+            Msg.PurgeInventoryDescendents -> {
+                val r = WireReader(body)
+                r.uuid(); r.uuid()
+                val folderId = r.uuid()
+                val inv = peer.account.inventory
+                synchronized(inv.lock) {
+                    val subtree = inv.subtreeIds(folderId)
+                    val descendants = subtree - folderId
+                    descendants.forEach { inv.folders.remove(it) }
+                    inv.items.entries.removeIf { it.value.parentId in subtree }
+                }
+            }
+            Msg.MoveInventoryItem -> {
+                val r = WireReader(body)
+                r.uuid(); r.uuid()
+                r.bool() // Stamp
+                val count = r.u8()
+                val inv = peer.account.inventory
+                synchronized(inv.lock) {
+                    repeat(count) {
+                        val itemId = r.uuid()
+                        val newFolderId = r.uuid()
+                        val newName = r.str1()
+                        val existing = inv.items[itemId]
+                        if (existing != null) {
+                            inv.items[itemId] = existing.copy(
+                                parentId = newFolderId,
+                                name = newName.ifBlank { existing.name },
+                            )
+                        }
+                    }
+                }
+            }
+            Msg.CopyInventoryItem -> {
+                val r = WireReader(body)
+                r.uuid(); r.uuid()
+                val count = r.u8()
+                val inv = peer.account.inventory
+                synchronized(inv.lock) {
+                    repeat(count) {
+                        r.u32() // CallbackID
+                        r.uuid() // OldAgentID
+                        val oldItemId = r.uuid()
+                        val newFolderId = r.uuid()
+                        val newName = r.str1()
+                        val existing = inv.items[oldItemId]
+                        if (existing != null) {
+                            val copiedId = UUID.randomUUID()
+                            inv.items[copiedId] = existing.copy(
+                                id = copiedId,
+                                parentId = newFolderId,
+                                name = newName.ifBlank { existing.name },
+                            )
+                        }
+                    }
+                }
+            }
+            Msg.RemoveInventoryItem -> {
+                val r = WireReader(body)
+                r.uuid(); r.uuid()
+                val count = r.u8()
+                val inv = peer.account.inventory
+                synchronized(inv.lock) {
+                    repeat(count) {
+                        val itemId = r.uuid()
+                        inv.items.remove(itemId)
+                    }
+                }
+            }
+            Msg.LinkInventoryItem -> {
+                val r = WireReader(body)
+                r.uuid(); r.uuid()
+                r.u32() // CallbackID
+                val folderId = r.uuid()
+                r.uuid() // TransactionID
+                val oldItemId = r.uuid()
+                val assetType = r.s8()
+                val invType = r.s8()
+                val name = r.str1()
+                val desc = r.str1()
+                val inv = peer.account.inventory
+                synchronized(inv.lock) {
+                    val linkId = UUID.randomUUID()
+                    inv.items[linkId] = InventoryItem(
+                        id = linkId,
+                        parentId = folderId,
+                        name = name,
+                        assetType = assetType,
+                        invType = invType,
+                        description = desc,
+                        assetId = oldItemId,
+                        ownerId = peer.account.id,
+                        creatorId = peer.account.id,
+                    )
+                }
+            }
+            Msg.FetchInventoryDescendents -> {
+                val r = WireReader(body)
+                r.uuid(); r.uuid()
+                val folderId = r.uuid()
+                val ownerId = r.uuid()
+                r.s32() // SortOrder
+                val fetchFolders = r.bool()
+                val fetchItems = r.bool()
+                val inv = peer.account.inventory
+                val (version, childFolders, childItems) = synchronized(inv.lock) {
+                    val folder = inv.folders[folderId]
+                    val fList = if (fetchFolders && folder != null) {
+                        inv.folders.values.filter { it.parentId == folderId }
+                    } else emptyList()
+                    val iList = if (fetchItems && folder != null) {
+                        inv.items.values.filter { it.parentId == folderId }
+                    } else emptyList()
+                    Triple(folder?.version ?: 1, fList, iList)
+                }
+                send(
+                    peer,
+                    Messages.inventoryDescendents(
+                        folderId = folderId,
+                        ownerId = ownerId,
+                        version = version,
+                        descendents = childFolders.size + childItems.size,
+                        folders = childFolders,
+                        items = childItems,
+                    ),
+                )
             }
             Msg.LogoutRequest -> {
                 send(peer, Outgoing(Msg.LogoutReply, WireWriter().uuid(peer.account.id).uuid(peer.session).u8(1).uuid(UUID(0, 0)).toByteArray(), true))

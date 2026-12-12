@@ -20,9 +20,7 @@ data class AvatarShapeMorph(
     val jointScales: Map<String, Vec3> = emptyMap(),
     /** Per-joint local position offset deltas in meters. */
     val jointOffsets: Map<String, Vec3> = emptyMap(),
-    /** Extra vertical hover offset from the Hover visual param (meters). */
-    val extraHoverZ: Float = 0f,
-    /** Overall height scale multiplier from the Height visual param (default 1.0). */
+    /** Overall height scale multiplier when [hasVisualParams] is false (default 1.0). */
     val heightScale: Float = 1f,
     /** True when decoded from a non-empty `AvatarAppearance.visualParams` payload that drives height. */
     val hasVisualParams: Boolean = false,
@@ -75,9 +73,9 @@ data class AvatarShapeMorph(
 
 /** User-editable visual parameter slider definition for the Appearance editor UI. */
 data class ShapeSliderSpec(
-    /** Official `avatar_lad.xml` visual parameter ID serialized in `LLWearable` assets. */
+    /** Official Second Life `avatar_lad.xml` visual parameter ID serialized in `LLWearable` assets. */
     val id: Int,
-    /** Index inside the standard 249-byte `AvatarAppearance.visualParams` payload. */
+    /** Transmitted byte index inside the standard 249-byte `AvatarAppearance.visualParams` payload. */
     val paramIndex: Int,
     val label: String,
     val category: String,
@@ -216,6 +214,8 @@ private class CompiledShapeTable(
     val categories: List<String>,
     val sliders: List<ShapeSliderSpec>,
     val defaultBytes: ByteArray,
+    val transmittedParamIds: IntArray,
+    val wireIndexById: Map<Int, Int>,
     val maleParam: WireParamJson?,
     val activeParams: Array<CompiledActiveParam>,
     val skeletonByParamId: Map<Int, CompiledSkeletonMorph>,
@@ -232,6 +232,12 @@ private class CompiledShapeTable(
  */
 object VisualParams {
     const val STANDARD_PARAM_COUNT = 249
+
+    /** Official `avatar_lad.xml` transmitted visual parameter IDs in wire order (`0..248`). */
+    val TRANSMITTED_PARAM_IDS: IntArray get() = table.transmittedParamIds
+
+    /** Return the wire byte index for an official `avatar_lad.xml` parameter [paramId], or -1 if absent. */
+    fun wireIndexForParamId(paramId: Int): Int = table.wireIndexById[paramId] ?: -1
 
     // Exact ID-sorted group="0" wire indices from official avatar_lad.xml.
     const val IDX_HEIGHT = 25           // id=33
@@ -258,6 +264,7 @@ object VisualParams {
     const val IDX_BUTT_SIZE = 164       // id=795
     const val IDX_KNEE_ANGLE = 199      // id=841
     const val IDX_HIP_LENGTH = 200      // id=842
+    const val IDX_WAIST_HEIGHT = IDX_HIP_LENGTH // id=842 (Hip Length / Waist Height)
     const val IDX_PACKAGE = 209         // id=879
     const val IDX_HOVER = 248           // id=11001
 
@@ -601,21 +608,9 @@ object VisualParams {
             (1f + heightSigned * 0.25f).coerceIn(0.75f, 1.25f)
         }
 
-        val hoverSigned = if (IDX_HOVER in visualParams.indices) {
-            ((visualParams[IDX_HOVER].toInt() and 0xFF) / 255f - 0.5f) * 2f
-        } else {
-            0f
-        }
-        val extraHoverZ = if (abs(hoverSigned) < 0.005f) {
-            0f
-        } else {
-            (hoverSigned * 2.0f).coerceIn(-2.0f, 2.0f)
-        }
-
         return AvatarShapeMorph(
             jointScales = scales,
             jointOffsets = offsets,
-            extraHoverZ = extraHoverZ,
             heightScale = heightScale,
             hasVisualParams = true,
         )
@@ -711,8 +706,12 @@ object VisualParams {
         val parsed = JSON.decodeFromString<ShapeParamsTableJson>(raw)
 
         val defaultBytes = ByteArray(STANDARD_PARAM_COUNT) { 128.toByte() }
+        val transmittedParamIds = IntArray(parsed.wireParams.size)
+        val wireIndexById = HashMap<Int, Int>(parsed.wireParams.size)
         var maleParam: WireParamJson? = null
-        for (wp in parsed.wireParams) {
+        for ((idx, wp) in parsed.wireParams.withIndex()) {
+            transmittedParamIds[idx] = wp.id
+            wireIndexById[wp.id] = wp.wireIndex
             if (wp.wireIndex in defaultBytes.indices) {
                 val span = wp.max - wp.min
                 val norm = if (span > 1e-6f) ((wp.default - wp.min) / span).coerceIn(0f, 1f) else 0.5f
@@ -794,6 +793,8 @@ object VisualParams {
             categories = parsed.categories,
             sliders = sliders,
             defaultBytes = defaultBytes,
+            transmittedParamIds = transmittedParamIds,
+            wireIndexById = wireIndexById,
             maleParam = maleParam,
             activeParams = activeList.toTypedArray(),
             skeletonByParamId = skelMap,

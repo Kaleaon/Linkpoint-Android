@@ -852,12 +852,11 @@ class AgentWearablesAndCofTest {
                 sim.appearancePackets.clear()
                 session.syncAppearanceToGrid()
                 session.syncAvatarAppearance(tallParams)
-                session.setLocalHoverHeight(0.2f, syncToGrid = true)
                 session.rebakeAvatarTextures()
 
-                waitUntil { sim.appearancePackets.size >= 4 }
-                assertTrue("Expected 4 AgentSetAppearance packets", sim.appearancePackets.size >= 4)
-                for (pkt in sim.appearancePackets.takeLast(4)) {
+                waitUntil { sim.appearancePackets.size >= 3 }
+                assertTrue("Expected 3 AgentSetAppearance packets", sim.appearancePackets.size >= 3)
+                for (pkt in sim.appearancePackets.takeLast(3)) {
                     assertTrue("Every AgentSetAppearance must be zero-coded", pkt.flags and PacketFlags.ZEROCODE != 0)
                     assertEquals(
                         "Height should reflect VisualParams.computeAvatarSize for IDX_HEIGHT=255",

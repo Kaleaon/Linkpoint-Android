@@ -58,6 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -573,6 +574,7 @@ internal fun GraphicsSettingsPanel(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .linkpointPoliteStatus(mergeDescendants = true)
                         .testTag("settings_render_engine_status"),
                 ) {
                     Column(
