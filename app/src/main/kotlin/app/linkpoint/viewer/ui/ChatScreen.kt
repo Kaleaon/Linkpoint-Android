@@ -46,6 +46,7 @@ import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.notifications.ActiveChatView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.draw.clip
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -79,6 +80,7 @@ fun ChatScreen(host: ViewerHost) {
     val unreadGroupTotal = remember(unreadGroups, unreadNotices) { unreadGroups.values.sum() + unreadNotices }
     val target by host.imTarget.collectAsState()
     val groupTarget by host.groupTarget.collectAsState()
+    val chatTabTarget by host.chatTabTarget.collectAsState()
     var mode by rememberSaveable { mutableIntStateOf(0) }
     val coalescer = remember { ChatAnnouncementCoalescer() }
     var liveAnnouncement by remember { mutableStateOf("") }
@@ -86,7 +88,21 @@ fun ChatScreen(host: ViewerHost) {
 
     LaunchedEffect(target) { if (target != null) mode = 1 }
     LaunchedEffect(groupTarget) { if (groupTarget != null) mode = 2 }
-    LaunchedEffect(mode) { if (mode == 0) host.backgroundNotifications.clearLocalChat() }
+    LaunchedEffect(chatTabTarget) {
+        chatTabTarget?.let { (_, requestedMode) ->
+            mode = requestedMode.coerceIn(0, 2)
+            host.chatTabTarget.value = null
+        }
+    }
+    LaunchedEffect(mode) {
+        if (mode == 0) {
+            host.backgroundNotifications.clearLocalChat()
+            host.setActiveChatView(ActiveChatView.LocalChat)
+        }
+    }
+    DisposableEffect(host) {
+        onDispose { host.setActiveChatView(ActiveChatView.None) }
+    }
     LaunchedEffect(mode, unreadLocal) {
         if (mode == 0 && unreadLocal > 0) {
             host.session.markLocalChatRead()
@@ -368,7 +384,26 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
     var openId by remember { mutableStateOf<UUID?>(null) }
     var openName by remember { mutableStateOf("") }
     LaunchedEffect(target) { target?.let { openId = it.first; openName = it.second; host.imTarget.value = null } }
-    LaunchedEffect(openId) { openId?.let { host.backgroundNotifications.clearPrivateIm(it) } }
+    val selfId = host.session.selfId
+    val openSessionId = remember(selfId, openId) {
+        val currentOpenId = openId
+        if (selfId != null && currentOpenId != null) {
+            app.linkpoint.core.net.Messages.imSessionId(selfId, currentOpenId)
+        } else {
+            null
+        }
+    }
+    LaunchedEffect(openId, openSessionId) {
+        val currentOpenId = openId
+        currentOpenId?.let { host.backgroundNotifications.clearPrivateIm(it) }
+        host.setActiveChatView(
+            if (currentOpenId != null) {
+                ActiveChatView.PrivateIm(peerId = currentOpenId, sessionId = openSessionId)
+            } else {
+                ActiveChatView.None
+            },
+        )
+    }
 
     val id = openId
     BackHandler(enabled = id != null) { openId = null }
@@ -581,6 +616,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
     val groupChat by host.session.groupChat.collectAsState()
     val activeSessions by host.session.activeGroupSessions.collectAsState()
     val groupNotices by host.session.groupNotices.collectAsState()
+    val groupNoticeTarget by host.groupNoticeTarget.collectAsState()
     val unreadGroups by host.session.unreadGroupCounts.collectAsState()
     val unreadGroupNotices by host.session.unreadGroupNoticeCounts.collectAsState()
 
@@ -594,7 +630,13 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
             host.groupTarget.value = null
         }
     }
-    LaunchedEffect(openGroupId) { openGroupId?.let { host.backgroundNotifications.clearGroupChat(it) } }
+    LaunchedEffect(openGroupId) {
+        val currentGroupId = openGroupId
+        currentGroupId?.let { host.backgroundNotifications.clearGroupChat(it) }
+        host.setActiveChatView(
+            if (currentGroupId != null) ActiveChatView.GroupChat(currentGroupId) else ActiveChatView.None,
+        )
+    }
 
     val gid = openGroupId
     BackHandler(enabled = gid != null) { openGroupId = null }
@@ -725,6 +767,12 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
     var showNotices by rememberSaveable(gid) { mutableStateOf(false) }
     LaunchedEffect(hasPendingNoticeAttachment) {
         if (hasPendingNoticeAttachment) showNotices = true
+    }
+    LaunchedEffect(gid, groupNoticeTarget) {
+        if (groupNoticeTarget == gid) {
+            showNotices = true
+            host.groupNoticeTarget.value = null
+        }
     }
     LaunchedEffect(gid, showNotices, sessionNotices.size) {
         if (showNotices) {
