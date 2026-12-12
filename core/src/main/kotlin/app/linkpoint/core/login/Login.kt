@@ -4,14 +4,15 @@ import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponseTooLargeException
 import app.linkpoint.core.util.XmlSupport
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import java.net.InetAddress
 import java.net.URI
 import java.net.UnknownHostException
 import java.security.MessageDigest
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.Json
 
 /** Parsed fields returned by an OpenSim `/get_grid_info` XML endpoint. */
 data class ProbedGridInfo(
@@ -53,7 +54,10 @@ data class Grid(
     companion object {
         private const val MAX_CUSTOM_GRIDS = 100
         private const val MAX_LABEL_LENGTH = 120
-        private val customJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        private val customJson = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
 
         val AGNI = Grid(
             key = "agni",
@@ -115,8 +119,7 @@ data class Grid(
                 ?: AGNI
         }
 
-        fun encodeCustomList(grids: Collection<Grid>): String =
-            customJson.encodeToString(ListSerializer(serializer()), grids.filter { it.isCustom })
+        fun encodeCustomList(grids: Collection<Grid>): String = customJson.encodeToString(ListSerializer(serializer()), grids.filter { it.isCustom })
 
         /** Stored data is untrusted: validate schemes, keys, and lengths before exposing saved custom grids. */
         fun decodeCustomList(raw: String?): List<Grid> {
@@ -241,8 +244,7 @@ object LoginClient {
         "map-server-url", "voice-config", "tutorial_setting", "login-flags", "global-textures",
     )
 
-    fun md5Hex(text: String): String =
-        MessageDigest.getInstance("MD5").digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+    fun md5Hex(text: String): String = MessageDigest.getInstance("MD5").digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
     /** The grid hashes only the first 16 characters of the password. */
     fun hashPassword(password: String): String = "$1$" + md5Hex(password.take(16))
@@ -273,22 +275,23 @@ object LoginClient {
         val parts = value.substring(4).split('&')
         val region = parts[0]
         val coords = parts.drop(1)
-        require(Regex("""[\w .'-]{1,64}""").matches(region) && (coords.isEmpty() || coords.size == 3) &&
-            coords.all { Regex("""-?\d{1,4}""").matches(it) }) { "The start location is not a valid region and position" }
+        require(
+            Regex("""[\w .'-]{1,64}""").matches(region) && (coords.isEmpty() || coords.size == 3) &&
+                coords.all { Regex("""-?\d{1,4}""").matches(it) },
+        ) { "The start location is not a valid region and position" }
         return "uri:" + (listOf(region) + (if (coords.size == 3) coords else listOf("128", "128", "30"))).joinToString("&")
     }
 
     /** Strip spaces (including Unicode NBSP/thin spaces) and dashes from a typed/pasted authenticator code and cap length. */
-    fun sanitizeMfaToken(raw: String): String =
-        raw.filter { ch ->
-            !ch.isWhitespace() &&
-                ch != '\u00A0' &&
-                ch != '\u2007' &&
-                ch != '\u202F' &&
-                ch != '-' &&
-                ch !in '\u2010'..'\u2015' &&
-                ch != '\u2212'
-        }.take(32)
+    fun sanitizeMfaToken(raw: String): String = raw.filter { ch ->
+        !ch.isWhitespace() &&
+            ch != '\u00A0' &&
+            ch != '\u2007' &&
+            ch != '\u202F' &&
+            ch != '-' &&
+            ch !in '\u2010'..'\u2015' &&
+            ch != '\u2212'
+    }.take(32)
 
     fun buildParams(req: LoginRequest): Map<String, Any?> {
         val (first, last) = parseName(req.username)
@@ -333,10 +336,14 @@ object LoginClient {
         val message = when {
             reason == "critical" && known != null && !gridMessage.isNullOrBlank() ->
                 "${known.second} $gridMessage"
+
             mfaRequired && known != null && !gridMessage.isNullOrBlank() && !gridMessage.equals(known.second, ignoreCase = true) ->
                 "${known.second} ($gridMessage)"
+
             known != null -> known.second
+
             !gridMessage.isNullOrBlank() -> gridMessage
+
             else -> "Login failed"
         }
         return LoginFailure(
@@ -348,11 +355,13 @@ object LoginClient {
         )
     }
 
-    // The login response carries account-scaled payloads (inventory skeleton,
-    // buddy list, gestures), so a large-inventory Agni account legitimately
-    // exceeds 1 MiB; capping it there blocks login outright (Erin, 2.0.247).
-    // 16 MiB matches Http.DEFAULT_MAX_RESPONSE_BYTES and stays bounded.
-    internal const val MAX_XMLRPC_RESPONSE_BYTES: Int = 16 * 1024 * 1024
+    /**
+     * Maximum XML-RPC login response size (16 MiB). The login response carries account-scaled
+     * payloads (`inventory-skeleton`, `inventory-skel-lib`, buddy list, gestures) that routinely
+     * exceed 1 MiB for both new users and large-inventory accounts, while still requiring an upper
+     * bound matching [Http.DEFAULT_MAX_RESPONSE_BYTES].
+     */
+    const val MAX_XMLRPC_RESPONSE_BYTES: Int = 16 * 1024 * 1024
 
     // /get_grid_info is a small fixed-shape document; keep it tightly capped.
     private const val MAX_GRID_INFO_RESPONSE_BYTES: Int = 1 * 1024 * 1024
@@ -400,8 +409,7 @@ object LoginClient {
      * without including any credentials.
      */
     fun validateLoginRedirectTarget(initialUrl: String, candidateUrl: String): String {
-        fun blocked(detail: String): Nothing =
-            throw LoginFailure("redirect_blocked", "redirect_blocked", false, detail)
+        fun blocked(detail: String): Nothing = throw LoginFailure("redirect_blocked", "redirect_blocked", false, detail)
 
         val initialUri = try {
             EndpointPolicy.parseHttpUri(initialUrl)
@@ -466,31 +474,44 @@ object LoginClient {
         req: LoginRequest,
         stepTimeoutMs: Int = DEFAULT_STEP_TIMEOUT_MS,
         overallTimeoutMs: Long = DEFAULT_OVERALL_TIMEOUT_MS,
+        maxResponseBytes: Int = MAX_XMLRPC_RESPONSE_BYTES,
     ): LoginResult = try {
+        require(maxResponseBytes >= 0) { "maxResponseBytes must be non-negative: $maxResponseBytes" }
         val initialUrl = EndpointPolicy.requireHttpsOrLoopback(req.grid.loginUrl).toASCIIString()
         kotlinx.coroutines.withTimeout(overallTimeoutMs) {
             var url = initialUrl
             var params = buildParams(req)
             repeat(4) {
                 val body = XmlRpc.methodCall("login_to_simulator", params).toByteArray(Charsets.UTF_8)
-                val response = http.post(
-                    url,
-                    body,
-                    "text/xml",
-                    mapOf("Accept" to "text/xml, application/xml"),
-                    stepTimeoutMs,
-                    maxResponseBytes = MAX_XMLRPC_RESPONSE_BYTES,
-                )
+                val response = try {
+                    http.post(
+                        url,
+                        body,
+                        "text/xml",
+                        mapOf("Accept" to "text/xml, application/xml"),
+                        stepTimeoutMs,
+                        maxResponseBytes = maxResponseBytes,
+                    )
+                } catch (e: HttpResponseTooLargeException) {
+                    throw LoginFailure(
+                        reason = "response_too_large",
+                        code = "response_too_large",
+                        mfaRequired = false,
+                        message = "The login server's response exceeded the maximum supported size (${formatByteLimit(e.maxBytes)}).",
+                    )
+                }
                 if (!response.ok) throw java.io.IOException("The login server answered HTTP ${response.status}")
                 val value = try {
                     XmlRpc.parseResponse(response.text)
                 } catch (e: XmlRpc.Fault) {
                     throw LoginFailure("", "login_failed", false, "Login failed: ${e.text}", e.text)
                 }
+
                 @Suppress("UNCHECKED_CAST")
                 val map = value as? Map<String, Any?> ?: throw IllegalArgumentException("Unexpected login response")
                 when (map["login"]?.toString()) {
                     "true" -> return@withTimeout parseResult(map)
+
                     "indeterminate" -> {
                         // The grid redirects the login to another service, with extra options to request.
                         val next = map["next_url"]?.toString() ?: throw describeFailure(map)
@@ -498,6 +519,7 @@ object LoginClient {
                         val extra = (map["next_options"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
                         params = params + ("options" to extra.ifEmpty { OPTIONS })
                     }
+
                     else -> throw describeFailure(map)
                 }
             }
@@ -505,6 +527,13 @@ object LoginClient {
         }
     } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
         throw java.io.IOException("Login timed out after ${overallTimeoutMs / 1000}s", e)
+    }
+
+    private fun formatByteLimit(bytes: Int): String = when {
+        bytes >= 1024 * 1024 && bytes % (1024 * 1024) == 0 -> "${bytes / (1024 * 1024)} MiB"
+        bytes >= 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f MiB", bytes / (1024.0 * 1024.0))
+        bytes >= 1024 && bytes % 1024 == 0 -> "${bytes / 1024} KiB"
+        else -> "$bytes bytes"
     }
 
     private const val DEFAULT_STEP_TIMEOUT_MS = 20_000
