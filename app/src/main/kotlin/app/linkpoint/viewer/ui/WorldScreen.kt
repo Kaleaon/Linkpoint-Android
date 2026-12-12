@@ -159,13 +159,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.scene.WorldPicker
@@ -202,6 +202,7 @@ import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.StagedMaterialPreloader
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
+import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
@@ -350,7 +351,6 @@ fun WorldScreen(
     val avatarPoseState by host.avatarPoseState.collectAsState()
     LaunchedEffect(renderer, avatarPoseState) { renderer.avatarPoseState = avatarPoseState }
     val miniMapState by host.miniMapState.collectAsState()
-    val nearbyAvatars by host.session.nearby.collectAsState()
     val autoPilotState by host.session.autoPilot.collectAsState()
     val mcpStatus by host.mcpStatus.collectAsState()
     val mcpPendingApprovals by host.mcpPendingApprovals.collectAsState()
@@ -403,7 +403,6 @@ fun WorldScreen(
     val developerMode by host.developerModeEnabled.collectAsState()
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsState()
     val showRenderStats by host.showRenderStats.collectAsState()
-    val preloadTelemetry by host.predictivePreloadTelemetry.collectAsState()
     val hideSelfMouselook by host.hideSelfInMouselook.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     LaunchedEffect(renderer, hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
@@ -971,7 +970,6 @@ fun WorldScreen(
         }
     }
 
-    var stats by remember { mutableStateOf(renderer.stats) }
     var wornHuds by remember { mutableStateOf(renderer.wornHuds) }
     var displayedHud by remember { mutableStateOf(renderer.displayedHudId) }
     var visibleHudIds by remember { mutableStateOf(renderer.visibleHudIds) }
@@ -1413,8 +1411,14 @@ fun WorldScreen(
             statsAccumMs += stepMs
             if (statsAccumMs >= 96L) {
                 statsAccumMs = 0L
-                stats = renderer.stats
-                host.updateLatestWorldStats(stats)
+                val hasActiveStatsConsumer =
+                    host.performanceMonitorEnabled.value ||
+                        host.showRenderStats.value ||
+                        host.mcpStatus.value is McpRuntimeStatus.Running ||
+                        host.latestWorldStats.subscriptionCount.value > 0
+                if (hasActiveStatsConsumer) {
+                    host.updateLatestWorldStats(renderer.stats)
+                }
                 wornHuds = renderer.wornHuds
                 displayedHud = renderer.displayedHudId
                 visibleHudIds = renderer.visibleHudIds
@@ -1838,53 +1842,15 @@ fun WorldScreen(
                             }
                         }
 
-                        if (perfMonitorEnabled) {
-                            WorldPerformanceMonitorOverlay(
-                                stats = stats,
-                                vramBudgetMb = vramBudgetMb,
-                                preloadTelemetry = preloadTelemetry,
-                                diagnosticHudEnabled = developerMode,
-                                onDisableOverlay = { host.setPerformanceMonitorEnabled(false) },
-                            )
-                        } else if (showRenderStats) {
-                            // Compact telemetry strip (toggled via World Tools -> Stats)
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = cs.surface.copy(alpha = 0.78f),
-                                contentColor = cs.onSurface,
-                                border = if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.75f)) else null,
-                                modifier = Modifier.testTag("world_render_stats_overlay"),
-                            ) {
-                                Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
-                                    val cullSuffix = if (stats.culled > 0) " (${stats.culled} culled)" else ""
-                                    val syncSuffix = when {
-                                        stats.batterySaverActive -> " · Eco ${stats.maxRenderScalePercent}%"
-                                        stats.vsyncStatus.isNotBlank() -> " · ${stats.vsyncStatus}"
-                                        else -> ""
-                                    }
-                                    Text(
-                                        stringResource(R.string.world_world_objs_fps_mb, stats.engineLabel, stats.drawn, stats.objectsInRegion, cullSuffix, stats.fps, syncSuffix, stats.vramUsedMb),
-                                        style = MaterialTheme.typography.labelSmall,
-                                    )
-                                    val jellySuffix = if (stats.jellyDolls > 0) " · ${stats.jellyDolls} JellyDolls" else ""
-                                    val attachSuffix = if (stats.attachments > 0) " · ${stats.attachments} att" else ""
-                                    val gpuSuffix = if (stats.gpuSkinned > 0) " · ${stats.gpuSkinned} GPU-skin" else ""
-                                    val particlesLabel = "${stats.particles} Particles"
-                                    val shadowSuffix = if (stats.sunShadowsActive) " · Shadows" else ""
-                                    Text(
-                                        stringResource(R.string.world_world_avatars_particles, stats.avatars, attachSuffix, gpuSuffix, jellySuffix, particlesLabel, shadowSuffix),
-                                        style = MaterialTheme.typography.labelSmall,
-                                    )
-                                    if (stats.meshesPending > 0 || stats.texturesPending > 0) {
-                                        Text(
-                                            stringResource(R.string.world_world_loading_meshes_textures, stats.meshesPending, stats.texturesPending),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        WorldStatsAndPerformanceOverlay(
+                            perfMonitorEnabled = perfMonitorEnabled,
+                            showRenderStats = showRenderStats,
+                            latestWorldStatsFlow = host.latestWorldStats,
+                            preloadTelemetryFlow = host.predictivePreloadTelemetry,
+                            vramBudgetMb = vramBudgetMb,
+                            developerMode = developerMode,
+                            onDisablePerfMonitor = { host.setPerformanceMonitorEnabled(false) },
+                        )
                     }
                 }
 
@@ -2916,7 +2882,6 @@ fun WorldScreen(
                     WorldMinimapHud(
                         host = host,
                         miniMapState = miniMapState,
-                        nearbyAvatars = nearbyAvatars,
                         cameraYawFlow = renderer.cameraRig.yawFlow,
                         rlvaEnabled = rlvaEnabled,
                         showMinimap = !anyBottomSheetExpanded,
@@ -3993,10 +3958,115 @@ private fun DirectionalPadButton(
 }
 
 @Composable
+internal fun WorldStatsAndPerformanceOverlay(
+    perfMonitorEnabled: Boolean,
+    showRenderStats: Boolean,
+    latestWorldStatsFlow: StateFlow<WorldStats>,
+    preloadTelemetryFlow: StateFlow<PredictivePreloadTelemetry>,
+    vramBudgetMb: Int,
+    developerMode: Boolean,
+    onDisablePerfMonitor: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (!perfMonitorEnabled && !showRenderStats) return
+    val stats by latestWorldStatsFlow.collectAsState()
+    if (perfMonitorEnabled) {
+        WorldScopedPerformanceMonitorOverlay(
+            stats = stats,
+            vramBudgetMb = vramBudgetMb,
+            preloadTelemetryFlow = preloadTelemetryFlow,
+            diagnosticHudEnabled = developerMode,
+            onDisableOverlay = onDisablePerfMonitor,
+            modifier = modifier,
+        )
+    } else if (showRenderStats) {
+        val cs = MaterialTheme.colorScheme
+        val layout = LocalLinkpointLayout.current
+        // Compact telemetry strip (toggled via World Tools -> Stats)
+        Surface(
+            shape = MaterialTheme.shapes.small,
+            color = cs.surface.copy(alpha = 0.78f),
+            contentColor = cs.onSurface,
+            border = if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.75f)) else null,
+            modifier = modifier.testTag("world_render_stats_overlay"),
+        ) {
+            Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+                val cullSuffix = if (stats.culled > 0) " (${stats.culled} culled)" else ""
+                val syncSuffix = when {
+                    stats.batterySaverActive -> " · Eco ${stats.maxRenderScalePercent}%"
+                    stats.vsyncStatus.isNotBlank() -> " · ${stats.vsyncStatus}"
+                    else -> ""
+                }
+                Text(
+                    stringResource(
+                        R.string.world_world_objs_fps_mb,
+                        stats.engineLabel,
+                        stats.drawn,
+                        stats.objectsInRegion,
+                        cullSuffix,
+                        stats.fps,
+                        syncSuffix,
+                        stats.vramUsedMb,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                val jellySuffix = if (stats.jellyDolls > 0) " · ${stats.jellyDolls} JellyDolls" else ""
+                val attachSuffix = if (stats.attachments > 0) " · ${stats.attachments} att" else ""
+                val gpuSuffix = if (stats.gpuSkinned > 0) " · ${stats.gpuSkinned} GPU-skin" else ""
+                val particlesLabel = "${stats.particles} Particles"
+                val shadowSuffix = if (stats.sunShadowsActive) " · Shadows" else ""
+                Text(
+                    stringResource(
+                        R.string.world_world_avatars_particles,
+                        stats.avatars,
+                        attachSuffix,
+                        gpuSuffix,
+                        jellySuffix,
+                        particlesLabel,
+                        shadowSuffix,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                if (stats.meshesPending > 0 || stats.texturesPending > 0) {
+                    Text(
+                        stringResource(
+                            R.string.world_world_loading_meshes_textures,
+                            stats.meshesPending,
+                            stats.texturesPending,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorldScopedPerformanceMonitorOverlay(
+    stats: WorldStats,
+    vramBudgetMb: Int,
+    preloadTelemetryFlow: StateFlow<PredictivePreloadTelemetry>,
+    diagnosticHudEnabled: Boolean,
+    onDisableOverlay: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val preloadTelemetry by preloadTelemetryFlow.collectAsState()
+    WorldPerformanceMonitorOverlay(
+        stats = stats,
+        vramBudgetMb = vramBudgetMb,
+        preloadTelemetry = preloadTelemetry,
+        diagnosticHudEnabled = diagnosticHudEnabled,
+        onDisableOverlay = onDisableOverlay,
+        modifier = modifier,
+    )
+}
+
+@Composable
 private fun BoxScope.WorldMinimapHud(
     host: ViewerHost,
     miniMapState: MiniMapState,
-    nearbyAvatars: List<NearbyAvatar>,
     cameraYawFlow: StateFlow<Float>,
     rlvaEnabled: Boolean,
     showMinimap: Boolean,
@@ -4006,6 +4076,7 @@ private fun BoxScope.WorldMinimapHud(
     val rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap()
     val rlvaCanShowLocation = !rlvaEnabled || host.session.rlva.canShowLocation()
     if (!showMinimap || !miniMapState.visible || !rlvaCanShowMinimap) return
+    val nearbyAvatars by host.session.nearby.collectAsState()
     val agentPos by host.session.agentPosition.collectAsState()
     val selfPosVec = agentPos ?: Vec3(128f, 128f, 25f)
     val cameraYawRad by cameraYawFlow.collectAsState()
