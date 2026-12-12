@@ -2,6 +2,7 @@ package app.linkpoint.core.net
 
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.AvatarClassifiedSummary
+import app.linkpoint.core.model.AvatarGroupEntry
 import app.linkpoint.core.model.AvatarPickDetail
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.DirClassifiedResult
@@ -88,6 +89,8 @@ sealed class Incoming {
         val terrainDetail: List<UUID> = emptyList(),
         /** Terrain start heights and height ranges at the SW, SE, NW, NE corners (message order 00, 01, 10, 11). */
         val terrainStartHeights: FloatArray? = null, val terrainHeightRanges: FloatArray? = null,
+        val simOwner: UUID? = null,
+        val isEstateManager: Boolean = false,
     ) : Incoming()
     data class TerrainLayer(val type: Int, val data: ByteArray) : Incoming()
     data class AvatarProperties(
@@ -100,6 +103,12 @@ sealed class Incoming {
         val flags: Long,
         val flImageId: UUID = Messages.NULL_UUID,
         val flAboutText: String = "",
+    ) : Incoming()
+    /** AvatarGroupsReply (Low 173): public groups displayed on a resident's profile. */
+    data class AvatarGroupsReply(
+        val avatarId: UUID,
+        val groups: List<AvatarGroupEntry>,
+        val listInProfile: Boolean = true,
     ) : Incoming()
     /** AvatarAppearance (Low 158): baked texture entry, visual shape parameters, hover offset, and attachments for an avatar. */
     data class AvatarAppearance(
@@ -454,6 +463,37 @@ object Messages {
                 .toByteArray(),
             true,
         )
+
+    /**
+     * Stream updated surface coordinates while holding/dragging a touched object face
+     * (message_template.msg: ObjectGrabUpdate, Low 118). Used by LSL HUD sliders and
+     * color pickers between [objectGrab] and [objectDeGrab].
+     */
+    fun objectGrabUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        objectId: UUID,
+        faceIndex: Int,
+        position: Vec3,
+        uv: Vec3,
+        st: Vec3,
+        timeSinceLastMs: Long = 0L,
+        grabOffsetInitial: Vec3 = Vec3.ZERO,
+        grabPosition: Vec3 = position,
+    ) = Outgoing(
+        Msg.ObjectGrabUpdate,
+        agentData(agentId, sessionId)
+            .uuid(objectId)
+            .vec3(grabOffsetInitial.x, grabOffsetInitial.y, grabOffsetInitial.z)
+            .vec3(grabPosition.x, grabPosition.y, grabPosition.z)
+            .u32(timeSinceLastMs.coerceAtLeast(0L))
+            .u8(1)
+            .s32(faceIndex).vec3(position.x, position.y, position.z)
+            .vec3(uv.x, uv.y, uv.z).vec3(st.x, st.y, st.z)
+            .vec3(0f, 0f, 0f).vec3(0f, 0f, 0f)
+            .toByteArray(),
+        true,
+    )
 
     /** Release a touched object face (message_template.msg: ObjectDeGrab, Low 119). Same SurfaceInfo as the grab. */
     fun objectDeGrab(agentId: UUID, sessionId: UUID, localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3) =
@@ -862,6 +902,14 @@ object Messages {
         WireWriter().uuid(agentId).uuid(itemId).toByteArray(),
         true,
     )
+
+    /** Detach worn attachment(s) by local ID without requiring an inventory item UUID (ObjectDetach, Low 113). */
+    fun objectDetach(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
+        require(localIds.size in 1..255)
+        val w = agentData(agentId, sessionId).u8(localIds.size)
+        localIds.forEach { w.u32(it) }
+        return Outgoing(Msg.ObjectDetach, w.toByteArray(), true)
+    }
 
     /** Rez an inventory object into the world at [rayEnd] (RezObject, Low 293). */
     fun rezObject(
@@ -2278,7 +2326,8 @@ object Messages {
             }
             Msg.RegionHandshake -> {
                 val flags = r.u32(); val access = r.u8(); val name = r.str1()
-                r.uuid(); r.bool()
+                val simOwner = r.uuid().takeIf { it != NULL_UUID }
+                val isEstateManager = r.bool()
                 val water = r.f32()
                 // The terrain block is optional for our purposes: a short message still names the region.
                 try {
@@ -2287,9 +2336,9 @@ object Messages {
                     val detail = List(4) { r.uuid() }
                     val starts = floatArrayOf(r.f32(), r.f32(), r.f32(), r.f32())
                     val ranges = floatArrayOf(r.f32(), r.f32(), r.f32(), r.f32())
-                    Incoming.RegionHandshake(name, access, flags, water, null, detail, starts, ranges)
+                    Incoming.RegionHandshake(name, access, flags, water, null, detail, starts, ranges, simOwner, isEstateManager)
                 } catch (_: IllegalArgumentException) {
-                    Incoming.RegionHandshake(name, access, flags, water, null)
+                    Incoming.RegionHandshake(name, access, flags, water, null, simOwner = simOwner, isEstateManager = isEstateManager)
                 }
             }
             Msg.AgentMovementComplete -> {
@@ -2314,7 +2363,7 @@ object Messages {
                 val groups = ArrayList<GroupInfo>(n)
                 repeat(n) {
                     val gid = r.uuid()
-                    val powers = r.u64()
+                    val powers = r.u64() // GroupPowers
                     val acceptNotices = r.bool()
                     r.uuid() // GroupInsigniaID
                     val contribution = r.s32()
@@ -2489,6 +2538,32 @@ object Messages {
                 val image = r.uuid(); val flImage = r.uuid(); val partner = r.uuid()
                 val about = r.str2(); val flAbout = r.str1(); val born = r.str1(); val url = r.str1(); r.bin1()
                 Incoming.AvatarProperties(avatar, image, partner, about, born, url, r.u32(), flImage, flAbout)
+            }
+            Msg.AvatarGroupsReply -> {
+                r.uuid() // AgentID
+                val avatar = r.uuid()
+                val count = r.u8()
+                val entries = ArrayList<AvatarGroupEntry>(count)
+                repeat(count) {
+                    val powers = r.u64()
+                    val acceptNotices = r.bool()
+                    val groupTitle = r.str1()
+                    val groupId = r.uuid()
+                    val groupName = r.str1()
+                    val insignia = r.uuid()
+                    if (groupId != NULL_UUID) {
+                        entries += AvatarGroupEntry(
+                            groupId = groupId,
+                            groupName = groupName,
+                            groupTitle = groupTitle,
+                            insigniaId = insignia.takeUnless { it == NULL_UUID },
+                            groupPowers = powers,
+                            acceptNotices = acceptNotices,
+                        )
+                    }
+                }
+                val listInProfile = if (r.remaining >= 1) r.bool() else true
+                Incoming.AvatarGroupsReply(avatar, entries, listInProfile)
             }
             Msg.AvatarAppearance -> {
                 val avatar = r.uuid()

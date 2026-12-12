@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.model.WearableType
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
@@ -29,21 +30,70 @@ data class AvatarShapeMorph(
     fun scaleFor(jointName: String): Vec3 = jointScales[jointName] ?: ONE
     fun offsetFor(jointName: String): Vec3 = jointOffsets[jointName] ?: Vec3.ZERO
 
+    /**
+     * Dense joint-indexed scale table (`AvatarRig.JOINTS.size * 3` floats, defaulting to `1f`),
+     * or `null` when [jointScales] is empty. Built once per morph so `AvatarRig.computePoseInto`
+     * avoids string-keyed map lookups across all 157 joints.
+     */
+    internal val indexedScales: FloatArray? = if (jointScales.isEmpty()) {
+        null
+    } else {
+        FloatArray(AvatarRig.JOINTS.size * 3) { 1f }.also { out ->
+            for ((name, s) in jointScales) {
+                val idx = AvatarRig.JOINT_INDEX[name] ?: continue
+                val i3 = idx * 3
+                out[i3] = s.x
+                out[i3 + 1] = s.y
+                out[i3 + 2] = s.z
+            }
+        }
+    }
+
+    /**
+     * Dense joint-indexed offset table (`AvatarRig.JOINTS.size * 3` floats, defaulting to `0f`),
+     * or `null` when [jointOffsets] is empty.
+     */
+    internal val indexedOffsets: FloatArray? = if (jointOffsets.isEmpty()) {
+        null
+    } else {
+        FloatArray(AvatarRig.JOINTS.size * 3).also { out ->
+            for ((name, o) in jointOffsets) {
+                val idx = AvatarRig.JOINT_INDEX[name] ?: continue
+                val i3 = idx * 3
+                out[i3] = o.x
+                out[i3 + 1] = o.y
+                out[i3 + 2] = o.z
+            }
+        }
+    }
+
     companion object {
         val IDENTITY = AvatarShapeMorph()
         private val ONE = Vec3(1f, 1f, 1f)
     }
 }
 
-/** User-editable shape slider definition for the Appearance studio UI. */
+/** User-editable visual parameter slider definition for the Appearance editor UI. */
 data class ShapeSliderSpec(
+    /** Official `avatar_lad.xml` visual parameter ID serialized in `LLWearable` assets. */
     val id: Int,
     /** Index inside the standard 249-byte `AvatarAppearance.visualParams` payload. */
     val paramIndex: Int,
     val label: String,
     val category: String,
     val defaultNormalized: Float = 0.5f,
+    val wearableType: WearableType = WearableType.SHAPE,
+    val minValue: Float = 0f,
+    val maxValue: Float = 1f,
     val sex: String? = null,
+)
+
+/** Editable texture entry slot exposed for a wearable type in the Appearance editor. */
+data class WearableTextureSlotSpec(
+    /** TextureEntry index stored in the `textures` section of an `LLWearable` asset. */
+    val teIndex: Int,
+    val wearableType: WearableType,
+    val label: String,
 )
 
 @Serializable
@@ -219,6 +269,185 @@ object VisualParams {
     val DEFAULT_AVATAR_SIZE = Vec3(0.45f, 0.6f, 1.75f)
 
     private val table: CompiledShapeTable by lazy { loadTable() }
+
+    /** Curated Skin wearable sliders (`avatar_lad.xml` Skin Pigment & Facial Detail params). */
+    val SKIN_SLIDERS: List<ShapeSliderSpec> = listOf(
+        ShapeSliderSpec(110, 70, "Skin Color", "Skin Pigment", 0.42f, WearableType.SKIN),
+        ShapeSliderSpec(111, 71, "Rosy Complexion", "Skin Pigment", 0.28f, WearableType.SKIN),
+        ShapeSliderSpec(112, 72, "Body Freckles", "Skin Pigment", 0.15f, WearableType.SKIN),
+        ShapeSliderSpec(108, 68, "Skin Tone Hue", "Skin Pigment", 0.50f, WearableType.SKIN),
+        ShapeSliderSpec(116, 74, "Wrinkles", "Facial Detail", 0.00f, WearableType.SKIN),
+        ShapeSliderSpec(117, 75, "Lipstick", "Facial Detail", 0.00f, WearableType.SKIN),
+        ShapeSliderSpec(118, 76, "Lipgloss", "Facial Detail", 0.00f, WearableType.SKIN),
+        ShapeSliderSpec(119, 77, "Eyeliner", "Facial Detail", 0.00f, WearableType.SKIN),
+        ShapeSliderSpec(120, 78, "Blush", "Facial Detail", 0.00f, WearableType.SKIN),
+    )
+
+    /** Curated Hair wearable sliders (`avatar_lad.xml` Hair Color & Style params). */
+    val HAIR_SLIDERS: List<ShapeSliderSpec> = listOf(
+        ShapeSliderSpec(113, 80, "Blonde Hair", "Hair Color", 0.25f, WearableType.HAIR),
+        ShapeSliderSpec(114, 81, "Red Hair", "Hair Color", 0.15f, WearableType.HAIR),
+        ShapeSliderSpec(115, 82, "White Hair", "Hair Color", 0.00f, WearableType.HAIR),
+        ShapeSliderSpec(130, 84, "Hair Volume", "Hair Style", 0.50f, WearableType.HAIR),
+        ShapeSliderSpec(131, 85, "Hair Front Length", "Hair Style", 0.50f, WearableType.HAIR),
+        ShapeSliderSpec(132, 86, "Hair Back Length", "Hair Style", 0.50f, WearableType.HAIR),
+        ShapeSliderSpec(133, 87, "Hair Thickness", "Hair Style", 0.50f, WearableType.HAIR),
+        ShapeSliderSpec(134, 88, "Eyebrow Density", "Eyebrows", 0.50f, WearableType.HAIR),
+    )
+
+    /** Curated Eyes wearable sliders (`avatar_lad.xml` Eye Color & Lightness params). */
+    val EYES_SLIDERS: List<ShapeSliderSpec> = listOf(
+        ShapeSliderSpec(98, 62, "Eye Color", "Eye Pigment", 0.50f, WearableType.EYES),
+        ShapeSliderSpec(99, 63, "Eye Lightness", "Eye Pigment", 0.50f, WearableType.EYES),
+    )
+
+    /** Curated Clothing & BoM layer sliders grouped by wearable type. */
+    val CLOTHING_SLIDERS: List<ShapeSliderSpec> = listOf(
+        // Shirt
+        ShapeSliderSpec(600, 120, "Sleeve Length", "Shirt Fit", 0.50f, WearableType.SHIRT),
+        ShapeSliderSpec(601, 121, "Bottom Length", "Shirt Fit", 0.50f, WearableType.SHIRT),
+        ShapeSliderSpec(602, 122, "Collar Front", "Shirt Fit", 0.20f, WearableType.SHIRT),
+        ShapeSliderSpec(603, 123, "Collar Back", "Shirt Fit", 0.15f, WearableType.SHIRT),
+        ShapeSliderSpec(800, 124, "Tint Red", "Color Tint", 1.00f, WearableType.SHIRT),
+        ShapeSliderSpec(801, 125, "Tint Green", "Color Tint", 1.00f, WearableType.SHIRT),
+        ShapeSliderSpec(802, 126, "Tint Blue", "Color Tint", 1.00f, WearableType.SHIRT),
+        // Pants
+        ShapeSliderSpec(615, 128, "Pants Length", "Pants Fit", 0.85f, WearableType.PANTS),
+        ShapeSliderSpec(616, 129, "Waist Height", "Pants Fit", 0.50f, WearableType.PANTS),
+        ShapeSliderSpec(617, 130, "Loose Fit", "Pants Fit", 0.25f, WearableType.PANTS),
+        // Shoes
+        ShapeSliderSpec(654, 132, "Shoe Height", "Shoes Fit", 0.30f, WearableType.SHOES),
+        ShapeSliderSpec(198, 133, "Heel Height", "Shoes Fit", 0.00f, WearableType.SHOES),
+        ShapeSliderSpec(503, 134, "Platform Height", "Shoes Fit", 0.00f, WearableType.SHOES),
+        // Socks
+        ShapeSliderSpec(656, 136, "Socks Length", "Socks Fit", 0.40f, WearableType.SOCKS),
+        // Jacket
+        ShapeSliderSpec(678, 138, "Jacket Length", "Jacket Fit", 0.65f, WearableType.JACKET),
+        ShapeSliderSpec(674, 139, "Sleeve Length", "Jacket Fit", 0.85f, WearableType.JACKET),
+        ShapeSliderSpec(675, 140, "Collar Front", "Jacket Fit", 0.25f, WearableType.JACKET),
+        ShapeSliderSpec(676, 141, "Collar Back", "Jacket Fit", 0.20f, WearableType.JACKET),
+        // Gloves
+        ShapeSliderSpec(667, 143, "Glove Length", "Gloves Fit", 0.50f, WearableType.GLOVES),
+        ShapeSliderSpec(668, 144, "Finger Length", "Gloves Fit", 1.00f, WearableType.GLOVES),
+        // Undershirt
+        ShapeSliderSpec(604, 146, "Sleeve Length", "Undershirt Fit", 0.35f, WearableType.UNDERSHIRT),
+        ShapeSliderSpec(605, 147, "Bottom Length", "Undershirt Fit", 0.50f, WearableType.UNDERSHIRT),
+        ShapeSliderSpec(606, 148, "Collar Front", "Undershirt Fit", 0.25f, WearableType.UNDERSHIRT),
+        // Underpants
+        ShapeSliderSpec(619, 150, "Underpants Length", "Underpants Fit", 0.30f, WearableType.UNDERPANTS),
+        ShapeSliderSpec(620, 151, "Waist Height", "Underpants Fit", 0.45f, WearableType.UNDERPANTS),
+        // Skirt
+        ShapeSliderSpec(843, 153, "Skirt Length", "Skirt Fit", 0.55f, WearableType.SKIRT),
+        ShapeSliderSpec(844, 154, "Slit Front", "Skirt Fit", 0.00f, WearableType.SKIRT),
+        ShapeSliderSpec(845, 155, "Slit Back", "Skirt Fit", 0.00f, WearableType.SKIRT),
+        ShapeSliderSpec(848, 156, "Poofiness", "Skirt Fit", 0.20f, WearableType.SKIRT),
+        // Tattoo
+        ShapeSliderSpec(1071, 160, "Tint Red", "Tattoo Tint", 1.00f, WearableType.TATTOO),
+        ShapeSliderSpec(1072, 161, "Tint Green", "Tattoo Tint", 1.00f, WearableType.TATTOO),
+        ShapeSliderSpec(1073, 162, "Tint Blue", "Tattoo Tint", 1.00f, WearableType.TATTOO),
+        // Universal BoM
+        ShapeSliderSpec(1200, 166, "Tint Red", "Universal Tint", 1.00f, WearableType.UNIVERSAL),
+        ShapeSliderSpec(1201, 167, "Tint Green", "Universal Tint", 1.00f, WearableType.UNIVERSAL),
+        ShapeSliderSpec(1202, 168, "Tint Blue", "Universal Tint", 1.00f, WearableType.UNIVERSAL),
+        // Physics
+        ShapeSliderSpec(1055, 170, "Breast Buoyancy", "Physics", 0.50f, WearableType.PHYSICS),
+        ShapeSliderSpec(1056, 171, "Breast Bounce", "Physics", 0.35f, WearableType.PHYSICS),
+        ShapeSliderSpec(1059, 172, "Butt Bounce", "Physics", 0.30f, WearableType.PHYSICS),
+    )
+
+    /** Combined catalog of all curated sliders across every supported wearable type. */
+    val ALL_SLIDERS: List<ShapeSliderSpec> by lazy {
+        EDITABLE_SLIDERS + SKIN_SLIDERS + HAIR_SLIDERS + EYES_SLIDERS + CLOTHING_SLIDERS
+    }
+
+    /** Lookup table from `avatar_lad.xml` visual parameter ID to its [ShapeSliderSpec]. */
+    val SLIDER_BY_ID: Map<Int, ShapeSliderSpec> by lazy {
+        ALL_SLIDERS.associateBy { it.id }
+    }
+
+    private val SLIDERS_BY_WEARABLE: Map<WearableType, List<ShapeSliderSpec>> by lazy {
+        ALL_SLIDERS.groupBy { it.wearableType }
+    }
+
+    /** Editable texture entry slots for each wearable type (`LLAvatarAppearanceDefines` TE indices). */
+    val TEXTURE_SLOTS_BY_WEARABLE: Map<WearableType, List<WearableTextureSlotSpec>> = mapOf(
+        WearableType.SKIN to listOf(
+            WearableTextureSlotSpec(AvatarTextureSlots.HEAD_BODYPAINT, WearableType.SKIN, "Head Texture"),
+            WearableTextureSlotSpec(AvatarTextureSlots.UPPER_BODYPAINT, WearableType.SKIN, "Upper Body Texture"),
+            WearableTextureSlotSpec(AvatarTextureSlots.LOWER_BODYPAINT, WearableType.SKIN, "Lower Body Texture"),
+        ),
+        WearableType.HAIR to listOf(
+            WearableTextureSlotSpec(AvatarTextureSlots.HAIR, WearableType.HAIR, "Hair Texture"),
+        ),
+        WearableType.EYES to listOf(
+            WearableTextureSlotSpec(AvatarTextureSlots.EYES_IRIS, WearableType.EYES, "Iris Texture"),
+        ),
+        WearableType.SHIRT to listOf(
+            WearableTextureSlotSpec(AvatarTextureSlots.UPPER_SHIRT, WearableType.SHIRT, "Shirt Fabric"),
+        ),
+        WearableType.PANTS to listOf(
+            WearableTextureSlotSpec(AvatarTextureSlots.LOWER_PANTS, WearableType.PANTS, "Pants Fabric"),
+        ),
+        WearableType.SHOES to listOf(
+            WearableTextureSlotSpec(7, WearableType.SHOES, "Shoes Fabric"),
+        ),
+        WearableType.SOCKS to listOf(
+            WearableTextureSlotSpec(13, WearableType.SOCKS, "Socks Fabric"),
+        ),
+        WearableType.JACKET to listOf(
+            WearableTextureSlotSpec(14, WearableType.JACKET, "Upper Jacket Fabric"),
+            WearableTextureSlotSpec(15, WearableType.JACKET, "Lower Jacket Fabric"),
+        ),
+        WearableType.GLOVES to listOf(
+            WearableTextureSlotSpec(16, WearableType.GLOVES, "Gloves Fabric"),
+        ),
+        WearableType.UNDERSHIRT to listOf(
+            WearableTextureSlotSpec(17, WearableType.UNDERSHIRT, "Undershirt Fabric"),
+        ),
+        WearableType.UNDERPANTS to listOf(
+            WearableTextureSlotSpec(18, WearableType.UNDERPANTS, "Underpants Fabric"),
+        ),
+        WearableType.SKIRT to listOf(
+            WearableTextureSlotSpec(AvatarTextureSlots.SKIRT, WearableType.SKIRT, "Skirt Fabric"),
+        ),
+        WearableType.TATTOO to listOf(
+            WearableTextureSlotSpec(25, WearableType.TATTOO, "Head Tattoo"),
+            WearableTextureSlotSpec(26, WearableType.TATTOO, "Upper Body Tattoo"),
+            WearableTextureSlotSpec(27, WearableType.TATTOO, "Lower Body Tattoo"),
+        ),
+        WearableType.ALPHA to listOf(
+            WearableTextureSlotSpec(30, WearableType.ALPHA, "Head Alpha"),
+            WearableTextureSlotSpec(29, WearableType.ALPHA, "Upper Body Alpha"),
+            WearableTextureSlotSpec(28, WearableType.ALPHA, "Lower Body Alpha"),
+            WearableTextureSlotSpec(31, WearableType.ALPHA, "Eye Alpha"),
+            WearableTextureSlotSpec(32, WearableType.ALPHA, "Hair Alpha"),
+        ),
+        WearableType.UNIVERSAL to listOf(
+            WearableTextureSlotSpec(33, WearableType.UNIVERSAL, "Head Universal"),
+            WearableTextureSlotSpec(34, WearableType.UNIVERSAL, "Upper Body Universal"),
+            WearableTextureSlotSpec(35, WearableType.UNIVERSAL, "Lower Body Universal"),
+            WearableTextureSlotSpec(36, WearableType.UNIVERSAL, "Skirt Universal"),
+            WearableTextureSlotSpec(37, WearableType.UNIVERSAL, "Hair Universal"),
+            WearableTextureSlotSpec(38, WearableType.UNIVERSAL, "Eyes Universal"),
+            WearableTextureSlotSpec(39, WearableType.UNIVERSAL, "Left Arm Universal"),
+            WearableTextureSlotSpec(40, WearableType.UNIVERSAL, "Left Leg Universal"),
+            WearableTextureSlotSpec(41, WearableType.UNIVERSAL, "Aux 1 Universal"),
+            WearableTextureSlotSpec(42, WearableType.UNIVERSAL, "Aux 2 Universal"),
+            WearableTextureSlotSpec(43, WearableType.UNIVERSAL, "Aux 3 Universal"),
+        ),
+    )
+
+    /** Return all curated sliders for [wearableType]. */
+    fun slidersFor(wearableType: WearableType): List<ShapeSliderSpec> =
+        SLIDERS_BY_WEARABLE[wearableType].orEmpty()
+
+    /** Return all curated sliders for [wearableType], grouped by display category in declaration order. */
+    fun slidersByCategory(wearableType: WearableType): Map<String, List<ShapeSliderSpec>> =
+        slidersFor(wearableType).groupBy { it.category }
+
+    /** Return all editable texture entry slots for [wearableType]. */
+    fun textureSlotsFor(wearableType: WearableType): List<WearableTextureSlotSpec> =
+        TEXTURE_SLOTS_BY_WEARABLE[wearableType].orEmpty()
 
     /** Ordered shape editor categories (`Body`, `Torso`, `Legs`, `Head`, `Eyes`, `Ears`, `Nose`, `Mouth`, `Chin`). */
     val SHAPE_CATEGORIES: List<String> get() = table.categories
