@@ -3185,18 +3185,6 @@ class WorldRenderer(
         else -> AVATAR_HEAD_FALLBACK
     }
 
-    private fun instanceFor(
-        o: SimObject,
-        f: GpuFace,
-        tex: GpuTexture?,
-        pbr: ResolvedPbr? = null,
-        normalTex: GpuTexture? = null,
-        mrTex: GpuTexture? = null,
-        emissiveTex: GpuTexture? = null,
-        hud: Boolean = false,
-        isBom: Boolean = false,
-    ): MaterialInstance = instanceForWithLabel(o, f, tex, pbr, normalTex, mrTex, emissiveTex, hud, isBom).first
-
     private fun instanceForWithLabel(
         o: SimObject,
         f: GpuFace,
