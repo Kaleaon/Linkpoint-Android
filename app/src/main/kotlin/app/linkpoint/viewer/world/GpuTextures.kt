@@ -1,8 +1,11 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.image.TextureBlockCompressor
+import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
@@ -50,7 +53,16 @@ class GpuTextures(
     private val engine: Engine,
     private val fetcher: TextureFetcher,
     private val sharedPool: SharedRenderResourcePool? = null,
+    blockCompressor: TextureBlockCompressor? = NativeTextureCompressor.takeIf { it.isAvailable },
 ) {
+    /** Hardware-supported compressed texture target pair probed once from Filament at startup. */
+    val compressionProfile: TextureCompressionProfile = probeCompressionProfile(engine)
+
+    init {
+        if (compressionProfile.isEnabled && blockCompressor != null) {
+            fetcher.configureCompression(compressionProfile, blockCompressor)
+        }
+    }
     private val textures = HashMap<UUID, GpuTexture>()
     private val residentFullIds = ConcurrentHashMap.newKeySet<UUID>()
     private val lastUsed = HashMap<UUID, Long>()
@@ -69,9 +81,11 @@ class GpuTextures(
         maxBytesPerFrame = MAX_UPLOAD_BYTES_PER_FRAME,
     )
     private val loadQueue = PriorityTextureLoadQueue()
+
     /** True when at least one already-decoded texture was deferred by the per-frame count/byte budget. */
     val uploadsDeferredThisFrame: Boolean
         get() = uploadBudget.deferredThisFrame
+
     /** Configurable GPU texture VRAM cap in bytes (updated live from Settings -> VRAM Budget). */
     @Volatile var budgetBytes: Long = TextureEviction.DEFAULT_BUDGET_BYTES
 
@@ -93,6 +107,7 @@ class GpuTextures(
 
     /** Exact GPU bytes currently held (sum of the uploaded mip chains). */
     val textureBytesUsed: Long get() = bytesUsed
+
     /** Exact GPU bytes currently held by media textures (no mip chains). */
     val mediaTextureBytesUsed: Long get() = mediaBytesUsed
 
@@ -139,8 +154,7 @@ class GpuTextures(
     }
 
     /** Drain highest-priority ready textures within this frame's count, byte, and ns time budget. */
-    fun drainPriorityQueue(maxItems: Int = MAX_UPLOADS_PER_FRAME): Int =
-        drainPriorityQueueAndCollectUploaded(maxItems).size
+    fun drainPriorityQueue(maxItems: Int = MAX_UPLOADS_PER_FRAME): Int = drainPriorityQueueAndCollectUploaded(maxItems).size
 
     /**
      * Drain decoded visible textures from the shared async stream queue and local load queue into
@@ -289,7 +303,10 @@ class GpuTextures(
         highPriority: Boolean = false,
         targetMaxDimension: Int = fetcher.maxDimension,
     ): GpuTexture? {
-        mediaTextures[id]?.let { mediaLastUsed[id] = System.currentTimeMillis(); return it }
+        mediaTextures[id]?.let {
+            mediaLastUsed[id] = System.currentTimeMillis()
+            return it
+        }
         val existing = textures[id]
         if (existing != null) {
             lastUsed[id] = frame
@@ -466,7 +483,10 @@ class GpuTextures(
         val pixels = ByteArray(width * height * 4)
         var i = 0
         while (i < pixels.size) {
-            pixels[i] = r.toByte(); pixels[i + 1] = g.toByte(); pixels[i + 2] = b.toByte(); pixels[i + 3] = a.toByte()
+            pixels[i] = r.toByte()
+            pixels[i + 1] = g.toByte()
+            pixels[i + 2] = b.toByte()
+            pixels[i + 3] = a.toByte()
             i += 4
         }
         val buf = ByteBuffer.allocateDirect(pixels.size).order(ByteOrder.nativeOrder()).put(pixels).also { it.flip() }
@@ -504,29 +524,56 @@ class GpuTextures(
     }
 
     private fun upload(id: UUID, d: TextureData, @Suppress("UNUSED_PARAMETER") entry: SharedTextureEntry?): GpuTexture {
-        val levels = maxOf(d.levels.size, d.expectedGpuMipLevels()).coerceAtLeast(1)
-        val usage = if (levels > 1) {
-            Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE
+        val compressedType = filamentCompressedType(d.pixelFormat)
+        val t = if (compressedType != null && d.levels.isNotEmpty()) {
+            val levels = d.levels.size.coerceAtLeast(1)
+            val internalFormat = filamentInternalFormat(d.pixelFormat)
+            val tex = Texture.Builder()
+                .width(d.width)
+                .height(d.height)
+                .levels(levels)
+                .sampler(Texture.Sampler.SAMPLER_2D)
+                .format(internalFormat)
+                .usage(Texture.Usage.DEFAULT)
+                .build(engine)
+            // Compressed levels are pre-generated top-down on background decode workers.
+            // Upload every mip level directly and skip generateMipmaps (unsupported on compressed formats).
+            for (level in 0 until levels) {
+                val descriptor = createCompressedLevelDescriptor(d.levels[level], compressedType, uploadStagingPool)
+                try {
+                    tex.setImage(engine, level, descriptor)
+                } catch (err: Throwable) {
+                    uploadStagingPool.release(descriptor.storage as? ByteBuffer)
+                    throw err
+                }
+            }
+            tex
         } else {
-            Texture.Usage.DEFAULT
+            val levels = maxOf(d.levels.size, d.expectedGpuMipLevels()).coerceAtLeast(1)
+            val usage = if (levels > 1) {
+                Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE
+            } else {
+                Texture.Usage.DEFAULT
+            }
+            val tex = Texture.Builder().width(d.width).height(d.height).levels(levels)
+                .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.RGBA8)
+                .usage(usage)
+                .build(engine)
+            // Upload level 0 top-row-first (TextureOps stores rows bottom-up for legacy GL, while
+            // Filament shaders compile with flipUV:true and expect top-row-first Texture.setImage data).
+            // Borrow a direct staging slab from textureStagingPool and return it strictly inside
+            // Filament's PixelBufferDescriptor completion callback once the render thread finishes reading.
+            // Generate mipmaps on the GPU (Filament 1.53.4 JNI native buffer overflow avoidance).
+            val descriptor = createTopDownPixelBufferDescriptor(d, uploadStagingPool)
+            try {
+                tex.setImage(engine, 0, descriptor)
+            } catch (err: Throwable) {
+                uploadStagingPool.release(descriptor.storage as? ByteBuffer)
+                throw err
+            }
+            if (levels > 1) tex.generateMipmaps(engine)
+            tex
         }
-        val t = Texture.Builder().width(d.width).height(d.height).levels(levels)
-            .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.RGBA8)
-            .usage(usage)
-            .build(engine)
-        // Upload level 0 top-row-first (TextureOps stores rows bottom-up for legacy GL, while
-        // Filament shaders compile with flipUV:true and expect top-row-first Texture.setImage data).
-        // Borrow a direct staging slab from textureStagingPool and return it strictly inside
-        // Filament's PixelBufferDescriptor completion callback once the render thread finishes reading.
-        // Generate mipmaps on the GPU (Filament 1.53.4 JNI native buffer overflow avoidance).
-        val descriptor = createTopDownPixelBufferDescriptor(d, uploadStagingPool)
-        try {
-            t.setImage(engine, 0, descriptor)
-        } catch (err: Throwable) {
-            uploadStagingPool.release(descriptor.storage as? ByteBuffer)
-            throw err
-        }
-        if (levels > 1) t.generateMipmaps(engine)
         if (!d.isPreviewMip) {
             sharedPool?.consumeAfterGpuUpload(id)
         }
@@ -536,9 +583,18 @@ class GpuTextures(
     fun destroy() {
         loadQueue.clear()
         for (t in textures.values) engine.destroyTexture(t.texture)
-        textures.clear(); residentFullIds.clear(); lastUsed.clear(); bytes.clear(); usedThisFrame.clear(); bytesUsed = 0L
+        textures.clear()
+        residentFullIds.clear()
+        lastUsed.clear()
+        bytes.clear()
+        usedThisFrame.clear()
+        bytesUsed = 0L
         for (t in mediaTextures.values) engine.destroyTexture(t.texture)
-        mediaTextures.clear(); mediaSizes.clear(); mediaBytes.clear(); mediaLastUsed.clear(); mediaBytesUsed = 0L
+        mediaTextures.clear()
+        mediaSizes.clear()
+        mediaBytes.clear()
+        mediaLastUsed.clear()
+        mediaBytesUsed = 0L
         if (sharedPool == null) uploadStagingPool.clear()
     }
 
@@ -548,6 +604,72 @@ class GpuTextures(
         private const val MAX_UPLOAD_BYTES_PER_FRAME = 4L * 1024L * 1024L
 
         private val DIRECT_CALLBACK_EXECUTOR = Executor { runnable -> runnable.run() }
+
+        /**
+         * Select the highest-priority supported hardware compressed texture pair:
+         * 1. `RGBA_ASTC_4x4` for both opaque and alpha textures (1.0 B/px, 4x VRAM savings).
+         * 2. `ETC2_RGB8` (0.5 B/px) for opaque + `ETC2_EAC_RGBA8` (1.0 B/px) for alpha textures.
+         * 3. `RGBA8` uncompressed fallback.
+         */
+        internal fun selectCompressionProfile(
+            isSupported: (Texture.InternalFormat) -> Boolean,
+        ): TextureCompressionProfile {
+            if (isSupported(Texture.InternalFormat.RGBA_ASTC_4x4)) {
+                return TextureCompressionProfile(
+                    opaqueFormat = TexturePixelFormat.ASTC_4X4,
+                    alphaFormat = TexturePixelFormat.ASTC_4X4,
+                )
+            }
+            val hasEtc2Rgba = isSupported(Texture.InternalFormat.ETC2_EAC_RGBA8)
+            val hasEtc2Rgb = isSupported(Texture.InternalFormat.ETC2_RGB8)
+            val opaque = when {
+                hasEtc2Rgb -> TexturePixelFormat.ETC2_RGB8
+                hasEtc2Rgba -> TexturePixelFormat.ETC2_EAC_RGBA8
+                else -> TexturePixelFormat.RGBA8
+            }
+            val alpha = if (hasEtc2Rgba) TexturePixelFormat.ETC2_EAC_RGBA8 else TexturePixelFormat.RGBA8
+            return TextureCompressionProfile(opaqueFormat = opaque, alphaFormat = alpha)
+        }
+
+        /** Probe Filament's supported compressed texture formats once at startup (safe on JVM tests). */
+        internal fun probeCompressionProfile(engine: Engine): TextureCompressionProfile = selectCompressionProfile { format ->
+            runCatching { Texture.isTextureFormatSupported(engine, format) }.getOrDefault(false)
+        }
+
+        internal fun filamentInternalFormat(format: TexturePixelFormat): Texture.InternalFormat = when (format) {
+            TexturePixelFormat.ASTC_4X4 -> Texture.InternalFormat.RGBA_ASTC_4x4
+            TexturePixelFormat.ETC2_EAC_RGBA8 -> Texture.InternalFormat.ETC2_EAC_RGBA8
+            TexturePixelFormat.ETC2_RGB8 -> Texture.InternalFormat.ETC2_RGB8
+            TexturePixelFormat.RGBA8 -> Texture.InternalFormat.RGBA8
+        }
+
+        internal fun filamentCompressedType(format: TexturePixelFormat): Texture.CompressedType? = when (format) {
+            TexturePixelFormat.ASTC_4X4 -> Texture.CompressedType.RGBA_ASTC_4x4
+            TexturePixelFormat.ETC2_EAC_RGBA8 -> Texture.CompressedType.ETC2_EAC_RGBA8
+            TexturePixelFormat.ETC2_RGB8 -> Texture.CompressedType.ETC2_RGB8
+            TexturePixelFormat.RGBA8 -> null
+        }
+
+        /**
+         * Build a Filament `PixelBufferDescriptor` backed by a direct staging slab containing one
+         * pre-compressed mip level. The slab is recycled strictly inside the completion callback.
+         */
+        internal fun createCompressedLevelDescriptor(
+            levelBytes: ByteArray,
+            compressedType: Texture.CompressedType,
+            stagingPool: NativeBufferPool,
+        ) = run {
+            val buf = stagingPool.acquire(levelBytes.size)
+            val _ = buf.put(levelBytes)
+            val _ = buf.flip()
+            compressedPixelBufferDescriptor(
+                buffer = buf,
+                compressedType = compressedType,
+                compressedSizeInBytes = levelBytes.size,
+                callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
+                callback = Runnable { stagingPool.release(buf) },
+            )
+        }
 
         /**
          * Build a Filament `PixelBufferDescriptor` backed by a direct top-down RGBA8 slab

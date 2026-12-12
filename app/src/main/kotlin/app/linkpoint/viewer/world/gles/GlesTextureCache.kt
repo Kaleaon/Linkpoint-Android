@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.gles
 
 import android.opengl.GLES20
+import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
@@ -54,6 +55,10 @@ internal class GlesTextureCache(
     private val loadQueue = PriorityTextureLoadQueue()
     private var preferCompactOpaqueRgb565: Boolean = false
 
+    init {
+        fetcher.configureCompression(TextureCompressionProfile.UNCOMPRESSED, null)
+    }
+
     val uploadsDeferredThisFrame: Boolean
         get() = uploadBudget.deferredThisFrame
 
@@ -103,8 +108,7 @@ internal class GlesTextureCache(
         sharedPool?.pumpAsyncStreams(fetcher, prepareTopDownSlab = false)
     }
 
-    fun canAcceptForegroundUpload(): Boolean =
-        !uploadBudget.deferredThisFrame && (uploadBudget.uploadsThisFrame == 0 || uploadBudget.canUpload(0L))
+    fun canAcceptForegroundUpload(): Boolean = !uploadBudget.deferredThisFrame && (uploadBudget.uploadsThisFrame == 0 || uploadBudget.canUpload(0L))
 
     fun enqueuePriority(
         id: UUID,
@@ -126,8 +130,7 @@ internal class GlesTextureCache(
         )
     }
 
-    fun drainPriorityQueue(maxItems: Int = MAX_UPLOADS_PER_FRAME): Int =
-        drainPriorityQueueAndCollectUploaded(maxItems).size
+    fun drainPriorityQueue(maxItems: Int = MAX_UPLOADS_PER_FRAME): Int = drainPriorityQueueAndCollectUploaded(maxItems).size
 
     /**
      * Drain ready decoded visible textures from the shared async streamer and local priority queue
@@ -379,9 +382,8 @@ internal class GlesTextureCache(
         return uploaded
     }
 
-    private fun shouldUseCompactRgb565(d: TextureData): Boolean =
-        preferCompactOpaqueRgb565 && !d.hasAlpha && !d.isPreviewMip && !d.isFullyTransparent &&
-            d.width > 0 && d.height > 0 && d.levels[0].size == d.width * d.height * 4
+    private fun shouldUseCompactRgb565(d: TextureData): Boolean = preferCompactOpaqueRgb565 && !d.hasAlpha && !d.isPreviewMip && !d.isFullyTransparent &&
+        d.width > 0 && d.height > 0 && d.levels[0].size == d.width * d.height * 4
 
     private fun estimatedGlBytes(d: TextureData): Long {
         val full = TextureEviction.gpuBytes(d)
@@ -470,7 +472,10 @@ internal class GlesTextureCache(
         val pixels = ByteArray(width * height * 4)
         var i = 0
         while (i < pixels.size) {
-            pixels[i] = r; pixels[i + 1] = g; pixels[i + 2] = b; pixels[i + 3] = a
+            pixels[i] = r
+            pixels[i + 1] = g
+            pixels[i + 2] = b
+            pixels[i + 3] = a
             i += 4
         }
         uploadPool.withScratch(pixels.size) { buf ->
@@ -487,6 +492,9 @@ internal class GlesTextureCache(
     }
 
     private fun upload(id: UUID, d: TextureData): GlesTexture {
+        if (d.pixelFormat.isCompressed || d.levels.isEmpty()) {
+            return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
+        }
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
         val texId = ids[0]
@@ -575,11 +583,22 @@ internal class GlesTextureCache(
     fun destroy() {
         loadQueue.clear()
         for (t in textures.values) deleteGlTexture(t.glId)
-        textures.clear(); residentFullIds.clear(); lastUsed.clear(); bytes.clear(); usedThisFrame.clear(); bytesUsed = 0L
+        textures.clear()
+        residentFullIds.clear()
+        lastUsed.clear()
+        bytes.clear()
+        usedThisFrame.clear()
+        bytesUsed = 0L
         for (t in mediaTextures.values) deleteGlTexture(t.glId)
-        mediaTextures.clear(); mediaSizes.clear(); mediaBytes.clear(); mediaLastUsed.clear(); mediaBytesUsed = 0L
-        deleteGlTexture(whiteTextureId); whiteTextureId = 0
-        deleteGlTexture(transparentTextureId); transparentTextureId = 0
+        mediaTextures.clear()
+        mediaSizes.clear()
+        mediaBytes.clear()
+        mediaLastUsed.clear()
+        mediaBytesUsed = 0L
+        deleteGlTexture(whiteTextureId)
+        whiteTextureId = 0
+        deleteGlTexture(transparentTextureId)
+        transparentTextureId = 0
         if (sharedPool == null) uploadPool.clear()
     }
 
