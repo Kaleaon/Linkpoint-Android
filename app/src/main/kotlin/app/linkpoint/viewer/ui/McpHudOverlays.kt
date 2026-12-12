@@ -71,6 +71,7 @@ fun McpHudKillSwitchChip(
         label = label,
         icon = Icons.Filled.Dangerous,
         active = !killSwitchEngaged,
+        stateDescription = if (killSwitchEngaged) "Halted" else "Active",
         accent = cs.error,
         onClick = if (killSwitchEngaged) onOpenCenter else onKillSwitch,
         modifier = modifier

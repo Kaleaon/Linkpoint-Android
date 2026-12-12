@@ -264,7 +264,8 @@ fun WorldMinimapOverlay(
                 ThemedHudChip(
                     label = if (state.rotateWithCamera) "Cam" else "N↑",
                     icon = Icons.Filled.Explore,
-                    active = !state.rotateWithCamera,
+                    checked = !state.rotateWithCamera,
+                    stateDescription = if (state.rotateWithCamera) "Rotate with camera" else "North up",
                     accent = cs.primary,
                     onClick = onToggleRotate,
                     modifier = Modifier
