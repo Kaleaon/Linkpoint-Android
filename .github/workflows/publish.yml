@@ -28,8 +28,17 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  verify:
+    permissions:
+      contents: read
+      checks: write
+    uses: ./.github/workflows/reusable-verify.yml
+    with:
+      assemble_apks: false
+      verify_mockgrid_oar: true
+
   build:
-    name: Test, Lint & Build Release APK
+    name: Build Release APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -50,11 +59,6 @@ jobs:
     steps:
       - name: Check out main
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          fetch-depth: 0
-
-      - name: Fetch origin/main for Spotless ratchet
-        run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
 
       - name: Verify repository guardrails
         run: |
@@ -140,27 +144,8 @@ jobs:
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
           echo "Publishing Linkpoint ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}"
 
-      - name: Set up Filament matc and verify .filamat freshness
-        uses: ./.github/actions/setup-filament-matc
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
-
-      - name: Run Spotless, tests, mockgrid compilation, AAR metadata checks, and lint
-        run: >-
-          ./gradlew
-          spotlessCheck
-          :core:test
-          :app:testDebugUnitTest
-          :mockgrid:classes
-          :app:checkDebugAarMetadata
-          :app:checkReleaseAarMetadata
-          :app:lintDebug
-          --dependency-verification=strict
-          --continue
-          --build-cache
-          --no-daemon
-          --stacktrace
 
       - name: Decode release signing keystore
         id: release-keystore
@@ -190,6 +175,7 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: >-
           ./gradlew
+          :app:checkReleaseAarMetadata
           :app:assembleRelease
           :app:mergeReleaseNativeDebugMetadata
           --dependency-verification=strict
@@ -214,25 +200,14 @@ jobs:
             fi
           fi
 
-      - name: Verify MockGrid OAR archive generation
-        run: |
-          OAR_OUT="${RUNNER_TEMP:-/tmp}/linkpoint-test.oar"
-          rm -f "$OAR_OUT"
-          ./gradlew :mockgrid:runOar "--args=${OAR_OUT}" --dependency-verification=strict --build-cache --no-daemon --stacktrace
-          test -s "$OAR_OUT"
-          ls -lh "$OAR_OUT"
-
-      - name: Upload failure test and lint reports
+      - name: Upload release build failure reports
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: publish-failure-reports-${{ github.run_number }}
           path: |
-            core/build/test-results/test/**/*.xml
-            core/build/reports/tests/test/**
-            app/build/test-results/testDebugUnitTest/**/*.xml
-            app/build/reports/tests/testDebugUnitTest/**
             app/build/reports/lint-results-*.*
+            app/build/outputs/mapping/release/configuration.txt
           if-no-files-found: ignore
 
       - name: Verify release APK signature and prepare APK, symbol archives, and SHA-256 checksums
@@ -334,7 +309,7 @@ jobs:
 
   release:
     name: Attest & Publish GitHub Release
-    needs: build
+    needs: [verify, build]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
