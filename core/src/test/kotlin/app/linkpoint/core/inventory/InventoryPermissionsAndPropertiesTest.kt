@@ -324,7 +324,11 @@ class InventoryPermissionsAndPropertiesTest {
                 raw = emptyMap(),
             )
 
-            val session = ViewerSession(http = http, scope = scope)
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
             session.connect(login)
             eventually { session.capabilities.value["FetchInventoryDescendents2"] }
             session.fetchInventoryFolder(userFolderId)
@@ -492,7 +496,11 @@ class InventoryPermissionsAndPropertiesTest {
                 raw = emptyMap(),
             )
 
-            val session = ViewerSession(http = http, scope = scope)
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
             session.connect(login)
             eventually { session.capabilities.value["FetchInventoryDescendents2"] }
 
