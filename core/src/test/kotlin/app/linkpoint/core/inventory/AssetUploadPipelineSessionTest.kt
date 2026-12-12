@@ -204,6 +204,7 @@ class AssetUploadPipelineSessionTest {
         val session = ViewerSession(
             http = buildHttp(calls, { nextResponse }, fetched),
             scope = scope,
+            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
         )
         try {
             session.connect(buildLogin(sim))
@@ -266,6 +267,7 @@ class AssetUploadPipelineSessionTest {
                 serverItemsByFolder = { serverItems },
             ),
             scope = scope,
+            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
         )
         try {
             session.connect(buildLogin(sim))
