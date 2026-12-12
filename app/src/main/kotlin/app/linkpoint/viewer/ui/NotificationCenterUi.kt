@@ -33,7 +33,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoNotDisturbOn
@@ -48,20 +48,14 @@ import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -97,6 +91,10 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /** Filter tabs for [NotificationCenterDrawer], matching the approved Stitch layout. */
 enum class NotificationFilterTab(val label: String) {
@@ -222,7 +220,7 @@ fun ScriptCautionModal(
 
     Dialog(onDismissRequest = onDeny) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = MaterialTheme.shapes.large,
             color = cs.errorContainer,
             contentColor = cs.onErrorContainer,
             border = BorderStroke(1.5.dp, cs.error),
@@ -271,7 +269,7 @@ fun ScriptCautionModal(
                 )
 
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.small,
                     color = cs.surface.copy(alpha = 0.35f),
                     contentColor = cs.onErrorContainer,
                     modifier = Modifier.fillMaxWidth(),
@@ -287,7 +285,7 @@ fun ScriptCautionModal(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = onGrant,
                         border = BorderStroke(1.dp, cs.onErrorContainer.copy(alpha = 0.55f)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.onErrorContainer),
@@ -298,10 +296,11 @@ fun ScriptCautionModal(
                                 contentDescription = "Grant $permsLabel to $objectLabel (Owner: $ownerLabel)"
                             }
                             .testTag("script_caution_grant"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Text(stringResource(R.string.shell_notification_center_grant))
                     }
-                    Button(
+                    ThemedButton(
                         onClick = onDeny,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = cs.error,
@@ -340,7 +339,7 @@ fun LoadUrlCautionModal(
 
     Dialog(onDismissRequest = host::dismissWebLinkCaution) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = MaterialTheme.shapes.large,
             color = cs.surfaceContainerHigh,
             contentColor = cs.onSurface,
             border = BorderStroke(1.dp, cs.outlineVariant),
@@ -391,7 +390,7 @@ fun LoadUrlCautionModal(
                 when (validation) {
                     is LoadUrlValidationResult.Valid -> {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.small,
                             color = cs.surfaceContainerLowest,
                             border = BorderStroke(1.dp, cs.outlineVariant),
                             modifier = Modifier.fillMaxWidth(),
@@ -423,7 +422,7 @@ fun LoadUrlCautionModal(
                     }
                     is LoadUrlValidationResult.Rejected -> {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.small,
                             color = cs.errorContainer,
                             contentColor = cs.onErrorContainer,
                             modifier = Modifier.fillMaxWidth(),
@@ -443,19 +442,20 @@ fun LoadUrlCautionModal(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    OutlinedButton(
+                    ThemedButton(
                         onClick = host::dismissWebLinkCaution,
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("load_url_cancel"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Text(stringResource(R.string.shell_login_cancel))
                     }
-                    Button(
+                    ThemedButton(
                         enabled = validation is LoadUrlValidationResult.Valid,
                         onClick = {
-                            val valid = validation as? LoadUrlValidationResult.Valid ?: return@Button
+                            val valid = validation as? LoadUrlValidationResult.Valid ?: return@ThemedButton
                             runCatching {
                                 val intent = Intent(Intent.ACTION_VIEW, valid.url.toUri()).apply {
                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -493,6 +493,7 @@ fun NotificationCenterDrawer(
 ) {
     val cs = MaterialTheme.colorScheme
     val notifications by host.session.notifications.collectAsState()
+    val unreadCount by host.session.unreadNotificationCount.collectAsState()
     val doNotDisturb by host.session.doNotDisturb.collectAsState()
     val livePermissions by host.session.scriptPermissions.collectAsState()
     val liveOffers by host.session.offers.collectAsState()
@@ -526,7 +527,7 @@ fun NotificationCenterDrawer(
 
         // Slide-over drawer panel
         Surface(
-            shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
+            shape = LocalLinkpointLayout.current.startDockedDrawerShape(),
             color = cs.surfaceContainer,
             contentColor = cs.onSurface,
             border = BorderStroke(1.dp, cs.outlineVariant),
@@ -556,23 +557,57 @@ fun NotificationCenterDrawer(
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(
-                            onClick = { host.session.clearReadNotifications() },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("notification_clear_read"),
-                        ) {
-                            Text(stringResource(R.string.shell_notification_center_clear_read), color = cs.primary, fontWeight = FontWeight.SemiBold)
-                        }
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("notification_drawer_close"),
-                        ) {
-                            Icon(Icons.Filled.Close, contentDescription = "Close notifications")
-                        }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("notification_drawer_close"),
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close notifications")
+                    }
+                }
+
+                // Utility action row: Mark All Read & Clear Read
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    ThemedButton(
+                        onClick = { host.session.markAllNotificationsRead() },
+                        enabled = unreadCount > 0,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = cs.primaryContainer.copy(alpha = 0.18f),
+                            contentColor = cs.primary,
+                        ),
+                        border = BorderStroke(
+                            1.dp,
+                            if (unreadCount > 0) cs.primary.copy(alpha = 0.4f) else cs.outlineVariant,
+                        ),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("notification_mark_all_read"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.shell_notification_center_mark_all_read),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    ThemedButton(
+                        onClick = { host.session.clearReadNotifications() },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("notification_clear_read"),
+                        variant = ThemedButtonVariant.TEXT,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.shell_notification_center_clear_read),
+                            color = cs.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium,
+                        )
                     }
                 }
 
@@ -580,7 +615,7 @@ fun NotificationCenterDrawer(
 
                 // Compact Do Not Disturb row
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = cs.surfaceContainerLow,
                     border = BorderStroke(1.dp, cs.outlineVariant),
                     modifier = Modifier
@@ -616,7 +651,7 @@ fun NotificationCenterDrawer(
                                 color = cs.onSurface,
                             )
                         }
-                        Switch(
+                        ThemedSwitch(
                             checked = doNotDisturb,
                             onCheckedChange = null,
                             modifier = Modifier.testTag("notification_dnd_switch"),
@@ -735,13 +770,22 @@ private fun NotificationCard(
         } else null
     }
 
+    val isUnread = item.status == NotificationStatus.UNREAD
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = cardBg,
         border = BorderStroke(1.dp, cardBorder),
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (item.isActive) 1f else 0.65f)
+            .clip(MaterialTheme.shapes.medium)
+            .then(
+                if (isUnread) {
+                    Modifier.clickable { host.session.markNotificationRead(item.id) }
+                } else {
+                    Modifier
+                },
+            )
             .testTag("notification_card_${item.kind.name.lowercase()}"),
     ) {
         Row(
@@ -786,7 +830,7 @@ private fun NotificationCard(
                     )
                     item.resolutionSummary?.let { summary ->
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
+                            shape = MaterialTheme.shapes.extraSmall,
                             color = cs.surfaceContainerLowest,
                             contentColor = cs.onSurfaceVariant,
                         ) {
@@ -819,7 +863,7 @@ private fun NotificationCard(
                 if (item.kind == NotificationKind.WEB_LINK && !itemUrl.isNullOrBlank()) {
                     val itemHost = item.host
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = MaterialTheme.shapes.small,
                         color = cs.surfaceContainerLowest,
                         border = BorderStroke(1.dp, cs.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
@@ -853,13 +897,14 @@ private fun NotificationCard(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 if (isCautionCard) {
-                                    OutlinedButton(
+                                    ThemedButton(
                                         onClick = { host.session.answerScriptPermission(livePermission, grant = true) },
                                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                        variant = ThemedButtonVariant.OUTLINED,
                                     ) {
                                         Text(stringResource(R.string.shell_notification_center_grant))
                                     }
-                                    Button(
+                                    ThemedButton(
                                         onClick = { host.session.answerScriptPermission(livePermission, grant = false) },
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = cs.error,
@@ -870,13 +915,14 @@ private fun NotificationCard(
                                         Text(stringResource(R.string.shell_notification_center_deny), fontWeight = FontWeight.Bold)
                                     }
                                 } else {
-                                    OutlinedButton(
+                                    ThemedButton(
                                         onClick = { host.session.answerScriptPermission(livePermission, grant = false) },
                                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                        variant = ThemedButtonVariant.OUTLINED,
                                     ) {
                                         Text(stringResource(R.string.shell_notification_center_deny))
                                     }
-                                    Button(
+                                    ThemedButton(
                                         onClick = { host.session.answerScriptPermission(livePermission, grant = true) },
                                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                     ) {
@@ -893,15 +939,19 @@ private fun NotificationCard(
                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Button(
-                                    onClick = { host.openWebLinkCaution(item) },
+                                ThemedButton(
+                                    onClick = {
+                                        host.session.markNotificationRead(item.id)
+                                        host.openWebLinkCaution(item)
+                                    },
                                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                 ) {
                                     Text(stringResource(R.string.shell_notification_center_open_link))
                                 }
-                                OutlinedButton(
+                                ThemedButton(
                                     onClick = { host.session.dismissNotification(item.id) },
                                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                    variant = ThemedButtonVariant.OUTLINED,
                                 ) {
                                     Text(stringResource(R.string.shell_notification_center_dismiss))
                                 }
@@ -918,20 +968,21 @@ private fun NotificationCard(
                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Button(
+                                ThemedButton(
                                     onClick = { host.session.acceptOffer(liveOffer) },
                                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                 ) {
                                     Text(stringResource(R.string.shell_notification_center_accept), maxLines = 1)
                                 }
-                                OutlinedButton(
+                                ThemedButton(
                                     onClick = { host.session.declineOffer(liveOffer) },
                                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                    variant = ThemedButtonVariant.OUTLINED,
                                 ) {
                                     Text(stringResource(R.string.shell_notification_center_decline), maxLines = 1)
                                 }
                                 if (blockableId != null) {
-                                    OutlinedButton(
+                                    ThemedButton(
                                         onClick = {
                                             val blockType = offerBlockMuteType(liveOffer)
                                             host.session.muteEntity(
@@ -944,6 +995,7 @@ private fun NotificationCard(
                                         border = BorderStroke(1.dp, cs.error.copy(alpha = 0.6f)),
                                         colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                        variant = ThemedButtonVariant.OUTLINED,
                                     ) {
                                         Text(stringResource(R.string.shell_more_block), maxLines = 1)
                                     }
@@ -956,7 +1008,7 @@ private fun NotificationCard(
                         NotificationKind.SCRIPT_DIALOG -> if (liveDialog != null) {
                             if (liveDialog.isTextBox) {
                                 var typed by remember(liveDialog) { mutableStateOf("") }
-                                OutlinedTextField(
+                                ThemedTextField(
                                     value = typed,
                                     onValueChange = { typed = it },
                                     label = { Text(stringResource(R.string.shell_notification_center_response)) },
@@ -969,16 +1021,17 @@ private fun NotificationCard(
                                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Button(
+                                    ThemedButton(
                                         enabled = typed.isNotEmpty(),
                                         onClick = { if (host.session.answerDialogText(liveDialog, typed)) typed = "" },
                                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                     ) {
                                         Text(stringResource(R.string.shell_notification_center_submit))
                                     }
-                                    OutlinedButton(
+                                    ThemedButton(
                                         onClick = { host.session.dismissDialog(liveDialog) },
                                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                        variant = ThemedButtonVariant.OUTLINED,
                                     ) {
                                         Text(stringResource(R.string.shell_notification_center_dismiss))
                                     }
@@ -989,9 +1042,10 @@ private fun NotificationCard(
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     liveDialog.visibleButtons.forEachIndexed { idx, label ->
-                                        FilledTonalButton(
+                                        ThemedButton(
                                             onClick = { host.session.answerDialog(liveDialog, idx) },
                                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                            variant = ThemedButtonVariant.TONAL,
                                         ) {
                                             Text(label)
                                         }
@@ -1019,9 +1073,10 @@ private fun DismissActionRow(onDismiss: () -> Unit) {
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
         horizontalArrangement = Arrangement.End,
     ) {
-        OutlinedButton(
+        ThemedButton(
             onClick = onDismiss,
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            variant = ThemedButtonVariant.OUTLINED,
         ) {
             Text(stringResource(R.string.shell_notification_center_dismiss))
         }
