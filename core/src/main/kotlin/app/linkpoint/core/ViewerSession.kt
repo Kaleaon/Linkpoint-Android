@@ -468,14 +468,12 @@ class ViewerSession(
     /** Observable status for Shape wearable uploads and Server-Side / legacy appearance bakes. */
     val appearanceSyncState: StateFlow<AppearanceSyncState> = _appearanceSyncState
     private val wearableSerial = AtomicLong(1L)
-    private val cofSyncMutex = kotlinx.coroutines.sync.Mutex()
 
     @Volatile private var wearablesSyncedFromServer = false
     private val wearablesRequestSent = AtomicBoolean(false)
     private val lastAppliedSelfCofVersion = java.util.concurrent.atomic.AtomicInteger(Int.MIN_VALUE)
     private val wornAttachmentTracker = WornAttachmentTracker()
     private val cofCoordinator = CofSyncCoordinator(
-        mutex = cofSyncMutex,
         currentCofId = ::currentOutfitFolderId,
         inventoryFlow = _inventory,
         fetchFolder = ::fetchInventoryFolder,
@@ -486,7 +484,6 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error(message))
         },
         onUpdatedCategoryVersions = ::applyInventoryFolderVersions,
-        onRequestServerSideBakeLocked = ::requestServerSideBakeLocked,
         canFetchCof = { !_capabilities.value["FetchInventoryDescendents2"].isNullOrBlank() },
         onLocalInventoryIdsCreated = { ids -> recordLocalInventoryIds(*ids.toTypedArray()) },
         updateInventory = { transform -> updateInventoryState { st, _ -> transform(st) } },
@@ -2618,15 +2615,17 @@ class ViewerSession(
                                         startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
                                     } else {
                                         try {
-                                            val fetched = Caps.fetch(http, seed, wantedCaps, endpointPolicy = endpointPolicy).also { seedCapabilityConsumed = true }
+                                            val fetchedResult = Caps.fetchWithFeatures(http, seed, wantedCaps, endpointPolicy = endpointPolicy).also { seedCapabilityConsumed = true }
                                             val updated = capabilitySeparator.updateActiveCapabilities(
                                                 expectedGridKey = capGridKey,
                                                 expectedGeneration = capGen,
                                                 seedCapabilityUrl = seed,
-                                                capabilities = fetched,
+                                                capabilities = fetchedResult.caps,
+                                                simulatorFeatures = fetchedResult.simulatorFeatures,
                                                 loginRaw = login?.raw,
                                             )
                                             if (updated != null) {
+                                                configureRegionAppearanceSsa(updated.capabilities, fetchedResult.simulatorFeatures)
                                                 _capabilities.value = updated.capabilities
                                                 _gridCapabilityProfile.value = updated
                                                 startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
@@ -3796,7 +3795,7 @@ class ViewerSession(
                         }
                     }
                     _wornWearables.value = updated.mapValues { (_, list) -> list.toList() }
-                    if (!_capabilities.value.containsKey("UpdateAvatarAppearance") && circuit != null) {
+                    if (!appearanceBakeCoordinator.isSsaEnabled && circuit != null) {
                         syncAppearanceToGrid()
                     }
                 }
@@ -6825,15 +6824,16 @@ class ViewerSession(
         if (itemsToLink.isNotEmpty() || replacedItemIds.isNotEmpty()) {
             try {
                 withTimeoutOrNull(rlvaCofSyncTimeoutMs) {
-                    cofCoordinator.syncAddItems(itemsToLink = itemsToLink, replacedItemIds = replacedItemIds)
+                    appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
+                        val _ = cofCoordinator.syncAddItems(itemsToLink = itemsToLink, replacedItemIds = replacedItemIds)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
                 // Best-effort COF sync.
             }
-        }
-        if (wearablesChanged) {
+        } else if (wearablesChanged) {
             syncAppearanceToGrid()
         }
     }
@@ -6901,6 +6901,7 @@ class ViewerSession(
             _wornWearables.value = snapshot
             transmitWornWearables(snapshot)
         }
+        var triggeredSyncViaCof = false
         if (detachedTargetIds.isNotEmpty()) {
             val cofId = currentOutfitFolderId()
             if (cofId != null) {
@@ -6911,8 +6912,11 @@ class ViewerSession(
                     }
                     .map { it.id }
                 if (staleLinks.isNotEmpty()) {
+                    triggeredSyncViaCof = true
                     try {
-                        cofCoordinator.removeLinksByIds(cofId, staleLinks)
+                        appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
+                            val _ = cofCoordinator.removeLinksByIds(cofId, staleLinks)
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Throwable) {
@@ -6921,7 +6925,7 @@ class ViewerSession(
                 }
             }
         }
-        if (wearablesChanged) {
+        if (wearablesChanged && !triggeredSyncViaCof) {
             syncAppearanceToGrid()
         }
     }
@@ -8140,68 +8144,12 @@ class ViewerSession(
         }
     }
 
-    private fun parseServerSideBakeResponse(response: HttpResponse): Pair<Boolean, Int?> {
-        if (!response.ok) return false to null
-        if (response.body.isEmpty()) return true to null
-        val map = runCatching { Llsd.parseXml(response.body).asLlsdMap() }.getOrNull() ?: return true to null
-        val expected = (map["expected"] as? Number)?.toInt()
-        val success = map["success"] as? Boolean
-        if (success != null) return success to expected
-        val error = map["error"]?.toString()
-        if (!error.isNullOrBlank()) return false to expected
-        return true to expected
-    }
-
     /**
      * Request a Server-Side Appearance bake via `UpdateAvatarAppearance` with the current COF version,
-     * serialized under [cofSyncMutex]. Retries once using the server's `expected` version (when
-     * provided) or after refreshing COF via `FetchInventoryDescendents2` if the simulator rejects
-     * a stale `cof_version` or the request fails.
+     * serialized through [appearanceBakeCoordinator]. Retries after refreshing COF via
+     * `FetchInventoryDescendents2` if the simulator rejects a stale `cof_version` or returns 5xx.
      */
-    internal suspend fun requestServerSideBake(): Boolean = cofSyncMutex.withLock { requestServerSideBakeLocked() }
-
-    private suspend fun requestServerSideBakeLocked(): Boolean {
-        if (_state.value != ConnectionState.CONNECTED) return false
-        val cap = _capabilities.value["UpdateAvatarAppearance"]?.takeIf { it.isNotBlank() } ?: return false
-        val cofId = currentOutfitFolderId() ?: return false
-
-        suspend fun postBake(cofVersion: Int): Pair<Boolean, Int?> {
-            val payload = Llsd.toXml(mapOf("cof_version" to cofVersion)).toByteArray(Charsets.UTF_8)
-            val response = try {
-                http.post(
-                    cap,
-                    payload,
-                    "application/llsd+xml",
-                    mapOf("Accept" to "application/llsd+xml"),
-                    30_000,
-                )
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                return false to null
-            }
-            return parseServerSideBakeResponse(response)
-        }
-
-        val initialVersion = _inventory.value.folders[cofId]?.version ?: 0
-        val (firstOk, expected) = postBake(initialVersion)
-        if (firstOk) return true
-
-        if (expected != null && expected != initialVersion) {
-            applyInventoryFolderVersions(mapOf(cofId.toString() to expected))
-            return postBake(expected).first
-        }
-
-        try {
-            fetchInventoryFolder(cofId)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // Fall through to retry once with the best known version.
-        }
-        val refreshedVersion = _inventory.value.folders[cofId]?.version ?: initialVersion
-        return postBake(refreshedVersion).first
-    }
+    internal suspend fun requestServerSideBake(): Boolean = appearanceBakeCoordinator.requestBakeAndAwait(emitBakeState = false)
 
     private fun InventoryItem.isDeletableCofLink(): Boolean = isLink && assetId != null && assetId != id
 
@@ -8411,10 +8359,9 @@ class ViewerSession(
         _wornWearables.value = updated
         transmitWornWearables(updated)
         appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-            cofCoordinator.syncAddItems(
+            val _ = cofCoordinator.syncAddItems(
                 itemsToLink = listOf(resolved),
                 replacedItemIds = replacedIds,
-                requestBake = false,
             )
         }
         system("Wearing ${resolved.name} (${slot.label})")
@@ -8466,7 +8413,7 @@ class ViewerSession(
         val removedIds = existingList.map { it.itemId }.toSet()
         appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
             if (cofId != null) {
-                cofCoordinator.removeLinksMatching(cofId, removedIds, requestBake = false)
+                val _ = cofCoordinator.removeLinksMatching(cofId, removedIds)
             }
         }
         val removedLabel = if (existingList.size == 1) {
@@ -8525,7 +8472,7 @@ class ViewerSession(
             val targetIds = setOfNotNull(itemId, targetWearable.itemId, unwrappedId)
             appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
                 if (cofId != null) {
-                    cofCoordinator.removeLinksMatching(cofId, targetIds, requestBake = false)
+                    val _ = cofCoordinator.removeLinksMatching(cofId, targetIds)
                 }
             }
             val displayName = targetWearable.name.ifBlank { slot.label }
@@ -8552,7 +8499,7 @@ class ViewerSession(
                     return OutfitActionResult.BlockedByRlva(msg)
                 }
                 appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                    cofCoordinator.removeLinksByIds(cofId, listOf(cofItem.id), requestBake = false)
+                    val _ = cofCoordinator.removeLinksByIds(cofId, listOf(cofItem.id))
                 }
                 return OutfitActionResult.Success(itemCount = 1, detail = "Took off ${slot.label}")
             }
@@ -8592,7 +8539,11 @@ class ViewerSession(
     /** Suspend variant of [takeOffWearableItem] that fetches an unloaded COF before lookup. */
     suspend fun takeOffWearableItemAsync(itemId: UUID): Boolean {
         requireConnected()
-        currentOutfitFolderId()?.let { cofCoordinator.ensureCofLoaded(it) }
+        currentOutfitFolderId()?.let { cofId ->
+            appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                val _ = cofCoordinator.ensureCofLoaded(cofId)
+            }
+        }
         return takeOffWearableItem(itemId)
     }
 
@@ -8659,7 +8610,9 @@ class ViewerSession(
             }
 
             needCof -> {
-                val _ = cofCoordinator.ensureCofLoaded(cofId)
+                appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                    val _ = cofCoordinator.ensureCofLoaded(cofId)
+                }
             }
         }
 
@@ -8923,13 +8876,12 @@ class ViewerSession(
         val folder = _inventory.value.folders[folderId]
         appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
             if (cofId != null && staleLinkIds.isNotEmpty()) {
-                cofCoordinator.removeLinksByIds(cofId, staleLinkIds, requestBake = false)
+                val _ = cofCoordinator.removeLinksByIds(cofId, staleLinkIds)
             }
-            cofCoordinator.syncAddItems(
+            val _ = cofCoordinator.syncAddItems(
                 itemsToLink = appliedWearableItems + appliedAttachmentItems,
                 replacedItemIds = removedWearableIds,
                 baseOutfitFolder = if (replace) folder else null,
-                requestBake = false,
             )
         }
 
@@ -9098,8 +9050,7 @@ class ViewerSession(
             )
         }
 
-        val ssaCap = _capabilities.value["UpdateAvatarAppearance"]?.takeIf { it.isNotBlank() }
-        if (ssaCap == null) {
+        if (!appearanceBakeCoordinator.isSsaEnabled) {
             _appearanceSyncState.value = AppearanceSyncState.Baking("Syncing body shape to grid…")
             return try {
                 if (circuit == null) throw java.io.IOException("Not connected to a grid.")
@@ -9237,11 +9188,12 @@ class ViewerSession(
                 _wornWearables.value = updatedWearables
                 transmitWornWearables(updatedWearables)
                 val replacedIds = previousShapeId?.takeIf { it != newItem.id }?.let { setOf(it) }.orEmpty()
-                cofCoordinator.syncAddItems(
-                    itemsToLink = listOf(newItem),
-                    replacedItemIds = replacedIds,
-                    requestBake = false,
-                )
+                appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                    val _ = cofCoordinator.syncAddItems(
+                        itemsToLink = listOf(newItem),
+                        replacedItemIds = replacedIds,
+                    )
+                }
             }
 
             _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
@@ -9279,7 +9231,7 @@ class ViewerSession(
             )
             return
         }
-        if (_capabilities.value["UpdateAvatarAppearance"].isNullOrBlank()) {
+        if (!appearanceBakeCoordinator.isSsaEnabled) {
             val myId = selfId
             if (myId != null) {
                 val prev = scene.avatarAppearance(myId)
@@ -9309,7 +9261,7 @@ class ViewerSession(
      * [appearanceSyncState] without re-uploading a Shape asset.
      */
     private suspend fun syncWearableAppearanceToGrid(visualParams: ByteArray, successMessage: String) {
-        if (_capabilities.value.containsKey("UpdateAvatarAppearance")) {
+        if (appearanceBakeCoordinator.isSsaEnabled) {
             _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
             val baked = try {
                 requestServerSideBake()
@@ -9706,9 +9658,10 @@ class ViewerSession(
             transmitWornWearables(updatedWearables)
 
             val replacedIds = previousShapeId?.takeIf { it != savedItem.id }?.let { setOf(it) } ?: emptySet()
-            cofCoordinator.syncAddItems(itemsToLink = listOf(savedItem), replacedItemIds = replacedIds)
             applyLocalVisualParams(visualParams)
-            syncAppearanceToGrid()
+            appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
+                val _ = cofCoordinator.syncAddItems(itemsToLink = listOf(savedItem), replacedItemIds = replacedIds)
+            }
 
             system("Saved and equipped new shape \"$cleanName\"")
             ShapeSaveResult.Success(item = savedItem, assetId = newAssetId, usedUdpFallback = usedFallback)
@@ -9983,7 +9936,11 @@ class ViewerSession(
 
         val replacedIds = existingInSlot?.itemId?.takeIf { it != newItem.id }?.let { setOf(it) } ?: emptySet()
         try {
-            cofCoordinator.syncAddItems(itemsToLink = listOf(newItem), replacedItemIds = replacedIds)
+            appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                val _ = cofCoordinator.syncAddItems(itemsToLink = listOf(newItem), replacedItemIds = replacedIds)
+            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             // Best-effort COF link update; worn wearables and appearance packet still proceed.
         }
@@ -10342,12 +10299,8 @@ class ViewerSession(
         syncWornAttachmentIds()
         wornAttachmentTracker.recordFallback(targetId, wirePt)
         if (item.id != targetId) wornAttachmentTracker.recordFallback(item.id, wirePt)
-        scope.launch {
-            try {
-                cofCoordinator.syncAddItems(itemsToLink = listOf(resolved))
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-            }
+        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+            val _ = cofCoordinator.syncAddItems(itemsToLink = listOf(resolved))
         }
         val statusText = if (add) "Adding ${resolved.name}…" else "Attaching ${resolved.name}…"
         system(statusText)
@@ -10439,10 +10392,11 @@ class ViewerSession(
             _rlvaVisionSphere.value = rlva.visionSphereState()
         }
         if (syncCof) {
-            scope.launch {
-                if (cofId != null) {
-                    cofCoordinator.removeLinksMatching(cofId, setOf(itemId, targetId))
+            if (cofId != null) {
+                appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                    val _ = cofCoordinator.removeLinksMatching(cofId, setOf(itemId, targetId))
                 }
+            } else {
                 syncAppearanceToGrid()
             }
         }
@@ -10551,12 +10505,8 @@ class ViewerSession(
             wornAttachmentTracker.removeFallback(attachItemId)
             val cofId = currentOutfitFolderId()
             if (cofId != null) {
-                scope.launch {
-                    try {
-                        cofCoordinator.removeLinksMatching(cofId, setOf(attachItemId))
-                    } catch (e: Exception) {
-                        if (e is kotlinx.coroutines.CancellationException) throw e
-                    }
+                appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                    val _ = cofCoordinator.removeLinksMatching(cofId, setOf(attachItemId))
                 }
             }
         }
@@ -10809,10 +10759,9 @@ class ViewerSession(
         val count = appliedWearables.size + attachments.size
         if (count > 0) {
             appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = appliedWearables.isNotEmpty()) {
-                cofCoordinator.syncAddItems(
+                val _ = cofCoordinator.syncAddItems(
                     itemsToLink = appliedWearables + attachments,
                     replacedItemIds = replacedIds,
-                    requestBake = false,
                 )
             }
             val folderName = _inventory.value.folders[folderId]?.name ?: "folder"
@@ -12704,7 +12653,9 @@ class ViewerSession(
         val parentId = myOutfitsFolderId() ?: _inventory.value.rootId ?: return null
         val cofId = currentOutfitFolderId()
         if (cofId != null) {
-            cofCoordinator.ensureCofLoaded(cofId)
+            appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                val _ = cofCoordinator.ensureCofLoaded(cofId)
+            }
         }
         val newFolderId = createInventoryFolderAsync(parentId, cleanName, folderType = 47)
         val inv = _inventory.value
@@ -12752,7 +12703,9 @@ class ViewerSession(
         }
         val savedFolder = _inventory.value.folders[newFolderId]
             ?: InventoryFolder(newFolderId, parentId, cleanName, 47, 0)
-        cofCoordinator.syncAddItems(itemsToLink = emptyList(), baseOutfitFolder = savedFolder)
+        appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
+            val _ = cofCoordinator.syncAddItems(itemsToLink = emptyList(), baseOutfitFolder = savedFolder)
+        }
         system("Saved outfit \"$cleanName\" ($sentCount linked items)")
         return newFolderId
     }
