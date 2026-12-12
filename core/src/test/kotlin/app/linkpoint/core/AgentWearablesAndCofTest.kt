@@ -313,7 +313,7 @@ class AgentWearablesAndCofTest {
 
         WearableFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
                 waitUntil { Msg.AgentWearablesRequest in sim.receivedIds }
@@ -366,7 +366,7 @@ class AgentWearablesAndCofTest {
 
         WearableFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
                 setInventoryItems(session, mapOf(cofId to emptyList()))
@@ -434,7 +434,7 @@ class AgentWearablesAndCofTest {
 
         WearableFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
                 setInventoryItems(session, mapOf(cofId to emptyList()))
@@ -488,7 +488,7 @@ class AgentWearablesAndCofTest {
 
         WearableFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
                 setInventoryItems(session, mapOf(cofId to emptyList()))
@@ -527,7 +527,7 @@ class AgentWearablesAndCofTest {
 
         WearableFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
 
@@ -597,7 +597,7 @@ class AgentWearablesAndCofTest {
 
         WearableFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
                 val socks = InventoryItem(UUID.randomUUID(), outfitId, "Wool Socks", 5, 18, "", UUID.randomUUID(), flags = WearableType.SOCKS.code)
@@ -650,7 +650,7 @@ class AgentWearablesAndCofTest {
 
         WearableFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(fakeHttp, scope)
+            val session = ViewerSession(fakeHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
                 // Inject InventoryAPIv3 capability directly.
@@ -718,7 +718,7 @@ class AgentWearablesAndCofTest {
 
         WearableFakeSim(replyToLinkInventoryItem = false).use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(fakeHttp, scope)
+            val session = ViewerSession(fakeHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             session.udpLinkReplyTimeoutMs = 150L
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
@@ -798,7 +798,7 @@ class AgentWearablesAndCofTest {
 
         WearableFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(fakeHttp, scope)
+            val session = ViewerSession(fakeHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
                 val capsField = ViewerSession::class.java.getDeclaredField("_capabilities")
@@ -835,7 +835,7 @@ class AgentWearablesAndCofTest {
 
         WearableFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
 

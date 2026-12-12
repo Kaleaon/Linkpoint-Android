@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import android.os.Build
 import android.os.Environment
@@ -61,7 +62,7 @@ object SnapshotCapture {
         val srcW = surfaceView.width
         val srcH = surfaceView.height
         if (srcW <= 0 || srcH <= 0 || !surfaceView.holder.surface.isValid) return null
-        val bmp = Bitmap.createBitmap(srcW, srcH, Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(srcW, srcH)
         val ok = suspendCancellableCoroutine<Boolean> { cont ->
             try {
                 PixelCopy.request(
@@ -249,12 +250,25 @@ object SnapshotCapture {
         context: Context,
         jpegBytes: ByteArray,
         fileName: String = "Linkpoint_${timestamp()}.jpg",
+    ): String? = saveSnapshotBytesToPictures(
+        context = context,
+        imageBytes = jpegBytes,
+        format = SnapshotFormat.JPEG,
+        fileName = fileName,
+    )
+
+    /** Save already-encoded 2D snapshot bytes ([SnapshotFormat.JPEG] or [SnapshotFormat.PNG]) into `Pictures/Linkpoint`. */
+    suspend fun saveSnapshotBytesToPictures(
+        context: Context,
+        imageBytes: ByteArray,
+        format: SnapshotFormat,
+        fileName: String = "Linkpoint_${timestamp()}.${format.ext}",
     ): String? = withContext(Dispatchers.IO) {
         saveImageToMediaStore(
             context = context,
-            imageBytes = jpegBytes,
+            imageBytes = imageBytes,
             fileName = fileName,
-            mimeType = "image/jpeg",
+            mimeType = format.mime,
         )
     }
 
