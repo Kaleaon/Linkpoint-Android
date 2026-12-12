@@ -45,8 +45,7 @@ enum class RenderEngineBackend(
     companion object {
         val DEFAULT: RenderEngineBackend = FILAMENT
 
-        fun byKey(key: String?): RenderEngineBackend =
-            entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: DEFAULT
+        fun byKey(key: String?): RenderEngineBackend = entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: DEFAULT
     }
 }
 
@@ -74,6 +73,7 @@ interface WorldRenderEngine {
     var lodFactor: Float
     var dynamicResolutionEnabled: Boolean
     var batterySaverEnabled: Boolean
+    var pictureInPictureMode: Boolean
     var vsyncMode: VSyncMode
     var hapticsEnabled: Boolean
     var predictiveTexturePreloadingEnabled: Boolean

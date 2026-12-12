@@ -1,9 +1,18 @@
 package app.linkpoint.viewer
 
 import android.Manifest
+import android.app.PendingIntent
+import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Rect
+import android.graphics.drawable.Icon
 import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import android.view.KeyEvent
 import android.view.KeyboardShortcutGroup
 import android.view.Menu
@@ -13,7 +22,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
 import app.linkpoint.viewer.notifications.ChatNotificationDeepLink
+import app.linkpoint.viewer.voice.VoiceCallNotifications
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.LinkpointApp as Root
 
 class MainActivity :
@@ -37,6 +50,8 @@ class MainActivity :
         if (savedInstanceState == null) {
             handleIncomingIntent(host, intent)
         }
+        host.setPictureInPictureMode(isInPictureInPictureMode)
+        observePictureInPictureState()
         setContent { Root(host) }
     }
 
@@ -52,9 +67,150 @@ class MainActivity :
         super.onStop()
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
+            ::host.isInitialized &&
+            !isInPictureInPictureMode &&
+            isPipEligibleNow()
+        ) {
+            val _ = runCatching {
+                enterPictureInPictureMode(
+                    buildPictureInPictureParams(
+                        autoEnter = false,
+                        voiceMuted = host.session.voice.microphoneMuted.value,
+                    ),
+                )
+            }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        if (::host.isInitialized) {
+            host.setPictureInPictureMode(isInPictureInPictureMode)
+            updatePictureInPictureParams()
+        }
+    }
+
     override fun onDestroy() {
+        if (::host.isInitialized) {
+            host.setPictureInPictureMode(false)
+        }
         inputManager?.unregisterInputDeviceListener(this)
         super.onDestroy()
+    }
+
+    private fun isDevicePipSupported(): Boolean = packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    private fun isPipEligibleNow(): Boolean = PictureInPicturePolicy.isEligible(
+        connectionState = host.session.state.value,
+        activeAppTab = host.activeAppTab.value,
+        settingEnabled = host.pictureInPictureEnabled.value,
+        deviceSupported = isDevicePipSupported(),
+    )
+
+    private fun observePictureInPictureState() {
+        lifecycleScope.launch {
+            combine(
+                host.session.state,
+                host.activeAppTab,
+                host.pictureInPictureEnabled,
+                host.session.voice.microphoneMuted,
+            ) { connectionState, activeTab, settingEnabled, voiceMuted ->
+                val eligible = PictureInPicturePolicy.isEligible(
+                    connectionState = connectionState,
+                    activeAppTab = activeTab,
+                    settingEnabled = settingEnabled,
+                    deviceSupported = isDevicePipSupported(),
+                )
+                eligible to voiceMuted
+            }.collect { (eligible, voiceMuted) ->
+                if (!isDevicePipSupported()) return@collect
+                val _ = runCatching {
+                    setPictureInPictureParams(
+                        buildPictureInPictureParams(
+                            autoEnter = eligible,
+                            voiceMuted = voiceMuted,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun updatePictureInPictureParams() {
+        if (!::host.isInitialized || !isDevicePipSupported()) return
+        val _ = runCatching {
+            setPictureInPictureParams(
+                buildPictureInPictureParams(
+                    autoEnter = isPipEligibleNow(),
+                    voiceMuted = host.session.voice.microphoneMuted.value,
+                ),
+            )
+        }
+    }
+
+    private fun buildPictureInPictureParams(
+        autoEnter: Boolean,
+        voiceMuted: Boolean,
+    ): PictureInPictureParams {
+        val aspectRatio = Rational(
+            PictureInPicturePolicy.ASPECT_RATIO_NUMERATOR,
+            PictureInPicturePolicy.ASPECT_RATIO_DENOMINATOR,
+        )
+        val muteLabel = getString(
+            if (voiceMuted) R.string.pip_action_unmute else R.string.pip_action_mute,
+        )
+        val muteIcon = Icon.createWithResource(
+            this,
+            if (voiceMuted) android.R.drawable.ic_lock_silent_mode_off else android.R.drawable.ic_lock_silent_mode,
+        )
+        val mutePendingIntent = VoiceCallNotifications.actionBroadcastPendingIntent(
+            this,
+            VoiceCallNotifications.ACTION_TOGGLE_MUTE,
+        )
+        val muteAction = RemoteAction(muteIcon, muteLabel, muteLabel, mutePendingIntent)
+
+        val fullscreenLabel = getString(R.string.pip_action_fullscreen)
+        val fullscreenDesc = getString(R.string.pip_action_fullscreen_desc)
+        val fullscreenIcon = Icon.createWithResource(this, R.drawable.ic_pip_fullscreen)
+        val fullscreenIntent = Intent(this, MainActivity::class.java).apply {
+            action = PictureInPicturePolicy.ACTION_RESTORE_FULLSCREEN
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        }
+        val fullscreenPendingIntent = PendingIntent.getActivity(
+            this,
+            PictureInPicturePolicy.REQ_PIP_RESTORE_FULLSCREEN,
+            fullscreenIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val fullscreenAction = RemoteAction(
+            fullscreenIcon,
+            fullscreenLabel,
+            fullscreenDesc,
+            fullscreenPendingIntent,
+        )
+
+        val builder = PictureInPictureParams.Builder()
+            .setAspectRatio(aspectRatio)
+            .setActions(listOf(muteAction, fullscreenAction))
+        val sourceRect = Rect()
+        if (window?.decorView?.getGlobalVisibleRect(sourceRect) == true && !sourceRect.isEmpty) {
+            builder.setSourceRectHint(sourceRect)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (autoEnter) {
+                builder.setAutoEnterEnabled(true)
+            } else {
+                builder.setAutoEnterEnabled(false)
+            }
+            builder.setSeamlessResizeEnabled(true)
+        }
+        return builder.build()
     }
 
     override fun onInputDeviceAdded(deviceId: Int) {

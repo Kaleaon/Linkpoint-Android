@@ -818,6 +818,11 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("keep_world_scene_in_background", true)
         set(v) = sp.edit { putBoolean("keep_world_scene_in_background", v) }
 
+    /** Opt-in Android Picture-in-Picture mode when leaving the live 3D World viewport (default off). */
+    var pictureInPictureEnabled: Boolean
+        get() = sp.getBoolean("picture_in_picture_enabled", false)
+        set(v) = sp.edit { putBoolean("picture_in_picture_enabled", v) }
+
     /** Show the collapsible Favorites bar below the top header across main viewer tabs. */
     var showFavoritesBar: Boolean
         get() = sp.getBoolean("show_favorites_bar", true)

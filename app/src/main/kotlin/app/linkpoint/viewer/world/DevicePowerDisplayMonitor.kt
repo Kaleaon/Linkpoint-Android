@@ -44,7 +44,11 @@ class DevicePowerDisplayMonitor(
     val telemetry: StateFlow<DisplayPowerTelemetry> = _telemetry.asStateFlow()
 
     @Volatile private var started = false
+
     @Volatile private var appBatterySaverFlag = false
+
+    @Volatile private var pictureInPictureFlag = false
+
     @Volatile private var trackedDisplayId: Int = Display.DEFAULT_DISPLAY
 
     private val displayListener = object : DisplayManager.DisplayListener {
@@ -128,6 +132,14 @@ class DevicePowerDisplayMonitor(
         }
     }
 
+    fun updatePictureInPictureMode(enabled: Boolean) {
+        pictureInPictureFlag = enabled
+        val cur = _telemetry.value
+        if (cur.powerState.inPictureInPicture != enabled) {
+            _telemetry.value = cur.copy(powerState = cur.powerState.copy(inPictureInPicture = enabled))
+        }
+    }
+
     fun updateDisplay(display: Display?) {
         if (display != null) {
             trackedDisplayId = display.displayId
@@ -172,6 +184,7 @@ class DevicePowerDisplayMonitor(
         val scale = stickyBattery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
         val batteryPct = when {
             level >= 0 && scale > 0 -> ((level * 100f) / scale).toInt().coerceIn(0, 100)
+
             else -> runCatching {
                 batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
             }.getOrNull()?.takeIf { it in 0..100 } ?: 100
@@ -197,6 +210,7 @@ class DevicePowerDisplayMonitor(
                 osPowerSaveMode = osPowerSave,
                 thermalThrottling = thermalThrottling,
                 appBatterySaver = appBatterySaver,
+                inPictureInPicture = pictureInPictureFlag,
             ),
         )
     }

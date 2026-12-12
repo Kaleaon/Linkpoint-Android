@@ -170,6 +170,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.McpRuntimeStatus
+import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MovementControlStyle
@@ -394,6 +395,8 @@ fun WorldScreen(
     LaunchedEffect(renderer, dynamicResolution) { renderer.dynamicResolutionEnabled = dynamicResolution }
     val batterySaver by host.batterySaverEnabled.collectAsState()
     LaunchedEffect(renderer, batterySaver) { renderer.batterySaverEnabled = batterySaver }
+    val isInPip by host.isInPictureInPictureMode.collectAsState()
+    LaunchedEffect(renderer, isInPip) { renderer.pictureInPictureMode = isInPip }
     val vsyncMode by host.vsyncMode.collectAsState()
     LaunchedEffect(renderer, vsyncMode) { renderer.vsyncMode = vsyncMode }
     val predictivePreloading by host.predictiveTexturePreloading.collectAsState()
@@ -913,13 +916,24 @@ fun WorldScreen(
     }
 
     val owner = LocalLifecycleOwner.current
-    DisposableEffect(owner, isActive, renderer, keepWorldInBackground, batterySaver) {
-        fun syncActiveState(resumed: Boolean) {
-            val shouldRenderVisible = isActive && resumed
+    val latestIsInPip by rememberUpdatedState(isInPip)
+    val syncWorldRenderState = remember(owner, isActive, renderer, keepWorldInBackground, batterySaver) {
+        { resumed: Boolean, started: Boolean, inPip: Boolean ->
+            val shouldRenderVisible = PictureInPicturePolicy.shouldRenderWorldViewport(
+                isActive = isActive,
+                isResumed = resumed,
+                isStarted = started,
+                isInPictureInPictureMode = inPip,
+            )
             val shouldWarmInBackground = !isActive && resumed && keepWorldInBackground && !batterySaver
-            host.worldInput.worldActive = shouldRenderVisible
+            host.worldInput.worldActive = shouldRenderVisible && !inPip
             if (shouldRenderVisible) {
-                host.worldInput.viewportFocused = viewportHoldsFocus
+                if (inPip) {
+                    host.worldInput.clearHeld()
+                    host.session.haltMovement()
+                } else {
+                    host.worldInput.viewportFocused = viewportHoldsFocus
+                }
                 renderer.start()
             } else {
                 host.worldInput.clearHeld()
@@ -935,12 +949,40 @@ fun WorldScreen(
                 }
             }
         }
+    }
+    LaunchedEffect(isInPip, syncWorldRenderState) {
+        val currentState = owner.lifecycle.currentState
+        syncWorldRenderState(
+            currentState.isAtLeast(Lifecycle.State.RESUMED),
+            currentState.isAtLeast(Lifecycle.State.STARTED),
+            isInPip,
+        )
+    }
+    DisposableEffect(owner, isActive, renderer, keepWorldInBackground, batterySaver) {
         val obs = LifecycleEventObserver { _, e ->
-            if (e == Lifecycle.Event.ON_RESUME) syncActiveState(resumed = true)
-            if (e == Lifecycle.Event.ON_PAUSE) syncActiveState(resumed = false)
+            when (e) {
+                Lifecycle.Event.ON_START -> syncWorldRenderState(false, true, latestIsInPip)
+
+                Lifecycle.Event.ON_RESUME -> syncWorldRenderState(true, true, latestIsInPip)
+
+                Lifecycle.Event.ON_PAUSE -> syncWorldRenderState(
+                    false,
+                    owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED),
+                    latestIsInPip,
+                )
+
+                Lifecycle.Event.ON_STOP -> syncWorldRenderState(false, false, latestIsInPip)
+
+                else -> Unit
+            }
         }
         owner.lifecycle.addObserver(obs)
-        syncActiveState(resumed = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+        val currentState = owner.lifecycle.currentState
+        syncWorldRenderState(
+            currentState.isAtLeast(Lifecycle.State.RESUMED),
+            currentState.isAtLeast(Lifecycle.State.STARTED),
+            latestIsInPip,
+        )
         onDispose {
             owner.lifecycle.removeObserver(obs)
             host.worldInput.worldActive = false
@@ -1623,7 +1665,7 @@ fun WorldScreen(
             }
         }
 
-        if (isActive) {
+        if (isActive && !isInPip) {
             // RLVa @setsphere vision-sphere vignette drawn over the 3D viewport and strictly beneath HUD / emergency controls.
             if (rlvaEnabled && rlvaVisionSphere.active) {
                 val sphereAlpha = rlvaVisionSphere.computeOverlayAlpha(renderer.cameraRig.distance)
@@ -3881,7 +3923,7 @@ fun WorldScreen(
                 }
             }
         }
-        if (showSnapshotPreview) {
+        if (showSnapshotPreview && !isInPip) {
             SnapshotPreviewSheet(
                 host = host,
                 rawBitmap = snapshotPreviewBitmap,

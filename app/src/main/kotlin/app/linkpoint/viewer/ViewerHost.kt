@@ -782,6 +782,14 @@ class ViewerHost(
     /** Keep the 3D World scene warm in background when swapping to Chat/IM/Map/More tabs. */
     val keepWorldSceneInBackground = MutableStateFlow(prefs.keepWorldSceneInBackground)
 
+    /** Opt-in Android Picture-in-Picture toggle (Settings → Graphics, default off). */
+    val pictureInPictureEnabled = MutableStateFlow(prefs.pictureInPictureEnabled)
+
+    private val _isInPictureInPictureMode = MutableStateFlow(false)
+
+    /** True while [MainActivity] is currently displayed in an Android Picture-in-Picture window. */
+    val isInPictureInPictureMode: StateFlow<Boolean> = _isInPictureInPictureMode.asStateFlow()
+
     /** Lumiya-style auto-reconnect: re-login at last location after an unexpected disconnect. */
     val autoReconnect = MutableStateFlow(prefs.autoReconnect)
     val notifyPrivateIm = MutableStateFlow(prefs.notifyPrivateIm)
@@ -824,6 +832,18 @@ class ViewerHost(
 
     /** Called from Activity.onStop() to start the ~10s AgentPause debounce once no UI is visible. */
     fun onActivityStopped() = lifecycleTracker.onActivityStopped()
+
+    /** Called from MainActivity.onPictureInPictureModeChanged() to sync PiP UI and AgentPause state. */
+    fun setPictureInPictureMode(inPip: Boolean) {
+        if (_isInPictureInPictureMode.value != inPip) {
+            _isInPictureInPictureMode.value = inPip
+            bugReporter.recordBreadcrumb(
+                "lifecycle",
+                if (inPip) "Entered Picture-in-Picture mode" else "Exited Picture-in-Picture mode",
+            )
+        }
+        lifecycleTracker.setPictureInPicture(inPip)
+    }
 
     private fun onAppForegroundChanged(inForeground: Boolean) {
         session.setAppForeground(inForeground)
@@ -2954,6 +2974,11 @@ class ViewerHost(
     fun setKeepWorldSceneInBackground(enabled: Boolean) {
         prefs.keepWorldSceneInBackground = enabled
         keepWorldSceneInBackground.value = enabled
+    }
+
+    fun setPictureInPictureEnabled(enabled: Boolean) {
+        prefs.pictureInPictureEnabled = enabled
+        pictureInPictureEnabled.value = enabled
     }
 
     fun setAutoReconnect(on: Boolean) {

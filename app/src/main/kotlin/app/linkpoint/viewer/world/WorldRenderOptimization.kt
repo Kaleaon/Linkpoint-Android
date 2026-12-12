@@ -168,7 +168,8 @@ enum class GraphicsPreset(
         gpuSkinningEnabled = true,
         vramBudgetMb = 1024,
         maxAvatarComplexity = 350_000,
-    );
+    ),
+    ;
 
     fun toSnapshot(): GraphicsQualitySnapshot = GraphicsQualitySnapshot(
         drawDistanceMeters = drawDistanceMeters,
@@ -187,8 +188,7 @@ enum class GraphicsPreset(
     companion object {
         val RECOMMENDED: GraphicsPreset = MID
 
-        fun byLevel(level: Int): GraphicsPreset =
-            entries[level.coerceIn(0, entries.lastIndex)]
+        fun byLevel(level: Int): GraphicsPreset = entries[level.coerceIn(0, entries.lastIndex)]
 
         fun byKey(key: String?): GraphicsPreset = when (key?.lowercase()) {
             "balanced" -> MID
@@ -224,18 +224,17 @@ data class GraphicsQualitySnapshot(
         maxAvatarComplexity = maxAvatarComplexity.coerceIn(20_000, 350_000),
     )
 
-    fun approxEquals(other: GraphicsQualitySnapshot): Boolean =
-        abs(drawDistanceMeters - other.drawDistanceMeters) < 1f &&
-            maxDrawnObjects == other.maxDrawnObjects &&
-            abs(lodFactor - other.lodFactor) < 0.05f &&
-            dynamicResolutionEnabled == other.dynamicResolutionEnabled &&
-            shadowDetail == other.shadowDetail &&
-            abs(shadowResolutionScale - other.shadowResolutionScale) < 0.05f &&
-            glowOn == other.glowOn &&
-            dynamicSkyIbl == other.dynamicSkyIbl &&
-            gpuSkinningEnabled == other.gpuSkinningEnabled &&
-            vramBudgetMb == other.vramBudgetMb &&
-            maxAvatarComplexity == other.maxAvatarComplexity
+    fun approxEquals(other: GraphicsQualitySnapshot): Boolean = abs(drawDistanceMeters - other.drawDistanceMeters) < 1f &&
+        maxDrawnObjects == other.maxDrawnObjects &&
+        abs(lodFactor - other.lodFactor) < 0.05f &&
+        dynamicResolutionEnabled == other.dynamicResolutionEnabled &&
+        shadowDetail == other.shadowDetail &&
+        abs(shadowResolutionScale - other.shadowResolutionScale) < 0.05f &&
+        glowOn == other.glowOn &&
+        dynamicSkyIbl == other.dynamicSkyIbl &&
+        gpuSkinningEnabled == other.gpuSkinningEnabled &&
+        vramBudgetMb == other.vramBudgetMb &&
+        maxAvatarComplexity == other.maxAvatarComplexity
 }
 
 /**
@@ -252,8 +251,7 @@ object SavedGraphicsPresetCodec {
     const val MAX_SAVED_PRESETS = 12
     const val MAX_PRESET_NAME_LENGTH = 32
 
-    fun sanitizeName(raw: String): String =
-        raw.trim().replace(Regex("\\s+"), " ").take(MAX_PRESET_NAME_LENGTH)
+    fun sanitizeName(raw: String): String = raw.trim().replace(Regex("\\s+"), " ").take(MAX_PRESET_NAME_LENGTH)
 
     fun encode(presets: List<SavedGraphicsPreset>): String {
         val arr = JSONArray()
@@ -330,6 +328,9 @@ object WorldRenderOptimization {
     const val BATTERY_SAVER_FRAME_TOLERANCE_NS = 2_000_000L
     const val BATTERY_SAVER_MIN_RES_SCALE = 0.50f
     const val BATTERY_SAVER_MAX_RES_SCALE = 0.72f
+    const val PIP_TARGET_FPS = 30
+    const val PIP_MIN_RES_SCALE = 0.50f
+    const val PIP_MAX_RES_SCALE = 0.65f
     const val SHADOW_MAX_CASTER_DISTANCE = 96f
     const val SHADOW_TINY_OBJECT_RADIUS = 0.28f
     const val SHADOW_TINY_OBJECT_MAX_DISTANCE = 28f
@@ -346,14 +347,11 @@ object WorldRenderOptimization {
         val highQualityUpscaling: Boolean,
     )
 
-    fun clampDrawDistance(meters: Float): Float =
-        meters.coerceIn(MIN_DRAW_DISTANCE_METERS, MAX_DRAW_DISTANCE_METERS)
+    fun clampDrawDistance(meters: Float): Float = meters.coerceIn(MIN_DRAW_DISTANCE_METERS, MAX_DRAW_DISTANCE_METERS)
 
-    fun clampMaxObjects(count: Int): Int =
-        count.coerceIn(MIN_DRAWN_OBJECTS, MAX_DRAWN_OBJECTS)
+    fun clampMaxObjects(count: Int): Int = count.coerceIn(MIN_DRAWN_OBJECTS, MAX_DRAWN_OBJECTS)
 
-    fun clampLodFactor(factor: Float): Float =
-        factor.coerceIn(MIN_LOD_FACTOR, MAX_LOD_FACTOR)
+    fun clampLodFactor(factor: Float): Float = factor.coerceIn(MIN_LOD_FACTOR, MAX_LOD_FACTOR)
 
     /**
      * Decide whether an object should cast shadows into the sun/projector shadow maps.
@@ -407,6 +405,9 @@ object WorldRenderOptimization {
     /**
      * Resolve the active 3D render resolution profile for Filament.
      *
+     * When [pictureInPictureMode] is active, caps 3D render resolution at [PIP_MAX_RES_SCALE]
+     * (65% linear) with a floor of [PIP_MIN_RES_SCALE] (50%) and lightweight upscaling to minimize
+     * battery and thermal draw while multitasking.
      * When [batterySaverEnabled] is active, forces reduced 3D render resolution capped at
      * [BATTERY_SAVER_MAX_RES_SCALE] (72% linear / ~52% fragment fill-rate) with a floor of
      * [BATTERY_SAVER_MIN_RES_SCALE] (50%) and lightweight upscaling to minimize mobile GPU power draw.
@@ -416,15 +417,23 @@ object WorldRenderOptimization {
         drawDistanceMeters: Float,
         maxDrawnObjects: Int,
         batterySaverEnabled: Boolean,
-    ): RenderResolutionProfile = if (batterySaverEnabled) {
-        RenderResolutionProfile(
+        pictureInPictureMode: Boolean = false,
+    ): RenderResolutionProfile = when {
+        pictureInPictureMode -> RenderResolutionProfile(
+            enabled = true,
+            minScale = PIP_MIN_RES_SCALE,
+            maxScale = PIP_MAX_RES_SCALE,
+            highQualityUpscaling = false,
+        )
+
+        batterySaverEnabled -> RenderResolutionProfile(
             enabled = true,
             minScale = BATTERY_SAVER_MIN_RES_SCALE,
             maxScale = BATTERY_SAVER_MAX_RES_SCALE,
             highQualityUpscaling = false,
         )
-    } else {
-        RenderResolutionProfile(
+
+        else -> RenderResolutionProfile(
             enabled = dynamicResolutionEnabled,
             minScale = dynamicResolutionMinScale(drawDistanceMeters, maxDrawnObjects),
             maxScale = 1.0f,
@@ -455,16 +464,15 @@ object WorldRenderOptimization {
     /**
      * Detect which SL [GraphicsPreset] matches the current settings, or `null` if customized.
      */
-    fun matchingPreset(snapshot: GraphicsQualitySnapshot): GraphicsPreset? =
-        GraphicsPreset.entries.firstOrNull { preset ->
-            abs(preset.drawDistanceMeters - snapshot.drawDistanceMeters) < 1f &&
-                preset.maxDrawnObjects == snapshot.maxDrawnObjects &&
-                abs(preset.lodFactor - snapshot.lodFactor) < 0.05f &&
-                preset.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled &&
-                preset.shadowDetail == snapshot.shadowDetail &&
-                preset.glowOn == snapshot.glowOn &&
-                preset.dynamicSkyIbl == snapshot.dynamicSkyIbl
-        }
+    fun matchingPreset(snapshot: GraphicsQualitySnapshot): GraphicsPreset? = GraphicsPreset.entries.firstOrNull { preset ->
+        abs(preset.drawDistanceMeters - snapshot.drawDistanceMeters) < 1f &&
+            preset.maxDrawnObjects == snapshot.maxDrawnObjects &&
+            abs(preset.lodFactor - snapshot.lodFactor) < 0.05f &&
+            preset.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled &&
+            preset.shadowDetail == snapshot.shadowDetail &&
+            preset.glowOn == snapshot.glowOn &&
+            preset.dynamicSkyIbl == snapshot.dynamicSkyIbl
+    }
 
     /**
      * Estimate the nearest SL quality slider step (0..6) for display when settings are customized.
@@ -511,8 +519,7 @@ object WorldRenderOptimization {
     }
 
     /** Scene-sync polling interval: faster while meshes or textures are still streaming in. */
-    fun syncIntervalNanos(hasPendingStreams: Boolean): Long =
-        if (hasPendingStreams) STREAMING_SYNC_INTERVAL_NS else IDLE_SYNC_INTERVAL_NS
+    fun syncIntervalNanos(hasPendingStreams: Boolean): Long = if (hasPendingStreams) STREAMING_SYNC_INTERVAL_NS else IDLE_SYNC_INTERVAL_NS
 
     /**
      * Filament material shader path selected for a single non-avatar face from [ResolvedFaceAlpha],
@@ -548,10 +555,13 @@ object WorldRenderOptimization {
         }
         return when (resolvedAlpha.kind) {
             ResolvedAlphaKind.HIDDEN -> FilamentFaceShader.HIDDEN
+
             ResolvedAlphaKind.OPAQUE ->
                 if (fullbright) FilamentFaceShader.UNLIT_OPAQUE else FilamentFaceShader.OPAQUE_LIT
+
             ResolvedAlphaKind.MASK ->
                 if (fullbright || glow > 0f) FilamentFaceShader.UNLIT_BLEND else FilamentFaceShader.MASKED_LIT
+
             ResolvedAlphaKind.BLEND -> FilamentFaceShader.UNLIT_BLEND
         }
     }
@@ -629,13 +639,12 @@ object WorldRenderOptimization {
         boneCount: Int,
         allFacesRigged: Boolean,
         anyFaceRequiresCpu: Boolean,
-    ): Boolean =
-        gpuSkinningEnabled &&
-            materialReady &&
-            !cpuSkinRequired &&
-            boneCount in 1..255 &&
-            allFacesRigged &&
-            !anyFaceRequiresCpu
+    ): Boolean = gpuSkinningEnabled &&
+        materialReady &&
+        !cpuSkinRequired &&
+        boneCount in 1..255 &&
+        allFacesRigged &&
+        !anyFaceRequiresCpu
 
     /**
      * Gate per-emitter particle stepping and rendering against live [RenderDebugFilter]

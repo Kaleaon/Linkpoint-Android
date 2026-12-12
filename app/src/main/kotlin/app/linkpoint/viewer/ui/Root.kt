@@ -203,12 +203,13 @@ fun LinkpointApp(host: ViewerHost) {
         ) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val state by host.session.state.collectAsState()
+                val isInPip by host.isInPictureInPictureMode.collectAsState()
                 when (state) {
                     ConnectionState.DISCONNECTED -> LoginScreen(host)
                     ConnectionState.CONNECTING, ConnectionState.LOGGING_OUT -> ConnectingScreen(host, state)
-                    ConnectionState.CONNECTED, ConnectionState.RECONNECTING -> Main(host, state)
+                    ConnectionState.CONNECTED, ConnectionState.RECONNECTING -> Main(host, state, isInPip)
                 }
-                if (state != ConnectionState.DISCONNECTED) {
+                if (state != ConnectionState.DISCONNECTED && !isInPip) {
                     CrashDetectedDialog(host)
                 }
                 val mcpPending by host.mcpPendingApprovals.collectAsState()
@@ -219,7 +220,7 @@ fun LinkpointApp(host: ViewerHost) {
                     (state == ConnectionState.DISCONNECTED && activeStartupOverlay == "MCP_AGENT") ||
                         (state != ConnectionState.DISCONNECTED && activeTab == "WORLD") ||
                         (state != ConnectionState.DISCONNECTED && activeTab == "MORE" && activeMore == "MCP_AGENT")
-                if (mcpPending.isNotEmpty() && !inOwnMcpCard) {
+                if (mcpPending.isNotEmpty() && !inOwnMcpCard && !isInPip) {
                     Box(
                         modifier =
                         Modifier
@@ -237,7 +238,9 @@ fun LinkpointApp(host: ViewerHost) {
                         )
                     }
                 }
-                UpdateGate(host)
+                if (!isInPip) {
+                    UpdateGate(host)
+                }
             }
         }
     }
@@ -311,6 +314,7 @@ private fun ConnectingScreen(
 private fun Main(
     host: ViewerHost,
     state: ConnectionState,
+    isInPictureInPictureMode: Boolean = false,
 ) {
     val session = host.session
     val layout = LocalLinkpointLayout.current
@@ -675,7 +679,11 @@ private fun Main(
         }
 
         Box(Modifier.fillMaxSize()) {
-            if (zenMode && tab == Tab.WORLD) {
+            if (isInPictureInPictureMode && tab == Tab.WORLD) {
+                // Chrome-free Picture-in-Picture 3D viewport preserving the live WorldSurfaceView
+                // and Filament WorldRenderEngine via movableContentOf.
+                worldViewport(true, true, { zenMode = false }) { destination = NavDestination.CHAT }
+            } else if (zenMode && tab == Tab.WORLD) {
                 Scaffold(
                     snackbarHost = { LinkpointSnackbarHost(snack) },
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -824,30 +832,34 @@ private fun Main(
                     }
                 }
             }
-            AlertToastHost(
-                host = host,
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
+            if (!isInPictureInPictureMode) {
+                AlertToastHost(
+                    host = host,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            }
         }
 
-        if (showAppearanceSheet) {
+        if (!isInPictureInPictureMode && showAppearanceSheet) {
             AppearanceBottomSheet(host = host, onDismiss = { showAppearanceSheet = false })
         }
-        if (showBalanceDialog) {
+        if (!isInPictureInPictureMode && showBalanceDialog) {
             BalanceAndPaymentsDialog(host = host, onDismiss = { showBalanceDialog = false })
         }
-        profileTarget?.let { (id, name) ->
-            ProfileDialog(
-                host = host,
-                id = id,
-                name = name,
-                onDismiss = host::dismissProfile,
-            )
+        if (!isInPictureInPictureMode) {
+            profileTarget?.let { (id, name) ->
+                ProfileDialog(
+                    host = host,
+                    id = id,
+                    name = name,
+                    onDismiss = host::dismissProfile,
+                )
+            }
+            ExternalTeleportConfirmDialog(host)
+            UriChatCommandConfirmDialog(host)
+            UriGroupInspectorDialog(host)
+            UriParcelInspectorDialog(host)
         }
-        ExternalTeleportConfirmDialog(host)
-        UriChatCommandConfirmDialog(host)
-        UriGroupInspectorDialog(host)
-        UriParcelInspectorDialog(host)
         val showNotificationDrawer by host.notificationDrawerOpen.collectAsState()
         if (showNotificationDrawer) {
             NotificationCenterDrawer(

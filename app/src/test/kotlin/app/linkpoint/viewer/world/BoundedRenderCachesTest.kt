@@ -15,17 +15,17 @@ import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
-import java.io.File
-import java.util.Collections
-import java.util.IdentityHashMap
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.util.Collections
+import java.util.IdentityHashMap
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Unit tests and 5,000-object multi-region benchmark verifying:
@@ -87,6 +87,7 @@ class BoundedRenderCachesTest {
         override var lodFactor: Float = 1f
         override var dynamicResolutionEnabled: Boolean = true
         override var batterySaverEnabled: Boolean = false
+        override var pictureInPictureMode: Boolean = false
         override var vsyncMode: VSyncMode = VSyncMode.DEFAULT
         override var hapticsEnabled: Boolean = true
         override var predictiveTexturePreloadingEnabled: Boolean = true
@@ -265,13 +266,11 @@ class BoundedRenderCachesTest {
             if (evicted.blend) retiredBlend.add(evicted)
         }
 
-        fun createMaterial(key: String, blend: Boolean, handle: Long, tex: String): FakeMaterialInstance {
-            return cache.getOrPut(key) {
-                FakeMaterialInstance(key, blend, handle, boundTexture = tex).also { mi ->
-                    textureBindings.getOrPut(tex) { ArrayList() }.add(
-                        FakeBoundSlot(mi, key, "uTexture", "uUseTexture"),
-                    )
-                }
+        fun createMaterial(key: String, blend: Boolean, handle: Long, tex: String): FakeMaterialInstance = cache.getOrPut(key) {
+            FakeMaterialInstance(key, blend, handle, boundTexture = tex).also { mi ->
+                textureBindings.getOrPut(tex) { ArrayList() }.add(
+                    FakeBoundSlot(mi, key, "uTexture", "uUseTexture"),
+                )
             }
         }
 
@@ -315,7 +314,10 @@ class BoundedRenderCachesTest {
             activeNativeObjects = activeHandles,
             nativeObjectOf = { it.nativeHandle },
             onRemoveRetired = { mi -> retiredBlend.remove(mi) },
-            onDestroy = { mi -> mi.nativeHandle = 0L; true },
+            onDestroy = { mi ->
+                mi.nativeHandle = 0L
+                true
+            },
         )
         assertEquals(2, reclaimed)
 
@@ -409,7 +411,10 @@ class BoundedRenderCachesTest {
                     retired = retiredMaterials,
                     activeNativeObjects = activeMaterialHandles,
                     nativeObjectOf = { it.nativeHandle },
-                    onDestroy = { it.nativeHandle = 0L; true },
+                    onDestroy = {
+                        it.nativeHandle = 0L
+                        true
+                    },
                 )
             }
 
@@ -439,7 +444,10 @@ class BoundedRenderCachesTest {
                 retired = retiredMaterials,
                 activeNativeObjects = activeMaterialHandles,
                 nativeObjectOf = { it.nativeHandle },
-                onDestroy = { it.nativeHandle = 0L; true },
+                onDestroy = {
+                    it.nativeHandle = 0L
+                    true
+                },
             )
         }
 
@@ -451,7 +459,10 @@ class BoundedRenderCachesTest {
             retired = retiredMaterials,
             activeNativeObjects = activeMaterialHandles,
             nativeObjectOf = { it.nativeHandle },
-            onDestroy = { it.nativeHandle = 0L; true },
+            onDestroy = {
+                it.nativeHandle = 0L
+                true
+            },
         )
 
         val baselineGeometryEntries = unboundedGeometry.size

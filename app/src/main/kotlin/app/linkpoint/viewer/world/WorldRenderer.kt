@@ -688,6 +688,18 @@ class WorldRenderer(
             }
         }
 
+    /** Picture-in-Picture mode: caps 3D render resolution to 0.65x, caps frame rate to 30 FPS, and pauses HUD overlays. */
+    @Volatile override var pictureInPictureMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                displayPowerMonitor.updatePictureInPictureMode(value)
+                dynamicResDirty = true
+                vsyncDirty = true
+                lastRenderedFrameNanos = 0L
+            }
+        }
+
     /** V-Sync & frame pacing policy (`Adaptive`, `Strict`, `Low Latency`). */
     @Volatile override var vsyncMode: VSyncMode = VSyncMode.DEFAULT
         set(value) {
@@ -981,6 +993,7 @@ class WorldRenderer(
             drawDistanceMeters = drawDistanceMeters,
             maxDrawnObjects = maxDrawnObjects,
             batterySaverEnabled = batterySaverEnabled,
+            pictureInPictureMode = pictureInPictureMode,
         )
         val opts = View.DynamicResolutionOptions()
         opts.enabled = profile.enabled
@@ -1432,7 +1445,9 @@ class WorldRenderer(
                         refractionPassActiveNow = false
                     }
                     renderer.render(view)
-                    hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
+                    if (!pictureInPictureMode) {
+                        hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
+                    }
                 }
             } finally {
                 renderer.endFrame()
