@@ -1201,7 +1201,9 @@ fun VisualGamepadButtonPickerGrid(
     }
 
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
@@ -1222,7 +1224,8 @@ fun VisualGamepadButtonPickerGrid(
                     ThemedHudChip(
                         label = spec.shortGlyph,
                         onClick = { onPickButtonCode(code) },
-                        active = isCurrent || isPressed,
+                        selected = isCurrent || isPressed,
+                        role = Role.RadioButton,
                         accent = if (isPressed) cs.primary else if (owner != null && owner != action) cs.tertiary else cs.secondary,
                         modifier = Modifier
                             .weight(1f)
