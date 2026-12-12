@@ -600,6 +600,9 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
     private val _axes = MutableStateFlow(InputAxesState())
     val axes: StateFlow<InputAxesState> = _axes.asStateFlow()
 
+    private val _hardwareActive = MutableStateFlow(false)
+    val hardwareActive: StateFlow<Boolean> = _hardwareActive.asStateFlow()
+
     private val _actions = MutableSharedFlow<WorldAction>(extraBufferCapacity = 32)
     /** One-shot discrete actions (Toggle Fly, Toggle Mouselook, Interact, Reset Camera, etc.). */
     val actions: SharedFlow<WorldAction> = _actions.asSharedFlow()
@@ -930,6 +933,26 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
             return false
         }
 
+        applyAnalogAxes(
+            lx = lx,
+            ly = ly,
+            rx = rx,
+            ry = ry,
+            lt = lt,
+            rt = rt,
+        )
+        return true
+    }
+
+    /** Pure-Kotlin helper used by [dispatchMotionDirect] and JVM unit tests to apply shaped analog stick/trigger axes. */
+    internal fun applyAnalogAxes(
+        lx: Float,
+        ly: Float,
+        rx: Float = 0f,
+        ry: Float = 0f,
+        lt: Float = 0f,
+        rt: Float = 0f,
+    ) {
         leftStickX = lx
         leftStickY = ly
         rightStickX = rx
@@ -938,7 +961,6 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         rightTrigger = rt
         lastHardwareMs = System.currentTimeMillis()
         recomputeAxes()
-        return true
     }
 
     private fun updateVirtualPadButton(
@@ -1239,6 +1261,8 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         if (WorldAction.ZOOM_OUT in heldActions && (l2Action != WorldAction.ZOOM_OUT || leftTrigger <= 0.1f)) zoom -= 1f
 
         val recentHw = (System.currentTimeMillis() - lastHardwareMs) < 10_000L
+        val isHardwareActive = recentHw || _connectedGamepads.value.isNotEmpty()
+        _hardwareActive.value = isHardwareActive
         _axes.value = InputAxesState(
             moveForward = fwd.coerceIn(-1f, 1f),
             moveStrafe = strafe.coerceIn(-1f, 1f),
@@ -1249,7 +1273,7 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
             zoomDelta = zoom.coerceIn(-1f, 1f),
             primaryFire = WorldAction.PRIMARY_FIRE in heldActions,
             rightTriggerPressed = r2AxisHeld || KeyEvent.KEYCODE_BUTTON_R2 in digitalHeldPadButtons || rightTrigger >= 0.55f,
-            hardwareActive = recentHw || _connectedGamepads.value.isNotEmpty(),
+            hardwareActive = isHardwareActive,
         )
     }
 
