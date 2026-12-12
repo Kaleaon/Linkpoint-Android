@@ -123,6 +123,7 @@ class MonotonicCircuitAndPauseTest {
             resendIntervalMs = 60_000, // keep resends out of the way of ping checks
             ackIntervalMs = 20,
             monotonicClock = fakeMono::get,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
         )
         val timeouts = AtomicInteger(0)
         val timeoutJob = sc.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -212,6 +213,7 @@ class MonotonicCircuitAndPauseTest {
                 monotonicClock = fakeMono::get,
                 silenceTimeoutMs = 60_000L,
                 watchdogIntervalMs = 50L,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             val notices = CopyOnWriteArrayList<ViewerNotice>()
             sc.launch(start = CoroutineStart.UNDISPATCHED) { session.notices.collect { notices += it } }
@@ -249,6 +251,7 @@ class MonotonicCircuitAndPauseTest {
             resendIntervalMs = 1_000,
             ackIntervalMs = 20,
             monotonicClock = fakeMono::get,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
         )
         circuit.start()
         try {
@@ -288,11 +291,13 @@ class MonotonicCircuitAndPauseTest {
                     remote = InetSocketAddress(InetAddress.getByName(h), p),
                     ackIntervalMs = 20,
                     monotonicClock = fakeMono::get,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 ).also { activeCircuit = it }
             },
             monotonicClock = fakeMono::get,
             silenceTimeoutMs = 60_000L, // 60s passive fallback
             watchdogIntervalMs = 5_000L,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
         )
         val notices = CopyOnWriteArrayList<ViewerNotice>()
         sc.launch(start = CoroutineStart.UNDISPATCHED) { session.notices.collect { notices += it } }
@@ -346,6 +351,7 @@ class MonotonicCircuitAndPauseTest {
             resendIntervalMs = 60_000,
             ackIntervalMs = 20,
             monotonicClock = fakeMono::get,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
         )
         val timeouts = AtomicInteger(0)
         val timeoutJob = sc.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -395,6 +401,7 @@ class MonotonicCircuitAndPauseTest {
                 backgroundPauseDelayMs = 10_000L,
                 foregroundIdleUpdateIntervalMs = 1_000L,
                 backgroundIdleUpdateIntervalMs = 2_000L,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
                 session.connect(login(sim.socket.localPort, sim.agent))
@@ -481,6 +488,7 @@ class MonotonicCircuitAndPauseTest {
                 backgroundPauseDelayMs = 10_000L,
                 foregroundIdleUpdateIntervalMs = 100L,
                 backgroundIdleUpdateIntervalMs = 250L,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
                 session.connect(login(sim.socket.localPort, sim.agent))

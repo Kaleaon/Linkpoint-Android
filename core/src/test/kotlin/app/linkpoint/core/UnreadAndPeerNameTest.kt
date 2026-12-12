@@ -113,7 +113,7 @@ class UnreadAndPeerNameTest {
     fun localChatUnreadIncrementsSkipsSelfAndResetsOnRead() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
 
             // Wait for FakeSim's initial welcome message, then clear baseline unread count
@@ -142,7 +142,7 @@ class UnreadAndPeerNameTest {
     fun imUnreadCountsTrackPerPeerSuppressMutedAndReset() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             eventually { s.chat.value.firstOrNull { it.text == "welcome" } }
 
@@ -176,7 +176,7 @@ class UnreadAndPeerNameTest {
     fun groupChatAndNoticeUnreadCountsIncrementAndReset() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             eventually { s.chat.value.firstOrNull { it.text == "welcome" } }
 
@@ -230,7 +230,7 @@ class UnreadAndPeerNameTest {
     fun sendInstantMessageRecordsPeerNameAndBackfillsFromUuidNames() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             eventually { s.chat.value.firstOrNull { it.text == "welcome" } }
 
@@ -239,6 +239,11 @@ class UnreadAndPeerNameTest {
             val explicitEntry = s.chat.value.last { it.kind == ChatKind.IM && it.fromId == recipient }
             assertEquals("Elena Vance", explicitEntry.peerName)
 
+            // sendInstantMessage to an unknown peer fires its own UUIDNameRequest;
+            // suppress FakeSim's auto-reply ("Pal Friendly") so it cannot race the
+            // manual reply below — backfill only fills a blank peerName, so
+            // whichever reply landed first used to win and flake this test.
+            sim.suppressUuidNameReply = true
             val unknownPeer = UUID.randomUUID()
             s.sendInstantMessage(unknownPeer, "hi before name lookup")
             val beforeBackfill = s.chat.value.last { it.kind == ChatKind.IM && it.fromId == unknownPeer }
