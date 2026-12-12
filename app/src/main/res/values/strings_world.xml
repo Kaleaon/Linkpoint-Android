@@ -380,7 +380,10 @@
     <string name="world_tools_kill_switch">Kill Switch</string>
     <string name="world_tools_more_gestures">Gestures</string>
     <string name="world_tools_more_area_search">Area Search</string>
+    <string name="world_tools_more_asset_blacklist">Asset Blacklist</string>
     <string name="world_tools_more_mcp_agent">MCP Agent</string>
+    <string name="world_action_derender_temp">Derender (Temp)</string>
+    <string name="world_action_derender_perm">Derender (Perm)</string>
     <string name="world_tools_more_diagnostics">Diagnostics</string>
     <string name="world_cam_sheet_title">Camera &amp; Hover</string>
     <string name="world_cam_sheet_close_cd">Close camera controls</string>

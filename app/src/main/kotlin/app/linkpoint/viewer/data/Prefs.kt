@@ -933,6 +933,17 @@ class Prefs(private val sp: SharedPreferences) {
         sp.edit { putString("ao_profile_$safe", app.linkpoint.core.tools.AoCodec.encode(profile)) }
     }
 
+    /** Per-account/grid permanent Asset Blacklist entries (objects, avatars, textures, sounds). */
+    fun loadAssetBlacklist(accountKey: String): List<app.linkpoint.core.scene.AssetBlacklistEntry> {
+        val safe = ChatLogStore.sanitizeKey(accountKey)
+        return app.linkpoint.core.scene.AssetBlacklistCodec.decode(sp.getString("asset_blacklist_v1_$safe", null))
+    }
+
+    fun saveAssetBlacklist(accountKey: String, entries: List<app.linkpoint.core.scene.AssetBlacklistEntry>) {
+        val safe = ChatLogStore.sanitizeKey(accountKey)
+        sp.edit { putString("asset_blacklist_v1_$safe", app.linkpoint.core.scene.AssetBlacklistCodec.encode(entries)) }
+    }
+
     /** Saved account metadata list for Linkpoint's one-tap Alt Switcher (passwords stay in SecretStore). */
     fun loadSavedAccounts(): List<SavedAccountProfile> = SavedAccountCodec.decode(sp.getString("saved_account_profiles", null))
 

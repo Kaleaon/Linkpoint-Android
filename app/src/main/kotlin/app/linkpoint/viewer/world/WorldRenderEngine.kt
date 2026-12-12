@@ -7,6 +7,7 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.WeatherSettings
+import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarRenderOverride
@@ -45,8 +46,7 @@ enum class RenderEngineBackend(
     companion object {
         val DEFAULT: RenderEngineBackend = FILAMENT
 
-        fun byKey(key: String?): RenderEngineBackend =
-            entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: DEFAULT
+        fun byKey(key: String?): RenderEngineBackend = entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: DEFAULT
     }
 }
 
@@ -104,6 +104,7 @@ interface WorldRenderEngine {
 
     fun setVramBudgetMb(mb: Int)
     fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>)
+    fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot)
     fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport?
 
     fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter)

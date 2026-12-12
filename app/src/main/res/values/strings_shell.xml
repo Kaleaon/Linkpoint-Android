@@ -103,6 +103,28 @@
     <string name="more_sound_subtitle">Audio mix, parcel stream &amp; WebRTC</string>
     <string name="more_blocked_label">Blocked &amp; muted</string>
     <string name="more_blocked_subtitle">Manage muted residents &amp; objects</string>
+    <string name="more_asset_blacklist_label">Asset blacklist</string>
+    <string name="more_asset_blacklist_subtitle">Inspect &amp; restore derendered objects &amp; avatars</string>
+    <string name="blacklist_filter_all">All</string>
+    <string name="blacklist_filter_temporary">Temporary</string>
+    <string name="blacklist_filter_permanent">Permanent</string>
+    <string name="blacklist_type_all">All types</string>
+    <string name="blacklist_search_label">Search by name, UUID, or region</string>
+    <string name="blacklist_clear_temporary">Clear temporary</string>
+    <string name="blacklist_restore">Restore</string>
+    <string name="blacklist_empty">No objects, avatars, or assets are blacklisted.</string>
+    <string name="blacklist_empty_filtered">No blacklisted entries match the current filter.</string>
+    <string name="blacklist_scope_temporary">Temporary</string>
+    <string name="blacklist_scope_permanent">Permanent</string>
+    <string name="blacklist_summary_counts">%1$s · %2$s</string>
+    <plurals name="blacklist_summary_temporary_count">
+        <item quantity="one">%1$d temporary</item>
+        <item quantity="other">%1$d temporary</item>
+    </plurals>
+    <plurals name="blacklist_summary_permanent_count">
+        <item quantity="one">%1$d permanent</item>
+        <item quantity="other">%1$d permanent</item>
+    </plurals>
     <string name="more_calendar_label">Calendar event (.ics)</string>
     <string name="more_calendar_subtitle">Create &amp; export in-world invites</string>
     <string name="more_mcp_agent_label">MCP Agent Server</string>
