@@ -370,6 +370,8 @@ object AvatarAnimations {
     )
     private val CROUCH_IDS = setOf(
         UUID.fromString("201f3fdf-cb1f-dbec-201f-7333e328ae7c"), // ANIM_AGENT_CROUCH
+    )
+    private val CROUCH_WALK_IDS = setOf(
         UUID.fromString("47f5f6fb-22e5-ae44-f871-73aaaf4a6022"), // ANIM_AGENT_CROUCHWALK
     )
     private val FALL_IDS = setOf(
@@ -378,6 +380,17 @@ object AvatarAnimations {
     private val JUMP_IDS = setOf(
         UUID.fromString("2305bd75-1ca9-b03b-1faa-b176b8a8c49e"), // ANIM_AGENT_JUMP
         UUID.fromString("7a4e87fe-de39-6fcb-6223-024b00893244"), // ANIM_AGENT_PRE_JUMP
+    )
+
+    /**
+     * Simulator-reported airborne and crouch posture flags inferred from built-in locomotion
+     * animation UUIDs in an `AvatarAnimation` packet.
+     */
+    data class InferredPostureState(
+        val isFalling: Boolean = false,
+        val isJumping: Boolean = false,
+        val isCrouching: Boolean = false,
+        val isCrouchWalking: Boolean = false,
     )
 
     /**
@@ -396,10 +409,42 @@ object AvatarAnimations {
                     it in SIT_IDS ||
                     it in SIT_GROUND_IDS ||
                     it in CROUCH_IDS ||
+                    it in CROUCH_WALK_IDS ||
                     it in FALL_IDS
             }
         ) {
             return false
+        }
+        return null
+    }
+
+    /**
+     * Infers simulator-authoritative falling, jumping, crouching, and crouch-walking flags from
+     * built-in locomotion UUIDs in an `AvatarAnimation` packet.
+     *
+     * Returns `null` when [activeAnimations] is empty or contains only custom non-locomotion UUIDs
+     * (such as gestures or AO overrides) so existing reconciled posture state is preserved.
+     */
+    fun inferPostureState(activeAnimations: List<UUID>): InferredPostureState? {
+        if (activeAnimations.isEmpty()) return null
+        val active = activeAnimations.toHashSet()
+        if (active.any { it in SIT_GROUND_IDS || it in SIT_IDS || it in FLY_IDS || it in HOVER_IDS }) {
+            return InferredPostureState()
+        }
+        val falling = active.any { it in FALL_IDS }
+        val jumping = active.any { it in JUMP_IDS }
+        val crouching = active.any { it in CROUCH_IDS }
+        val crouchWalking = active.any { it in CROUCH_WALK_IDS }
+        if (falling || jumping || crouching || crouchWalking) {
+            return InferredPostureState(
+                isFalling = falling,
+                isJumping = jumping,
+                isCrouching = crouching,
+                isCrouchWalking = crouchWalking,
+            )
+        }
+        if (active.any { it in STAND_IDS || it in WALK_IDS || it in RUN_IDS }) {
+            return InferredPostureState()
         }
         return null
     }
@@ -414,7 +459,7 @@ object AvatarAnimations {
             if (active.any { it in HOVER_IDS }) return AvatarMotionPose.HOVER
             if (active.any { it in FALL_IDS }) return AvatarMotionPose.FALL
             if (active.any { it in JUMP_IDS }) return AvatarMotionPose.JUMP
-            if (active.any { it in CROUCH_IDS }) return AvatarMotionPose.CROUCH
+            if (active.any { it in CROUCH_IDS || it in CROUCH_WALK_IDS }) return AvatarMotionPose.CROUCH
             if (active.any { it in RUN_IDS }) return AvatarMotionPose.RUN
             if (active.any { it in WALK_IDS }) return AvatarMotionPose.WALK
         }
