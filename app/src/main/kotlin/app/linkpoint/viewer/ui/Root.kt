@@ -578,9 +578,7 @@ private fun Main(
 
                                             ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
                                                 "outfits" -> stringResource(R.string.settings_outfits_appearance_outfits)
-                                                "shape" -> stringResource(R.string.settings_outfits_appearance_shape_tab)
-                                                "appearance" -> stringResource(R.string.settings_outfits_appearance_body_shape)
-                                                else -> stringResource(R.string.settings_outfits_appearance_body_shape_studio)
+                                                else -> stringResource(R.string.settings_outfits_appearance_body_shape)
                                             }
 
                                             else -> entry.label
@@ -624,9 +622,7 @@ private fun Main(
 
                                             ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
                                                 "outfits" -> "outfits_tab_outfits"
-                                                "shape" -> "outfits_tab_shape"
-                                                "appearance" -> "outfits_tab_appearance"
-                                                else -> "outfits_tab_shape_studio"
+                                                else -> "outfits_tab_appearance"
                                             }
 
                                             else -> "subview_tab_${shellSubViewKey.lowercase()}_${entry.id}"

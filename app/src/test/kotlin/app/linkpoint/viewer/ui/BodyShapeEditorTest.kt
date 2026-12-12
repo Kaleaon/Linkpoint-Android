@@ -124,28 +124,22 @@ class BodyShapeEditorTest {
     }
 
     @Test
-    fun outfitsAppearanceScreenWiresSaveSaveAsCategoryChipsAndUnsavedDialogs() {
+    fun outfitsAppearanceScreenWiresSaveSaveAsCategoryChipsAndLivePreview() {
         val screenSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt").readText()
-        assertTrue(screenSrc.contains("shape_save_button"))
-        assertTrue(screenSrc.contains("shape_save_as_button"))
+        assertTrue(screenSrc.contains("appearance_save"))
+        assertTrue(screenSrc.contains("shape_save_as_new"))
         assertTrue(screenSrc.contains("shape_reset_defaults"))
-        assertTrue(screenSrc.contains("shape_category_row"))
-        assertTrue(screenSrc.contains("shape_cat_chip_"))
-        assertTrue(screenSrc.contains("shape_save_as_input"))
-        assertTrue(screenSrc.contains("shape_save_as_confirm"))
-        assertTrue(screenSrc.contains("shape_unsaved_save"))
-        assertTrue(screenSrc.contains("shape_unsaved_save_as"))
-        assertTrue(screenSrc.contains("shape_unsaved_discard"))
-        assertTrue(screenSrc.contains("shape_unsaved_cancel"))
-        assertTrue(screenSrc.contains("saveWornShape("))
-        assertTrue(screenSrc.contains("saveWornShapeAs("))
+        assertTrue(screenSrc.contains("appearance_shape_category_row"))
+        assertTrue(screenSrc.contains("appearance_shape_cat_chip_"))
+        assertTrue(screenSrc.contains("shape_open_live_preview"))
+        assertTrue(screenSrc.contains("saveAndSyncShape("))
+        assertTrue(screenSrc.contains("worldTool = \"BODY_SHAPE\""))
 
         val stringsXml = resolveAppFile("src/main/res/values/strings_settings.xml").readText()
         assertNotNull(stringsXml)
         assertTrue(stringsXml.contains("settings_outfits_appearance_live_shape_morphs"))
-        assertTrue(stringsXml.contains("settings_outfits_appearance_wearing_shape_unsaved"))
-        assertTrue(stringsXml.contains("settings_outfits_appearance_shape_save_as_title"))
-        assertTrue(stringsXml.contains("settings_outfits_appearance_shape_unsaved_title"))
-        assertTrue(stringsXml.contains("settings_outfits_appearance_shape_rlva_blocked"))
+        assertTrue(stringsXml.contains("settings_outfits_appearance_live_3d_preview"))
+        assertTrue(stringsXml.contains("settings_outfits_appearance_save_as_new_shape"))
+        assertTrue(stringsXml.contains("settings_outfits_reset_shape_undo"))
     }
 }

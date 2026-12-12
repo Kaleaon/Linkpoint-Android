@@ -435,9 +435,7 @@ class ScreenSubViewRegistry(
             ),
             SCREEN_OUTFITS to listOf(
                 SubViewEntry(id = "outfits", label = "Outfits", shortLabel = "WORN", code = "01"),
-                SubViewEntry(id = "shape", label = "Body Shape", shortLabel = "SHP", code = "02"),
-                SubViewEntry(id = "appearance", label = "Appearance", shortLabel = "APP", code = "03"),
-                SubViewEntry(id = "studio", label = "Shape Studio", shortLabel = "STD", code = "04"),
+                SubViewEntry(id = "appearance", label = "Appearance", shortLabel = "APP", code = "02"),
             ),
             SCREEN_OBJECTS to listOf(
                 SubViewEntry(id = "nearby", label = "Nearby", shortLabel = "NEARBY", code = "01"),
