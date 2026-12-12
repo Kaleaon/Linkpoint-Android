@@ -220,14 +220,15 @@ class ShapeSaveSessionTest {
     }
 
     private fun injectWornShapeFromSim(sim: FakeSim) {
-        sim.inject(
-            Messages.agentWearablesUpdate(
-                agentId = sim.agent,
-                sessionId = UUID.randomUUID(),
-                serialNum = 1L,
-                wearables = listOf(WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId)),
-            ),
-        )
+        val w = WireWriter()
+            .uuid(sim.agent)
+            .uuid(UUID.randomUUID())
+            .u32(1L)
+            .u8(1)
+            .uuid(shapeItemId)
+            .uuid(shapeAssetId)
+            .u8(WearableType.SHAPE.code and 0xFF)
+        sim.inject(Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true))
     }
 
     private suspend fun <T> eventually(timeoutMs: Long = 3000, check: () -> T?): T {
@@ -260,7 +261,7 @@ class ShapeSaveSessionTest {
                 session.fetchInventoryFolder(bodyPartsId)
                 session.fetchInventoryFolder(cofId)
                 injectWornShapeFromSim(sim)
-                eventually { session.wornWearables.value[WearableType.SHAPE] }
+                eventually { session.wornWearables.value[WearableType.SHAPE]?.lastOrNull() }
 
                 assertTrue(session.canModifyWornShape())
 
@@ -286,7 +287,7 @@ class ShapeSaveSessionTest {
                 eventually { sim.received.firstOrNull { it == Msg.AgentIsNowWearing } }
                 eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
                 assertFalse(sim.received.any { it == Msg.AgentWearablesUpdate })
-                assertEquals(uploadedAssetId, session.wornWearables.value[WearableType.SHAPE]?.assetId)
+                assertEquals(uploadedAssetId, session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.assetId)
             } finally {
                 session.logout()
                 scope.cancel()
@@ -309,7 +310,7 @@ class ShapeSaveSessionTest {
                 eventually { session.capabilities.value["ViewerAsset"] }
                 session.fetchInventoryFolder(bodyPartsId)
                 injectWornShapeFromSim(sim)
-                eventually { session.wornWearables.value[WearableType.SHAPE] }
+                eventually { session.wornWearables.value[WearableType.SHAPE]?.lastOrNull() }
 
                 val responder = scope.launch {
                     eventually { sim.received.firstOrNull { it == Msg.AssetUploadRequest } }
@@ -354,7 +355,7 @@ class ShapeSaveSessionTest {
                 eventually { session.capabilities.value["UpdateAgentInventory"] }
                 session.fetchInventoryFolder(bodyPartsId)
                 injectWornShapeFromSim(sim)
-                eventually { session.wornWearables.value[WearableType.SHAPE] }
+                eventually { session.wornWearables.value[WearableType.SHAPE]?.lastOrNull() }
 
                 assertFalse(session.canModifyWornShape())
                 val result = session.saveWornShape(VisualParams.defaultParams())
@@ -384,7 +385,7 @@ class ShapeSaveSessionTest {
                 session.fetchInventoryFolder(bodyPartsId)
                 session.fetchInventoryFolder(cofId)
                 injectWornShapeFromSim(sim)
-                eventually { session.wornWearables.value[WearableType.SHAPE] }
+                eventually { session.wornWearables.value[WearableType.SHAPE]?.lastOrNull() }
 
                 val responder = scope.launch {
                     eventually { sim.received.firstOrNull { it == Msg.CreateInventoryItem } }
@@ -410,7 +411,7 @@ class ShapeSaveSessionTest {
                 assertEquals(newShapeAssetId, ok.assetId)
 
                 // Verify new shape is worn, transmitted, and COF old link replaced with new link
-                assertEquals(newShapeItemId, session.wornWearables.value[WearableType.SHAPE]?.itemId)
+                assertEquals(newShapeItemId, session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId)
                 eventually { sim.received.firstOrNull { it == Msg.CreateInventoryItem } }
                 eventually { sim.received.firstOrNull { it == Msg.AgentIsNowWearing } }
                 eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
@@ -443,7 +444,7 @@ class ShapeSaveSessionTest {
                 session.fetchInventoryFolder(bodyPartsId)
                 session.fetchInventoryFolder(cofId)
                 injectWornShapeFromSim(sim)
-                eventually { session.wornWearables.value[WearableType.SHAPE] }
+                eventually { session.wornWearables.value[WearableType.SHAPE]?.lastOrNull() }
 
                 session.rlva.enabled = true
                 val collarId = UUID.randomUUID()
@@ -458,7 +459,7 @@ class ShapeSaveSessionTest {
                 // Neither upload nor COF mutation occurred
                 assertFalse(calls.any { it.url == "http://sim.test/update_inv" })
                 assertFalse(calls.any { it.method == "DELETE" && it.url.contains("/ais/item/") })
-                assertEquals(shapeItemId, session.wornWearables.value[WearableType.SHAPE]?.itemId)
+                assertEquals(shapeItemId, session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId)
             } finally {
                 session.logout()
                 scope.cancel()

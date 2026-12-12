@@ -61,9 +61,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,6 +77,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import coil3.compose.AsyncImage
 import kotlin.math.ceil
@@ -99,8 +101,26 @@ internal object MapScreenAccessibility {
     }
 
     fun buildMapGridSemantics(description: String): SemanticsPropertyReceiver.() -> Unit = {
-        role = Role.Image
-        contentDescription = description
+        paneTitle = description
+    }
+
+    fun formatTileContentDescription(
+        regionName: String?,
+        gridX: Int,
+        gridY: Int,
+        isCurrent: Boolean,
+        isOnline: Boolean,
+    ): String {
+        if (!isOnline) {
+            return "Offline water tile at $gridX, $gridY"
+        }
+        val cleanName = regionName?.trim()?.takeIf { it.isNotEmpty() }
+        val base = if (cleanName != null) {
+            "$cleanName, grid $gridX, $gridY"
+        } else {
+            "Region at grid $gridX, $gridY"
+        }
+        return if (isCurrent) "$base, current region" else base
     }
 
     /** Convert a tap offset inside a map tile to clamped local region coordinates (1..254). */
@@ -148,7 +168,7 @@ internal object MapScreenAccessibility {
 }
 
 internal fun Modifier.mapGridSummarySemantics(description: String): Modifier =
-    this.clearAndSetSemantics(MapScreenAccessibility.buildMapGridSemantics(description))
+    this.semantics(properties = MapScreenAccessibility.buildMapGridSemantics(description))
 
 /** Visible region-grid bounds covered by the current [WorldMapViewport]. */
 internal data class GridBounds(val minX: Int, val maxX: Int, val minY: Int, val maxY: Int)
@@ -334,6 +354,12 @@ fun MapScreen(host: ViewerHost) {
     val snack = remember { SnackbarHostState() }
     val clipboard = LocalClipboard.current
     var destination by rememberSaveable { mutableStateOf("") }
+    val pendingMapDest by host.pendingMapDestination.collectAsState()
+    LaunchedEffect(pendingMapDest) {
+        val target = pendingMapDest ?: return@LaunchedEffect
+        destination = target.toCoordinatePath()
+        host.consumePendingMapDestination()
+    }
     val r = region
     if (r == null || r.handle == 0L) {
         Empty("Waiting for region data.")
@@ -540,6 +566,38 @@ fun MapScreen(host: ViewerHost) {
                         val block = mapBlocks[gx to gy]
                         val isOnline = isCurrent || MapTiles.isBlockOnline(block)
                         val tileUrl = if (isOnline) MapTiles.tileUrl(gx, gy, mapServerUrl) else null
+                        val tileRegionName = block?.name?.takeIf { it.isNotBlank() }
+                            ?: if (isCurrent) r.name?.takeIf { it.isNotBlank() } else null
+                        val tileDescription = MapScreenAccessibility.formatTileContentDescription(
+                            regionName = tileRegionName,
+                            gridX = gx,
+                            gridY = gy,
+                            isCurrent = isCurrent,
+                            isOnline = isOnline,
+                        )
+                        val selectTileCoords: (Float, Float) -> Unit = { localX, localY ->
+                            if (isOnline) {
+                                val resolvedName = tileRegionName ?: "Region $gx, $gy"
+                                val resolvedAccess = block?.access ?: if (isCurrent) r.access else null
+                                val hit = MapTapResult.OnlineRegion(
+                                    gridX = gx,
+                                    gridY = gy,
+                                    localX = localX,
+                                    localY = localY,
+                                    regionName = resolvedName,
+                                    access = resolvedAccess,
+                                    regionHandle = MapScreenAccessibility.regionHandleForGrid(gx, gy),
+                                )
+                                selectedTarget = hit
+                                val curZ = (host.session.agentPosition.value?.z ?: 30f).toInt()
+                                destination = "${hit.regionName}/${hit.localX.toInt()}/${hit.localY.toInt()}/$curZ"
+                            } else {
+                                selectedTarget = null
+                                scope.launch {
+                                    snack.showSnackbar("Offline / Water ($gx, $gy) — teleport unavailable")
+                                }
+                            }
+                        }
 
                         Box(
                             modifier = Modifier
@@ -549,6 +607,25 @@ fun MapScreen(host: ViewerHost) {
                                     width = if (isCurrent) 2.dp else 0.5.dp,
                                     color = if (isCurrent) cs.primary else cs.outlineVariant.copy(alpha = 0.3f),
                                 )
+                                .pointerInput(gx, gy, isOnline, block, r.handle) {
+                                    detectTapGestures { offset ->
+                                        val (localX, localY) = MapScreenAccessibility.tileTapToLocalCoords(
+                                            tapX = offset.x,
+                                            tapY = offset.y,
+                                            tileWidth = size.width.toFloat(),
+                                            tileHeight = size.height.toFloat(),
+                                        )
+                                        selectTileCoords(localX, localY)
+                                    }
+                                }
+                                .semantics { contentDescription = tileDescription }
+                                .clickable(
+                                    enabled = isOnline,
+                                    role = Role.Button,
+                                    onClickLabel = "Select region center for teleport",
+                                ) {
+                                    selectTileCoords(128f, 128f)
+                                }
                                 .testTag("map_tile_${gx}_${gy}"),
                         ) {
                             if (isOnline) {
@@ -919,6 +996,11 @@ fun MapScreen(host: ViewerHost) {
                 }
 
                 // Compact SLurl Destination Bar + Find + Go + Copy SLurl
+                val destinationError = if (destination.isNotBlank() && parsedDestination == null) {
+                    "Enter a valid region name, Region/x/y/z, or SLurl"
+                } else {
+                    null
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -926,10 +1008,24 @@ fun MapScreen(host: ViewerHost) {
                     ThemedTextField(
                         value = destination,
                         onValueChange = { destination = it },
-                        modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).testTag("map_destination_input"),
+                        modifier = Modifier
+                            .weight(1f)
+                            .worldTextInputFocus(host.worldInput)
+                            .linkpointFieldError(destinationError)
+                            .testTag("map_destination_input"),
                         label = { Text(stringResource(R.string.world_map_teleport_to_region_or_slurl)) },
                         placeholder = { Text(stringResource(R.string.world_map_region_128_128_30_or)) },
-                        isError = destination.isNotBlank() && parsedDestination == null,
+                        isError = destinationError != null,
+                        supportingText = if (destination.isNotBlank()) {
+                            {
+                                Text(
+                                    text = parsedDestination?.let { "Destination: ${it.toDisplayLabel()}" }
+                                        ?: destinationError.orEmpty(),
+                                )
+                            }
+                        } else {
+                            null
+                        },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(
                             onGo = { if (destination.isNotBlank()) triggerTeleport() },
@@ -971,14 +1067,6 @@ fun MapScreen(host: ViewerHost) {
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("map_teleport_button"),
                         onClick = triggerTeleport,
                     ) { Text(stringResource(R.string.world_map_go)) }
-                }
-                if (destination.isNotBlank()) {
-                    Text(
-                        text = parsedDestination?.let { "Destination: ${it.toDisplayLabel()}" }
-                            ?: "Enter a valid region name, Region/x/y/z, or SLurl",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (parsedDestination != null) cs.onSurfaceVariant else cs.error,
-                    )
                 }
 
                 // Live Region Search Results (Find)

@@ -47,6 +47,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -288,6 +290,18 @@ private fun LslScriptEditorDialogContent(
 
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
 
+                // Persistent label for the LSL source editor (WCAG 2.2 SC 3.3.2)
+                Text(
+                    text = "LSL",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(cs.surfaceContainerLow)
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .testTag("lsl_source_label"),
+                )
+
                 // Code editor body with tabular line numbers
                 Box(
                     modifier = Modifier
@@ -349,6 +363,9 @@ private fun LslScriptEditorDialogContent(
                                     .horizontalScroll(hScroll)
                                     .padding(horizontal = 10.dp)
                                     .worldTextInputFocus(host.worldInput)
+                                    .semantics {
+                                        contentDescription = "LSL script source code"
+                                    }
                                     .testTag("lsl_source_input"),
                             )
                         }

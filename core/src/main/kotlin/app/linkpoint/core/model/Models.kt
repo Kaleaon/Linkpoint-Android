@@ -23,7 +23,13 @@ data class ChatEntry(
     val peerName: String? = null,
 )
 
-data class Friend(val id: UUID, val name: String?, val online: Boolean?, val rightsGiven: Int, val rightsHas: Int)
+data class Friend(
+    val id: UUID,
+    val name: String?,
+    val online: Boolean?,
+    val rightsGiven: Int,
+    val rightsHas: Int,
+)
 
 /** Standard Second Life / OpenSimulator friend permission bitmask (`GrantUserRights` / `ChangeUserRights`). */
 object FriendRights {
@@ -33,7 +39,14 @@ object FriendRights {
 }
 
 /** A nearby avatar from the simulator's coarse location list. Positions are region metres; z is quantised to 4 m. */
-data class NearbyAvatar(val id: UUID, val name: String?, val x: Int, val y: Int, val z: Int, val distance: Double?)
+data class NearbyAvatar(
+    val id: UUID,
+    val name: String?,
+    val x: Int,
+    val y: Int,
+    val z: Int,
+    val distance: Double?,
+)
 
 data class RegionInfo(
     val name: String?,
@@ -53,13 +66,17 @@ data class RegionInfo(
 }
 
 /** Terrain texturing parameters from the region handshake. */
-class TerrainInfo(val detailTextureIds: List<UUID>, val startHeights: FloatArray, val heightRanges: FloatArray)
+class TerrainInfo(
+    val detailTextureIds: List<UUID>,
+    val startHeights: FloatArray,
+    val heightRanges: FloatArray,
+)
 
 enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, LOGGING_OUT }
 
 sealed class ViewerNotice {
     data class Teleport(val text: String) : ViewerNotice()
-    data class Disconnected(val reason: String) : ViewerNotice()
+    data class Disconnected(val reason: String, val kicked: Boolean = false) : ViewerNotice()
     data class Error(val text: String) : ViewerNotice()
 }
 
@@ -74,10 +91,54 @@ data class InventoryFolder(
     val isProtectedDefault: Boolean get() = typeDefault != -1 && typeDefault != 47
 }
 
+/** Standard Second Life inventory permission bitmasks (`llpermissionsflags.h`). */
+object InventoryPermissions {
+    const val PERM_TRANSFER = 0x00002000L
+    const val PERM_MODIFY = 0x00004000L
+    const val PERM_COPY = 0x00008000L
+    const val PERM_MOVE = 0x00080000L
+    const val PERM_ALL = 0x7FFFFFFFL
+    const val PERM_CMT = PERM_COPY or PERM_MODIFY or PERM_TRANSFER
+}
+
+/** Standard Second Life `LLSaleInfo::EForSale` values. */
+object InventorySaleType {
+    const val NOT_FOR_SALE = 0
+    const val ORIGINAL = 1
+    const val COPY = 2
+    const val CONTENTS = 3
+}
+
+/** Mutable fields sent when updating an inventory item's properties via AISv3 `PATCH /item/{itemId}` or UDP `UpdateInventoryItem`. */
+data class InventoryItemPropertiesUpdate(
+    val name: String? = null,
+    val description: String? = null,
+    val nextOwnerMask: Long? = null,
+    val groupMask: Long? = null,
+    val everyoneMask: Long? = null,
+    val saleType: Int? = null,
+    val salePrice: Int? = null,
+    val groupId: UUID? = null,
+    val groupOwned: Boolean? = null,
+)
+
+/** Progress snapshot for the throttled background inventory folder crawler. */
+data class InventoryCrawlProgress(
+    val isCrawling: Boolean = false,
+    val loadedFolders: Int = 0,
+    val totalFolders: Int = 0,
+    val indexedItems: Int = 0,
+)
+
 data class InventoryItem(
-    val id: UUID, val parentId: UUID, val name: String,
+    val id: UUID,
+    val parentId: UUID,
+    val name: String,
     /** Asset type: 0 texture, 1 sound, 3 landmark, 5 clothing, 6 object, 7 notecard, 10 script, 13 body part, 20 animation, 21 gesture, 24 link, 25 link_folder, 49 mesh. */
-    val assetType: Int, val invType: Int, val description: String, val assetId: UUID?,
+    val assetType: Int,
+    val invType: Int,
+    val description: String,
+    val assetId: UUID?,
     val flags: Int = 0,
     val creatorId: UUID = UUID(0L, 0L),
     val ownerId: UUID = UUID(0L, 0L),
@@ -97,8 +158,41 @@ data class InventoryItem(
     /** True when this entry is an inventory link (`AT_LINK = 24` or `AT_LINK_FOLDER = 25`). */
     val isLink: Boolean get() = assetType == 24 || assetType == 25
 
+    val canOwnerCopy: Boolean get() = (ownerMask and InventoryPermissions.PERM_COPY) != 0L
+    val canOwnerModify: Boolean get() = (ownerMask and InventoryPermissions.PERM_MODIFY) != 0L
+    val canOwnerTransfer: Boolean get() = (ownerMask and InventoryPermissions.PERM_TRANSFER) != 0L
+
     /** True when the current owner has modify permission (`PERM_MODIFY = 0x4000`) on this item. */
     val canModify: Boolean get() = (ownerMask and PERM_MODIFY) != 0L
+
+    val canBaseCopy: Boolean get() = (baseMask and InventoryPermissions.PERM_COPY) != 0L
+    val canBaseModify: Boolean get() = (baseMask and InventoryPermissions.PERM_MODIFY) != 0L
+    val canBaseTransfer: Boolean get() = (baseMask and InventoryPermissions.PERM_TRANSFER) != 0L
+
+    val canNextOwnerCopy: Boolean get() = (nextOwnerMask and InventoryPermissions.PERM_COPY) != 0L
+    val canNextOwnerModify: Boolean get() = (nextOwnerMask and InventoryPermissions.PERM_MODIFY) != 0L
+    val canNextOwnerTransfer: Boolean get() = (nextOwnerMask and InventoryPermissions.PERM_TRANSFER) != 0L
+
+    val canGroupCopy: Boolean get() = (groupMask and InventoryPermissions.PERM_COPY) != 0L
+    val canGroupModify: Boolean get() = (groupMask and InventoryPermissions.PERM_MODIFY) != 0L
+    val canGroupTransfer: Boolean get() = (groupMask and InventoryPermissions.PERM_TRANSFER) != 0L
+
+    val canEveryoneCopy: Boolean get() = (everyoneMask and InventoryPermissions.PERM_COPY) != 0L
+    val canEveryoneModify: Boolean get() = (everyoneMask and InventoryPermissions.PERM_MODIFY) != 0L
+    val canEveryoneTransfer: Boolean get() = (everyoneMask and InventoryPermissions.PERM_TRANSFER) != 0L
+
+    /** Intersection of [ownerMask] and [baseMask]: bits the current owner is permitted to grant. */
+    fun effectiveAllowedMask(): Long = ownerMask and baseMask
+
+    /** Concise owner permission summary matching viewer conventions (e.g. `Copy · Mod · No Trans`). */
+    fun permissionSummary(): String =
+        buildString {
+            append(if (canOwnerCopy) "Copy" else "No Copy")
+            append(" · ")
+            append(if (canOwnerModify) "Mod" else "No Mod")
+            append(" · ")
+            append(if (canOwnerTransfer) "Trans" else "No Trans")
+        }
 
     /** Classic/BoM wearable slot index (`flags and 0xFF`) when [assetType] is Clothing (5) or Bodypart (13). */
     val wearableType: WearableType?
@@ -109,26 +203,27 @@ data class InventoryItem(
         get() = if (crc32 != 0L) crc32 else computeCrc32()
 
     /** Compute the Second Life `LLInventoryItem::getCRC32()` unsigned 32-bit checksum. */
-    fun computeCrc32(): Long = computeCrc32(
-        itemId = id,
-        parentId = parentId,
-        creatorId = creatorId,
-        ownerId = ownerId,
-        lastOwnerId = lastOwnerId,
-        groupId = groupId,
-        baseMask = baseMask,
-        ownerMask = ownerMask,
-        everyoneMask = everyoneMask,
-        groupMask = groupMask,
-        nextOwnerMask = nextOwnerMask,
-        assetId = assetId ?: UUID(0L, 0L),
-        assetType = assetType,
-        invType = invType,
-        flags = flags,
-        salePrice = salePrice,
-        saleType = saleType,
-        creationDate = creationDate,
-    )
+    fun computeCrc32(): Long =
+        computeCrc32(
+            itemId = id,
+            parentId = parentId,
+            creatorId = creatorId,
+            ownerId = ownerId,
+            lastOwnerId = lastOwnerId,
+            groupId = groupId,
+            baseMask = baseMask,
+            ownerMask = ownerMask,
+            everyoneMask = everyoneMask,
+            groupMask = groupMask,
+            nextOwnerMask = nextOwnerMask,
+            assetId = assetId ?: UUID(0L, 0L),
+            assetType = assetType,
+            invType = invType,
+            flags = flags,
+            salePrice = salePrice,
+            saleType = saleType,
+            creationDate = creationDate,
+        )
 
     companion object {
         const val PERM_TRANSFER = 0x00002000L
@@ -203,9 +298,20 @@ data class InventoryDeliveryEvent(
 
 /** Outcome of `ViewerSession.buyObject` / `buyObjectAsync`. */
 sealed class BuyObjectResult {
-    data class Sent(val destinationFolderId: UUID, val notice: PaymentNotice?) : BuyObjectResult()
-    data class InsufficientBalance(val balance: Int, val price: Int) : BuyObjectResult()
-    data class InvalidSale(val reason: String) : BuyObjectResult()
+    data class Sent(
+        val destinationFolderId: UUID,
+        val notice: PaymentNotice?,
+    ) : BuyObjectResult()
+
+    data class InsufficientBalance(
+        val balance: Int,
+        val price: Int,
+    ) : BuyObjectResult()
+
+    data class InvalidSale(
+        val reason: String,
+    ) : BuyObjectResult()
+
     data object Disconnected : BuyObjectResult()
 }
 
@@ -222,7 +328,11 @@ sealed class ShapeSaveResult {
 }
 
 /** Standard Second Life / OpenSim wearable slots (including Bakes on Mesh Tattoo, Alpha, Physics, Universal). */
-enum class WearableType(val code: Int, val label: String, val isBodyPart: Boolean = false) {
+enum class WearableType(
+    val code: Int,
+    val label: String,
+    val isBodyPart: Boolean = false,
+) {
     SHAPE(0, "Shape", isBodyPart = true),
     SKIN(1, "Skin", isBodyPart = true),
     HAIR(2, "Hair", isBodyPart = true),
@@ -239,7 +349,8 @@ enum class WearableType(val code: Int, val label: String, val isBodyPart: Boolea
     ALPHA(13, "Alpha Mask"),
     TATTOO(14, "Tattoo"),
     PHYSICS(15, "Physics"),
-    UNIVERSAL(16, "Universal BoM");
+    UNIVERSAL(16, "Universal BoM"),
+    ;
 
     val isBomLayer: Boolean get() = this == ALPHA || this == TATTOO || this == UNIVERSAL
 
@@ -247,10 +358,24 @@ enum class WearableType(val code: Int, val label: String, val isBodyPart: Boolea
     val isMandatoryBodyPart: Boolean
         get() = this == SHAPE || this == SKIN || this == HAIR || this == EYES
 
+    /** True when multiple wearables can be stacked in this slot (false for mandatory body parts and Physics). */
+    val isStackable: Boolean
+        get() = !isMandatoryBodyPart && this != PHYSICS
+
+    /**
+     * True when multiple ordered wearables may be stacked in this slot simultaneously
+     * (clothing and Bakes on Mesh layers). Mandatory body parts and [PHYSICS] allow only one active item.
+     */
+    val allowsMultipleLayers: Boolean
+        get() = isStackable
+
     /** Lowercase RLVa wearable slot name for `@addoutfit:<slot>` / `@remoutfit:<slot>`. */
     val rlvaName: String get() = name.lowercase()
 
     companion object {
+        /** Second Life server limit on total worn wearables across all slots. */
+        const val MAX_WORN_WEARABLES: Int = 60
+
         fun fromCode(code: Int): WearableType? = entries.firstOrNull { it.code == code }
     }
 }
@@ -359,23 +484,62 @@ data class InventoryState(
         val resolved = resolveItem(item)
         if (resolved.assetType != 24) return resolved.assetType
         return when (resolved.invType) {
-            0, 15 -> 0
-            1 -> 1
-            2 -> 2
-            3 -> 3
-            6, 17 -> 6
-            7 -> 7
-            10 -> 10
+            0, 15 -> {
+                0
+            }
+
+            1 -> {
+                1
+            }
+
+            2 -> {
+                2
+            }
+
+            3 -> {
+                3
+            }
+
+            6, 17 -> {
+                6
+            }
+
+            7 -> {
+                7
+            }
+
+            10 -> {
+                10
+            }
+
             18 -> {
                 val wt = WearableType.fromCode(resolved.flags and 0xFF)
                 if (wt?.isBodyPart == true) 13 else 5
             }
-            19 -> 20
-            20 -> 21
-            22 -> 49
-            25 -> 56
-            26 -> 57
-            else -> resolved.assetType
+
+            19 -> {
+                20
+            }
+
+            20 -> {
+                21
+            }
+
+            22 -> {
+                49
+            }
+
+            25 -> {
+                56
+            }
+
+            26 -> {
+                57
+            }
+
+            else -> {
+                resolved.assetType
+            }
         }
     }
 
@@ -392,6 +556,38 @@ data class InventoryState(
     /** Returns the Trash system folder (`FT_TRASH = 14`), if present in the folder skeleton. */
     fun trashFolderId(): UUID? = trashFolderIdCached
 
+    /** Returns the Received Items / Marketplace inbox folder (`FT_INBOX = 50`), if present. */
+    fun receivedItemsFolderId(): UUID? = folders.values.firstOrNull { it.typeDefault == 50 }?.id
+
+    /** Returns the Current Outfit folder (`FT_CURRENT_OUTFIT = 46`), if present. */
+    fun currentOutfitFolderId(): UUID? = folders.values.firstOrNull { it.typeDefault == 46 }?.id
+
+    /** Deduplicated list of all currently loaded items across loaded folders. */
+    fun allLoadedItems(excludeTrash: Boolean = false): List<InventoryItem> {
+        val seen = HashSet<UUID>()
+        val result = ArrayList<InventoryItem>()
+        for (folderItems in items.values) {
+            for (item in folderItems) {
+                if (excludeTrash && isItemInTrash(item)) continue
+                if (seen.add(item.id)) {
+                    result.add(item)
+                }
+            }
+        }
+        return result
+    }
+
+    /** Total number of distinct loaded items across all loaded folders. */
+    fun totalLoadedItemCount(): Int {
+        val seen = HashSet<UUID>()
+        for (folderItems in items.values) {
+            for (item in folderItems) {
+                seen.add(item.id)
+            }
+        }
+        return seen.size
+    }
+
     /** True when [folderId] is the root folder or carries a protected system `typeDefault != -1` (excluding `FT_OUTFIT = 47`). */
     fun isProtectedFolder(folderId: UUID): Boolean {
         if (folderId == rootId) return true
@@ -403,7 +599,10 @@ data class InventoryState(
      * Cycle-safe check returning true when [folderOrAncestorId] equals [ancestorId] or lies inside
      * [ancestorId]'s subtree.
      */
-    fun isInSubtree(folderOrAncestorId: UUID, ancestorId: UUID): Boolean {
+    fun isInSubtree(
+        folderOrAncestorId: UUID,
+        ancestorId: UUID,
+    ): Boolean {
         var cur: UUID? = folderOrAncestorId
         val visited = HashSet<UUID>()
         while (cur != null && visited.add(cur)) {
@@ -533,18 +732,34 @@ data class InventoryState(
                 val notTrash = trash == null || !isInSubtree(candidate.id, trash)
                 val notSelfOrDescendant = movingFolderId == null || !isInSubtree(candidate.id, movingFolderId)
                 notTrash && notSelfOrDescendant
-            }
-            .sortedWith(
+            }.sortedWith(
                 compareBy<InventoryFolder> { if (it.id == rootId) 0 else 1 }
                     .thenBy { folderBreadcrumb(it.id).lowercase() },
             )
     }
 }
 
-/** Official Second Life group power bitmask constants (`roles_constants.h`). */
+/** Official Second Life group power bitmasks (`roles_constants.h`). */
 object GroupPowers {
+    const val NONE: Long = 0L
+    const val MEMBER_INVITE: Long = 1L shl 1
+    const val MEMBER_EJECT: Long = 1L shl 2
+    const val MEMBER_OPTIONS: Long = 1L shl 3
+    const val ROLE_CREATE: Long = 1L shl 4
+    const val ROLE_DELETE: Long = 1L shl 5
+    const val ROLE_PROPERTIES: Long = 1L shl 6
+    const val ROLE_ASSIGN_MEMBER_LIMITED: Long = 1L shl 7
+    const val ROLE_ASSIGN_MEMBER: Long = 1L shl 8
+    const val ROLE_REMOVE_MEMBER: Long = 1L shl 9
+    const val ROLE_CHANGE_ACTIONS: Long = 1L shl 10
+    const val GROUP_CHANGE_IDENTITY: Long = 1L shl 11
     /** Deed land and buy land for group (`GP_LAND_DEED = 0x1 << 11`). */
     const val GP_LAND_DEED: Long = 1L shl 11
+    const val NOTICES_SEND: Long = 1L shl 42
+    const val NOTICES_RECEIVE: Long = 1L shl 43
+    const val ALL_POWERS: Long = -1L
+
+    fun hasPower(mask: Long, power: Long): Boolean = power != 0L && (mask and power) == power
 }
 data class GroupInfo(
     val id: UUID,
@@ -553,14 +768,27 @@ data class GroupInfo(
     /** Group ability bitmask (`GroupPowers` U64 from `AgentGroupDataUpdate`). */
     val powers: Long = 0L,
     val contribution: Int = 0,
+    val listInProfile: Boolean = true,
 ) {
+    /** Alias for [powers] used by group management callers. */
+    val groupPowers: Long get() = powers
+
+    fun hasPower(power: Long): Boolean = GroupPowers.hasPower(powers, power)
+
     /** True when the resident holds the `GP_LAND_DEED` ability to buy or deed land for this group. */
     val canBuyLandForGroup: Boolean get() = (powers and GroupPowers.GP_LAND_DEED) != 0L
 }
 
 data class ParcelInfo(
-    val localId: Int, val name: String, val description: String, val areaSqm: Int, val ownerId: UUID?,
-    val maxPrims: Int?, val totalPrims: Int?, val musicUrl: String, val mediaUrl: String,
+    val localId: Int,
+    val name: String,
+    val description: String,
+    val areaSqm: Int,
+    val ownerId: UUID?,
+    val maxPrims: Int?,
+    val totalPrims: Int?,
+    val musicUrl: String,
+    val mediaUrl: String,
     /** The parcel's media settings, or null when it has no media. */
     val media: ParcelMedia? = null,
     /** Standard SL ParcelFlags bitmask (fly, scripts, build, push, voice, access/ban lists). */
@@ -611,7 +839,10 @@ data class ParcelAccessEntry(
 )
 
 /** Official Second Life `ModifyLand` (Low 124) terrain brush operations. */
-enum class TerraformAction(val code: Int, val label: String) {
+enum class TerraformAction(
+    val code: Int,
+    val label: String,
+) {
     FLATTEN(0, "Flatten"),
     RAISE(1, "Raise"),
     LOWER(2, "Lower"),
@@ -622,17 +853,31 @@ enum class TerraformAction(val code: Int, val label: String) {
 
 /** A parcel's media: [url] is a stream or page, [mediaId] is the texture the media replaces on objects that use it. */
 data class ParcelMedia(
-    val url: String, val mediaId: UUID?, val autoScale: Boolean, val type: String, val description: String,
-    val width: Int, val height: Int, val loop: Boolean,
+    val url: String,
+    val mediaId: UUID?,
+    val autoScale: Boolean,
+    val type: String,
+    val description: String,
+    val width: Int,
+    val height: Int,
+    val loop: Boolean,
 ) {
     /** True when the type or address says this is sound only (an Internet radio stream) rather than video or a page. */
-    val isAudioOnly: Boolean get() = type.startsWith("audio/", true) || url.substringBefore('?').lowercase().let { u -> listOf(".mp3", ".ogg", ".aac", ".m3u", ".pls").any { u.endsWith(it) } }
+    val isAudioOnly: Boolean get() =
+        type.startsWith("audio/", true) ||
+            url.substringBefore('?').lowercase().let { u ->
+                listOf(".mp3", ".ogg", ".aac", ".m3u", ".pls").any { u.endsWith(it) }
+            }
 }
 
 enum class MediaState { STOPPED, PLAYING, PAUSED }
 
 /** What the simulator has told us about playback of the parcel media (ParcelMediaCommandMessage). */
-data class MediaPlayback(val state: MediaState = MediaState.STOPPED, val timeSeconds: Float = 0f, val loop: Boolean = false)
+data class MediaPlayback(
+    val state: MediaState = MediaState.STOPPED,
+    val timeSeconds: Float = 0f,
+    val loop: Boolean = false,
+)
 
 data class AvatarProfile(
     val id: UUID,
@@ -782,24 +1027,25 @@ sealed class PendingOffer {
     }
 
     companion object {
-        fun assetTypeLabelFor(assetType: Int): String = when (assetType) {
-            0 -> "Texture"
-            1 -> "Sound"
-            2 -> "Calling Card"
-            3 -> "Landmark"
-            5 -> "Clothing"
-            6 -> "Object"
-            7 -> "Notecard"
-            8 -> "Folder"
-            10 -> "Script"
-            13 -> "Body Part"
-            20 -> "Animation"
-            21 -> "Gesture"
-            49 -> "Mesh"
-            56 -> "Settings"
-            57 -> "Material"
-            else -> "Item"
-        }
+        fun assetTypeLabelFor(assetType: Int): String =
+            when (assetType) {
+                0 -> "Texture"
+                1 -> "Sound"
+                2 -> "Calling Card"
+                3 -> "Landmark"
+                5 -> "Clothing"
+                6 -> "Object"
+                7 -> "Notecard"
+                8 -> "Folder"
+                10 -> "Script"
+                13 -> "Body Part"
+                20 -> "Animation"
+                21 -> "Gesture"
+                49 -> "Mesh"
+                56 -> "Settings"
+                57 -> "Material"
+                else -> "Item"
+            }
     }
 }
 
@@ -859,6 +1105,7 @@ data class ScriptDialog(
     /** Index of the text-box marker button, or -1 for an ordinary button dialog. */
     val textBoxIndex: Int get() = buttons.indexOf(TEXT_BOX_MARKER)
     val isTextBox: Boolean get() = textBoxIndex >= 0
+
     /** Labels offered as buttons; the text-box marker is a prompt for typed text, not a choice. */
     val visibleButtons: List<String> get() =
         if (isTextBox) buttons.filterIndexed { i, _ -> i != textBoxIndex } else buttons
@@ -866,6 +1113,7 @@ data class ScriptDialog(
     companion object {
         /** The button label a script uses (llTextBox) to ask for typed text instead of a choice. */
         const val TEXT_BOX_MARKER = "!!llTextBox!!"
+
         /**
          * Longest reply label in UTF-8 bytes: a ScriptDialogReply label is a Variable 1
          * field, and the wire writer adds a NUL terminator inside the same 255-byte budget.
@@ -881,7 +1129,8 @@ enum class TeleportPhase {
     ARRIVING,
     COMPLETED,
     FAILED,
-    CANCELLED;
+    CANCELLED,
+    ;
 
     val wireName: String get() = name.lowercase()
 }
@@ -890,6 +1139,7 @@ enum class TeleportPhase {
 enum class TeleportPresentationMode {
     /** Same-region jump: zero loading overlay, instant camera/position snap without GPU teardown. */
     SILENT_LOCAL,
+
     /** Cross-region transfer: lightweight non-blocking top status banner instead of a blocking dialog. */
     BANNER_REMOTE,
 }
@@ -953,12 +1203,16 @@ object TeleportHistoryFilter {
     const val DEFAULT_MAX_RECENT = 32
     private const val SAME_SPOT_DISTANCE_SQ = 4f // 2m radius
 
-    fun isSameSpot(a: TeleportHistoryEntry, b: TeleportHistoryEntry): Boolean {
-        val sameRegion = if (a.regionHandle != 0L && b.regionHandle != 0L) {
-            a.regionHandle == b.regionHandle
-        } else {
-            a.regionName.equals(b.regionName, ignoreCase = true)
-        }
+    fun isSameSpot(
+        a: TeleportHistoryEntry,
+        b: TeleportHistoryEntry,
+    ): Boolean {
+        val sameRegion =
+            if (a.regionHandle != 0L && b.regionHandle != 0L) {
+                a.regionHandle == b.regionHandle
+            } else {
+                a.regionName.equals(b.regionName, ignoreCase = true)
+            }
         if (!sameRegion) return false
         val dx = a.x - b.x
         val dy = a.y - b.y
@@ -972,9 +1226,10 @@ object TeleportHistoryFilter {
         existing: List<TeleportHistoryEntry>,
         maxEntries: Int = DEFAULT_MAX_RECENT,
     ): List<TeleportHistoryEntry> {
-        val ordered = (incoming + existing)
-            .filter { it.regionName.isNotBlank() }
-            .sortedByDescending { it.timestampMs }
+        val ordered =
+            (incoming + existing)
+                .filter { it.regionName.isNotBlank() }
+                .sortedByDescending { it.timestampMs }
         val result = ArrayList<TeleportHistoryEntry>(minOf(ordered.size, maxEntries))
         for (candidate in ordered) {
             if (result.any { isSameSpot(it, candidate) }) continue
@@ -984,7 +1239,10 @@ object TeleportHistoryFilter {
         return result
     }
 
-    fun filter(entries: List<TeleportHistoryEntry>, query: String): List<TeleportHistoryEntry> {
+    fun filter(
+        entries: List<TeleportHistoryEntry>,
+        query: String,
+    ): List<TeleportHistoryEntry> {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return entries
         val tokens = trimmed.split(Regex("""\s+""")).filter { it.isNotEmpty() }
@@ -1005,6 +1263,7 @@ data class TeleportHistoryState(
 /** Session-level Auto-Pilot / Follow-Avatar movement controller state. */
 sealed class AutoPilotState {
     data object Idle : AutoPilotState()
+
     data class WalkingTo(
         val label: String,
         val targetX: Float,
@@ -1012,6 +1271,7 @@ sealed class AutoPilotState {
         val targetZ: Float?,
         val distanceMeters: Float,
     ) : AutoPilotState()
+
     data class Following(
         val targetId: UUID,
         val targetName: String,
@@ -1101,64 +1361,65 @@ data class ScriptPermissionPrompt(
 
 /** Standard Second Life attachment point IDs (0 = Default/Last worn, 1..55). */
 object AttachmentPoints {
-    val ALL: List<Pair<Int, String>> = listOf(
-        0 to "Default",
-        1 to "Chest",
-        2 to "Skull",
-        3 to "Left Shoulder",
-        4 to "Right Shoulder",
-        5 to "Left Hand",
-        6 to "Right Hand",
-        7 to "Left Foot",
-        8 to "Right Foot",
-        9 to "Spine",
-        10 to "Pelvis",
-        11 to "Mouth",
-        12 to "Chin",
-        13 to "Left Ear",
-        14 to "Right Ear",
-        15 to "Left Eyeball",
-        16 to "Right Eyeball",
-        17 to "Nose",
-        18 to "Right Upper Arm",
-        19 to "Right Forearm",
-        20 to "Left Upper Arm",
-        21 to "Left Forearm",
-        22 to "Right Hip",
-        23 to "Right Upper Leg",
-        24 to "Right Lower Leg",
-        25 to "Left Hip",
-        26 to "Left Upper Leg",
-        27 to "Left Lower Leg",
-        28 to "Stomach",
-        29 to "Left Pec",
-        30 to "Right Pec",
-        31 to "HUD Center 2",
-        32 to "HUD Top Right",
-        33 to "HUD Top",
-        34 to "HUD Top Left",
-        35 to "HUD Center",
-        36 to "HUD Bottom Left",
-        37 to "HUD Bottom",
-        38 to "HUD Bottom Right",
-        39 to "Neck",
-        40 to "Avatar Center",
-        41 to "Left Ring Finger",
-        42 to "Right Ring Finger",
-        43 to "Tail Base",
-        44 to "Tail Tip",
-        45 to "Left Wing",
-        46 to "Right Wing",
-        47 to "Jaw",
-        48 to "Alt Left Ear",
-        49 to "Alt Right Ear",
-        50 to "Alt Left Eye",
-        51 to "Alt Right Eye",
-        52 to "Tongue",
-        53 to "Groin",
-        54 to "Left Hind Foot",
-        55 to "Right Hind Foot",
-    )
+    val ALL: List<Pair<Int, String>> =
+        listOf(
+            0 to "Default",
+            1 to "Chest",
+            2 to "Skull",
+            3 to "Left Shoulder",
+            4 to "Right Shoulder",
+            5 to "Left Hand",
+            6 to "Right Hand",
+            7 to "Left Foot",
+            8 to "Right Foot",
+            9 to "Spine",
+            10 to "Pelvis",
+            11 to "Mouth",
+            12 to "Chin",
+            13 to "Left Ear",
+            14 to "Right Ear",
+            15 to "Left Eyeball",
+            16 to "Right Eyeball",
+            17 to "Nose",
+            18 to "Right Upper Arm",
+            19 to "Right Forearm",
+            20 to "Left Upper Arm",
+            21 to "Left Forearm",
+            22 to "Right Hip",
+            23 to "Right Upper Leg",
+            24 to "Right Lower Leg",
+            25 to "Left Hip",
+            26 to "Left Upper Leg",
+            27 to "Left Lower Leg",
+            28 to "Stomach",
+            29 to "Left Pec",
+            30 to "Right Pec",
+            31 to "HUD Center 2",
+            32 to "HUD Top Right",
+            33 to "HUD Top",
+            34 to "HUD Top Left",
+            35 to "HUD Center",
+            36 to "HUD Bottom Left",
+            37 to "HUD Bottom",
+            38 to "HUD Bottom Right",
+            39 to "Neck",
+            40 to "Avatar Center",
+            41 to "Left Ring Finger",
+            42 to "Right Ring Finger",
+            43 to "Tail Base",
+            44 to "Tail Tip",
+            45 to "Left Wing",
+            46 to "Right Wing",
+            47 to "Jaw",
+            48 to "Alt Left Ear",
+            49 to "Alt Right Ear",
+            50 to "Alt Left Eye",
+            51 to "Alt Right Eye",
+            52 to "Tongue",
+            53 to "Groin",
+            54 to "Left Hind Foot",
+            55 to "Right Hind Foot",
+        )
 
     fun nameOf(point: Int): String = ALL.firstOrNull { it.first == point }?.second ?: "Point $point"
 
@@ -1166,7 +1427,9 @@ object AttachmentPoints {
 }
 
 /** Category tabs for Grid Directory Search (Dir*Query / Dir*Reply). */
-enum class GridSearchTab(val label: String) {
+enum class GridSearchTab(
+    val label: String,
+) {
     PLACES("Places"),
     EVENTS("Events"),
     GROUPS("Groups"),
@@ -1248,14 +1511,15 @@ data class ObjectPayPrice(
      * resolve to [DEFAULT_BUTTONS] at the same index.
      */
     val visiblePresetButtons: List<Int>
-        get() = rawButtons.take(MAX_PAY_BUTTONS).mapIndexedNotNull { index, raw ->
-            when {
-                raw == PAY_HIDE -> null
-                raw == PAY_DEFAULT -> DEFAULT_BUTTONS.getOrNull(index)
-                raw > 0 -> raw
-                else -> null
+        get() =
+            rawButtons.take(MAX_PAY_BUTTONS).mapIndexedNotNull { index, raw ->
+                when {
+                    raw == PAY_HIDE -> null
+                    raw == PAY_DEFAULT -> DEFAULT_BUTTONS.getOrNull(index)
+                    raw > 0 -> raw
+                    else -> null
+                }
             }
-        }
 
     /** True when at least one preset button or custom amount entry is available. */
     val isPayable: Boolean get() = allowCustomAmount || visiblePresetButtons.isNotEmpty()
@@ -1270,13 +1534,25 @@ data class ObjectPayPrice(
 
 /** Local pre-flight validation result for an L$ transfer before enabling confirmation or sending packets. */
 sealed class PaymentValidationResult {
-    data class Valid(val amount: Int) : PaymentValidationResult()
+    data class Valid(
+        val amount: Int,
+    ) : PaymentValidationResult()
+
     data object EmptyAmount : PaymentValidationResult()
+
     data object InvalidAmount : PaymentValidationResult()
+
     data object BalanceUnavailable : PaymentValidationResult()
-    data class InsufficientBalance(val available: Int, val requested: Int) : PaymentValidationResult()
+
+    data class InsufficientBalance(
+        val available: Int,
+        val requested: Int,
+    ) : PaymentValidationResult()
+
     data object SelfTransferNotAllowed : PaymentValidationResult()
+
     data object CustomAmountHidden : PaymentValidationResult()
+
     data object ObjectNotPayable : PaymentValidationResult()
 }
 
@@ -1324,7 +1600,10 @@ object PaymentValidator {
     }
 
     /** Truncate a UTF-8 description cleanly on code-point/character boundaries within [maxBytes]. */
-    fun sanitizeDescription(description: String, maxBytes: Int = MAX_DESCRIPTION_BYTES): String {
+    fun sanitizeDescription(
+        description: String,
+        maxBytes: Int = MAX_DESCRIPTION_BYTES,
+    ): String {
         val trimmed = description.trim()
         if (trimmed.isEmpty()) return ""
         if (trimmed.toByteArray(Charsets.UTF_8).size <= maxBytes) return trimmed
@@ -1367,8 +1646,14 @@ data class PaymentNotice(
 
 /** Outcome of `ViewerSession.submitConfirmedPayment`. */
 sealed class PaymentSubmissionResult {
-    data class Sent(val notice: PaymentNotice) : PaymentSubmissionResult()
-    data class Rejected(val reason: PaymentValidationResult) : PaymentSubmissionResult()
+    data class Sent(
+        val notice: PaymentNotice,
+    ) : PaymentSubmissionResult()
+
+    data class Rejected(
+        val reason: PaymentValidationResult,
+    ) : PaymentSubmissionResult()
+
     data object Disconnected : PaymentSubmissionResult()
 }
 
@@ -1497,12 +1782,16 @@ object ParcelPurchaseValidator {
 }
 
 /** Official Second Life mute entry types (`LLMute::EType` in `llmutelist.h`). */
-enum class MuteType(val code: Int, val label: String) {
+enum class MuteType(
+    val code: Int,
+    val label: String,
+) {
     BY_NAME(0, "By name"),
     AGENT(1, "Resident"),
     OBJECT(2, "Object"),
     GROUP(3, "Group"),
-    EXTERNAL(4, "External");
+    EXTERNAL(4, "External"),
+    ;
 
     companion object {
         fun fromCode(code: Int): MuteType = entries.firstOrNull { it.code == code } ?: BY_NAME
@@ -1548,14 +1837,25 @@ data class CachedMuteList(
 /** Persistence hook for per-agent cached mute list files and CRCs. */
 interface MuteCacheStore {
     fun load(agentId: UUID): CachedMuteList?
-    fun save(agentId: UUID, rawText: String, crc: Long)
+
+    fun save(
+        agentId: UUID,
+        rawText: String,
+        crc: Long,
+    )
 }
 
 /** Default in-memory [MuteCacheStore] so standalone [app.linkpoint.core.ViewerSession] instances work without Android Prefs. */
 class InMemoryMuteCacheStore : MuteCacheStore {
     private val map = java.util.concurrent.ConcurrentHashMap<UUID, CachedMuteList>()
+
     override fun load(agentId: UUID): CachedMuteList? = map[agentId]
-    override fun save(agentId: UUID, rawText: String, crc: Long) {
+
+    override fun save(
+        agentId: UUID,
+        rawText: String,
+        crc: Long,
+    ) {
         map[agentId] = CachedMuteList(rawText, crc and 0xFFFFFFFFL)
     }
 }
@@ -1612,14 +1912,30 @@ object MuteListCodec {
         for (e in entries) {
             when {
                 e.type == MuteType.EXTERNAL -> Unit
+
                 e.type == MuteType.BY_NAME || e.id == NULL_UUID -> {
                     if (e.name.isNotEmpty()) {
-                        sb.append(MuteType.BY_NAME.code).append(' ').append(NULL_UUID).append(' ').append(e.name).append("|\n")
+                        sb
+                            .append(
+                                MuteType.BY_NAME.code,
+                            ).append(' ')
+                            .append(NULL_UUID)
+                            .append(' ')
+                            .append(e.name)
+                            .append("|\n")
                     }
                 }
+
                 else -> {
-                    sb.append(e.type.code).append(' ').append(e.id).append(' ').append(e.name)
-                        .append('|').append(e.flags and 0xFFFFFFFFL).append('\n')
+                    sb
+                        .append(e.type.code)
+                        .append(' ')
+                        .append(e.id)
+                        .append(' ')
+                        .append(e.name)
+                        .append('|')
+                        .append(e.flags and 0xFFFFFFFFL)
+                        .append('\n')
                 }
             }
         }
@@ -1629,14 +1945,22 @@ object MuteListCodec {
     /** Compute `LLCRC` (standard IEEE 802.3 CRC-32, unsigned 32-bit `0..0xFFFFFFFF`). Empty input yields `0L`. */
     fun crc32(bytes: ByteArray): Long {
         if (bytes.isEmpty()) return 0L
-        return java.util.zip.CRC32().apply { update(bytes) }.value and 0xFFFFFFFFL
+        return java.util.zip
+            .CRC32()
+            .apply { update(bytes) }
+            .value and 0xFFFFFFFFL
     }
 
     fun crc32(text: String): Long = crc32(text.toByteArray(Charsets.UTF_8))
 
     /** Official Viewer `LLMuteList::isLinden` check: residents with last name `"Linden"` cannot be text-muted. */
     fun isLinden(name: String): Boolean {
-        val tokens = name.replace('.', ' ').trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val tokens =
+            name
+                .replace('.', ' ')
+                .trim()
+                .split(Regex("\\s+"))
+                .filter { it.isNotEmpty() }
         return tokens.size >= 2 && tokens[1].equals("linden", ignoreCase = true)
     }
 }
@@ -1666,12 +1990,13 @@ data class ObjectInspectInfo(
     val sitName: String = "",
 ) {
     val isForSale: Boolean get() = saleType in 1..3 && salePrice >= 0
-    val saleTypeLabel: String get() = when (saleType) {
-        1 -> "Original"
-        2 -> "Copy"
-        3 -> "Contents"
-        else -> "Not for sale"
-    }
+    val saleTypeLabel: String get() =
+        when (saleType) {
+            1 -> "Original"
+            2 -> "Copy"
+            3 -> "Contents"
+            else -> "Not for sale"
+        }
 }
 
 typealias ObjectPropertiesInfo = ObjectInspectInfo
@@ -1688,6 +2013,45 @@ data class GroupProfile(
     val openEnrollment: Boolean,
     val memberCount: Int,
     val roleCount: Int,
+    val showInList: Boolean = true,
+    val powersMask: Long = 0L,
+    val ownerRole: UUID = UUID(0L, 0L),
+)
+
+/** Role title available to the current resident in a group (`GroupTitlesReply`, Low 376). */
+data class GroupTitle(
+    val roleId: UUID,
+    val title: String,
+    val selected: Boolean,
+)
+
+/** Role metadata returned by `GroupRoleDataReply` (Low 372). */
+data class GroupRoleData(
+    val roleId: UUID,
+    val name: String,
+    val title: String,
+    val description: String,
+    val powers: Long,
+    val memberCount: Int,
+)
+
+/** Member entry returned by `GroupMembersReply` (Low 367). */
+data class GroupMember(
+    val agentId: UUID,
+    val contribution: Int,
+    val onlineStatus: String,
+    val agentPowers: Long,
+    val title: String,
+    val isOwner: Boolean,
+)
+
+/** Incremental roster assembly state for a group (`GroupMembersRequest` -> `GroupMembersReply`). */
+data class GroupMembersState(
+    val groupId: UUID,
+    val totalCount: Int = 0,
+    val members: List<GroupMember> = emptyList(),
+    val loading: Boolean = false,
+    val complete: Boolean = false,
 )
 
 /** Detailed parcel metadata returned by `ParcelInfoReply` (Low 55) for directory search results. */
@@ -1714,17 +2078,19 @@ data class ParcelDirectoryInfo(
     val localY: Float get() = (((globalY % 256f) + 256f) % 256f).coerceIn(1f, 254f)
     val localZ: Float get() = globalZ.coerceIn(0f, 4096f)
     val regionHandle: Long
-        get() = if (globalX > 0f || globalY > 0f) {
-            ((gridX.toLong() * 256L) shl 32) or ((gridY.toLong() * 256L) and 0xFFFFFFFFL)
-        } else {
-            0L
-        }
+        get() =
+            if (globalX > 0f || globalY > 0f) {
+                ((gridX.toLong() * 256L) shl 32) or ((gridY.toLong() * 256L) and 0xFFFFFFFFL)
+            } else {
+                0L
+            }
     val maturityLabel: String
-        get() = when {
-            (flags and 0x02) != 0 -> "Adult"
-            (flags and 0x01) != 0 -> "Moderate"
-            else -> "General"
-        }
+        get() =
+            when {
+                (flags and 0x02) != 0 -> "Adult"
+                (flags and 0x01) != 0 -> "Moderate"
+                else -> "General"
+            }
 }
 
 /** Detailed event metadata returned by `EventInfoReply` (Low 180) for directory search results. */
@@ -1751,17 +2117,19 @@ data class EventDirectoryInfo(
     val localY: Float get() = ((((globalY % 256.0) + 256.0) % 256.0).toFloat()).coerceIn(1f, 254f)
     val localZ: Float get() = globalZ.toFloat().coerceIn(0f, 4096f)
     val regionHandle: Long
-        get() = if (globalX > 0.0 || globalY > 0.0) {
-            ((gridX.toLong() * 256L) shl 32) or ((gridY.toLong() * 256L) and 0xFFFFFFFFL)
-        } else {
-            0L
-        }
+        get() =
+            if (globalX > 0.0 || globalY > 0.0) {
+                ((gridX.toLong() * 256L) shl 32) or ((gridY.toLong() * 256L) and 0xFFFFFFFFL)
+            } else {
+                0L
+            }
     val maturityLabel: String
-        get() = when {
-            (eventFlags and 0x02L) != 0L -> "Adult"
-            (eventFlags and 0x01L) != 0L -> "Moderate"
-            else -> "General"
-        }
+        get() =
+            when {
+                (eventFlags and 0x02L) != 0L -> "Adult"
+                (eventFlags and 0x01L) != 0L -> "Moderate"
+                else -> "General"
+            }
 }
 
 /** One summary row returned by `GroupNoticesListReply` (Low 59). */
@@ -1816,21 +2184,22 @@ data class TaskInventoryItem(
 ) {
     val isScript: Boolean get() = assetType == 10
     val isNotecard: Boolean get() = assetType == 7
-    val typeLabel: String get() = when (assetType) {
-        0 -> "Texture"
-        1 -> "Sound"
-        3 -> "Landmark"
-        5 -> "Clothing"
-        6 -> "Object"
-        7 -> "Notecard"
-        10 -> "LSL Script"
-        13 -> "Body Part"
-        20 -> "Animation"
-        21 -> "Gesture"
-        49 -> "Mesh"
-        56 -> "Settings"
-        else -> "Asset ($assetType)"
-    }
+    val typeLabel: String get() =
+        when (assetType) {
+            0 -> "Texture"
+            1 -> "Sound"
+            3 -> "Landmark"
+            5 -> "Clothing"
+            6 -> "Object"
+            7 -> "Notecard"
+            10 -> "LSL Script"
+            13 -> "Body Part"
+            20 -> "Animation"
+            21 -> "Gesture"
+            49 -> "Mesh"
+            56 -> "Settings"
+            else -> "Asset ($assetType)"
+        }
 }
 
 /** Runtime status of an LSL script inside an object (`ScriptRunningReply`). */
@@ -1850,6 +2219,13 @@ data class ScriptCompileResult(
     val newAssetId: UUID? = null,
 )
 
+/** Load lifecycle for an in-world object's task inventory Xfer. */
+sealed class TaskInventoryLoadState {
+    data object Loading : TaskInventoryLoadState()
+    data class Loaded(val items: List<TaskInventoryItem>) : TaskInventoryLoadState()
+    data class Failed(val reason: String) : TaskInventoryLoadState()
+}
+
 /**
  * Parser for Second Life's ASCII `taskinventory` Xfer file (`inv_item\t0 { ... }` blocks)
  * produced by `ReplyTaskInventory`.
@@ -1859,13 +2235,38 @@ object TaskInventoryParser {
         "texture" to 0, "sound" to 1, "callcard" to 2, "landmark" to 3,
         "clothing" to 5, "object" to 6, "notecard" to 7, "lsltext" to 10,
         "lslbyte" to 11, "bodypart" to 13, "animation" to 20, "gesture" to 21,
-        "mesh" to 49, "settings" to 56,
+        "mesh" to 49, "settings" to 56, "material" to 57,
+    )
+
+    private val invTypeMap = mapOf(
+        "texture" to 0,
+        "sound" to 1,
+        "callcard" to 2,
+        "landmark" to 3,
+        "clothing" to 18,
+        "wearable" to 18,
+        "bodypart" to 18,
+        "object" to 6,
+        "notecard" to 7,
+        "category" to 8,
+        "root" to 9,
+        "lsl" to 10,
+        "script" to 10,
+        "snapshot" to 15,
+        "attach" to 17,
+        "attachment" to 17,
+        "animation" to 19,
+        "gesture" to 20,
+        "mesh" to 22,
+        "settings" to 25,
+        "material" to 26,
     )
 
     fun parse(rawText: String): List<TaskInventoryItem> {
         if (rawText.isBlank()) return emptyList()
         val items = ArrayList<TaskInventoryItem>()
         var inItem = false
+        var braceDepth = 0
         var itemId: UUID? = null
         var parentId = UUID(0, 0)
         var assetId: UUID? = null
@@ -1891,7 +2292,7 @@ object TaskInventoryParser {
                 ownerMask = ownerMask,
                 nextOwnerMask = nextMask,
             )
-            itemId = null; assetId = null; name = ""; desc = ""; assetType = -1; invType = -1
+            itemId = null; parentId = UUID(0, 0); assetId = null; name = ""; desc = ""; assetType = -1; invType = -1
             flags = 0L; ownerMask = 0L; nextMask = 0L
         }
 
@@ -1900,13 +2301,25 @@ object TaskInventoryParser {
             if (line.isEmpty()) continue
             when {
                 line.startsWith("inv_item") -> {
-                    flush()
+                    if (inItem) flush()
                     inItem = true
+                    braceDepth = if (line.endsWith("{")) 1 else 0
                 }
-                line == "}" && inItem -> {
-                    flush()
-                    inItem = false
+                inItem && line == "{" -> {
+                    braceDepth++
                 }
+                inItem && line == "}" -> {
+                    braceDepth--
+                    if (braceDepth <= 0) {
+                        flush()
+                        inItem = false
+                        braceDepth = 0
+                    }
+                }
+                inItem && line.endsWith("{") -> {
+                    braceDepth++
+                }
+
                 inItem -> {
                     val sep = line.indexOfFirst { it == ' ' || it == '\t' }
                     if (sep <= 0) continue
@@ -1919,7 +2332,7 @@ object TaskInventoryParser {
                         "name" -> name = value.removeSuffix("|")
                         "desc" -> desc = value.removeSuffix("|")
                         "type" -> assetType = value.toIntOrNull() ?: (assetTypeMap[value.lowercase()] ?: -1)
-                        "inv_type" -> invType = value.toIntOrNull() ?: -1
+                        "inv_type" -> invType = value.toIntOrNull() ?: (invTypeMap[value.lowercase()] ?: -1)
                         "flags" -> flags = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "owner_mask" -> ownerMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "next_mask" -> nextMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
