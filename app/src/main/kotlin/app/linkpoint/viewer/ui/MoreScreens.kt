@@ -139,6 +139,7 @@ import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -1461,9 +1462,7 @@ internal fun SettingsScreen(
                         onCheckedChange = { enabled -> host.setReduceMotionEnabled(enabled) },
                         modifier = Modifier.testTag("settings_reduce_motion_toggle"),
                     )
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = cs.surfaceContainerLow,
+                    ThemedCard(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(

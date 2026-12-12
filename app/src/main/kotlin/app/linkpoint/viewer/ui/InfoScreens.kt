@@ -121,6 +121,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
@@ -4087,10 +4088,7 @@ private fun GroupActiveRoleCard(
     onInviteMember: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+    ThemedCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -4218,10 +4216,7 @@ private fun GroupMemberCard(
             else -> "?"
         }
     }
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+    ThemedCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -4590,10 +4585,8 @@ internal fun GroupNoticeCard(
         Ics.looksLikeEventNotice(notice.subject, notice.body)
     }
 
-    Card(
+    ThemedCard(
         modifier = Modifier.fillMaxWidth().testTag("group_notice_card_${notice.id}"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
