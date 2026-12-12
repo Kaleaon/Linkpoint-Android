@@ -28,9 +28,10 @@ import org.junit.Test
  * stored echo proves OpenSim persists and re-sends the block; no echo after
  * the wait means faces stay at override → sDefault against this grid.
  *
- * Skipped unless OPENSIM_LOGIN_URL is set. Defaults point at the local
- * opensim-instance grid: user "Linkpoint Tester", region "Linkpoint Test".
- * The probe prim is deleted again afterwards (best effort).
+ * Skipped unless OPENSIM_LOGIN_URL is set and OPENSIM_PROBE_MATERIALS=1 is
+ * explicitly opted in (e.g., via `tools/opensim/live.py --include-probes`).
+ * Defaults point at the local opensim-instance grid: user "Linkpoint Tester",
+ * region "Linkpoint Test". The probe prim is deleted again afterwards (best effort).
  */
 class MaterialIdsOpenSimLiveTest {
     private val url: String? = System.getenv("OPENSIM_LOGIN_URL")
@@ -63,9 +64,13 @@ class MaterialIdsOpenSimLiveTest {
 
     @Test fun renderMaterialParamEchoesFromOpenSim() = runBlocking {
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
-        val http = UrlConnectionHttp()
+        assumeTrue(
+            "OPENSIM_PROBE_MATERIALS=1 not set (experimental 0x80 probe is opt-in; pass --include-probes to tools/opensim/live.py)",
+            System.getenv("OPENSIM_PROBE_MATERIALS") == "1",
+        )
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val s = ViewerSession(http, scope)
+        val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val result = loginPatiently(http)
         val agentId = UUID.fromString(result.agentId)
         val sessionId = UUID.fromString(result.sessionId)
@@ -128,8 +133,8 @@ class MaterialIdsOpenSimLiveTest {
             }
             println("LIVE 0x80 probe: ECHOED — OpenSim 0.9.3 stores and re-sends per-face base material ids")
         } finally {
-            createdLocalId?.let { runCatching { s.currentCircuit?.send(Messages.objectDelete(agentId, sessionId, listOf(it))) } }
-            runCatching { s.logout() }
+            createdLocalId?.let { val _ = runCatching { s.currentCircuit?.send(Messages.objectDelete(agentId, sessionId, listOf(it))) } }
+            val _ = runCatching { s.logout() }
             scope.cancel()
         }
     }

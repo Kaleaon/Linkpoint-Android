@@ -84,7 +84,7 @@ internal fun InventoryTexturePickerDialog(
         val folder = texturesFolder ?: return@LaunchedEffect
         if (folder.id !in inventory.loaded) {
             loadingFolder = true
-            runCatching { host.session.fetchInventoryFolder(folder.id) }
+            val _ = runCatching { host.session.fetchInventoryFolder(folder.id) }
             loadingFolder = false
         }
     }
@@ -192,7 +192,7 @@ internal fun InventoryTexturePickerDialog(
                                     onClick = {
                                         scope.launch {
                                             loadingFolder = true
-                                            runCatching { host.session.fetchInventoryFolder(texturesFolder.id) }
+                                            val _ = runCatching { host.session.fetchInventoryFolder(texturesFolder.id) }
                                             loadingFolder = false
                                         }
                                     },
