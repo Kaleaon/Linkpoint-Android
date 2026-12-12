@@ -62,11 +62,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.core.WearOutfitResult
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LLWearable
@@ -90,7 +90,9 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import java.util.Locale
 import java.util.UUID
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -125,9 +127,9 @@ internal suspend fun executeOutfitWearAction(
     action: suspend () -> Any,
 ): String = try {
     when (val res = action()) {
-        is WearOutfitResult.Applied -> if (replace) "Wearing $folderName" else "Added $folderName"
-        is WearOutfitResult.BlockedByRlva -> res.message
-        is WearOutfitResult.Failed -> res.message
+        is OutfitActionResult -> InventoryActionLogic.formatOutfitActionResult(res) {
+            if (replace) "Wearing $folderName" else "Added $folderName"
+        }
         true -> if (replace) "Wearing $folderName" else "Added $folderName"
         false -> "Blocked by RLVa"
         else -> if (replace) "Could not wear $folderName" else "Could not add $folderName"
@@ -317,8 +319,7 @@ private fun OutfitsAndWornTab(
                 item.id !in wornWearableItemIds &&
                 targetId !in wornWearableItemIds &&
                 (item.assetId == null || item.assetId !in wornWearableItemIds) &&
-                effType != InventoryActionLogic.ASSET_CLOTHING &&
-                effType != InventoryActionLogic.ASSET_BODY_PART &&
+                !InventoryActionLogic.isWearable(inv, item) &&
                 !host.session.isWearableItem(item, inv)
         }
     }
@@ -398,6 +399,10 @@ private fun OutfitsAndWornTab(
                         host.session.rebakeAvatarTextures()
                         status = err
                     }
+                },
+                onTakeOffWearable = { slot, itemName ->
+                    val res = host.session.takeOffWearableResult(slot)
+                    status = InventoryActionLogic.formatOutfitActionResult(res) { "Took off $itemName" }
                 },
                 onOpenBodyShape = onOpenBodyShape,
                 onStatusMessage = { status = it },
@@ -551,7 +556,7 @@ private fun OutfitsAndWornTab(
                             val ok = host.session.takeOffWearableItem(worn.itemId)
                             status = if (ok) "Took off $label" else "Cannot remove ${worn.wearableType.label}"
                         },
-                        modifier = Modifier.testTag("worn_takeoff_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("worn_takeoff_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
                     )
                 }
             }
@@ -591,14 +596,14 @@ private fun OutfitsAndWornTab(
                         icon = Icons.Filled.RemoveCircleOutline,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Take Off", item.name),
                         onClick = {
-                            val targetId = item.assetId ?: item.id
+                            val targetId = inv.linkTargetId(item)
                             val pointName = resolvedPointName.ifEmpty {
                                 host.session.resolveAttachmentPointName(targetId).orEmpty()
                             }
-                            val ok = host.session.detachInventoryItem(targetId, pointName)
-                            status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
+                            val res = host.session.detachInventoryItemResult(targetId, pointName)
+                            status = InventoryActionLogic.formatOutfitActionResult(res) { "Detached ${item.name}" }
                         },
-                        modifier = Modifier.testTag("cof_detach_${item.id}"),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("cof_detach_${item.id}"),
                     )
                 }
             }
@@ -636,8 +641,8 @@ private fun OutfitsAndWornTab(
                 renameTarget = null
                 scope.launch {
                     try {
-                        host.session.renameInventoryFolderAsync(target.id, newName)
-                        status = "Renamed outfit to \"$newName\""
+                        val res = host.session.renameInventoryFolderResult(target.id, newName)
+                        status = InventoryActionLogic.formatOutfitActionResult(res) { "Renamed outfit to \"$newName\"" }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -661,9 +666,8 @@ private fun OutfitsAndWornTab(
                         deleteTarget = null
                         scope.launch {
                             try {
-                                host.session.purgeInventoryFolderAsync(target.id)
-                                host.session.removeInventoryFolderAsync(target.id)
-                                status = "Deleted outfit \"${target.name}\""
+                                val res = host.session.deleteInventoryFolderResult(target.id)
+                                status = InventoryActionLogic.formatOutfitActionResult(res) { "Deleted outfit \"${target.name}\"" }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
@@ -698,6 +702,11 @@ private fun BodyShapeSlidersTab(host: ViewerHost) {
 @Composable
 private fun AppearanceEditorTab(host: ViewerHost) {
     val selfId = host.session.selfId
+    val appearanceVersion by host.session.scene.avatarAppearanceVersion.collectAsState()
+    val hoverHeight by host.localHoverHeight.collectAsState()
+    val liveAppearance = remember(selfId, appearanceVersion) {
+        host.session.scene.avatarAppearance(selfId)
+    }
     val connState by host.session.state.collectAsState()
     val syncState by host.session.appearanceSyncState.collectAsState()
     val wornWearables by host.session.wornWearables.collectAsState()
@@ -733,7 +742,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
     var draftBySlot by remember(selfId) { mutableStateOf<Map<WearableType, LLWearable>>(emptyMap()) }
     var dirtySlots by remember(selfId) { mutableStateOf<Set<WearableType>>(emptySet()) }
     var savedVisualParams by remember(selfId) {
-        val current = host.session.scene.avatarAppearance(selfId)?.visualParams
+        val current = liveAppearance?.visualParams
         val initial = if (current != null && current.size >= VisualParams.STANDARD_PARAM_COUNT) {
             current.copyOf()
         } else {
@@ -746,6 +755,20 @@ private fun AppearanceEditorTab(host: ViewerHost) {
         mutableStateOf(initial)
     }
     var params by remember(selfId) { mutableStateOf(savedVisualParams.copyOf()) }
+    LaunchedEffect(selfId, liveAppearance?.revision) {
+        val incoming = liveAppearance?.visualParams
+        if (incoming != null && incoming.isNotEmpty() && dirtySlots.isEmpty() && !params.contentEquals(incoming)) {
+            val normalized = if (incoming.size >= VisualParams.STANDARD_PARAM_COUNT) {
+                incoming.copyOf()
+            } else {
+                VisualParams.defaultParams().also { padded ->
+                    incoming.copyInto(padded, endIndex = minOf(incoming.size, padded.size))
+                }
+            }
+            savedVisualParams = normalized
+            params = normalized.copyOf()
+        }
+    }
     val shapeCategories = remember { VisualParams.SHAPE_CATEGORIES }
     var selectedShapeCategory by rememberSaveable { mutableStateOf(shapeCategories.firstOrNull() ?: "Body") }
     var shapeSearchQuery by rememberSaveable { mutableStateOf("") }
@@ -839,6 +862,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                 appearanceVersion = prev?.appearanceVersion ?: 1,
                 cofVersion = prev?.cofVersion ?: 1,
                 hoverHeight = prev?.hoverHeight ?: Vec3.ZERO,
+                authoritative = false,
             )
         }
     }
@@ -1249,6 +1273,50 @@ private fun AppearanceEditorTab(host: ViewerHost) {
 
         // 3. Curated Parameter Sliders Grouped by Category (with search + category filter for 83 Shape params)
         if (selectedSlot == WearableType.SHAPE) {
+            item(key = "shape_hover_height") {
+                ThemedToolPanel(
+                    title = "Hover Height",
+                    subtitle = "Adjusts ground clearance via AgentPreferences without modifying shape bytes",
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.world_quick_prefs_hover_height,
+                                String.format(Locale.US, "%+.2f m", hoverHeight),
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurface,
+                        )
+                        ThemedButton(
+                            onClick = { host.setLocalHoverHeight(0f, syncImmediately = true) },
+                            enabled = abs(hoverHeight) > 0.004f,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("shape_hover_reset"),
+                            variant = ThemedButtonVariant.TEXT,
+                        ) {
+                            Text(stringResource(R.string.world_quick_prefs_reset_0_00m))
+                        }
+                    }
+                    ThemedLabeledSlider(
+                        label = "Hover Height",
+                        value = hoverHeight,
+                        onValueChange = { next ->
+                            val snapped = if (abs(next) < 0.015f) 0f else next
+                            host.setLocalHoverHeight(snapped)
+                        },
+                        valueRange = -0.50f..0.50f,
+                        unit = SliderValueUnit.METERS,
+                        valueFormatter = { String.format(Locale.US, "%+.2f m", it) },
+                        showHeader = false,
+                        sliderModifier = Modifier.testTag("shape_hover_slider"),
+                    )
+                }
+            }
             item(key = "shape_search_box") {
                 ThemedTextField(
                     value = shapeSearchQuery,

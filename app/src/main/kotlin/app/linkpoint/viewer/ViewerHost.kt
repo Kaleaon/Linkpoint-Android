@@ -912,6 +912,16 @@ class ViewerHost(
 
     /** Live UI navigation & overlay telemetry + remote automation triggers for MCP App Control. */
     val activeAppTab = MutableStateFlow("CHAT")
+    private val chatScreenVisibleCount = java.util.concurrent.atomic.AtomicInteger(0)
+    val chatScreenVisible = MutableStateFlow(false)
+    fun setChatScreenVisible(visible: Boolean) {
+        val next = if (visible) {
+            chatScreenVisibleCount.incrementAndGet()
+        } else {
+            chatScreenVisibleCount.updateAndGet { current -> (current - 1).coerceAtLeast(0) }
+        }
+        chatScreenVisible.value = next > 0
+    }
     val subViews = ScreenSubViewRegistry()
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val activeMoreSubscreen = MutableStateFlow<String?>(null)
@@ -4188,7 +4198,12 @@ class ViewerHost(
      * Delivery into inventory is not confirmed by the accept itself, so the
      * summary says exactly that instead of claiming the item arrived.
      */
-    fun recordInventoryDelivery(itemName: String, source: String, itemCount: Int, confirmed: Boolean) {
+    fun recordInventoryDelivery(
+        itemName: String,
+        source: String,
+        itemCount: Int = 1,
+        confirmed: Boolean = true,
+    ) {
         val name = itemName.ifBlank { "Inventory item" }
         val from = source.ifBlank { "unknown sender" }
         unpackProgress.value = UnpackProgressState.Done(
@@ -4198,6 +4213,11 @@ class ViewerHost(
             } else {
                 "Accepted from $from ($itemCount item(s)); delivery not yet confirmed — check your inventory."
             },
+        )
+        val status = if (confirmed) "confirmed" else "pending"
+        bugReporter.recordBreadcrumb(
+            "inventory",
+            "Delivery ($status): $itemCount x $name from $from",
         )
     }
 }
