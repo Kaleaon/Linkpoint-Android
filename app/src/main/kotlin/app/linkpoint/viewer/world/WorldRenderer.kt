@@ -620,43 +620,82 @@ class WorldRenderer(
         textureFetcherRef, materialFetcher::peek, prepareTopDownSlab = true, maxWarmQueueSize = MAX_PREDICTIVE_WARM_QUEUE,
     )
 
-    // ---- HUD state (Lumiya parity; rendered by [hudRenderer]) -------------------------------
-    /**
-     * The worn HUD currently displayed, or null. Written by [selectHud] (UI thread
-     * and the sync below); read on the render thread. Lumiya displays ONE HUD.
-     */
-    @Volatile override var displayedHudId: Long? = null; private set
+    // ---- HUD state (multi-HUD anchored compositor; rendered by [hudRenderer]) ---------------
+    private val multiHudState = MultiHudState(
+        minScale = HUD_SCALE_MIN,
+        maxScale = HUD_SCALE_MAX,
+        maxOffset = HUD_OFFSET_MAX,
+    )
+    override val visibleHudIds: List<Long> get() = multiHudState.visibleHudIds
+    /** The HUD currently targeted for Adjust HUD mode, or topmost visible HUD, or null. */
+    override val displayedHudId: Long? get() = multiHudState.displayedHudId
     /** True while the user explicitly enabled Adjust HUD mode to drag/pinch HUD layout. */
     @Volatile override var hudEditLayoutMode: Boolean = false
-    /** The user's HUD scale factor (Lumiya's hudScaleFactor; 1 = Lumiya's default fit). */
-    @Volatile override var hudScaleFactor: Float = 1f
-    /** The user's HUD pan, in view units: X is screen-horizontal (feeds HUD y), Y screen-vertical (feeds HUD z). */
-    @Volatile override var hudOffsetX: Float = 0f
-    @Volatile override var hudOffsetY: Float = 0f
-    /** The worn HUDs the picker offers, refreshed on the object sync cadence. */
+    /** The active HUD's scale factor (1 = default fit). */
+    override val hudScaleFactor: Float get() = multiHudState.activeTransform().scaleFactor
+    /** The active HUD's horizontal pan in view units (feeds HUD y). */
+    override val hudOffsetX: Float get() = multiHudState.activeTransform().offsetX
+    /** The active HUD's vertical pan in view units (feeds HUD z). */
+    override val hudOffsetY: Float get() = multiHudState.activeTransform().offsetY
+    /** The worn HUDs the menu offers, refreshed on the object sync cadence. */
     @Volatile override var wornHuds: List<HudOption> = emptyList(); private set
     private val wornHudTracker = SharedWornHudTracker(session.scene, session::knownName)
     private val hudRenderer = HudRenderer(engine, session, meshes, sculpts, this)
+    @Volatile private var activeHudGrab: HudPickHit? = null
+
+    override fun hudTransformFor(id: Long): HudLayoutTransform = multiHudState.transformFor(id)
+    override fun hudLayoutSnapshots(): Map<Long, HudLayoutTransform> = multiHudState.layoutSnapshots()
 
     /**
-     * Display [id] (null hides the HUD). Switching HUDs resets the scale and
-     * offsets, exactly as Lumiya's displayHUD does.
+     * Display [id] (null hides all HUDs). Preserves per-HUD saved offsets and scale.
      */
     override fun selectHud(id: Long?) {
-        if (id == displayedHudId) return
-        displayedHudId = id
-        if (id == null) hudEditLayoutMode = false
-        hudScaleFactor = 1f
-        hudOffsetX = 0f
-        hudOffsetY = 0f
+        multiHudState.selectHud(id)
+        if (displayedHudId == null) {
+            hudEditLayoutMode = false
+            cancelActiveHudGrab()
+        }
+        attachedSurface?.invalidateVirtualNodes()
+    }
+
+    override fun setHudVisible(id: Long, visible: Boolean) {
+        if (multiHudState.setVisible(id, visible)) {
+            if (!visible && activeHudGrab?.hudRootId == id) cancelActiveHudGrab()
+            if (visibleHudIds.isEmpty()) hudEditLayoutMode = false
+            attachedSurface?.invalidateVirtualNodes()
+        }
+    }
+
+    override fun toggleHudVisibility(id: Long) {
+        val wasVisible = id in visibleHudIds
+        setHudVisible(id, !wasVisible)
+    }
+
+    override fun showAllHuds() {
+        if (multiHudState.showAll(wornHuds.map { it.localId })) {
+            attachedSurface?.invalidateVirtualNodes()
+        }
+    }
+
+    override fun hideAllHuds() {
+        if (multiHudState.hideAll()) {
+            hudEditLayoutMode = false
+            cancelActiveHudGrab()
+            attachedSurface?.invalidateVirtualNodes()
+        }
+    }
+
+    override fun startEditingHud(id: Long) {
+        cancelActiveHudGrab()
+        multiHudState.focusForEdit(id)
+        hudEditLayoutMode = true
         attachedSurface?.invalidateVirtualNodes()
     }
 
     /** Single-pointer HUD scale adjustment (`+` / `-` buttons on `WorldScreen`). */
     override fun adjustHudScale(delta: Float) {
-        val next = (hudScaleFactor + delta).coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
-        if (next != hudScaleFactor) {
-            hudScaleFactor = next
+        val res = multiHudState.adjustScale(delta)
+        if (res != null && res.second) {
             LinkpointHaptics.perform(attachedSurface, HapticEffect.SLIDER_STEP, hapticsEnabled)
         }
         attachedSurface?.invalidateVirtualNodes()
@@ -664,8 +703,7 @@ class WorldRenderer(
 
     /** Single-pointer HUD pan adjustment in view units. */
     override fun nudgeHudOffset(deltaX: Float, deltaY: Float) {
-        hudOffsetX = (hudOffsetX + deltaX).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
-        hudOffsetY = (hudOffsetY + deltaY).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
+        multiHudState.nudgeOffset(deltaX, deltaY)
         attachedSurface?.invalidateVirtualNodes()
     }
 
@@ -678,7 +716,7 @@ class WorldRenderer(
     /** Activate the currently accessibility-focused HUD prim or a HUD prim under the viewport center. */
     override fun activateFocusedHudPrim(): Boolean {
         if (destroyed || stereoPreviewEnabled) return false
-        if (displayedHudId == null) return false
+        if (visibleHudIds.isEmpty()) return false
         val sv = attachedSurface ?: return false
         val w = sv.width
         val h = sv.height
@@ -700,35 +738,61 @@ class WorldRenderer(
         attachedSurface?.invalidateVirtualNodes()
     }
 
-    /** Reset displayed HUD scale and pan offsets to default centered fit. */
+    /** Reset active HUD scale and pan offsets to default anchored fit. */
     override fun resetHudLayout() {
-        hudScaleFactor = 1f
-        hudOffsetX = 0f
-        hudOffsetY = 0f
+        multiHudState.resetActiveLayout()
         LinkpointHaptics.perform(attachedSurface, HapticEffect.CONFIRM, hapticsEnabled)
         attachedSurface?.invalidateVirtualNodes()
     }
 
-    /** Restore displayed HUD selection and layout offsets/scale across an in-place engine swap. */
-    override fun restoreHudLayout(displayedHudId: Long?, scaleFactor: Float, offsetX: Float, offsetY: Float) {
-        this.displayedHudId = displayedHudId
-        if (displayedHudId == null) hudEditLayoutMode = false
-        hudScaleFactor = scaleFactor.coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
-        hudOffsetX = offsetX.coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
-        hudOffsetY = offsetY.coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
+    /** Restore multi-HUD visibility and per-HUD layout offsets/scale across an in-place engine swap. */
+    override fun restoreHudLayout(
+        displayedHudId: Long?,
+        scaleFactor: Float,
+        offsetX: Float,
+        offsetY: Float,
+        visibleHudIds: List<Long>,
+        layouts: Map<Long, HudLayoutTransform>,
+        knownWornHudIds: List<Long>,
+    ) {
+        multiHudState.restore(
+            displayedHudId = displayedHudId,
+            scaleFactor = scaleFactor,
+            offsetX = offsetX,
+            offsetY = offsetY,
+            visibleIds = visibleHudIds,
+            savedLayouts = layouts,
+            knownWornIds = knownWornHudIds,
+        )
+        if (this.displayedHudId == null) hudEditLayoutMode = false
         attachedSurface?.invalidateVirtualNodes()
     }
 
+    private fun cancelActiveHudGrab() {
+        val grab = activeHudGrab ?: return
+        activeHudGrab = null
+        session.endTouchObject(grab.pick.localId, grab.pick.faceIndex, grab.position, grab.pick.uv, grab.pick.st)
+    }
+
     /**
-     * Lumiya's worn-HUD discovery (selectHUDtoDisplay's list): our own avatar's
-     * children whose attachment point is a HUD point, minus the ones whose name
-     * starts with '#' (the worn-but-hidden convention). When the worn set goes
-     * from empty to exactly one, that HUD displays itself — Lumiya's one-HUD
-     * convenience, applied at wear time. A displayed HUD that is detached (or
-     * whose set otherwise stops containing it) is hidden.
+     * Worn-HUD discovery: our own avatar's children whose attachment point is a HUD point,
+     * minus the ones whose name starts with '#' (the worn-but-hidden convention). All newly
+     * worn non-hidden HUDs auto-display at their AttachmentPoint anchors, and detached HUDs
+     * are removed from the visible set automatically.
      */
-    private fun updateWornHuds() =
-        wornHudTracker.update(ownLocalId, displayedHudId, { wornHuds = it }, ::selectHud)
+    private fun updateWornHuds() = wornHudTracker.updateMultiHud(
+        ownLocalId = ownLocalId,
+        multiHudState = multiHudState,
+        onWornHudsChanged = { wornHuds = it },
+        onVisibilityChanged = {
+            val activeGrab = activeHudGrab
+            if (activeGrab != null && activeGrab.hudRootId !in visibleHudIds) {
+                cancelActiveHudGrab()
+            }
+            if (visibleHudIds.isEmpty()) hudEditLayoutMode = false
+            attachedSurface?.invalidateVirtualNodes()
+        },
+    )
 
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
     private val vsyncController = AdaptiveVSyncController()
@@ -999,6 +1063,7 @@ class WorldRenderer(
     }
 
     override fun stop() {
+        cancelActiveHudGrab()
         started = false
         lastFrame = 0L
         lastRenderedFrameNanos = 0L
@@ -1120,6 +1185,7 @@ class WorldRenderer(
                     val stereoAspect = halfW.toDouble() / viewportHeight.coerceAtLeast(1)
                     val (leftEye, rightEye) = cameraRig.resolveStereoEyes(
                         Vec3(targetX, targetY, targetZ),
+                        avatarEyeHeight = lastAvatarEyeHeight,
                         headTrackingPaused = stereoHeadTrackingPaused,
                     )
                     lastStereoEyes = leftEye to rightEye
@@ -1293,6 +1359,7 @@ class WorldRenderer(
     // ---- per-frame update ---------------------------------------------------------------------
 
     private var targetX = 128f; private var targetY = 128f; private var targetZ = 30f
+    private var lastAvatarEyeHeight: Float = AvatarRig.eyeOffsetZ(AvatarRig.REST_HEIGHT)
     private val camPos = FloatArray(3)
 
     /** Cast a picking ray from screen pixel coordinates ([xPx], [yPx]) against the live scene. */
@@ -1393,7 +1460,7 @@ class WorldRenderer(
     private fun update(dt: Float, now: Long) {
         elapsedSeconds += dt
         val own = ownLocalId?.let { session.scene.get(it) }
-        val ownPos = own?.let { session.scene.worldTransform(it)?.first }
+        val ownPos = own?.let { session.scene.interpolatedWorldTransform(it, now)?.first }
         val rp = session.agentPosition.value
         if (ownPos != null) { targetX = ownPos.x; targetY = ownPos.y; targetZ = ownPos.z }
         else if (rp != null) { targetX = rp.x; targetY = rp.y; targetZ = rp.z }
@@ -1403,7 +1470,9 @@ class WorldRenderer(
             maxMeters = session.rlva.maxCameraDistanceMeters(),
         )
         val avatarPos = Vec3(targetX, targetY, targetZ)
-        val pose = cameraRig.resolveMono(avatarPos)
+        val eyeHeight = avatarRenderer.eyeOffsetZ(own, session.scene, session.isSeated.value)
+        lastAvatarEyeHeight = eyeHeight
+        val pose = cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)
         lastCameraPose = pose
         onCameraPoseUpdated?.invoke(pose.eye, pose.center)
         onSpatialPoseUpdated?.invoke(pose.eye, pose.center, avatarPos)
@@ -1453,10 +1522,12 @@ class WorldRenderer(
             lastStructuralVersion = structuralVer; lastSync = now; forceSync = false
             syncObjects(now, dt)
             posesUpdatedThisFrame = true
+            patchActiveMovingTransforms(now)
         } else {
             if (motionBatch.localIds.isNotEmpty()) {
-                patchMovedDrawnTransforms(motionBatch.localIds)
+                patchMovedDrawnTransforms(motionBatch.localIds, now)
             }
+            patchActiveMovingTransforms(now, skipIds = motionBatch.localIds)
             if (currentBudget.predictivePreloadsAllowed && now - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
                 schedulePredictiveTexturePreloadAsync(now)
             }
@@ -1570,30 +1641,31 @@ class WorldRenderer(
 
     /**
      * Fast-path O(k) transform patch for objects that received texture-free `ObjectChange.Motion`
-     * updates without bumping [SceneStore.structuralVersion]. Updates Filament `TransformManager`
-     * matrices in place and skips `refreshTextures` / `ResolvedPbr.resolve`.
+     * updates or have active dead-reckoning kinematics without bumping [SceneStore.structuralVersion].
+     * Updates Filament `TransformManager` matrices in place and skips `refreshTextures` / `ResolvedPbr.resolve`.
      */
-    private fun patchMovedDrawnTransforms(movedIds: LongArray) {
+    private fun patchMovedDrawnTransforms(movedIds: LongArray, nowNanos: Long, skipIds: LongArray? = null) {
         val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
         for (i in movedIds.indices) {
             val localId = movedIds[i]
+            if (skipIds != null && skipIds.isNotEmpty() && localId in skipIds) continue
             val d = drawn[localId] ?: continue
             val o = session.scene.get(localId) ?: continue
             if (o.isAvatar || (d.isAnimesh && d.riggedDecoded != null)) {
-                val wt = session.scene.worldTransform(o) ?: continue
+                val wt = session.scene.interpolatedWorldTransform(o, nowNanos) ?: continue
                 applyTransformIfChanged(d, wt.first.x, wt.first.y, wt.first.z, wt.second.x, wt.second.y, wt.second.z, wt.second.w, 1f, 1f, 1f)
             } else if (d.ownerAvatarLocalId != null) {
                 if (localId !in animatedDrawnIds) {
                     val owner = session.scene.get(d.ownerAvatarLocalId)?.takeIf { it.isAvatar } ?: continue
                     val attachRoot = session.scene.attachmentRoot(o) ?: continue
-                    val avatarWt = session.scene.worldTransform(owner) ?: continue
+                    val avatarWt = session.scene.interpolatedWorldTransform(owner, nowNanos) ?: continue
                     val tr = avatarRenderer.attachmentWorldTransform(
                         owner, avatarWt.first, avatarWt.second, attachRoot, o, session.scene, d.isRiggedAttachment,
                     ) ?: continue
                     applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)
                 }
             } else {
-                val wt = session.scene.worldTransform(o) ?: continue
+                val wt = session.scene.interpolatedWorldTransform(o, nowNanos) ?: continue
                 applyTransformIfChanged(
                     d,
                     wt.first.x, wt.first.y, wt.first.z,
@@ -1611,6 +1683,13 @@ class WorldRenderer(
                     }
                 }
             }
+        }
+    }
+
+    private fun patchActiveMovingTransforms(nowNanos: Long, skipIds: LongArray? = null) {
+        val activeIds = session.scene.activeMovingLocalIds(nowNanos)
+        if (activeIds.isNotEmpty()) {
+            patchMovedDrawnTransforms(activeIds, nowNanos, skipIds = skipIds)
         }
     }
 
@@ -2342,14 +2421,14 @@ class WorldRenderer(
             val d = drawn[localId] ?: continue
             if (d.isAnimesh && d.riggedDecoded != null) {
                 val o = session.scene.get(localId) ?: continue
-                val wt = session.scene.worldTransform(o) ?: continue
+                val wt = session.scene.interpolatedWorldTransform(o, now) ?: continue
                 reskinRiggedIfWithinDistance(localId, isAnimesh = true, wt.first, d, maxSkinD2, maxGpuSkinD2)
                 continue
             }
             val ownerId = d.ownerAvatarLocalId ?: continue
             val o = session.scene.get(localId) ?: continue
             if (o.isAvatar) {
-                val wt = session.scene.worldTransform(o) ?: continue
+                val wt = session.scene.interpolatedWorldTransform(o, now) ?: continue
                 val dx = wt.first.x - camPos[0]; val dy = wt.first.y - camPos[1]; val dz = wt.first.z - camPos[2]
                 if (dx * dx + dy * dy + dz * dz <= maxSkinD2) {
                     avatarRenderer.reskinAvatarBodyIfNeeded(o.localId, d, rm)
@@ -2358,7 +2437,7 @@ class WorldRenderer(
             } else {
                 val attachRoot = session.scene.attachmentRoot(o) ?: continue
                 val owner = session.scene.get(ownerId)?.takeIf { it.isAvatar } ?: continue
-                val avatarWt = session.scene.worldTransform(owner) ?: continue
+                val avatarWt = session.scene.interpolatedWorldTransform(owner, now) ?: continue
                 if (d.isRiggedAttachment && d.riggedDecoded != null) {
                     reskinRiggedIfWithinDistance(owner.localId, isAnimesh = false, avatarWt.first, d, maxSkinD2, maxGpuSkinD2)
                 }
@@ -2723,12 +2802,6 @@ class WorldRenderer(
         // Bind (or unbind) the projector into every lit material instance —
         // null when no textured spot is resident, which clears the term.
         materials.reproject(projector, projectorTexture)
-        // Water fog (design §6, underwater bullet; session 247, E-4): push
-        // the per-sync fog parameters + the live eye position into every
-        // blend / masked-lit instance, every frame — the fog's eye terms
-        // (e0, the ray–plane entry) move with the camera, so the ~1/s
-        // environment cadence would lag them.
-        materials.refog(lighting, camPos)
         stats = stats.copy(lights = lightEntities.size)
     }
 
@@ -3449,11 +3522,7 @@ class WorldRenderer(
             val liveNormalTex = normalId?.let { gpuTextures.peekResident(it) } ?: normalTex
             val liveMrTex = mrId?.let { gpuTextures.peekResident(it) } ?: mrTex
             val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it) } ?: emissiveTex
-            val (mi, shaderLabel) = instanceForWithLabel(
-                o, f, liveTex, pbr, liveNormalTex, liveMrTex, liveEmissiveTex, hud,
-                isBom = isBom,
-                legacyMaterial = legacyMat,
-            )
+            val (mi, shaderLabel) = instanceForWithLabel(o, f, liveTex, pbr, liveNormalTex, liveMrTex, liveEmissiveTex, hud, isBom = isBom, legacyMaterial = legacyMat)
             rm.setMaterialInstanceAt(inst, i, mi)
             d.applied[i] = effectiveId
             d.desiredBase[i] = null
@@ -3725,6 +3794,7 @@ class WorldRenderer(
         bindWaterRefractionMap(activeMonoRefraction)
         stats = stats.copy(dynamicSkyIbl = dynamicSkyIbl)
         materials.relight(lighting)
+        materials.refog(lighting)
         // Analytic amblit term (design §6, E-6 remainder, session 262): the
         // per-frame bind for the lit materials, resolved from the same sample
         // the EnvironmentRenderer just consumed — so the additive and the
@@ -4188,14 +4258,80 @@ class WorldRenderer(
         tapMaxDurationMs = TAP_MAX_MS,
         isHudEditActive = { displayedHudId != null && hudEditLayoutMode },
         onHudPinch = { ratio ->
-            hudScaleFactor = (hudScaleFactor * ratio).coerceIn(HUD_SCALE_MIN, HUD_SCALE_MAX)
+            multiHudState.multiplyScale(ratio)
         },
         onHudPan = { panDx, panDy, viewHeight ->
-            // Dragging pans the displayed HUD only while Adjust HUD mode is explicitly active.
+            // Dragging pans the active HUD only while Adjust HUD mode is explicitly active.
             val unit = (viewHeight.coerceAtLeast(1) / 2f) // pixels per view unit (half-height = 1)
-            hudOffsetX = (hudOffsetX - panDx / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
-            hudOffsetY = (hudOffsetY - panDy / unit).coerceIn(-HUD_OFFSET_MAX, HUD_OFFSET_MAX)
+            multiHudState.nudgeOffset(-panDx / unit, -panDy / unit)
         },
+        onHudGrabDown = { v, x, y ->
+            val hudEditActive = displayedHudId != null && hudEditLayoutMode
+            if (!hudEditActive && !diagnosticPickMode && visibleHudIds.isNotEmpty() && v.width > 0 && v.height > 0) {
+                val hit = hudRenderer.pickAt(x, y, v.width, v.height)
+                if (hit != null && session.beginTouchObject(
+                        hit.pick.localId,
+                        hit.pick.faceIndex,
+                        hit.position,
+                        hit.pick.uv,
+                        hit.pick.st,
+                    )
+                ) {
+                    activeHudGrab = hit
+                    LinkpointHaptics.perform(v, HapticEffect.HUD_TAP, hapticsEnabled)
+                    true
+                } else {
+                    activeHudGrab = null
+                    false
+                }
+            } else {
+                cancelActiveHudGrab()
+                false
+            }
+        },
+        onHudGrabMove = { v, x, y ->
+            val grab = activeHudGrab ?: return@ViewportTouchController
+            val repick = if (v.width > 0 && v.height > 0) {
+                hudRenderer.pickHud(grab.hudRootId, x, y, v.width, v.height)
+            } else {
+                null
+            }
+            val nextPos = repick?.position
+                ?: app.linkpoint.core.scene.HudLayout.touchPosition(
+                    grab.point,
+                    x,
+                    y,
+                    v.width.coerceAtLeast(1).toFloat(),
+                    v.height.coerceAtLeast(1).toFloat(),
+                )
+            val nextFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
+            val nextUv = repick?.pick?.uv ?: grab.pick.uv
+            val nextSt = repick?.pick?.st ?: grab.pick.st
+            activeHudGrab = repick ?: grab.copy(position = nextPos)
+            session.updateTouchObject(grab.pick.localId, nextFace, nextPos, nextUv, nextSt)
+        },
+        onHudGrabUp = { v, x, y ->
+            val grab = activeHudGrab ?: return@ViewportTouchController
+            activeHudGrab = null
+            val repick = if (v.width > 0 && v.height > 0) {
+                hudRenderer.pickHud(grab.hudRootId, x, y, v.width, v.height)
+            } else {
+                null
+            }
+            val endPos = repick?.position
+                ?: app.linkpoint.core.scene.HudLayout.touchPosition(
+                    grab.point,
+                    x,
+                    y,
+                    v.width.coerceAtLeast(1).toFloat(),
+                    v.height.coerceAtLeast(1).toFloat(),
+                )
+            val endFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
+            val endUv = repick?.pick?.uv ?: grab.pick.uv
+            val endSt = repick?.pick?.st ?: grab.pick.st
+            session.endTouchObject(grab.pick.localId, endFace, endPos, endUv, endSt)
+        },
+        onHudGrabCancel = { cancelActiveHudGrab() },
         isHapticsEnabled = { hapticsEnabled },
         onFallbackTap = { view, x, y -> dispatchViewportTap(view, x, y) },
     )

@@ -62,11 +62,24 @@ data class SimObject(
      * HUD points are 31–38 ([AttachmentPoint.isHud]).
      */
     val attachmentPoint: Int = 0,
+    /**
+     * The inventory item UUID this attachment corresponds to, parsed from the
+     * `ObjectUpdate` / `ObjectUpdateCompressed` `NameValue` `AttachItemID` field.
+     * Null for non-attached objects or when the simulator omitted `AttachItemID`.
+     */
+    val attachItemId: UUID? = null,
     val pcode: Int = PCode.PRIM,
     val scale: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
     /** Relative to the parent when [parentId] is non-zero, otherwise region-relative. */
     val position: Vec3 = Vec3.ZERO,
     val rotation: Quat = Quat.IDENTITY,
+    val velocity: Vec3 = Vec3.ZERO,
+    val acceleration: Vec3 = Vec3.ZERO,
+    val angularVelocity: Vec3 = Vec3.ZERO,
+    /** Simulator 4-float avatar foot collision plane `(nx, ny, nz, d)` where `n · p + d = 0`, or null for non-avatars. */
+    val collisionPlane: Vec4? = null,
+    /** Monotonic `System.nanoTime()` timestamp when the latest motion state was received by [SceneStore]. */
+    val motionTimestampNanos: Long = 0L,
     val params: PrimParams = PrimParams(),
     val textures: TextureEntry? = null,
     /**
@@ -134,7 +147,6 @@ data class SimObject(
     val isLight get() = light != null
     /** True when the light has a projection texture (design §6, E-3). */
     val isSpotlight get() = light != null && lightImage?.isSpotlight == true
-
     /**
      * Resolves the number of texture/material faces on this object:
      * - When [meshFaceCount] is provided and positive (from decoded [LlMesh] geometry), uses it.
@@ -156,8 +168,15 @@ data class SimObject(
         }
     }
 
+    /** True when linear velocity, acceleration, or angular velocity is non-negligible. */
+    fun hasNonZeroKinematics(): Boolean =
+        velocity.dot(velocity) > KINEMATICS_EPS_SQ ||
+            acceleration.dot(acceleration) > KINEMATICS_EPS_SQ ||
+            angularVelocity.dot(angularVelocity) > KINEMATICS_EPS_SQ
+
     companion object {
         const val DEFAULT_MAX_FACES: Int = 8
+        private const val KINEMATICS_EPS_SQ = 1e-6f
     }
 }
 
@@ -165,7 +184,18 @@ data class SimObject(
 sealed class ObjectChange {
     data class Full(val obj: SimObject) : ObjectChange()
     /** Motion only (terse update); [textures] is set when the update carried a new texture entry. */
-    data class Motion(val localId: Long, val position: Vec3, val rotation: Quat, val isAvatar: Boolean, val textures: TextureEntry?) : ObjectChange()
+    data class Motion(
+        val localId: Long,
+        val position: Vec3,
+        val rotation: Quat,
+        val isAvatar: Boolean,
+        val textures: TextureEntry?,
+        val velocity: Vec3 = Vec3.ZERO,
+        val acceleration: Vec3 = Vec3.ZERO,
+        val angularVelocity: Vec3 = Vec3.ZERO,
+        val collisionPlane: Vec4? = null,
+        val motionTimestampNanos: Long = 0L,
+    ) : ObjectChange()
     data class Killed(val localId: Long) : ObjectChange()
     /** Objects the simulator says exist but expects the viewer to request: we keep no cache. */
     data class NeedsFull(val localIds: List<Long>) : ObjectChange()

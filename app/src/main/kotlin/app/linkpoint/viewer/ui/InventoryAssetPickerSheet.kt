@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -219,7 +218,7 @@ internal fun InventoryAssetPickerSheet(
             if (visible.folders.isEmpty() && visible.items.isEmpty() && !loadingFolder) {
                 Surface(
                     color = cs.surfaceContainerLow,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.small,
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -241,7 +240,7 @@ internal fun InventoryAssetPickerSheet(
                     items(visible.folders, key = { "folder_${it.id}" }) { folder ->
                         Surface(
                             color = cs.surfaceContainerLow,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.small,
                             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -278,7 +277,7 @@ internal fun InventoryAssetPickerSheet(
                         if (resolvedAssetId != null) {
                             Surface(
                                 color = cs.surfaceContainerHigh,
-                                shape = RoundedCornerShape(10.dp),
+                                shape = MaterialTheme.shapes.small,
                                 border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
