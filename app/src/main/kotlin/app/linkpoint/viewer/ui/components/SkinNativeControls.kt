@@ -41,12 +41,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.SliderTrackStyle
 
 /**
  * Skin-native visual indicator for [ThemedSwitchRow].
@@ -311,37 +311,141 @@ fun SkinSwitchIndicator(
             }
         }
 
+        NavChrome.SWISS_GRID -> {
+            // International Typographic Style: 0dp hairline-bordered switch with rectangular thumb
+            val resolved = LocalLinkpointLook.current
+            val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(width = 46.dp, height = 24.dp)
+                    .clip(resolved.controlTrackShape)
+                    .background(trackBg)
+                    .border(1.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
+                    .padding(3.dp)
+                    .testTag("skin_switch_swiss"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .size(width = 16.dp, height = 16.dp)
+                        .clip(resolved.controlThumbShape)
+                        .background(thumbBg),
+                )
+            }
+        }
+
+        NavChrome.BRUTALIST -> {
+            // Raw Brutalist 0dp hard-bordered rectangular switch matching approved Stitch design
+            val resolved = LocalLinkpointLook.current
+            val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(width = 46.dp, height = 24.dp)
+                    .clip(resolved.controlTrackShape)
+                    .background(trackBg)
+                    .border(resolved.controlBorderWidth, resolved.controlBorder, resolved.controlTrackShape)
+                    .padding(2.dp)
+                    .testTag("skin_switch_brutalist"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .size(16.dp)
+                        .clip(resolved.controlThumbShape)
+                        .background(thumbBg)
+                        .border(1.dp, resolved.controlBorder, resolved.controlThumbShape),
+                )
+            }
+        }
+
+        NavChrome.SKEUOMORPH -> {
+            // Tactile rounded switch with recessed groove and raised circular thumb
+            val resolved = LocalLinkpointLook.current
+            val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(width = 50.dp, height = 28.dp)
+                    .clip(resolved.controlTrackShape)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                trackBg.copy(alpha = 0.85f),
+                                trackBg,
+                            ),
+                        ),
+                    )
+                    .border(1.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
+                    .padding(3.dp)
+                    .testTag("skin_switch_skeuomorph"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .size(20.dp)
+                        .clip(resolved.controlThumbShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White,
+                                    cs.surfaceContainerHigh,
+                                ),
+                            ),
+                        )
+                        .border(1.dp, resolved.controlBorder.copy(alpha = 0.7f), resolved.controlThumbShape),
+                )
+            }
+        }
+
+        NavChrome.CYBERPUNK -> {
+            // Cyberpunk HUD chamfered wireframe switch
+            val resolved = LocalLinkpointLook.current
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(width = 48.dp, height = 24.dp)
+                    .clip(resolved.controlTrackShape)
+                    .background(if (checked) cs.primaryContainer else cs.surfaceContainerLowest)
+                    .border(1.25.dp, if (checked) cs.primary else resolved.controlBorder, resolved.controlTrackShape)
+                    .padding(3.dp)
+                    .testTag("skin_switch_cyberpunk"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .size(width = 18.dp, height = 16.dp)
+                        .clip(resolved.controlThumbShape)
+                        .background(if (checked) cs.primary else cs.secondary),
+                )
+            }
+        }
+
         else -> {
             // Semantic look-driven switch for remaining packs (Art Deco, Press, Polished, Orbital, Compact, M3 Expressive)
             val resolved = LocalLinkpointLook.current
-            val trackShape = when (resolved.look.card) {
-                CardStyle.RULE, CardStyle.QUIET -> RoundedCornerShape(2.dp)
-                CardStyle.BOX -> RoundedCornerShape(6.dp)
-                else -> RoundedCornerShape(999.dp)
-            }
-            val thumbShape = when (resolved.look.card) {
-                CardStyle.RULE -> RectangleShape
-                CardStyle.QUIET -> RoundedCornerShape(1.dp)
-                else -> CircleShape
-            }
+            val isArtDeco = navChrome == NavChrome.LEFT_RAIL
             val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
             val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(width = 48.dp, height = 26.dp)
-                    .clip(trackShape)
+                    .clip(resolved.controlTrackShape)
                     .background(trackBg)
-                    .border(resolved.controlBorderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, trackShape)
+                    .border(resolved.controlBorderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
                     .padding(3.dp)
                     .testTag("skin_switch_${resolved.layoutKey}"),
             ) {
                 Box(
                     modifier = Modifier
                         .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
-                        .size(if (resolved.look.card == CardStyle.RULE) 14.dp else 18.dp)
-                        .then(if (resolved.look.card == CardStyle.RULE) Modifier.rotate(45f) else Modifier)
-                        .clip(thumbShape)
+                        .size(if (isArtDeco) 14.dp else 18.dp)
+                        .then(if (isArtDeco) Modifier.rotate(45f) else Modifier)
+                        .clip(resolved.controlThumbShape)
                         .background(thumbBg),
                 )
             }
@@ -529,22 +633,26 @@ fun SkinCheckboxIndicator(
         }
 
         else -> {
-            // Semantic look-driven checkbox for remaining packs (Press, Polished, Orbital, Compact, M3 Expressive)
+            // Semantic look-driven checkbox driven by ResolvedLook.checkboxShape
             val resolved = LocalLinkpointLook.current
-            val boxShape = when (resolved.look.card) {
-                CardStyle.QUIET -> RoundedCornerShape(2.dp)
-                CardStyle.BOX -> RoundedCornerShape(4.dp)
-                CardStyle.TONAL -> RoundedCornerShape(6.dp)
-                else -> RoundedCornerShape(5.dp)
-            }
+            val boxShape = resolved.checkboxShape
             val fill = if (checked) resolved.controlTrackOn else Color.Transparent
+            val borderColor = when (navChrome) {
+                NavChrome.BRUTALIST -> resolved.controlBorder
+                NavChrome.CYBERPUNK -> if (checked) cs.primary else resolved.controlBorder
+                else -> if (checked) resolved.controlTrackOn else resolved.controlBorder
+            }
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(boxShape)
                     .background(fill)
-                    .border(1.5.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, boxShape)
+                    .border(
+                        width = if (navChrome == NavChrome.BRUTALIST) resolved.controlBorderWidth else 1.5.dp,
+                        color = borderColor,
+                        shape = boxShape,
+                    )
                     .testTag("skin_checkbox_${resolved.layoutKey}"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -736,9 +844,10 @@ fun SkinRadioIndicator(
         }
 
         else -> {
-            // Semantic look-driven radio indicator for remaining packs (Press, Polished, Orbital, Compact, M3 Expressive)
+            // Semantic look-driven radio indicator driven by ResolvedLook.radioShape
             val resolved = LocalLinkpointLook.current
-            val ringShape = if (resolved.look.card == CardStyle.QUIET) RoundedCornerShape(3.dp) else CircleShape
+            val ringShape = resolved.radioShape
+            val pipShape = resolved.controlThumbShape
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -756,7 +865,7 @@ fun SkinRadioIndicator(
                     Box(
                         modifier = Modifier
                             .size(10.dp)
-                            .clip(ringShape)
+                            .clip(pipShape)
                             .background(resolved.controlTrackOn),
                     )
                 }
@@ -931,14 +1040,62 @@ fun SkinSlider(
                     )
                 }
 
+                NavChrome.SWISS_GRID -> {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 10.dp, height = 20.dp)
+                            .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                            .clip(resolved.controlThumbShape)
+                            .background(resolved.controlTrackOn)
+                            .border(1.dp, resolved.controlBorder, resolved.controlThumbShape),
+                    )
+                }
+
+                NavChrome.BRUTALIST -> {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 12.dp, height = 22.dp)
+                            .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                            .clip(resolved.controlThumbShape)
+                            .background(resolved.controlTrackOn)
+                            .border(resolved.controlBorderWidth, resolved.controlBorder, resolved.controlThumbShape),
+                    )
+                }
+
+                NavChrome.SKEUOMORPH -> {
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                            .clip(resolved.controlThumbShape)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.White, cs.surfaceContainerHigh),
+                                ),
+                            )
+                            .border(1.25.dp, resolved.controlTrackOn, resolved.controlThumbShape),
+                    )
+                }
+
+                NavChrome.CYBERPUNK -> {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 14.dp, height = 20.dp)
+                            .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                            .clip(resolved.controlThumbShape)
+                            .background(cs.primary)
+                            .border(1.dp, cs.onPrimary.copy(alpha = 0.7f), resolved.controlThumbShape),
+                    )
+                }
+
                 else -> {
                     Box(
                         modifier = Modifier
                             .size(18.dp)
-                            .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
-                            .clip(CircleShape)
+                            .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                            .clip(resolved.controlThumbShape)
                             .background(resolved.controlTrackOn)
-                            .border(1.5.dp, resolved.controlThumbOn, CircleShape),
+                            .border(1.5.dp, resolved.controlThumbOn, resolved.controlThumbShape),
                     )
                 }
             }
@@ -953,8 +1110,8 @@ fun SkinSlider(
             ) {
                 val centerY = size.height / 2f
                 val strokePx = 1.dp.toPx()
-                when (navChrome) {
-                    NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL -> {
+                when (resolved.sliderTrackStyle) {
+                    SliderTrackStyle.SEGMENTED_BLOCKS -> {
                         val blocks = 12
                         val gap = 3.dp.toPx()
                         val blockW = ((size.width - gap * (blocks - 1)) / blocks).coerceAtLeast(2f)
@@ -978,27 +1135,7 @@ fun SkinSlider(
                         }
                     }
 
-                    NavChrome.TOP_PIVOT -> {
-                        val h = 6.dp.toPx()
-                        drawRect(
-                            color = lp.trackFill,
-                            topLeft = Offset(0f, centerY - h / 2f),
-                            size = Size(size.width, h),
-                        )
-                        drawRect(
-                            color = cs.primary,
-                            topLeft = Offset(0f, centerY - h / 2f),
-                            size = Size(size.width * frac, h),
-                        )
-                        drawRect(
-                            color = lp.trackOutline,
-                            topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
-                            size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
-                            style = Stroke(width = strokePx),
-                        )
-                    }
-
-                    NavChrome.LCARS_SPLIT_FRAME -> {
+                    SliderTrackStyle.SEGMENTED_PILLS -> {
                         // 10 discrete pill-shaped fader segments matching the approved Stitch LCARS design
                         val segments = 10
                         val gap = 4.dp.toPx()
@@ -1024,30 +1161,10 @@ fun SkinSlider(
                         }
                     }
 
-                    NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> {
-                        val h = 6.dp.toPx()
-                        drawRect(
-                            color = lp.trackFill,
-                            topLeft = Offset(0f, centerY - h / 2f),
-                            size = Size(size.width, h),
-                        )
-                        drawRect(
-                            color = cs.primary,
-                            topLeft = Offset(0f, centerY - h / 2f + 1f),
-                            size = Size(size.width * frac, (h - 2f).coerceAtLeast(1f)),
-                        )
+                    SliderTrackStyle.HAIRLINE -> {
+                        val h = 2.dp.toPx()
                         drawRect(
                             color = lp.trackOutline,
-                            topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
-                            size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
-                            style = Stroke(width = strokePx),
-                        )
-                    }
-
-                    NavChrome.PSP_XMB -> {
-                        val h = 5.dp.toPx()
-                        drawRect(
-                            color = lp.trackFill,
                             topLeft = Offset(0f, centerY - h / 2f),
                             size = Size(size.width, h),
                         )
@@ -1056,15 +1173,103 @@ fun SkinSlider(
                             topLeft = Offset(0f, centerY - h / 2f),
                             size = Size(size.width * frac, h),
                         )
-                        drawRect(
+                        // Swiss end-rule ticks
+                        val tickH = 8.dp.toPx()
+                        drawLine(
                             color = lp.trackOutline,
+                            start = Offset(strokePx / 2f, centerY - tickH / 2f),
+                            end = Offset(strokePx / 2f, centerY + tickH / 2f),
+                            strokeWidth = strokePx,
+                        )
+                        drawLine(
+                            color = lp.trackOutline,
+                            start = Offset(size.width - strokePx / 2f, centerY - tickH / 2f),
+                            end = Offset(size.width - strokePx / 2f, centerY + tickH / 2f),
+                            strokeWidth = strokePx,
+                        )
+                    }
+
+                    SliderTrackStyle.SHARP -> {
+                        val h = when (navChrome) {
+                            NavChrome.BRUTALIST -> 8.dp.toPx()
+                            NavChrome.PSP_XMB -> 5.dp.toPx()
+                            else -> 6.dp.toPx()
+                        }
+                        val insetFill = navChrome == NavChrome.WINAMP_CLASSIC || navChrome == NavChrome.WIN95_CLASSIC
+                        drawRect(
+                            color = lp.trackFill,
+                            topLeft = Offset(0f, centerY - h / 2f),
+                            size = Size(size.width, h),
+                        )
+                        drawRect(
+                            color = cs.primary,
+                            topLeft = Offset(0f, centerY - h / 2f + if (insetFill) 1f else 0f),
+                            size = Size(size.width * frac, (h - if (insetFill) 2f else 0f).coerceAtLeast(1f)),
+                        )
+                        drawRect(
+                            color = if (navChrome == NavChrome.BRUTALIST) resolved.controlBorder else lp.trackOutline,
                             topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
                             size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
                             style = Stroke(width = strokePx),
                         )
                     }
 
-                    else -> {
+                    SliderTrackStyle.TACTILE_GROOVE -> {
+                        val h = 9.dp.toPx()
+                        val r = CornerRadius(h / 2f, h / 2f)
+                        drawRoundRect(
+                            color = lp.trackFill,
+                            topLeft = Offset(0f, centerY - h / 2f),
+                            size = Size(size.width, h),
+                            cornerRadius = r,
+                        )
+                        drawRoundRect(
+                            color = cs.primary,
+                            topLeft = Offset(0f, centerY - h / 2f),
+                            size = Size((size.width * frac).coerceAtLeast(0f), h),
+                            cornerRadius = r,
+                        )
+                        // Soft top inner highlight rim for tactile depth
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.25f),
+                            start = Offset(h / 2f, centerY - h / 2f + strokePx),
+                            end = Offset((size.width - h / 2f).coerceAtLeast(h / 2f), centerY - h / 2f + strokePx),
+                            strokeWidth = strokePx,
+                        )
+                        drawRoundRect(
+                            color = lp.trackOutline,
+                            topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
+                            size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
+                            cornerRadius = r,
+                            style = Stroke(width = strokePx),
+                        )
+                    }
+
+                    SliderTrackStyle.CHAMFERED -> {
+                        val segments = 10
+                        val gap = 3.dp.toPx()
+                        val segW = ((size.width - gap * (segments - 1)) / segments).coerceAtLeast(3f)
+                        val segH = 7.dp.toPx()
+                        val filled = (frac * segments).toInt().coerceIn(0, segments)
+                        for (i in 0 until segments) {
+                            val x = i * (segW + gap)
+                            val topLeft = Offset(x, centerY - segH / 2f)
+                            val segSize = Size(segW, segH)
+                            drawRect(
+                                color = if (i < filled) cs.primary else lp.trackFill,
+                                topLeft = topLeft,
+                                size = segSize,
+                            )
+                            drawRect(
+                                color = if (i < filled) cs.primary else cs.secondary.copy(alpha = 0.55f),
+                                topLeft = topLeft,
+                                size = segSize,
+                                style = Stroke(width = strokePx),
+                            )
+                        }
+                    }
+
+                    SliderTrackStyle.ROUNDED -> {
                         val h = 8.dp.toPx()
                         val r = CornerRadius(h / 2f, h / 2f)
                         drawRoundRect(

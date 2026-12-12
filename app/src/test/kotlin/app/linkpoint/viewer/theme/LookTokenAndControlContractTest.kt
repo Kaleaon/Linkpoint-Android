@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -102,6 +106,14 @@ class LookTokenAndControlContractTest {
 
                 assertEquals(layout.look, resolved.look)
                 assertEquals(layout.key, resolved.layoutKey)
+                assertNotNull("$tag controlTrackShape must be resolved", resolved.controlTrackShape)
+                assertNotNull("$tag controlThumbShape must be resolved", resolved.controlThumbShape)
+                assertNotNull("$tag checkboxShape must be resolved", resolved.checkboxShape)
+                assertNotNull("$tag radioShape must be resolved", resolved.radioShape)
+                assertNotNull("$tag sliderTrackStyle must be resolved", resolved.sliderTrackStyle)
+                assertNotNull("$tag avatarClipShape must be resolved", resolved.avatarClipShape)
+                assertNotNull("$tag loginHeaderStyle must be resolved", resolved.loginHeaderStyle)
+                assertNotNull("$tag previewCardChrome must be resolved", resolved.previewCardChrome)
 
                 // Text contrast >= 4.5:1
                 assertMinContrast("$tag cardContent vs cardSurface", resolved.cardContentColor, resolved.cardSurface, ColorContrast.WCAG_AA_TEXT)
@@ -211,6 +223,134 @@ class LookTokenAndControlContractTest {
         val cockpit = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt")
         assertTrue("AdaptiveSplitCockpit must use LocalLinkpointLook", cockpit.contains("LocalLinkpointLook"))
         assertFalse("AdaptiveSplitCockpit must not switch on navChrome", cockpit.contains("when (pack.navChrome)"))
+
+        val login = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
+        assertTrue("LoginScreen must switch on look.loginHeaderStyle", login.contains("when (look.loginHeaderStyle)"))
+        assertTrue("LoginScreen must expose login_header_swiss", login.contains("login_header_swiss"))
+        assertTrue("LoginScreen must expose login_header_brutalist", login.contains("login_header_brutalist"))
+        assertTrue("LoginScreen must expose login_header_skeuomorph", login.contains("login_header_skeuomorph"))
+        assertTrue("LoginScreen must expose login_header_cyberpunk", login.contains("login_header_cyberpunk"))
+
+        assertTrue("MoreScreens must consume look.avatarClipShape", more.contains("look.avatarClipShape"))
+        assertTrue("MoreScreens must consume look.previewCardChrome", more.contains("look.previewCardChrome"))
+
+        val picker = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt")
+        assertTrue("AppearancePicker must consume LocalLinkpointLook", picker.contains("LocalLinkpointLook"))
+        assertTrue("AppearancePicker must consume previewCardChrome", picker.contains("previewCardChrome"))
+
+        val controls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt")
+        assertTrue("SkinNativeControls must consume resolved.controlTrackShape", controls.contains("resolved.controlTrackShape"))
+        assertTrue("SkinNativeControls must consume resolved.controlThumbShape", controls.contains("resolved.controlThumbShape"))
+        assertTrue("SkinNativeControls must consume resolved.checkboxShape", controls.contains("resolved.checkboxShape"))
+        assertTrue("SkinNativeControls must consume resolved.radioShape", controls.contains("resolved.radioShape"))
+        assertTrue("SkinNativeControls must consume resolved.sliderTrackStyle", controls.contains("resolved.sliderTrackStyle"))
+    }
+
+    @Test
+    fun shellFilesContainZeroLegacyTabEntriesLoopsAndCanonicalShellsUseNavDestination() {
+        val shellFiles = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/CanonicalPackShells.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
+        )
+        val tabEntriesPattern = Regex("""\bTab\.entries\b""")
+        for (path in shellFiles) {
+            val src = readAppSource(path)
+            assertFalse(
+                "$path must not iterate over legacy 5-item Tab.entries; use NavDestination.ALL_ITEMS / COMPACT_ITEMS",
+                tabEntriesPattern.containsMatchIn(src),
+            )
+        }
+
+        val canonical = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/CanonicalPackShells.kt")
+        assertEquals(
+            "CanonicalPackShells must iterate NavDestination.ALL_ITEMS across all 4 rails",
+            4,
+            Regex("""NavDestination\.ALL_ITEMS\.forEach""").findAll(canonical).count(),
+        )
+        assertEquals(
+            "CanonicalPackShells must iterate NavDestination.COMPACT_ITEMS across both compact bottom bars",
+            2,
+            Regex("""NavDestination\.COMPACT_ITEMS\.forEach""").findAll(canonical).count(),
+        )
+        assertEquals(
+            "Compact bottom bars must highlight More via compactSelection()",
+            2,
+            Regex("""state\.selectedDestination\.compactSelection\(\)\s*==\s*dest""").findAll(canonical).count(),
+        )
+        assertEquals(
+            "All 6 canonical shell nav loops must invoke state.onSelectDestination(dest)",
+            6,
+            Regex("""state\.onSelectDestination\(dest\)""").findAll(canonical).count(),
+        )
+        assertEquals(
+            "All 6 canonical shell nav loops must tag items with nav_tab_\${dest.testTagKey}",
+            6,
+            Regex("""testTag\("nav_tab_\$\{dest\.testTagKey\}"\)""").findAll(canonical).count(),
+        )
+    }
+
+    @Test
+    fun all21LayoutPacksResolveExplicitControlAndChromeTokens() {
+        val palette = Palettes.ALL.first()
+        val resolvedByKey = LayoutPacks.ALL.associate { layout ->
+            val scheme = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            layout.key to LookResolver.resolve(layout, scheme, extra)
+        }
+        assertEquals(21, resolvedByKey.size)
+
+        // Swiss Grid: 0dp rectangular controls, hairline slider, Swiss login/preview chrome
+        val swiss = resolvedByKey.getValue(LayoutPacks.SWISS.key)
+        assertEquals(RectangleShape, swiss.controlTrackShape)
+        assertEquals(RectangleShape, swiss.controlThumbShape)
+        assertEquals(RectangleShape, swiss.checkboxShape)
+        assertEquals(RectangleShape, swiss.radioShape)
+        assertEquals(SliderTrackStyle.HAIRLINE, swiss.sliderTrackStyle)
+        assertEquals(RectangleShape, swiss.avatarClipShape)
+        assertEquals(LoginHeaderStyle.SWISS_GRID_RULE, swiss.loginHeaderStyle)
+        assertEquals(PreviewCardChrome.SWISS_HAIRLINE, swiss.previewCardChrome)
+
+        // Brutalist: 0dp sharp rectangular controls, sharp slider, square avatar, Brutalist chrome
+        val brutalist = resolvedByKey.getValue(LayoutPacks.BRUTALIST.key)
+        assertEquals(RectangleShape, brutalist.controlTrackShape)
+        assertEquals(RectangleShape, brutalist.controlThumbShape)
+        assertEquals(RectangleShape, brutalist.checkboxShape)
+        assertEquals(RectangleShape, brutalist.radioShape)
+        assertEquals(SliderTrackStyle.SHARP, brutalist.sliderTrackStyle)
+        assertEquals(RectangleShape, brutalist.avatarClipShape)
+        assertEquals(LoginHeaderStyle.BRUTALIST_BLOCK, brutalist.loginHeaderStyle)
+        assertEquals(PreviewCardChrome.BRUTALIST_FRAME, brutalist.previewCardChrome)
+
+        // Skeuomorph: tactile pill/circle controls, groove slider, rounded avatar, tactile chrome
+        val skeuomorph = resolvedByKey.getValue(LayoutPacks.SKEUOMORPH.key)
+        assertTrue(skeuomorph.controlTrackShape is RoundedCornerShape)
+        assertEquals(CircleShape, skeuomorph.controlThumbShape)
+        assertTrue(skeuomorph.checkboxShape is RoundedCornerShape)
+        assertEquals(CircleShape, skeuomorph.radioShape)
+        assertEquals(SliderTrackStyle.TACTILE_GROOVE, skeuomorph.sliderTrackStyle)
+        assertTrue(skeuomorph.avatarClipShape is RoundedCornerShape)
+        assertEquals(LoginHeaderStyle.SKEUOMORPH_BEZEL, skeuomorph.loginHeaderStyle)
+        assertEquals(PreviewCardChrome.SKEUOMORPH_TACTILE, skeuomorph.previewCardChrome)
+
+        // Cyberpunk: chamfered cut-corner controls & avatar, chamfered HUD slider & chrome
+        val cyberpunk = resolvedByKey.getValue(LayoutPacks.CYBERPUNK.key)
+        assertTrue(cyberpunk.controlTrackShape is CutCornerShape)
+        assertTrue(cyberpunk.controlThumbShape is CutCornerShape)
+        assertTrue(cyberpunk.checkboxShape is CutCornerShape)
+        assertTrue(cyberpunk.radioShape is CutCornerShape)
+        assertEquals(SliderTrackStyle.CHAMFERED, cyberpunk.sliderTrackStyle)
+        assertTrue(cyberpunk.avatarClipShape is CutCornerShape)
+        assertEquals(LoginHeaderStyle.CYBERPUNK_HUD, cyberpunk.loginHeaderStyle)
+        assertEquals(PreviewCardChrome.CYBERPUNK_CHAMFER, cyberpunk.previewCardChrome)
+
+        // Spot-check preserved existing packs
+        assertEquals(SliderTrackStyle.SEGMENTED_BLOCKS, resolvedByKey.getValue(LayoutPacks.PIP_BOY.key).sliderTrackStyle)
+        assertEquals(SliderTrackStyle.SEGMENTED_PILLS, resolvedByKey.getValue(LayoutPacks.LCARS.key).sliderTrackStyle)
+        assertEquals(LoginHeaderStyle.NONE, resolvedByKey.getValue(LayoutPacks.POLISHED.key).loginHeaderStyle)
+        assertEquals(PreviewCardChrome.STANDARD, resolvedByKey.getValue(LayoutPacks.POLISHED.key).previewCardChrome)
+        assertEquals(PreviewCardChrome.LIQUID_GLASS, resolvedByKey.getValue(LayoutPacks.LIQUID_GLASS.key).previewCardChrome)
     }
 
     private fun assertMinContrast(
