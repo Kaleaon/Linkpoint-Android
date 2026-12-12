@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AttachFile
@@ -742,6 +743,10 @@ fun InventoryScreen(host: ViewerHost) {
             onUnpackBox = { item ->
                 activeSheetTarget = null
                 host.unpackBoxItem(item)
+            },
+            onRezItem = { item ->
+                activeSheetTarget = null
+                host.session.rezInventoryItem(item)
             },
             onAddAnimationToAo = { item ->
                 activeSheetTarget = null
@@ -1630,6 +1635,7 @@ private fun InventoryActionBottomSheet(
     onNewNotecard: (UUID) -> Unit,
     onWearFolderOutfit: (InventoryFolder) -> Unit,
     onUnpackBox: (InventoryItem) -> Unit,
+    onRezItem: (InventoryItem) -> Unit,
     onAddAnimationToAo: (InventoryItem) -> Unit,
     onCreateSubfolder: (UUID) -> Unit,
     onRename: (InventoryTarget) -> Unit,
@@ -1934,16 +1940,14 @@ private fun InventoryActionBottomSheet(
                             SafeListItem(
                                 headlineContent = {
                                     Text(
-                                        text = stringResource(R.string.social_info_rez_in_world),
+                                        text = stringResource(R.string.world_inventory_rez_in_world),
                                         modifier = Modifier.testTag("inventory_sheet_rez_in_world"),
                                     )
                                 },
-                                leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
+                                supportingContent = { Text(stringResource(R.string.world_inventory_rez_in_world_desc)) },
+                                leadingContent = { Icon(Icons.Filled.AddBox, contentDescription = null) },
                                 modifier = Modifier
-                                    .clickable(role = Role.Button) {
-                                        onDismiss()
-                                        host.session.rezInventoryItem(item)
-                                    }
+                                    .clickable(role = Role.Button) { onRezItem(item) }
                                     .testTag("inventory_sheet_rez_item"),
                             )
                             if (effType == InventoryActionLogic.ASSET_OBJECT) {
