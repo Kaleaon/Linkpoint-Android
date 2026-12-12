@@ -378,4 +378,6 @@
     <string name="shell_update_check_for_updates">Check for updates</string>
     <string name="shell_update_checking">Checking for updates…</string>
     <string name="shell_update_up_to_date">You\'re on the latest version — v%1$s</string>
+    <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
+    <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
 </resources>
