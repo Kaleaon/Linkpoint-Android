@@ -51,12 +51,12 @@ class PhototoolsAndEepStudioTest {
             world.contains("updateCachedViewportSnapshot"),
         )
         assertTrue(
-            "WorldScreen must capture encoded bytes with SnapshotCapture.capture2dBytes for SL upload",
-            world.contains("SnapshotCapture.capture2dBytes("),
+            "WorldScreen must capture a frozen surface frame with SnapshotCapture.captureSurfaceBitmap for SL upload preview",
+            world.contains("SnapshotCapture.captureSurfaceBitmap("),
         )
         assertTrue(
-            "WorldScreen must upload snapshots via host.session.uploadTexture",
-            world.contains("host.session.uploadTexture("),
+            "WorldScreen must route SL snapshot uploads through SnapshotPreviewSheet",
+            world.contains("SnapshotPreviewSheet("),
         )
         assertTrue(
             "WorldScreen must mount EepEditorDialog via ActiveWorldTool.EEP_EDITOR",

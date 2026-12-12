@@ -153,7 +153,11 @@ class RenderBackendCapabilitiesTest {
             "WorldScreen must pass onOpenEepEditor to PhototoolsDrawer",
             worldScreen.contains("onOpenEepEditor = {") && worldScreen.contains("activeTool = ActiveWorldTool.EEP_EDITOR"),
         )
-        assertTrue("WorldScreen must capture 2D snapshots with SnapshotCapture.capture2dBytes", worldScreen.contains("SnapshotCapture.capture2dBytes("))
+        assertTrue(
+            "WorldScreen must capture 2D snapshots with SnapshotCapture.save2dSnapshot and SnapshotCapture.captureSurfaceBitmap",
+            worldScreen.contains("SnapshotCapture.save2dSnapshot(") &&
+                worldScreen.contains("SnapshotCapture.captureSurfaceBitmap("),
+        )
         assertTrue("WorldScreen must mount EepEditorDialog", worldScreen.contains("EepEditorDialog("))
 
         val quickPrefs = resolveAppSource("ui/QuickPrefsDrawer.kt")
