@@ -62,6 +62,7 @@ import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.ui.components.LinkpointBadge
@@ -72,6 +73,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import coil3.compose.AsyncImage
@@ -372,6 +374,9 @@ fun FriendsScreen(host: ViewerHost) {
     val contacts by host.contacts.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
     var selectedFriendId by remember { mutableStateOf<UUID?>(null) }
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val peopleEntries = remember { host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_PEOPLE) }
+    val activePeopleSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_PEOPLE] ?: "all"
     var profileOf by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmRemoveFriend by remember { mutableStateOf<Friend?>(null) }
     val selectedFriend = remember(friends, selectedFriendId) {
@@ -505,7 +510,7 @@ fun FriendsScreen(host: ViewerHost) {
                         label = stringResource(if (blocked) R.string.chat_action_unblock else R.string.chat_action_block),
                         icon = Icons.Filled.Block,
                         accent = if (blocked) cs.primary else cs.error,
-                        active = blocked,
+                        checked = blocked,
                         onClick = {
                             val label = f.name.orEmpty()
                             if (blocked) host.session.unmuteEntity(f.id, label)
@@ -582,16 +587,38 @@ fun FriendsScreen(host: ViewerHost) {
                         Text(stringResource(R.string.social_people_my_profile))
                     }
                 }
+                ThemedSegmentedSubViewBar(
+                    entries = peopleEntries,
+                    selectedId = activePeopleSubView,
+                    onSelect = { host.subViews.select(ScreenSubViewRegistry.SCREEN_PEOPLE, it) },
+                    testTagProvider = { entry -> "people_tab_${entry.id}" },
+                )
                 HorizontalDivider(color = cs.outlineVariant)
-                if (friends.isEmpty()) {
+                val filteredFriends = remember(friends, activePeopleSubView) {
+                    when (activePeopleSubView) {
+                        "online" -> friends.filter { it.online == true }
+                        "offline" -> friends.filter { it.online != true }
+                        else -> friends
+                    }
+                }
+                if (filteredFriends.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        Empty("The grid sent no friends list.")
+                        Empty(
+                            when (activePeopleSubView) {
+                                "online" -> "No friends online right now."
+                                "offline" -> "No offline friends."
+                                else -> "The grid sent no friends list."
+                            },
+                        )
                     }
                 } else {
-                    val sorted = friends.sortedWith(
+                    val sorted = filteredFriends.sortedWith(
                         compareByDescending<Friend> { it.online == true }.thenBy { it.name ?: "~" },
                     )
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                    ) {
                         items(sorted, key = { it.id }) { f ->
                             val blocked = f.id in mutedIds
                             val isSelected = selectedFriend?.id == f.id
@@ -687,9 +714,20 @@ fun FriendsScreen(host: ViewerHost) {
 
 @Composable
 fun RadarScreen(host: ViewerHost) {
-    val nearby by host.session.nearby.collectAsState()
+    val rawNearby by host.session.nearby.collectAsState()
     val region by host.session.region.collectAsState()
     val friends by host.session.friends.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val radarEntries = remember { host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_RADAR) }
+    val activeRadarSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_RADAR] ?: "nearby"
+    val nearby = remember(rawNearby, friends, activeRadarSubView) {
+        if (activeRadarSubView == "friends") {
+            val friendIds = friends.mapTo(HashSet()) { it.id }
+            rawNearby.filter { it.id in friendIds }
+        } else {
+            rawNearby
+        }
+    }
     val mutedIds by host.session.mutedIds.collectAsState()
     val autoPilot by host.session.autoPilot.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
@@ -1216,7 +1254,7 @@ fun RadarScreen(host: ViewerHost) {
                         ThemedHudChip(
                             label = if (isFollowingThis) stringResource(R.string.social_people_stop) else "Follow",
                             icon = if (isFollowingThis) Icons.Filled.Stop else Icons.AutoMirrored.Filled.DirectionsWalk,
-                            active = isFollowingThis,
+                            checked = isFollowingThis,
                             accent = if (isFollowingThis) cs.error else cs.primary,
                             onClick = {
                                 if (isFollowingThis) {
@@ -1290,7 +1328,7 @@ fun RadarScreen(host: ViewerHost) {
                             label = stringResource(if (isBlocked) R.string.chat_action_unblock else R.string.chat_action_block),
                             icon = Icons.Filled.Block,
                             accent = if (isBlocked) cs.primary else cs.error,
-                            active = isBlocked,
+                            checked = isBlocked,
                             onClick = {
                                 val label = target.name.orEmpty()
                                 if (isBlocked) host.session.unmuteEntity(target.id, label)
@@ -1346,21 +1384,29 @@ fun RadarScreen(host: ViewerHost) {
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val availW = maxWidth
-        val availH = maxHeight
-        if (availW >= 600.dp) {
-            Row(Modifier.fillMaxSize()) {
-                val plotSize = minOf(availH, availW * 0.45f)
-                radarPlot(Modifier.size(plotSize).align(Alignment.CenterVertically))
-                VerticalDivider(color = cs.outlineVariant)
-                nearbyList(Modifier.weight(1f).fillMaxHeight())
-            }
-        } else {
-            val plotSize = minOf(availW, availH * 0.42f)
-            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                radarPlot(Modifier.size(plotSize))
-                nearbyList(Modifier.weight(1f).fillMaxWidth())
+    Column(Modifier.fillMaxSize()) {
+        ThemedSegmentedSubViewBar(
+            entries = radarEntries,
+            selectedId = activeRadarSubView,
+            onSelect = { host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, it) },
+            testTagProvider = { entry -> "radar_tab_${entry.id}" },
+        )
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val availW = maxWidth
+            val availH = maxHeight
+            if (availW >= 600.dp) {
+                Row(Modifier.fillMaxSize()) {
+                    val plotSize = minOf(availH, availW * 0.45f)
+                    radarPlot(Modifier.size(plotSize).align(Alignment.CenterVertically))
+                    VerticalDivider(color = cs.outlineVariant)
+                    nearbyList(Modifier.weight(1f).fillMaxHeight())
+                }
+            } else {
+                val plotSize = minOf(availW, availH * 0.42f)
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    radarPlot(Modifier.size(plotSize))
+                    nearbyList(Modifier.weight(1f).fillMaxWidth())
+                }
             }
         }
     }
