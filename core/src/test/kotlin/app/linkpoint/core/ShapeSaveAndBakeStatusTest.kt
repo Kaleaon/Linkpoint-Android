@@ -491,7 +491,9 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val session = ViewerSession(fakeHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val session = ViewerSession(fakeHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL).apply {
+            udpFolderFetchTimeoutMs = 10L
+        }
         try {
             // 1. Disconnected calls must never throw and must emit Failed state.
             assertFalse(session.saveAndSyncShape(VisualParams.defaultParams()))
