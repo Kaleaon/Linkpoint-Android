@@ -26,11 +26,12 @@ class AdaptiveSplitCockpitTest {
                 SplitCockpitPane.SEARCH,
                 SplitCockpitPane.OUTFITS,
                 SplitCockpitPane.VOICE,
+                SplitCockpitPane.SOUND,
             ),
             SplitCockpitPane.entries,
         )
         assertEquals(
-            listOf("Chat", "People", "Inventory", "Map", "Search", "Outfits", "Voice"),
+            listOf("Chat", "People", "Inventory", "Map", "Search", "Outfits", "Voice", "Sound"),
             SplitCockpitPane.entries.map { it.label },
         )
         assertEquals(
@@ -42,6 +43,7 @@ class AdaptiveSplitCockpitTest {
                 "split_pane_tab_search",
                 "split_pane_tab_outfits",
                 "split_pane_tab_voice",
+                "split_pane_tab_sound",
             ),
             SplitCockpitPane.entries.map { "split_pane_tab_${it.name.lowercase()}" },
         )
@@ -74,6 +76,7 @@ class AdaptiveSplitCockpitTest {
         assertTrue(src.contains("SplitCockpitPane.SEARCH -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }"))
         assertTrue(src.contains("SplitCockpitPane.OUTFITS -> OutfitsAppearanceScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(10.dp)) { VoiceControlsSheet(host = host) }"))
+        assertTrue(src.contains("SplitCockpitPane.SOUND -> SoundScreen(host)"))
         assertTrue(src.contains("role = Role.Tab"))
         assertTrue(src.contains("split_pane_tab_\${pane.name.lowercase()}"))
     }
