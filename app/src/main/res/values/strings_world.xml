@@ -161,6 +161,26 @@
     <string name="world_lsl_script_editor_loading">Loading script source…</string>
     <string name="world_lsl_script_editor_saving">Saving…</string>
     <string name="world_lsl_script_editor_save_compile">Save &amp; Compile</string>
+    <string name="world_lsl_script_editor_retry">Retry</string>
+    <string name="world_lsl_script_editor_load_error_title">Could not load script source</string>
+    <string name="world_lsl_script_editor_load_error_body">%1$s. Your live script on the server is unchanged.</string>
+    <string name="world_lsl_script_editor_load_error_fallback">Simulator asset download failed</string>
+    <string name="world_lsl_script_editor_download_failed">Download failed: %1$s</string>
+    <string name="world_lsl_script_editor_unsaved_changes">Unsaved changes</string>
+    <string name="world_lsl_script_editor_discard_title">Discard unsaved changes?</string>
+    <string name="world_lsl_script_editor_discard_body">Your edits to \"%1$s\" have not been saved and compiled yet. Closing now will discard them.</string>
+    <string name="world_lsl_script_editor_discard_confirm">Discard</string>
+    <string name="world_lsl_script_editor_discard_keep">Keep editing</string>
+    <string name="world_lsl_script_editor_status_reset_sent">Script reset sent</string>
+    <string name="world_lsl_script_editor_status_compiling">Compiling &amp; uploading script…</string>
+    <string name="world_lsl_script_editor_status_compiled_running">Compiled cleanly &amp; running</string>
+    <string name="world_lsl_script_editor_status_compiled_stopped">Compiled cleanly (stopped)</string>
+    <string name="world_lsl_script_editor_status_compiled_inventory">Compiled &amp; saved to Inventory</string>
+    <plurals name="world_lsl_script_editor_status_compile_failed">
+        <item quantity="one">Compile failed (%1$d error)</item>
+        <item quantity="other">Compile failed (%1$d errors)</item>
+    </plurals>
+    <string name="world_lsl_script_editor_status_save_failed">Save failed</string>
     <string name="world_map_offline_water">Offline / Water</string>
     <string name="world_map_teleport_to_region_or_slurl">Teleport to region or SLurl</string>
     <string name="world_map_region_128_128_30_or">Region/128/128/30 or secondlife://…</string>
@@ -363,6 +383,16 @@
     <string name="world_shared_media_action_focus">Focus</string>
     <string name="world_shared_media_action_open_external">Open External</string>
     <string name="world_shared_media_details_heading">Object &amp; Media Details</string>
+    <string name="world_map_mini_title">Mini Map · %1$s</string>
+    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
+    <plurals name="world_map_mini_status">
+        <item quantity="one">Minimap · North up · %1$d resident nearby</item>
+        <item quantity="other">Minimap · North up · %1$d residents nearby</item>
+    </plurals>
+    <string name="world_map_mini_recenter">Recenter</string>
+    <string name="world_map_mini_home">Teleport Home</string>
+    <string name="world_map_mini_bookmark">Bookmark</string>
+    <string name="world_map_mini_north">N</string>
     <string name="world_fire_button_state_firing">Firing</string>
     <string name="world_fire_button_state_ready">Ready</string>
     <string name="world_touch_joystick_turn_cd">Virtual movement joystick: drag or use arrow keys to walk, run, and turn</string>
