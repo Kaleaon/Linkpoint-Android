@@ -180,4 +180,55 @@ class LLWearableAndVisualParamsTest {
             assertEquals("Wearable float mismatch for ${spec.label}", readBack, normBack, 0.005f)
         }
     }
+
+    @Test
+    fun sexFilteringAndHoverHeightPreviewHelpersBehaveConsistently() {
+        val femaleParams = VisualParams.defaultParams().also { it[VisualParams.IDX_MALE] = 0 }
+        val maleParams = VisualParams.defaultParams().also { it[VisualParams.IDX_MALE] = 255.toByte() }
+        assertFalse(VisualParams.isMaleAvatar(femaleParams))
+        assertTrue(VisualParams.isMaleAvatar(maleParams))
+
+        val femaleSliders = VisualParams.filterSlidersForParams(VisualParams.EDITABLE_SLIDERS, femaleParams)
+        val maleSliders = VisualParams.filterSlidersForParams(VisualParams.EDITABLE_SLIDERS, maleParams)
+        val femaleIds = femaleSliders.map { it.id }.toSet()
+        val maleIds = maleSliders.map { it.id }.toSet()
+
+        // Female-only sliders (e.g. Breast Size 105, Breast Buoyancy 507) appear only for female.
+        assertTrue(105 in femaleIds)
+        assertFalse(105 in maleIds)
+        // Male-only sliders (e.g. Pectorals 678) appear only for male.
+        assertTrue(678 in maleIds)
+        assertFalse(678 in femaleIds)
+        // Unisex sliders (Height 33, Hover 11001) appear for both.
+        assertTrue(33 in femaleIds && 33 in maleIds)
+        assertTrue(VisualParams.PARAM_ID_HOVER in femaleIds && VisualParams.PARAM_ID_HOVER in maleIds)
+
+        val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == VisualParams.PARAM_ID_HOVER }
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val neutralHover = VisualParams.hoverHeightZ(VisualParams.defaultParams())
+        assertEquals(0f, neutralHover, 0.02f)
+
+        val raisedParams = VisualParams.writeSlider(VisualParams.defaultParams(), hoverSpec, 0.75f)
+        val raisedHover = VisualParams.hoverHeightZ(raisedParams)
+        assertTrue("Expected positive hover Z for 0.75 normalized, got $raisedHover", raisedHover > 0.5f)
+
+        // Dragging an unrelated slider preserves existing hover height.
+        val previousHover = app.linkpoint.core.scene.Vec3(0f, 0f, 0.35f)
+        assertEquals(
+            previousHover,
+            VisualParams.resolvePreviewHoverHeight(heightSpec, raisedParams, previousHover),
+        )
+        // Dragging the Hover slider updates hover height Z.
+        assertEquals(
+            raisedHover,
+            VisualParams.resolvePreviewHoverHeight(hoverSpec, raisedParams, previousHover).z,
+            0.001f,
+        )
+        // Reset/revert (editedSpec == null) refreshes hover height Z from params.
+        assertEquals(
+            raisedHover,
+            VisualParams.resolvePreviewHoverHeight(null, raisedParams, previousHover).z,
+            0.001f,
+        )
+    }
 }

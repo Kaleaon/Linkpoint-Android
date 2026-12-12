@@ -257,4 +257,53 @@ class SceneStoreMotionVersionTest {
         assertTrue(store.drainDirtyWaterObjects().isEmpty())
         assertTrue(store.drainKilledFullIds().isEmpty())
     }
+
+    @Test
+    fun structuralRevisionFlowTracksAttachmentsAndOverridesWithoutBumpingOnPureMotion() {
+        val store = SceneStore()
+        val avatarLocalId = 42L
+        store.putForTest(
+            SimObject(
+                localId = avatarLocalId,
+                fullId = UUID(11, avatarLocalId),
+                pcode = PCode.AVATAR,
+                position = Vec3(128f, 128f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        val initialRev = store.structuralRevision.value
+
+        // Adding a body attachment via ObjectUpdate bumps structuralRevision.
+        val attachFullId = UUID(11, 1001L)
+        store.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 1001L,
+                        fullId = attachFullId,
+                        parent = avatarLocalId,
+                        position = Vec3.ZERO,
+                    ),
+                ),
+            ),
+        )
+        val afterAttachRev = store.structuralRevision.value
+        assertTrue("Attachment add must increment structuralRevision", afterAttachRev > initialRev)
+        assertEquals(store.structuralVersion, afterAttachRev)
+
+        // Applying a PBR material override bumps structuralRevision.
+        store.applyOverride(parseOverridePayload("{'id':i1001,'te':[i0],'od':[{'r':r0.5}]}".toByteArray(Charsets.UTF_8)))
+        val afterOverrideRev = store.structuralRevision.value
+        assertTrue("PBR override must increment structuralRevision", afterOverrideRev > afterAttachRev)
+
+        // Pure motion does not bump structuralRevision.
+        store.process(Received(Msg.ImprovedTerseObjectUpdate, ObjectPackets.terse(avatarLocalId, Vec3(129f, 128f, 25f))))
+        assertEquals("Pure motion must not increment structuralRevision", afterOverrideRev, store.structuralRevision.value)
+
+        // Killing/detaching the attachment bumps structuralRevision.
+        store.process(Received(Msg.KillObject, ObjectPackets.kill(listOf(1001L))))
+        assertTrue("Attachment removal must increment structuralRevision", store.structuralRevision.value > afterOverrideRev)
+    }
 }

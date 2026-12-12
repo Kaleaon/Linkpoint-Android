@@ -116,6 +116,19 @@ class SceneStore(
     @Volatile var structuralVersion: Long = 0
         private set
 
+    private val _structuralRevision = MutableStateFlow(0L)
+
+    /**
+     * Monotonic revision counter incremented non-blockingly whenever scene topology,
+     * attachments, textures, media, or PBR material overrides change.
+     */
+    val structuralRevision: StateFlow<Long> = _structuralRevision.asStateFlow()
+
+    private fun bumpStructuralVersion() {
+        structuralVersion++
+        _structuralRevision.update { it + 1L }
+    }
+
     val size: Int get() = objects.size
     fun get(localId: Long): SimObject? = objects[localId]
     fun snapshot(): List<SimObject> = objects.values.toList()
@@ -272,7 +285,7 @@ class SceneStore(
         val existing = findByFullId(fullId) ?: return
         if (existing.ownerId == ownerId) return
         objects.computeIfPresent(existing.localId) { _, obj -> obj.copy(ownerId = ownerId) }
-        structuralVersion++
+        bumpStructuralVersion()
         version++
     }
 
@@ -286,7 +299,7 @@ class SceneStore(
         if (next != null) {
             onObjectReplaced(prev, next)
             recordMediaAndWaterDirty(prev, next)
-            structuralVersion++
+            bumpStructuralVersion()
             version++
         }
     }
@@ -312,7 +325,7 @@ class SceneStore(
         pendingMedia.clear()
         avatarStates.clear()
         _appearanceRevision.update { it + 1L }
-        structuralVersion++
+        bumpStructuralVersion()
         version++
     }
 
@@ -324,7 +337,7 @@ class SceneStore(
         recordMotionState(prev, stamped, stamped.motionTimestampNanos)
         onObjectReplaced(prev, stamped)
         recordMediaAndWaterDirty(prev, stamped)
-        structuralVersion++
+        bumpStructuralVersion()
         version++
     }
 
@@ -395,7 +408,7 @@ class SceneStore(
         }
         if (applied) {
             _appearanceRevision.update { it + 1L }
-            structuralVersion++
+            bumpStructuralVersion()
             version++
         }
         return applied
@@ -424,7 +437,7 @@ class SceneStore(
         if (changed) {
             _appearanceRevision.update { it + 1L }
         }
-        structuralVersion++
+        bumpStructuralVersion()
         version++
     }
 
@@ -444,7 +457,7 @@ class SceneStore(
         }
         if (changed) {
             _appearanceRevision.update { it + 1L }
-            structuralVersion++
+            bumpStructuralVersion()
             version++
         }
     }
@@ -486,7 +499,7 @@ class SceneStore(
                 mediaVersion = versionString,
             )
         }
-        structuralVersion++
+        bumpStructuralVersion()
         version++
     }
 
@@ -509,7 +522,7 @@ class SceneStore(
      */
     fun applyOverride(payload: OverridePayload) {
         overrides[payload.localId.toLong()] = payload.faces.toMap()
-        structuralVersion++
+        bumpStructuralVersion()
         version++
     }
 
@@ -625,7 +638,7 @@ class SceneStore(
             }
         }
         if (appearanceChanged) _appearanceRevision.update { it + 1L }
-        if (structuralChanged) structuralVersion++
+        if (structuralChanged) bumpStructuralVersion()
         version++
         return need
     }
