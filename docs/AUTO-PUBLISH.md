@@ -12,11 +12,48 @@ Every `pull_request` (and manual `workflow_dispatch`) runs two isolated read-onl
 
 Pull-request runs configure `gradle/actions/setup-gradle@v5` with `cache-read-only: true` so `.github/workflows/publish.yml` remains the sole `main` Gradle cache writer. Android jobs cache `$ANDROID_HOME/platforms/android-37.0` + `$ANDROID_HOME/build-tools/37.0.0` via `actions/cache@v5` (using targeted non-recursive ownership on `platforms/android-37.0`, `build-tools/37.0.0`, and `licenses`, re-accepting SDK licenses on every run while skipping `sdkmanager` package downloads on cache hits). On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
 
-To enable the matching local pre-commit guardrail in your clone:
+To enable the matching local pre-commit and pre-push guardrails in your clone:
 
 ```sh
 ./gradlew installGitHooks   # or: git config core.hooksPath .githooks
 ```
+
+## Branch protection ruleset (`.github/rulesets/main-protection.json`)
+
+Server-side protection for `refs/heads/main` is defined declaratively in `.github/rulesets/main-protection.json` and complements the local `.githooks/pre-push` hook:
+
+- **No direct pushes, force pushes, or deletion** on `refs/heads/main`, enforced for all contributors including repository administrators (`bypass_actors: []`).
+- **Pull requests required** before merging to `main`.
+- **Strict up-to-date branch checks** (`strict_required_status_checks_policy: true`) so PRs must include the latest `main` commit before merging.
+- **Required status checks** (all from GitHub Actions):
+  - `Core & MockGrid JVM Tests` (`.github/workflows/ci.yml`)
+  - `Android App Unit Tests, Lint & Debug APK` (`.github/workflows/ci.yml`)
+  - `OpenSim Live Gate` (`.github/workflows/opensim-live.yml` — always runs and passes when `opensim-live` skips UI-only or docs-only PRs)
+
+Repository administrators can apply or verify the ruleset idempotently with GitHub CLI:
+
+```sh
+./tools/ci/apply_main_ruleset.sh --dry-run   # validate payload locally
+./tools/ci/apply_main_ruleset.sh             # create or update ruleset on GitHub
+./tools/ci/apply_main_ruleset.sh --verify    # confirm active server-side enforcement
+```
+
+## Risk-tiered Dependabot updates (`.github/dependabot.yml`)
+
+Dependabot runs weekly without a wildcard Gradle catch-all group so breaking toolchain upgrades cannot bundle with routine library updates:
+
+- **Dedicated lockstep groups (isolated from all other dependencies):**
+  - `kotlin-plugins` (`org.jetbrains.kotlin.*`, `org.jetbrains.kotlin:*` — keeps Kotlin compiler and Gradle plugins aligned in one dedicated PR)
+  - `filament-runtime` (`com.google.android.filament:*` — keeps Filament AAR artifacts aligned in one dedicated PR for manual `matc` sync)
+- **Routine library groups (`minor` and `patch` only):**
+  - `androidx` (`androidx.*` — Compose, Activity, Lifecycle, Media3)
+  - `kotlinx` (`org.jetbrains.kotlinx:*` — Coroutines, Serialization)
+  - `app-libraries` (`io.coil-kt.coil3:*`, `io.getstream:*`, `junit:*`, `org.json:*`)
+  - `github-actions` (`*`, limited to `minor` and `patch` so major action bumps get isolated review alongside `./tools/ci/check_pinned_actions.sh`)
+- **Isolated standalone PRs:**
+  - Any `major` version bump for routine libraries or GitHub Actions.
+  - Standalone high-risk toolchain and networking dependencies: `com.android.*` (AGP), Gradle wrapper, `com.squareup.okhttp3:*`, `com.diffplug.spotless`, and KSP.
+  - Note: updating `filament` in `gradle/libs.versions.toml` still requires a manual sync of the pinned `matc` version and SHA-256 in `.github/workflows/ci.yml` and `.github/workflows/publish.yml`.
 
 ## OpenSim live protocol verification (`.github/workflows/opensim-live.yml`)
 
