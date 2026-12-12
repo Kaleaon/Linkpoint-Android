@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -46,6 +48,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Inventory2
@@ -129,6 +132,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -139,6 +143,7 @@ import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -305,6 +310,12 @@ private enum class MoreScreen(
         icon = Icons.Filled.BugReport,
         section = MoreSection.VIEWER_SYSTEM,
     ),
+    REPORT_ABUSE(
+        labelRes = R.string.more_report_abuse_label,
+        subtitleRes = R.string.more_report_abuse_subtitle,
+        icon = Icons.Filled.Flag,
+        section = MoreSection.VIEWER_SYSTEM,
+    ),
     OFFLINE_GRID(
         labelRes = R.string.more_offline_grid_label,
         subtitleRes = R.string.more_offline_grid_subtitle,
@@ -382,7 +393,13 @@ fun MoreScreen(
         val navChrome = layout.navChrome
         val presence by host.session.presenceConfig.collectAsState()
         val quickTiles = remember { MoreScreen.entries.filter { it.isQuickTile } }
-        val openItem: (MoreScreen) -> Unit = { target -> openRoute(target) }
+        val openItem: (MoreScreen) -> Unit = { target ->
+            if (target == MoreScreen.REPORT_ABUSE) {
+                host.openAbuseReport()
+            } else {
+                openRoute(target)
+            }
+        }
 
         val hubSpacing = look.listSpacing
         val profileShape = look.cardShape
@@ -421,8 +438,8 @@ fun MoreScreen(
                         host.activeAccountLabel()
                     }
                 val profileDecor =
-                    when (navChrome) {
-                        NavChrome.LIQUID_GLASS -> {
+                    when (look.previewCardChrome) {
+                        PreviewCardChrome.LIQUID_GLASS -> {
                             Modifier.themedLiquidGlass(
                                 cornerRadius = 26.dp,
                                 alpha = 0.80f,
@@ -430,28 +447,49 @@ fun MoreScreen(
                             )
                         }
 
-                        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> {
+                        PreviewCardChrome.BEVEL_3D -> {
                             Modifier.bevel3DFrame(
                                 raised = true,
                                 thickness = 2.dp,
                             )
                         }
 
-                        NavChrome.FRUTIGER_AERO -> {
+                        PreviewCardChrome.FRUTIGER_AERO_GLOSS -> {
                             Modifier.frutigerAeroGloss(
                                 cornerRadius = 14.dp,
                                 tint = cs.surfaceContainerHigh,
                             )
                         }
 
-                        else -> {
+                        PreviewCardChrome.SWISS_HAIRLINE,
+                        PreviewCardChrome.BRUTALIST_FRAME,
+                        PreviewCardChrome.SKEUOMORPH_TACTILE,
+                        PreviewCardChrome.CYBERPUNK_CHAMFER,
+                        PreviewCardChrome.STANDARD,
+                        -> {
                             Modifier
                         }
                     }
+                val profileElevation = if (look.previewCardChrome == PreviewCardChrome.SKEUOMORPH_TACTILE) {
+                    look.cardElevation
+                } else {
+                    0.dp
+                }
+                val avatarBorder = when (look.previewCardChrome) {
+                    PreviewCardChrome.BRUTALIST_FRAME,
+                    PreviewCardChrome.SWISS_HAIRLINE,
+                    PreviewCardChrome.CYBERPUNK_CHAMFER,
+                    -> BorderStroke(look.controlBorderWidth, look.controlBorder)
+
+                    PreviewCardChrome.SKEUOMORPH_TACTILE -> BorderStroke(1.dp, cs.outlineVariant)
+
+                    else -> null
+                }
                 Surface(
                     shape = profileShape,
                     color = profileSurfaceColor,
                     border = cardBorder,
+                    tonalElevation = profileElevation,
                     modifier =
                     Modifier
                         .fillMaxWidth()
@@ -472,15 +510,15 @@ fun MoreScreen(
                             modifier =
                             Modifier
                                 .size(44.dp)
-                                .clip(
-                                    if (navChrome == NavChrome.PIP_BOY || navChrome == NavChrome.STARGATE_COMMAND ||
-                                        navChrome == NavChrome.TOP_PIVOT
-                                    ) {
-                                        RoundedCornerShape(0.dp)
+                                .clip(look.avatarClipShape)
+                                .then(
+                                    if (avatarBorder != null) {
+                                        Modifier.border(avatarBorder, look.avatarClipShape)
                                     } else {
-                                        CircleShape
+                                        Modifier
                                     },
-                                ).background(cs.primaryContainer),
+                                )
+                                .background(cs.primaryContainer),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -654,7 +692,7 @@ fun MoreScreen(
                                                     .size(36.dp)
                                                     .clip(
                                                         when (navChrome) {
-                                                            NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(12.dp)
+                                                            NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> MaterialTheme.shapes.medium
                                                             NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
                                                             else -> MaterialTheme.shapes.small
                                                         },
@@ -857,7 +895,27 @@ fun MoreScreen(
 
             MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
 
-            MoreScreen.OFFLINE_GRID -> OfflineGridScreen()
+            MoreScreen.REPORT_ABUSE -> {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.report_abuse_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    ThemedButton(
+                        onClick = { host.openAbuseReport() },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("more_open_report_abuse_btn"),
+                    ) {
+                        Icon(Icons.Filled.Flag, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.report_abuse_title))
+                    }
+                }
+            }
+
+            MoreScreen.OFFLINE_GRID -> OfflineGridScreen(host = host)
 
             MoreScreen.GRID_CONSOLE -> GridConsoleScreen(host)
         }
@@ -1319,6 +1377,21 @@ internal fun SettingsScreen(
 
     val listGap = SettingsThemeStyle.listSpacing(activeLayout)
     val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
+    val settingsListState = rememberLazyListState()
+    val pendingScrollTargetKey by host.openSettingsTargetKey.collectAsState()
+    LaunchedEffect(pendingScrollTargetKey) {
+        val targetKey = pendingScrollTargetKey ?: return@LaunchedEffect
+        val targetIndex =
+            when (targetKey) {
+                SETTINGS_NOTIFICATIONS_PANEL_KEY -> 3
+                SETTINGS_CONNECTION_PANEL_KEY -> 4
+                else -> -1
+            }
+        if (targetIndex >= 0) {
+            settingsListState.animateScrollToItem(targetIndex)
+        }
+        host.openSettingsTargetKey.value = null
+    }
 
     Box(
         modifier =
@@ -1329,6 +1402,7 @@ internal fun SettingsScreen(
         contentAlignment = Alignment.TopCenter,
     ) {
         LazyColumn(
+            state = settingsListState,
             modifier =
             Modifier
                 .fillMaxSize()
@@ -1398,6 +1472,18 @@ internal fun SettingsScreen(
                     }
                 }
             }
+            item(key = SETTINGS_NOTIFICATIONS_PANEL_KEY) {
+                NotificationsSettingsPanel(
+                    host = host,
+                    presetGroup = activeGroup,
+                )
+            }
+            item(key = SETTINGS_CONNECTION_PANEL_KEY) {
+                ConnectionSettingsPanel(
+                    host = host,
+                    presetGroup = activeGroup,
+                )
+            }
             item(key = "settings_graphics_panel") {
                 GraphicsSettingsPanel(
                     host = host,
@@ -1461,9 +1547,7 @@ internal fun SettingsScreen(
                         onCheckedChange = { enabled -> host.setReduceMotionEnabled(enabled) },
                         modifier = Modifier.testTag("settings_reduce_motion_toggle"),
                     )
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = cs.surfaceContainerLow,
+                    ThemedCard(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
@@ -2387,6 +2471,7 @@ private fun AddBlockDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = LocalLinkpointLook.current.panelShape,
         title = { Text(stringResource(R.string.shell_more_add_to_block_list)) },
         text = {
             Column(

@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.world
 
-import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Verifies WCAG 2.2 (2.1.1 Keyboard, 2.5.1 Pointer Gestures, 2.5.4 Motion Actuation,
@@ -58,9 +58,12 @@ class ViewportAccessibilityParityTest {
             "GlesWorldRenderer.buildVirtualAccessibilityNodes must concatenate hudNodes and sceneNodes",
             glesA11y.contains("combined.addAll(hudNodes)") && glesA11y.contains("combined.addAll(sceneNodes)"),
         )
+        val sharedHudPass = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedHudPassCoordinator.kt")
         assertTrue(
-            "GlesHudPass must implement activateVirtualPrim matching HudRenderer",
-            glesPasses.contains("fun activateVirtualPrim(") && glesPasses.contains("HudLayout.stCoords("),
+            "GlesHudPass must delegate activateVirtualPrim to SharedHudPassCoordinator",
+            glesPasses.contains("fun activateVirtualPrim(") &&
+                glesPasses.contains("passCoordinator.activateVirtualPrim(") &&
+                sharedHudPass.contains("HudLayout.stCoords("),
         )
         assertTrue(
             "GlesWorldRenderer.handleVirtualNodeClick must route HUD prim clicks through activateVirtualPrim",

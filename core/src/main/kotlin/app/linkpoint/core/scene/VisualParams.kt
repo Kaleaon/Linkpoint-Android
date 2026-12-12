@@ -423,72 +423,12 @@ object VisualParams {
     }
 
     /** Editable texture entry slots for each wearable type (`LLAvatarAppearanceDefines` TE indices). */
-    val TEXTURE_SLOTS_BY_WEARABLE: Map<WearableType, List<WearableTextureSlotSpec>> = mapOf(
-        WearableType.SKIN to listOf(
-            WearableTextureSlotSpec(AvatarTextureSlots.HEAD_BODYPAINT, WearableType.SKIN, "Head Texture"),
-            WearableTextureSlotSpec(AvatarTextureSlots.UPPER_BODYPAINT, WearableType.SKIN, "Upper Body Texture"),
-            WearableTextureSlotSpec(AvatarTextureSlots.LOWER_BODYPAINT, WearableType.SKIN, "Lower Body Texture"),
-        ),
-        WearableType.HAIR to listOf(
-            WearableTextureSlotSpec(AvatarTextureSlots.HAIR, WearableType.HAIR, "Hair Texture"),
-        ),
-        WearableType.EYES to listOf(
-            WearableTextureSlotSpec(AvatarTextureSlots.EYES_IRIS, WearableType.EYES, "Iris Texture"),
-        ),
-        WearableType.SHIRT to listOf(
-            WearableTextureSlotSpec(AvatarTextureSlots.UPPER_SHIRT, WearableType.SHIRT, "Shirt Fabric"),
-        ),
-        WearableType.PANTS to listOf(
-            WearableTextureSlotSpec(AvatarTextureSlots.LOWER_PANTS, WearableType.PANTS, "Pants Fabric"),
-        ),
-        WearableType.SHOES to listOf(
-            WearableTextureSlotSpec(7, WearableType.SHOES, "Shoes Fabric"),
-        ),
-        WearableType.SOCKS to listOf(
-            WearableTextureSlotSpec(13, WearableType.SOCKS, "Socks Fabric"),
-        ),
-        WearableType.JACKET to listOf(
-            WearableTextureSlotSpec(14, WearableType.JACKET, "Upper Jacket Fabric"),
-            WearableTextureSlotSpec(15, WearableType.JACKET, "Lower Jacket Fabric"),
-        ),
-        WearableType.GLOVES to listOf(
-            WearableTextureSlotSpec(16, WearableType.GLOVES, "Gloves Fabric"),
-        ),
-        WearableType.UNDERSHIRT to listOf(
-            WearableTextureSlotSpec(17, WearableType.UNDERSHIRT, "Undershirt Fabric"),
-        ),
-        WearableType.UNDERPANTS to listOf(
-            WearableTextureSlotSpec(18, WearableType.UNDERPANTS, "Underpants Fabric"),
-        ),
-        WearableType.SKIRT to listOf(
-            WearableTextureSlotSpec(AvatarTextureSlots.SKIRT, WearableType.SKIRT, "Skirt Fabric"),
-        ),
-        WearableType.TATTOO to listOf(
-            WearableTextureSlotSpec(25, WearableType.TATTOO, "Head Tattoo"),
-            WearableTextureSlotSpec(26, WearableType.TATTOO, "Upper Body Tattoo"),
-            WearableTextureSlotSpec(27, WearableType.TATTOO, "Lower Body Tattoo"),
-        ),
-        WearableType.ALPHA to listOf(
-            WearableTextureSlotSpec(30, WearableType.ALPHA, "Head Alpha"),
-            WearableTextureSlotSpec(29, WearableType.ALPHA, "Upper Body Alpha"),
-            WearableTextureSlotSpec(28, WearableType.ALPHA, "Lower Body Alpha"),
-            WearableTextureSlotSpec(31, WearableType.ALPHA, "Eye Alpha"),
-            WearableTextureSlotSpec(32, WearableType.ALPHA, "Hair Alpha"),
-        ),
-        WearableType.UNIVERSAL to listOf(
-            WearableTextureSlotSpec(33, WearableType.UNIVERSAL, "Head Universal"),
-            WearableTextureSlotSpec(34, WearableType.UNIVERSAL, "Upper Body Universal"),
-            WearableTextureSlotSpec(35, WearableType.UNIVERSAL, "Lower Body Universal"),
-            WearableTextureSlotSpec(36, WearableType.UNIVERSAL, "Skirt Universal"),
-            WearableTextureSlotSpec(37, WearableType.UNIVERSAL, "Hair Universal"),
-            WearableTextureSlotSpec(38, WearableType.UNIVERSAL, "Eyes Universal"),
-            WearableTextureSlotSpec(39, WearableType.UNIVERSAL, "Left Arm Universal"),
-            WearableTextureSlotSpec(40, WearableType.UNIVERSAL, "Left Leg Universal"),
-            WearableTextureSlotSpec(41, WearableType.UNIVERSAL, "Aux 1 Universal"),
-            WearableTextureSlotSpec(42, WearableType.UNIVERSAL, "Aux 2 Universal"),
-            WearableTextureSlotSpec(43, WearableType.UNIVERSAL, "Aux 3 Universal"),
-        ),
-    )
+    val TEXTURE_SLOTS_BY_WEARABLE: Map<WearableType, List<WearableTextureSlotSpec>> =
+        AvatarTextureSlots.WEARABLE_SLOTS
+            .groupBy { it.wearableType }
+            .mapValues { (_, entries) ->
+                entries.map { WearableTextureSlotSpec(it.teIndex, it.wearableType, it.label) }
+            }
 
     /** Return all curated sliders for [wearableType]. */
     fun slidersFor(wearableType: WearableType): List<ShapeSliderSpec> = SLIDERS_BY_WEARABLE[wearableType].orEmpty()

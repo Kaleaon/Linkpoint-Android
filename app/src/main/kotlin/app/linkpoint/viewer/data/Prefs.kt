@@ -654,17 +654,6 @@ class Prefs(private val sp: SharedPreferences) {
         }
     }
 
-    /** Last synced `MuteCRC` across sessions (`UseCachedMuteList` cache validation). */
-    var lastMuteCrc: Long
-        get() = sp.getLong("last_mute_crc", 0L) and 0xFFFFFFFFL
-        set(v) = sp.edit { putLong("last_mute_crc", v and 0xFFFFFFFFL) }
-
-    /** Cached `MuteCRC` for [agentId] on [gridScope], or `0L` if none has been saved yet. */
-    fun cachedMuteCrc(agentId: UUID, gridScope: String = activeGridCacheKey): Long {
-        val scope = GridCacheKey.sanitize(gridScope)
-        return sp.getLong("mute_crc_${scope}_$agentId", 0L) and 0xFFFFFFFFL
-    }
-
     /** Load the cached pipe-delimited mute list and CRC for [agentId] on [gridScope], or null when uncached. */
     fun loadCachedMuteList(agentId: UUID, gridScope: String = activeGridCacheKey): app.linkpoint.core.model.CachedMuteList? {
         val scope = GridCacheKey.sanitize(gridScope)
@@ -829,6 +818,14 @@ class Prefs(private val sp: SharedPreferences) {
             ?: app.linkpoint.viewer.world.RenderEngineBackend.DEFAULT.key
         set(v) = sp.edit {
             putString("render_engine_backend", app.linkpoint.viewer.world.RenderEngineBackend.byKey(v).key)
+        }
+
+    /** Selected Filament graphics API preference (`auto`, `vulkan`, or `opengl_es`; default `auto`). */
+    var filamentGraphicsApiKey: String
+        get() = sp.getString("filament_graphics_api", app.linkpoint.viewer.world.FilamentGraphicsApi.DEFAULT.key)
+            ?: app.linkpoint.viewer.world.FilamentGraphicsApi.DEFAULT.key
+        set(v) = sp.edit {
+            putString("filament_graphics_api", app.linkpoint.viewer.world.FilamentGraphicsApi.byKey(v).key)
         }
 
     /** Sun/moon radial god rays shader pass toggle. */
