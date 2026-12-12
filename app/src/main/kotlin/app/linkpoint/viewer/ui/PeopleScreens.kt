@@ -16,6 +16,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -39,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -86,6 +88,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import coil3.compose.AsyncImage
 import java.util.UUID
 import kotlin.math.PI
@@ -839,6 +842,9 @@ fun RadarScreen(host: ViewerHost) {
     var selectedAvatarId by remember { mutableStateOf<UUID?>(null) }
     var showMapBackdrop by rememberSaveable { mutableStateOf(true) }
     var tapToTeleportMode by rememberSaveable { mutableStateOf(true) }
+    var freezeOrder by rememberSaveable { mutableStateOf(false) }
+    var listHasFocus by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
     var profileOf by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmRemoveFriendId by remember { mutableStateOf<Pair<UUID, String>?>(null) }
 
@@ -868,8 +874,15 @@ fun RadarScreen(host: ViewerHost) {
         )
     }
 
-    val selectedAvatar = remember(nearby, selectedAvatarId) {
-        selectedAvatarId?.let { id -> nearby.firstOrNull { it.id == id } }
+    val isOrderFrozen = freezeOrder || listHasFocus || listState.isScrollInProgress
+    val displayedNearby = rememberFrozenOrderList(
+        items = nearby,
+        frozen = isOrderFrozen,
+        keySelector = { it.id },
+    )
+
+    val selectedAvatar = remember(displayedNearby, selectedAvatarId) {
+        selectedAvatarId?.let { id -> displayedNearby.firstOrNull { it.id == id } }
     }
 
     val radarPlot: @Composable (Modifier) -> Unit = { mod ->
@@ -1455,13 +1468,31 @@ fun RadarScreen(host: ViewerHost) {
                 }
             }
 
-            Text(
-                pluralStringResource(R.plurals.radar_nearby_count_header, nearby.size, nearby.size),
-                Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                style = MaterialTheme.typography.labelLarge,
-            )
-            LazyColumn(Modifier.weight(1f)) {
-                items(nearby, key = { it.id }) { a ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    pluralStringResource(R.plurals.radar_nearby_count_header, displayedNearby.size, displayedNearby.size),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                ThemedChip(
+                    selected = freezeOrder,
+                    onClick = { freezeOrder = !freezeOrder },
+                    label = { Text(stringResource(R.string.social_radar_freeze_order)) },
+                    modifier = Modifier.testTag("radar_toggle_freeze_order"),
+                )
+            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .onFocusChanged { focusState -> listHasFocus = focusState.hasFocus },
+            ) {
+                items(displayedNearby, key = { it.id }) { a ->
                     val blocked = a.id in mutedIds
                     val isFriend = friends.any { it.id == a.id }
                     val isSelected = selectedAvatar?.id == a.id

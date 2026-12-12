@@ -336,6 +336,7 @@
     <string name="world_sound_state_stopped">stopped</string>
     <string name="world_sound_region_command_at_seconds">" at %1$.0f s"</string>
     <string name="world_action_buy_linden">Buy L$%1$d</string>
+    <string name="world_area_search_freeze_order">Freeze order</string>
     <string name="world_shared_media_subtitle">Owner: %1$s · %2$.1f m · Face %3$d</string>
     <string name="world_shared_media_face_chip">Face %1$d</string>
     <string name="world_shared_media_probing">Probing media…</string>
