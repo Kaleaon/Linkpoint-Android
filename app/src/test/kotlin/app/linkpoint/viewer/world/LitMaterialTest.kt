@@ -60,11 +60,14 @@ class LitMaterialTest {
     }
 
     @Test
-    fun glowingBlendFaceStaysUnlit() {
-        // BLEND faces never take the lit path, glow or not (no lit blend
-        // variant); prim_blend already carries uGlow, so the glow survives.
-        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(glow = 0.5f), blend = false, AlphaMode.BLEND))
-        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(glow = 0.5f), blend = true, AlphaMode.BLEND))
+    fun glowingBlendFaceUsesLitBlendWhenLit() {
+        // prim_lit_blend carries uGlow as an emissive additive, so glowing
+        // BLEND faces stay on LitVariant.BLEND unless fullbright or
+        // allowLitBlend is disabled (Battery Saver / Low-tier fallback).
+        assertEquals(LitVariant.BLEND, LitMaterial.litVariant(app(glow = 0.5f), blend = false, AlphaMode.BLEND))
+        assertEquals(LitVariant.BLEND, LitMaterial.litVariant(app(glow = 0.5f), blend = true, AlphaMode.BLEND))
+        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(glow = 0.5f, fullbright = true), blend = true, AlphaMode.BLEND))
+        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(glow = 0.5f), blend = true, AlphaMode.BLEND, allowLitBlend = false))
     }
 
     @Test
@@ -106,12 +109,16 @@ class LitMaterialTest {
     }
 
     @Test
-    fun blendFaceStaysUnlit() {
-        // No lit blend variant: the viewer's own BLEND shader (pbralphaF.glsl)
-        // is a magenta debug stub at the pinned commit, so BLEND keeps the
-        // unlit alpha path.
-        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(), blend = false, AlphaMode.BLEND))
-        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(), blend = true, AlphaMode.BLEND))
+    fun blendFaceTakesLitBlendVariantUnlessFullbrightOrFallback() {
+        // AlphaMode.BLEND routes to LitVariant.BLEND when lit so glass, tinted
+        // windows, and translucent hair receive IBL reflections and directional
+        // lighting; fullbright or Battery Saver / Low-tier override falls back
+        // to LitVariant.UNLIT.
+        assertEquals(LitVariant.BLEND, LitMaterial.litVariant(app(), blend = false, AlphaMode.BLEND))
+        assertEquals(LitVariant.BLEND, LitMaterial.litVariant(app(), blend = true, AlphaMode.BLEND))
+        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(fullbright = true), blend = false, AlphaMode.BLEND))
+        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(fullbright = true), blend = true, AlphaMode.BLEND))
+        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(), blend = true, AlphaMode.BLEND, allowLitBlend = false))
     }
 
     @Test

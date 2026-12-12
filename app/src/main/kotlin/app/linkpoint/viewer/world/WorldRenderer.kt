@@ -115,6 +115,8 @@ data class WorldStats(
  * legitimately inside) and avatars/attachments are never hidden.
  */
 internal object CameraInsideAlphaPolicy {
+    private val BLEND_SHADER_PATHS = setOf("prim_blend", "prim_lit_blend")
+
     fun shouldHide(
         shaderPaths: Array<String>,
         isAvatarOrAttachment: Boolean,
@@ -126,8 +128,8 @@ internal object CameraInsideAlphaPolicy {
     ): Boolean {
         if (isAvatarOrAttachment) return false
         if (shaderPaths.isEmpty()) return false
-        if (!shaderPaths.all { it == "prim_blend" || it == "hidden" }) return false
-        if (shaderPaths.none { it == "prim_blend" }) return false
+        if (!shaderPaths.all { it in BLEND_SHADER_PATHS || it == "hidden" }) return false
+        if (shaderPaths.none { it in BLEND_SHADER_PATHS }) return false
         val local = Quat(-worldRot.x, -worldRot.y, -worldRot.z, worldRot.w).rotate(eye - center)
         return abs(local.x) <= halfExtents.x + nearMargin &&
             abs(local.y) <= halfExtents.y + nearMargin &&
@@ -271,6 +273,9 @@ class WorldRenderer(
         val appliedInvisibleTex = BooleanArray(faces.size)
         val appliedFaceAlpha = FloatArray(faces.size) { 1f }
 
+        /** Lit-blend policy state active when face material instances were last applied. */
+        val appliedLitBlendAllowed = BooleanArray(faces.size) { true }
+
         /** True while hidden by CameraInsideAlphaPolicy (issue #51). */
         var hiddenByCameraInsideAlpha = false
     }
@@ -399,7 +404,7 @@ class WorldRenderer(
         val attached = materials.attachOptionalMaterial(name, payload)
         if (!attached) return false
         when (name) {
-            "prim_lit_skinned", "prim_lit_skinned_mask", "prim_unlit_skinned" -> {
+            "prim_lit_skinned", "prim_lit_skinned_mask", "prim_lit_skinned_blend", "prim_unlit_skinned" -> {
                 forceSync = true
             }
 
@@ -685,6 +690,7 @@ class WorldRenderer(
                 dynamicResDirty = true
                 vsyncDirty = true
                 lastRenderedFrameNanos = 0L
+                forceSync = true
             }
         }
 
@@ -2540,6 +2546,8 @@ class WorldRenderer(
                     legacyAlphaMode = legacyMat?.diffuseAlphaMode,
                     legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
                     pbrAlphaCutoff = pbr?.alphaCutoff ?: 0.5f,
+                    hasBlendSkinnedShader = materials.primLitSkinnedBlend != null,
+                    allowLitBlend = isLitBlendAllowed(),
                 )
             ) {
                 anyFaceRequiresCpu = true
@@ -3197,6 +3205,17 @@ class WorldRenderer(
         isBom: Boolean = false,
     ): MaterialInstance = instanceForWithLabel(o, f, tex, pbr, normalTex, mrTex, emissiveTex, hud, isBom).first
 
+    /**
+     * Battery Saver / Low-tier override: fall back to unlit `prim_blend` when fragment overdraw
+     * budget is constrained (Battery Saver enabled or adaptive governor in `CONSERVE` tier).
+     */
+    private fun isLitBlendAllowed(): Boolean = !batterySaverEnabled && currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.CONSERVE
+
+    private fun isBlendShaderPath(path: String): Boolean = path == "prim_blend" ||
+        path == "prim_lit_blend" ||
+        path == "prim_unlit_skinned" ||
+        path == "prim_lit_skinned_blend"
+
     private fun instanceForWithLabel(
         o: SimObject,
         f: GpuFace,
@@ -3255,11 +3274,13 @@ class WorldRenderer(
             legacyAlphaMode = legacyMat?.diffuseAlphaMode,
             legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
         )
+        val allowLitBlend = isLitBlendAllowed()
         val shader = WorldRenderOptimization.selectFilamentFaceShader(
             resolvedAlpha = resolvedAlpha,
             fullbright = app.fullbright,
             glow = app.glow,
             hud = hud,
+            allowLitBlend = allowLitBlend,
         )
         if (!hud && f.isGpuSkinned) {
             // Non-PBR rigged bodies/clothing must default to matte skin/fabric PBR (metallic=0),
@@ -3290,6 +3311,24 @@ class WorldRenderer(
                         mrTexture = mrTex?.texture,
                         emissiveTexture = emissiveTex?.texture,
                     )?.let { return it to "prim_lit_skinned" }
+
+                WorldRenderOptimization.FilamentFaceShader.BLEND_LIT ->
+                    (
+                        materials.faceLitSkinnedBlend(
+                            app = app,
+                            texture = tex?.texture,
+                            pbr = skinnedPbr,
+                            normalTexture = normalTex?.texture,
+                            mrTexture = mrTex?.texture,
+                            emissiveTexture = emissiveTex?.texture,
+                        )?.let { it to "prim_lit_skinned_blend" }
+                            ?: materials.faceUnlitSkinned(
+                                app = app,
+                                texture = tex?.texture,
+                                light = lighting,
+                                doubleSided = skinnedPbr.doubleSided,
+                            )?.let { it to "prim_unlit_skinned" }
+                        )?.let { return it }
 
                 WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
                 WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
@@ -3328,6 +3367,14 @@ class WorldRenderer(
                     mrTex?.texture, mrKhr,
                     emissiveTex?.texture, emissiveKhr,
                 ) to "prim_lit"
+
+            WorldRenderOptimization.FilamentFaceShader.BLEND_LIT ->
+                materials.faceLitBlend(
+                    app, tex?.texture, effectivePbr, khr,
+                    normalTex?.texture, normalKhr,
+                    mrTex?.texture, mrKhr,
+                    emissiveTex?.texture, emissiveKhr,
+                ) to "prim_lit_blend"
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND ->
                 materials.face(app, tex?.texture, blend = true, lighting) to "prim_blend"
@@ -3462,7 +3509,7 @@ class WorldRenderer(
         b.boundingBox(Box((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2, (maxX - minX) / 2, (maxY - minY) / 2, (maxZ - minZ) / 2))
         // Spot/sun shadows: HUD prims never cast/receive; distant/tiny/alpha prims skip shadow casting.
         val effectiveCastShadows = !hud && castShadows
-        val hasBlendFace = !hud && initialShaderPaths.any { it == "prim_blend" || it == "prim_unlit_skinned" }
+        val hasBlendFace = !hud && initialShaderPaths.any { isBlendShaderPath(it) }
         val renderPriority = if (hasBlendFace) {
             FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES
         } else {
@@ -3495,11 +3542,13 @@ class WorldRenderer(
             geometryKind = geometryKind,
             localHalfExtents = rawLocalHalfExtents,
         ).also { d ->
+            val initialLitBlendAllowed = isLitBlendAllowed()
             for (i in faces.indices) {
                 d.appliedShaderPath[i] = initialShaderPaths[i]
                 d.appliedPbrAlpha[i] = initialPbrAlpha[i]
                 d.appliedInvisibleTex[i] = initialInvisibleTex[i]
                 d.appliedFaceAlpha[i] = initialFaceAlpha[i]
+                d.appliedLitBlendAllowed[i] = initialLitBlendAllowed
             }
         }
     }
@@ -3667,6 +3716,8 @@ class WorldRenderer(
                     legacyAlphaMode = legacyMat?.diffuseAlphaMode,
                     legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
                     pbrAlphaCutoff = pbr?.alphaCutoff ?: 0.5f,
+                    hasBlendSkinnedShader = materials.primLitSkinnedBlend != null,
+                    allowLitBlend = isLitBlendAllowed(),
                 )
             ) {
                 // Only fall back to CPU skinning when the required skinned masked/unlit shader is unavailable.
@@ -3714,11 +3765,16 @@ class WorldRenderer(
             val pbrIsPreview = (normalTex?.isPreviewMip == true) ||
                 (mrTex?.isPreviewMip == true) ||
                 (emissiveTex?.isPreviewMip == true)
+            val allowLitBlend = isLitBlendAllowed()
+            val blendTierChanged = d.appliedLitBlendAllowed[i] != allowLitBlend &&
+                isBlendShaderPath(d.appliedShaderPath[i])
             if (d.applied[i] == effectiveId && d.appliedHidden[i] == texHidden && d.appliedIsBom[i] == isBom &&
                 d.appliedNormal[i] == normalId && d.appliedMr[i] == mrId &&
                 d.appliedEmissive[i] == emissiveId && d.pbrFp[i] == fp &&
-                d.appliedPreview[i] == baseIsPreview && d.appliedPbrPreview[i] == pbrIsPreview
+                d.appliedPreview[i] == baseIsPreview && d.appliedPbrPreview[i] == pbrIsPreview &&
+                !blendTierChanged
             ) {
+                d.appliedLitBlendAllowed[i] = allowLitBlend
                 d.desiredBase[i] = null
                 d.desiredNormal[i] = if (normalId != null && normalTex == null) normalId else null
                 d.desiredMr[i] = if (mrId != null && mrTex == null) mrId else null
@@ -3791,8 +3847,9 @@ class WorldRenderer(
             d.appliedPbrAlpha[i] = pbr?.alphaMode?.name
             d.appliedInvisibleTex[i] = resolvedBase.isInvisible
             d.appliedFaceAlpha[i] = faceAlpha
+            d.appliedLitBlendAllowed[i] = allowLitBlend
             if (!hud) {
-                val hasBlend = d.appliedShaderPath.any { it == "prim_blend" || it == "prim_unlit_skinned" }
+                val hasBlend = d.appliedShaderPath.any { isBlendShaderPath(it) }
                 rm.setPriority(
                     inst,
                     if (hasBlend) FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES else FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD,

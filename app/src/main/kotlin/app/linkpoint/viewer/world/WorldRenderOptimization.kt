@@ -168,7 +168,8 @@ enum class GraphicsPreset(
         gpuSkinningEnabled = true,
         vramBudgetMb = 1024,
         maxAvatarComplexity = 350_000,
-    );
+    ),
+    ;
 
     fun toSnapshot(): GraphicsQualitySnapshot = GraphicsQualitySnapshot(
         drawDistanceMeters = drawDistanceMeters,
@@ -187,8 +188,7 @@ enum class GraphicsPreset(
     companion object {
         val RECOMMENDED: GraphicsPreset = MID
 
-        fun byLevel(level: Int): GraphicsPreset =
-            entries[level.coerceIn(0, entries.lastIndex)]
+        fun byLevel(level: Int): GraphicsPreset = entries[level.coerceIn(0, entries.lastIndex)]
 
         fun byKey(key: String?): GraphicsPreset = when (key?.lowercase()) {
             "balanced" -> MID
@@ -224,18 +224,17 @@ data class GraphicsQualitySnapshot(
         maxAvatarComplexity = maxAvatarComplexity.coerceIn(20_000, 350_000),
     )
 
-    fun approxEquals(other: GraphicsQualitySnapshot): Boolean =
-        abs(drawDistanceMeters - other.drawDistanceMeters) < 1f &&
-            maxDrawnObjects == other.maxDrawnObjects &&
-            abs(lodFactor - other.lodFactor) < 0.05f &&
-            dynamicResolutionEnabled == other.dynamicResolutionEnabled &&
-            shadowDetail == other.shadowDetail &&
-            abs(shadowResolutionScale - other.shadowResolutionScale) < 0.05f &&
-            glowOn == other.glowOn &&
-            dynamicSkyIbl == other.dynamicSkyIbl &&
-            gpuSkinningEnabled == other.gpuSkinningEnabled &&
-            vramBudgetMb == other.vramBudgetMb &&
-            maxAvatarComplexity == other.maxAvatarComplexity
+    fun approxEquals(other: GraphicsQualitySnapshot): Boolean = abs(drawDistanceMeters - other.drawDistanceMeters) < 1f &&
+        maxDrawnObjects == other.maxDrawnObjects &&
+        abs(lodFactor - other.lodFactor) < 0.05f &&
+        dynamicResolutionEnabled == other.dynamicResolutionEnabled &&
+        shadowDetail == other.shadowDetail &&
+        abs(shadowResolutionScale - other.shadowResolutionScale) < 0.05f &&
+        glowOn == other.glowOn &&
+        dynamicSkyIbl == other.dynamicSkyIbl &&
+        gpuSkinningEnabled == other.gpuSkinningEnabled &&
+        vramBudgetMb == other.vramBudgetMb &&
+        maxAvatarComplexity == other.maxAvatarComplexity
 }
 
 /**
@@ -252,8 +251,7 @@ object SavedGraphicsPresetCodec {
     const val MAX_SAVED_PRESETS = 12
     const val MAX_PRESET_NAME_LENGTH = 32
 
-    fun sanitizeName(raw: String): String =
-        raw.trim().replace(Regex("\\s+"), " ").take(MAX_PRESET_NAME_LENGTH)
+    fun sanitizeName(raw: String): String = raw.trim().replace(Regex("\\s+"), " ").take(MAX_PRESET_NAME_LENGTH)
 
     fun encode(presets: List<SavedGraphicsPreset>): String {
         val arr = JSONArray()
@@ -346,14 +344,11 @@ object WorldRenderOptimization {
         val highQualityUpscaling: Boolean,
     )
 
-    fun clampDrawDistance(meters: Float): Float =
-        meters.coerceIn(MIN_DRAW_DISTANCE_METERS, MAX_DRAW_DISTANCE_METERS)
+    fun clampDrawDistance(meters: Float): Float = meters.coerceIn(MIN_DRAW_DISTANCE_METERS, MAX_DRAW_DISTANCE_METERS)
 
-    fun clampMaxObjects(count: Int): Int =
-        count.coerceIn(MIN_DRAWN_OBJECTS, MAX_DRAWN_OBJECTS)
+    fun clampMaxObjects(count: Int): Int = count.coerceIn(MIN_DRAWN_OBJECTS, MAX_DRAWN_OBJECTS)
 
-    fun clampLodFactor(factor: Float): Float =
-        factor.coerceIn(MIN_LOD_FACTOR, MAX_LOD_FACTOR)
+    fun clampLodFactor(factor: Float): Float = factor.coerceIn(MIN_LOD_FACTOR, MAX_LOD_FACTOR)
 
     /**
      * Decide whether an object should cast shadows into the sun/projector shadow maps.
@@ -455,16 +450,15 @@ object WorldRenderOptimization {
     /**
      * Detect which SL [GraphicsPreset] matches the current settings, or `null` if customized.
      */
-    fun matchingPreset(snapshot: GraphicsQualitySnapshot): GraphicsPreset? =
-        GraphicsPreset.entries.firstOrNull { preset ->
-            abs(preset.drawDistanceMeters - snapshot.drawDistanceMeters) < 1f &&
-                preset.maxDrawnObjects == snapshot.maxDrawnObjects &&
-                abs(preset.lodFactor - snapshot.lodFactor) < 0.05f &&
-                preset.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled &&
-                preset.shadowDetail == snapshot.shadowDetail &&
-                preset.glowOn == snapshot.glowOn &&
-                preset.dynamicSkyIbl == snapshot.dynamicSkyIbl
-        }
+    fun matchingPreset(snapshot: GraphicsQualitySnapshot): GraphicsPreset? = GraphicsPreset.entries.firstOrNull { preset ->
+        abs(preset.drawDistanceMeters - snapshot.drawDistanceMeters) < 1f &&
+            preset.maxDrawnObjects == snapshot.maxDrawnObjects &&
+            abs(preset.lodFactor - snapshot.lodFactor) < 0.05f &&
+            preset.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled &&
+            preset.shadowDetail == snapshot.shadowDetail &&
+            preset.glowOn == snapshot.glowOn &&
+            preset.dynamicSkyIbl == snapshot.dynamicSkyIbl
+    }
 
     /**
      * Estimate the nearest SL quality slider step (0..6) for display when settings are customized.
@@ -511,8 +505,7 @@ object WorldRenderOptimization {
     }
 
     /** Scene-sync polling interval: faster while meshes or textures are still streaming in. */
-    fun syncIntervalNanos(hasPendingStreams: Boolean): Long =
-        if (hasPendingStreams) STREAMING_SYNC_INTERVAL_NS else IDLE_SYNC_INTERVAL_NS
+    fun syncIntervalNanos(hasPendingStreams: Boolean): Long = if (hasPendingStreams) STREAMING_SYNC_INTERVAL_NS else IDLE_SYNC_INTERVAL_NS
 
     /**
      * Filament material shader path selected for a single non-avatar face from [ResolvedFaceAlpha],
@@ -523,36 +516,45 @@ object WorldRenderOptimization {
         HIDDEN,
         OPAQUE_LIT,
         MASKED_LIT,
+        BLEND_LIT,
         UNLIT_OPAQUE,
         UNLIT_BLEND,
     }
 
     /**
-     * Map [resolvedAlpha] plus [fullbright], [glow], and [hud] to the exact Filament shader path.
+     * Map [resolvedAlpha] plus [fullbright], [glow], [hud], and [allowLitBlend] to the exact
+     * Filament shader path.
      *
      * - HUD faces always use the unlit HUD path (`prim` or `prim_blend`).
      * - `HIDDEN` faces use masked discard (`prim_lit_skinned_mask` / `prim_lit_mask`).
      * - `OPAQUE` faces use `prim_lit` / `prim_lit_skinned` unless `fullbright` forces unlit opaque.
      * - `MASK` faces use `prim_lit_mask` / `prim_lit_skinned_mask` unless `fullbright` or `glow > 0f`
      *   routes them to the unlit blend shader (matching `LitMaterial.litVariant` / `canRenderAsMask`).
-     * - `BLEND` faces route to `prim_unlit_skinned` (GPU-skinned) or `prim_blend` (CPU-skinned).
+     * - `BLEND` faces route to `prim_lit_blend` / `prim_lit_skinned_blend` when not `fullbright` and
+     *   [allowLitBlend] is true, falling back to `prim_blend` / `prim_unlit_skinned` otherwise
+     *   (e.g. fullbright faces or Battery Saver / Low-tier overdraw budget override).
      */
     fun selectFilamentFaceShader(
         resolvedAlpha: ResolvedFaceAlpha,
         fullbright: Boolean,
         glow: Float = 0f,
         hud: Boolean = false,
+        allowLitBlend: Boolean = true,
     ): FilamentFaceShader {
         if (hud) {
             return if (resolvedAlpha.isBlended) FilamentFaceShader.UNLIT_BLEND else FilamentFaceShader.UNLIT_OPAQUE
         }
         return when (resolvedAlpha.kind) {
             ResolvedAlphaKind.HIDDEN -> FilamentFaceShader.HIDDEN
+
             ResolvedAlphaKind.OPAQUE ->
                 if (fullbright) FilamentFaceShader.UNLIT_OPAQUE else FilamentFaceShader.OPAQUE_LIT
+
             ResolvedAlphaKind.MASK ->
                 if (fullbright || glow > 0f) FilamentFaceShader.UNLIT_BLEND else FilamentFaceShader.MASKED_LIT
-            ResolvedAlphaKind.BLEND -> FilamentFaceShader.UNLIT_BLEND
+
+            ResolvedAlphaKind.BLEND ->
+                if (!fullbright && allowLitBlend) FilamentFaceShader.BLEND_LIT else FilamentFaceShader.UNLIT_BLEND
         }
     }
 
@@ -578,6 +580,8 @@ object WorldRenderOptimization {
         legacyAlphaMode: LegacyAlphaMode? = null,
         legacyAlphaCutoff: Float = 0f,
         pbrAlphaCutoff: Float = 0.5f,
+        hasBlendSkinnedShader: Boolean = true,
+        allowLitBlend: Boolean = true,
     ): Boolean {
         val resolvedAlpha = AlphaResolver.resolve(
             hud = false,
@@ -591,8 +595,17 @@ object WorldRenderOptimization {
             legacyAlphaMode = legacyAlphaMode,
             legacyAlphaCutoff = legacyAlphaCutoff,
         )
-        return when (selectFilamentFaceShader(resolvedAlpha, fullbright = fullbright, glow = glow, hud = false)) {
+        return when (
+            selectFilamentFaceShader(
+                resolvedAlpha,
+                fullbright = fullbright,
+                glow = glow,
+                hud = false,
+                allowLitBlend = allowLitBlend,
+            )
+        ) {
             FilamentFaceShader.HIDDEN, FilamentFaceShader.MASKED_LIT -> !hasMaskedSkinnedShader
+            FilamentFaceShader.BLEND_LIT -> !hasBlendSkinnedShader && !hasUnlitSkinnedShader
             FilamentFaceShader.UNLIT_OPAQUE, FilamentFaceShader.UNLIT_BLEND -> !hasUnlitSkinnedShader
             FilamentFaceShader.OPAQUE_LIT -> false
         }
@@ -629,13 +642,12 @@ object WorldRenderOptimization {
         boneCount: Int,
         allFacesRigged: Boolean,
         anyFaceRequiresCpu: Boolean,
-    ): Boolean =
-        gpuSkinningEnabled &&
-            materialReady &&
-            !cpuSkinRequired &&
-            boneCount in 1..255 &&
-            allFacesRigged &&
-            !anyFaceRequiresCpu
+    ): Boolean = gpuSkinningEnabled &&
+        materialReady &&
+        !cpuSkinRequired &&
+        boneCount in 1..255 &&
+        allFacesRigged &&
+        !anyFaceRequiresCpu
 
     /**
      * Gate per-emitter particle stepping and rendering against live [RenderDebugFilter]

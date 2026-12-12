@@ -82,7 +82,10 @@ class FilamentRendererSafetyTest {
             retired = retired,
             activeNativeObjects = activeHandles,
             nativeObjectOf = { it.nativeHandle },
-            onDestroy = { destroyed.add(it); true },
+            onDestroy = {
+                destroyed.add(it)
+                true
+            },
         )
 
         assertEquals(1, reclaimed)
@@ -105,7 +108,10 @@ class FilamentRendererSafetyTest {
             activeNativeObjects = setOf(0x1234L),
             nativeObjectOf = { it.nativeHandle },
             onRemoveRetired = { removed.add(it) },
-            onDestroy = { destroyed.add(it); true },
+            onDestroy = {
+                destroyed.add(it)
+                true
+            },
         )
 
         assertEquals(0, reclaimed)
@@ -153,16 +159,17 @@ class FilamentRendererSafetyTest {
         val eye = Vec3(128f, 128f, 30f)
         val center = Vec3(128f, 128f, 30f)
         val half = Vec3(0.05f, 11f, 17.5f)
-        assertTrue(CameraInsideAlphaPolicy.shouldHide(
-            arrayOf("prim_blend", "prim_blend"), false, eye, center, half, Quat.IDENTITY))
-        assertFalse("opaque room you are inside stays visible", CameraInsideAlphaPolicy.shouldHide(
-            arrayOf("prim_lit"), false, eye, center, half, Quat.IDENTITY))
-        assertFalse("mixed opaque+blend stays visible", CameraInsideAlphaPolicy.shouldHide(
-            arrayOf("prim_blend", "prim_lit"), false, eye, center, half, Quat.IDENTITY))
-        assertFalse("avatar/attachment never hidden", CameraInsideAlphaPolicy.shouldHide(
-            arrayOf("prim_blend"), true, eye, center, half, Quat.IDENTITY))
-        assertFalse("camera outside bounds stays visible", CameraInsideAlphaPolicy.shouldHide(
-            arrayOf("prim_blend"), false, Vec3(100f, 128f, 30f), center, half, Quat.IDENTITY))
+        assertTrue(CameraInsideAlphaPolicy.shouldHide(arrayOf("prim_blend", "prim_blend"), false, eye, center, half, Quat.IDENTITY))
+        assertFalse("opaque room you are inside stays visible", CameraInsideAlphaPolicy.shouldHide(arrayOf("prim_lit"), false, eye, center, half, Quat.IDENTITY))
+        assertFalse("mixed opaque+blend stays visible", CameraInsideAlphaPolicy.shouldHide(arrayOf("prim_blend", "prim_lit"), false, eye, center, half, Quat.IDENTITY))
+        assertFalse("avatar/attachment never hidden", CameraInsideAlphaPolicy.shouldHide(arrayOf("prim_blend"), true, eye, center, half, Quat.IDENTITY))
+        assertFalse("camera outside bounds stays visible", CameraInsideAlphaPolicy.shouldHide(arrayOf("prim_blend"), false, Vec3(100f, 128f, 30f), center, half, Quat.IDENTITY))
+        // Lit transparent blend faces (prim_lit_blend) must be hidden identically when camera is inside.
+        assertTrue("all prim_lit_blend hides when camera is inside", CameraInsideAlphaPolicy.shouldHide(arrayOf("prim_lit_blend", "prim_lit_blend"), false, eye, center, half, Quat.IDENTITY))
+        assertTrue("mixed prim_lit_blend + prim_blend + hidden hides when camera is inside", CameraInsideAlphaPolicy.shouldHide(arrayOf("prim_lit_blend", "prim_blend", "hidden"), false, eye, center, half, Quat.IDENTITY))
+        assertFalse("mixed opaque + prim_lit_blend stays visible", CameraInsideAlphaPolicy.shouldHide(arrayOf("prim_lit_blend", "prim_lit"), false, eye, center, half, Quat.IDENTITY))
+        assertFalse("avatar/attachment prim_lit_blend never hidden", CameraInsideAlphaPolicy.shouldHide(arrayOf("prim_lit_blend"), true, eye, center, half, Quat.IDENTITY))
+        assertFalse("camera outside prim_lit_blend bounds stays visible", CameraInsideAlphaPolicy.shouldHide(arrayOf("prim_lit_blend"), false, Vec3(100f, 128f, 30f), center, half, Quat.IDENTITY))
     }
 
     @Test
@@ -333,11 +340,11 @@ class FilamentRendererSafetyTest {
     fun `selectCascadeSplitPositions always returns 3 strictly increasing splits accepted by ShadowOptions`() {
         val candidateInputs = listOf(
             floatArrayOf(0.06f, 0.22f, 0.54f),
-            floatArrayOf(0.05f, 0.20f),          // short 2-element array
-            floatArrayOf(0.10f),                 // short 1-element array
-            floatArrayOf(),                      // empty array
+            floatArrayOf(0.05f, 0.20f), // short 2-element array
+            floatArrayOf(0.10f), // short 1-element array
+            floatArrayOf(), // empty array
             floatArrayOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY),
-            floatArrayOf(-0.5f, 0.0f, 2.0f),     // out-of-range values
+            floatArrayOf(-0.5f, 0.0f, 2.0f), // out-of-range values
         )
 
         for (input in candidateInputs) {
