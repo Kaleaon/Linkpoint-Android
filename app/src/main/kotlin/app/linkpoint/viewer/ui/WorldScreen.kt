@@ -50,6 +50,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
@@ -78,6 +79,7 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.StopCircle
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Vibration
@@ -135,6 +137,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -150,6 +153,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.isVisible
@@ -172,6 +176,7 @@ import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
@@ -454,6 +459,7 @@ fun WorldScreen(
     val scriptControls by host.session.scriptControls.collectAsState()
     var touchFirePressed by remember { mutableStateOf(false) }
     val isFlying by host.session.isFlying.collectAsState()
+    val alwaysRun by host.session.alwaysRun.collectAsState()
     val parcelAllowsFly by host.session.parcelAllowsFly.collectAsState()
     val quickTouch by host.quickTouchEnabled.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
@@ -2348,6 +2354,76 @@ fun WorldScreen(
                                             modifier = Modifier.size(22.dp),
                                         )
                                     }
+                                    if (movementControlStyle == MovementControlStyle.JOYSTICK) {
+                                        AlwaysRunToggleButton(
+                                            alwaysRun = alwaysRun,
+                                            onToggle = {
+                                                val nextRun = !alwaysRun
+                                                LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
+                                                host.session.setAlwaysRun(nextRun)
+                                            },
+                                        )
+                                        val isStrafe = joystickHorizontalMode == JoystickHorizontalMode.STRAFE
+                                        val modeStateText = stringResource(
+                                            if (isStrafe) {
+                                                R.string.world_joystick_mode_strafe
+                                            } else {
+                                                R.string.world_joystick_mode_turn
+                                            },
+                                        )
+                                        FilledTonalIconButton(
+                                            onClick = {
+                                                val nextMode = if (isStrafe) {
+                                                    JoystickHorizontalMode.TURN
+                                                } else {
+                                                    JoystickHorizontalMode.STRAFE
+                                                }
+                                                LinkpointHaptics.performToggle(
+                                                    hostWindowView,
+                                                    nextMode == JoystickHorizontalMode.STRAFE,
+                                                    hapticsEnabled,
+                                                )
+                                                host.setJoystickHorizontalMode(nextMode)
+                                            },
+                                            shape = CircleShape,
+                                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                                containerColor = if (isStrafe) {
+                                                    cs.primaryContainer
+                                                } else {
+                                                    cs.surfaceContainerLow.copy(alpha = 0.78f)
+                                                },
+                                                contentColor = if (isStrafe) cs.onPrimaryContainer else cs.onSurface,
+                                            ),
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .border(
+                                                    width = layout.borderWidth.coerceAtLeast(1.dp),
+                                                    color = if (isStrafe) {
+                                                        cs.primary.copy(alpha = 0.7f)
+                                                    } else {
+                                                        cs.outlineVariant.copy(alpha = 0.7f)
+                                                    },
+                                                    shape = CircleShape,
+                                                )
+                                                .semantics {
+                                                    stateDescription = modeStateText
+                                                }
+                                                .testTag("world_joystick_horizontal_mode_toggle"),
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isStrafe) Icons.Filled.SwapHoriz else Icons.AutoMirrored.Filled.RotateRight,
+                                                contentDescription = stringResource(
+                                                    if (isStrafe) {
+                                                        R.string.world_joystick_mode_strafe_cd
+                                                    } else {
+                                                        R.string.world_joystick_mode_turn_cd
+                                                    },
+                                                ),
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        }
+                                    }
                                     if (bottomSlots.autoHideWhenIdle) {
                                         FilledTonalIconButton(
                                             onClick = {
@@ -2390,25 +2466,34 @@ fun WorldScreen(
                                             onStepClick = { pulseForwardStep(1) },
                                             testTag = "world_move_forward",
                                         )
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            DirectionalPadButton(
-                                                icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                                label = "Turn Left",
-                                                interactionSource = leftInteraction,
-                                                onStepClick = { pulseTurnStep(1) },
-                                                testTag = "world_turn_left",
-                                            )
-                                            Spacer(Modifier.size(48.dp))
-                                            DirectionalPadButton(
-                                                icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                label = "Turn Right",
-                                                interactionSource = rightInteraction,
-                                                onStepClick = { pulseTurnStep(-1) },
-                                                testTag = "world_turn_right",
-                                            )
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                DirectionalPadButton(
+                                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                                    label = "Turn Left",
+                                                    interactionSource = leftInteraction,
+                                                    onStepClick = { pulseTurnStep(1) },
+                                                    testTag = "world_turn_left",
+                                                )
+                                                AlwaysRunToggleButton(
+                                                    alwaysRun = alwaysRun,
+                                                    onToggle = {
+                                                        val nextRun = !alwaysRun
+                                                        LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
+                                                        host.session.setAlwaysRun(nextRun)
+                                                    },
+                                                )
+                                                DirectionalPadButton(
+                                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                    label = "Turn Right",
+                                                    interactionSource = rightInteraction,
+                                                    onStepClick = { pulseTurnStep(-1) },
+                                                    testTag = "world_turn_right",
+                                                )
+                                            }
                                         }
                                         DirectionalPadButton(
                                             icon = Icons.Filled.KeyboardArrowDown,
@@ -2683,30 +2768,32 @@ fun WorldScreen(
                                         .testTag("world_sit_ground_chip"),
                                 )
                             }
-                            ThemedChip(
-                                selected = isFlying,
-                                onClick = {
-                                    val nextFly = !host.session.isFlying.value
-                                    LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled)
-                                    host.session.setFlying(nextFly)
-                                    if (!nextFly) {
-                                        upStepJob?.cancel()
-                                        stepUp = 0
-                                    }
-                                },
-                                shape = MaterialTheme.shapes.small,
-                                label = { Text(stringResource(R.string.world_world_fly)) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .semantics {
-                                        contentDescription = if (!parcelAllowsFly) {
-                                            "Fly (parcel restricts flying)"
-                                        } else {
-                                            "Fly"
+                            if (!isSeated) {
+                                ThemedChip(
+                                    selected = isFlying,
+                                    onClick = {
+                                        val nextFly = !host.session.isFlying.value
+                                        LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled)
+                                        host.session.setFlying(nextFly)
+                                        if (!nextFly) {
+                                            upStepJob?.cancel()
+                                            stepUp = 0
                                         }
-                                    }
-                                    .testTag("world_fly_chip"),
-                            )
+                                    },
+                                    shape = MaterialTheme.shapes.small,
+                                    label = { Text(stringResource(R.string.world_world_fly)) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics {
+                                            contentDescription = if (!parcelAllowsFly) {
+                                                "Fly (parcel restricts flying)"
+                                            } else {
+                                                "Fly"
+                                            }
+                                        }
+                                        .testTag("world_fly_chip"),
+                                )
+                            }
                             if (wornHuds.isNotEmpty()) {
                                 Box {
                                     ThemedChip(
@@ -3975,6 +4062,47 @@ private fun VerticalMovementButton(
         variant = ThemedButtonVariant.TONAL,
     ) {
         Text(label)
+    }
+}
+
+@Composable
+private fun AlwaysRunToggleButton(
+    alwaysRun: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+    val runStateText = stringResource(
+        if (alwaysRun) R.string.world_always_run_state_on else R.string.world_always_run_state_off,
+    )
+    FilledTonalIconButton(
+        onClick = onToggle,
+        shape = CircleShape,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = if (alwaysRun) cs.primaryContainer else cs.surfaceContainerLow.copy(alpha = 0.78f),
+            contentColor = if (alwaysRun) cs.onPrimaryContainer else cs.onSurface,
+        ),
+        modifier = modifier
+            .size(48.dp)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .border(
+                width = layout.borderWidth.coerceAtLeast(1.dp),
+                color = if (alwaysRun) cs.primary.copy(alpha = 0.7f) else cs.outlineVariant.copy(alpha = 0.7f),
+                shape = CircleShape,
+            )
+            .semantics {
+                stateDescription = runStateText
+            }
+            .testTag("world_always_run_toggle"),
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.DirectionsRun,
+            contentDescription = stringResource(
+                if (alwaysRun) R.string.world_always_run_on_cd else R.string.world_always_run_off_cd,
+            ),
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 

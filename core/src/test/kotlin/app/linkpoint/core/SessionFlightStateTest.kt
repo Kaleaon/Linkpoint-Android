@@ -5,6 +5,7 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ParcelFlags
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
@@ -23,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -676,6 +678,81 @@ class SessionFlightStateTest {
                 }
                 assertEquals(0L, postTpFlags)
             } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun setFlyingTrueWhileSeatedIsNoOpAndEmitsErrorNoticeWithoutSettingFlyFlag(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val notices = ConcurrentLinkedQueue<ViewerNotice>()
+            val noticeJob = sc.launch {
+                s.notices.collect { notices.add(it) }
+            }
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                // Seat the avatar by parenting it in SceneStore.
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 40L,
+                        fullId = sim.agent,
+                        parentId = 99L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 25f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                eventually { if (s.isSeated.value) true else null }
+                assertTrue("Avatar must be seated before testing seated flight guard", s.isSeated.value)
+                assertFalse(s.isFlying.value)
+
+                // Attempt to enable flight while seated -> must be rejected with ViewerNotice.Error.
+                s.setFlying(true)
+                assertFalse("setFlying(true) while seated must leave isFlying false", s.isFlying.value)
+                assertFalse("setFlying(true) while seated must leave locomotion.isFlying false", s.locomotion.value.isFlying)
+
+                val notice = eventually {
+                    notices.firstOrNull { it is ViewerNotice.Error } as? ViewerNotice.Error
+                }
+                assertTrue(
+                    "Notice should prompt the user to stand up first, got: ${notice.text}",
+                    notice.text.contains("stand", ignoreCase = true),
+                )
+
+                // Verify AgentControl.FLY is never latched on outgoing AgentUpdate packets.
+                s.haltMovement()
+                val flags = eventually {
+                    sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf)
+                }
+                assertEquals("AgentControl.FLY must remain unset while seated", 0L, flags and AgentControl.FLY)
+
+                // Standing up allows setFlying(true) again.
+                s.standUp()
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 40L,
+                        fullId = sim.agent,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 25f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                eventually { if (!s.isSeated.value) true else null }
+                s.setFlying(true)
+                assertTrue("setFlying(true) must succeed after standing up", s.isFlying.value)
+                assertTrue(s.locomotion.value.isFlying)
+                eventually {
+                    sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { (it and AgentControl.FLY) != 0L }
+                }
+            } finally {
+                noticeJob.cancel()
                 s.logout()
                 sc.cancel()
             }
