@@ -13,6 +13,7 @@ Pull requests and GitHub Merge Queue runs are verified by `.github/workflows/ci.
 
 - Repository guardrails & local tooling scripts:
   - Unified repository guardrails (verifies existence, on-disk execute bits, and Git index mode `100755` for `gradlew`, `.githooks/pre-commit`, `.githooks/pre-push`, `tools/compile_materials.sh`, `tools/ci/setup_filament_matc.sh`, `tools/ci/check_pinned_actions.sh`, `tools/ci/check_repo_guardrails.sh`, and `tools/ci/apply_main_ruleset.sh`, runs the action-pinning check, and validates `.github/dependabot.yml` and `.github/rulesets/main-protection.json`): `./tools/ci/check_repo_guardrails.sh`
+  - CI helper unit tests (verifies the shared read-only JUnit reporter in `tools/ci/report_junit.py`): `python3 -m unittest discover -s tools/ci`
   - GitHub Actions SHA-pinning check (verifies all external `uses:` references in `.github/workflows/*.yml` are pinned to 40-character commit SHAs): `./tools/ci/check_pinned_actions.sh`
   - Filament material compiler (compiles `materials/*.mat` into `app/src/main/assets/materials/*.filamat` using Filament `matc`): `MATC=/path/to/matc ./tools/compile_materials.sh` (or `./tools/compile_materials.sh` when `matc` is on `PATH`)
 - Full CI check suite (Kotlin style + all modules + AAR metadata + lint + debug & release APKs) with strict dependency verification:

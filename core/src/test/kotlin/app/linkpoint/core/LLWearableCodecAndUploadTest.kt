@@ -179,9 +179,137 @@ class LLWearableCodecAndUploadTest {
         assertTrue(VisualParams.textureSlotsFor(WearableType.TATTOO).isNotEmpty())
 
         for (spec in VisualParams.ALL_SLIDERS) {
-            assertTrue(
-                "Slider ${spec.label} paramIndex ${spec.paramIndex} must fit inside 218-byte VisualParams",
-                spec.paramIndex in 0 until VisualParams.STANDARD_PARAM_COUNT,
+            val expectedWireIndex = VisualParams.wireIndexForParamId(spec.id)
+            if (expectedWireIndex >= 0) {
+                assertEquals(
+                    "Slider ${spec.label} (id=${spec.id}) paramIndex must match canonical wire index",
+                    expectedWireIndex,
+                    spec.paramIndex,
+                )
+                assertTrue(
+                    "Slider ${spec.label} paramIndex ${spec.paramIndex} must fit inside 249-byte VisualParams",
+                    spec.paramIndex in 0 until VisualParams.STANDARD_PARAM_COUNT,
+                )
+            } else {
+                assertEquals(
+                    "Non-wire slider ${spec.label} (id=${spec.id}) must have paramIndex -1",
+                    -1,
+                    spec.paramIndex,
+                )
+            }
+            assertEquals(spec.valueMin, spec.minValue, 1e-6f)
+            assertEquals(spec.valueMax, spec.maxValue, 1e-6f)
+            assertTrue("Slider ${spec.label} must have max > min", spec.valueMax > spec.valueMin)
+        }
+    }
+
+    @Test
+    fun allSlidersHaveUniqueIdsCanonicalWireIndicesAndNoShapeCollisions() {
+        val all = VisualParams.ALL_SLIDERS
+        assertEquals(
+            "ALL_SLIDERS must not contain duplicate parameter IDs",
+            all.size,
+            all.map { it.id }.toSet().size,
+        )
+
+        val shapeIds = VisualParams.EDITABLE_SLIDERS.map { it.id }.toSet()
+        val shapeWireIndices = VisualParams.EDITABLE_SLIDERS.map { it.paramIndex }.toSet()
+        val nonShapeSliders = VisualParams.SKIN_SLIDERS +
+            VisualParams.HAIR_SLIDERS +
+            VisualParams.EYES_SLIDERS +
+            VisualParams.CLOTHING_SLIDERS
+
+        for (spec in nonShapeSliders) {
+            assertFalse(
+                "Non-shape slider ${spec.label} (${spec.wearableType}) must not reuse shape ID ${spec.id}",
+                spec.id in shapeIds,
+            )
+            if (spec.paramIndex >= 0) {
+                assertFalse(
+                    "Non-shape slider ${spec.label} (id=${spec.id}) must not collide with shape wire index ${spec.paramIndex}",
+                    spec.paramIndex in shapeWireIndices,
+                )
+            }
+        }
+
+        // Official shape IDs 656, 675, 676, and 678 must remain intact in SLIDER_BY_ID.
+        val expectedShapeMappings = mapOf(
+            656 to 109,
+            675 to VisualParams.IDX_HAND_SIZE,
+            676 to VisualParams.IDX_LOVE_HANDLES,
+            678 to 118,
+        )
+        for ((paramId, expectedWireIndex) in expectedShapeMappings) {
+            val spec = VisualParams.SLIDER_BY_ID[paramId]
+            assertNotNull("Missing shape spec for id=$paramId", spec)
+            assertEquals(WearableType.SHAPE, spec!!.wearableType)
+            assertEquals(expectedWireIndex, spec.paramIndex)
+        }
+
+        // Spot-check canonical non-shape wire indices and ranges from shape_params.json.
+        val skinColor = VisualParams.SLIDER_BY_ID[110]!!
+        assertEquals(WearableType.SKIN, skinColor.wearableType)
+        assertEquals(37, skinColor.paramIndex)
+        assertEquals(0f, skinColor.valueMin, 1e-6f)
+        assertEquals(0.1f, skinColor.valueMax, 1e-6f)
+
+        val shoeHeight = VisualParams.SLIDER_BY_ID[654]!!
+        assertEquals(WearableType.SHOES, shoeHeight.wearableType)
+        assertEquals(108, shoeHeight.paramIndex)
+        assertEquals(0f, shoeHeight.valueMin, 1e-6f)
+        assertEquals(2.0f, shoeHeight.valueMax, 1e-6f)
+
+        val lipgloss = VisualParams.SLIDER_BY_ID[118]!!
+        assertEquals(WearableType.SKIN, lipgloss.wearableType)
+        assertEquals(-1, lipgloss.paramIndex)
+        assertEquals(0f, lipgloss.valueMin, 1e-6f)
+        assertEquals(1f, lipgloss.valueMax, 1e-6f)
+    }
+
+    @Test
+    fun editingNonShapeSlidersNeverCorruptsShapeWireBytes() {
+        val baseline = VisualParams.defaultParams()
+        val shapeWireIndices = VisualParams.EDITABLE_SLIDERS.map { it.paramIndex }
+        val nonShapeSliders = VisualParams.SKIN_SLIDERS +
+            VisualParams.HAIR_SLIDERS +
+            VisualParams.EYES_SLIDERS +
+            VisualParams.CLOTHING_SLIDERS
+
+        var viaWriteSlider = baseline.copyOf()
+        for (spec in nonShapeSliders) {
+            val before = viaWriteSlider.copyOf()
+            viaWriteSlider = VisualParams.writeSlider(viaWriteSlider, spec, 1.0f)
+            if (spec.paramIndex < 0) {
+                assertTrue(
+                    "Non-wire slider ${spec.label} (id=${spec.id}) must leave visualParams unchanged",
+                    before.contentEquals(viaWriteSlider),
+                )
+            }
+        }
+        for (idx in shapeWireIndices) {
+            assertEquals(
+                "Shape wire byte $idx must not change when editing non-shape sliders via writeSlider",
+                baseline[idx],
+                viaWriteSlider[idx],
+            )
+        }
+
+        // Editing via LLWearable.withSliderNormalized + applyToVisualParams must also leave all shape bytes intact.
+        var viaWearable = baseline.copyOf()
+        for ((type, specs) in nonShapeSliders.groupBy { it.wearableType }) {
+            var wearable = LLWearable.createDefault(type, "Test ${type.label}")
+            for (spec in specs) {
+                wearable = wearable.withSliderNormalized(spec, 0.9f)
+            }
+            // Even if a non-shape wearable carries a stray shape parameter ID, scoped lookup must ignore it.
+            wearable = wearable.withParameter(33, 2.0f)
+            viaWearable = wearable.applyToVisualParams(viaWearable)
+        }
+        for (idx in shapeWireIndices) {
+            assertEquals(
+                "Shape wire byte $idx must not change when applying non-shape wearables",
+                baseline[idx],
+                viaWearable[idx],
             )
         }
     }
@@ -281,10 +409,10 @@ class LLWearableCodecAndUploadTest {
             val newAsset = session.saveWearableInPlace(WearableType.SHAPE, edited, editedVisualParams)
             assertEquals(updatedShapeAssetId, newAsset)
 
-            // Uploaded payload must preserve unknown parameter 8888 and contain updated height 0.85.
+            // Uploaded payload must preserve unknown parameter 8888 and contain updated height float for 0.85 normalized.
             assertEquals(1, uploadedBodies.size)
             val uploadedWearable = LLWearable.parse(uploadedBodies.first())
-            assertEquals(0.85f, uploadedWearable.parameters[33]!!, 1e-4f)
+            assertEquals(VisualParams.normalizedToWearableFloat(heightSpec, 0.85f), uploadedWearable.parameters[33]!!, 1e-4f)
             assertEquals(0.33f, uploadedWearable.parameters[8888]!!, 1e-4f)
 
             // Inventory item keeps same itemId (preserving My Outfits links) with updated assetId.
