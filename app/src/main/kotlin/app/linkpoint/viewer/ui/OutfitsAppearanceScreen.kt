@@ -207,7 +207,9 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
 
     val wornItems = cofId?.let { inv.items[it] }.orEmpty()
     val wornWearablesList = remember(wornWearables) {
-        wornWearables.values.sortedBy { it.wearableType.code }
+        wornWearables.entries
+            .sortedBy { it.key.code }
+            .flatMap { it.value }
     }
     val wornWearableItemIds = remember(wornWearablesList) {
         wornWearablesList.map { it.itemId }.toSet()
@@ -221,7 +223,8 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                 targetId !in wornWearableItemIds &&
                 (item.assetId == null || item.assetId !in wornWearableItemIds) &&
                 effType != InventoryActionLogic.ASSET_CLOTHING &&
-                effType != InventoryActionLogic.ASSET_BODY_PART
+                effType != InventoryActionLogic.ASSET_BODY_PART &&
+                !host.session.isWearableItem(item, inv)
         }
     }
     val totalCurrentlyWorn = wornWearablesList.size + wornAttachments.size
@@ -433,10 +436,10 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         icon = Icons.Filled.RemoveCircleOutline,
                         enabled = !isRequiredBodyPart,
                         onClick = {
-                            val ok = host.session.takeOffWearable(worn.wearableType)
+                            val ok = host.session.takeOffWearableItem(worn.itemId)
                             status = if (ok) "Took off $label" else "Cannot remove ${worn.wearableType.label}"
                         },
-                        modifier = Modifier.testTag("worn_takeoff_${worn.wearableType.name.lowercase()}"),
+                        modifier = Modifier.testTag("worn_takeoff_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
                     )
                 }
             }
@@ -623,7 +626,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
         }
     }
 
-    val wornEntry = wornWearables[selectedSlot]
+    val wornEntry = wornWearables[selectedSlot]?.firstOrNull()
     val wornAssetId = wornEntry?.assetId
 
     LaunchedEffect(selectedSlot, wornAssetId) {
