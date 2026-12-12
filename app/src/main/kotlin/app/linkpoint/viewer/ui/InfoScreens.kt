@@ -121,6 +121,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
@@ -134,11 +135,16 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.text.DateFormat
+import java.time.Instant
 import java.time.ZoneId
-import java.util.Date
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 import java.util.UUID
 import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
+
+private val groupNoticeTimeFmt: DateTimeFormatter =
+    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
 
 private val UuidListSaver = listSaver<List<UUID>, String>(
     save = { list -> list.map(UUID::toString) },
@@ -4087,10 +4093,7 @@ private fun GroupActiveRoleCard(
     onInviteMember: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+    ThemedCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -4218,10 +4221,7 @@ private fun GroupMemberCard(
             else -> "?"
         }
     }
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+    ThemedCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -4584,16 +4584,16 @@ internal fun GroupNoticeCard(
 ) {
     val ctx = LocalContext.current
     val formattedTime = remember(notice.timestampMs) {
-        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(notice.timestampMs))
+        Instant.ofEpochMilli(notice.timestampMs)
+            .atZone(ZoneId.systemDefault())
+            .format(groupNoticeTimeFmt.withLocale(Locale.getDefault()))
     }
     val isEventLike = remember(notice.subject, notice.body) {
         Ics.looksLikeEventNotice(notice.subject, notice.body)
     }
 
-    Card(
+    ThemedCard(
         modifier = Modifier.fillMaxWidth().testTag("group_notice_card_${notice.id}"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
