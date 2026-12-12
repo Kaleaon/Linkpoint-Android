@@ -48,10 +48,12 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.core.scene.WaypointTarget
+import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.login.Grid
@@ -3555,6 +3557,16 @@ class ViewerHost(
         )
     }
 
+    internal val activeRenderEngineRegistry = ActiveRenderEngineRegistry()
+
+    fun registerActiveRenderEngine(engine: WorldRenderEngine) {
+        activeRenderEngineRegistry.register(engine)
+    }
+
+    fun unregisterActiveRenderEngine(engine: WorldRenderEngine) {
+        activeRenderEngineRegistry.unregister(engine)
+    }
+
     /**
      * Release evictable decoded asset buffers from JVM heap under Android memory pressure.
      * Raw assets remain persisted in [caches] so visible assets reload without re-downloading.
@@ -3563,6 +3575,7 @@ class ViewerHost(
         textures.trimMemory()
         sculpts.trimMemory()
         sharedRenderPool.trimMemory(aggressive)
+        activeRenderEngineRegistry.dispatchTrimMemory(aggressive)
         if (aggressive) {
             meshes.trimMemory()
             materials.trimMemory()
