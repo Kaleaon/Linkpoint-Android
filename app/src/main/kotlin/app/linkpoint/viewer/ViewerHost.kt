@@ -391,12 +391,19 @@ class ViewerHost(
             }
         },
         freeSpaceProvider = { dir ->
+            var target: File? = dir
+            while (target != null && !target.exists()) target = target.parentFile
+            val resolved = target ?: app.cacheDir
             runCatching {
-                var target: File? = dir
-                while (target != null && !target.exists()) target = target.parentFile
-                val path = (target ?: app.cacheDir).absolutePath
-                StatFs(path).availableBytes
-            }.getOrElse { dir.usableSpace }
+                val sm = app.getSystemService(android.os.storage.StorageManager::class.java)
+                if (sm != null) {
+                    sm.getAllocatableBytes(sm.getUuidForPath(resolved))
+                } else {
+                    StatFs(resolved.absolutePath).availableBytes
+                }
+            }.getOrElse {
+                runCatching { StatFs(resolved.absolutePath).availableBytes }.getOrDefault(0L)
+            }
         },
         initialGridKey = initialGridCacheKey,
         initialBucketEnabled = CacheBucket.entries.associateWith { prefs.isCacheBucketEnabled(it) },
@@ -455,6 +462,7 @@ class ViewerHost(
 
     fun openNotificationDrawer() {
         notificationDrawerOpen.value = true
+        backgroundNotifications.clearWorldAlerts()
     }
 
     fun closeNotificationDrawer() {
@@ -645,8 +653,10 @@ class ViewerHost(
     val keepWorldSceneInBackground = MutableStateFlow(prefs.keepWorldSceneInBackground)
     /** Lumiya-style auto-reconnect: re-login at last location after an unexpected disconnect. */
     val autoReconnect = MutableStateFlow(prefs.autoReconnect)
-    val notifyImGroup = MutableStateFlow(prefs.notifyImGroup)
+    val notifyPrivateIm = MutableStateFlow(prefs.notifyPrivateIm)
+    val notifyGroupChat = MutableStateFlow(prefs.notifyGroupChat)
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
+    val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
     /** Lumiya-style background chat notification manager (separate channels, unread grouping, deep links). */
     val chatNotifications = BackgroundChatNotificationManager(app)
     /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
@@ -660,6 +670,17 @@ class ViewerHost(
     val visibleActivityCount: StateFlow<Int> = lifecycleTracker.visibleActivityCount
     /** True while at least one UI Activity is started; message notifications post only when false. */
     val appInForeground: StateFlow<Boolean> = lifecycleTracker.appInForeground
+    /** Channel-separated, InboxStyle background notification manager with deep-link routing. */
+    val backgroundNotifications = BackgroundNotificationManager(
+        context = app,
+        session = session,
+        scope = scope,
+        appInForeground = appInForeground,
+        notifyPrivateIm = notifyPrivateIm,
+        notifyGroupChat = notifyGroupChat,
+        notifyLocalChat = notifyLocalChat,
+        notifyWorldAlerts = notifyWorldAlerts,
+    )
 
     /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
     fun onActivityStarted() = lifecycleTracker.onActivityStarted()
@@ -671,8 +692,11 @@ class ViewerHost(
         session.setAppForeground(inForeground)
         chatNotifications.setAppInForeground(inForeground)
         bugReporter.recordBreadcrumb("lifecycle", if (inForeground) "App entered foreground" else "App moved to background")
-        if (inForeground && session.state.value != ConnectionState.DISCONNECTED) {
-            connectivityObserver.refreshNow()
+        if (inForeground) {
+            backgroundNotifications.onAppForegrounded()
+            if (session.state.value != ConnectionState.DISCONNECTED) {
+                connectivityObserver.refreshNow()
+            }
         }
     }
 
@@ -995,6 +1019,7 @@ class ViewerHost(
                 }
             }
         }
+        backgroundNotifications.start()
         startBackgroundMessageNotifications()
         scope.launch {
             session.state.collect { st ->
@@ -1081,6 +1106,8 @@ class ViewerHost(
                     placesDrawerOpen.value = false
                     pendingMapRegionQuery.value = null
                     notificationPresentation.reset()
+                    backgroundNotifications.cancelAllBackgroundNotifications()
+                    chatNotifications.clearAll()
                     subViews.reset()
                     unpackProgress.value = UnpackProgressState.Idle
                     miniMapState.update { it.copy(activeWaypoint = null) }
@@ -1863,7 +1890,7 @@ class ViewerHost(
     private fun stopViewerService() {
         connectivityObserver.stop()
         powerAndWifiLocks.releaseAll()
-        runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
+        val _ = runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
     }
 
     private fun startOrUpdateViewerService(statusText: String = "Connected") {
@@ -1981,6 +2008,43 @@ class ViewerHost(
         )
     }
 
+    /** Routes a tapped background notification deep link to the target chat thread or drawer. */
+    fun handleNotificationDeepLink(deepLink: NotificationDeepLink) {
+        when (deepLink.destination) {
+            NotificationDestination.PRIVATE_IM -> {
+                val targetId = deepLink.targetId
+                if (targetId != null) {
+                    val label = deepLink.displayName?.takeIf { it.isNotBlank() }
+                        ?: session.knownName(targetId)
+                        ?: "Resident"
+                    imTarget.value = targetId to label
+                    backgroundNotifications.clearPrivateIm(targetId)
+                } else {
+                    requestAppNavigation(tab = "CHAT")
+                }
+            }
+            NotificationDestination.GROUP_CHAT -> {
+                val groupId = deepLink.targetId
+                if (groupId != null) {
+                    val label = deepLink.displayName?.takeIf { it.isNotBlank() }
+                        ?: session.groups.value.firstOrNull { it.id == groupId }?.name
+                        ?: "Group"
+                    groupTarget.value = groupId to label
+                    backgroundNotifications.clearGroupChat(groupId)
+                } else {
+                    requestAppNavigation(tab = "CHAT")
+                }
+            }
+            NotificationDestination.LOCAL_CHAT -> {
+                requestAppNavigation(tab = "CHAT")
+                backgroundNotifications.clearLocalChat()
+            }
+            NotificationDestination.WORLD_ALERTS -> {
+                openNotificationDrawer()
+            }
+        }
+    }
+
     fun setActiveChatView(view: ActiveChatView) {
         chatNotifications.setActiveChatView(view)
     }
@@ -2032,74 +2096,12 @@ class ViewerHost(
     }
 
     /**
-     * Lumiya-style background message notifications: while the activity is not
-     * in the foreground (or a conversation is not actively visible) and the session
-     * stays alive in [ViewerService], incoming private IMs, group chats, group notices,
-     * and local chat messages are tracked per conversation and posted to dedicated
-     * grouped Android notification channels (`localChat`, `groupChat`, `privateIM`).
+     * Observes incoming group notices for chat-log persistence and background group-notice
+     * notifications via [chatNotifications] (while [backgroundNotifications] handles private IMs,
+     * group chat, local chat, and world alerts).
      */
     private fun startBackgroundMessageNotifications() {
         chatNotifications.ensureChannels()
-        scope.launch {
-            var lastChatId = -1L
-            var firstEmission = true
-            session.chat.collect { entries ->
-                if (entries.isEmpty()) {
-                    lastChatId = -1L
-                    firstEmission = false
-                    return@collect
-                }
-                if (firstEmission) {
-                    // History loaded at login is not new mail.
-                    firstEmission = false
-                    lastChatId = entries.maxOf { it.id }
-                    return@collect
-                }
-                val fresh = entries.filter { it.id > lastChatId }
-                lastChatId = maxOf(lastChatId, entries.maxOf { it.id })
-                for (e in fresh) {
-                    chatNotifications.onIncomingChatEntry(
-                        entry = e,
-                        selfId = session.selfId,
-                        notifyImGroup = notifyImGroup.value,
-                        notifyLocalChat = notifyLocalChat.value,
-                    )
-                }
-            }
-        }
-        scope.launch {
-            val lastSeenGroupMsgIds = HashMap<UUID, Long>()
-            var firstEmission = true
-            session.groupChat.collect { byGroup ->
-                if (byGroup.isEmpty()) {
-                    lastSeenGroupMsgIds.clear()
-                    firstEmission = false
-                    return@collect
-                }
-                if (firstEmission) {
-                    firstEmission = false
-                    for ((gid, list) in byGroup) {
-                        lastSeenGroupMsgIds[gid] = list.maxOfOrNull { it.id } ?: -1L
-                    }
-                    return@collect
-                }
-                for ((gid, list) in byGroup) {
-                    if (list.isEmpty()) continue
-                    val prevId = lastSeenGroupMsgIds[gid] ?: -1L
-                    val fresh = list.filter { it.id > prevId }
-                    lastSeenGroupMsgIds[gid] = maxOf(prevId, list.maxOf { it.id })
-                    if (fresh.isEmpty()) continue
-                    val groupName = session.groups.value.firstOrNull { it.id == gid }?.name ?: "Group"
-                    for (g in fresh) {
-                        chatNotifications.onIncomingGroupChat(
-                            entry = g,
-                            groupName = groupName,
-                            notifyImGroup = notifyImGroup.value,
-                        )
-                    }
-                }
-            }
-        }
         scope.launch {
             val seenNoticeIds = HashSet<UUID>()
             var firstEmission = true
@@ -2142,7 +2144,7 @@ class ViewerHost(
                     }
                     chatNotifications.onIncomingGroupNotice(
                         notice = notice,
-                        notifyImGroup = notifyImGroup.value,
+                        notifyImGroup = notifyGroupChat.value,
                     )
                 }
             }
@@ -2155,6 +2157,7 @@ class ViewerHost(
         autoReconnectController.cancel()
         userInitiatedLogout = true
         lastDisconnectNotice.value = null
+        backgroundNotifications.cancelAllBackgroundNotifications()
         chatNotifications.clearAll()
         scope.launch {
             activeBeacon.value = null
@@ -2213,7 +2216,7 @@ class ViewerHost(
         val target = regionName.trim()
         if (target.isEmpty()) return
         scope.launch {
-            runCatching { session.teleport(target, x, y, z) }
+            val _ = runCatching { session.teleport(target, x, y, z) }
         }
     }
 
@@ -2221,7 +2224,7 @@ class ViewerHost(
     fun teleportToHistoryLocation(entry: TeleportHistoryEntry) {
         if (session.state.value != ConnectionState.CONNECTED) return
         scope.launch {
-            runCatching {
+            val _ = runCatching {
                 if (!session.teleportToHistoryEntry(entry)) {
                     session.teleport(entry.regionName, entry.x, entry.y, entry.z)
                 }
@@ -2415,7 +2418,7 @@ class ViewerHost(
         val dest = pendingTeleportPrompt.value ?: return
         pendingTeleportPrompt.value = null
         scope.launch {
-            runCatching {
+            val _ = runCatching {
                 session.teleport(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
             }
         }
@@ -2667,8 +2670,10 @@ class ViewerHost(
             session.state.value == ConnectionState.RECONNECTING
         powerAndWifiLocks.syncWifiLock(keepWifiOn = on, sessionActive = active)
     }
-    fun setNotifyImGroup(on: Boolean) { prefs.notifyImGroup = on; notifyImGroup.value = on }
+    fun setNotifyPrivateIm(on: Boolean) { prefs.notifyPrivateIm = on; notifyPrivateIm.value = on }
+    fun setNotifyGroupChat(on: Boolean) { prefs.notifyGroupChat = on; notifyGroupChat.value = on }
     fun setNotifyLocalChat(on: Boolean) { prefs.notifyLocalChat = on; notifyLocalChat.value = on }
+    fun setNotifyWorldAlerts(on: Boolean) { prefs.notifyWorldAlerts = on; notifyWorldAlerts.value = on }
 
     fun setAuroraGodRaysEnabled(enabled: Boolean) {
         prefs.auroraGodRaysEnabled = enabled
@@ -3422,7 +3427,7 @@ class ViewerHost(
                 .take(300)
                 .toList()
             if (missing.isNotEmpty()) {
-                runCatching { resolveNamesForObjects(missing, maxRequests = 300, timeoutMs = 1200L) }
+                val _ = runCatching { resolveNamesForObjects(missing, maxRequests = 300, timeoutMs = 1200L) }
             }
         }
 
@@ -3817,6 +3822,7 @@ class ViewerHost(
             groupInspectorState.value = null
             parcelInspectorJob?.cancel()
             parcelInspectorState.value = null
+            backgroundNotifications.cancelAllBackgroundNotifications()
             peopleHubTab.value = null
             if (session.state.value != ConnectionState.DISCONNECTED) {
                 activeBeacon.value = null
@@ -3861,7 +3867,7 @@ class ViewerHost(
     /** Manual cleanup invoked only when the resident explicitly taps the banner button. */
     fun deleteUnpackedBox(localId: Long) {
         if (session.state.value == ConnectionState.CONNECTED) {
-            runCatching { session.deleteObject(localId) }
+            val _ = runCatching { session.deleteObject(localId) }
         }
         unpackProgress.value = UnpackProgressState.Idle
     }
@@ -3895,7 +3901,7 @@ class ViewerHost(
                     if (selfId != null) {
                         for (obj in candidates) {
                             if (obj.ownerId == selfId && obj.fullId != null && !session.objectProperties.value.containsKey(obj.fullId)) {
-                                runCatching { session.inspectObject(obj.localId) }
+                                val _ = runCatching { session.inspectObject(obj.localId) }
                             }
                         }
                     }
@@ -3949,7 +3955,7 @@ class ViewerHost(
                 }
 
                 if (loadFailure != null) {
-                    runCatching { session.takeObject(targetObj.localId) }
+                    val _ = runCatching { session.takeObject(targetObj.localId) }
                     unpackProgress.value = UnpackProgressState.Error(
                         boxName,
                         "$loadFailure Box returned to Inventory.",
@@ -3959,7 +3965,7 @@ class ViewerHost(
 
                 val resolvedContents = contents
                 if (resolvedContents == null) {
-                    runCatching { session.takeObject(targetObj.localId) }
+                    val _ = runCatching { session.takeObject(targetObj.localId) }
                     unpackProgress.value = UnpackProgressState.Error(
                         boxName,
                         "Timed out reading contents of \"$boxName\". Box returned to Inventory.",
@@ -3968,7 +3974,7 @@ class ViewerHost(
                 }
 
                 if (resolvedContents.isEmpty()) {
-                    runCatching { session.takeObject(targetObj.localId) }
+                    val _ = runCatching { session.takeObject(targetObj.localId) }
                     unpackProgress.value = UnpackProgressState.Error(
                         boxName,
                         "No copyable items were found inside \"$boxName\" (it may use a touch-to-unpack script — try wearing or touching it in-world). Box returned to Inventory.",
@@ -4017,10 +4023,9 @@ class ViewerHost(
                             return@repeat
                         }
                     }
-
                     if (verified) {
                         unpackProgress.value = UnpackProgressState.Working(boxName, "Returning box to Inventory…")
-                        runCatching { session.takeObject(targetObj.localId) }
+                        val _ = runCatching { session.takeObject(targetObj.localId) }
                         unpackProgress.value = UnpackProgressState.Done(
                             boxName,
                             "Copied $copied item${if (copied == 1) "" else "s"} into \"$boxName\" and returned the box to Inventory.",

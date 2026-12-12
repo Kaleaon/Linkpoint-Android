@@ -1,4 +1,4 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
     <string name="render_engine_filament_name">Filament (PBR)</string>
     <string name="render_engine_filament_subtitle">Physically based PBR materials, sky IBL, cascaded sun shadows, and bloom</string>
     <string name="render_engine_gles_name">OpenGL ES (Lumiya)</string>
@@ -222,7 +222,7 @@
     <string name="settings_rlva_trusted_owner_uuid_label">Trusted Owner UUID</string>
     <string name="settings_rlva_trusted_owner_add">Add</string>
     <string name="settings_rlva_trusted_owner_empty">No trusted owners added yet. Paste an avatar UUID above to allow their objects.</string>
-    <string name="settings_rlva_trusted_owner_invalid" tools:ignore="TypographyDashes">Enter a valid non-zero UUID (e.g. 12345678-1234-1234-1234-123456789abc).</string>
+    <string name="settings_rlva_trusted_owner_invalid">Enter a valid non-zero UUID (e.g. a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Remove trusted owner %1$s</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint is an open-source third-party viewer. It is not made by, affiliated with, or endorsed by Linden Lab. Second Life is a trademark of Linden Lab.</string>
@@ -312,4 +312,17 @@
         <item quantity="one">Permanently removes %1$d recorded MCP tool-call audit entry.</item>
         <item quantity="other">Permanently removes all %1$d recorded MCP tool-call audit entries.</item>
     </plurals>
+    <string name="settings_notification_channel_shortcut">Android channel settings (%1$s)</string>
+    <string name="settings_notify_private_im_title">Private IM Notifications in Background</string>
+    <string name="settings_notify_private_im_summary_on">Active — direct IMs and object IMs notify on the Private IMs channel while backgrounded</string>
+    <string name="settings_notify_private_im_summary_off">Off — private IMs stay quiet while backgrounded</string>
+    <string name="settings_notify_group_chat_title">Group Chat Notifications in Background</string>
+    <string name="settings_notify_group_chat_summary_on">Active — incoming group chat notifies on the Group Chat channel while backgrounded</string>
+    <string name="settings_notify_group_chat_summary_off">Off — group chat stays quiet while backgrounded</string>
+    <string name="settings_notify_local_chat_title">Local Chat Notifications in Background</string>
+    <string name="settings_notify_local_chat_summary_on">Active — nearby local chat notifies on the Local Chat channel while backgrounded</string>
+    <string name="settings_notify_local_chat_summary_off">Off — nearby chat stays quiet in the background</string>
+    <string name="settings_notify_world_alerts_title">World Alert Notifications in Background</string>
+    <string name="settings_notify_world_alerts_summary_on">Active — teleport lures, friend requests, offers, and script dialogs notify unless Do Not Disturb is on</string>
+    <string name="settings_notify_world_alerts_summary_off">Off — world alerts stay inside the Notification Center drawer</string>
 </resources>
