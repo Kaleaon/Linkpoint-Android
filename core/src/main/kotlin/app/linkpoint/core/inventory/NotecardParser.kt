@@ -74,6 +74,26 @@ object NotecardParser {
         return decodeCleanUtf8(assetBytes, startOffset, assetBytes.size - startOffset)
     }
 
+    /** True when [assetBytes] already starts with a `Linden text version ` header (after optional BOM/whitespace). */
+    fun isLindenNotecard(assetBytes: ByteArray): Boolean {
+        if (assetBytes.isEmpty()) return false
+        val startOffset = skipUtf8Bom(assetBytes)
+        val headerStart = skipHorizontalWhitespace(assetBytes, startOffset, assetBytes.size)
+        return startsWithAt(assetBytes, headerStart, HEADER_PREFIX)
+    }
+
+    /**
+     * Ensures [assetBytes] is wrapped in `Linden text version 2` format before grid upload.
+     * Already-wrapped Linden notecards are returned unchanged; plain UTF-8 text is encoded via
+     * [encodeLindenNotecard].
+     */
+    fun ensureLindenNotecard(assetBytes: ByteArray): ByteArray {
+        if (isLindenNotecard(assetBytes)) return assetBytes
+        val startOffset = skipUtf8Bom(assetBytes)
+        val plainText = decodeCleanUtf8(assetBytes, startOffset, assetBytes.size - startOffset)
+        return encodeLindenNotecard(plainText)
+    }
+
     /** Encodes a plain UTF-8 string into a standard `Linden text version 2` notecard payload. */
     fun encodeLindenNotecard(bodyText: String): ByteArray {
         val utf8Body = bodyText.toByteArray(Charsets.UTF_8)

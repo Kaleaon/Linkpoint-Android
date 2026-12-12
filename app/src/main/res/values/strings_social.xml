@@ -133,6 +133,64 @@
     <string name="social_profile_extras_save_notes">Save Notes</string>
     <string name="social_profile_extras_offer_tp">Offer TP</string>
     <string name="social_profile_extras_add_friend">Add Friend</string>
+    <string name="social_profile_tab_about">About</string>
+    <string name="social_profile_tab_groups">Groups</string>
+    <string name="social_profile_tab_picks">Picks</string>
+    <string name="social_profile_tab_classifieds">Classifieds</string>
+    <string name="social_profile_tab_notes">Notes</string>
+    <string name="social_profile_your_resident_profile">Your Resident Profile</string>
+    <string name="social_profile_resident_profile">Resident Profile</string>
+    <string name="social_profile_edit_display_name">Edit Display Name</string>
+    <string name="social_profile_display_name_dialog_title">Edit Display Name</string>
+    <string name="social_profile_display_name_input_label">Display Name (%1$d/31)</string>
+    <string name="social_profile_display_name_cooldown_hint">Second Life allows changing your display name once every 7 days.</string>
+    <string name="social_profile_display_name_cooldown_until">Next change available after %1$s.</string>
+    <string name="social_profile_display_name_save">Update Name</string>
+    <string name="social_profile_display_name_saving">Updating…</string>
+    <string name="social_profile_display_name_updated">Display name updated to %1$s.</string>
+    <string name="social_profile_display_name_empty_error">Display name cannot be empty.</string>
+    <string name="social_profile_display_name_too_long_error">Display name must be 31 characters or fewer.</string>
+    <string name="social_profile_display_name_invalid_chars_error">Display name cannot contain line breaks or control characters.</string>
+    <string name="social_profile_display_name_unavailable">This grid does not support custom display names.</string>
+    <string name="social_profile_groups_header">Public Groups (%1$d)</string>
+    <string name="social_profile_groups_empty">No public groups listed.</string>
+    <string name="social_profile_groups_tap_to_inspect">Tap to inspect group</string>
+    <string name="social_profile_group_loading">Loading group profile…</string>
+    <string name="social_profile_group_unavailable">Group profile unavailable for %1$s.</string>
+    <string name="social_profile_group_charter_empty">No group charter provided.</string>
+    <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
+    <plurals name="social_profile_group_members">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
+    <plurals name="social_profile_group_roles">
+        <item quantity="one">%1$d role</item>
+        <item quantity="other">%1$d roles</item>
+    </plurals>
+    <string name="social_profile_group_open_enrollment">Open enrollment</string>
+    <string name="social_profile_group_invite_only">Invite only</string>
+    <string name="social_profile_group_free">Free</string>
+    <string name="social_profile_group_fee">Fee: L$%1$d</string>
+    <string name="social_profile_portraits_title">Profile Portraits</string>
+    <string name="social_profile_portrait_second_life">Second Life</string>
+    <string name="social_profile_portrait_first_life">First Life</string>
+    <string name="social_profile_portrait_pick_from_inventory">Pick from Inventory</string>
+    <string name="social_profile_portrait_change">Change Portrait</string>
+    <string name="social_profile_portrait_clear">Clear Portrait</string>
+    <string name="social_profile_portrait_not_set">No portrait selected</string>
+    <string name="social_profile_portrait_advanced_uuid_show">Advanced: Manual UUID</string>
+    <string name="social_profile_portrait_advanced_uuid_hide">Hide Manual UUID</string>
+    <string name="social_texture_picker_title_sl">Pick Second Life Portrait</string>
+    <string name="social_texture_picker_title_fl">Pick First Life Photo</string>
+    <string name="social_texture_picker_search_label">Search inventory textures</string>
+    <string name="social_texture_picker_search_placeholder">Filter by texture name or folder…</string>
+    <string name="social_texture_picker_loading">Loading inventory textures…</string>
+    <string name="social_texture_picker_empty">No textures found in loaded inventory folders.</string>
+    <string name="social_texture_picker_load_more">Load Textures Folder</string>
+    <string name="social_display_name_format_title">Display Name Format</string>
+    <string name="social_display_name_format_display_only">Display Name only</string>
+    <string name="social_display_name_format_display_and_username">Display Name (username)</string>
+    <string name="social_display_name_format_legacy_only">Legacy username only</string>
     <string name="social_social_and_rlva_requests">Requests: %1$s</string>
     <string name="social_social_and_rlva_deny">Deny</string>
     <string name="social_social_and_rlva_grant">Grant</string>
@@ -204,7 +262,6 @@
     <string name="social_voice_call_accept">Accept</string>
     <string name="social_voice_call_decline">Decline</string>
     <string name="social_info_detach">Detach</string>
-    <string name="social_info_add_layer">Add Layer</string>
     <string name="social_info_copy_to_folder">Copy to Folder…</string>
     <string name="social_info_create_link">Create Link…</string>
     <string name="social_info_create_link_for">Create Link for \"%1$s\"</string>
@@ -226,7 +283,6 @@
     <string name="social_info_attach_to_slot">Attach to slot</string>
     <string name="social_info_rez_in_world">Rez in World</string>
     <string name="social_info_updates_wearable_layer_outfit">Updates %1$s wearable layer &amp; Current Outfit</string>
-    <string name="social_info_wear_on_top_of_layers">Wear on top of existing %1$s layers</string>
     <string name="social_info_remove_from_layer">Remove from %1$s</string>
     <string name="social_info_protected_system_folders">Protected system folders cannot be renamed, moved, or deleted.</string>
     <string name="social_info_from_sender">From %1$s</string>
@@ -239,4 +295,30 @@
     <string name="social_info_invited_by">Invited by %1$s</string>
     <string name="social_people_request_teleport">Request Teleport</string>
     <string name="social_people_pay_linden">Pay L$</string>
+    <string name="notif_channel_local_chat_name">Local Chat</string>
+    <string name="notif_channel_local_chat_desc">Nearby local chat and in-world object messages</string>
+    <string name="notif_channel_group_chat_name">Group Chat &amp; Notices</string>
+    <string name="notif_channel_group_chat_desc">Group chat conversations and group notices</string>
+    <string name="notif_channel_private_im_name">Private Instant Messages</string>
+    <string name="notif_channel_private_im_desc">Direct instant messages from residents</string>
+    <plurals name="notif_summary_local_chat">
+        <item quantity="one">%1$d new local chat message</item>
+        <item quantity="other">%1$d new local chat messages</item>
+    </plurals>
+    <plurals name="notif_summary_group_chat">
+        <item quantity="one">%1$d new group message</item>
+        <item quantity="other">%1$d new group messages</item>
+    </plurals>
+    <plurals name="notif_summary_private_im">
+        <item quantity="one">%1$d new instant message</item>
+        <item quantity="other">%1$d new instant messages</item>
+    </plurals>
+    <plurals name="notif_unread_messages">
+        <item quantity="one">%1$d unread message</item>
+        <item quantity="other">%1$d unread messages</item>
+    </plurals>
+    <plurals name="notif_conversation_count">
+        <item quantity="one">%1$d conversation</item>
+        <item quantity="other">%1$d conversations</item>
+    </plurals>
 </resources>
