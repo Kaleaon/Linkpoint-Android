@@ -60,6 +60,16 @@ class Circuit @JvmOverloads constructor(
     internal val unansweredPingCount: Int get() = synchronized(pingLock) { unansweredPings }
     @Volatile var isTimedOut: Boolean = false; private set
 
+    /**
+     * When a datagram last arrived on the *current* socket (0 = none yet). [rebind] resets
+     * this, and a datagram received on the pre-rebind socket never stamps it, so a handover
+     * probe can tell "the simulator answered on the new socket" apart from a stale
+     * pre-handover datagram that was only processed after the rebind. The stamp/reset pair
+     * is serialized on [socketLock] against the socket swap, so the distinction is exact
+     * rather than a wall-clock comparison against a baseline captured before the rebind.
+     */
+    @Volatile var lastReceivedOnCurrentSocketAt: Long = 0L; private set
+
     private val _messages = MutableSharedFlow<Received>(extraBufferCapacity = 512, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val messages: SharedFlow<Received> = _messages
 
@@ -93,6 +103,7 @@ class Circuit @JvmOverloads constructor(
             val fresh = DatagramSocket().apply { soTimeout = 500 }
             old = socket
             socket = fresh
+            lastReceivedOnCurrentSocketAt = 0L
         }
         runCatching { old.close() }.getOrNull()
         val now = monotonicClock()
@@ -149,6 +160,11 @@ class Circuit @JvmOverloads constructor(
             val packet = try { PacketCodec.decode(buf, dp.length) } catch (_: IllegalArgumentException) { continue }
             val now = monotonicClock()
             lastReceivedAt = now
+            // Only a datagram that arrived on the socket still current now proves the
+            // post-rebind path works; one queued on the old socket must not stamp this.
+            synchronized(socketLock) {
+                if (socket === s) lastReceivedOnCurrentSocketAt = if (now == 0L) 1L else now
+            }
             synchronized(pingLock) {
                 pingSilenceAnchorAt = now
                 lastPingSentAt = 0L
