@@ -1244,9 +1244,7 @@ class Materials(
             "god_rays",
             "weather_precip",
         )
-    }
 
-    companion object {
         const val DEFAULT_MAX_UNLIT_INSTANCES: Int = 512
         const val DEFAULT_MAX_LIT_INSTANCES: Int = 512
         const val DEFAULT_MAX_LIT_MASKED_INSTANCES: Int = 256
