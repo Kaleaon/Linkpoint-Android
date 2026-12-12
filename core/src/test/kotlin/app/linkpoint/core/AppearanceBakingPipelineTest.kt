@@ -710,7 +710,8 @@ class AppearanceBakingPipelineTest {
                 assertTrue(session.wearItem(shirt))
 
                 waitUntil(timeoutMs = 5_000) {
-                    session.appearanceSyncState.value is app.linkpoint.core.model.AppearanceSyncState.Failed
+                    sim.cachedTextureQueries.isNotEmpty() &&
+                        session.appearanceSyncState.value is app.linkpoint.core.model.AppearanceSyncState.Failed
                 }
 
                 val syncState = session.appearanceSyncState.value
