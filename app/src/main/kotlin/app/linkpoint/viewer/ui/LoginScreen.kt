@@ -1434,12 +1434,12 @@ fun LoginScreen(host: ViewerHost) {
             val soundButton: @Composable () -> Unit = {
                 ThemedButton(
                     onClick = { startupOverlay = StartupOverlay.SOUND },
+                    variant = ThemedButtonVariant.OUTLINED,
                     shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("login_sound_button"),
-                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))

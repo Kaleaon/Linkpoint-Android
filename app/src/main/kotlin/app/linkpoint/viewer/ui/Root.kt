@@ -641,9 +641,9 @@ private fun UriChatCommandConfirmDialog(host: ViewerHost) {
             ) {
                 ThemedButton(
                     onClick = host::dismissPendingChatCommand,
+                    variant = ThemedButtonVariant.OUTLINED,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_cancel"),
-                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Text(stringResource(R.string.shell_login_cancel))
                 }
@@ -711,8 +711,8 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                     ) {
                         ThemedButton(
                             onClick = host::dismissGroupInspector,
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
                             Text(stringResource(R.string.uri_dialog_close))
                         }
@@ -787,9 +787,9 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                         } else {
                             ThemedButton(
                                 onClick = {},
+                                variant = ThemedButtonVariant.OUTLINED,
                                 enabled = false,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.uri_group_inspector_invite_only))
                             }
@@ -850,8 +850,8 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                     ) {
                         ThemedButton(
                             onClick = host::dismissParcelInspector,
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
                             Text(stringResource(R.string.uri_dialog_close))
                         }
@@ -891,10 +891,10 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                                     host.dismissParcelInspector()
                                     host.openProfile(ownerId, ownerName)
                                 },
+                                variant = ThemedButtonVariant.OUTLINED,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("uri_parcel_inspector_owner"),
-                                variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.commerce_grid_search_owner_profile))
                             }
