@@ -452,9 +452,8 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                                         host = host,
                                         returnTab = returnTab,
                                         onReturnTab = {
-                                            val targetTab = returnTab
+                                            returnTab?.let { tab = it }
                                             returnTab = null
-                                            if (targetTab != null) tab = targetTab
                                         },
                                     )
                                 }
