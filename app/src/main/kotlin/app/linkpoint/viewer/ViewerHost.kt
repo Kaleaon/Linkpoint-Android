@@ -940,7 +940,48 @@ class ViewerHost(
             if (session.state.value != ConnectionState.DISCONNECTED) {
                 connectivityObserver.refreshNow()
             }
+            syncVoiceAndMediaForegroundService(foregroundEligible = true)
         }
+    }
+
+    private fun currentVoiceServiceSyncSnapshot(): VoiceServiceSyncSnapshot {
+        val pa = parcelAudio.state.value
+        return VoiceServiceSyncSnapshot(
+            voiceState = session.voice.state.value,
+            microphoneMuted = session.voice.microphoneMuted.value,
+            activeCallLabel = session.voice.activeCallLabel.value,
+            musicName = pa.music.name,
+            mediaActive = pa.isAnyStreamActive,
+            nowPlayingBanner = pa.nowPlayingBanner,
+            masterMuted = audioSettings.value.masterMuted,
+        )
+    }
+
+    private fun syncVoiceAndMediaForegroundService(
+        snapshot: VoiceServiceSyncSnapshot = currentVoiceServiceSyncSnapshot(),
+        foregroundEligible: Boolean = appInForeground.value,
+    ) {
+        reconcileForegroundServiceOnForegroundReturn(
+            connectionState = session.state.value,
+            onSync = { statusText ->
+                val voiceActive = snapshot.voiceState == VoiceSessionState.CONNECTED ||
+                    snapshot.voiceState == VoiceSessionState.CONNECTING
+                scope.launch(Dispatchers.Main.immediate) {
+                    ViewerService.syncMediaAndVoice(
+                        context = app,
+                        statusText = statusText,
+                        voiceActive = voiceActive,
+                        voiceConnecting = snapshot.voiceState == VoiceSessionState.CONNECTING,
+                        voiceMuted = snapshot.microphoneMuted,
+                        voiceCallLabel = snapshot.activeCallLabel,
+                        mediaActive = snapshot.mediaActive,
+                        nowPlaying = snapshot.nowPlayingBanner,
+                        foregroundEligible = foregroundEligible,
+                        masterMuted = snapshot.masterMuted,
+                    )
+                }
+            },
+        )
     }
 
     private fun activeGridLabel(): String = (retainedGrid ?: Grid.byKey(prefs.gridKey, customGrids.value)).label
@@ -1792,6 +1833,16 @@ class ViewerHost(
 
     fun acceptIncomingVoiceCall(callId: String? = null) {
         VoiceCallNotifications.dismissIncomingCall(app)
+        val pending = session.voice.incomingCall.value
+        if (appInForeground.value && pending != null && (callId == null || pending.callId == callId)) {
+            syncVoiceAndMediaForegroundService(
+                snapshot = currentVoiceServiceSyncSnapshot().copy(
+                    voiceState = VoiceSessionState.CONNECTING,
+                    activeCallLabel = pending.label,
+                ),
+                foregroundEligible = true,
+            )
+        }
         scope.launch {
             val _ = runCatching { session.acceptIncomingVoiceCall(callId) }
         }
@@ -4659,6 +4710,23 @@ internal fun bindForegroundLifecycle(
     appInForeground.collect { inForeground ->
         session.setForeground(inForeground)
     }
+}
+
+/**
+ * Reconciles [ViewerService] foreground service types when returning to the foreground if the
+ * session is [ConnectionState.CONNECTED] or [ConnectionState.RECONNECTING].
+ * Extracted as an internal top-level helper so pure-JVM tests can verify the exact gating.
+ */
+internal fun reconcileForegroundServiceOnForegroundReturn(
+    connectionState: ConnectionState,
+    onSync: (statusText: String) -> Unit,
+): Boolean {
+    if (connectionState != ConnectionState.CONNECTED && connectionState != ConnectionState.RECONNECTING) {
+        return false
+    }
+    val statusText = if (connectionState == ConnectionState.RECONNECTING) "Reconnecting…" else "Connected"
+    onSync(statusText)
+    return true
 }
 
 /**
