@@ -215,7 +215,7 @@ internal class CofSyncCoordinator(
                                 anyCreateFailed = true
                                 continue
                             }
-                        if (parsed == Messages.NULL_UUID || parsed == pending.targetId) {
+                        if (parsed == Messages.NULL_UUID || parsed == pending.targetId || parsed == cofId) {
                             needsCofRefresh = true
                             continue
                         }
@@ -298,8 +298,7 @@ internal class CofSyncCoordinator(
         val deletableIds =
             uniqueIds.filter { linkId ->
                 val entry = cofById[linkId] ?: return@filter false
-                (entry.assetType == ViewerSession.AT_LINK || entry.assetType == ViewerSession.AT_LINK_FOLDER) &&
-                    entry.id != entry.assetId
+                entry.isLink && entry.assetId != null && entry.id != entry.assetId
             }
         val nonLinkLocalRemoveIds = uniqueIds - deletableIds.toSet()
         val deletedIds = HashSet<UUID>(deletableIds.size)
