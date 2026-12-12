@@ -4,6 +4,7 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.ImDialog
@@ -164,7 +165,7 @@ class NotecardSafetyAndInventoryActionsTest {
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
-        val session = ViewerSession(http = http, scope = scope)
+        val session = ViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, "http://sim.test/seed"))
             eventually { session.capabilities.value["FetchInventoryDescendents2"] }
@@ -279,7 +280,7 @@ class NotecardSafetyAndInventoryActionsTest {
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
-        val session = ViewerSession(http = http, scope = scope)
+        val session = ViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, "http://sim.test/seed"))
             eventually { session.capabilities.value["FetchInventoryDescendents2"] }
@@ -375,7 +376,7 @@ class NotecardSafetyAndInventoryActionsTest {
             }
         }
 
-        val session = ViewerSession(http = http, scope = scope)
+        val session = ViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, "http://sim.test/seed"))
             eventually { session.capabilities.value["FetchInventoryDescendents2"] }
