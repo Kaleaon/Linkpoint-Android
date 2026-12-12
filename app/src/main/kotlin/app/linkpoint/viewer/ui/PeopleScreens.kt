@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -45,14 +46,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +73,7 @@ import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.ui.components.LinkpointBadge
@@ -71,6 +82,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import coil3.compose.AsyncImage
 import java.util.UUID
 import kotlin.math.PI
@@ -210,9 +222,79 @@ internal object RadarAccessibility {
         }
     }
 
-    fun buildRadarCanvasSemantics(summary: String): SemanticsPropertyReceiver.() -> Unit = {
-        role = Role.Image
+    fun findNearestAvatar(nearby: List<NearbyAvatar>, selfPosition: FloatArray?): NearbyAvatar? {
+        if (nearby.isEmpty()) return null
+        val self = selfPosition?.takeIf {
+            it.size >= 2 && it[0].isFinite() && it[1].isFinite()
+        }
+        return nearby.minByOrNull { avatar ->
+            avatar.distance?.takeIf { it.isFinite() && it >= 0.0 }
+                ?: if (self != null) {
+                    hypot((avatar.x - self[0]).toDouble(), (avatar.y - self[1]).toDouble())
+                } else {
+                    Double.MAX_VALUE
+                }
+        }
+    }
+
+    fun buildRadarCanvasSemantics(
+        summary: String,
+        nearestAvatar: NearbyAvatar? = null,
+        tapToTeleportMode: Boolean = false,
+        hideNames: Boolean = false,
+        onSelectNearest: ((NearbyAvatar) -> Unit)? = null,
+        onActivateCenter: (() -> Unit)? = null,
+    ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = summary
+        val actions = buildList {
+            if (nearestAvatar != null && onSelectNearest != null) {
+                val targetName = if (hideNames) {
+                    "nearest resident"
+                } else {
+                    nearestAvatar.name?.takeIf { it.isNotBlank() } ?: "nearest resident"
+                }
+                add(
+                    CustomAccessibilityAction("Select $targetName") {
+                        onSelectNearest(nearestAvatar)
+                        true
+                    },
+                )
+            }
+            if (onActivateCenter != null) {
+                val centerLabel = if (tapToTeleportMode) {
+                    "Teleport to region center"
+                } else {
+                    "Walk to region center"
+                }
+                add(
+                    CustomAccessibilityAction(centerLabel) {
+                        onActivateCenter()
+                        true
+                    },
+                )
+            }
+        }
+        if (actions.isNotEmpty()) {
+            stateDescription = if (tapToTeleportMode) "Tap mode: Teleport" else "Tap mode: Walk To"
+            customActions = actions
+        } else {
+            role = Role.Image
+        }
+    }
+
+    fun handleRadarKeyEvent(
+        key: Key,
+        type: KeyEventType,
+        onActivate: () -> Unit,
+    ): Boolean {
+        if (type != KeyEventType.KeyDown) return false
+        return when (key) {
+            Key.Enter, Key.Spacebar, Key.DirectionCenter -> {
+                onActivate()
+                true
+            }
+            else -> false
+        }
     }
 }
 
@@ -368,6 +450,9 @@ fun FriendsScreen(host: ViewerHost) {
     val friends by host.session.friends.collectAsState()
     val contacts by host.contacts.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val peopleEntries = remember { host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_PEOPLE) }
+    val activePeopleSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_PEOPLE] ?: "all"
     var profileOf by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmRemoveFriend by remember { mutableStateOf<Friend?>(null) }
     var moreActionsFriend by remember { mutableStateOf<Friend?>(null) }
@@ -576,13 +661,32 @@ fun FriendsScreen(host: ViewerHost) {
                 Text(stringResource(R.string.social_people_my_profile))
             }
         }
+        ThemedSegmentedSubViewBar(
+            entries = peopleEntries,
+            selectedId = activePeopleSubView,
+            onSelect = { host.subViews.select(ScreenSubViewRegistry.SCREEN_PEOPLE, it) },
+            testTagProvider = { entry -> "people_tab_${entry.id}" },
+        )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        if (friends.isEmpty()) {
+        val filteredFriends = remember(friends, activePeopleSubView) {
+            when (activePeopleSubView) {
+                "online" -> friends.filter { it.online == true }
+                "offline" -> friends.filter { it.online != true }
+                else -> friends
+            }
+        }
+        if (filteredFriends.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                Empty("The grid sent no friends list.")
+                Empty(
+                    when (activePeopleSubView) {
+                        "online" -> "No friends online right now."
+                        "offline" -> "No offline friends."
+                        else -> "The grid sent no friends list."
+                    },
+                )
             }
         } else {
-            val sorted = friends.sortedWith(compareByDescending<Friend> { it.online == true }.thenBy { it.name ?: "~" })
+            val sorted = filteredFriends.sortedWith(compareByDescending<Friend> { it.online == true }.thenBy { it.name ?: "~" })
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(vertical = 4.dp),
@@ -750,9 +854,20 @@ fun FriendsScreen(host: ViewerHost) {
 
 @Composable
 fun RadarScreen(host: ViewerHost) {
-    val nearby by host.session.nearby.collectAsState()
+    val rawNearby by host.session.nearby.collectAsState()
     val region by host.session.region.collectAsState()
     val friends by host.session.friends.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val radarEntries = remember { host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_RADAR) }
+    val activeRadarSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_RADAR] ?: "nearby"
+    val nearby = remember(rawNearby, friends, activeRadarSubView) {
+        if (activeRadarSubView == "friends") {
+            val friendIds = friends.mapTo(HashSet()) { it.id }
+            rawNearby.filter { it.id in friendIds }
+        } else {
+            rawNearby
+        }
+    }
     val mutedIds by host.session.mutedIds.collectAsState()
     val autoPilot by host.session.autoPilot.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
@@ -903,10 +1018,36 @@ fun RadarScreen(host: ViewerHost) {
                                 .background(lp.overlayScrim.copy(alpha = if (navChrome == NavChrome.PIP_BOY) 0.54f else 0.42f)),
                         )
                     }
+                    val selfPosArray = agentPosState.value?.let { floatArrayOf(it.x, it.y, it.z) }
+                    val nearestAvatar = remember(nearby, selfPosArray) {
+                        RadarAccessibility.findNearestAvatar(nearby, selfPosArray)
+                    }
+                    val activateRegionCenter: () -> Unit = {
+                        val safeZ = host.session.agentPosition.value?.z ?: 30f
+                        if (tapToTeleportMode) {
+                            host.session.teleportLocal(128f, 128f, safeZ)
+                        } else {
+                            host.session.startAutoPilotTo(128f, 128f, safeZ)
+                        }
+                    }
                     Canvas(
                         Modifier
                             .fillMaxSize()
                             .testTag("radar_canvas")
+                            .focusable()
+                            .onKeyEvent { event ->
+                                RadarAccessibility.handleRadarKeyEvent(
+                                    key = event.key,
+                                    type = event.type,
+                                    onActivate = {
+                                        if (nearestAvatar != null) {
+                                            selectedAvatarId = nearestAvatar.id
+                                        } else {
+                                            activateRegionCenter()
+                                        }
+                                    },
+                                )
+                            }
                             .pointerInput(nearby, tapToTeleportMode) {
                                 detectTapGestures { offset ->
                                     val w = size.width.toFloat()
@@ -937,7 +1078,16 @@ fun RadarScreen(host: ViewerHost) {
                                     }
                                 }
                             }
-                            .semantics(properties = RadarAccessibility.buildRadarCanvasSemantics(radarSummary)),
+                            .semantics(
+                                properties = RadarAccessibility.buildRadarCanvasSemantics(
+                                    summary = radarSummary,
+                                    nearestAvatar = nearestAvatar,
+                                    tapToTeleportMode = tapToTeleportMode,
+                                    hideNames = hideNames,
+                                    onSelectNearest = { avatar -> selectedAvatarId = avatar.id },
+                                    onActivateCenter = activateRegionCenter,
+                                ),
+                            ),
                     ) {
                         val scopeCenter = Offset(size.width / 2f, size.height / 2f)
                         val scopeRadius = min(size.width, size.height) * 0.46f
@@ -1516,6 +1666,7 @@ fun RadarScreen(host: ViewerHost) {
                         },
                         modifier = Modifier
                             .testTag("radar_row_${a.id}")
+                            .semantics { selected = isSelected }
                             .clickable(role = Role.Button) {
                                 selectedAvatarId = a.id
                             },
@@ -1526,21 +1677,29 @@ fun RadarScreen(host: ViewerHost) {
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val availW = maxWidth
-        val availH = maxHeight
-        if (availW >= 600.dp) {
-            Row(Modifier.fillMaxSize()) {
-                val plotSize = minOf(availH, availW * 0.45f)
-                radarPlot(Modifier.size(plotSize).align(Alignment.CenterVertically))
-                VerticalDivider(color = cs.outlineVariant)
-                nearbyList(Modifier.weight(1f).fillMaxHeight())
-            }
-        } else {
-            val plotSize = minOf(availW, availH * 0.42f)
-            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                radarPlot(Modifier.size(plotSize))
-                nearbyList(Modifier.weight(1f).fillMaxWidth())
+    Column(Modifier.fillMaxSize()) {
+        ThemedSegmentedSubViewBar(
+            entries = radarEntries,
+            selectedId = activeRadarSubView,
+            onSelect = { host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, it) },
+            testTagProvider = { entry -> "radar_tab_${entry.id}" },
+        )
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val availW = maxWidth
+            val availH = maxHeight
+            if (availW >= 600.dp) {
+                Row(Modifier.fillMaxSize()) {
+                    val plotSize = minOf(availH, availW * 0.45f)
+                    radarPlot(Modifier.size(plotSize).align(Alignment.CenterVertically))
+                    VerticalDivider(color = cs.outlineVariant)
+                    nearbyList(Modifier.weight(1f).fillMaxHeight())
+                }
+            } else {
+                val plotSize = minOf(availW, availH * 0.42f)
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    radarPlot(Modifier.size(plotSize))
+                    nearbyList(Modifier.weight(1f).fillMaxWidth())
+                }
             }
         }
     }
