@@ -28,12 +28,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddBox
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Refresh
@@ -69,6 +73,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TaskInventoryItem
@@ -81,6 +86,7 @@ import app.linkpoint.core.scene.MaterialEdit
 import app.linkpoint.core.scene.MaterialFaceState
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
@@ -175,7 +181,11 @@ fun BuildStudioSheet(
     val activeBuildId = subViewSelections[app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD]
     val activeTab = availableTabs.firstOrNull { it.name.equals(activeBuildId, ignoreCase = true) }
         ?: availableTabs.first()
-    var statusMsg by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<BuildStudioStatus?>(null) }
+    fun setStatus(message: String, isError: Boolean = false) {
+        status = BuildStudioStatus(message = message, isError = isError)
+    }
+    var activeAssetPicker by remember { mutableStateOf<AssetPickerRequest?>(null) }
     var copyingContents by remember { mutableStateOf(false) }
     var pendingDeleteItem by remember { mutableStateOf<TaskInventoryItem?>(null) }
     var editingScript by remember { mutableStateOf<TaskInventoryItem?>(null) }
@@ -243,7 +253,7 @@ fun BuildStudioSheet(
                             enabled = canLink,
                             onClick = {
                                 onLinkSelected()
-                                statusMsg = "Linked ${effectiveSelectedIds.size} prims (root #$rootLocalId)"
+                                setStatus("Linked ${effectiveSelectedIds.size} prims (root #$rootLocalId)")
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_link"),
                         ) {
@@ -255,7 +265,7 @@ fun BuildStudioSheet(
                                 val ids = if (effectiveSelectedIds.isNotEmpty()) effectiveSelectedIds else listOfNotNull(selectedObject?.localId)
                                 if (ids.isNotEmpty()) {
                                     session.delinkObjects(ids)
-                                    statusMsg = "Delink requested"
+                                    setStatus("Delink requested")
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_delink"),
@@ -317,7 +327,7 @@ fun BuildStudioSheet(
                                 icon = Icons.Filled.AddBox,
                                 onClick = {
                                     session.rezPrim(preset)
-                                    statusMsg = "Rezzed ${preset.label} 2m ahead"
+                                    setStatus("Rezzed ${preset.label} 2m ahead")
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_rez_${preset.name.lowercase()}"),
                             )
@@ -336,11 +346,13 @@ fun BuildStudioSheet(
                             onClick = {
                                 val next = !multiSelectEnabled
                                 onToggleMultiSelect(next)
-                                statusMsg = if (next) {
-                                    "Multi-select on: tap prims in viewport (last tapped is root)"
-                                } else {
-                                    "Multi-select off"
-                                }
+                                setStatus(
+                                    if (next) {
+                                        "Multi-select on: tap prims in viewport (last tapped is root)"
+                                    } else {
+                                        "Multi-select off"
+                                    },
+                                )
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_multi_select_toggle"),
                         )
@@ -351,7 +363,7 @@ fun BuildStudioSheet(
                                 active = true,
                                 onClick = {
                                     onLinkSelected()
-                                    statusMsg = "Linked ${effectiveSelectedIds.size} prims (root #$rootLocalId)"
+                                    setStatus("Linked ${effectiveSelectedIds.size} prims (root #$rootLocalId)")
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_link"),
                             )
@@ -362,7 +374,7 @@ fun BuildStudioSheet(
                                 icon = Icons.Filled.Refresh,
                                 onClick = {
                                     onClearMultiSelect()
-                                    statusMsg = "Cleared multi-select"
+                                    setStatus("Cleared multi-select")
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_clear_multiselect"),
                             )
@@ -380,7 +392,7 @@ fun BuildStudioSheet(
                                 icon = Icons.Filled.ContentCopy,
                                 onClick = {
                                     session.duplicateObject(selectedObject.localId)
-                                    statusMsg = "Duplicated object"
+                                    setStatus("Duplicated object")
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_duplicate"),
                             )
@@ -389,7 +401,7 @@ fun BuildStudioSheet(
                                 icon = Icons.Filled.LinkOff,
                                 onClick = {
                                     session.delinkObjects(listOf(selectedObject.localId))
-                                    statusMsg = "Delink requested"
+                                    setStatus("Delink requested")
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_delink"),
                             )
@@ -448,7 +460,7 @@ fun BuildStudioSheet(
                     ThemedButton(
                         onClick = {
                             session.renameObject(selectedObject.localId, name, desc)
-                            statusMsg = "Saved object info"
+                            setStatus("Saved object info")
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_meta"),
                         variant = ThemedButtonVariant.OUTLINED,
@@ -517,7 +529,7 @@ fun BuildStudioSheet(
                                     (sz.toFloatOrNull() ?: selectedObject.scale.z).coerceIn(0.01f, 64f),
                                 ),
                             )
-                            statusMsg = "Applied transform & rotation"
+                            setStatus("Applied transform & rotation")
                         },
                         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("build_apply_transform"),
                     ) { Text(stringResource(R.string.world_build_studio_apply_transform)) }
@@ -551,7 +563,7 @@ fun BuildStudioSheet(
                             newMask = sanitized,
                             previousMask = curNextMask,
                         )
-                        statusMsg = "Updated Next Owner permissions"
+                        setStatus("Updated Next Owner permissions")
                     }
                     val effectiveOwner = if (ownerMask == 0L) ObjectPermissionsLogic.PERM_ALL else ownerMask
                     FlowRow(
@@ -621,7 +633,7 @@ fun BuildStudioSheet(
                         ThemedButton(
                             onClick = {
                                 session.updateObjectSale(selectedObject.localId, saleType, salePrice.toIntOrNull() ?: 0)
-                                statusMsg = "Updated sale settings"
+                                setStatus("Updated sale settings")
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_sale"),
                             variant = ThemedButtonVariant.OUTLINED,
@@ -669,7 +681,7 @@ fun BuildStudioSheet(
                             newMask = nextGroupMask,
                             previousMask = groupMask,
                         )
-                        statusMsg = "Updated Group permissions"
+                        setStatus("Updated Group permissions")
                     }
 
                     HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
@@ -687,7 +699,7 @@ fun BuildStudioSheet(
                             newMask = nextEveryone,
                             previousMask = everyoneMask,
                         )
-                        statusMsg = "Updated Everyone permissions"
+                        setStatus("Updated Everyone permissions")
                     }
                     PermissionSwitchRow(
                         label = stringResource(R.string.world_build_studio_perms_everyone_move),
@@ -702,7 +714,7 @@ fun BuildStudioSheet(
                             newMask = nextEveryone,
                             previousMask = everyoneMask,
                         )
-                        statusMsg = "Updated Everyone permissions"
+                        setStatus("Updated Everyone permissions")
                     }
 
                     HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
@@ -720,7 +732,7 @@ fun BuildStudioSheet(
                             newMask = sanitized,
                             previousMask = nextOwnerMask,
                         )
-                        statusMsg = "Updated Next Owner permissions"
+                        setStatus("Updated Next Owner permissions")
                     }
                     PermissionSwitchRow(
                         label = stringResource(R.string.world_build_studio_perm_modify),
@@ -762,7 +774,7 @@ fun BuildStudioSheet(
                                         pathScaleY = (200 - preset.pathScaleY) * 0.01f,
                                     )
                                     session.updateObjectShape(selectedObject.localId, params)
-                                    statusMsg = "Changed shape to ${preset.label}"
+                                    setStatus("Changed shape to ${preset.label}")
                                 },
                                 label = { Text(preset.label) },
                             )
@@ -782,7 +794,7 @@ fun BuildStudioSheet(
                     ThemedButton(
                         onClick = {
                             session.updateObjectShape(selectedObject.localId, params)
-                            statusMsg = "Sent shape update"
+                            setStatus("Sent shape update")
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_apply_shape"),
                     ) { Text(stringResource(R.string.world_build_studio_apply_shape_parameters)) }
@@ -802,16 +814,37 @@ fun BuildStudioSheet(
                     val liveObject = remember(selectedObject, sceneVersion) {
                         session.scene.get(selectedObject.localId) ?: selectedObject
                     }
+                    val faceCount = remember(
+                        liveObject.localId,
+                        liveObject.params,
+                        liveObject.sculpt,
+                        liveObject.materialIds,
+                        liveObject.textures,
+                        sceneVersion,
+                    ) {
+                        val meshFaces = liveObject.sculpt
+                            ?.takeIf { it.kind == SculptKind.MESH }
+                            ?.let { host.meshes.peek(it.assetId)?.faces?.size }
+                        liveObject.resolvedFaceCount(meshFaces)
+                    }
                     val te = liveObject.textures ?: TextureEntry(
                         FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
                         emptyMap(),
                     )
                     var faceIdx by remember(liveObject.localId, initialFaceIndex) { mutableIntStateOf(initialFaceIndex) }
+                    LaunchedEffect(liveObject.localId, faceCount) {
+                        if (faceIdx >= faceCount) {
+                            faceIdx = -1
+                        }
+                    }
                     var textureMode by remember(liveObject.localId) { mutableStateOf(TextureEditMode.LEGACY) }
                     val curFace = remember(liveObject.localId, faceIdx, te) {
                         if (faceIdx < 0) te.default else te.face(faceIdx)
                     }
                     var texUuidStr by remember(faceIdx, liveObject.localId) { mutableStateOf(curFace.textureId.toString()) }
+                    var pickedLegacyTexName by remember(faceIdx, liveObject.localId) { mutableStateOf<String?>(null) }
+                    var showLegacyManualUuid by remember(faceIdx, liveObject.localId) { mutableStateOf(false) }
+                    var legacyTexUuidError by remember(faceIdx, liveObject.localId) { mutableStateOf<String?>(null) }
                     var repU by remember(faceIdx, liveObject.localId) { mutableStateOf("%.2f".format(curFace.repeatU)) }
                     var repV by remember(faceIdx, liveObject.localId) { mutableStateOf("%.2f".format(curFace.repeatV)) }
                     var offU by remember(faceIdx, liveObject.localId) { mutableFloatStateOf(curFace.offsetU) }
@@ -826,7 +859,26 @@ fun BuildStudioSheet(
                     var tintB by remember(faceIdx, liveObject.localId) { mutableFloatStateOf(curFace.color.getOrNull(2) ?: 1f) }
                     var alpha by remember(faceIdx, liveObject.localId) { mutableFloatStateOf(curFace.color.getOrNull(3) ?: 1f) }
 
-                    ThemedSectionTitle("Target Face")
+                    val pickTextureTitle = stringResource(R.string.world_build_studio_picker_title_texture)
+                    val invalidUuidMsg = stringResource(R.string.world_build_studio_invalid_uuid_error)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedSectionTitle("Target Face")
+                        Text(
+                            text = if (faceIdx < 0) {
+                                stringResource(R.string.world_build_studio_all_faces_count, faceCount)
+                            } else {
+                                stringResource(R.string.world_build_studio_face_selected, faceIdx)
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.primary,
+                            modifier = Modifier.testTag("build_target_face_summary"),
+                        )
+                    }
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -837,12 +889,12 @@ fun BuildStudioSheet(
                             label = { Text(stringResource(R.string.world_build_studio_all_faces)) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_face_all"),
                         )
-                        for (f in 0..7) {
+                        for (f in 0 until faceCount) {
                             ThemedChip(
                                 selected = faceIdx == f,
                                 onClick = { faceIdx = f },
                                 label = { Text(stringResource(R.string.world_build_studio_f, f)) },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_face_$f"),
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("build_face_$f"),
                             )
                         }
                     }
@@ -854,17 +906,115 @@ fun BuildStudioSheet(
 
                     when (textureMode) {
                         TextureEditMode.LEGACY -> {
-                            ThemedTextField(
-                                value = texUuidStr,
-                                onValueChange = { texUuidStr = it.trim() },
-                                label = { Text(stringResource(R.string.world_build_studio_texture_uuid)) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
-                            )
+                            val resolvedLegacyName = remember(inventoryState, texUuidStr, pickedLegacyTexName) {
+                                pickedLegacyTexName
+                                    ?: BuildStudioTextureLogic.resolveAssetDisplayName(
+                                        inventoryState,
+                                        BuildStudioTextureLogic.parseRequiredUuid(texUuidStr),
+                                    )
+                            }
+                            Surface(
+                                color = cs.surfaceContainerHigh,
+                                shape = MaterialTheme.shapes.small,
+                                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth().testTag("build_legacy_texture_card"),
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Image,
+                                            contentDescription = null,
+                                            tint = cs.primary,
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = resolvedLegacyName
+                                                    ?: if (texUuidStr.isBlank()) {
+                                                        stringResource(R.string.world_build_studio_no_asset_selected)
+                                                    } else {
+                                                        stringResource(R.string.world_build_studio_custom_uuid)
+                                                    },
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = cs.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.testTag("build_legacy_tex_name"),
+                                            )
+                                            ThemedButton(
+                                                onClick = { showLegacyManualUuid = !showLegacyManualUuid },
+                                                variant = ThemedButtonVariant.TEXT,
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("build_legacy_manual_uuid_toggle"),
+                                            ) {
+                                                Text(
+                                                    stringResource(
+                                                        if (showLegacyManualUuid) R.string.world_build_studio_hide_uuid
+                                                        else R.string.world_build_studio_manual_uuid,
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                        ThemedButton(
+                                            onClick = {
+                                                activeAssetPicker = AssetPickerRequest(
+                                                    assetType = InventoryActionLogic.ASSET_TEXTURE,
+                                                    title = pickTextureTitle,
+                                                    onPicked = { assetId, itemName ->
+                                                        texUuidStr = assetId.toString()
+                                                        pickedLegacyTexName = itemName
+                                                        legacyTexUuidError = null
+                                                    },
+                                                )
+                                            },
+                                            variant = ThemedButtonVariant.OUTLINED,
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("build_legacy_tex_browse"),
+                                        ) {
+                                            Text(stringResource(R.string.world_build_studio_browse))
+                                        }
+                                    }
+
+                                    if (showLegacyManualUuid || legacyTexUuidError != null) {
+                                        ThemedTextField(
+                                            value = texUuidStr,
+                                            onValueChange = {
+                                                texUuidStr = it.trim()
+                                                pickedLegacyTexName = null
+                                                legacyTexUuidError = null
+                                            },
+                                            label = { Text(stringResource(R.string.world_build_studio_texture_uuid)) },
+                                            isError = legacyTexUuidError != null,
+                                            supportingText = legacyTexUuidError?.let { err -> { Text(err) } },
+                                            singleLine = true,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .worldTextInputFocus(host.worldInput)
+                                                .testTag("build_legacy_tex_uuid"),
+                                        )
+                                    }
+                                }
+                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ThemedTextField(repU, { repU = it }, label = { Text(stringResource(R.string.world_build_studio_repeat_u)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
                                 ThemedTextField(repV, { repV = it }, label = { Text(stringResource(R.string.world_build_studio_repeat_v)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
-                                ThemedButton(onClick = { texUuidStr = FaceAppearance.BLANK_ID.toString() }, modifier = Modifier.defaultMinSize(minHeight = 48.dp), variant = ThemedButtonVariant.OUTLINED) { Text(stringResource(R.string.world_build_studio_blank)) }
+                                ThemedButton(
+                                    onClick = {
+                                        texUuidStr = FaceAppearance.BLANK_ID.toString()
+                                        pickedLegacyTexName = "Blank Texture"
+                                        legacyTexUuidError = null
+                                    },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                ) { Text(stringResource(R.string.world_build_studio_blank)) }
                             }
                             ShapeSlider("Offset U", offU, -1f..1f) { offU = it }
                             ShapeSlider("Offset V", offV, -1f..1f) { offV = it }
@@ -884,7 +1034,14 @@ fun BuildStudioSheet(
                             FlagToggle("Fullbright", fullbright) { fullbright = it }
                             ThemedButton(
                                 onClick = {
-                                    val parsedTex = runCatching { UUID.fromString(texUuidStr) }.getOrDefault(curFace.textureId)
+                                    val parsedTex = BuildStudioTextureLogic.parseRequiredUuid(texUuidStr)
+                                    if (parsedTex == null) {
+                                        legacyTexUuidError = invalidUuidMsg
+                                        showLegacyManualUuid = true
+                                        setStatus("Invalid Texture UUID. $invalidUuidMsg", isError = true)
+                                        return@ThemedButton
+                                    }
+                                    legacyTexUuidError = null
                                     val updatedFace = curFace.copy(
                                         textureId = parsedTex,
                                         color = floatArrayOf(tintR, tintG, tintB, alpha),
@@ -898,7 +1055,7 @@ fun BuildStudioSheet(
                                     )
                                     val updatedTe = if (faceIdx < 0) te.copyWithDefault(updatedFace, clearExplicit = true) else te.withFace(faceIdx, updatedFace)
                                     session.updateObjectTextureEntry(liveObject.localId, updatedTe)
-                                    statusMsg = "Updated texture & appearance"
+                                    setStatus("Updated texture & appearance", isError = false)
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_apply_texture"),
                             ) { Text(stringResource(R.string.world_build_studio_apply_texture_color)) }
@@ -909,9 +1066,14 @@ fun BuildStudioSheet(
                                 host = host,
                                 liveObject = liveObject,
                                 faceIdx = faceIdx,
+                                faceCount = faceCount,
                                 sceneVersion = sceneVersion,
                                 capabilities = capabilities,
-                                onStatus = { statusMsg = it },
+                                inventoryState = inventoryState,
+                                onOpenAssetPicker = { assetType, title, onPicked ->
+                                    activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
+                                },
+                                onStatus = { msg, isError -> setStatus(msg, isError) },
                                 onSceneVersionRefresh = { sceneVersion = session.scene.version },
                             )
                         }
@@ -943,7 +1105,7 @@ fun BuildStudioSheet(
                         ThemedButton(
                             onClick = {
                                 session.createTaskScript(selectedObject.localId)
-                                statusMsg = "Created New Script in prim"
+                                setStatus("Created New Script in prim")
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_new_script"),
                             variant = ThemedButtonVariant.OUTLINED,
@@ -970,7 +1132,7 @@ fun BuildStudioSheet(
                                 enabled = !copyingContents,
                                 onClick = {
                                     host.unpackRezzedObject(selectedObject, boxName, alsoWear = false)
-                                    statusMsg = "Copying ${items.size} item${if (items.size == 1) "" else "s"} to Inventory…"
+                                    setStatus("Copying ${items.size} item${if (items.size == 1) "" else "s"} to Inventory…")
                                 },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -1007,15 +1169,17 @@ fun BuildStudioSheet(
                                                 if (err is CancellationException) throw err
                                                 0
                                             }
-                                            statusMsg = if (worn > 0) {
-                                                "Copied to \"$boxName\" and wearing $worn item${if (worn == 1) "" else "s"}"
-                                            } else {
-                                                "Copied ${items.size} item${if (items.size == 1) "" else "s"} to \"$boxName\""
-                                            }
+                                            setStatus(
+                                                if (worn > 0) {
+                                                    "Copied to \"$boxName\" and wearing $worn item${if (worn == 1) "" else "s"}"
+                                                } else {
+                                                    "Copied ${items.size} item${if (items.size == 1) "" else "s"} to \"$boxName\""
+                                                },
+                                            )
                                         } catch (err: CancellationException) {
                                             throw err
                                         } catch (err: Exception) {
-                                            statusMsg = err.message ?: "Failed to copy & wear contents"
+                                            setStatus(err.message ?: "Failed to copy & wear contents", isError = true)
                                         } finally {
                                             copyingContents = false
                                         }
@@ -1109,7 +1273,7 @@ fun BuildStudioSheet(
                                                         .onSuccess { viewingNotecard = item.name to it }
                                                         .onFailure { err ->
                                                             if (err is CancellationException) throw err
-                                                            statusMsg = err.message ?: "Could not load notecard"
+                                                            setStatus(err.message ?: "Could not load notecard", isError = true)
                                                         }
                                                 }
                                             },
@@ -1120,7 +1284,7 @@ fun BuildStudioSheet(
                                     IconButton(
                                         onClick = {
                                             host.copyTaskItemToInventory(selectedObject, item)
-                                            statusMsg = "Copied ${item.name} to Inventory"
+                                            setStatus("Copied ${item.name} to Inventory")
                                         },
                                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("contents_copy_item"),
                                     ) {
@@ -1140,13 +1304,8 @@ fun BuildStudioSheet(
             }
         }
 
-        statusMsg?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.primary,
-                modifier = Modifier.linkpointPoliteStatus(),
-            )
+        status?.let { currentStatus ->
+            BuildStudioStatusBanner(status = currentStatus)
         }
     }
 
@@ -1163,6 +1322,17 @@ fun BuildStudioSheet(
             },
             onDismiss = { showDeleteConfirm = false },
             confirmTestTag = "build_delete_confirm",
+        )
+    }
+
+    val pickerReq = activeAssetPicker
+    if (pickerReq != null) {
+        InventoryAssetPickerSheet(
+            host = host,
+            assetType = pickerReq.assetType,
+            title = pickerReq.title,
+            onSelect = pickerReq.onPicked,
+            onDismiss = { activeAssetPicker = null },
         )
     }
 
@@ -1185,7 +1355,7 @@ fun BuildStudioSheet(
                 ThemedButton(
                     onClick = {
                         session.removeTaskInventoryItem(selectedObject.localId, objId, deleteTarget.itemId)
-                        statusMsg = "Removed ${deleteTarget.name}"
+                        setStatus("Removed ${deleteTarget.name}")
                         pendingDeleteItem = null
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_delete_confirm"),
@@ -1272,7 +1442,7 @@ fun BuildStudioSheet(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clickable {
                                             session.copyInventoryToTask(selectedObject.localId, invItem)
-                                            statusMsg = "Added ${invItem.name}"
+                                            setStatus("Added ${invItem.name}")
                                             showAddItemDialog = false
                                         },
                                 ) {
@@ -1437,14 +1607,64 @@ private fun TextureModeToggle(
     }
 }
 
+private data class AssetPickerRequest(
+    val assetType: Int,
+    val title: String,
+    val onPicked: (assetId: UUID, itemName: String) -> Unit,
+)
+
+@Composable
+private fun BuildStudioStatusBanner(
+    status: BuildStudioStatus,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val containerColor = if (status.isError) cs.errorContainer else cs.primaryContainer
+    val contentColor = if (status.isError) cs.onErrorContainer else cs.onPrimaryContainer
+    val borderColor = if (status.isError) cs.error.copy(alpha = 0.25f) else cs.primary.copy(alpha = 0.25f)
+    Surface(
+        color = containerColor,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(if (status.isError) "build_status_error" else "build_status_success"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = if (status.isError) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,
+                contentDescription = null,
+                tint = contentColor,
+            )
+            Text(
+                text = status.message,
+                style = MaterialTheme.typography.labelMedium,
+                color = contentColor,
+                modifier = Modifier
+                    .weight(1f)
+                    .linkpointPoliteStatus(),
+            )
+        }
+    }
+}
+
 @Composable
 private fun BuildStudioPbrSection(
     host: ViewerHost,
     liveObject: SimObject,
     faceIdx: Int,
+    faceCount: Int,
     sceneVersion: Long,
     capabilities: Map<String, String>,
-    onStatus: (String) -> Unit,
+    inventoryState: InventoryState,
+    onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
+    onStatus: (String, Boolean) -> Unit,
     onSceneVersionRefresh: () -> Unit,
 ) {
     val session = host.session
@@ -1452,13 +1672,20 @@ private fun BuildStudioPbrSection(
     val scope = rememberCoroutineScope()
     val hasModifyCap = remember(capabilities) { BuildStudioTextureLogic.hasModifyMaterialCapability(capabilities) }
     val capabilityUnavailableMsg = stringResource(R.string.world_build_studio_pbr_capability_unavailable)
+    val pickMaterialTitle = stringResource(R.string.world_build_studio_picker_title_material)
+    val pickTextureTitle = stringResource(R.string.world_build_studio_picker_title_texture)
+    val invalidUuidMsg = stringResource(R.string.world_build_studio_invalid_uuid_error)
 
-    val inspectionFaceIdx = remember(faceIdx, liveObject.materialIds) {
-        BuildStudioTextureLogic.resolveInspectionFaceIndex(faceIdx, liveObject.materialIds)
+    val inspectionFaceIdx = remember(faceIdx, liveObject.materialIds, faceCount) {
+        BuildStudioTextureLogic.resolveInspectionFaceIndex(faceIdx, liveObject.materialIds, faceCount)
     }
-    val faceMaterialId = remember(liveObject.materialIds, inspectionFaceIdx) {
+    val sceneFaceMaterialId = remember(liveObject.materialIds, inspectionFaceIdx) {
         BuildStudioTextureLogic.resolveFaceMaterialId(liveObject.materialIds, inspectionFaceIdx)
     }
+    var appliedBaseMaterialOverride by remember(liveObject.localId, faceIdx, sceneFaceMaterialId) {
+        mutableStateOf<UUID?>(null)
+    }
+    val faceMaterialId = sceneFaceMaterialId ?: appliedBaseMaterialOverride
     val faceOverride = remember(liveObject.localId, inspectionFaceIdx, sceneVersion) {
         session.scene.overridesFor(liveObject.localId)?.get(inspectionFaceIdx)
     }
@@ -1487,7 +1714,7 @@ private fun BuildStudioPbrSection(
         loadingBaseMaterial = false
         if (result != null) {
             result.onSuccess { fetchedBaseMaterial = it }
-                .onFailure { err -> onStatus(err.message ?: "Failed to load base material asset") }
+                .onFailure { err -> onStatus(err.message ?: "Failed to load base material asset", true) }
         }
     }
 
@@ -1502,6 +1729,12 @@ private fun BuildStudioPbrSection(
     var baseMatUuidStr by remember(liveObject.localId, faceIdx, faceMaterialId) {
         mutableStateOf(faceMaterialId?.toString().orEmpty())
     }
+    var pickedBaseMatName by remember(liveObject.localId, faceIdx, faceMaterialId) {
+        mutableStateOf<String?>(null)
+    }
+    var showBaseManualUuid by remember(liveObject.localId, faceIdx) { mutableStateOf(false) }
+    var baseMatUuidError by remember(liveObject.localId, faceIdx) { mutableStateOf<String?>(null) }
+
     var metallic by remember(editorState) { mutableFloatStateOf(editorState.material.metallicFactor) }
     var roughness by remember(editorState) { mutableFloatStateOf(editorState.material.roughnessFactor) }
     var transparency by remember(editorState) { mutableFloatStateOf(editorState.transparency) }
@@ -1528,38 +1761,93 @@ private fun BuildStudioPbrSection(
 
     val controlsEnabled = BuildStudioTextureLogic.canCommitPbrEdit(editorState, hasModifyCap, pbrCommitInFlight)
 
+    fun applyBaseMaterial(parsed: UUID) {
+        if (!hasModifyCap) {
+            onStatus(capabilityUnavailableMsg, true)
+            return
+        }
+        val objectId = liveObject.fullId
+        if (objectId == null) {
+            onStatus("Object UUID unavailable", true)
+            return
+        }
+        val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(faceIdx, faceCount)
+        val targetLabel = BuildStudioTextureLogic.formatTargetFaceLabel(faceIdx, faceCount)
+        scope.launch {
+            pbrCommitInFlight = true
+            try {
+                var queuedAny = false
+                for (side in targetFaces) {
+                    val queued = try {
+                        session.queueFaceMaterialApply(objectId, side, parsed)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        false
+                    }
+                    if (queued) queuedAny = true
+                }
+                val flushed = queuedAny && try {
+                    session.flushMaterialUpdates()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
+                if (flushed) {
+                    appliedBaseMaterialOverride = parsed
+                    host.materials.request(parsed)
+                    onSceneVersionRefresh()
+                    onStatus("Applied base material to $targetLabel", false)
+                } else {
+                    onStatus("Failed to apply base material to $targetLabel", true)
+                }
+            } finally {
+                pbrCommitInFlight = false
+            }
+        }
+    }
+
     fun commitPbrEdit(edit: MaterialEdit) {
         when (val plan = BuildStudioTextureLogic.preparePbrCommit(editorState, edit, hasModifyCap, pbrCommitInFlight)) {
             is PbrCommitPlan.Blocked -> {
                 if (plan.reason == PbrBlockReason.MISSING_CAPABILITY) {
-                    onStatus(capabilityUnavailableMsg)
+                    onStatus(capabilityUnavailableMsg, true)
                 }
                 return
             }
             is PbrCommitPlan.Ready -> {
                 val objectId = liveObject.fullId
                 if (objectId == null) {
-                    onStatus("Object UUID unavailable")
+                    onStatus("Object UUID unavailable", true)
                     return
                 }
-                val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(faceIdx)
-                val targetLabel = BuildStudioTextureLogic.formatTargetFaceLabel(faceIdx)
+                val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(faceIdx, faceCount)
+                val targetLabel = BuildStudioTextureLogic.formatTargetFaceLabel(faceIdx, faceCount)
+                val previousState = editorState
                 editorState = plan.nextState
                 scope.launch {
                     pbrCommitInFlight = true
                     try {
-                        var allSucceeded = true
-                        for (side in targetFaces) {
-                            val ok = runCatching {
-                                session.commitFaceMaterialEdit(objectId, side, plan.document)
-                            }.getOrDefault(false)
-                            if (!ok) allSucceeded = false
+                        val succeeded = try {
+                            session.commitFacesMaterialEdit(objectId, targetFaces, plan.document)
+                        } catch (e: CancellationException) {
+                            editorState = previousState
+                            throw e
+                        } catch (_: Exception) {
+                            false
                         }
-                        onSceneVersionRefresh()
-                        onStatus(
-                            if (allSucceeded) "Committed PBR override to $targetLabel"
-                            else "Failed to commit PBR override to $targetLabel",
+                        editorState = BuildStudioTextureLogic.resolvePbrCommitOutcome(
+                            previousState = previousState,
+                            nextState = plan.nextState,
+                            succeeded = succeeded,
                         )
+                        if (succeeded) {
+                            onSceneVersionRefresh()
+                            onStatus("Committed PBR override to $targetLabel", false)
+                        } else {
+                            onStatus("Commit failed for $targetLabel. Reverted to last saved values.", true)
+                        }
                     } finally {
                         pbrCommitInFlight = false
                     }
@@ -1643,13 +1931,86 @@ private fun BuildStudioPbrSection(
                 )
             }
 
-            ThemedTextField(
-                value = baseMatUuidStr,
-                onValueChange = { baseMatUuidStr = it.trim() },
-                label = { Text(stringResource(R.string.world_build_studio_pbr_base_material_uuid)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput).testTag("build_pbr_base_uuid"),
-            )
+            val resolvedBaseName = remember(inventoryState, baseMatUuidStr, pickedBaseMatName) {
+                pickedBaseMatName
+                    ?: BuildStudioTextureLogic.resolveAssetDisplayName(
+                        inventoryState,
+                        BuildStudioTextureLogic.parseRequiredUuid(baseMatUuidStr),
+                    )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Layers,
+                    contentDescription = null,
+                    tint = cs.primary,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = resolvedBaseName
+                            ?: if (baseMatUuidStr.isBlank()) {
+                                stringResource(R.string.world_build_studio_no_asset_selected)
+                            } else {
+                                stringResource(R.string.world_build_studio_custom_uuid)
+                            },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("build_pbr_base_name"),
+                    )
+                    ThemedButton(
+                        onClick = { showBaseManualUuid = !showBaseManualUuid },
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("build_pbr_base_manual_toggle"),
+                    ) {
+                        Text(
+                            stringResource(
+                                if (showBaseManualUuid) R.string.world_build_studio_hide_uuid
+                                else R.string.world_build_studio_manual_uuid,
+                            ),
+                        )
+                    }
+                }
+                ThemedButton(
+                    enabled = !pbrCommitInFlight,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    onClick = {
+                        onOpenAssetPicker(InventoryActionLogic.ASSET_MATERIAL, pickMaterialTitle) { assetId, itemName ->
+                            baseMatUuidStr = assetId.toString()
+                            pickedBaseMatName = itemName
+                            baseMatUuidError = null
+                            applyBaseMaterial(assetId)
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_pbr_base_browse"),
+                ) {
+                    Text(stringResource(R.string.world_build_studio_browse))
+                }
+            }
+
+            if (showBaseManualUuid || baseMatUuidError != null) {
+                ThemedTextField(
+                    value = baseMatUuidStr,
+                    onValueChange = {
+                        baseMatUuidStr = it.trim()
+                        pickedBaseMatName = null
+                        baseMatUuidError = null
+                    },
+                    label = { Text(stringResource(R.string.world_build_studio_pbr_base_material_uuid)) },
+                    isError = baseMatUuidError != null,
+                    supportingText = baseMatUuidError?.let { err -> { Text(err) } },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput).testTag("build_pbr_base_uuid"),
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1658,43 +2019,15 @@ private fun BuildStudioPbrSection(
                 ThemedButton(
                     enabled = !pbrCommitInFlight,
                     onClick = {
-                        if (!hasModifyCap) {
-                            onStatus(capabilityUnavailableMsg)
-                            return@ThemedButton
-                        }
-                        val objectId = liveObject.fullId
-                        if (objectId == null) {
-                            onStatus("Object UUID unavailable")
-                            return@ThemedButton
-                        }
                         val parsed = BuildStudioTextureLogic.parseRequiredUuid(baseMatUuidStr)
                         if (parsed == null) {
-                            onStatus("Enter a valid Base Material UUID")
+                            baseMatUuidError = invalidUuidMsg
+                            showBaseManualUuid = true
+                            onStatus("Enter a valid Base Material UUID", true)
                             return@ThemedButton
                         }
-                        val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(faceIdx)
-                        val targetLabel = BuildStudioTextureLogic.formatTargetFaceLabel(faceIdx)
-                        scope.launch {
-                            pbrCommitInFlight = true
-                            try {
-                                var queuedAny = false
-                                for (side in targetFaces) {
-                                    if (runCatching { session.queueFaceMaterialApply(objectId, side, parsed) }.getOrDefault(false)) {
-                                        queuedAny = true
-                                    }
-                                }
-                                val flushed = queuedAny && runCatching { session.flushMaterialUpdates() }.getOrDefault(false)
-                                if (flushed) {
-                                    host.materials.request(parsed)
-                                    onSceneVersionRefresh()
-                                    onStatus("Applied base material to $targetLabel")
-                                } else {
-                                    onStatus("Failed to apply base material to $targetLabel")
-                                }
-                            } finally {
-                                pbrCommitInFlight = false
-                            }
-                        }
+                        baseMatUuidError = null
+                        applyBaseMaterial(parsed)
                     },
                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("build_pbr_apply_material"),
                 ) {
@@ -1706,31 +2039,44 @@ private fun BuildStudioPbrSection(
                     variant = ThemedButtonVariant.OUTLINED,
                     onClick = {
                         if (!hasModifyCap) {
-                            onStatus(capabilityUnavailableMsg)
+                            onStatus(capabilityUnavailableMsg, true)
                             return@ThemedButton
                         }
                         val objectId = liveObject.fullId
                         if (objectId == null) {
-                            onStatus("Object UUID unavailable")
+                            onStatus("Object UUID unavailable", true)
                             return@ThemedButton
                         }
-                        val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(faceIdx)
-                        val targetLabel = BuildStudioTextureLogic.formatTargetFaceLabel(faceIdx)
+                        val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(faceIdx, faceCount)
+                        val targetLabel = BuildStudioTextureLogic.formatTargetFaceLabel(faceIdx, faceCount)
                         scope.launch {
                             pbrCommitInFlight = true
                             try {
                                 var queuedAny = false
                                 for (side in targetFaces) {
-                                    if (runCatching { session.queueFaceMaterialApply(objectId, side, Llsd.NIL_UUID) }.getOrDefault(false)) {
-                                        queuedAny = true
+                                    val queued = try {
+                                        session.queueFaceMaterialApply(objectId, side, Llsd.NIL_UUID)
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                        false
                                     }
+                                    if (queued) queuedAny = true
                                 }
-                                val flushed = queuedAny && runCatching { session.flushMaterialUpdates() }.getOrDefault(false)
-                                onSceneVersionRefresh()
-                                onStatus(
-                                    if (flushed) "Cleared PBR override on $targetLabel"
-                                    else "Failed to clear PBR override on $targetLabel",
-                                )
+                                val flushed = queuedAny && try {
+                                    session.flushMaterialUpdates()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    false
+                                }
+                                if (flushed) {
+                                    appliedBaseMaterialOverride = null
+                                    onSceneVersionRefresh()
+                                    onStatus("Cleared PBR override on $targetLabel", false)
+                                } else {
+                                    onStatus("Failed to clear PBR override on $targetLabel", true)
+                                }
                             } finally {
                                 pbrCommitInFlight = false
                             }
@@ -1876,15 +2222,24 @@ private fun BuildStudioPbrSection(
     // PBR Textures
     ThemedSectionTitle(stringResource(R.string.world_build_studio_pbr_textures))
     PbrTextureSlotRow(
+        slotName = stringResource(R.string.world_build_studio_pbr_tex_base_color_short),
         label = stringResource(R.string.world_build_studio_pbr_tex_base_color),
         value = texBaseColorStr,
         onValueChange = { texBaseColorStr = it.trim() },
         enabled = controlsEnabled,
         host = host,
+        inventoryState = inventoryState,
+        onBrowse = { onPicked ->
+            onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
+                texBaseColorStr = assetId.toString()
+                onPicked(itemName)
+                commitPbrEdit(MaterialEdit.BaseColorTexture(assetId))
+            }
+        },
         onApply = {
             BuildStudioTextureLogic.parseOptionalUuid(texBaseColorStr)
                 .onSuccess { commitPbrEdit(MaterialEdit.BaseColorTexture(it)) }
-                .onFailure { onStatus("Invalid Base Color Texture UUID") }
+                .onFailure { onStatus("Invalid Base Color Texture UUID", true) }
         },
         onClear = {
             texBaseColorStr = ""
@@ -1893,15 +2248,24 @@ private fun BuildStudioPbrSection(
         testTagPrefix = "build_pbr_tex_base",
     )
     PbrTextureSlotRow(
+        slotName = stringResource(R.string.world_build_studio_pbr_tex_metallic_roughness_short),
         label = stringResource(R.string.world_build_studio_pbr_tex_metallic_roughness),
         value = texMetallicRoughnessStr,
         onValueChange = { texMetallicRoughnessStr = it.trim() },
         enabled = controlsEnabled,
         host = host,
+        inventoryState = inventoryState,
+        onBrowse = { onPicked ->
+            onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
+                texMetallicRoughnessStr = assetId.toString()
+                onPicked(itemName)
+                commitPbrEdit(MaterialEdit.MetallicRoughnessTexture(assetId))
+            }
+        },
         onApply = {
             BuildStudioTextureLogic.parseOptionalUuid(texMetallicRoughnessStr)
                 .onSuccess { commitPbrEdit(MaterialEdit.MetallicRoughnessTexture(it)) }
-                .onFailure { onStatus("Invalid Metallic-Roughness Texture UUID") }
+                .onFailure { onStatus("Invalid Metallic-Roughness Texture UUID", true) }
         },
         onClear = {
             texMetallicRoughnessStr = ""
@@ -1910,15 +2274,24 @@ private fun BuildStudioPbrSection(
         testTagPrefix = "build_pbr_tex_mr",
     )
     PbrTextureSlotRow(
+        slotName = stringResource(R.string.world_build_studio_pbr_tex_normal_short),
         label = stringResource(R.string.world_build_studio_pbr_tex_normal),
         value = texNormalStr,
         onValueChange = { texNormalStr = it.trim() },
         enabled = controlsEnabled,
         host = host,
+        inventoryState = inventoryState,
+        onBrowse = { onPicked ->
+            onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
+                texNormalStr = assetId.toString()
+                onPicked(itemName)
+                commitPbrEdit(MaterialEdit.NormalTexture(assetId))
+            }
+        },
         onApply = {
             BuildStudioTextureLogic.parseOptionalUuid(texNormalStr)
                 .onSuccess { commitPbrEdit(MaterialEdit.NormalTexture(it)) }
-                .onFailure { onStatus("Invalid Normal Texture UUID") }
+                .onFailure { onStatus("Invalid Normal Texture UUID", true) }
         },
         onClear = {
             texNormalStr = ""
@@ -1927,15 +2300,24 @@ private fun BuildStudioPbrSection(
         testTagPrefix = "build_pbr_tex_normal",
     )
     PbrTextureSlotRow(
+        slotName = stringResource(R.string.world_build_studio_pbr_tex_emissive_short),
         label = stringResource(R.string.world_build_studio_pbr_tex_emissive),
         value = texEmissiveStr,
         onValueChange = { texEmissiveStr = it.trim() },
         enabled = controlsEnabled,
         host = host,
+        inventoryState = inventoryState,
+        onBrowse = { onPicked ->
+            onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
+                texEmissiveStr = assetId.toString()
+                onPicked(itemName)
+                commitPbrEdit(MaterialEdit.EmissiveTexture(assetId))
+            }
+        },
         onApply = {
             BuildStudioTextureLogic.parseOptionalUuid(texEmissiveStr)
                 .onSuccess { commitPbrEdit(MaterialEdit.EmissiveTexture(it)) }
-                .onFailure { onStatus("Invalid Emissive Texture UUID") }
+                .onFailure { onStatus("Invalid Emissive Texture UUID", true) }
         },
         onClear = {
             texEmissiveStr = ""
@@ -2035,49 +2417,160 @@ private fun PbrColorCard(
 
 @Composable
 private fun PbrTextureSlotRow(
+    slotName: String,
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
     enabled: Boolean,
     host: ViewerHost,
+    inventoryState: InventoryState,
+    onBrowse: (onPickedName: (String) -> Unit) -> Unit,
     onApply: () -> Unit,
     onClear: () -> Unit,
     testTagPrefix: String,
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+    val cs = MaterialTheme.colorScheme
+    var showManualUuid by remember(testTagPrefix) { mutableStateOf(false) }
+    var pickedName by remember(testTagPrefix, value) { mutableStateOf<String?>(null) }
+    var uuidError by remember(testTagPrefix, value) { mutableStateOf<String?>(null) }
+    val invalidUuidMsg = stringResource(R.string.world_build_studio_invalid_uuid_error)
+
+    val displayName = remember(inventoryState, value, pickedName) {
+        pickedName
+            ?: BuildStudioTextureLogic.resolveAssetDisplayName(
+                inventoryState,
+                BuildStudioTextureLogic.parseRequiredUuid(value),
+            )
+    }
+
+    Surface(
+        color = cs.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.small,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
     ) {
-        ThemedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            label = { Text(label) },
-            enabled = enabled,
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .worldTextInputFocus(host.worldInput)
-                .testTag("${testTagPrefix}_input"),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ThemedButton(
-                enabled = enabled,
-                variant = ThemedButtonVariant.OUTLINED,
-                onClick = onApply,
-                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("${testTagPrefix}_apply"),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(R.string.world_build_studio_pbr_apply))
+                Text(
+                    text = slotName,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (enabled) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.6f),
+                )
+                ThemedButton(
+                    enabled = enabled,
+                    onClick = { showManualUuid = !showManualUuid },
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("${testTagPrefix}_manual_toggle"),
+                ) {
+                    Text(
+                        stringResource(
+                            if (showManualUuid) R.string.world_build_studio_hide_uuid
+                            else R.string.world_build_studio_manual_uuid,
+                        ),
+                    )
+                }
             }
-            ThemedButton(
-                enabled = enabled,
-                variant = ThemedButtonVariant.OUTLINED,
-                onClick = onClear,
-                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("${testTagPrefix}_clear"),
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(stringResource(R.string.world_build_studio_pbr_clear))
+                Icon(
+                    imageVector = Icons.Filled.Image,
+                    contentDescription = null,
+                    tint = if (enabled) cs.primary else cs.onSurfaceVariant,
+                )
+                Text(
+                    text = displayName
+                        ?: if (value.isBlank()) {
+                            stringResource(R.string.world_build_studio_no_asset_selected)
+                        } else {
+                            stringResource(R.string.world_build_studio_custom_uuid)
+                        },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).testTag("${testTagPrefix}_name"),
+                )
+                ThemedButton(
+                    enabled = enabled,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    onClick = {
+                        onBrowse { name ->
+                            pickedName = name
+                            uuidError = null
+                        }
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("${testTagPrefix}_browse"),
+                ) {
+                    Text(stringResource(R.string.world_build_studio_browse))
+                }
+                IconButton(
+                    enabled = enabled,
+                    onClick = {
+                        pickedName = null
+                        uuidError = null
+                        onClear()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("${testTagPrefix}_clear"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.DeleteOutline,
+                        contentDescription = stringResource(R.string.world_build_studio_pbr_clear),
+                        tint = if (enabled) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                    )
+                }
+            }
+
+            if (showManualUuid || uuidError != null) {
+                ThemedTextField(
+                    value = value,
+                    onValueChange = {
+                        pickedName = null
+                        uuidError = null
+                        onValueChange(it)
+                    },
+                    label = { Text(label) },
+                    enabled = enabled,
+                    isError = uuidError != null,
+                    supportingText = uuidError?.let { err -> { Text(err) } },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("${testTagPrefix}_input"),
+                )
+                ThemedButton(
+                    enabled = enabled,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    onClick = {
+                        if (BuildStudioTextureLogic.parseOptionalUuid(value).isFailure) {
+                            uuidError = invalidUuidMsg
+                        } else {
+                            uuidError = null
+                        }
+                        onApply()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("${testTagPrefix}_apply"),
+                ) {
+                    Text(stringResource(R.string.world_build_studio_pbr_apply))
+                }
             }
         }
     }

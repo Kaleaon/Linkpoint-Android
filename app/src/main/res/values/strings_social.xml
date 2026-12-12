@@ -53,9 +53,10 @@
     <string name="social_info_teleport_to_landmark_2">Teleport to Landmark…</string>
     <string name="social_info_read_notecard">Read Notecard</string>
     <string name="social_info_edit_notecard">Edit Notecard</string>
-    <string name="social_info_wear_attach">Wear / Attach</string>
-    <string name="social_info_add_layer">Add Layer</string>
-    <string name="social_info_wear_on_top_of_layers">Wear on top of existing %1$s layers</string>
+    <string name="social_info_add_stack">Add (Stack)</string>
+    <string name="social_info_add_stack_desc">Attach without replacing existing items on the same point</string>
+    <string name="social_info_wear_replace">Wear (Replace)</string>
+    <string name="social_info_wear_replace_desc">Replace existing attachment on the default point</string>
     <string name="social_info_unpack_box_rez_copy_contents">Unpack Box (Rez &amp; Copy Contents)</string>
     <string name="social_info_rezzes_box_copies_contents_into">Rezzes box, copies contents into a folder, then cleans up</string>
     <string name="social_info_take_off">Take Off</string>
@@ -295,6 +296,7 @@
     <string name="social_voice_call_accept">Accept</string>
     <string name="social_voice_call_decline">Decline</string>
     <string name="social_info_detach">Detach</string>
+    <string name="social_info_add_layer">Add Layer</string>
     <string name="social_info_copy_to_folder">Copy to Folder…</string>
     <string name="social_info_create_link">Create Link…</string>
     <string name="social_info_create_link_for">Create Link for \"%1$s\"</string>
@@ -316,6 +318,7 @@
     <string name="social_info_currently_worn_on_layer">Currently worn on %1$s layer</string>
     <string name="social_info_attach_to_slot">Attach to slot</string>
     <string name="social_info_updates_wearable_layer_outfit">Updates %1$s wearable layer &amp; Current Outfit</string>
+    <string name="social_info_wear_on_top_of_layers">Wear on top of existing %1$s layers</string>
     <string name="social_info_remove_from_layer">Remove from %1$s</string>
     <string name="social_info_protected_system_folders">Protected system folders cannot be renamed, moved, or deleted.</string>
     <string name="social_info_from_sender">From %1$s</string>
@@ -327,6 +330,7 @@
     <string name="social_info_from_sender_label">From: %1$s</string>
     <string name="social_info_invited_by">Invited by %1$s</string>
     <string name="social_people_pay_linden">Pay L$</string>
+    <string name="social_radar_freeze_order">Freeze order</string>
     <string name="system_dialog_queue_counter">1 OF %1$d</string>
     <string name="system_dialog_close">CLOSE</string>
     <string name="region_restart_teleport_home">TELEPORT HOME</string>

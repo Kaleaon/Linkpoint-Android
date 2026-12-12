@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -36,6 +37,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -57,6 +59,32 @@ private enum class ParcelAdminTab(val label: String) {
     ACCESS("Access & Return"),
     TERRAFORM("Terraform"),
     ESTATE("Land & Estate"),
+}
+
+internal data class ParcelAccessValidation(
+    val agentId: UUID? = null,
+    val searchError: String? = null,
+    val uuidError: String? = null,
+)
+
+internal fun validateParcelAccessInput(
+    selectedResident: ResidentSuggestion?,
+    showUuidFallback: Boolean,
+    uuidText: String,
+): ParcelAccessValidation {
+    val resolvedId = selectedResident?.agentId ?: parseFallbackUuid(uuidText)
+    if (resolvedId != null) {
+        return ParcelAccessValidation(agentId = resolvedId)
+    }
+    return if (showUuidFallback && uuidText.isNotBlank()) {
+        ParcelAccessValidation(
+            uuidError = "Enter a valid resident UUID (e.g. 00000000-0000-0000-0000-000000000000).",
+        )
+    } else {
+        ParcelAccessValidation(
+            searchError = "Search and select a resident first.",
+        )
+    }
 }
 
 /**
@@ -89,6 +117,10 @@ fun ParcelAdminScreen(host: ViewerHost) {
     var flags by remember(p?.localId, p?.parcelFlags) { mutableLongStateOf(p?.parcelFlags ?: 0L) }
     var residentQuery by remember { mutableStateOf("") }
     var addUuidText by remember { mutableStateOf("") }
+    var showUuidFallback by remember { mutableStateOf(false) }
+    var selectedResident by remember { mutableStateOf<ResidentSuggestion?>(null) }
+    var residentSearchError by remember { mutableStateOf<String?>(null) }
+    var addUuidError by remember { mutableStateOf<String?>(null) }
     var statusText by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var pendingReturnType by remember { mutableStateOf<Long?>(null) }
@@ -357,13 +389,22 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         ThemedSectionTitle("Allowed & Banned Residents")
                         ThemedTextField(
                             value = residentQuery,
-                            onValueChange = { if (canManage) residentQuery = it },
+                            onValueChange = {
+                                if (canManage) {
+                                    residentQuery = it
+                                    selectedResident = null
+                                    residentSearchError = null
+                                }
+                            },
                             readOnly = !canManage,
                             label = { Text(stringResource(R.string.settings_parcel_admin_resident_uuid_to_add)) },
+                            isError = residentSearchError != null,
+                            supportingText = residentSearchError?.let { err -> { Text(err) } },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .worldTextInputFocus(host.worldInput)
+                                .linkpointFieldError(residentSearchError)
                                 .testTag("parcel_resident_search_input"),
                         )
                         val suggestions = remember(
@@ -389,7 +430,16 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Column(Modifier.weight(1f)) {
+                                Column(
+                                    Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            selectedResident = suggestion
+                                            residentSearchError = null
+                                            addUuidError = null
+                                        }
+                                        .testTag("parcel_resident_suggestion_${suggestion.agentId}"),
+                                ) {
                                     Text(suggestion.name, style = MaterialTheme.typography.bodySmall)
                                     Text(
                                         suggestion.source,
@@ -404,6 +454,9 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                                 (allowedList + ParcelAccessEntry(suggestion.agentId, name = suggestion.name)).distinctBy { it.agentId },
                                             )
                                         ) {
+                                            selectedResident = null
+                                            residentSearchError = null
+                                            addUuidError = null
                                             statusText = "Requested adding ${suggestion.name} to Allowed list."
                                         } else {
                                             statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
@@ -419,6 +472,9 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                                 (bannedList + ParcelAccessEntry(suggestion.agentId, name = suggestion.name)).distinctBy { it.agentId },
                                             )
                                         ) {
+                                            selectedResident = null
+                                            residentSearchError = null
+                                            addUuidError = null
                                             statusText = "Requested adding ${suggestion.name} to Ban list."
                                         } else {
                                             statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
@@ -429,29 +485,79 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 ) { Text(stringResource(R.string.settings_parcel_admin_ban_resident)) }
                             }
                         }
-
-                        ThemedTextField(
-                            value = addUuidText,
-                            onValueChange = { if (canManage) addUuidText = it },
-                            readOnly = !canManage,
-                            label = { Text(stringResource(R.string.settings_parcel_admin_resident_uuid_to_add)) },
-                            singleLine = true,
+                        if (selectedResident != null) {
+                            Text(
+                                stringResource(R.string.settings_parcel_admin_selected_resident, selectedResident!!.name),
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.linkpointPoliteStatus(),
+                            )
+                        }
+                        ThemedButton(
+                            onClick = {
+                                showUuidFallback = !showUuidFallback
+                                addUuidError = null
+                            },
+                            variant = ThemedButtonVariant.TEXT,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .worldTextInputFocus(host.worldInput)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .testTag("parcel_resident_uuid_fallback"),
-                        )
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (showUuidFallback) {
+                                        R.string.settings_parcel_admin_hide_advanced_uuid
+                                    } else {
+                                        R.string.settings_parcel_admin_advanced_enter_uuid
+                                    },
+                                ),
+                            )
+                        }
+                        if (showUuidFallback) {
+                            ThemedTextField(
+                                value = addUuidText,
+                                onValueChange = {
+                                    if (canManage) {
+                                        addUuidText = it
+                                        addUuidError = null
+                                        residentSearchError = null
+                                    }
+                                },
+                                readOnly = !canManage,
+                                label = { Text(stringResource(R.string.settings_parcel_admin_resident_uuid_advanced)) },
+                                isError = addUuidError != null,
+                                supportingText = addUuidError?.let { err -> { Text(err) } },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .worldTextInputFocus(host.worldInput)
+                                    .linkpointFieldError(addUuidError)
+                                    .testTag("parcel_resident_uuid_input"),
+                            )
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ThemedButton(
                                 onClick = {
-                                    val uid = parseFallbackUuid(addUuidText) ?: parseFallbackUuid(residentQuery)
-                                    if (uid == null) {
-                                        statusText = "Enter a valid resident UUID."
-                                    } else if (host.session.updateParcelAccessList(false, (allowedList + ParcelAccessEntry(uid)).distinctBy { it.agentId })) {
-                                        addUuidText = ""
-                                        statusText = "Requested adding resident to Allowed list."
-                                    } else {
-                                        statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
+                                    val fallbackQueryUuid = parseFallbackUuid(residentQuery)
+                                    val validation = validateParcelAccessInput(
+                                        selectedResident = selectedResident,
+                                        showUuidFallback = showUuidFallback,
+                                        uuidText = if (addUuidText.isNotBlank()) addUuidText else fallbackQueryUuid?.toString().orEmpty(),
+                                    )
+                                    residentSearchError = validation.searchError
+                                    addUuidError = validation.uuidError
+                                    val uid = validation.agentId
+                                    if (uid != null) {
+                                        if (host.session.updateParcelAccessList(
+                                                false,
+                                                (allowedList + ParcelAccessEntry(uid, name = selectedResident?.name.orEmpty())).distinctBy { it.agentId },
+                                            )
+                                        ) {
+                                            addUuidText = ""
+                                            selectedResident = null
+                                            statusText = "Requested adding resident to Allowed list."
+                                        } else {
+                                            statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
+                                        }
                                     }
                                 },
                                 enabled = canManage,
@@ -460,14 +566,27 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             ) { Text(stringResource(R.string.settings_parcel_admin_add_allowed)) }
                             ThemedButton(
                                 onClick = {
-                                    val uid = parseFallbackUuid(addUuidText) ?: parseFallbackUuid(residentQuery)
-                                    if (uid == null) {
-                                        statusText = "Enter a valid resident UUID."
-                                    } else if (host.session.updateParcelAccessList(true, (bannedList + ParcelAccessEntry(uid)).distinctBy { it.agentId })) {
-                                        addUuidText = ""
-                                        statusText = "Requested adding resident to Ban list."
-                                    } else {
-                                        statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
+                                    val fallbackQueryUuid = parseFallbackUuid(residentQuery)
+                                    val validation = validateParcelAccessInput(
+                                        selectedResident = selectedResident,
+                                        showUuidFallback = showUuidFallback,
+                                        uuidText = if (addUuidText.isNotBlank()) addUuidText else fallbackQueryUuid?.toString().orEmpty(),
+                                    )
+                                    residentSearchError = validation.searchError
+                                    addUuidError = validation.uuidError
+                                    val uid = validation.agentId
+                                    if (uid != null) {
+                                        if (host.session.updateParcelAccessList(
+                                                true,
+                                                (bannedList + ParcelAccessEntry(uid, name = selectedResident?.name.orEmpty())).distinctBy { it.agentId },
+                                            )
+                                        ) {
+                                            addUuidText = ""
+                                            selectedResident = null
+                                            statusText = "Requested adding resident to Ban list."
+                                        } else {
+                                            statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
+                                        }
                                     }
                                 },
                                 enabled = canManage,
