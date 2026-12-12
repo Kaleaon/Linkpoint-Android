@@ -270,5 +270,9 @@
     <string name="uri_parcel_inspector_unavailable">Parcel details could not be loaded.</string>
     <string name="uri_parcel_inspector_no_description">No description.</string>
     <string name="uri_dialog_close">Close</string>
+    <string name="presence_widget_label">Linkpoint Presence</string>
+    <string name="presence_widget_description">Shows your Second Life region, online friends, unread IMs, and quick links to World, Chat, and People.</string>
+    <string name="qs_tile_voice_mute_label">Linkpoint Voice</string>
+    <string name="qs_tile_away_label">Linkpoint Away</string>
 </resources>
 

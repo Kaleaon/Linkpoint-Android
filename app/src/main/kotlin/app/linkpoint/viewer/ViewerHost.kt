@@ -1672,7 +1672,62 @@ class ViewerHost(
                 }
             }
         }
+        // Push throttled SessionPresenceSnapshot updates from ViewerService to the Glance widget
+        // and Quick Settings tiles whenever region, online friends, unread IMs, voice, or away state changes.
+        scope.launch {
+            val corePresenceFlow = kotlinx.coroutines.flow.combine(
+                session.state,
+                session.region,
+                session.friends,
+                session.chatUnreadState,
+            ) { state, region, friends, unread ->
+                PresenceCoreState(
+                    connectionState = state,
+                    regionName = region?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName,
+                    onlineFriendsCount = friends.count { it.online == true },
+                    unreadImCount = unread.imTotal,
+                )
+            }
+            val controlsFlow = kotlinx.coroutines.flow.combine(
+                session.voice.state,
+                session.voice.microphoneMuted,
+                session.presenceConfig,
+            ) { voiceState, micMuted, presenceCfg ->
+                PresenceControlsState(
+                    voiceActive = voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.CONNECTING,
+                    voiceMuted = micMuted,
+                    presenceStatus = presenceCfg.status,
+                )
+            }
+            kotlinx.coroutines.flow.combine(corePresenceFlow, controlsFlow) { core, controls ->
+                core to controls
+            }.collect { (core, controls) ->
+                val _ = ViewerService.publishPresenceSnapshot(
+                    context = app,
+                    connectionState = core.connectionState,
+                    regionName = core.regionName,
+                    onlineFriendsCount = core.onlineFriendsCount,
+                    unreadImCount = core.unreadImCount,
+                    voiceActive = controls.voiceActive,
+                    voiceMuted = controls.voiceMuted,
+                    presenceStatus = controls.presenceStatus,
+                )
+            }
+        }
     }
+
+    private data class PresenceCoreState(
+        val connectionState: ConnectionState,
+        val regionName: String?,
+        val onlineFriendsCount: Int,
+        val unreadImCount: Int,
+    )
+
+    private data class PresenceControlsState(
+        val voiceActive: Boolean,
+        val voiceMuted: Boolean,
+        val presenceStatus: PresenceStatus,
+    )
 
     private data class VoiceServiceSyncSnapshot(
         val voiceState: VoiceSessionState,
