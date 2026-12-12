@@ -10,7 +10,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,13 +17,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -41,7 +36,6 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,14 +74,19 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -497,6 +497,7 @@ fun VoiceControlsSheet(
         subtitle = statusSubtitle,
         accentColor = if (state == VoiceSessionState.CONNECTED) cs.primary else cs.secondary,
         onClose = onClose,
+        scrollableBody = true,
         modifier = modifier.testTag("voice_controls_sheet"),
     ) {
         val pendingIncoming = incomingCall
@@ -530,29 +531,44 @@ fun VoiceControlsSheet(
 
         // Channel Switcher Row (Nearby Spatial / Active Multiagent Call / Leave)
         if (state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CONNECTING || activeMultiagentCall != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            ThemedFlowActionRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 8.dp,
             ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                ThemedHudChip(
+                    label = stringResource(R.string.social_voice_channel_nearby_spatial),
+                    icon = Icons.Filled.RecordVoiceOver,
+                    selected = state == VoiceSessionState.CONNECTED && isSpatialChannel,
+                    role = Role.Tab,
+                    onClick = {
+                        runWithMicPermission {
+                            scope.launch {
+                                try {
+                                    host.session.switchToSpatialVoice()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("voice_channel_spatial_chip"),
+                )
+                val call = activeMultiagentCall
+                if (call != null) {
                     ThemedHudChip(
-                        label = stringResource(R.string.social_voice_channel_nearby_spatial),
-                        icon = Icons.Filled.RecordVoiceOver,
-                        selected = state == VoiceSessionState.CONNECTED && isSpatialChannel,
+                        label = activeCallLabel?.takeIf { !isSpatialChannel } ?: call.label,
+                        icon = Icons.Filled.Call,
+                        selected = state == VoiceSessionState.CONNECTED && !isSpatialChannel,
                         role = Role.Tab,
                         onClick = {
                             runWithMicPermission {
                                 scope.launch {
                                     try {
-                                        host.session.switchToSpatialVoice()
+                                        host.session.switchToActiveCall()
                                     } catch (e: CancellationException) {
                                         throw e
                                     } catch (_: Exception) {
@@ -560,30 +576,8 @@ fun VoiceControlsSheet(
                                 }
                             }
                         },
-                        modifier = Modifier.testTag("voice_channel_spatial_chip"),
+                        modifier = Modifier.testTag("voice_channel_call_chip"),
                     )
-                    val call = activeMultiagentCall
-                    if (call != null) {
-                        ThemedHudChip(
-                            label = activeCallLabel?.takeIf { !isSpatialChannel } ?: call.label,
-                            icon = Icons.Filled.Call,
-                            selected = state == VoiceSessionState.CONNECTED && !isSpatialChannel,
-                            role = Role.Tab,
-                            onClick = {
-                                runWithMicPermission {
-                                    scope.launch {
-                                        try {
-                                            host.session.switchToActiveCall()
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (_: Exception) {
-                                        }
-                                    }
-                                }
-                            },
-                            modifier = Modifier.testTag("voice_channel_call_chip"),
-                        )
-                    }
                 }
                 if (state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CONNECTING) {
                     ThemedHudChip(
@@ -898,40 +892,40 @@ fun VoiceControlsSheet(
                 color = cs.onSurfaceVariant,
             )
         } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 260.dp),
+            Column(
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(participants.values.sortedByDescending { it.speaking }, key = { it.agentId }) { p ->
-                    val savedVolume = remember(p.agentId, p.gain, peerVolumes) {
-                        voice.peerVolumeFor(p)
-                    }
-                    val showModeratorAction = canModerateSpatial && isSpatialChannel && p.agentId != host.session.selfId
-                    ParticipantMixerRow(
-                        participant = p,
-                        displayName = host.session.knownName(p.agentId) ?: p.agentId.toString().take(8),
-                        volume = savedVolume,
-                        onVolumeChange = { vol -> voice.setPeerVolume(p.agentId, vol) },
-                        onToggleMute = { muted -> voice.setPeerMuted(p.agentId, muted) },
-                        canModerate = showModeratorAction,
-                        onModeratorToggleMute = if (showModeratorAction) {
-                            { shouldMute ->
-                                scope.launch {
-                                    try {
-                                        if (shouldMute) voice.moderateMute(p.agentId)
-                                        else voice.moderateUnmute(p.agentId)
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (_: Exception) {
+                participants.values.sortedByDescending { it.speaking }.forEach { p ->
+                    key(p.agentId) {
+                        val savedVolume = remember(p.agentId, p.gain, peerVolumes) {
+                            voice.peerVolumeFor(p)
+                        }
+                        val showModeratorAction = canModerateSpatial && isSpatialChannel && p.agentId != host.session.selfId
+                        ParticipantMixerRow(
+                            participant = p,
+                            displayName = host.session.knownName(p.agentId) ?: p.agentId.toString().take(8),
+                            volume = savedVolume,
+                            onVolumeChange = { vol -> voice.setPeerVolume(p.agentId, vol) },
+                            onToggleMute = { muted -> voice.setPeerMuted(p.agentId, muted) },
+                            canModerate = showModeratorAction,
+                            onModeratorToggleMute = if (showModeratorAction) {
+                                { shouldMute ->
+                                    scope.launch {
+                                        try {
+                                            if (shouldMute) voice.moderateMute(p.agentId)
+                                            else voice.moderateUnmute(p.agentId)
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (_: Exception) {
+                                        }
                                     }
                                 }
-                            }
-                        } else {
-                            null
-                        },
-                    )
+                            } else {
+                                null
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -953,9 +947,10 @@ fun VoiceControlsSheet(
         )
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.social_voice_noise_suppression), style = MaterialTheme.typography.labelMedium)
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier.selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalSpacing = 6.dp,
+                verticalSpacing = 6.dp,
             ) {
                 for ((lvl, lblRes) in listOf(
                     VoiceProcessingSettings.NS_NONE to R.string.social_voice_ns_off,
@@ -1005,6 +1000,12 @@ private fun ParticipantMixerRow(
     }
     val volumeLabel = stringResource(R.string.social_voice_speaker_volume_label, displayName)
 
+    val participantState = when {
+        muted -> "Muted"
+        participant.speaking -> "Speaking"
+        else -> "Silent"
+    }
+
     Surface(
         color = cs.surfaceContainerLow,
         shape = MaterialTheme.shapes.small,
@@ -1046,7 +1047,17 @@ private fun ParticipantMixerRow(
                         color = if (participant.speaking) cs.primary else cs.onSurfaceVariant,
                     )
                 }
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics(
+                            mergeDescendants = true,
+                            properties = AccessibleControlsDefaults.buildStatusSemantics(
+                                label = displayName,
+                                state = participantState,
+                            ),
+                        ),
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1065,11 +1076,18 @@ private fun ParticipantMixerRow(
                             modifier = Modifier.weight(1f, fill = false),
                         )
                         if (participant.speaking) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(cs.primary),
+                            ThemedStatusBadge(
+                                label = "Speaking",
+                                icon = Icons.Filled.GraphicEq,
+                                tone = StatusBadgeTone.PRIMARY,
+                                stateDescriptionText = "Speaking",
+                            )
+                        } else if (muted) {
+                            ThemedStatusBadge(
+                                label = "Muted",
+                                icon = Icons.AutoMirrored.Filled.VolumeOff,
+                                tone = StatusBadgeTone.ERROR,
+                                stateDescriptionText = "Muted",
                             )
                         }
                     }
@@ -1082,39 +1100,31 @@ private fun ParticipantMixerRow(
                             .semantics { contentDescription = levelDesc },
                     )
                 }
-                IconButton(
+                ThemedEntityIconButton(
+                    icon = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                    actionLabel = muteDesc,
+                    entityName = displayName,
                     onClick = {
                         muted = !muted
                         onToggleMute(muted)
                     },
-                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                ) {
-                    Icon(
-                        imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = muteDesc,
-                        tint = if (muted) cs.error else cs.onSurface,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                    tint = if (muted) cs.error else cs.onSurface,
+                )
                 if (canModerate && onModeratorToggleMute != null) {
                     val modCd = if (participant.muted) {
                         stringResource(R.string.social_voice_moderation_unmute_speaker_cd, displayName)
                     } else {
                         stringResource(R.string.social_voice_moderation_mute_speaker_cd, displayName)
                     }
-                    IconButton(
+                    ThemedEntityIconButton(
+                        icon = Icons.Filled.Gavel,
+                        actionLabel = modCd,
+                        entityName = displayName,
                         onClick = { onModeratorToggleMute(!participant.muted) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("voice_moderate_speaker_${participant.agentId}"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Gavel,
-                            contentDescription = modCd,
-                            tint = if (participant.muted) cs.error else cs.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                        modifier = Modifier.testTag("voice_moderate_speaker_${participant.agentId}"),
+                        tint = if (participant.muted) cs.error else cs.onSurfaceVariant,
+                        iconSize = 18.dp,
+                    )
                 }
             }
             ThemedLabeledSlider(

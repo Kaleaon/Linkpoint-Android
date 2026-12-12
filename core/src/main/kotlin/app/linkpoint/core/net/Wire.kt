@@ -99,9 +99,9 @@ object Msg {
     val TeleportCancel = low(72)
     val TeleportStart = low(73)
     val TeleportFailed = low(74)
-    /** AgentPause: Low 78, NotTrusted, Unencoded (message_template.msg). Pauses simulator world updates while backgrounded. */
+    /** AgentPause: Low 78, NotTrusted, Unencoded (message_template.msg). Pauses simulator world/object updates while backgrounded. */
     val AgentPause = low(78)
-    /** AgentResume: Low 79, NotTrusted, Unencoded (message_template.msg). Resumes simulator world updates on returning to foreground. */
+    /** AgentResume: Low 79, NotTrusted, Unencoded (message_template.msg). Resumes simulator world/object updates on foreground return. */
     val AgentResume = low(79)
     val ChatFromViewer = low(80)
     val AgentThrottle = low(81)
@@ -169,7 +169,10 @@ object Msg {
     val PickDelete = low(186)
     val ScriptQuestion = low(188)
     val ScriptAnswerYes = low(189)
-
+    /** ForceScriptControlRelease: Low 192, NotTrusted, Unencoded (message_template.msg). Forces simulator to release all script-captured controls for this agent. */
+    val ForceScriptControlRelease = low(192)
+    /** ScriptControlChange: Low 193, Trusted, Unencoded (message_template.msg). Simulator notification of script-captured controls and pass-through behavior. */
+    val ScriptControlChange = low(193)
     /** LoadURL: Low 194, Trusted, Zerocoded (message_template.msg). An object script's llLoadURL web link prompt. */
     val LoadURL = low(194)
     val ParcelPropertiesUpdate = low(198)
@@ -212,6 +215,10 @@ object Msg {
     val UpdateInventoryFolder = low(274)
     val MoveInventoryFolder = low(275)
     val RemoveInventoryFolder = low(276)
+    /** FetchInventoryDescendents: Low 277, NotTrusted, Zerocoded (message_template.msg). Request folder children over UDP. */
+    val FetchInventoryDescendents = low(277)
+    /** InventoryDescendents: Low 278, Trusted, Zerocoded (message_template.msg). Reply with folder children over UDP. */
+    val InventoryDescendents = low(278)
     val BulkUpdateInventory = low(281)
     val PurgeInventoryDescendents = low(285)
     val UpdateTaskInventory = low(286)
@@ -220,6 +227,7 @@ object Msg {
     val RequestTaskInventory = low(289)
     val ReplyTaskInventory = low(290)
     val DeRezObject = low(291)
+    val DeRezAck = low(292)
     val RezObject = low(293)
     val UpdateScriptTask = low(337)
     val AcceptFriendship = low(297)
@@ -240,6 +248,8 @@ object Msg {
     val OnlineNotification = low(322)
     val OfflineNotification = low(323)
     val SetStartLocationRequest = low(324)
+    val AssetUploadRequest = low(333)
+    val AssetUploadComplete = low(334)
     val JoinGroupRequest = low(343)
     val JoinGroupReply = low(344)
     val EjectGroupMemberRequest = low(345)
@@ -717,4 +727,12 @@ object AgentControl {
     const val TURN_LEFT = 0x2000000L
     const val TURN_RIGHT = 0x4000000L
     const val AWAY = 0x8000000L
+    /** Primary fire / left mouse button down outside Mouselook (1 << 28). */
+    const val LBUTTON_DOWN = 0x10000000L
+    /** Primary fire / left mouse button up outside Mouselook (1 << 29). */
+    const val LBUTTON_UP = 0x20000000L
+    /** Primary fire / left mouse button down in Mouselook (1 << 30). */
+    const val ML_LBUTTON_DOWN = 0x40000000L
+    /** Primary fire / left mouse button up in Mouselook (1 << 31). */
+    const val ML_LBUTTON_UP = 0x80000000L
 }

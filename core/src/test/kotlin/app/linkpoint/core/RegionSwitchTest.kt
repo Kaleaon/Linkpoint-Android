@@ -276,7 +276,7 @@ class RegionSwitchTest {
             val s = ViewerSession(
                 http = caps.http(),
                 scope = scope,
-                clock = { nowMs.get() },
+                monotonicClock = { nowMs.get() },
                 settleDelay = { ms ->
                     if (ms == 50L) {
                         waitingOnNeighbour.complete(Unit)
@@ -313,7 +313,7 @@ class RegionSwitchTest {
             val s = ViewerSession(
                 http = caps.http(),
                 scope = scope,
-                clock = { nowMs.get() },
+                monotonicClock = { nowMs.get() },
                 settleDelay = { ms ->
                     if (ms == 50L) {
                         pollCount.incrementAndGet()
@@ -346,7 +346,7 @@ class RegionSwitchTest {
             val s = ViewerSession(
                 http = caps.http(),
                 scope = scope,
-                clock = { nowMs.get() },
+                monotonicClock = { nowMs.get() },
                 settleDelay = { ms ->
                     graceDelayMs.complete(ms)
                     releaseGrace.await()

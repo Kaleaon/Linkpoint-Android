@@ -15,6 +15,38 @@ android {
     namespace = "app.linkpoint.viewer"
     compileSdk = 37
 
+    fun readDotEnvValue(dotEnvText: String?, key: String): String? {
+        if (dotEnvText.isNullOrEmpty()) return null
+        return dotEnvText.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") }
+            .mapNotNull { line ->
+                val idx = line.indexOf('=')
+                if (idx <= 0) {
+                    null
+                } else {
+                    val k = line.substring(0, idx).trim()
+                    val v = line.substring(idx + 1).trim()
+                        .removeSurrounding("\"")
+                        .removeSurrounding("'")
+                    k to v
+                }
+            }
+            .firstOrNull { it.first == key }
+            ?.second
+    }
+
+    fun escapeBuildConfigString(value: String): String =
+        "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+    fun normalizeBugReportKey(raw: String?): String {
+        val trimmed = raw?.trim().orEmpty()
+        return if (trimmed == "BUG_REPORT_KEY_DEFAULT_VALUE") "" else trimmed
+    }
+
+    val dotEnvText = providers.fileContents(rootProject.layout.projectDirectory.file(".env")).asText.orNull
+        ?: providers.fileContents(layout.projectDirectory.file(".env")).asText.orNull
+
     defaultConfig {
         applicationId = "app.linkpoint.viewer"
         minSdk = 26
@@ -27,46 +59,12 @@ android {
         versionCode = (findProperty("linkpointVersionCode") as? String)?.toIntOrNull() ?: 1
         versionName = (findProperty("linkpointVersionName") as? String) ?: "2.0.0"
 
-        fun readDotEnvValue(envFile: java.io.File, key: String): String? {
-            if (!envFile.isFile) return null
-            return envFile.readLines(Charsets.UTF_8)
-                .asSequence()
-                .map { it.trim() }
-                .filter { it.isNotEmpty() && !it.startsWith("#") }
-                .mapNotNull { line ->
-                    val idx = line.indexOf('=')
-                    if (idx <= 0) {
-                        null
-                    } else {
-                        val k = line.substring(0, idx).trim()
-                        val v = line.substring(idx + 1).trim()
-                            .removeSurrounding("\"")
-                            .removeSurrounding("'")
-                        k to v
-                    }
-                }
-                .firstOrNull { it.first == key }
-                ?.second
-        }
-
-        fun escapeBuildConfigString(value: String): String =
-            "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-
-        val dotEnvFile = file("${rootDir}/.env")
-        val rawBugReportKey = (
-            providers.gradleProperty("bugReportKey").orNull?.takeIf { it.isNotBlank() }
-                ?: providers.environmentVariable("BUG_REPORT_KEY").orNull?.takeIf { it.isNotBlank() }
-                ?: readDotEnvValue(dotEnvFile, "BUG_REPORT_KEY")?.takeIf { it.isNotBlank() }
-                ?: ""
-            ).trim()
-        val bugReportKey = if (rawBugReportKey == "BUG_REPORT_KEY_DEFAULT_VALUE") "" else rawBugReportKey
         val bugReportEndpoint = (
             providers.gradleProperty("bugReportEndpoint").orNull?.takeIf { it.isNotBlank() }
                 ?: providers.environmentVariable("BUG_REPORT_ENDPOINT").orNull?.takeIf { it.isNotBlank() }
-                ?: readDotEnvValue(dotEnvFile, "BUG_REPORT_ENDPOINT")?.takeIf { it.isNotBlank() }
+                ?: readDotEnvValue(dotEnvText, "BUG_REPORT_ENDPOINT")?.takeIf { it.isNotBlank() }
                 ?: "https://bug-report-endpoint.kalaeon.workers.dev/report"
             ).trim()
-        buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(bugReportKey))
         buildConfigField("String", "BUG_REPORT_ENDPOINT", escapeBuildConfigString(bugReportEndpoint))
     }
 
@@ -118,17 +116,23 @@ android {
 
     buildTypes {
         debug {
+            // Never stamp the live bug-report key into debug/unit-test builds:
+            // AutoBugReporterTest pins blank-in-debug unless explicitly
+            // overridden via -PdebugBugReportKey=... for local diagnostics.
+            val debugBugReportKey = normalizeBugReportKey(
+                providers.gradleProperty("debugBugReportKey").orNull,
+            )
+            buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(debugBugReportKey))
             isPseudoLocalesEnabled = true
             signingConfig = signingConfigs.getByName("debug")
-            // Never stamp the live bug-report key into debug/unit-test
-            // builds: publish.yml exports the secret into the same Gradle
-            // invocation that runs testDebugUnitTest + assembleRelease, so
-            // the defaultConfig field alone leaks it into debug BuildConfig
-            // (AutoBugReporterTest pins blank-in-debug). Release keeps the
-            // resolved key from defaultConfig.
-            buildConfigField("String", "BUG_REPORT_KEY", "\"\"")
         }
         release {
+            val releaseBugReportKey = normalizeBugReportKey(
+                providers.gradleProperty("bugReportKey").orNull?.takeIf { it.isNotBlank() }
+                    ?: providers.environmentVariable("BUG_REPORT_KEY").orNull?.takeIf { it.isNotBlank() }
+                    ?: readDotEnvValue(dotEnvText, "BUG_REPORT_KEY")?.takeIf { it.isNotBlank() },
+            )
+            buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(releaseBugReportKey))
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -213,4 +217,287 @@ kotlin {
         allWarningsAsErrors.set(true)
         freeCompilerArgs.add("-Xreturn-value-checker=check")
     }
+}
+
+internal object DesignTokenCodegen {
+    private val baseColorOrder = listOf(
+        "bg", "surf", "surf2", "ink", "ink2",
+        "pri", "onpri", "priC", "onpriC",
+        "sec", "onsec", "sec2",
+        "bdg", "onbdg", "info", "outv",
+        "ok", "err", "warn",
+        "sky1", "sky2", "gnd", "gnd2",
+    )
+
+    private val surfaceTokenOrder = listOf(
+        "surfaceDim",
+        "surfaceContainerLowest",
+        "surfaceContainerLow",
+        "surfaceContainer",
+        "surfaceContainerHigh",
+        "surfaceContainerHighest",
+        "surfaceBright",
+    )
+
+    private fun escapeKotlinString(raw: String): String =
+        raw.replace("\\", "\\\\").replace("\"", "\\\"")
+
+    private fun hexToKotlinLong(hex: String): String {
+        val clean = hex.removePrefix("#").uppercase()
+        require(clean.length == 6 && clean.all { it in '0'..'9' || it in 'A'..'F' }) {
+            "Invalid 6-digit hex color: $hex"
+        }
+        return "0xFF$clean"
+    }
+
+    private fun formatDp(value: Number): String {
+        val d = value.toDouble()
+        return if (d == d.toLong().toDouble()) "${d.toLong()}.dp" else "$d.dp"
+    }
+
+    private fun formatFloat(value: Number): String {
+        val d = value.toDouble()
+        return "${d}f"
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    fun render(snapshotFile: java.io.File): Map<String, String> {
+        val parsed = groovy.json.JsonSlurper().parse(snapshotFile) as Map<String, Any?>
+        val layouts = parsed["layouts"] as List<Map<String, Any?>>
+        val palettes = parsed["palettes"] as List<Map<String, Any?>>
+        val layoutAliases = parsed["layoutAliases"] as Map<String, String>
+        val paletteAliases = parsed["paletteAliases"] as Map<String, String>
+
+        return mapOf(
+            "GeneratedCanonicalLayoutPacks.kt" to renderLayoutPacks(layouts, layoutAliases),
+            "GeneratedCanonicalPalettes.kt" to renderPalettes(palettes, paletteAliases),
+        )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun renderLayoutPacks(
+        layouts: List<Map<String, Any?>>,
+        aliases: Map<String, String>,
+    ): String = buildString {
+        appendLine("// AUTO-GENERATED by :app:generateDesignTokens from app/src/main/design-tokens/canonical-tokens.json.")
+        appendLine("// Do not edit by hand. Run `./gradlew :app:generateDesignTokens` to regenerate.")
+        appendLine("package app.linkpoint.viewer.theme")
+        appendLine()
+        appendLine("import androidx.compose.ui.text.font.FontFamily")
+        appendLine("import androidx.compose.ui.unit.dp")
+        appendLine()
+        appendLine("/** Immutable canonical layout packs generated from linkpoint-design layouts.js. */")
+        appendLine("object CanonicalLayoutPacks {")
+        for (layout in layouts) {
+            val constName = layout["constName"] as String
+            val androidKey = escapeKotlinString(layout["androidKey"] as String)
+            val name = escapeKotlinString(layout["name"] as String)
+            val subtitle = escapeKotlinString(layout["subtitle"] as String)
+            val navChrome = layout["navChrome"] as String
+            val cornerSmall = formatDp(layout["cornerSmallDp"] as Number)
+            val cornerMedium = formatDp(layout["cornerMediumDp"] as Number)
+            val cornerLarge = formatDp(layout["cornerLargeDp"] as Number)
+            val borderWidth = formatDp(layout["borderWidthDp"] as Number)
+            val useVoidBackground = layout["useVoidBackground"] as Boolean
+            val uppercaseHeaders = layout["uppercaseHeaders"] as Boolean
+            val displayFont = layout["displayFontFamily"] as String
+            val bodyFont = layout["bodyFontFamily"] as String
+            val spacingUnit = formatDp(layout["spacingUnitDp"] as Number)
+            val headerLetterSpacing = formatFloat(layout["headerLetterSpacing"] as Number)
+            val look = layout["look"] as Map<String, Any?>
+            val lookHead = look["head"] as String
+            val lookCard = look["card"] as String
+            val lookSeg = look["seg"] as String
+            val lookChips = look["chips"] as Boolean
+            val lookGap = formatDp(look["gapDp"] as Number)
+            val lookMeasure = (look["measureDp"] as? Number)?.let { formatDp(it) }
+
+            appendLine("    val $constName = LayoutPack(")
+            appendLine("        key = \"$androidKey\",")
+            appendLine("        name = \"$name\",")
+            appendLine("        subtitle = \"$subtitle\",")
+            appendLine("        navChrome = NavChrome.$navChrome,")
+            appendLine("        cornerSmall = $cornerSmall,")
+            appendLine("        cornerMedium = $cornerMedium,")
+            appendLine("        cornerLarge = $cornerLarge,")
+            appendLine("        borderWidth = $borderWidth,")
+            appendLine("        useVoidBackground = $useVoidBackground,")
+            appendLine("        uppercaseHeaders = $uppercaseHeaders,")
+            appendLine("        displayFontFamily = FontFamily.$displayFont,")
+            appendLine("        bodyFontFamily = FontFamily.$bodyFont,")
+            appendLine("        spacingUnit = $spacingUnit,")
+            appendLine("        headerLetterSpacing = $headerLetterSpacing,")
+            appendLine("        look = LayoutLook(")
+            appendLine("            head = HeadStyle.$lookHead,")
+            appendLine("            card = CardStyle.$lookCard,")
+            appendLine("            seg = SegStyle.$lookSeg,")
+            appendLine("            chips = $lookChips,")
+            appendLine("            gap = $lookGap,")
+            if (lookMeasure != null) {
+                appendLine("            measure = $lookMeasure,")
+            }
+            appendLine("        ),")
+            appendLine("    )")
+            appendLine()
+        }
+        appendLine("    val ALL: List<LayoutPack> = listOf(")
+        for (layout in layouts) {
+            appendLine("        ${layout["constName"]},")
+        }
+        appendLine("    )")
+        appendLine()
+        appendLine("    val CANONICAL_KEYS: Set<String> = ALL.map { it.key }.toSet()")
+        appendLine()
+        appendLine("    val ALIASES: Map<String, String> = mapOf(")
+        for ((alias, target) in aliases) {
+            appendLine("        \"${escapeKotlinString(alias)}\" to \"${escapeKotlinString(target)}\",")
+        }
+        appendLine("    )")
+        appendLine("}")
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun renderPalettes(
+        palettes: List<Map<String, Any?>>,
+        aliases: Map<String, String>,
+    ): String = buildString {
+        appendLine("// AUTO-GENERATED by :app:generateDesignTokens from app/src/main/design-tokens/canonical-tokens.json.")
+        appendLine("// Do not edit by hand. Run `./gradlew :app:generateDesignTokens` to regenerate.")
+        appendLine("package app.linkpoint.viewer.theme")
+        appendLine()
+        appendLine("/** Immutable canonical colour palettes generated from linkpoint-design palettes.js. */")
+        appendLine("object CanonicalPalettes {")
+        appendLine("    val ALL: List<PaletteDef> = listOf(")
+        for (palette in palettes) {
+            val androidKey = escapeKotlinString(palette["androidKey"] as String)
+            val name = escapeKotlinString(palette["name"] as String)
+            val light = palette["light"] as Boolean
+            val note = escapeKotlinString(palette["note"] as String)
+            val colors = palette["colors"] as Map<String, String>
+            val surfaceTokens = palette["surfaceTokens"] as Map<String, String>
+
+            appendLine("        PaletteDef(")
+            appendLine("            key = \"$androidKey\",")
+            appendLine("            name = \"$name\",")
+            appendLine("            light = $light,")
+            appendLine("            note = \"$note\",")
+            appendLine("            c = mapOf(")
+            for (token in baseColorOrder) {
+                val hex = requireNotNull(colors[token]) { "Missing color token '$token' in palette '$androidKey'" }
+                appendLine("                \"$token\" to ${hexToKotlinLong(hex)},")
+            }
+            appendLine("            ),")
+            for (surfaceToken in surfaceTokenOrder) {
+                val hex = surfaceTokens[surfaceToken]
+                val expr = if (hex != null) hexToKotlinLong(hex) else "null"
+                appendLine("            $surfaceToken = $expr,")
+            }
+            appendLine("        ),")
+        }
+        appendLine("    )")
+        appendLine()
+        appendLine("    val CANONICAL_KEYS: Set<String> = ALL.map { it.key }.toSet()")
+        appendLine()
+        appendLine("    val ALIASES: Map<String, String> = mapOf(")
+        for ((alias, target) in aliases) {
+            appendLine("        \"${escapeKotlinString(alias)}\" to \"${escapeKotlinString(target)}\",")
+        }
+        appendLine("    )")
+        appendLine()
+        appendLine("    val FAMILIES: Map<String, PaletteFamily> = mapOf(")
+        for (palette in palettes) {
+            val androidKey = escapeKotlinString(palette["androidKey"] as String)
+            val family = palette["family"] as String
+            appendLine("        \"$androidKey\" to PaletteFamily.$family,")
+        }
+        appendLine("    )")
+        appendLine("}")
+    }
+}
+
+abstract class GenerateDesignTokensTask : org.gradle.api.DefaultTask() {
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val snapshotFile: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.OutputFile
+    abstract val layoutPacksOutputFile: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.OutputFile
+    abstract val palettesOutputFile: org.gradle.api.file.RegularFileProperty
+
+    @org.gradle.api.tasks.TaskAction
+    fun generate() {
+        val rendered = DesignTokenCodegen.render(snapshotFile.get().asFile)
+        val layoutOut = layoutPacksOutputFile.get().asFile
+        layoutOut.parentFile?.mkdirs()
+        layoutOut.writeText(rendered.getValue("GeneratedCanonicalLayoutPacks.kt"), Charsets.UTF_8)
+        val palettesOut = palettesOutputFile.get().asFile
+        palettesOut.parentFile?.mkdirs()
+        palettesOut.writeText(rendered.getValue("GeneratedCanonicalPalettes.kt"), Charsets.UTF_8)
+    }
+}
+
+abstract class VerifyDesignTokensParityTask : org.gradle.api.DefaultTask() {
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val snapshotFile: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val layoutPacksFile: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val palettesFile: org.gradle.api.file.RegularFileProperty
+
+    @org.gradle.api.tasks.TaskAction
+    fun verify() {
+        val expected = DesignTokenCodegen.render(snapshotFile.get().asFile)
+        val pairs = listOf(
+            "GeneratedCanonicalLayoutPacks.kt" to layoutPacksFile.get().asFile,
+            "GeneratedCanonicalPalettes.kt" to palettesFile.get().asFile,
+        )
+        val drifted = mutableListOf<String>()
+        for ((fileName, actualFile) in pairs) {
+            val expectedContent = expected.getValue(fileName)
+            if (!actualFile.isFile) {
+                drifted += "$fileName (missing)"
+            } else if (actualFile.readText(Charsets.UTF_8) != expectedContent) {
+                drifted += "$fileName (content differs from canonical-tokens.json)"
+            }
+        }
+        if (drifted.isNotEmpty()) {
+            throw org.gradle.api.GradleException(
+                "Generated design token Kotlin catalogs are out of sync with canonical-tokens.json:\n" +
+                    drifted.joinToString("\n") { " - $it" } +
+                    "\nRun `./gradlew :app:generateDesignTokens` and commit the updated files.",
+            )
+        }
+    }
+}
+
+val canonicalTokensSnapshot = layout.projectDirectory.file("src/main/design-tokens/canonical-tokens.json")
+val generatedLayoutPacksKt = layout.projectDirectory.file("src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt")
+val generatedPalettesKt = layout.projectDirectory.file("src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt")
+
+val generateDesignTokens = tasks.register<GenerateDesignTokensTask>("generateDesignTokens") {
+    group = "design tokens"
+    description = "Generates immutable Kotlin canonical layout pack and palette catalogs from canonical-tokens.json."
+    snapshotFile.set(canonicalTokensSnapshot)
+    layoutPacksOutputFile.set(generatedLayoutPacksKt)
+    palettesOutputFile.set(generatedPalettesKt)
+}
+
+val verifyDesignTokensParity = tasks.register<VerifyDesignTokensParityTask>("verifyDesignTokensParity") {
+    group = "verification"
+    description = "Verifies checked-in generated design token Kotlin catalogs match canonical-tokens.json."
+    snapshotFile.set(canonicalTokensSnapshot)
+    layoutPacksFile.set(generatedLayoutPacksKt)
+    palettesFile.set(generatedPalettesKt)
+    mustRunAfter(generateDesignTokens)
+}
+
+tasks.named("check") {
+    dependsOn(verifyDesignTokensParity)
 }
