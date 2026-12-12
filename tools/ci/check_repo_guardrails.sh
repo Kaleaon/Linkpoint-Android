@@ -7,6 +7,9 @@
 #      minor/patch-only grouping, and isolation of high-risk toolchain updates.
 #   4. Validates .github/rulesets/main-protection.json schema, enforcement, no admin
 #      bypass, strict up-to-date checks, and exact match against CI job names.
+#   5. Validates every .github/workflows/*.yml actions/upload-artifact step scopes
+#      its artifact name with github.run_attempt (directly or via a step output)
+#      or sets overwrite: true so workflow reruns do not fail with HTTP 409.
 
 set -euo pipefail
 
@@ -260,10 +263,72 @@ if rsc
   end
 end
 
+# 3. Validate every .github/workflows/*.yml actions/upload-artifact step is rerun-safe
+workflow_paths = Dir.glob(File.join(repo_root, ".github", "workflows", "*.yml")).sort
+errors << "workflows: no .github/workflows/*.yml files found" if workflow_paths.empty?
+
+step_output_encodes_run_attempt = lambda do |preceding_steps, step_id, output_key|
+  producer = preceding_steps.find { |s| s.is_a?(Hash) && s["id"].to_s == step_id }
+  next false unless producer
+
+  run_script = producer["run"].to_s
+  next false if run_script.empty?
+  next false unless run_script.match?(/\b#{Regexp.escape(output_key)}=/)
+
+  next true if run_script.include?("github.run_attempt")
+
+  env_vars = producer["env"]
+  next false unless env_vars.is_a?(Hash)
+
+  env_vars.any? do |env_key, env_val|
+    env_val.to_s.include?("github.run_attempt") &&
+      run_script.match?(/(?:\$\{#{Regexp.escape(env_key.to_s)}\}|\$#{Regexp.escape(env_key.to_s)}\b)/)
+  end
+end
+
+workflow_paths.each do |wf_path|
+  wf_name = File.basename(wf_path)
+  wf = YAML.safe_load(File.read(wf_path), permitted_classes: [Symbol], aliases: true)
+  unless wf.is_a?(Hash)
+    errors << "#{wf_name}: workflow YAML must parse to a mapping"
+    next
+  end
+
+  (wf["jobs"] || {}).each do |job_id, job|
+    next unless job.is_a?(Hash)
+
+    steps = job["steps"]
+    next unless steps.is_a?(Array)
+
+    steps.each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      uses = step["uses"].to_s
+      next unless uses.start_with?("actions/upload-artifact@")
+
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      overwrite = with_cfg["overwrite"]
+      next if overwrite == true || overwrite.to_s.strip.downcase == "true"
+
+      artifact_name = with_cfg["name"].to_s
+      next if artifact_name.include?("github.run_attempt")
+
+      preceding_steps = steps[0...idx]
+      encoded_in_output = artifact_name.scan(/\$\{\{\s*steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)\s*\}\}/).any? do |step_id, output_key|
+        step_output_encodes_run_attempt.call(preceding_steps, step_id, output_key)
+      end
+      next if encoded_in_output
+
+      step_label = step["name"] || "step ##{idx + 1}"
+      errors << "#{wf_name} (job #{job_id}, #{step_label.inspect}): actions/upload-artifact must scope name with github.run_attempt (directly or via a step output) or set overwrite: true (got name=#{artifact_name.inspect})"
+    end
+  end
+end
+
 unless errors.empty?
   errors.each { |e| STDERR.puts "check_repo_guardrails error: #{e}" }
   exit 1
 end
 
-puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, and pre-push hook verified."
+puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow artifact rerun-safety, and pre-push hook verified."
 ' "$REPO_ROOT"

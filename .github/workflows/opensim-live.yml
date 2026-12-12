@@ -52,7 +52,6 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_BIG_OAR: ${{ inputs.big_oar }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
           if [ "$EVENT_NAME" = "schedule" ]; then
@@ -76,23 +75,32 @@ jobs:
           echo "big_oar=false" >> "$GITHUB_OUTPUT"
 
           if [ "$EVENT_NAME" = "pull_request" ]; then
-            BASE_SHA="$PR_BASE_SHA"
-            TARGET_REF="HEAD"
+            if ! git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
+              echo "Merge parent HEAD^2 unavailable; defaulting to run OpenSim live tests."
+              echo "run_opensim=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            CHANGED_FILES="$(git diff --name-only --no-renames HEAD^1 HEAD || true)"
           elif [ "$EVENT_NAME" = "merge_group" ]; then
             BASE_SHA="$MERGE_GROUP_BASE_SHA"
-            TARGET_REF="HEAD"
+            if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+              echo "Base commit '${BASE_SHA}' unavailable; defaulting to run OpenSim live tests."
+              echo "run_opensim=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            CHANGED_FILES="$(git diff --name-only --no-renames "$BASE_SHA" HEAD)"
           else
-            BASE_SHA=""
-            TARGET_REF="HEAD"
-          fi
-
-          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
-            echo "Base commit '${BASE_SHA}' unavailable; defaulting to run OpenSim live tests."
+            echo "Unexpected event '${EVENT_NAME}'; defaulting to run OpenSim live tests."
             echo "run_opensim=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          CHANGED_FILES="$(git diff --name-only "$BASE_SHA" "$TARGET_REF")"
+          if [ -z "$CHANGED_FILES" ]; then
+            echo "Changed file list is empty; defaulting to run OpenSim live tests."
+            echo "run_opensim=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           echo "Changed files:"
           printf '%s\n' "$CHANGED_FILES"
 
@@ -137,6 +145,8 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Cache OpenSim 0.9.3.0 distribution
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0

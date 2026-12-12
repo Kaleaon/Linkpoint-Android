@@ -14,7 +14,6 @@ on:
 
 permissions:
   contents: read
-  checks: write
 
 jobs:
   core-and-mockgrid:
@@ -57,6 +56,10 @@ jobs:
           test -x tools/ci/check_repo_guardrails.sh
           ./tools/ci/check_repo_guardrails.sh
 
+      - name: Run CI helper unit tests
+        if: steps.changes.outputs.code == 'true'
+        run: python3 -m unittest discover -s tools/ci
+
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
       # (class file version 65), so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
       - name: Set up JDK 21
@@ -73,6 +76,7 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Run Spotless, core & mockgrid tests, and optional OAR check
+        id: core-mockgrid-tests
         if: steps.changes.outputs.code == 'true'
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -129,22 +133,20 @@ jobs:
 
       - name: Publish core & mockgrid JUnit test report
         if: always() && steps.changes.outputs.code == 'true'
-        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
-        with:
-          check_name: |
-            Core JUnit Report
-            MockGrid JUnit Report
-          report_paths: |
-            core/build/test-results/test/TEST-*.xml
-            mockgrid/build/test-results/test/TEST-*.xml
-          fail_on_failure: false
-          include_passed: false
+        env:
+          STEP_OUTCOME: ${{ steps.core-mockgrid-tests.outcome }}
+        run: |
+          python3 tools/ci/report_junit.py \
+            --title "Core & MockGrid JVM Tests" \
+            --results-dir core/build/test-results/test \
+            --results-dir mockgrid/build/test-results/test \
+            --step-outcome "$STEP_OUTCOME"
 
       - name: Upload core and mockgrid JUnit XML test reports
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: core-junit-reports
+          name: core-junit-reports-${{ github.run_attempt }}
           path: |
             core/build/test-results/test/**/*.xml
             core/build/reports/tests/test/**
@@ -277,6 +279,7 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Run design token parity check, app unit tests, debug AAR metadata check, and Android Lint
+        id: app-tests
         if: steps.changes.outputs.code == 'true'
         run: >-
           ./gradlew
@@ -292,18 +295,19 @@ jobs:
 
       - name: Publish app JUnit test report
         if: always() && steps.changes.outputs.code == 'true'
-        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
-        with:
-          check_name: Android App JUnit Report
-          report_paths: app/build/test-results/testDebugUnitTest/TEST-*.xml
-          fail_on_failure: false
-          include_passed: false
+        env:
+          STEP_OUTCOME: ${{ steps.app-tests.outcome }}
+        run: |
+          python3 tools/ci/report_junit.py \
+            --title "Android App Unit Tests" \
+            --results-dir app/build/test-results/testDebugUnitTest \
+            --step-outcome "$STEP_OUTCOME"
 
       - name: Upload app JUnit XML and Android Lint reports
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: app-test-and-lint-reports
+          name: app-test-and-lint-reports-${{ github.run_attempt }}
           path: |
             app/build/test-results/testDebugUnitTest/**/*.xml
             app/build/reports/tests/testDebugUnitTest/**
@@ -448,7 +452,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: app-build-reports
+          name: app-build-reports-${{ github.run_attempt }}
           path: |
             app/build/outputs/mapping/release/configuration.txt
             app/build/reports/lint-results-*.*
