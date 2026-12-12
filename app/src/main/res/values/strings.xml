@@ -93,6 +93,49 @@
     <string name="inventory_properties_save">Save Changes</string>
     <string name="inventory_properties_saved">Saved properties for \"%1$s\".</string>
     <string name="inventory_properties_save_failed">Could not save item properties.</string>
+    <string name="inventory_multi_select_toggle">Select items</string>
+    <string name="inventory_multi_select_done">Exit selection mode</string>
+    <string name="inventory_multi_select_select_all">Select All</string>
+    <string name="inventory_multi_select_clear">Clear</string>
+    <plurals name="inventory_multi_select_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <string name="inventory_bulk_move">Move</string>
+    <string name="inventory_bulk_delete">Delete</string>
+    <string name="inventory_bulk_wear_add">Wear / Add</string>
+    <string name="inventory_bulk_detach">Detach</string>
+    <string name="inventory_bulk_share">Share</string>
+    <string name="inventory_bulk_progress">%1$s (%2$d/%3$d)…</string>
+    <string name="inventory_bulk_delete_title">Move to Trash?</string>
+    <plurals name="inventory_bulk_delete_body">
+        <item quantity="one">Move %1$d selected item to Trash?</item>
+        <item quantity="other">Move %1$d selected items to Trash?</item>
+    </plurals>
+    <string name="inventory_bulk_delete_confirm">Move to Trash</string>
+    <plurals name="inventory_bulk_move_title">
+        <item quantity="one">Move %1$d item</item>
+        <item quantity="other">Move %1$d items</item>
+    </plurals>
+    <plurals name="inventory_bulk_share_title">
+        <item quantity="one">Share %1$d item</item>
+        <item quantity="other">Share %1$d items</item>
+    </plurals>
+    <plurals name="inventory_bulk_share_nocopy_label">
+        <item quantity="one">%1$d selected item</item>
+        <item quantity="other">%1$d selected items</item>
+    </plurals>
+    <string name="inventory_bulk_protected_hint">System folders cannot be moved or deleted.</string>
+    <string name="inventory_bulk_verb_moving">Moving</string>
+    <string name="inventory_bulk_verb_deleting">Moving to Trash</string>
+    <string name="inventory_bulk_verb_wearing">Wearing</string>
+    <string name="inventory_bulk_verb_detaching">Detaching</string>
+    <string name="inventory_bulk_verb_sharing">Sharing</string>
+    <string name="inventory_bulk_past_moved">Moved</string>
+    <string name="inventory_bulk_past_trashed">Moved to Trash</string>
+    <string name="inventory_bulk_past_worn">Wore/added</string>
+    <string name="inventory_bulk_past_detached">Detached</string>
+    <string name="inventory_bulk_past_shared">Shared</string>
     <string name="loading_profile">Loading profile…</string>
     <string name="profile_load_failed">The grid did not answer.</string>
     <string name="loading_pay_price">Loading vendor prices…</string>

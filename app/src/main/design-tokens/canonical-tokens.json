@@ -5,6 +5,7 @@
     "art_deco": "rule_rail",
     "modern_glass": "liquid_glass",
     "material3": "m3_expressive",
+    "retro_os": "win95",
     "sweep": "lcars",
     "tiles": "metro",
     "glass": "frutiger_aero",
@@ -85,11 +86,11 @@
       "spacingUnitDp": 16,
       "headerLetterSpacing": 0.2,
       "look": {
-        "head": "RULE",
+        "head": "STACK",
         "card": "RULE",
         "seg": "TEXT",
         "chips": false,
-        "gapDp": 0
+        "gapDp": 16
       }
     },
     {
@@ -113,9 +114,9 @@
       "look": {
         "head": "STACK",
         "card": "BOX",
-        "seg": "FILL",
-        "chips": true,
-        "gapDp": 8
+        "seg": "TEXT",
+        "chips": false,
+        "gapDp": 4
       }
     },
     {
@@ -182,7 +183,7 @@
       "cornerMediumDp": 0,
       "cornerLargeDp": 0,
       "borderWidthDp": 0,
-      "useVoidBackground": false,
+      "useVoidBackground": true,
       "uppercaseHeaders": false,
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
@@ -350,7 +351,33 @@
         "card": "CHAMFER",
         "seg": "FILL",
         "chips": true,
-        "gapDp": 10
+        "gapDp": 4
+      }
+    },
+    {
+      "canonicalId": "retro_os",
+      "androidKey": "win95",
+      "constName": "WIN95",
+      "name": "Windows 95",
+      "canonicalName": "Retro OS",
+      "subtitle": "Chiseled 3D beveled frames, classic titlebars & Start taskbar",
+      "navChrome": "WIN95_CLASSIC",
+      "cornerSmallDp": 0,
+      "cornerMediumDp": 0,
+      "cornerLargeDp": 0,
+      "borderWidthDp": 1.5,
+      "useVoidBackground": false,
+      "uppercaseHeaders": false,
+      "displayFontFamily": "SansSerif",
+      "bodyFontFamily": "SansSerif",
+      "spacingUnitDp": 8,
+      "headerLetterSpacing": 0,
+      "look": {
+        "head": "SWEEP",
+        "card": "BOX",
+        "seg": "FILL",
+        "chips": false,
+        "gapDp": 8
       }
     }
   ],

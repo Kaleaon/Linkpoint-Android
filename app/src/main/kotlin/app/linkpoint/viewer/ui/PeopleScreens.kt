@@ -95,7 +95,9 @@ import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedContentColumn
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -597,11 +599,11 @@ fun FriendsScreen(host: ViewerHost) {
                 .fillMaxWidth()
                 .testTag("friend_detail_sheet"),
         ) {
-            Column(
+            ThemedContentColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalSpacing = 10.dp,
             ) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -814,93 +816,106 @@ fun FriendsScreen(host: ViewerHost) {
                     val sorted = filteredFriends.sortedWith(
                         compareByDescending<Friend> { it.online == true }.thenBy { it.name ?: "~" },
                     )
-                    LazyColumn(
+                    val look = LocalLinkpointLook.current
+                    Box(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentPadding = PaddingValues(vertical = 4.dp),
+                        contentAlignment = Alignment.TopCenter,
                     ) {
-                        items(sorted, key = { it.id }) { f ->
-                            val blocked = f.id in mutedIds
-                            val isSelected = selectedFriend?.id == f.id
-                            val presenceLabel = when (f.online) {
-                                true -> "Online"
-                                false -> "Offline"
-                                null -> "Status unknown"
-                            }
-                            SafeListItem(
-                                headlineContent = {
-                                    Text(
-                                        text = f.name ?: "—",
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                supportingContent = {
-                                    @OptIn(ExperimentalLayoutApi::class)
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        ThemedStatusBadge(
-                                            label = presenceLabel,
-                                            icon = if (f.online == true) Icons.Filled.Check else null,
-                                            tone = if (f.online == true) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
-                                            stateDescriptionText = presenceLabel,
-                                        )
-                                        if (blocked) {
-                                            ThemedStatusBadge(
-                                                label = "Blocked",
-                                                icon = Icons.Filled.Block,
-                                                tone = StatusBadgeTone.ERROR,
-                                                stateDescriptionText = "Blocked",
+                        LazyColumn(
+                            modifier = Modifier
+                                .then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                                .fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(look.listSpacing),
+                        ) {
+                            items(sorted, key = { it.id }) { f ->
+                                val blocked = f.id in mutedIds
+                                val isSelected = selectedFriend?.id == f.id
+                                val presenceLabel = when (f.online) {
+                                    true -> "Online"
+                                    false -> "Offline"
+                                    null -> "Status unknown"
+                                }
+                                ThemedCard(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clip(look.cardShape)
+                                        .clickable(role = Role.Button) { selectedFriendId = f.id }
+                                        .testTag("friend_row_${f.id}"),
+                                    containerColor = if (isSelected) cs.secondaryContainer.copy(alpha = 0.35f) else null,
+                                ) {
+                                    SafeListItem(
+                                        headlineContent = {
+                                            Text(
+                                                text = f.name ?: "—",
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
-                                        }
-                                    }
-                                },
-                                leadingContent = {
-                                    Box(Modifier.size(40.dp)) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .clip(CircleShape)
-                                                .background(cs.surfaceContainerHigh),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
+                                        },
+                                        supportingContent = {
+                                            @OptIn(ExperimentalLayoutApi::class)
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                ThemedStatusBadge(
+                                                    label = presenceLabel,
+                                                    icon = if (f.online == true) Icons.Filled.Check else null,
+                                                    tone = if (f.online == true) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
+                                                    stateDescriptionText = presenceLabel,
+                                                )
+                                                if (blocked) {
+                                                    ThemedStatusBadge(
+                                                        label = "Blocked",
+                                                        icon = Icons.Filled.Block,
+                                                        tone = StatusBadgeTone.ERROR,
+                                                        stateDescriptionText = "Blocked",
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        leadingContent = {
+                                            Box(Modifier.size(40.dp)) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .clip(CircleShape)
+                                                        .background(cs.surfaceContainerHigh),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Person,
+                                                        contentDescription = null,
+                                                        tint = cs.onSurfaceVariant,
+                                                        modifier = Modifier.size(22.dp),
+                                                    )
+                                                }
+                                                RadarMarkerIcon(
+                                                    kind = if (blocked) RadarMarkerKind.BLOCKED else RadarMarkerKind.FRIEND,
+                                                    color = when {
+                                                        blocked -> cs.error
+                                                        f.online == true -> LocalLinkpoint.current.ok
+                                                        else -> cs.outlineVariant
+                                                    },
+                                                    outlineColor = cs.onSurfaceVariant,
+                                                    modifier = Modifier.align(Alignment.BottomEnd),
+                                                )
+                                            }
+                                        },
+                                        trailingContent = {
                                             Icon(
-                                                imageVector = Icons.Filled.Person,
+                                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                                 contentDescription = null,
                                                 tint = cs.onSurfaceVariant,
-                                                modifier = Modifier.size(22.dp),
+                                                modifier = Modifier.testTag("friend_more_${f.id}"),
                                             )
-                                        }
-                                        RadarMarkerIcon(
-                                            kind = if (blocked) RadarMarkerKind.BLOCKED else RadarMarkerKind.FRIEND,
-                                            color = when {
-                                                blocked -> cs.error
-                                                f.online == true -> LocalLinkpoint.current.ok
-                                                else -> cs.outlineVariant
-                                            },
-                                            outlineColor = cs.onSurfaceVariant,
-                                            modifier = Modifier.align(Alignment.BottomEnd),
-                                        )
-                                    }
-                                },
-                                trailingContent = {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = cs.onSurfaceVariant,
-                                        modifier = Modifier.testTag("friend_more_${f.id}"),
+                                        },
+                                        containerColor = Color.Transparent,
                                     )
-                                },
-                                containerColor = if (isSelected) cs.secondaryContainer.copy(alpha = 0.35f) else Color.Transparent,
-                                modifier = Modifier
-                                    .testTag("friend_row_${f.id}")
-                                    .clickable(role = Role.Button) {
-                                        selectedFriendId = f.id
-                                    },
-                            )
-                            HorizontalDivider(color = cs.outlineVariant)
+                                }
+                            }
                         }
                     }
                 }
