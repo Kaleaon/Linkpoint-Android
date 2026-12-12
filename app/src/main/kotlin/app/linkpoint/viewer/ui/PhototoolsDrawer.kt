@@ -383,7 +383,7 @@ fun PhototoolsDrawer(
                             },
                         ),
                     icon = Icons.Filled.Tune,
-                    active = !envLockedByRlva,
+                    enabled = !envLockedByRlva,
                     onClick = { if (!envLockedByRlva) onOpenEepEditor() },
                     modifier = Modifier.testTag("phototools_open_eep_studio"),
                 )

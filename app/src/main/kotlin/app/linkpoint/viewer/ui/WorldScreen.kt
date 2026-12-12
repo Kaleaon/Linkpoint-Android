@@ -1642,7 +1642,7 @@ fun WorldScreen(
                         ThemedHudChip(
                             label = "Quick",
                             icon = Icons.Filled.Tune,
-                            active = activeTool == ActiveWorldTool.QUICK_PREFS,
+                            checked = activeTool == ActiveWorldTool.QUICK_PREFS,
                             accent = cs.primary,
                             onClick = {
                                 selectedPick = null
@@ -1655,7 +1655,7 @@ fun WorldScreen(
                         ThemedHudChip(
                             label = if (aoRuntime.enabled) "AO · ${aoRuntime.detectedSlot.shortLabel}" else "AO",
                             icon = Icons.AutoMirrored.Filled.DirectionsRun,
-                            active = aoRuntime.enabled || activeTool == ActiveWorldTool.AO,
+                            checked = aoRuntime.enabled || activeTool == ActiveWorldTool.AO,
                             accent = cs.secondary,
                             onClick = {
                                 selectedPick = null
@@ -1668,7 +1668,7 @@ fun WorldScreen(
                         ThemedHudChip(
                             label = "Tools",
                             icon = Icons.Filled.Apps,
-                            active = secondaryToolActive,
+                            checked = secondaryToolActive,
                             accent = cs.tertiary,
                             onClick = {
                                 selectedPick = null
@@ -1693,7 +1693,7 @@ fun WorldScreen(
                                     if (stereoHeadTrackingPaused) R.string.world_xr_head_track_off
                                     else R.string.world_xr_head_track_on,
                                 ),
-                                active = stereoHeadTrackingPaused,
+                                checked = stereoHeadTrackingPaused,
                                 accent = cs.primary,
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -3180,7 +3180,7 @@ fun WorldScreen(
                             ThemedHudChip(
                                 label = "Photo",
                                 icon = Icons.Filled.CameraAlt,
-                                active = activeTool == ActiveWorldTool.PHOTOTOOLS,
+                                checked = activeTool == ActiveWorldTool.PHOTOTOOLS,
                                 accent = cs.secondary,
                                 onClick = {
                                     selectedPick = null
@@ -3193,7 +3193,7 @@ fun WorldScreen(
                             ThemedHudChip(
                                 label = if (avatarPoseState.enabled) "Poser · ON" else "Poser",
                                 icon = Icons.Filled.AccessibilityNew,
-                                active = avatarPoseState.enabled || activeTool == ActiveWorldTool.POSER,
+                                checked = avatarPoseState.enabled || activeTool == ActiveWorldTool.POSER,
                                 accent = cs.secondary,
                                 onClick = {
                                     selectedPick = null
@@ -3206,7 +3206,7 @@ fun WorldScreen(
                             ThemedHudChip(
                                 label = if (miniMapState.visible) "Mini-Map · ON" else "Mini-Map",
                                 icon = Icons.Filled.Map,
-                                active = miniMapState.visible,
+                                checked = miniMapState.visible,
                                 accent = cs.primary,
                                 onClick = {
                                     val enable = !miniMapState.visible
@@ -3223,7 +3223,7 @@ fun WorldScreen(
                             ThemedHudChip(
                                 label = if (mcpStatus is McpRuntimeStatus.Running) "MCP · ON" else "MCP Agent",
                                 icon = Icons.Filled.SmartToy,
-                                active = mcpStatus is McpRuntimeStatus.Running || activeTool == ActiveWorldTool.MCP_CENTER,
+                                checked = mcpStatus is McpRuntimeStatus.Running || activeTool == ActiveWorldTool.MCP_CENTER,
                                 accent = if (mcpKillSwitchEngaged) cs.error else cs.primary,
                                 onClick = {
                                     selectedPick = null
@@ -3236,7 +3236,7 @@ fun WorldScreen(
                             ThemedHudChip(
                                 label = "Gestures",
                                 icon = Icons.Filled.WavingHand,
-                                active = activeTool == ActiveWorldTool.GESTURES,
+                                checked = activeTool == ActiveWorldTool.GESTURES,
                                 accent = cs.secondary,
                                 onClick = {
                                     selectedPick = null
@@ -3249,7 +3249,7 @@ fun WorldScreen(
                             ThemedHudChip(
                                 label = "Search",
                                 icon = Icons.Filled.Search,
-                                active = activeTool == ActiveWorldTool.AREA_SEARCH,
+                                checked = activeTool == ActiveWorldTool.AREA_SEARCH,
                                 onClick = {
                                     selectedPick = null
                                     if (isSplitCockpitDocked && onOpenDockedPane != null) {
@@ -3266,7 +3266,8 @@ fun WorldScreen(
                             ThemedHudChip(
                                 label = "Camera: $camModeLabel",
                                 icon = Icons.Filled.Videocam,
-                                active = camMode != CameraMode.ORBIT,
+                                checked = camMode != CameraMode.ORBIT,
+                                stateDescription = camModeLabel,
                                 onClick = {
                                     renderer.cameraRig.cycleMode(host.session.bodyYawRadians)
                                     camMode = renderer.cameraRig.mode
@@ -3279,7 +3280,7 @@ fun WorldScreen(
                             ThemedHudChip(
                                 label = if (quickTouch) "Quick-Touch" else "Sheet Tap",
                                 icon = Icons.Filled.Bolt,
-                                active = quickTouch,
+                                checked = quickTouch,
                                 accent = cs.tertiary,
                                 onClick = { host.setQuickTouchEnabled(!quickTouch) },
                                 modifier = Modifier
@@ -3290,7 +3291,12 @@ fun WorldScreen(
                             ThemedHudChip(
                                 label = if (statsVisible) "Stats · ON" else "Stats",
                                 icon = Icons.Filled.Speed,
-                                active = statsVisible,
+                                checked = statsVisible,
+                                stateDescription = if (statsVisible) {
+                                    "Filament and OpenGL ES render stats visible"
+                                } else {
+                                    "Filament and OpenGL ES render stats hidden"
+                                },
                                 accent = cs.secondary,
                                 onClick = {
                                     if (statsVisible) {
@@ -3302,20 +3308,18 @@ fun WorldScreen(
                                 },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .semantics {
-                                        contentDescription = if (statsVisible) {
-                                            "Hide Filament and OpenGL ES render stats"
-                                        } else {
-                                            "Show Filament and OpenGL ES render stats"
-                                        }
-                                    }
                                     .testTag("world_stats_toggle_chip"),
                             )
                             if (rlvaEnabled) {
                                 ThemedHudChip(
                                     label = if (rlvaRestrictions.isEmpty()) "RLVa" else "RLVa (${rlvaRestrictions.size})",
                                     icon = Icons.Filled.Shield,
-                                    active = rlvaRestrictions.isNotEmpty(),
+                                    checked = rlvaRestrictions.isNotEmpty(),
+                                    stateDescription = if (rlvaRestrictions.isEmpty()) {
+                                        "No active restrictions"
+                                    } else {
+                                        "${rlvaRestrictions.size} active restrictions"
+                                    },
                                     accent = cs.tertiary,
                                     onClick = {
                                         selectedPick = null
@@ -3330,7 +3334,12 @@ fun WorldScreen(
                                 ThemedHudChip(
                                     label = if (lovenseStatus.panicStopped) "Lovense · Paused" else "Lovense",
                                     icon = Icons.Filled.Vibration,
-                                    active = lovenseStatus.isActiveOutput,
+                                    checked = lovenseStatus.isActiveOutput,
+                                    stateDescription = when {
+                                        lovenseStatus.panicStopped -> "Paused"
+                                        lovenseStatus.isActiveOutput -> "Active output"
+                                        else -> "Idle"
+                                    },
                                     accent = cs.tertiary,
                                     onClick = {
                                         selectedPick = null
@@ -3344,6 +3353,7 @@ fun WorldScreen(
                                     label = "Panic Stop",
                                     icon = Icons.Filled.Stop,
                                     active = lovenseStatus.isActiveOutput,
+                                    stateDescription = if (lovenseStatus.isActiveOutput) "Output active" else "Standby",
                                     accent = cs.error,
                                     onClick = { host.panicStopLovense() },
                                     modifier = Modifier
@@ -3355,7 +3365,7 @@ fun WorldScreen(
                                 ThemedHudChip(
                                     label = "Inspect 3D",
                                     icon = Icons.Filled.BugReport,
-                                    active = renderFilterState.hasActiveOverrides,
+                                    checked = renderFilterState.hasActiveOverrides,
                                     accent = cs.tertiary,
                                     onClick = {
                                         selectedPick = null

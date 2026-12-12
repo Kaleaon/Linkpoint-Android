@@ -453,7 +453,9 @@ internal fun GraphicsSettingsPanel(
             )
         } else {
             FlowRow(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -471,6 +473,7 @@ internal fun GraphicsSettingsPanel(
                             ThemedHudChip(
                                 label = preset.name,
                                 selected = isCurrent,
+                                role = Role.RadioButton,
                                 accent = panelAccent,
                                 onClick = { host.applyGraphicsSnapshot(preset.snapshot) },
                                 modifier = Modifier.testTag("settings_saved_preset_${preset.name.lowercase().replace(' ', '_')}"),
