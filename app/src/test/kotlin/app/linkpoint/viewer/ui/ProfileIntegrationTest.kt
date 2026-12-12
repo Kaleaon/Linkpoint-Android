@@ -68,17 +68,31 @@ class ProfileIntegrationTest {
     fun profileExtrasDialogExposesFullDesktopParityTabsEditingAndSocialActions() {
         val src = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt").readText()
         val supportSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasSupport.kt").readText()
+        val pickerSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileInventoryTexturePicker.kt").readText()
         assertTrue("Must use theme-adaptive ThemedToolPanel", src.contains("ThemedToolPanel"))
         assertFalse("Dialog must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(src))
         assertFalse("Support must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(supportSrc))
+        assertFalse("Picker must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(pickerSrc))
         assertFalse("Must not use raw Material Switch", Regex("""\bSwitch\s*\(""").containsMatchIn(src))
         assertFalse("Must not use raw Material Checkbox", Regex("""\bCheckbox\s*\(""").containsMatchIn(src))
 
-        // Core 4 tabs
+        // Core 5 tabs (About, Groups, Picks, Classifieds, Notes)
         assertTrue("Must expose About tab", src.contains("profile_tab_about"))
+        assertTrue("Must expose Groups tab", src.contains("profile_tab_groups"))
         assertTrue("Must expose Picks tab", src.contains("profile_tab_picks"))
         assertTrue("Must expose Classifieds tab", src.contains("profile_tab_classifieds"))
         assertTrue("Must expose Notes tab", src.contains("profile_tab_notes"))
+
+        // Display name editing, Groups inspector, and Inventory Texture Picker
+        assertTrue("Must expose Edit Display Name action gated by capability", src.contains("profile_edit_display_name_btn"))
+        assertTrue("Must guard Edit Display Name behind canSetDisplayName", src.contains("host.session.canSetDisplayName"))
+        assertTrue("Must mount InventoryTexturePickerDialog", src.contains("InventoryTexturePickerDialog("))
+        assertTrue("Must allow picking SL portrait from inventory", src.contains("profile_pick_sl_portrait_btn"))
+        assertTrue("Must allow clearing SL portrait", src.contains("profile_clear_sl_portrait_btn"))
+        assertTrue("Must allow toggling manual UUID fields", src.contains("profile_advanced_uuid_toggle"))
+        assertTrue("Group inspector must fetch full group profile via requestGroupProfileAsync", pickerSrc.contains("requestGroupProfileAsync("))
+        assertTrue("Texture picker must expose search input", pickerSrc.contains("profile_texture_picker_search"))
+        assertTrue("Texture picker must expose Clear Portrait action", pickerSrc.contains("profile_texture_picker_clear_btn"))
 
         // About: portraits, SL + FL bio & image editing, publish flag, partner jump, copy UUID
         assertTrue("Must display SL portrait preview", src.contains("profile_sl_portrait"))
