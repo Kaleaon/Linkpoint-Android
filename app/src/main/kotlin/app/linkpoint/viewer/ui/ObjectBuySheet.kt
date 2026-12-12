@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +24,7 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -41,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,12 +48,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.BuyObjectResult
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -63,12 +65,17 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import java.text.NumberFormat
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Pure logic helpers for [ObjectBuySheet] affordability, permissions, and delivery copy. */
 object ObjectBuySheetLogic {
+    const val LOAD_TIMEOUT_MS = 10_000L
+    const val SALE_TYPE_CONTENTS = 3
+
     private const val PERM_TRANSFER = 0x00002000L
     private const val PERM_MODIFY = 0x00004000L
     private const val PERM_COPY = 0x00008000L
@@ -78,6 +85,56 @@ object ObjectBuySheetLogic {
     fun remainingBalance(balance: Int?, price: Int): Int? = balance?.let { it - price }
 
     fun isUnaffordable(balance: Int?, price: Int): Boolean = price > 0 && balance != null && balance < price
+
+    fun requiresVerifiedBalance(price: Int): Boolean = price > 0
+
+    fun requiresVerifiedContents(saleType: Int): Boolean = saleType == SALE_TYPE_CONTENTS
+
+    fun canConfirmPurchase(
+        price: Int,
+        saleType: Int,
+        balance: Int?,
+        contentsLoaded: Boolean,
+        submitting: Boolean,
+    ): Boolean {
+        if (submitting) return false
+        if (isUnaffordable(balance, price)) return false
+        if (requiresVerifiedBalance(price) && balance == null) return false
+        if (requiresVerifiedContents(saleType) && !contentsLoaded) return false
+        return true
+    }
+
+    fun confirmBlockedReason(
+        price: Int,
+        saleType: Int,
+        balance: Int?,
+        contentsLoaded: Boolean,
+        balanceError: String?,
+        contentsError: String?,
+    ): String? {
+        if (isUnaffordable(balance, price)) return null
+        if (requiresVerifiedBalance(price) && balance == null) {
+            return if (balanceError != null) {
+                "Unable to verify L$ balance before purchase."
+            } else {
+                "Waiting for L$ balance before purchase."
+            }
+        }
+        if (requiresVerifiedContents(saleType) && !contentsLoaded) {
+            return if (contentsError != null) {
+                "Waiting for object contents before purchase."
+            } else {
+                "Waiting for object contents before purchase."
+            }
+        }
+        return null
+    }
+
+    fun contentsSectionHeader(contentsCount: Int?, contentsError: String?): String = when {
+        contentsCount != null -> if (contentsCount == 1) "Contents (1 item)" else "Contents ($contentsCount items)"
+        contentsError != null -> "Contents (unavailable)"
+        else -> "Contents (loading…)"
+    }
 
     fun formatNextOwnerPerms(mask: Long): String {
         val parts = buildList {
@@ -134,15 +191,79 @@ fun ObjectBuySheet(
 
     var submitting by remember(obj.localId) { mutableStateOf(false) }
     var feedbackError by remember(obj.localId) { mutableStateOf<String?>(null) }
+    var loadAttempt by remember(obj.localId, targetId) { mutableIntStateOf(0) }
+    var contentsError by remember(obj.localId, targetId) { mutableStateOf<String?>(null) }
+    var balanceError by remember(obj.localId, targetId) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(obj.localId, targetId) {
-        val _ = runCatching { session.requestTaskInventory(obj.localId) }
-        val _ = runCatching { session.refreshBalance() }
+    LaunchedEffect(contents != null) {
+        if (contents != null) contentsError = null
+    }
+    LaunchedEffect(balance != null) {
+        if (balance != null) balanceError = null
+    }
+
+    LaunchedEffect(obj.localId, targetId, loadAttempt) {
+        contentsError = null
+        if (targetId == null) {
+            contentsError = "Could not load object contents. Missing object identifier."
+            return@LaunchedEffect
+        }
+        try {
+            session.requestTaskInventory(obj.localId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            contentsError = e.message?.takeIf { it.isNotBlank() }
+                ?: "Could not request object contents from simulator."
+            return@LaunchedEffect
+        }
+        val loaded = withTimeoutOrNull(ObjectBuySheetLogic.LOAD_TIMEOUT_MS) {
+            session.taskInventories.first { it.containsKey(targetId) }
+        }
+        if (loaded == null) {
+            contentsError = "Could not load object contents. The simulator did not respond within 10 seconds."
+        }
+    }
+
+    LaunchedEffect(obj.localId, loadAttempt) {
+        balanceError = null
+        try {
+            session.refreshBalance()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (session.balance.value == null) {
+                balanceError = e.message?.takeIf { it.isNotBlank() }
+                    ?: "Could not refresh L$ balance from simulator."
+            }
+            return@LaunchedEffect
+        }
+        val loaded = withTimeoutOrNull(ObjectBuySheetLogic.LOAD_TIMEOUT_MS) {
+            session.balance.first { it != null }
+        }
+        if (loaded == null) {
+            balanceError = "Could not verify L$ balance. The simulator did not respond within 10 seconds."
+        }
     }
 
     val price = props.salePrice.coerceAtLeast(0)
     val remaining = ObjectBuySheetLogic.remainingBalance(balance, price)
     val unaffordable = ObjectBuySheetLogic.isUnaffordable(balance, price)
+    val canConfirm = ObjectBuySheetLogic.canConfirmPurchase(
+        price = price,
+        saleType = props.saleType,
+        balance = balance,
+        contentsLoaded = contents != null,
+        submitting = submitting,
+    )
+    val blockedReason = ObjectBuySheetLogic.confirmBlockedReason(
+        price = price,
+        saleType = props.saleType,
+        balance = balance,
+        contentsLoaded = contents != null,
+        balanceError = balanceError,
+        contentsError = contentsError,
+    )
     val priceFormatted = "L$${ObjectBuySheetLogic.formatLinden(price)}"
     val balanceFormatted = balance?.let { "L$${ObjectBuySheetLogic.formatLinden(it)}" } ?: "—"
     val remainingFormatted = remaining?.let {
@@ -258,11 +379,10 @@ fun ObjectBuySheet(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
-                val countLabel = when {
-                    contents == null -> "Contents (loading…)"
-                    contents.size == 1 -> "Contents (1 item)"
-                    else -> "Contents (${contents.size} items)"
-                }
+                val countLabel = ObjectBuySheetLogic.contentsSectionHeader(
+                    contentsCount = contents?.size,
+                    contentsError = contentsError,
+                )
                 Text(
                     text = countLabel,
                     style = MaterialTheme.typography.labelMedium,
@@ -272,6 +392,54 @@ fun ObjectBuySheet(
 
                 HorizontalDivider(color = cs.outlineVariant)
                 when {
+                    contents == null && contentsError != null -> {
+                        Surface(
+                            color = cs.errorContainer.copy(alpha = 0.25f),
+                            shape = MaterialTheme.shapes.medium,
+                            border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp)
+                                .linkpointPoliteStatus()
+                                .testTag("object_buy_contents_error"),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Warning,
+                                        contentDescription = null,
+                                        tint = cs.error,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Text(
+                                        text = contentsError!!,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = cs.onErrorContainer,
+                                    )
+                                }
+                                ThemedButton(
+                                    onClick = { loadAttempt++ },
+                                    border = BorderStroke(1.dp, cs.primary),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("object_buy_contents_retry"),
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.action_retry),
+                                        color = cs.primary,
+                                    )
+                                }
+                            }
+                        }
+                    }
                     contents == null -> {
                         Box(
                             modifier = Modifier
@@ -374,6 +542,55 @@ fun ObjectBuySheet(
                     )
                 }
 
+                if (balance == null && balanceError != null) {
+                    Surface(
+                        color = cs.errorContainer.copy(alpha = 0.25f),
+                        shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp)
+                            .linkpointPoliteStatus()
+                            .testTag("object_buy_balance_error"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Warning,
+                                    contentDescription = null,
+                                    tint = cs.error,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = balanceError!!,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onErrorContainer,
+                                )
+                            }
+                            ThemedButton(
+                                onClick = { loadAttempt++ },
+                                border = BorderStroke(1.dp, cs.primary),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("object_buy_balance_retry"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.action_retry),
+                                    color = cs.primary,
+                                )
+                            }
+                        }
+                    }
+                }
+
                 if (unaffordable) {
                     Surface(
                         color = cs.errorContainer,
@@ -407,6 +624,19 @@ fun ObjectBuySheet(
             }
 
             // Bottom Footer Bar
+            blockedReason?.let { reason ->
+                Text(
+                    text = reason,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 4.dp)
+                        .linkpointPoliteStatus()
+                        .testTag("object_buy_confirm_guard_reason"),
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -427,7 +657,7 @@ fun ObjectBuySheet(
                 }
                 ThemedButton(
                     onClick = {
-                        if (submitting || unaffordable) return@ThemedButton
+                        if (!canConfirm) return@ThemedButton
                         submitting = true
                         feedbackError = null
                         scope.launch {
@@ -464,7 +694,7 @@ fun ObjectBuySheet(
                             }
                         }
                     },
-                    enabled = !unaffordable && !submitting,
+                    enabled = canConfirm,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = cs.primaryContainer,
                         contentColor = cs.onPrimaryContainer,

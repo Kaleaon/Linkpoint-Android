@@ -140,6 +140,9 @@ data class CacheOverview(
     val totalAutoPurgedBytes: Long = 0L,
     val lastAutoPurgeMs: Long = 0L,
     val lastPurgeReason: PurgeReason = PurgeReason.NONE,
+    val activeGridKey: String = GridCacheKey.DEFAULT,
+    val allGridsBytesUsed: Long = totalBytesUsed,
+    val cachedGridCount: Int = 1,
 )
 
 /**
@@ -596,11 +599,18 @@ class AssetCacheManager(
         while (probe != null && !probe.exists()) probe = probe.parentFile
         probe?.usableSpace ?: 0L
     },
+    initialGridKey: String = GridCacheKey.DEFAULT,
     initialBucketEnabled: Map<CacheBucket, Boolean> = emptyMap(),
     eagerScan: Boolean = true,
 ) {
     private val lock = Any()
-    private var rootDir: File = if (eagerScan) initialRootDir.apply { mkdirs() } else initialRootDir
+    private var baseRootDir: File = if (eagerScan) initialRootDir.apply { mkdirs() } else initialRootDir
+    private var activeGridKey: String = GridCacheKey.sanitize(initialGridKey)
+    private var rootDir: File = if (eagerScan) {
+        gridDirectoryLocked(activeGridKey).apply { mkdirs() }
+    } else {
+        gridDirectoryLocked(activeGridKey)
+    }
     private var externalLocation: Boolean = false
     private var totalLimitBytes: Long = initialTotalLimitBytes.coerceIn(0L, MAX_TOTAL_CACHE_BYTES)
     private var policy: DiskSpacePolicy = initialPolicy
@@ -612,6 +622,7 @@ class AssetCacheManager(
     private var lastAutoPurgeMs: Long = 0L
     private var lastPurgeReason: PurgeReason = PurgeReason.NONE
 
+    // Initialize each bucket with its real computed budget so cold launch never trims existing files to 1 byte.
     val sounds = DiskByteCache(
         initialDir = File(rootDir, CacheBucket.SOUNDS.dirName),
         initialMaxBytes = bucketLimitBytesLocked(CacheBucket.SOUNDS),
@@ -658,7 +669,52 @@ class AssetCacheManager(
         CacheBucket.GLTF_ASSETS to gltfAssets,
     )
 
+    /** Active per-grid cache namespace key (`<baseRoot>/grids/<activeGridKey>`). */
+    fun activeGridKey(): String = synchronized(lock) { activeGridKey }
+
+    /** Base cache root directory containing the `grids/` namespace tree. */
+    fun baseRootDirectory(): File = synchronized(lock) { baseRootDir }
+
+    /** Active grid's cache root directory (`<baseRoot>/grids/<activeGridKey>`). */
     fun rootDirectory(): File = synchronized(lock) { rootDir }
+
+    /** Directory for a specific grid cache key under `<baseRoot>/grids/`. */
+    fun gridDirectory(gridKey: String): File = synchronized(lock) {
+        gridDirectoryLocked(GridCacheKey.sanitize(gridKey))
+    }
+
+    /**
+     * Switch all managed disk cache buckets to [gridKey]'s isolated subdirectory without deleting
+     * the previous grid's cached files. Returns `true` if the active grid actually changed.
+     */
+    fun switchGrid(gridKey: String): Boolean {
+        val nextKey = GridCacheKey.sanitize(gridKey)
+        synchronized(lock) {
+            if (activeGridKey == nextKey) return false
+            activeGridKey = nextKey
+            val nextDir = gridDirectoryLocked(nextKey).apply { mkdirs() }
+            rootDir = nextDir
+            sounds.switchDirectory(File(nextDir, CacheBucket.SOUNDS.dirName), clearPreviousDir = false)
+            textures.switchDirectory(File(nextDir, CacheBucket.TEXTURES.dirName), clearPreviousDir = false)
+            meshesAssets.switchDirectory(File(nextDir, CacheBucket.MESHES_ASSETS.dirName), clearPreviousDir = false)
+            gltfAssets.switchDirectory(File(nextDir, CacheBucket.GLTF_ASSETS.dirName), clearPreviousDir = false)
+            downloads.switchDirectory(File(nextDir, CacheBucket.DOWNLOADS.dirName), clearPreviousDir = false)
+            recomputeLimitsLocked()
+            return true
+        }
+    }
+
+    /** List all grid cache keys that currently have a directory on disk under `<baseRoot>/grids/`. */
+    fun cachedGridKeys(): List<String> = synchronized(lock) {
+        val gridsRoot = File(baseRootDir, GRIDS_DIR_NAME)
+        val dirs = gridsRoot.listFiles()?.filter { it.isDirectory }?.map { it.name }?.sorted().orEmpty()
+        if (activeGridKey in dirs) dirs else (dirs + activeGridKey).sorted()
+    }
+
+    /** Total cached bytes across all grids on disk (active grid + inactive grid directories). */
+    fun allGridsTotalBytesUsed(): Long = synchronized(lock) {
+        allGridsBytesUsedLocked(activeGridBytes = totalBytesUsedLocked())
+    }
 
     fun totalLimitBytes(): Long = synchronized(lock) { totalLimitBytes }
 
@@ -699,17 +755,19 @@ class AssetCacheManager(
     fun configureLocation(newRootDir: File, isExternal: Boolean, clearOldLocation: Boolean = true) {
         synchronized(lock) {
             externalLocation = isExternal
-            if (rootDir.absolutePath == newRootDir.absolutePath) return
+            if (baseRootDir.absolutePath == newRootDir.absolutePath) return
             newRootDir.mkdirs()
-            val oldRoot = rootDir
-            rootDir = newRootDir
-            sounds.switchDirectory(File(newRootDir, CacheBucket.SOUNDS.dirName), clearPreviousDir = clearOldLocation)
-            textures.switchDirectory(File(newRootDir, CacheBucket.TEXTURES.dirName), clearPreviousDir = clearOldLocation)
-            meshesAssets.switchDirectory(File(newRootDir, CacheBucket.MESHES_ASSETS.dirName), clearPreviousDir = clearOldLocation)
-            gltfAssets.switchDirectory(File(newRootDir, CacheBucket.GLTF_ASSETS.dirName), clearPreviousDir = clearOldLocation)
-            downloads.switchDirectory(File(newRootDir, CacheBucket.DOWNLOADS.dirName), clearPreviousDir = clearOldLocation)
+            val oldBaseRoot = baseRootDir
+            baseRootDir = newRootDir
+            val nextGridRoot = gridDirectoryLocked(activeGridKey).apply { mkdirs() }
+            rootDir = nextGridRoot
+            sounds.switchDirectory(File(nextGridRoot, CacheBucket.SOUNDS.dirName), clearPreviousDir = clearOldLocation)
+            textures.switchDirectory(File(nextGridRoot, CacheBucket.TEXTURES.dirName), clearPreviousDir = clearOldLocation)
+            meshesAssets.switchDirectory(File(nextGridRoot, CacheBucket.MESHES_ASSETS.dirName), clearPreviousDir = clearOldLocation)
+            gltfAssets.switchDirectory(File(nextGridRoot, CacheBucket.GLTF_ASSETS.dirName), clearPreviousDir = clearOldLocation)
+            downloads.switchDirectory(File(nextGridRoot, CacheBucket.DOWNLOADS.dirName), clearPreviousDir = clearOldLocation)
             if (clearOldLocation) {
-                val _ = runCatching { oldRoot.deleteRecursively() }
+                val _ = runCatching { oldBaseRoot.deleteRecursively() }
             }
             recomputeLimitsLocked()
         }
@@ -725,6 +783,7 @@ class AssetCacheManager(
         }
     }
 
+    /** Clear all cache buckets for the currently active grid only, leaving other grids intact. */
     fun clearAll() {
         synchronized(lock) {
             sounds.clear()
@@ -736,6 +795,45 @@ class AssetCacheManager(
                 externalClearer(b)
             }
             recomputeLimitsLocked()
+        }
+    }
+
+    /** Clear cached files for a specific [gridKey] without affecting other grids. */
+    fun clearGrid(gridKey: String) {
+        val targetKey = GridCacheKey.sanitize(gridKey)
+        synchronized(lock) {
+            if (targetKey == activeGridKey) {
+                clearAll()
+            } else {
+                val targetDir = gridDirectoryLocked(targetKey)
+                if (targetDir.exists()) {
+                    val _ = runCatching { targetDir.deleteRecursively() }
+                }
+            }
+        }
+    }
+
+    /**
+     * Clear caches for the active grid, delete all other per-grid cache directories under
+     * `<baseRoot>/grids/`, and remove any legacy un-namespaced bucket directories under `<baseRoot>`.
+     */
+    fun clearAllGrids() {
+        synchronized(lock) {
+            clearAll()
+            val gridsRoot = File(baseRootDir, GRIDS_DIR_NAME)
+            gridsRoot.listFiles()?.forEach { child ->
+                if (child.isDirectory && child.name != activeGridKey) {
+                    val _ = runCatching { child.deleteRecursively() }
+                }
+            }
+            cleanupLegacyUnnamespacedLocked()
+        }
+    }
+
+    /** Remove any legacy un-namespaced bucket directories directly under `<baseRoot>`. */
+    fun cleanupLegacyUnnamespacedCaches() {
+        synchronized(lock) {
+            cleanupLegacyUnnamespacedLocked()
         }
     }
 
@@ -755,6 +853,8 @@ class AssetCacheManager(
             )
         }
         val totalUsed = buckets.sumOf { it.bytesUsed }
+        val allGridsBytes = allGridsBytesUsedLocked(activeGridBytes = totalUsed)
+        val gridCount = countPopulatedGridsLocked(activeGridBytes = totalUsed)
         val freeDisk = queryFreeDiskBytesLocked()
         val diskPressure = policy.minFreeDiskBytes > 0L && freeDisk < policy.minFreeDiskBytes
         CacheOverview(
@@ -771,6 +871,9 @@ class AssetCacheManager(
             totalAutoPurgedBytes = totalAutoPurgedBytes,
             lastAutoPurgeMs = lastAutoPurgeMs,
             lastPurgeReason = lastPurgeReason,
+            activeGridKey = activeGridKey,
+            allGridsBytesUsed = allGridsBytes,
+            cachedGridCount = gridCount,
         )
     }
 
@@ -891,6 +994,49 @@ class AssetCacheManager(
         diskUsed + ext
     }
 
+    private fun gridDirectoryLocked(sanitizedKey: String): File =
+        File(File(baseRootDir, GRIDS_DIR_NAME), sanitizedKey)
+
+    private fun allGridsBytesUsedLocked(activeGridBytes: Long): Long {
+        var total = activeGridBytes.coerceAtLeast(0L)
+        val gridsRoot = File(baseRootDir, GRIDS_DIR_NAME)
+        val children = gridsRoot.listFiles() ?: return total
+        for (child in children) {
+            if (!child.isDirectory || child.name == activeGridKey) continue
+            total += directorySizeBytes(child)
+        }
+        return total
+    }
+
+    private fun countPopulatedGridsLocked(activeGridBytes: Long): Int {
+        var count = if (activeGridBytes > 0L) 1 else 0
+        val gridsRoot = File(baseRootDir, GRIDS_DIR_NAME)
+        val children = gridsRoot.listFiles() ?: return count.coerceAtLeast(1)
+        for (child in children) {
+            if (!child.isDirectory || child.name == activeGridKey) continue
+            if (directorySizeBytes(child) > 0L) count++
+        }
+        return count.coerceAtLeast(1)
+    }
+
+    private fun cleanupLegacyUnnamespacedLocked() {
+        for (name in LEGACY_UNNAMESPACED_DIRS) {
+            val legacy = File(baseRootDir, name)
+            if (legacy.exists()) {
+                val _ = runCatching { legacy.deleteRecursively() }
+            }
+        }
+    }
+
+    private fun directorySizeBytes(dir: File): Long {
+        if (!dir.exists()) return 0L
+        var total = 0L
+        dir.walkTopDown().forEach { f ->
+            if (f.isFile) total += f.length().coerceAtLeast(0L)
+        }
+        return total
+    }
+
     private fun queryFreeDiskBytesLocked(): Long =
         runCatching { freeSpaceProvider(rootDir).coerceAtLeast(0L) }.getOrDefault(0L)
 
@@ -923,6 +1069,18 @@ class AssetCacheManager(
     }
 
     companion object {
+        const val GRIDS_DIR_NAME: String = "grids"
+        private val LEGACY_UNNAMESPACED_DIRS: List<String> = listOf(
+            CacheBucket.SOUNDS.dirName,
+            CacheBucket.STREAMING.dirName,
+            CacheBucket.TEXTURES.dirName,
+            CacheBucket.MESHES_ASSETS.dirName,
+            CacheBucket.GLTF_ASSETS.dirName,
+            CacheBucket.DOWNLOADS.dirName,
+            "downloads_http",
+            "downloads_coil",
+            "sound_stage",
+        )
         const val BYTES_PER_MIB: Long = 1024L * 1024L
         const val BYTES_PER_GIB: Long = 1024L * 1024L * 1024L
         const val MIN_TOTAL_CACHE_MB: Int = 256

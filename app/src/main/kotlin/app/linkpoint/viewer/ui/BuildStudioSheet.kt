@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
@@ -22,17 +23,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -62,8 +67,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.AlphaMode
@@ -73,6 +80,7 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialEdit
 import app.linkpoint.core.scene.MaterialFaceState
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
@@ -87,9 +95,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.components.SkinSlider
@@ -102,6 +108,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 enum class BuildStudioTab(val label: String) {
     CREATE("Create"),
     OBJECT("Object"),
+    PERMISSIONS("Perms"),
     SHAPE("Shape"),
     TEXTURE("Texture"),
     CONTENTS("Contents"),
@@ -109,11 +116,12 @@ enum class BuildStudioTab(val label: String) {
 
 /**
  * Full Second Life / OpenSim Build Studio panel:
- * - Create / Rez primitives in front of the avatar
- * - Object transforms, flags (Physical / Phantom / Temp / Shadows), Duplicate, Delink, For Sale
+ * - Create / Rez primitives in front of the avatar + Multi-select & Link/Delink
+ * - Object transforms (Position, Size, Rotation deg), Quick Permissions, flags, For Sale
+ * - Permissions (Group, Everyone, Next Owner) with SL permission mask guardrails
  * - Shape parameters (cuts, hollow, twist, taper, shear, revolutions)
  * - Face Texture & Material parameters (UUID, RGBA tint, repeat U/V, offset U/V, rotation, glow, fullbright)
- * - Contents (Task Inventory) + Script IDE launcher
+ * - Contents (Task Inventory: New Script, Add Item, Edit Script, Read Notecard, Remove)
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -123,6 +131,11 @@ fun BuildStudioSheet(
     modifier: Modifier = Modifier,
     initialFaceIndex: Int = -1,
     initialTab: BuildStudioTab = if (selectedObject == null) BuildStudioTab.CREATE else BuildStudioTab.OBJECT,
+    multiSelectEnabled: Boolean = false,
+    selectedLocalIds: List<Long> = selectedObject?.let { listOf(it.localId) } ?: emptyList(),
+    onToggleMultiSelect: (Boolean) -> Unit = {},
+    onLinkSelected: () -> Unit = {},
+    onClearMultiSelect: () -> Unit = {},
     onClose: () -> Unit,
 ) {
     val session = host.session
@@ -131,6 +144,7 @@ fun BuildStudioSheet(
     val propsMap by session.objectProperties.collectAsState()
     val taskInventories by session.taskInventories.collectAsState()
     val scriptStatusMap by session.scriptRunningStates.collectAsState()
+    val inventoryState by session.inventory.collectAsState()
     val capabilities by session.capabilities.collectAsState()
 
     val objId = selectedObject?.fullId
@@ -142,6 +156,7 @@ fun BuildStudioSheet(
         listOf(
             BuildStudioTab.CREATE,
             BuildStudioTab.OBJECT,
+            BuildStudioTab.PERMISSIONS,
             BuildStudioTab.SHAPE,
             BuildStudioTab.TEXTURE,
             BuildStudioTab.CONTENTS,
@@ -155,12 +170,27 @@ fun BuildStudioSheet(
     var pendingDeleteItem by remember { mutableStateOf<TaskInventoryItem?>(null) }
     var editingScript by remember { mutableStateOf<TaskInventoryItem?>(null) }
     var viewingNotecard by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showAddItemDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(selectedObject?.localId, activeTab) {
         if (selectedObject != null && activeTab == BuildStudioTab.CONTENTS) {
-            val _ = runCatching { session.requestTaskInventory(selectedObject.localId) }
+            try {
+                session.requestTaskInventory(selectedObject.localId)
+            } catch (_: Exception) {
+                // Ignore if disconnected
+            }
         }
     }
+
+    val effectiveSelectedIds = remember(selectedLocalIds, selectedObject?.localId) {
+        when {
+            selectedLocalIds.isNotEmpty() -> selectedLocalIds
+            selectedObject != null -> listOf(selectedObject.localId)
+            else -> emptyList()
+        }
+    }
+    val canLink = effectiveSelectedIds.size >= 2
+    val rootLocalId = effectiveSelectedIds.lastOrNull() ?: selectedObject?.localId
 
     ThemedToolPanel(
         title = if (selectedObject == null) "Build Studio" else (inspectInfo?.name?.ifBlank { null } ?: "Prim #${selectedObject.localId}"),
@@ -169,17 +199,86 @@ fun BuildStudioSheet(
         onClose = onClose,
         modifier = modifier.testTag("build_studio_sheet"),
     ) {
+        // Pinned compact single-row multi-select / Link & Delink strip
+        if (selectedObject != null || multiSelectEnabled || effectiveSelectedIds.isNotEmpty()) {
+            Surface(
+                color = cs.surfaceContainerLow,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth().testTag("build_multiselect_bar"),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val summaryText = if (rootLocalId != null) {
+                        val count = effectiveSelectedIds.size.coerceAtLeast(1)
+                        pluralStringResource(R.plurals.world_build_studio_selection_summary, count, count, rootLocalId)
+                    } else {
+                        stringResource(R.string.world_build_studio_multi_select)
+                    }
+                    Text(
+                        text = summaryText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedButton(
+                            enabled = canLink,
+                            onClick = {
+                                onLinkSelected()
+                                statusMsg = "Linked ${effectiveSelectedIds.size} prims (root #$rootLocalId)"
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_link"),
+                        ) {
+                            Text(stringResource(R.string.world_build_studio_link))
+                        }
+                        ThemedButton(
+                            enabled = selectedObject != null,
+                            onClick = {
+                                val ids = if (effectiveSelectedIds.isNotEmpty()) effectiveSelectedIds else listOfNotNull(selectedObject?.localId)
+                                if (ids.isNotEmpty()) {
+                                    session.delinkObjects(ids)
+                                    statusMsg = "Delink requested"
+                                }
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_delink"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Text(stringResource(R.string.world_build_studio_delink))
+                        }
+                    }
+                }
+            }
+        }
+
         if (availableTabs.size > 1) {
             SecondaryScrollableTabRow(
                 selectedTabIndex = availableTabs.indexOf(activeTab).coerceAtLeast(0),
                 edgePadding = 8.dp,
             ) {
                 availableTabs.forEach { tab ->
+                    val tabLabel = when (tab) {
+                        BuildStudioTab.CREATE -> stringResource(R.string.world_build_studio_tab_create)
+                        BuildStudioTab.OBJECT -> stringResource(R.string.world_build_studio_tab_object)
+                        BuildStudioTab.PERMISSIONS -> stringResource(R.string.world_build_studio_tab_perms)
+                        BuildStudioTab.SHAPE -> stringResource(R.string.world_build_studio_tab_shape)
+                        BuildStudioTab.TEXTURE -> stringResource(R.string.world_build_studio_tab_texture)
+                        BuildStudioTab.CONTENTS -> stringResource(R.string.world_build_studio_tab_contents)
+                    }
                     Tab(
                         selected = activeTab == tab,
                         onClick = { activeTab = tab },
-                        text = { Text(tab.label, maxLines = 1) },
-                        modifier = Modifier.testTag("build_tab_${tab.name.lowercase()}"),
+                        text = { Text(tabLabel, maxLines = 1) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("build_tab_${tab.name.lowercase()}"),
                     )
                 }
             }
@@ -212,6 +311,51 @@ fun BuildStudioSheet(
                             )
                         }
                     }
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                    ThemedSectionTitle("Multi-Select & Linking")
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemedHudChip(
+                            label = stringResource(R.string.world_build_studio_multi_select),
+                            icon = Icons.Filled.SelectAll,
+                            active = multiSelectEnabled,
+                            onClick = {
+                                val next = !multiSelectEnabled
+                                onToggleMultiSelect(next)
+                                statusMsg = if (next) {
+                                    "Multi-select on: tap prims in viewport (last tapped is root)"
+                                } else {
+                                    "Multi-select off"
+                                }
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_multi_select_toggle"),
+                        )
+                        if (canLink) {
+                            ThemedHudChip(
+                                label = stringResource(R.string.world_build_studio_link),
+                                icon = Icons.Filled.Link,
+                                active = true,
+                                onClick = {
+                                    onLinkSelected()
+                                    statusMsg = "Linked ${effectiveSelectedIds.size} prims (root #$rootLocalId)"
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_link"),
+                            )
+                        }
+                        if (effectiveSelectedIds.size > 1) {
+                            ThemedHudChip(
+                                label = stringResource(R.string.world_build_studio_clear_selection),
+                                icon = Icons.Filled.Refresh,
+                                onClick = {
+                                    onClearMultiSelect()
+                                    statusMsg = "Cleared multi-select"
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_clear_multiselect"),
+                            )
+                        }
+                    }
                     if (selectedObject != null) {
                         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                         ThemedSectionTitle("Selected Object Actions")
@@ -229,7 +373,7 @@ fun BuildStudioSheet(
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_duplicate"),
                             )
                             ThemedHudChip(
-                                label = "Delink",
+                                label = stringResource(R.string.world_build_studio_delink),
                                 icon = Icons.Filled.LinkOff,
                                 onClick = {
                                     session.delinkObjects(listOf(selectedObject.localId))
@@ -252,6 +396,9 @@ fun BuildStudioSheet(
                 }
 
                 BuildStudioTab.OBJECT -> if (selectedObject != null) {
+                    val initialEuler = remember(selectedObject.localId, selectedObject.rotation) {
+                        selectedObject.rotation.toEulerDegrees()
+                    }
                     var name by remember(selectedObject.localId, inspectInfo?.name) {
                         mutableStateOf(inspectInfo?.name ?: "Object #${selectedObject.localId}")
                     }
@@ -264,6 +411,9 @@ fun BuildStudioSheet(
                     var sx by remember(selectedObject.localId) { mutableStateOf("%.3f".format(selectedObject.scale.x)) }
                     var sy by remember(selectedObject.localId) { mutableStateOf("%.3f".format(selectedObject.scale.y)) }
                     var sz by remember(selectedObject.localId) { mutableStateOf("%.3f".format(selectedObject.scale.z)) }
+                    var rx by remember(selectedObject.localId) { mutableStateOf("%.1f".format(initialEuler.x)) }
+                    var ry by remember(selectedObject.localId) { mutableStateOf("%.1f".format(initialEuler.y)) }
+                    var rz by remember(selectedObject.localId) { mutableStateOf("%.1f".format(initialEuler.z)) }
 
                     var physics by remember(selectedObject.localId) { mutableStateOf((selectedObject.updateFlags and 0x00000001L) != 0L) }
                     var phantom by remember(selectedObject.localId) { mutableStateOf((selectedObject.updateFlags and 0x00000400L) != 0L) }
@@ -295,7 +445,7 @@ fun BuildStudioSheet(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) { Text(stringResource(R.string.world_build_studio_update_name_description)) }
 
-                    ThemedSectionTitle("Position & Dimensions (m)")
+                    ThemedSectionTitle(stringResource(R.string.world_build_studio_position_section))
                     ResponsiveAxisTripleRow(
                         firstValue = px,
                         onFirstChange = { px = it },
@@ -308,6 +458,7 @@ fun BuildStudioSheet(
                         thirdLabel = "Z",
                         host = host,
                     )
+                    ThemedSectionTitle(stringResource(R.string.world_build_studio_size_section))
                     ResponsiveAxisTripleRow(
                         firstValue = sx,
                         onFirstChange = { sx = it },
@@ -320,8 +471,29 @@ fun BuildStudioSheet(
                         thirdLabel = stringResource(R.string.world_build_studio_size_z),
                         host = host,
                     )
+                    ThemedSectionTitle(stringResource(R.string.world_build_studio_rotation_section))
+                    ResponsiveAxisTripleRow(
+                        firstValue = rx,
+                        onFirstChange = { rx = it },
+                        firstLabel = stringResource(R.string.world_build_studio_rot_x),
+                        secondValue = ry,
+                        onSecondChange = { ry = it },
+                        secondLabel = stringResource(R.string.world_build_studio_rot_y),
+                        thirdValue = rz,
+                        onThirdChange = { rz = it },
+                        thirdLabel = stringResource(R.string.world_build_studio_rot_z),
+                        host = host,
+                        firstTag = "build_rot_x",
+                        secondTag = "build_rot_y",
+                        thirdTag = "build_rot_z",
+                    )
                     ThemedButton(
                         onClick = {
+                            val targetRot = Quat.fromEulerDegrees(
+                                xDeg = rx.toFloatOrNull() ?: initialEuler.x,
+                                yDeg = ry.toFloatOrNull() ?: initialEuler.y,
+                                zDeg = rz.toFloatOrNull() ?: initialEuler.z,
+                            ).toPackedXyz()
                             session.editObjectTransform(
                                 selectedObject.localId,
                                 position = Vec3(
@@ -329,17 +501,85 @@ fun BuildStudioSheet(
                                     py.toFloatOrNull() ?: selectedObject.position.y,
                                     pz.toFloatOrNull() ?: selectedObject.position.z,
                                 ),
+                                rotationXyz = targetRot,
                                 scale = Vec3(
                                     (sx.toFloatOrNull() ?: selectedObject.scale.x).coerceIn(0.01f, 64f),
                                     (sy.toFloatOrNull() ?: selectedObject.scale.y).coerceIn(0.01f, 64f),
                                     (sz.toFloatOrNull() ?: selectedObject.scale.z).coerceIn(0.01f, 64f),
                                 ),
                             )
-                            statusMsg = "Applied transform"
+                            statusMsg = "Applied transform & rotation"
                         },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_apply_transform"),
-                    ) { Text(stringResource(R.string.world_build_studio_apply_position_size)) }
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("build_apply_transform"),
+                    ) { Text(stringResource(R.string.world_build_studio_apply_transform)) }
 
+                    // Quick Permissions (Next Owner) matching approved Stitch mockup
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                    val ownerMask = inspectInfo?.ownerMask ?: ObjectPermissionsLogic.PERM_ALL
+                    val curNextMask = inspectInfo?.nextOwnerMask ?: (ObjectPermissionsLogic.PERM_COPY or ObjectPermissionsLogic.PERM_MOVE)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedSectionTitle(stringResource(R.string.world_build_studio_quick_permissions))
+                        Text(
+                            text = stringResource(R.string.world_build_studio_perms_next_owner),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                    val quickToggle: (Long) -> Unit = { bit ->
+                        val toggled = if ((curNextMask and bit) != 0L) (curNextMask and bit.inv()) else (curNextMask or bit)
+                        val sanitized = ObjectPermissionsLogic.sanitizeNextOwnerMask(
+                            ownerMask = ownerMask,
+                            desiredNextOwnerMask = toggled,
+                            toggledBit = bit,
+                        )
+                        session.setObjectPermissionMask(
+                            localId = selectedObject.localId,
+                            field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,
+                            newMask = sanitized,
+                            previousMask = curNextMask,
+                        )
+                        statusMsg = "Updated Next Owner permissions"
+                    }
+                    val effectiveOwner = if (ownerMask == 0L) ObjectPermissionsLogic.PERM_ALL else ownerMask
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ThemedChip(
+                            selected = (curNextMask and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
+                            enabled = (effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
+                            onClick = { quickToggle(ObjectPermissionsLogic.PERM_MODIFY) },
+                            label = { Text(stringResource(R.string.world_build_studio_perm_modify)) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_quick_perm_mod"),
+                        )
+                        ThemedChip(
+                            selected = (curNextMask and ObjectPermissionsLogic.PERM_COPY) != 0L,
+                            enabled = (effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L,
+                            onClick = { quickToggle(ObjectPermissionsLogic.PERM_COPY) },
+                            label = { Text(stringResource(R.string.world_build_studio_perm_copy)) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_quick_perm_copy"),
+                        )
+                        ThemedChip(
+                            selected = (curNextMask and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
+                            enabled = (effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
+                            onClick = { quickToggle(ObjectPermissionsLogic.PERM_TRANSFER) },
+                            label = { Text(stringResource(R.string.world_build_studio_perm_transfer)) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_quick_perm_trans"),
+                        )
+                        ThemedButton(
+                            onClick = { activeTab = BuildStudioTab.PERMISSIONS },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_open_full_perms"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Text(stringResource(R.string.world_build_studio_open_full_perms))
+                        }
+                    }
+
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                     ThemedSectionTitle("Prim Flags")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         FlagToggle("Physical", physics) { physics = it; session.updateObjectFlags(selectedObject.localId, physics, temporary, phantom, castShadows) }
@@ -373,6 +613,124 @@ fun BuildStudioSheet(
                             variant = ThemedButtonVariant.OUTLINED,
                         ) { Text(stringResource(R.string.world_build_studio_set_sale)) }
                     }
+                }
+
+                BuildStudioTab.PERMISSIONS -> if (selectedObject != null) {
+                    val ownerMask = inspectInfo?.ownerMask ?: ObjectPermissionsLogic.PERM_ALL
+                    val effectiveOwner = if (ownerMask == 0L) ObjectPermissionsLogic.PERM_ALL else ownerMask
+                    val groupMask = inspectInfo?.groupMask ?: 0L
+                    val everyoneMask = inspectInfo?.everyoneMask ?: 0L
+                    val nextOwnerMask = inspectInfo?.nextOwnerMask ?: (ObjectPermissionsLogic.PERM_COPY or ObjectPermissionsLogic.PERM_MOVE)
+
+                    val shareWithGroup = (groupMask and ObjectPermissionsLogic.PERM_MOVE) != 0L ||
+                        (groupMask and ObjectPermissionsLogic.PERM_MODIFY) != 0L ||
+                        (groupMask and ObjectPermissionsLogic.PERM_COPY) != 0L
+                    val everyoneCopy = (everyoneMask and ObjectPermissionsLogic.PERM_COPY) != 0L
+                    val everyoneMove = (everyoneMask and ObjectPermissionsLogic.PERM_MOVE) != 0L
+                    val nextMod = (nextOwnerMask and ObjectPermissionsLogic.PERM_MODIFY) != 0L
+                    val nextCopy = (nextOwnerMask and ObjectPermissionsLogic.PERM_COPY) != 0L
+                    val nextTrans = (nextOwnerMask and ObjectPermissionsLogic.PERM_TRANSFER) != 0L
+
+                    val ownerSummary = buildList {
+                        if ((effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L) add("Modify")
+                        if ((effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L) add("Copy")
+                        if ((effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L) add("Transfer")
+                    }.ifEmpty { listOf("None") }.joinToString(" · ")
+
+                    ThemedSectionTitle(stringResource(R.string.world_build_studio_perms_owner_summary))
+                    Text(ownerSummary, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                    ThemedSectionTitle(stringResource(R.string.world_build_studio_perms_group))
+                    PermissionSwitchRow(
+                        label = stringResource(R.string.world_build_studio_perms_share_group),
+                        checked = shareWithGroup,
+                        enabled = true,
+                        testTag = "build_perm_group_share",
+                    ) { enabled ->
+                        val nextGroupMask = ObjectPermissionsLogic.sanitizeGroupMask(ownerMask, enabled)
+                        session.setObjectPermissionMask(
+                            localId = selectedObject.localId,
+                            field = ObjectPermissionsLogic.FIELD_GROUP,
+                            newMask = nextGroupMask,
+                            previousMask = groupMask,
+                        )
+                        statusMsg = "Updated Group permissions"
+                    }
+
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                    ThemedSectionTitle(stringResource(R.string.world_build_studio_perms_everyone))
+                    PermissionSwitchRow(
+                        label = stringResource(R.string.world_build_studio_perms_everyone_copy),
+                        checked = everyoneCopy,
+                        enabled = (effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L,
+                        testTag = "build_perm_everyone_copy",
+                    ) { allowCopy ->
+                        val nextEveryone = ObjectPermissionsLogic.sanitizeEveryoneMask(ownerMask, allowCopy, everyoneMove)
+                        session.setObjectPermissionMask(
+                            localId = selectedObject.localId,
+                            field = ObjectPermissionsLogic.FIELD_EVERYONE,
+                            newMask = nextEveryone,
+                            previousMask = everyoneMask,
+                        )
+                        statusMsg = "Updated Everyone permissions"
+                    }
+                    PermissionSwitchRow(
+                        label = stringResource(R.string.world_build_studio_perms_everyone_move),
+                        checked = everyoneMove,
+                        enabled = true,
+                        testTag = "build_perm_everyone_move",
+                    ) { allowMove ->
+                        val nextEveryone = ObjectPermissionsLogic.sanitizeEveryoneMask(ownerMask, everyoneCopy, allowMove)
+                        session.setObjectPermissionMask(
+                            localId = selectedObject.localId,
+                            field = ObjectPermissionsLogic.FIELD_EVERYONE,
+                            newMask = nextEveryone,
+                            previousMask = everyoneMask,
+                        )
+                        statusMsg = "Updated Everyone permissions"
+                    }
+
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                    ThemedSectionTitle(stringResource(R.string.world_build_studio_perms_next_owner))
+                    val updateNextOwner: (Long, Boolean) -> Unit = { bit, checked ->
+                        val desired = if (checked) (nextOwnerMask or bit) else (nextOwnerMask and bit.inv())
+                        val sanitized = ObjectPermissionsLogic.sanitizeNextOwnerMask(
+                            ownerMask = ownerMask,
+                            desiredNextOwnerMask = desired,
+                            toggledBit = bit,
+                        )
+                        session.setObjectPermissionMask(
+                            localId = selectedObject.localId,
+                            field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,
+                            newMask = sanitized,
+                            previousMask = nextOwnerMask,
+                        )
+                        statusMsg = "Updated Next Owner permissions"
+                    }
+                    PermissionSwitchRow(
+                        label = stringResource(R.string.world_build_studio_perm_modify),
+                        checked = nextMod,
+                        enabled = (effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
+                        testTag = "build_perm_next_modify",
+                    ) { updateNextOwner(ObjectPermissionsLogic.PERM_MODIFY, it) }
+                    PermissionSwitchRow(
+                        label = stringResource(R.string.world_build_studio_perm_copy),
+                        checked = nextCopy,
+                        enabled = (effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L,
+                        testTag = "build_perm_next_copy",
+                    ) { updateNextOwner(ObjectPermissionsLogic.PERM_COPY, it) }
+                    PermissionSwitchRow(
+                        label = stringResource(R.string.world_build_studio_perm_transfer),
+                        checked = nextTrans,
+                        enabled = (effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
+                        testTag = "build_perm_next_transfer",
+                    ) { updateNextOwner(ObjectPermissionsLogic.PERM_TRANSFER, it) }
+                    Text(
+                        text = stringResource(R.string.world_build_studio_perms_rule_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
                 }
 
                 BuildStudioTab.SHAPE -> if (selectedObject != null) {
@@ -560,6 +918,31 @@ fun BuildStudioSheet(
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("contents_refresh"),
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = "Refresh contents")
+                        }
+                    }
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemedButton(
+                            onClick = {
+                                session.createTaskScript(selectedObject.localId)
+                                statusMsg = "Created New Script in prim"
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_new_script"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                            Text(stringResource(R.string.world_build_studio_new_script))
+                        }
+                        ThemedButton(
+                            onClick = { showAddItemDialog = true },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_add_item"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Icon(Icons.Filled.Inventory2, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                            Text(stringResource(R.string.world_build_studio_add_item))
                         }
                     }
                     if (!items.isNullOrEmpty()) {
@@ -766,7 +1149,7 @@ fun BuildStudioSheet(
 
     val openNotecard = viewingNotecard
     if (openNotecard != null) {
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = { viewingNotecard = null },
             title = { Text(openNotecard.first) },
             text = {
@@ -778,6 +1161,112 @@ fun BuildStudioSheet(
             confirmButton = {
                 ThemedButton(onClick = { viewingNotecard = null }) { Text(stringResource(R.string.world_build_studio_close)) }
             },
+        )
+    }
+
+    if (showAddItemDialog && selectedObject != null) {
+        var filter by remember { mutableStateOf("") }
+        val candidates = remember(inventoryState, filter) {
+            val all = inventoryState.items.values.flatten().filterNot { it.isLink }
+            val q = filter.trim()
+            val filtered = if (q.isEmpty()) all else all.filter {
+                it.name.contains(q, ignoreCase = true) ||
+                    InventoryActionLogic.assetTypeLabel(it.assetType).contains(q, ignoreCase = true)
+            }
+            filtered.sortedBy { it.name.lowercase() }.take(80)
+        }
+        AlertDialog(
+            onDismissRequest = { showAddItemDialog = false },
+            title = { Text(stringResource(R.string.world_build_studio_add_item_title)) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedTextField(
+                        value = filter,
+                        onValueChange = { filter = it },
+                        label = { Text(stringResource(R.string.world_build_studio_add_item_search)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("contents_add_item_filter"),
+                    )
+                    if (candidates.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.world_build_studio_add_item_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            for (invItem in candidates) {
+                                Surface(
+                                    color = cs.surfaceContainerLow,
+                                    shape = MaterialTheme.shapes.small,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable {
+                                            session.copyInventoryToTask(selectedObject.localId, invItem)
+                                            statusMsg = "Added ${invItem.name}"
+                                            showAddItemDialog = false
+                                        },
+                                ) {
+                                    Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                        Text(invItem.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            text = InventoryActionLogic.assetTypeLabel(invItem.assetType),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                ThemedButton(
+                    onClick = { showAddItemDialog = false },
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
+                    Text(stringResource(R.string.world_build_studio_close))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun PermissionSwitchRow(
+    label: String,
+    checked: Boolean,
+    enabled: Boolean,
+    testTag: String,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        ThemedSwitch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(testTag),
         )
     }
 }
@@ -794,21 +1283,27 @@ private fun ResponsiveAxisTripleRow(
     onThirdChange: (String) -> Unit,
     thirdLabel: String,
     host: ViewerHost,
+    firstTag: String? = null,
+    secondTag: String? = null,
+    thirdTag: String? = null,
 ) {
+    val firstTagModifier = if (firstTag != null) Modifier.testTag(firstTag) else Modifier
+    val secondTagModifier = if (secondTag != null) Modifier.testTag(secondTag) else Modifier
+    val thirdTagModifier = if (thirdTag != null) Modifier.testTag(thirdTag) else Modifier
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         if (maxWidth >= 360.dp) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                ThemedTextField(firstValue, onFirstChange, label = { Text(firstLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
-                ThemedTextField(secondValue, onSecondChange, label = { Text(secondLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
-                ThemedTextField(thirdValue, onThirdChange, label = { Text(thirdLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+                ThemedTextField(firstValue, onFirstChange, label = { Text(firstLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(firstTagModifier))
+                ThemedTextField(secondValue, onSecondChange, label = { Text(secondLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(secondTagModifier))
+                ThemedTextField(thirdValue, onThirdChange, label = { Text(thirdLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(thirdTagModifier))
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    ThemedTextField(firstValue, onFirstChange, label = { Text(firstLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
-                    ThemedTextField(secondValue, onSecondChange, label = { Text(secondLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput))
+                    ThemedTextField(firstValue, onFirstChange, label = { Text(firstLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(firstTagModifier))
+                    ThemedTextField(secondValue, onSecondChange, label = { Text(secondLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).then(secondTagModifier))
                 }
-                ThemedTextField(thirdValue, onThirdChange, label = { Text(thirdLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput))
+                ThemedTextField(thirdValue, onThirdChange, label = { Text(thirdLabel) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput).then(thirdTagModifier))
             }
         }
     }
@@ -841,7 +1336,7 @@ private fun TextureModeToggle(
     val cs = MaterialTheme.colorScheme
     Surface(
         color = cs.surfaceContainerLow,
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth().testTag("build_texture_mode_toggle"),
     ) {
@@ -855,7 +1350,7 @@ private fun TextureModeToggle(
             )
             modes.forEach { (entry, labelRes) ->
                 val active = mode == entry
-                val shape = RoundedCornerShape(8.dp)
+                val shape = MaterialTheme.shapes.small
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -1016,7 +1511,7 @@ private fun BuildStudioPbrSection(
     if (!hasModifyCap) {
         Surface(
             color = cs.errorContainer,
-            shape = RoundedCornerShape(10.dp),
+            shape = MaterialTheme.shapes.medium,
             modifier = Modifier.fillMaxWidth().testTag("build_pbr_cap_unavailable"),
         ) {
             Text(
@@ -1031,7 +1526,7 @@ private fun BuildStudioPbrSection(
     // Base Material Card
     Surface(
         color = cs.surfaceContainerHigh,
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth().testTag("build_pbr_base_card"),
     ) {
@@ -1052,7 +1547,7 @@ private fun BuildStudioPbrSection(
                 val isActiveBadge = editorState.faceState == MaterialFaceState.OVERRIDE || editorState.faceState == MaterialFaceState.BASE_ONLY
                 Surface(
                     color = if (isActiveBadge) cs.primaryContainer.copy(alpha = 0.18f) else cs.surfaceContainerHighest,
-                    shape = RoundedCornerShape(999.dp),
+                    shape = MaterialTheme.shapes.extraSmall,
                     border = BorderStroke(
                         1.dp,
                         if (isActiveBadge) cs.primaryContainer.copy(alpha = 0.5f) else cs.outlineVariant.copy(alpha = 0.5f),
@@ -1192,7 +1687,7 @@ private fun BuildStudioPbrSection(
     if (!editorState.editable) {
         Surface(
             color = cs.surfaceContainerLow,
-            shape = RoundedCornerShape(10.dp),
+            shape = MaterialTheme.shapes.medium,
             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
             modifier = Modifier.fillMaxWidth().testTag("build_pbr_disabled_prompt"),
         ) {
@@ -1407,7 +1902,7 @@ private fun PbrColorCard(
     val swatchColor = Color(r.coerceIn(0f, 1f), g.coerceIn(0f, 1f), b.coerceIn(0f, 1f), 1f)
     Surface(
         color = cs.surfaceContainerHigh,
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
         modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
     ) {
@@ -1429,12 +1924,13 @@ private fun PbrColorCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    val swatchShape = MaterialTheme.shapes.extraSmall
                     Box(
                         modifier = Modifier
                             .size(26.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(swatchShape)
                             .background(swatchColor)
-                            .border(1.dp, cs.outlineVariant, RoundedCornerShape(6.dp)),
+                            .border(1.dp, cs.outlineVariant, swatchShape),
                     )
                     Text(
                         text = "R ${BuildStudioTextureLogic.channelTo255(r)}  G ${BuildStudioTextureLogic.channelTo255(g)}  B ${BuildStudioTextureLogic.channelTo255(b)}",

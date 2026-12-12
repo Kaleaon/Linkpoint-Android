@@ -181,16 +181,126 @@ class MeshAndSceneTest {
     @Test fun terseUpdateMovesAnObjectAndUnknownOnesAreRequested() {
         val store = SceneStore()
         store.process(Received(Msg.ObjectUpdate, fullUpdate(5, 1f, 2f, 3f)))
-        fun terse(id: Long, x: Float): ByteArray {
-            val d = WireWriter().u32(id).u8(0).u8(0).vec3(x, 9f, 9f)
-                .u16(32768).u16(32768).u16(32768).u16(32768).u16(32768).u16(32768) // velocity, acceleration
-                .u16(0).u16(0).u16(0).u16(65535)                                    // rotation
-                .u16(32768).u16(32768).u16(32768).toByteArray()
-            return WireWriter().u64(0).u16(0).u8(1).bin1(d).bin2(ByteArray(0)).toByteArray()
+        val targetRot = Quat.aroundZ(1.1f)
+        val vel = Vec3(3.5f, -2.25f, 0.5f)
+        val acc = Vec3(0.75f, -0.5f, -9.8f)
+        val angVel = Vec3(0.1f, -0.2f, 1.5f)
+        val plane = app.linkpoint.core.scene.Vec4(0.1f, -0.2f, 0.9746794f, -24.5f)
+        val pkt = app.linkpoint.core.mock.ObjectPackets.terse(
+            localId = 5L,
+            pos = Vec3(77f, 9f, 25f),
+            rot = targetRot,
+            avatar = true,
+            velocity = vel,
+            acceleration = acc,
+            angularVelocity = angVel,
+            collisionPlane = plane,
+        )
+        assertTrue(store.process(Received(Msg.ImprovedTerseObjectUpdate, pkt)).isEmpty())
+        val obj = store.get(5)!!
+        assertEquals(77f, obj.position.x, 1e-4f)
+        assertEquals(9f, obj.position.y, 1e-4f)
+        assertEquals(25f, obj.position.z, 1e-4f)
+        assertEquals(targetRot.x, obj.rotation.x, 1e-3f)
+        assertEquals(targetRot.y, obj.rotation.y, 1e-3f)
+        assertEquals(targetRot.z, obj.rotation.z, 1e-3f)
+        assertEquals(targetRot.w, obj.rotation.w, 1e-3f)
+        assertEquals(vel.x, obj.velocity.x, 1e-2f)
+        assertEquals(vel.y, obj.velocity.y, 1e-2f)
+        assertEquals(vel.z, obj.velocity.z, 1e-2f)
+        assertEquals(acc.x, obj.acceleration.x, 1e-2f)
+        assertEquals(acc.y, obj.acceleration.y, 1e-2f)
+        assertEquals(acc.z, obj.acceleration.z, 1e-2f)
+        assertEquals(angVel.x, obj.angularVelocity.x, 1e-2f)
+        assertEquals(angVel.y, obj.angularVelocity.y, 1e-2f)
+        assertEquals(angVel.z, obj.angularVelocity.z, 1e-2f)
+        assertEquals(plane, obj.collisionPlane)
+        assertEquals(
+            listOf(99L),
+            store.process(Received(Msg.ImprovedTerseObjectUpdate, app.linkpoint.core.mock.ObjectPackets.terse(99L, Vec3(1f, 9f, 9f)))),
+        )
+    }
+
+    @Test fun fullUpdateMotionBlocksDecodeAllFourSizes() {
+        fun wrapFull(localId: Long, pcode: Int, motion: ByteArray): ByteArray {
+            val w = WireWriter().u64(0).u16(0).u8(1)
+            w.u32(localId).u8(0).uuid(UUID(8, localId)).u32(0).u8(pcode).u8(0).u8(0).vec3(1f, 1f, 1.9f).bin1(motion)
+            w.u32(0).u32(0)
+            w.u8(0x10).u8(1).u16(0).u16(0).u8(100).u8(100).u8(0).u8(0).u8(0).u8(0).u8(0).u8(0).u8(0).u8(0).u8(0).u16(0).u16(0).u16(0)
+            w.bin2(ByteArray(0)).bin1(ByteArray(0)).bin2(ByteArray(0)).bin2(ByteArray(0))
+            w.str1("").bytes(ByteArray(4)).str1("").bin1(ByteArray(0)).bin1(ByteArray(0))
+            w.uuid(UUID(0, 0)).uuid(UUID(0, 0)).f32(0f).u8(0).f32(0f).u8(0).vec3(0f, 0f, 0f).vec3(0f, 0f, 0f)
+            return w.toByteArray()
         }
-        assertTrue(store.process(Received(Msg.ImprovedTerseObjectUpdate, terse(5, 77f))).isEmpty())
-        assertEquals(77f, store.get(5)!!.position.x, 1e-4f)
-        assertEquals(listOf(99L), store.process(Received(Msg.ImprovedTerseObjectUpdate, terse(99, 1f))))
+        fun u16(v: Float, lo: Float, hi: Float) = kotlin.math.round((v - lo) / (hi - lo) * 65535f).toInt().coerceIn(0, 65535)
+
+        val rot = Quat.aroundZ(0.8f)
+        val plane = app.linkpoint.core.scene.Vec4(0f, 0.25f, 0.9682458f, -22f)
+        val pos = Vec3(120f, 130f, 25f)
+        val vel = Vec3(4f, -1.5f, 0.25f)
+        val acc = Vec3(-0.5f, 1.25f, -9.8f)
+        val ang = Vec3(0.2f, 0.3f, -1.1f)
+
+        // 76-byte (avatar uncompressed)
+        val m76 = WireWriter()
+            .f32(plane.x).f32(plane.y).f32(plane.z).f32(plane.w)
+            .vec3(pos.x, pos.y, pos.z).vec3(vel.x, vel.y, vel.z).vec3(acc.x, acc.y, acc.z)
+            .vec3(rot.x, rot.y, rot.z).vec3(ang.x, ang.y, ang.z).toByteArray()
+        assertEquals(76, m76.size)
+        val o76 = (ObjectDecoder.decode(Msg.ObjectUpdate, wrapFull(76, PCode.AVATAR, m76)).single() as ObjectChange.Full).obj
+        assertEquals(plane, o76.collisionPlane)
+        assertEquals(pos, o76.position)
+        assertEquals(vel, o76.velocity)
+        assertEquals(acc, o76.acceleration)
+        assertEquals(rot.z, o76.rotation.z, 1e-5f)
+        assertEquals(rot.w, o76.rotation.w, 1e-5f)
+        assertEquals(ang, o76.angularVelocity)
+
+        // 60-byte (object uncompressed)
+        val m60 = WireWriter()
+            .vec3(pos.x, pos.y, pos.z).vec3(vel.x, vel.y, vel.z).vec3(acc.x, acc.y, acc.z)
+            .vec3(rot.x, rot.y, rot.z).vec3(ang.x, ang.y, ang.z).toByteArray()
+        assertEquals(60, m60.size)
+        val o60 = (ObjectDecoder.decode(Msg.ObjectUpdate, wrapFull(60, PCode.PRIM, m60)).single() as ObjectChange.Full).obj
+        assertNull(o60.collisionPlane)
+        assertEquals(pos, o60.position)
+        assertEquals(vel, o60.velocity)
+        assertEquals(acc, o60.acceleration)
+        assertEquals(rot.z, o60.rotation.z, 1e-5f)
+        assertEquals(ang, o60.angularVelocity)
+
+        // 48-byte (avatar u16-quantized)
+        val m48 = WireWriter()
+            .f32(plane.x).f32(plane.y).f32(plane.z).f32(plane.w)
+            .u16(u16(pos.x, -128f, 384f)).u16(u16(pos.y, -128f, 384f)).u16(u16(pos.z, -256f, 768f))
+            .u16(u16(vel.x, -256f, 256f)).u16(u16(vel.y, -256f, 256f)).u16(u16(vel.z, -256f, 256f))
+            .u16(u16(acc.x, -64f, 64f)).u16(u16(acc.y, -64f, 64f)).u16(u16(acc.z, -64f, 64f))
+            .u16(u16(rot.x, -1f, 1f)).u16(u16(rot.y, -1f, 1f)).u16(u16(rot.z, -1f, 1f)).u16(u16(rot.w, -1f, 1f))
+            .u16(u16(ang.x, -64f, 64f)).u16(u16(ang.y, -64f, 64f)).u16(u16(ang.z, -64f, 64f)).toByteArray()
+        assertEquals(48, m48.size)
+        val o48 = (ObjectDecoder.decode(Msg.ObjectUpdate, wrapFull(48, PCode.AVATAR, m48)).single() as ObjectChange.Full).obj
+        assertEquals(plane, o48.collisionPlane)
+        assertEquals(pos.x, o48.position.x, 0.02f)
+        assertEquals(vel.x, o48.velocity.x, 0.02f)
+        assertEquals(acc.z, o48.acceleration.z, 0.01f)
+        assertEquals(rot.z, o48.rotation.z, 1e-3f)
+        assertEquals(ang.z, o48.angularVelocity.z, 0.01f)
+
+        // 32-byte (object u16-quantized)
+        val m32 = WireWriter()
+            .u16(u16(pos.x, -128f, 384f)).u16(u16(pos.y, -128f, 384f)).u16(u16(pos.z, -256f, 768f))
+            .u16(u16(vel.x, -256f, 256f)).u16(u16(vel.y, -256f, 256f)).u16(u16(vel.z, -256f, 256f))
+            .u16(u16(acc.x, -64f, 64f)).u16(u16(acc.y, -64f, 64f)).u16(u16(acc.z, -64f, 64f))
+            .u16(u16(rot.x, -1f, 1f)).u16(u16(rot.y, -1f, 1f)).u16(u16(rot.z, -1f, 1f)).u16(u16(rot.w, -1f, 1f))
+            .u16(u16(ang.x, -64f, 64f)).u16(u16(ang.y, -64f, 64f)).u16(u16(ang.z, -64f, 64f)).toByteArray()
+        assertEquals(32, m32.size)
+        val o32 = (ObjectDecoder.decode(Msg.ObjectUpdate, wrapFull(32, PCode.PRIM, m32)).single() as ObjectChange.Full).obj
+        assertNull(o32.collisionPlane)
+        assertEquals(pos.y, o32.position.y, 0.02f)
+        assertEquals(vel.y, o32.velocity.y, 0.02f)
+        assertEquals(acc.y, o32.acceleration.y, 0.01f)
+        assertEquals(rot.w, o32.rotation.w, 1e-3f)
+        assertEquals(ang.x, o32.angularVelocity.x, 0.01f)
     }
 
     @Test fun killAndCachedMessages() {

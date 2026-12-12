@@ -56,6 +56,7 @@ class StreamingCacheController(
 
     private var okHttpCache: Cache? = null
     private var coilDiskCache: CoilDiskCache? = null
+    private var coilInstalled: Boolean = false
 
     /** Direct OkHttp client for live audio/video transport (no double HTTP body caching on media chunks). */
     val directOkHttpClient: OkHttpClient = ParcelMediaHttpGuard.newMediaOkHttpClientBuilder().build()
@@ -96,6 +97,9 @@ class StreamingCacheController(
             }
             if (downloadsChanged) {
                 rebuildDownloadClientsLocked()
+                if (coilInstalled) {
+                    refreshCoilImageLoaderLocked()
+                }
             }
         }
     }
@@ -120,18 +124,46 @@ class StreamingCacheController(
     }
 
     fun installCoilImageLoader() {
+        synchronized(lock) {
+            coilInstalled = true
+        }
         SingletonImageLoader.setSafe { appCtx ->
-            val disk = synchronized(lock) { coilDiskCache }
-            ImageLoader.Builder(appCtx)
-                .components {
-                    add(OkHttpNetworkFetcherFactory(callFactory = { cachingOkHttpClient }))
+            synchronized(lock) {
+                buildCoilImageLoaderLocked(appCtx)
+            }
+        }
+    }
+
+    /** Clear Coil's in-memory image cache (e.g. map tiles & web images) on grid switch or cache clear. */
+    fun clearMemoryCache() {
+        val _ = runCatching {
+            SingletonImageLoader.get(context.applicationContext).memoryCache?.clear()
+        }
+    }
+
+    private fun buildCoilImageLoaderLocked(appCtx: Context): ImageLoader {
+        val disk = coilDiskCache
+        return ImageLoader.Builder(appCtx)
+            .components {
+                add(OkHttpNetworkFetcherFactory(callFactory = { cachingOkHttpClient }))
+            }
+            .apply {
+                if (disk != null) {
+                    diskCache { disk }
                 }
-                .apply {
-                    if (disk != null) {
-                        diskCache { disk }
-                    }
-                }
-                .build()
+            }
+            .build()
+    }
+
+    @kotlin.OptIn(coil3.annotation.DelicateCoilApi::class)
+    private fun refreshCoilImageLoaderLocked() {
+        val appCtx = context.applicationContext
+        val _ = runCatching {
+            SingletonImageLoader.get(appCtx).memoryCache?.clear()
+        }
+        val nextLoader = buildCoilImageLoaderLocked(appCtx)
+        val _ = runCatching {
+            SingletonImageLoader.setUnsafe(nextLoader)
         }
     }
 
@@ -161,6 +193,9 @@ class StreamingCacheController(
             DiskByteCache.deleteDirectoryContents(File(rootDir, HTTP_CACHE_DIR))
             DiskByteCache.deleteDirectoryContents(File(rootDir, COIL_CACHE_DIR))
             rebuildDownloadClientsLocked()
+            if (coilInstalled) {
+                refreshCoilImageLoaderLocked()
+            }
         }
     }
 

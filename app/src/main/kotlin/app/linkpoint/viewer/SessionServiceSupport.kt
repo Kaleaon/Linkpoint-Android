@@ -62,6 +62,7 @@ data class ConnectionNotificationInfo(
     val mediaActive: Boolean = false,
     val nowPlaying: String? = null,
     val statusOverride: String? = null,
+    val masterMuted: Boolean = false,
 ) {
     fun formatTitle(
         appName: String = "Linkpoint",
@@ -92,8 +93,9 @@ data class ConnectionNotificationInfo(
         }
         val parts = buildList {
             add(primary)
+            if (masterMuted) add("Audio muted")
             if (voiceActive) add("Voice active")
-            if (mediaActive) add(cleanNowPlaying ?: "Music playing")
+            if (mediaActive && !masterMuted) add(cleanNowPlaying ?: "Music playing")
         }
         return parts.joinToString(" • ")
     }

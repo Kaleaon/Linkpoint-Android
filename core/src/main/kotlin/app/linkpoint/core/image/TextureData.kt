@@ -164,6 +164,7 @@ class TextureFetcher(
     private val mipCache = ConcurrentHashMap<UUID, Deferred<Result<TextureData>>>()
     private val requestedTargets = ConcurrentHashMap<UUID, Int>()
     private val inFlightRaw = ConcurrentHashMap<UUID, Deferred<Result<ByteArray>>>()
+    private val generation = AtomicLong(0L)
 
     /** Bounded LRU accounting for completed decoded pixels still awaiting GPU upload. */
     private val decodedLock = Any()
@@ -318,11 +319,13 @@ class TextureFetcher(
         val cap = capability()
         if (cap == null && !hasLocalRaw(id, cacheKey)) return false
 
+        val reqGen = generation.get()
         val hadPreview = mipCache.containsKey(id)
         val decodeGate = if (highPriority) avatarDecodeGate else worldDecodeGate
         val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
             runCatching {
-                var rawBytes: ByteArray? = fetchRawBytes(id, cacheKey, cap, isPreload = false)
+                if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
+                var rawBytes: ByteArray? = fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = false)
                 var stagedBytes = 0L
                 if (diskCache != null && diskCache.enabled) {
                     val rawSize = rawBytes!!.size.toLong()
@@ -336,9 +339,10 @@ class TextureFetcher(
                 var retainedForMemPromotion: ByteArray? = null
                 val data = try {
                     decodeGate.withPermit {
+                        if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                         val bytesToDecode = rawBytes
                             ?: readDiskCachedRaw(cacheKey)
-                            ?: fetchRawBytes(id, cacheKey, cap, isPreload = false)
+                            ?: fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = false)
                         rawBytes = null
                         val discard = J2kHeader.discardLevelsFor(bytesToDecode, clampedTarget)
                         val fullDiscard = J2kHeader.discardLevelsFor(bytesToDecode, maxDimension)
@@ -359,6 +363,7 @@ class TextureFetcher(
                         stagedRawBytes.addAndGet(-stagedBytes)
                     }
                 }
+                if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                 retainedForMemPromotion?.let { bytes ->
                     synchronized(rawMemLock) { rawMemLru[id] = bytes }
                 }
@@ -490,12 +495,14 @@ class TextureFetcher(
         val cap = capability()
         if (cap == null && !hasLocalRaw(id, cacheKey)) return false
 
+        val reqGen = generation.get()
         val safeMax = maxDimension.coerceAtLeast(1)
         val minTarget = minOf(MIN_PRELOAD_MIP_DIM, safeMax)
         val clampedTarget = targetMaxDimension.coerceIn(minTarget, safeMax)
         val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
             runCatching {
-                var rawBytes: ByteArray? = fetchRawBytes(id, cacheKey, cap, isPreload = true)
+                if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
+                var rawBytes: ByteArray? = fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = true)
                 var stagedBytes = 0L
                 if (diskCache != null && diskCache.enabled) {
                     val rawSize = rawBytes!!.size.toLong()
@@ -509,9 +516,10 @@ class TextureFetcher(
                 var retainedForMemPromotion: ByteArray? = null
                 val data = try {
                     preloadDecodeGate.withPermit {
+                        if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                         val bytesToDecode = rawBytes
                             ?: readDiskCachedRaw(cacheKey)
-                            ?: fetchRawBytes(id, cacheKey, cap, isPreload = true)
+                            ?: fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = true)
                         rawBytes = null
                         val mipDiscard = J2kHeader.discardLevelsFor(bytesToDecode, clampedTarget)
                         val fullDiscard = J2kHeader.discardLevelsFor(bytesToDecode, maxDimension)
@@ -532,6 +540,7 @@ class TextureFetcher(
                         stagedRawBytes.addAndGet(-stagedBytes)
                     }
                 }
+                if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                 val byteCount = TextureEviction.gpuBytes(data)
                 if (isPreview) {
                     _preloadedMipCount.incrementAndGet()
@@ -562,10 +571,17 @@ class TextureFetcher(
     }
 
     fun clear() {
+        generation.incrementAndGet()
+        val fullSnapshot = fullCache.values.toList()
+        val mipSnapshot = mipCache.values.toList()
+        val rawSnapshot = inFlightRaw.values.toList()
         fullCache.clear()
         mipCache.clear()
         requestedTargets.clear()
         inFlightRaw.clear()
+        for (d in fullSnapshot) if (!d.isCompleted) d.cancel()
+        for (d in mipSnapshot) if (!d.isCompleted) d.cancel()
+        for (d in rawSnapshot) if (!d.isCompleted) d.cancel()
         synchronized(decodedLock) {
             fullDecodedLru.clear()
             fullDecodedBytes = 0L
@@ -710,23 +726,29 @@ class TextureFetcher(
         id: UUID,
         cacheKey: String,
         capturedCap: String?,
+        reqGen: Long,
         isPreload: Boolean = false,
     ): ByteArray {
+        if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
         synchronized(rawMemLock) { rawMemLru[id] }?.let { return it }
         readDiskCachedRaw(cacheKey)?.let { return it }
 
         val existing = inFlightRaw[id]
         if (existing != null) {
             existing.start()
-            return existing.await().getOrThrow()
+            val bytes = existing.await().getOrThrow()
+            if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
+            return bytes
         }
 
         val downloadJob = scope.async(Dispatchers.IO, start = CoroutineStart.LAZY) {
             runCatching {
+                if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                 val activeCap = capturedCap ?: capability()
                     ?: throw IOException("No capability for Texture $id")
                 val url = capabilityAssetUrl(activeCap, "texture_id", id)
                 val body = fetchFromHttpWithRetry(id, url, isPreload)
+                if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                 writeDiskCachedRaw(cacheKey, body)
                 body
             }
