@@ -32,10 +32,8 @@ import kotlin.math.roundToInt
 /** A worn HUD the user can display: one entry of Lumiya's selectHUDtoDisplay list. */
 data class HudOption(
     val localId: Long,
-    val pointId: Int,
     /** The object's name when the session knows it, else a point-based label. */
     val label: String,
-    val pointName: String,
 )
 
 /**
