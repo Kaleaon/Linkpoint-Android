@@ -6140,7 +6140,67 @@ class ViewerSession(
     fun takeObject(localId: Long) {
         requireConnected()
         val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
-        circuit!!.send(Messages.deRezObject(agentId, sessionId, listOf(localId), destination = 4, destFolderId = objFolder))
+        val activeGroup = _activeGroupId.value ?: UUID(0, 0)
+        circuit!!.send(
+            Messages.deRezObject(
+                agentId = agentId,
+                sessionId = sessionId,
+                localIds = listOf(localId),
+                destination = Messages.DEST_TAKE_TO_INVENTORY,
+                destFolderId = objFolder,
+                groupId = activeGroup,
+            ),
+        )
+    }
+
+    /** Take a copy of an in-world object into inventory (DeRezObject Low 291, destination 1). */
+    fun takeCopyObject(localId: Long) {
+        requireConnected()
+        val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
+        val activeGroup = _activeGroupId.value ?: UUID(0, 0)
+        circuit!!.send(
+            Messages.deRezObject(
+                agentId = agentId,
+                sessionId = sessionId,
+                localIds = listOf(localId),
+                destination = Messages.DEST_TAKE_COPY,
+                destFolderId = objFolder,
+                groupId = activeGroup,
+            ),
+        )
+    }
+
+    /** Return an in-world object to its owner (DeRezObject Low 291, destination 9). */
+    fun returnObject(localId: Long) {
+        requireConnected()
+        val activeGroup = _activeGroupId.value ?: UUID(0, 0)
+        circuit!!.send(
+            Messages.deRezObject(
+                agentId = agentId,
+                sessionId = sessionId,
+                localIds = listOf(localId),
+                destination = Messages.DEST_RETURN_TO_OWNER,
+                destFolderId = UUID(0, 0),
+                groupId = activeGroup,
+            ),
+        )
+    }
+
+    /** Move an in-world object to Trash (DeRezObject Low 291, destination 6). */
+    fun trashObject(localId: Long) {
+        requireConnected()
+        val trashFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 14 }?.id ?: UUID(0, 0)
+        val activeGroup = _activeGroupId.value ?: UUID(0, 0)
+        circuit!!.send(
+            Messages.deRezObject(
+                agentId = agentId,
+                sessionId = sessionId,
+                localIds = listOf(localId),
+                destination = Messages.DEST_TRASH,
+                destFolderId = trashFolder,
+                groupId = activeGroup,
+            ),
+        )
     }
 
     /** Edit an object's world position, rotation, and/or scale (MultipleObjectUpdate Medium 2). */
@@ -7773,6 +7833,7 @@ class ViewerSession(
         val oz = p?.z ?: 30f
         val dx = kotlin.math.cos(bodyYaw) * 2.0f
         val dy = kotlin.math.sin(bodyYaw) * 2.0f
+        val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         circuit!!.send(
             Messages.rezObject(
                 agentId = agentId,
@@ -7786,7 +7847,7 @@ class ViewerSession(
                 rayEnd = Vec3(ox + dx, oy + dy, oz),
                 name = resolved.name,
                 description = resolved.description,
-                groupId = resolved.groupId,
+                groupId = activeGroup,
                 creatorId = resolved.creatorId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
                 ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
                 lastOwnerId = resolved.lastOwnerId,
