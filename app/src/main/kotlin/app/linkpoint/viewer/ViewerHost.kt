@@ -69,9 +69,12 @@ import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.model.ViewerNotice
+import app.linkpoint.core.net.AutoReconnectController
+import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.net.OkHttpViewerHttp
@@ -624,17 +627,20 @@ class ViewerHost(
     val powerAndWifiLocks: PowerAndWifiLockManager = PowerAndWifiLockManager.create(app)
     /** Counted UI Activity tracker decoupling session persistence from Activity lifecycles. */
     val lifecycleTracker: SessionLifecycleTracker = SessionLifecycleTracker(
-        onTransition = { inForeground -> onAppForegroundChanged(inForeground) },
+        onTransition = { visible -> onAppForegroundChanged(visible) },
     )
     val visibleActivityCount: StateFlow<Int> = lifecycleTracker.visibleActivityCount
     /** True while at least one UI Activity is started; message notifications post only when false. */
     val appInForeground: StateFlow<Boolean> = lifecycleTracker.appInForeground
 
+    /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
     fun onActivityStarted() = lifecycleTracker.onActivityStarted()
 
+    /** Called from Activity.onStop() to start the ~10s AgentPause debounce once no UI is visible. */
     fun onActivityStopped() = lifecycleTracker.onActivityStopped()
 
     private fun onAppForegroundChanged(inForeground: Boolean) {
+        session.setAppForeground(inForeground)
         chatNotifications.setAppInForeground(inForeground)
         bugReporter.recordBreadcrumb("lifecycle", if (inForeground) "App entered foreground" else "App moved to background")
         if (inForeground && session.state.value != ConnectionState.DISCONNECTED) {
@@ -705,7 +711,13 @@ class ViewerHost(
     @Volatile private var retainedName: String = ""
     @Volatile private var retainedSecret: String = ""
     @Volatile private var wasConnected = false
-    private var autoReconnectJob: kotlinx.coroutines.Job? = null
+    @Volatile private var lastDisconnectWasKick = false
+    private val autoReconnectController = AutoReconnectController(
+        scope = scope,
+        networkMonitor = networkMonitor,
+    )
+    /** Observable bounded exponential-backoff auto-reconnect state for UI banners and ViewerService. */
+    val autoReconnectState: StateFlow<AutoReconnectState> = autoReconnectController.state
     /** Active 3D rendering backend (Filament PBR or Lumiya-inspired OpenGL ES 3.0/2.0). */
     val renderEngineBackend = MutableStateFlow(
         RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
@@ -928,6 +940,12 @@ class ViewerHost(
                                 session.probeOrReconnectAfterHandover()
                             }
                         }
+                        session.voice.onNetworkHandover()
+                        scope.launch {
+                            withContext(Dispatchers.Main) {
+                                parcelAudio.reconnectActiveStreams()
+                            }
+                        }
                     } else if (st == ConnectionState.RECONNECTING) {
                         bugReporter.recordBreadcrumb("network", "Network restored while reconnecting (gen=$gen); rebinding transport")
                         scope.launch {
@@ -968,7 +986,10 @@ class ViewerHost(
                     powerAndWifiLocks.syncWifiLock(keepWifiOn = keepWifiOn.value, sessionActive = true)
                     wasConnected = true
                     userInitiatedLogout = false
+                    lastDisconnectWasKick = false
+                    autoReconnectController.cancel()
                     lastDisconnectNotice.value = null
+                    updateForegroundServiceStatus("Connected")
                     bugReporter.onLoginCompleted()
                     if (ViewerService.isRunning) {
                         ViewerService.updateNotification(context = app, statusText = "Connected")
@@ -986,13 +1007,25 @@ class ViewerHost(
                     evaluateAoNow()
                     syncForegroundService()
                 }
+                if (st == ConnectionState.RECONNECTING) {
+                    updateForegroundServiceStatus("Reconnecting…")
+                }
                 if (st == ConnectionState.DISCONNECTED) {
                     powerAndWifiLocks.releaseHandshakeWakeLock("session_reconnecting")
                     errorRecoveryManager.clearActiveError()
                     val reconnectAlreadyScheduled =
-                        autoReconnectJob?.isActive == true && userWantsConnected && autoReconnect.value
+                        isAutoReconnectActive() &&
+                            userWantsConnected &&
+                            autoReconnect.value &&
+                            !userInitiatedLogout &&
+                            !lastDisconnectWasKick
                     val canStartAutoReconnect =
-                        wasConnected && userWantsConnected && autoReconnect.value && !userInitiatedLogout && hasAutoReconnectCredentials()
+                        wasConnected &&
+                            userWantsConnected &&
+                            autoReconnect.value &&
+                            !userInitiatedLogout &&
+                            !lastDisconnectWasKick &&
+                            canAutoReconnect()
                     val willAutoReconnect = reconnectAlreadyScheduled || canStartAutoReconnect
                     if (!willAutoReconnect) {
                         stopViewerService()
@@ -1000,6 +1033,7 @@ class ViewerHost(
                         stopSessionForegroundService()
                     }
                     userInitiatedLogout = false
+                    lastDisconnectWasKick = false
                     hoverSyncJob?.cancel()
                     localHoverHeight.value = 0f
                     pendingTeleportPrompt.value = null
@@ -1242,6 +1276,9 @@ class ViewerHost(
                     }
                     is ViewerNotice.Disconnected -> {
                         bugReporter.recordBreadcrumb("session", "Disconnected: ${notice.reason}")
+                        if (notice.kicked) {
+                            lastDisconnectWasKick = true
+                        }
                         if (!userInitiatedLogout) {
                             lastDisconnectNotice.value = DisconnectNotice(
                                 reason = notice.reason,
@@ -1279,6 +1316,22 @@ class ViewerHost(
                             details = "attempts=${err.attempts}; details=${err.details ?: emptyMap<String, String>()}",
                         )
                     }
+                }
+            }
+        }
+        // Keep ViewerService foreground notification status synchronized with auto-reconnect state.
+        scope.launch {
+            autoReconnectState.collect { st ->
+                when (st) {
+                    is AutoReconnectState.WaitingForNetwork -> syncForegroundService(statusOverride = "Waiting for network…")
+                    is AutoReconnectState.Scheduled -> syncForegroundService(statusOverride = "Reconnecting (${st.attempt}/${st.maxAttempts})…")
+                    is AutoReconnectState.Attempting -> syncForegroundService(statusOverride = "Reconnecting (${st.attempt}/${st.maxAttempts})…")
+                    is AutoReconnectState.Exhausted -> {
+                        if (session.state.value == ConnectionState.DISCONNECTED) {
+                            stopSessionForegroundService()
+                        }
+                    }
+                    AutoReconnectState.Idle -> Unit
                 }
             }
         }
@@ -1346,6 +1399,8 @@ class ViewerHost(
         val effectiveGrid = if (localHosting != null) grid.copy(loginUrl = localHosting.loginUrl) else grid
         val effectivePassword = localSecret ?: password
         userWantsConnected = true
+        lastDisconnectWasKick = false
+        autoReconnectController.resetIfExhausted()
         retainedGrid = grid
         retainedName = name
         retainedSecret = if (localSecret != null) "" else password
@@ -1368,7 +1423,7 @@ class ViewerHost(
                     )
                     if (readyStatus is LocalGridStatus.Failed) {
                         loginUi.value = LoginUi.Failed(readyStatus.message)
-                        if (session.state.value == ConnectionState.DISCONNECTED && autoReconnectJob?.isActive != true) {
+                        if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
                             stopSessionForegroundService()
                         }
                         return@launch
@@ -1445,17 +1500,17 @@ class ViewerHost(
                 } else {
                     loginUi.value = LoginUi.Failed(e.message, code = e.code)
                 }
-                if (session.state.value == ConnectionState.DISCONNECTED && autoReconnectJob?.isActive != true) {
+                if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
                     stopSessionForegroundService()
                 }
             } catch (e: IllegalArgumentException) {
                 loginUi.value = LoginUi.Failed(e.message ?: "Check the details you entered")
-                if (session.state.value == ConnectionState.DISCONNECTED && autoReconnectJob?.isActive != true) {
+                if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
                     stopSessionForegroundService()
                 }
             } catch (e: Exception) {
                 loginUi.value = LoginUi.Failed("Could not connect: ${e.message ?: e::class.simpleName}")
-                if (session.state.value == ConnectionState.DISCONNECTED && autoReconnectJob?.isActive != true) {
+                if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
                     stopSessionForegroundService()
                 }
             } finally {
@@ -1469,13 +1524,12 @@ class ViewerHost(
         }
     }
 
-    /** Immediately cancels any in-flight login HTTP request, region handshake, or logout wait. */
+    /** Immediately cancels any in-flight login HTTP request, auto-reconnect loop, region handshake, or logout wait. */
     fun cancelLogin() {
         userWantsConnected = false
+        autoReconnectController.cancel()
         loginJob?.cancel()
         loginJob = null
-        autoReconnectJob?.cancel()
-        autoReconnectJob = null
         loginUi.value = LoginUi.Idle
         if (session.state.value == ConnectionState.CONNECTING || session.state.value == ConnectionState.LOGGING_OUT) {
             userInitiatedLogout = true
@@ -1757,17 +1811,17 @@ class ViewerHost(
         }
     }
 
-    /**
-     * Lumiya Reconnect(): after an unexpected disconnect, re-login at "last"
-     * with the retained credentials, up to 10 attempts. Stops on explicit
-     * logout, MFA demand, or success. The foreground service notification
-     * shows the reconnecting state meanwhile.
-     */
-    private fun hasAutoReconnectCredentials(): Boolean {
+    private fun canAutoReconnect(): Boolean {
         val grid = retainedGrid ?: return false
-        val name = retainedName
-        val secret = retainedSecret.ifEmpty { prefs.savedPassword(grid.key, name) }
-        return name.isNotBlank() && secret.isNotEmpty()
+        val secret = retainedSecret.ifEmpty { prefs.savedPassword(grid.key, retainedName) }
+        return retainedName.isNotBlank() && secret.isNotEmpty()
+    }
+
+    private fun isAutoReconnectActive(): Boolean =
+        autoReconnectState.value.let { it != AutoReconnectState.Idle && it !is AutoReconnectState.Exhausted }
+
+    private fun updateForegroundServiceStatus(status: String) {
+        syncForegroundService(statusOverride = status)
     }
 
     private fun stopViewerService() {
@@ -1818,74 +1872,77 @@ class ViewerHost(
         }
     }
 
+    /**
+     * Lumiya Reconnect(): after an unexpected disconnect, re-login at "last"
+     * with the retained credentials using bounded exponential backoff (up to 10 attempts).
+     * Pauses while offline, wakes early on network handover, and stops on explicit
+     * logout, MFA demand, or success while keeping [ViewerService] alive throughout.
+     */
     private fun scheduleAutoReconnect() {
-        if (autoReconnectJob?.isActive == true) return
         val grid = retainedGrid ?: return
         val name = retainedName
         val secret = retainedSecret.ifEmpty { prefs.savedPassword(grid.key, name) }
         val hasLocalSecret = grid.key == Grid.LOCAL.key && LocalGridRuntime.activeSecret() != null
         if (name.isBlank() || (secret.isEmpty() && !hasLocalSecret)) return
-        autoReconnectJob = scope.launch {
-            connectivityObserver.start()
-            try {
-                repeat(10) { attempt ->
-                    if (!userWantsConnected || !autoReconnect.value) return@launch
-                    if (session.state.value == ConnectionState.CONNECTED) return@launch
-                    if (!networkMonitor.isOnline.value) {
-                        bugReporter.recordBreadcrumb("session", "Auto-reconnect waiting for network connectivity")
-                        withContext(Dispatchers.Main) {
-                            ViewerService.updateNotification(context = app, statusText = "Waiting for network…")
-                        }
-                        networkMonitor.isOnline.first { it }
-                        if (!userWantsConnected || !autoReconnect.value) return@launch
-                        if (session.state.value == ConnectionState.CONNECTED) return@launch
+        connectivityObserver.start()
+        autoReconnectController.start(
+            shouldContinue = {
+                userWantsConnected &&
+                    autoReconnect.value &&
+                    session.state.value != ConnectionState.CONNECTED
+            },
+            onAttemptStarting = { attempt, maxAttempts ->
+                bugReporter.recordBreadcrumb("session", "Auto-reconnect attempt $attempt/$maxAttempts")
+            },
+            attemptReconnect = {
+                if (!userWantsConnected || session.state.value != ConnectionState.DISCONNECTED) {
+                    return@start if (session.state.value == ConnectionState.CONNECTED) {
+                        ReconnectAttemptResult.CONNECTED
+                    } else {
+                        ReconnectAttemptResult.ABORT
                     }
-                    bugReporter.recordBreadcrumb("session", "Auto-reconnect attempt ${attempt + 1}")
-                    withContext(Dispatchers.Main) {
-                        val updated = ViewerService.updateNotification(
-                            context = app,
-                            statusText = "Reconnecting…",
-                        )
-                        if (!updated && appInForeground.value) {
-                            startOrUpdateViewerService(statusText = "Reconnecting…")
-                        }
-                    }
-                    delay(3_000L)
-                    if (!userWantsConnected || session.state.value != ConnectionState.DISCONNECTED) return@launch
-                    val shouldStopAfterAttempt = powerAndWifiLocks.withWakeLock("auto_reconnect_attempt") {
-                        login(
-                            grid = grid,
-                            name = name,
-                            password = secret,
-                            remember = true,
-                            start = "last",
-                            mfaToken = "",
-                            savePassword = prefs.savePasswordEnabled,
-                            tosAccepted = true,
-                        )
-                        // Wait for the attempt to resolve.
-                        var waitedMs = 0L
-                        while (waitedMs < 45_000L && userWantsConnected) {
-                            if (session.state.value == ConnectionState.CONNECTED) return@withWakeLock true
-                            val ui = loginUi.value
-                            if (ui is LoginUi.NeedsMfa) {
-                                stopViewerService()
-                                return@withWakeLock true
-                            }
-                            if (ui is LoginUi.Failed && session.state.value == ConnectionState.DISCONNECTED) break
-                            delay(500L); waitedMs += 500L
-                        }
-                        session.state.value == ConnectionState.CONNECTED
-                    }
-                    if (shouldStopAfterAttempt) return@launch
                 }
-                bugReporter.recordBreadcrumb("session", "Auto-reconnect gave up after 10 attempts")
-            } finally {
+                powerAndWifiLocks.withWakeLock("auto_reconnect_attempt") {
+                    login(
+                        grid = grid,
+                        name = name,
+                        password = secret,
+                        remember = true,
+                        start = "last",
+                        mfaToken = "",
+                        savePassword = prefs.savePasswordEnabled,
+                        tosAccepted = true,
+                    )
+                    var waitedMs = 0L
+                    while (waitedMs < 45_000L && userWantsConnected) {
+                        if (session.state.value == ConnectionState.CONNECTED) {
+                            return@withWakeLock ReconnectAttemptResult.CONNECTED
+                        }
+                        val ui = loginUi.value
+                        if (ui is LoginUi.NeedsMfa) {
+                            stopViewerService()
+                            return@withWakeLock ReconnectAttemptResult.ABORT
+                        }
+                        if (ui is LoginUi.Failed && session.state.value == ConnectionState.DISCONNECTED) {
+                            return@withWakeLock ReconnectAttemptResult.RETRY
+                        }
+                        delay(500L)
+                        waitedMs += 500L
+                    }
+                    if (session.state.value == ConnectionState.CONNECTED) {
+                        ReconnectAttemptResult.CONNECTED
+                    } else {
+                        ReconnectAttemptResult.RETRY
+                    }
+                }
+            },
+            onExhausted = { attempts ->
+                bugReporter.recordBreadcrumb("session", "Auto-reconnect gave up after $attempts attempts")
                 if (session.state.value == ConnectionState.DISCONNECTED) {
                     stopViewerService()
                 }
-            }
-        }
+            },
+        )
     }
 
     fun setActiveChatView(view: ActiveChatView) {
@@ -2059,7 +2116,7 @@ class ViewerHost(
     fun logout() {
         userWantsConnected = false
         retainedSecret = ""
-        autoReconnectJob?.cancel()
+        autoReconnectController.cancel()
         userInitiatedLogout = true
         lastDisconnectNotice.value = null
         chatNotifications.clearAll()
@@ -2453,7 +2510,17 @@ class ViewerHost(
         keepWorldSceneInBackground.value = enabled
     }
 
-    fun setAutoReconnect(on: Boolean) { prefs.autoReconnect = on; autoReconnect.value = on }
+    fun setAutoReconnect(on: Boolean) {
+        prefs.autoReconnect = on
+        autoReconnect.value = on
+        if (!on) {
+            autoReconnectController.cancel()
+            if (session.state.value == ConnectionState.DISCONNECTED) {
+                stopSessionForegroundService()
+            }
+        }
+    }
+
     fun setKeepWifiOn(on: Boolean) {
         prefs.keepWifiOn = on
         keepWifiOn.value = on
@@ -3620,7 +3687,7 @@ class ViewerHost(
     fun switchToSavedAccount(profile: SavedAccountProfile) {
         userWantsConnected = false
         retainedSecret = ""
-        autoReconnectJob?.cancel()
+        autoReconnectController.cancel()
         scope.launch {
             notificationDrawerOpen.value = false
             placesDrawerOpen.value = false
