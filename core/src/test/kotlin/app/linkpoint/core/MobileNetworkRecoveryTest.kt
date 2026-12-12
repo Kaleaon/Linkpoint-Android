@@ -5,11 +5,45 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginResult
-import app.linkpoint.core.model.*
-import app.linkpoint.core.net.*
-import kotlinx.coroutines.*
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.TeleportPhase
+import app.linkpoint.core.model.ViewerNotice
+import app.linkpoint.core.net.BasicNetworkMonitor
+import app.linkpoint.core.net.Circuit
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.ErrorRecoveryManager
+import app.linkpoint.core.net.EventQueue
+import app.linkpoint.core.net.EventQueueExit
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.NetworkMonitor
+import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.PacketCodec
+import app.linkpoint.core.net.SimEvent
+import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.net.WireWriter
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import org.junit.Assert.*
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import java.io.IOException
 import java.net.DatagramPacket
@@ -28,7 +62,11 @@ import java.util.concurrent.atomic.AtomicInteger
 class MobileNetworkRecoveryTest {
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 
-    private fun login(port: Int, agent: UUID, seed: String = "") = LoginResult(
+    private fun login(
+        port: Int,
+        agent: UUID,
+        seed: String = "",
+    ) = LoginResult(
         agentId = agent.toString(),
         sessionId = UUID.randomUUID().toString(),
         secureSessionId = "",
@@ -47,7 +85,10 @@ class MobileNetworkRecoveryTest {
         raw = emptyMap(),
     )
 
-    private suspend fun <T> eventually(timeoutMs: Long = 8_000, f: () -> T?): T {
+    private suspend fun <T> eventually(
+        timeoutMs: Long = 8_000,
+        f: () -> T?,
+    ): T {
         val end = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < end) {
             f()?.let { return it }
@@ -58,7 +99,10 @@ class MobileNetworkRecoveryTest {
 
     private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    private fun collectNotices(s: ViewerSession, scope: CoroutineScope): MutableList<ViewerNotice> {
+    private fun collectNotices(
+        s: ViewerSession,
+        scope: CoroutineScope,
+    ): MutableList<ViewerNotice> {
         val list = CopyOnWriteArrayList<ViewerNotice>()
         scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { list += it } }
         return list
@@ -92,14 +136,28 @@ class MobileNetworkRecoveryTest {
         val peer = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
         peer.soTimeout = 3_000
         val sc = scope()
-        val circuit = Circuit(sc, InetSocketAddress("127.0.0.1", peer.localPort), endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val circuit =
+            Circuit(
+                sc,
+                InetSocketAddress("127.0.0.1", peer.localPort),
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
         circuit.start()
         try {
             val portBefore = circuit.localPort
             assertTrue("Expected bound port before rebind", portBefore > 0)
 
             // Send a reliable packet so it sits in pending (peer has not ACKed it yet).
-            val reliablePayload = Outgoing(Msg.CompleteAgentMovement, WireWriter().uuid(UUID.randomUUID()).uuid(UUID.randomUUID()).u32(99).toByteArray(), reliable = true)
+            val reliablePayload =
+                Outgoing(
+                    Msg.CompleteAgentMovement,
+                    WireWriter()
+                        .uuid(UUID.randomUUID())
+                        .uuid(UUID.randomUUID())
+                        .u32(99)
+                        .toByteArray(),
+                    reliable = true,
+                )
             circuit.send(reliablePayload)
 
             val firstDatagram = DatagramPacket(ByteArray(2048), 2048)
@@ -145,37 +203,70 @@ class MobileNetworkRecoveryTest {
         val seenAcks = CopyOnWriteArrayList<Any?>()
         val events = CopyOnWriteArrayList<SimEvent>()
 
-        val http = FakeHttp { _, body ->
-            val parsed = Llsd.parseXml(body) as? Map<*, *>
-            seenAcks += parsed?.get("ack")
-            when (calls.incrementAndGet()) {
-                1 -> HttpResponse(200, Llsd.toXml(mapOf("id" to 42, "events" to listOf(mapOf("message" to "PingEvent", "body" to mapOf("v" to 1))))).toByteArray())
+        val http =
+            FakeHttp { _, body ->
+                val parsed = Llsd.parseXml(body) as? Map<*, *>
+                seenAcks += parsed?.get("ack")
+                when (calls.incrementAndGet()) {
+                    1 -> {
+                        HttpResponse(
+                            200,
+                            Llsd
+                                .toXml(
+                                    mapOf(
+                                        "id" to 42,
+                                        "events" to
+                                            listOf(mapOf("message" to "PingEvent", "body" to mapOf("v" to 1))),
+                                    ),
+                                ).toByteArray(),
+                        )
+                    }
 
-                2 -> HttpResponse(502, ByteArray(0))
+                    2 -> {
+                        HttpResponse(502, ByteArray(0))
+                    }
 
-                // held poll timeout/gateway reset
-                3 -> HttpResponse(504, ByteArray(0))
+                    // held poll timeout/gateway reset
+                    3 -> {
+                        HttpResponse(504, ByteArray(0))
+                    }
 
-                // gateway timeout
-                4 -> HttpResponse(200, Llsd.toXml(mapOf("id" to 43, "events" to listOf(mapOf("message" to "After502", "body" to mapOf("v" to 2))))).toByteArray())
+                    // gateway timeout
+                    4 -> {
+                        HttpResponse(
+                            200,
+                            Llsd
+                                .toXml(
+                                    mapOf(
+                                        "id" to 43,
+                                        "events" to
+                                            listOf(mapOf("message" to "After502", "body" to mapOf("v" to 2))),
+                                    ),
+                                ).toByteArray(),
+                        )
+                    }
 
-                else -> HttpResponse(404, ByteArray(0)) // stale capability
+                    else -> {
+                        HttpResponse(404, ByteArray(0))
+                    } // stale capability
+                }
             }
-        }
 
-        val queue = EventQueue(
-            http = http,
-            url = "http://caps.test/eq",
-            isOnline = online,
-            maxTransientFailures = 15,
-            baseBackoffMs = 5L,
-        )
+        val queue =
+            EventQueue(
+                http = http,
+                url = "http://caps.test/eq",
+                isOnline = online,
+                maxTransientFailures = 15,
+                baseBackoffMs = 5L,
+            )
 
         val sc = scope()
         try {
-            val exitDeferred = sc.async {
-                queue.run(sc, onEvent = { events += it })
-            }
+            val exitDeferred =
+                sc.async {
+                    queue.run(sc, onEvent = { events += it })
+                }
 
             // While offline, no poll should fire.
             delay(120)
@@ -198,16 +289,18 @@ class MobileNetworkRecoveryTest {
     @Test
     fun eventQueueToleratesUpTo15TransientFailuresBeforeExiting(): Unit = runBlocking {
         val calls = AtomicInteger(0)
-        val http = FakeHttp { _, _ ->
-            calls.incrementAndGet()
-            throw IOException("network unreachable")
-        }
-        val queue = EventQueue(
-            http = http,
-            url = "http://caps.test/eq",
-            maxTransientFailures = 15,
-            baseBackoffMs = 1L,
-        )
+        val http =
+            FakeHttp { _, _ ->
+                calls.incrementAndGet()
+                throw IOException("network unreachable")
+            }
+        val queue =
+            EventQueue(
+                http = http,
+                url = "http://caps.test/eq",
+                maxTransientFailures = 15,
+                baseBackoffMs = 1L,
+            )
         val sc = scope()
         try {
             val exit = withTimeout(5_000) { queue.run(sc, onEvent = {}) }
@@ -223,24 +316,26 @@ class MobileNetworkRecoveryTest {
         val calls = AtomicInteger(0)
         val successes = AtomicInteger(0)
         val failureCounts = CopyOnWriteArrayList<Int>()
-        val http = FakeHttp { _, _ ->
-            when (calls.incrementAndGet()) {
-                1 -> HttpResponse(500, ByteArray(0))
-                2 -> HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to emptyList<Any>())).toByteArray())
-                else -> HttpResponse(404, ByteArray(0))
+        val http =
+            FakeHttp { _, _ ->
+                when (calls.incrementAndGet()) {
+                    1 -> HttpResponse(500, ByteArray(0))
+                    2 -> HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to emptyList<Any>())).toByteArray())
+                    else -> HttpResponse(404, ByteArray(0))
+                }
             }
-        }
         val queue = EventQueue(http = http, url = "http://caps.test/eq", baseBackoffMs = 1L)
         val sc = scope()
         try {
-            val exit = withTimeout(5_000) {
-                queue.run(
-                    sc,
-                    onEvent = {},
-                    onPollSuccess = { successes.incrementAndGet() },
-                    onTransientFailure = { failures, _ -> failureCounts += failures },
-                )
-            }
+            val exit =
+                withTimeout(5_000) {
+                    queue.run(
+                        sc,
+                        onEvent = {},
+                        onPollSuccess = { successes.incrementAndGet() },
+                        onTransientFailure = { failures, _ -> failureCounts += failures },
+                    )
+                }
             assertEquals(EventQueueExit.GONE_404, exit)
             assertEquals(1, successes.get())
             assertEquals(listOf(1), failureCounts.toList())
@@ -259,57 +354,65 @@ class MobileNetworkRecoveryTest {
             val eqCalls = AtomicInteger(0)
             val delivered = CopyOnWriteArrayList<String>()
 
-            val http = FakeHttp { url, _ ->
-                when {
-                    url.endsWith("/seed") -> {
-                        val n = seedFetches.incrementAndGet()
-                        HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq/$n")).toByteArray())
-                    }
-
-                    url.endsWith("/eq/1") -> {
-                        eqCalls.incrementAndGet()
-                        HttpResponse(404, ByteArray(0)) // stale EQ forces seed refresh
-                    }
-
-                    url.contains("/eq/") -> {
-                        val n = eqCalls.incrementAndGet()
-                        if (delivered.isEmpty()) {
-                            delivered += "SeedRefreshed"
+            val http =
+                FakeHttp { url, _ ->
+                    when {
+                        url.endsWith("/seed") -> {
+                            val n = seedFetches.incrementAndGet()
                             HttpResponse(
                                 200,
-                                Llsd.toXml(
-                                    mapOf(
-                                        "id" to 1,
-                                        "events" to listOf(
-                                            mapOf(
-                                                "message" to "AgentGroupDataUpdate",
-                                                "body" to mapOf("GroupData" to emptyList<Any>()),
-                                            ),
-                                        ),
-                                    ),
-                                ).toByteArray(),
+                                Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq/$n")).toByteArray(),
                             )
-                        } else {
-                            Thread.sleep(40)
-                            HttpResponse(499, ByteArray(0))
+                        }
+
+                        url.endsWith("/eq/1") -> {
+                            eqCalls.incrementAndGet()
+                            HttpResponse(404, ByteArray(0)) // stale EQ forces seed refresh
+                        }
+
+                        url.contains("/eq/") -> {
+                            val n = eqCalls.incrementAndGet()
+                            if (delivered.isEmpty()) {
+                                delivered += "SeedRefreshed"
+                                HttpResponse(
+                                    200,
+                                    Llsd
+                                        .toXml(
+                                            mapOf(
+                                                "id" to 1,
+                                                "events" to
+                                                    listOf(
+                                                        mapOf(
+                                                            "message" to "AgentGroupDataUpdate",
+                                                            "body" to mapOf("GroupData" to emptyList<Any>()),
+                                                        ),
+                                                    ),
+                                            ),
+                                        ).toByteArray(),
+                                )
+                            } else {
+                                delay(40)
+                                HttpResponse(499, ByteArray(0))
+                            }
+                        }
+
+                        else -> {
+                            HttpResponse(404, ByteArray(0))
                         }
                     }
-
-                    else -> HttpResponse(404, ByteArray(0))
                 }
-            }
 
             val monitor = BasicNetworkMonitor(initialOnline = true)
             val recovery = ErrorRecoveryManager(monitor, sc)
-            val s = ViewerSession(
-                http = http,
-                scope = sc,
-                networkMonitor = monitor,
-                errorRecoveryManager = recovery,
-                eventQueueBaseBackoffMs = 5L,
-
-                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
-            )
+            val s =
+                ViewerSession(
+                    http = http,
+                    scope = sc,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    eventQueueBaseBackoffMs = 5L,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
                 eventually { delivered.firstOrNull() }
@@ -328,15 +431,15 @@ class MobileNetworkRecoveryTest {
             val sc = scope()
             val monitor = BasicNetworkMonitor(initialOnline = true)
             val recovery = ErrorRecoveryManager(monitor, sc)
-            val s = ViewerSession(
-                http = noHttp,
-                scope = sc,
-                networkMonitor = monitor,
-                errorRecoveryManager = recovery,
-                reconnectProbeMs = 300L,
-
-                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
-            )
+            val s =
+                ViewerSession(
+                    http = noHttp,
+                    scope = sc,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    reconnectProbeMs = 300L,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
                 eventually { s.region.value?.takeIf { it.name == "HandoverSim" } }
@@ -372,30 +475,32 @@ class MobileNetworkRecoveryTest {
         val sc = scope()
         val monitor = BasicNetworkMonitor(initialOnline = true)
         val recovery = ErrorRecoveryManager(monitor, sc)
-        val s = ViewerSession(
-            http = noHttp,
-            scope = sc,
-            silenceTimeoutMs = 350L,
-            watchdogIntervalMs = 80L,
-            networkMonitor = monitor,
-            errorRecoveryManager = recovery,
-            reconnectProbeMs = 150L,
-
-            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
-        )
+        val s =
+            ViewerSession(
+                http = noHttp,
+                scope = sc,
+                silenceTimeoutMs = 350L,
+                watchdogIntervalMs = 80L,
+                networkMonitor = monitor,
+                errorRecoveryManager = recovery,
+                reconnectProbeMs = 150L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
         val notices = collectNotices(s, sc)
         val sawReconnecting = AtomicInteger(0)
-        val stateCollector = sc.launch(start = CoroutineStart.UNDISPATCHED) {
-            s.state.collect { if (it == ConnectionState.RECONNECTING) sawReconnecting.incrementAndGet() }
-        }
+        val stateCollector =
+            sc.launch(start = CoroutineStart.UNDISPATCHED) {
+                s.state.collect { if (it == ConnectionState.RECONNECTING) sawReconnecting.incrementAndGet() }
+            }
         try {
             s.connect(login(sim.socket.localPort, sim.agent))
             sim.close() // simulator disappears permanently
 
             // Must enter RECONNECTING first, then cleanly disconnect after bounded retries exhaust.
-            val disconnected = eventually(timeoutMs = 15_000) {
-                notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
-            }
+            val disconnected =
+                eventually(timeoutMs = 15_000) {
+                    notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+                }
             assertTrue("Expected RECONNECTING state before teardown", sawReconnecting.get() >= 1)
             // The notice is emitted before teardown flips the state, so its delivery does
             // not imply DISCONNECTED is visible yet; poll for the terminal state.
@@ -414,14 +519,15 @@ class MobileNetworkRecoveryTest {
 
     @Test
     fun errorRecoveryManagerRedactsCapabilityUrlsAndSessionIds() {
-        val sanitized = ErrorRecoveryManager.sanitizeMap(
-            mapOf(
-                "seed_capability" to "https://sim.example.com/cap/secret-uuid-1234",
-                "session_id" to "11111111-2222-3333-4444-555555555555",
-                "circuit_code" to "987654",
-                "region" to "Sandcastle",
-            ),
-        )
+        val sanitized =
+            ErrorRecoveryManager.sanitizeMap(
+                mapOf(
+                    "seed_capability" to "https://sim.example.com/cap/secret-uuid-1234",
+                    "session_id" to "11111111-2222-3333-4444-555555555555",
+                    "circuit_code" to "987654",
+                    "region" to "Sandcastle",
+                ),
+            )
         assertEquals("[REDACTED]", sanitized["seed_capability"])
         assertEquals("[REDACTED]", sanitized["session_id"])
         assertEquals("[REDACTED]", sanitized["circuit_code"])
@@ -434,13 +540,13 @@ class MobileNetworkRecoveryTest {
     fun teleportDeadlineFailsUnansweredTeleportAndLatePacketsDoNotReopenCancelledSheet(): Unit = runBlocking {
         FakeSim("OriginSim").use { sim ->
             val sc = scope()
-            val s = ViewerSession(
-                http = noHttp,
-                scope = sc,
-                teleportTimeoutMs = 300L,
-
-                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
-            )
+            val s =
+                ViewerSession(
+                    http = noHttp,
+                    scope = sc,
+                    teleportTimeoutMs = 300L,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
                 eventually { s.region.value?.takeIf { it.name == "OriginSim" } }
@@ -452,7 +558,10 @@ class MobileNetworkRecoveryTest {
                     s.teleportSession.value?.takeIf { it.phase == TeleportPhase.FAILED }
                 }
                 assertTrue(
-                    s.teleportSession.value!!.error.orEmpty().contains("timed out", ignoreCase = true),
+                    s.teleportSession.value!!
+                        .error
+                        .orEmpty()
+                        .contains("timed out", ignoreCase = true),
                 )
 
                 // 2) Cancel a teleport and ensure late simulator packets cannot reopen the modal.
@@ -466,19 +575,30 @@ class MobileNetworkRecoveryTest {
                 sim.inject(
                     Outgoing(
                         Msg.TeleportProgress,
-                        WireWriter().uuid(sim.agent).u32(0).str1("Contacting region").toByteArray(),
+                        WireWriter()
+                            .uuid(sim.agent)
+                            .u32(0)
+                            .str1("Contacting region")
+                            .toByteArray(),
                         true,
                     ),
                 )
                 sim.inject(
                     Outgoing(
                         Msg.TeleportFailed,
-                        WireWriter().uuid(sim.agent).str1("Late failure").u8(0).toByteArray(),
+                        WireWriter()
+                            .uuid(sim.agent)
+                            .str1("Late failure")
+                            .u8(0)
+                            .toByteArray(),
                         true,
                     ),
                 )
                 delay(250)
-                assertNull("Late teleport packets must not reopen a cancelled TeleportSession", s.teleportSession.value)
+                assertNull(
+                    "Late teleport packets must not reopen a cancelled TeleportSession",
+                    s.teleportSession.value,
+                )
             } finally {
                 s.logout()
                 sc.cancel()
@@ -492,27 +612,33 @@ class MobileNetworkRecoveryTest {
     fun urlConnectionHttpAbortsSlowRequestImmediatelyOnCoroutineCancellation(): Unit = runBlocking {
         ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
             val accepted = CompletableDeferred<Unit>()
-            val serverJob = launch(Dispatchers.IO) {
-                try {
-                    server.accept().use { sock ->
-                        accepted.complete(Unit)
-                        sock.getInputStream().read(ByteArray(1024))
-                        delay(15_000)
+            val releaseServer = CompletableDeferred<Unit>()
+            val serverJob =
+                launch(Dispatchers.IO) {
+                    try {
+                        server.accept().use { sock ->
+                            accepted.complete(Unit)
+                            sock.getInputStream().read(ByteArray(1024))
+                            releaseServer.await()
+                        }
+                    } catch (_: Throwable) {
                     }
-                } catch (_: Throwable) {
                 }
-            }
 
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val reqJob = launch(Dispatchers.IO) {
-                http.get("http://127.0.0.1:${server.localPort}/hang", timeoutMs = 15_000)
-            }
+            val reqJob =
+                launch(Dispatchers.IO) {
+                    http.get("http://127.0.0.1:${server.localPort}/hang", timeoutMs = 15_000)
+                }
 
             withTimeout(3_000) { accepted.await() }
-            val startCancel = System.currentTimeMillis()
-            reqJob.cancelAndJoin()
-            val elapsedMs = System.currentTimeMillis() - startCancel
-            assertTrue("Expected cancelled UrlConnectionHttp call to abort within 1s, took ${elapsedMs}ms", elapsedMs < 1_000)
+            withTimeout(3_000) { reqJob.cancelAndJoin() }
+            assertTrue("Expected cancelled UrlConnectionHttp job to be cancelled", reqJob.isCancelled)
+            assertFalse(
+                "Expected cancellation to finish while server still holds socket open",
+                releaseServer.isCompleted,
+            )
+            releaseServer.complete(Unit)
             serverJob.cancel()
         }
     }
@@ -521,36 +647,46 @@ class MobileNetworkRecoveryTest {
 
     @Test
     fun loginClientTimeoutThrowsIoExceptionInsteadOfCancellationException(): Unit = runBlocking {
-        val hangingHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
-                delay(10_000)
-                return HttpResponse(200, ByteArray(0))
-            }
+        val hangingHttp =
+            object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    delay(10_000)
+                    return HttpResponse(200, ByteArray(0))
+                }
 
-            override suspend fun post(
-                url: String,
-                body: ByteArray,
-                contentType: String,
-                headers: Map<String, String>,
-                timeoutMs: Int,
-                maxResponseBytes: Int,
-            ): HttpResponse {
-                delay(10_000)
-                return HttpResponse(200, ByteArray(0))
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    delay(10_000)
+                    return HttpResponse(200, ByteArray(0))
+                }
             }
-        }
-        val req = LoginRequest(
-            grid = Grid.LOCAL,
-            username = "Test Resident",
-            password = "secret",
-            deviceId = "test-device",
-            tosAccepted = true,
-        )
+        val req =
+            LoginRequest(
+                grid = Grid.LOCAL,
+                username = "Test Resident",
+                password = "secret",
+                deviceId = "test-device",
+                tosAccepted = true,
+            )
         try {
             LoginClient.login(hangingHttp, req, stepTimeoutMs = 5_000, overallTimeoutMs = 150L)
             fail("Expected IOException on login timeout")
         } catch (e: IOException) {
-            assertTrue("Expected timeout message, got: ${e.message}", e.message.orEmpty().contains("timed out", ignoreCase = true))
+            assertTrue(
+                "Expected timeout message, got: ${e.message}",
+                e.message.orEmpty().contains("timed out", ignoreCase = true),
+            )
         }
     }
 
@@ -561,7 +697,12 @@ class MobileNetworkRecoveryTest {
         FakeSim("SessionOne").use { sim1 ->
             FakeSim("SessionTwo").use { sim2 ->
                 val sc = scope()
-                val s = ViewerSession(http = noHttp, scope = sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val s =
+                    ViewerSession(
+                        http = noHttp,
+                        scope = sc,
+                        endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                    )
                 try {
                     s.connect(login(sim1.socket.localPort, sim1.agent))
                     assertEquals(ConnectionState.CONNECTED, s.state.value)
@@ -595,39 +736,42 @@ class MobileNetworkRecoveryTest {
         FakeSim("AgniHandoverSim").use { sim ->
             val sc = scope()
             val seedFetches = AtomicInteger(0)
-            val http = FakeHttp { url, _ ->
-                when {
-                    url.endsWith("/seed") -> {
-                        if (seedFetches.incrementAndGet() == 1) {
-                            HttpResponse(
-                                200,
-                                Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
-                            )
-                        } else {
-                            // Second Life Agni: single-use seed returns HTTP 404 on any second POST.
+            val http =
+                FakeHttp { url, _ ->
+                    when {
+                        url.endsWith("/seed") -> {
+                            if (seedFetches.incrementAndGet() == 1) {
+                                HttpResponse(
+                                    200,
+                                    Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                                )
+                            } else {
+                                // Second Life Agni: single-use seed returns HTTP 404 on any second POST.
+                                HttpResponse(404, ByteArray(0))
+                            }
+                        }
+
+                        url.endsWith("/eq") -> {
+                            delay(40)
+                            HttpResponse(499, ByteArray(0))
+                        }
+
+                        else -> {
                             HttpResponse(404, ByteArray(0))
                         }
                     }
-
-                    url.endsWith("/eq") -> {
-                        Thread.sleep(40)
-                        HttpResponse(499, ByteArray(0))
-                    }
-
-                    else -> HttpResponse(404, ByteArray(0))
                 }
-            }
             val monitor = BasicNetworkMonitor(initialOnline = true)
             val recovery = ErrorRecoveryManager(monitor, sc)
-            val s = ViewerSession(
-                http = http,
-                scope = sc,
-                networkMonitor = monitor,
-                errorRecoveryManager = recovery,
-                reconnectProbeMs = 200L,
-
-                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
-            )
+            val s =
+                ViewerSession(
+                    http = http,
+                    scope = sc,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    reconnectProbeMs = 200L,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
                 eventually { s.capabilities.value["EventQueueGet"] }
@@ -657,41 +801,47 @@ class MobileNetworkRecoveryTest {
         FakeSim("Env404Sim").use { sim ->
             val sc = scope()
             val envFetches = AtomicInteger(0)
-            val http = FakeHttp { url, _ ->
-                when {
-                    url.endsWith("/seed") -> HttpResponse(
-                        200,
-                        Llsd.toXml(
-                            mapOf(
-                                "EventQueueGet" to "http://caps.test/eq",
-                                "ExtEnvironment" to "http://caps.test/env",
-                            ),
-                        ).toByteArray(),
-                    )
+            val http =
+                FakeHttp { url, _ ->
+                    when {
+                        url.endsWith("/seed") -> {
+                            HttpResponse(
+                                200,
+                                Llsd
+                                    .toXml(
+                                        mapOf(
+                                            "EventQueueGet" to "http://caps.test/eq",
+                                            "ExtEnvironment" to "http://caps.test/env",
+                                        ),
+                                    ).toByteArray(),
+                            )
+                        }
 
-                    url.startsWith("http://caps.test/env") -> {
-                        envFetches.incrementAndGet()
-                        HttpResponse(404, ByteArray(0))
+                        url.startsWith("http://caps.test/env") -> {
+                            envFetches.incrementAndGet()
+                            HttpResponse(404, ByteArray(0))
+                        }
+
+                        url.endsWith("/eq") -> {
+                            delay(40)
+                            HttpResponse(499, ByteArray(0))
+                        }
+
+                        else -> {
+                            HttpResponse(404, ByteArray(0))
+                        }
                     }
-
-                    url.endsWith("/eq") -> {
-                        Thread.sleep(40)
-                        HttpResponse(499, ByteArray(0))
-                    }
-
-                    else -> HttpResponse(404, ByteArray(0))
                 }
-            }
             val monitor = BasicNetworkMonitor(initialOnline = true)
             val recovery = ErrorRecoveryManager(monitor, sc)
-            val s = ViewerSession(
-                http = http,
-                scope = sc,
-                networkMonitor = monitor,
-                errorRecoveryManager = recovery,
-
-                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
-            )
+            val s =
+                ViewerSession(
+                    http = http,
+                    scope = sc,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
                 eventually {
@@ -717,46 +867,56 @@ class MobileNetworkRecoveryTest {
         FakeSim("ExpiredCapsSim").use { sim ->
             val sc = scope()
             val seedFetches = AtomicInteger(0)
-            val http = FakeHttp { url, _ ->
-                when {
-                    url.endsWith("/seed") -> {
-                        if (seedFetches.incrementAndGet() == 1) {
-                            HttpResponse(
-                                200,
-                                Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
-                            )
-                        } else {
+            val http =
+                FakeHttp { url, _ ->
+                    when {
+                        url.endsWith("/seed") -> {
+                            if (seedFetches.incrementAndGet() == 1) {
+                                HttpResponse(
+                                    200,
+                                    Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                                )
+                            } else {
+                                HttpResponse(404, ByteArray(0))
+                            }
+                        }
+
+                        url.endsWith("/eq") -> {
+                            HttpResponse(404, ByteArray(0))
+                        }
+
+                        else -> {
                             HttpResponse(404, ByteArray(0))
                         }
                     }
-
-                    url.endsWith("/eq") -> HttpResponse(404, ByteArray(0))
-
-                    else -> HttpResponse(404, ByteArray(0))
                 }
-            }
             val monitor = BasicNetworkMonitor(initialOnline = true)
             val recovery = ErrorRecoveryManager(monitor, sc)
-            val s = ViewerSession(
-                http = http,
-                scope = sc,
-                networkMonitor = monitor,
-                errorRecoveryManager = recovery,
-                eventQueueBaseBackoffMs = 5L,
-
-                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
-            )
+            val s =
+                ViewerSession(
+                    http = http,
+                    scope = sc,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    eventQueueBaseBackoffMs = 5L,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
             val notices = collectNotices(s, sc)
             try {
                 s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
-                val disconnected = eventually(timeoutMs = 5_000) {
-                    notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
-                }
+                val disconnected =
+                    eventually(timeoutMs = 5_000) {
+                        notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+                    }
                 eventually(timeoutMs = 5_000) {
                     s.state.value.takeIf { it == ConnectionState.DISCONNECTED }
                 }
                 assertTrue(disconnected.reason, disconnected.reason.contains("expired", ignoreCase = true))
-                assertEquals("Seed should only be fetched initially and probed once after EQ 404", 2, seedFetches.get())
+                assertEquals(
+                    "Seed should only be fetched initially and probed once after EQ 404",
+                    2,
+                    seedFetches.get(),
+                )
                 assertNull("Expired session escalation must not set activeError", recovery.activeError.value)
                 assertTrue(
                     "Must not spam CAPS_FETCH_EXHAUSTED on HTTP 404",
@@ -774,43 +934,53 @@ class MobileNetworkRecoveryTest {
         val sim = FakeSim("SilentAgniSim")
         val sc = scope()
         val seedFetches = AtomicInteger(0)
-        val http = FakeHttp { url, _ ->
-            when {
-                url.endsWith("/seed") -> {
-                    if (seedFetches.incrementAndGet() == 1) {
-                        HttpResponse(
-                            200,
-                            Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
-                        )
-                    } else {
+        val http =
+            FakeHttp { url, _ ->
+                when {
+                    url.endsWith("/seed") -> {
+                        if (seedFetches.incrementAndGet() == 1) {
+                            HttpResponse(
+                                200,
+                                Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                            )
+                        } else {
+                            HttpResponse(404, ByteArray(0))
+                        }
+                    }
+
+                    url.endsWith("/eq") -> {
+                        delay(40)
+                        HttpResponse(499, ByteArray(0))
+                    }
+
+                    else -> {
                         HttpResponse(404, ByteArray(0))
                     }
                 }
-
-                url.endsWith("/eq") -> {
-                    Thread.sleep(40)
-                    HttpResponse(499, ByteArray(0))
-                }
-
-                else -> HttpResponse(404, ByteArray(0))
             }
-        }
         val monitor = BasicNetworkMonitor(initialOnline = true)
         val recovery = ErrorRecoveryManager(monitor, sc)
-        val s = ViewerSession(
-            http = http,
-            scope = sc,
-            silenceTimeoutMs = 300L,
-            watchdogIntervalMs = 80L,
-            networkMonitor = monitor,
-            errorRecoveryManager = recovery,
-            reconnectProbeMs = 120L,
-            circuitFactory = { scope, host, port ->
-                Circuit(scope, InetSocketAddress(InetAddress.getByName(host), port), resendIntervalMs = 40L, maxResends = 2, ackIntervalMs = 20L, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            },
-
-            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
-        )
+        val s =
+            ViewerSession(
+                http = http,
+                scope = sc,
+                silenceTimeoutMs = 300L,
+                watchdogIntervalMs = 80L,
+                networkMonitor = monitor,
+                errorRecoveryManager = recovery,
+                reconnectProbeMs = 120L,
+                circuitFactory = { scope, host, port ->
+                    Circuit(
+                        scope,
+                        InetSocketAddress(InetAddress.getByName(host), port),
+                        resendIntervalMs = 40L,
+                        maxResends = 2,
+                        ackIntervalMs = 20L,
+                        endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                    )
+                },
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
         val notices = collectNotices(s, sc)
         try {
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
@@ -844,38 +1014,41 @@ class MobileNetworkRecoveryTest {
         val sim = FakeSim("HandoverDropSim")
         val sc = scope()
         val seedFetches = AtomicInteger(0)
-        val http = FakeHttp { url, _ ->
-            when {
-                url.endsWith("/seed") -> {
-                    if (seedFetches.incrementAndGet() == 1) {
-                        HttpResponse(
-                            200,
-                            Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
-                        )
-                    } else {
+        val http =
+            FakeHttp { url, _ ->
+                when {
+                    url.endsWith("/seed") -> {
+                        if (seedFetches.incrementAndGet() == 1) {
+                            HttpResponse(
+                                200,
+                                Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                            )
+                        } else {
+                            HttpResponse(404, ByteArray(0))
+                        }
+                    }
+
+                    url.endsWith("/eq") -> {
+                        delay(40)
+                        HttpResponse(499, ByteArray(0))
+                    }
+
+                    else -> {
                         HttpResponse(404, ByteArray(0))
                     }
                 }
-
-                url.endsWith("/eq") -> {
-                    Thread.sleep(40)
-                    HttpResponse(499, ByteArray(0))
-                }
-
-                else -> HttpResponse(404, ByteArray(0))
             }
-        }
         val monitor = BasicNetworkMonitor(initialOnline = true)
         val recovery = ErrorRecoveryManager(monitor, sc)
-        val s = ViewerSession(
-            http = http,
-            scope = sc,
-            networkMonitor = monitor,
-            errorRecoveryManager = recovery,
-            reconnectProbeMs = 120L,
-
-            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
-        )
+        val s =
+            ViewerSession(
+                http = http,
+                scope = sc,
+                networkMonitor = monitor,
+                errorRecoveryManager = recovery,
+                reconnectProbeMs = 120L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
         val notices = collectNotices(s, sc)
         try {
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))

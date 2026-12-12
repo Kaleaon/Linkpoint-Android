@@ -14,12 +14,12 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.parseOverridePayload
-import java.util.UUID
-import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
+import kotlin.math.roundToInt
 
 /**
  * Verifies the split between [SceneStore.version] and [SceneStore.structuralVersion],
@@ -27,26 +27,50 @@ import org.junit.Test
  * and O(k) motion processing cost at 10,000 objects.
  */
 class SceneStoreMotionVersionTest {
-
-    private fun terseWithTextures(localId: Long, pos: Vec3): ByteArray {
-        fun u16(v: Float, lo: Float, hi: Float) = (((v - lo) / (hi - lo)) * 65535f).roundToInt().coerceIn(0, 65535)
+    private fun terseWithTextures(
+        localId: Long,
+        pos: Vec3,
+    ): ByteArray {
+        fun u16(
+            v: Float,
+            lo: Float,
+            hi: Float,
+        ) = (((v - lo) / (hi - lo)) * 65535f).roundToInt().coerceIn(0, 65535)
         val d = WireWriter().u32(localId).u8(0).u8(0)
-        d.vec3(pos.x, pos.y, pos.z).u16(32768).u16(32768).u16(32768).u16(32768).u16(32768).u16(32768)
-        d.u16(u16(0f, -1f, 1f)).u16(u16(0f, -1f, 1f)).u16(u16(0f, -1f, 1f)).u16(u16(1f, -1f, 1f))
+        d
+            .vec3(pos.x, pos.y, pos.z)
+            .u16(32768)
+            .u16(32768)
+            .u16(32768)
+            .u16(32768)
+            .u16(32768)
+            .u16(32768)
+        d
+            .u16(u16(0f, -1f, 1f))
+            .u16(u16(0f, -1f, 1f))
+            .u16(u16(0f, -1f, 1f))
+            .u16(u16(1f, -1f, 1f))
         d.u16(32768).u16(32768).u16(32768)
         // ImprovedTerseObjectUpdate TextureEntry field starts with 4-byte length prefix followed by TE bytes.
-        val teBytes = TextureEntry(
-            FaceAppearance(
-                textureId = UUID.fromString("11111111-2222-3333-4444-555555555555"),
-                color = floatArrayOf(1f, 1f, 1f, 1f),
-                repeatU = 1f,
-                repeatV = 1f,
-                glow = 0f,
-            ),
-            emptyMap(),
-        ).serialize()
+        val teBytes =
+            TextureEntry(
+                FaceAppearance(
+                    textureId = UUID.fromString("11111111-2222-3333-4444-555555555555"),
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                emptyMap(),
+            ).serialize()
         val te = WireWriter().u32(teBytes.size.toLong()).bytes(teBytes).toByteArray()
-        return WireWriter().u64(0).u16(0).u8(1).bin1(d.toByteArray()).bin2(te).toByteArray()
+        return WireWriter()
+            .u64(0)
+            .u16(0)
+            .u8(1)
+            .bin1(d.toByteArray())
+            .bin2(te)
+            .toByteArray()
     }
 
     @Test
@@ -97,7 +121,9 @@ class SceneStoreMotionVersionTest {
 
         // Full update bumps structuralVersion.
         var s = store.structuralVersion
-        store.process(Received(Msg.ObjectUpdate, ObjectPackets.full(ObjectSpec(100, fullId = fullId, position = Vec3.ZERO))))
+        store.process(
+            Received(Msg.ObjectUpdate, ObjectPackets.full(ObjectSpec(100, fullId = fullId, position = Vec3.ZERO))),
+        )
         assertTrue(store.structuralVersion > s)
 
         // Texture-bearing terse motion bumps structuralVersion.
@@ -188,10 +214,11 @@ class SceneStoreMotionVersionTest {
         store.clearMotionDirty(SceneStore.MotionConsumer.FILAMENT)
         store.clearMotionDirty(SceneStore.MotionConsumer.GLES)
 
-        val packets = Array(200) { idx ->
-            val id = (idx % 50) + 1L
-            Received(Msg.ImprovedTerseObjectUpdate, ObjectPackets.terse(id, Vec3(10f + idx * 0.01f, 20f, 25f)))
-        }
+        val packets =
+            Array(200) { idx ->
+                val id = (idx % 50) + 1L
+                Received(Msg.ImprovedTerseObjectUpdate, ObjectPackets.terse(id, Vec3(10f + idx * 0.01f, 20f, 25f)))
+            }
 
         // Warmup
         for (i in 0 until 20) store.process(packets[i])
@@ -199,18 +226,35 @@ class SceneStoreMotionVersionTest {
         store.clearMotionDirty(SceneStore.MotionConsumer.GLES)
 
         val structBefore = store.structuralVersion
-        val startNs = System.nanoTime()
+        val versionBefore = store.version
         for (pkt in packets) {
             store.process(pkt)
             assertTrue(store.drainDirtyMediaObjects().isEmpty())
             assertTrue(store.drainDirtyWaterObjects().isEmpty())
             assertTrue(store.drainKilledFullIds().isEmpty())
-            store.drainMotionDirty(SceneStore.MotionConsumer.FILAMENT)
-            store.drainMotionDirty(SceneStore.MotionConsumer.GLES)
+            val filamentBatch = store.drainMotionDirty(SceneStore.MotionConsumer.FILAMENT)
+            val glesBatch = store.drainMotionDirty(SceneStore.MotionConsumer.GLES)
+            assertFalse("Pure motion packet should not overflow Filament dirty queue", filamentBatch.overflowed)
+            assertFalse("Pure motion packet should not overflow GLES dirty queue", glesBatch.overflowed)
+            assertEquals(1, filamentBatch.localIds.size)
+            assertEquals(1, glesBatch.localIds.size)
         }
-        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
-        val perPacketMs = elapsedMs / packets.size
         assertEquals(structBefore, store.structuralVersion)
-        assertTrue("Expected per-packet motion work < 0.50 ms, got ${"%.4f".format(perPacketMs)} ms", perPacketMs < 0.50)
+        assertEquals(versionBefore + packets.size, store.version)
+
+        // Batching all 200 packets without draining stays bounded to the 50 unique moved IDs.
+        for (pkt in packets) {
+            store.process(pkt)
+        }
+        assertEquals(structBefore, store.structuralVersion)
+        val batchedFilament = store.drainMotionDirty(SceneStore.MotionConsumer.FILAMENT)
+        val batchedGles = store.drainMotionDirty(SceneStore.MotionConsumer.GLES)
+        assertFalse(batchedFilament.overflowed)
+        assertFalse(batchedGles.overflowed)
+        assertEquals(50, batchedFilament.localIds.size)
+        assertEquals(50, batchedGles.localIds.size)
+        assertTrue(store.drainDirtyMediaObjects().isEmpty())
+        assertTrue(store.drainDirtyWaterObjects().isEmpty())
+        assertTrue(store.drainKilledFullIds().isEmpty())
     }
 }

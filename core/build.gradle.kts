@@ -1,3 +1,7 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import org.gradle.api.tasks.testing.logging.TestLogEvent
+import java.time.Duration
+
 plugins {
     `java-test-fixtures`
     alias(libs.plugins.kotlin.jvm)
@@ -26,4 +30,18 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
 }
 
-tasks.test { useJUnit(); maxHeapSize = "4g" }
+tasks.test {
+    useJUnit()
+    maxHeapSize = "4g"
+    // Serial: OpenSim live tests share one simulator and avatar account;
+    // parallel forks log in concurrently and fail with LoginFailure.
+    maxParallelForks = 1
+    timeout.set(Duration.ofMinutes(20))
+    testLogging {
+        events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
+        exceptionFormat = TestExceptionFormat.FULL
+        showExceptions = true
+        showCauses = true
+        showStackTraces = true
+    }
+}

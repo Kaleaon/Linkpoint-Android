@@ -2,11 +2,45 @@ package app.linkpoint.core
 
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
-import app.linkpoint.core.model.*
-import app.linkpoint.core.net.*
-import kotlinx.coroutines.*
+import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.ViewerNotice
+import app.linkpoint.core.net.AgentControl
+import app.linkpoint.core.net.BasicNetworkMonitor
+import app.linkpoint.core.net.Circuit
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.ErrorRecoveryManager
+import app.linkpoint.core.net.EventQueue
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.ImDialog
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.PacketCodec
+import app.linkpoint.core.net.PacketFlags
+import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.net.WireWriter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import org.junit.Assert.*
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -21,13 +55,33 @@ class SessionRobustnessTest {
     private val loopback = byteArrayOf(127, 0, 0, 1)
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 
-    private fun login(port: Int, agent: UUID, seed: String = "") = LoginResult(
-        agentId = agent.toString(), sessionId = UUID.randomUUID().toString(), secureSessionId = "", circuitCode = 99,
-        simIp = "127.0.0.1", simPort = port, seedCapability = seed, firstName = "Test", lastName = "Resident",
-        regionX = 256000, regionY = 256256, message = "", buddies = emptyList(), inventoryRootId = null, mfaHash = null, raw = emptyMap(),
+    private fun login(
+        port: Int,
+        agent: UUID,
+        seed: String = "",
+    ) = LoginResult(
+        agentId = agent.toString(),
+        sessionId = UUID.randomUUID().toString(),
+        secureSessionId = "",
+        circuitCode = 99,
+        simIp = "127.0.0.1",
+        simPort = port,
+        seedCapability = seed,
+        firstName = "Test",
+        lastName = "Resident",
+        regionX = 256000,
+        regionY = 256256,
+        message = "",
+        buddies = emptyList(),
+        inventoryRootId = null,
+        mfaHash = null,
+        raw = emptyMap(),
     )
 
-    private suspend fun <T> eventually(timeoutMs: Long = 8000, f: () -> T?): T {
+    private suspend fun <T> eventually(
+        timeoutMs: Long = 8000,
+        f: () -> T?,
+    ): T {
         val end = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < end) {
             f()?.let { return it }
@@ -38,7 +92,10 @@ class SessionRobustnessTest {
 
     private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    private fun collectNotices(s: ViewerSession, scope: CoroutineScope): MutableList<ViewerNotice> {
+    private fun collectNotices(
+        s: ViewerSession,
+        scope: CoroutineScope,
+    ): MutableList<ViewerNotice> {
         val list = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
         scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { list += it } }
         return list
@@ -51,26 +108,68 @@ class SessionRobustnessTest {
             val silent = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
             val sc = scope()
             val events = java.util.concurrent.ConcurrentLinkedQueue<Map<String, Any?>>()
-            val http = FakeHttp { url, _ ->
-                when {
-                    url.endsWith("/seed") -> HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray())
-
-                    url.endsWith("/eq") -> events.poll()?.let { HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to listOf(it))).toByteArray()) }
-                        ?: run {
-                            Thread.sleep(30)
-                            HttpResponse(499, ByteArray(0))
+            val http =
+                FakeHttp { url, _ ->
+                    when {
+                        url.endsWith("/seed") -> {
+                            HttpResponse(
+                                200,
+                                Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                            )
                         }
 
-                    else -> HttpResponse(404, ByteArray(0))
+                        url.endsWith("/eq") -> {
+                            events.poll()?.let {
+                                HttpResponse(
+                                    200,
+                                    Llsd
+                                        .toXml(
+                                            mapOf(
+                                                "id" to 1,
+                                                "events" to listOf(it),
+                                            ),
+                                        ).toByteArray(),
+                                )
+                            }
+                                ?: run {
+                                    delay(30)
+                                    HttpResponse(499, ByteArray(0))
+                                }
+                        }
+
+                        else -> {
+                            HttpResponse(404, ByteArray(0))
+                        }
+                    }
                 }
-            }
-            val s = ViewerSession(http, sc, handshakeTimeoutMs = 600, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val s =
+                ViewerSession(
+                    http,
+                    sc,
+                    handshakeTimeoutMs = 600,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
             val notices = collectNotices(s, sc)
             s.connect(login(origin.socket.localPort, origin.agent, "http://caps.test/seed"))
             eventually { s.region.value?.takeIf { it.name == "Testville" } }
             val original = s.currentCircuit
 
-            events.add(mapOf("message" to "TeleportFinish", "body" to mapOf("Info" to listOf(mapOf("SimIP" to loopback, "SimPort" to silent.localPort, "SeedCapability" to "")))))
+            events.add(
+                mapOf(
+                    "message" to "TeleportFinish",
+                    "body" to
+                        mapOf(
+                            "Info" to
+                                listOf(
+                                    mapOf(
+                                        "SimIP" to loopback,
+                                        "SimPort" to silent.localPort,
+                                        "SeedCapability" to "",
+                                    ),
+                                ),
+                        ),
+                ),
+            )
             val err = eventually { notices.filterIsInstance<ViewerNotice.Error>().firstOrNull() }
             assertTrue(err.text, err.text.startsWith("Teleport failed:") && err.text.contains("handshake"))
 
@@ -93,8 +192,16 @@ class SessionRobustnessTest {
     @Test fun connectFailsWhenTheSimulatorNeverAnswersAndCanBeRetried() = runBlocking {
         val silent = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
         val sc = scope()
-        val s = ViewerSession(noHttp, sc, handshakeTimeoutMs = 400, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-        assertThrows(java.io.IOException::class.java) { runBlocking { s.connect(login(silent.localPort, UUID.randomUUID())) } }
+        val s =
+            ViewerSession(
+                noHttp,
+                sc,
+                handshakeTimeoutMs = 400,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+        assertThrows(
+            java.io.IOException::class.java,
+        ) { runBlocking { s.connect(login(silent.localPort, UUID.randomUUID())) } }
         assertEquals(ConnectionState.DISCONNECTED, s.state.value)
         assertNull(s.currentCircuit)
 
@@ -113,7 +220,9 @@ class SessionRobustnessTest {
             val sc = scope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim.socket.localPort, sim.agent))
-            assertThrows(IllegalStateException::class.java) { runBlocking { s.connect(login(sim.socket.localPort, sim.agent)) } }
+            assertThrows(
+                IllegalStateException::class.java,
+            ) { runBlocking { s.connect(login(sim.socket.localPort, sim.agent)) } }
             assertEquals(ConnectionState.CONNECTED, s.state.value)
             s.logout()
             sc.cancel()
@@ -128,7 +237,19 @@ class SessionRobustnessTest {
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val notices = collectNotices(s, sc)
             s.connect(login(sim.socket.localPort, sim.agent))
-            sim.inject(Outgoing(Msg.KickUser, WireWriter().bytes(ByteArray(6)).uuid(sim.agent).uuid(UUID.randomUUID()).str2("Logged in elsewhere").toByteArray(), true))
+            sim.inject(
+                Outgoing(
+                    Msg.KickUser,
+                    WireWriter()
+                        .bytes(
+                            ByteArray(6),
+                        ).uuid(sim.agent)
+                        .uuid(UUID.randomUUID())
+                        .str2("Logged in elsewhere")
+                        .toByteArray(),
+                    true,
+                ),
+            )
             val d = eventually { notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
             assertEquals("Logged in elsewhere", d.reason)
             eventually { s.state.value.takeIf { it == ConnectionState.DISCONNECTED } }
@@ -140,7 +261,14 @@ class SessionRobustnessTest {
     @Test fun watchdogDisconnectsWhenTheSimulatorGoesSilent() = runBlocking {
         val sim = FakeSim()
         val sc = scope()
-        val s = ViewerSession(noHttp, sc, silenceTimeoutMs = 500, watchdogIntervalMs = 100, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val s =
+            ViewerSession(
+                noHttp,
+                sc,
+                silenceTimeoutMs = 500,
+                watchdogIntervalMs = 100,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
         val notices = collectNotices(s, sc)
         s.connect(login(sim.socket.localPort, sim.agent))
         sim.close() // the simulator vanishes without a goodbye
@@ -163,7 +291,17 @@ class SessionRobustnessTest {
     @Test fun aBrokenSeedCapabilityIsReportedButChatKeepsWorking() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(500, ByteArray(0)) }, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val s =
+                ViewerSession(
+                    FakeHttp {
+                            _,
+                            _,
+                        ->
+                        HttpResponse(500, ByteArray(0))
+                    },
+                    sc,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
             val notices = collectNotices(s, sc)
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
             val err = eventually { notices.filterIsInstance<ViewerNotice.Error>().firstOrNull() }
@@ -184,59 +322,99 @@ class SessionRobustnessTest {
             val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
             val goodItemId = UUID.fromString("10000000-0000-4000-8000-000000000001")
             val goodChildId = UUID.fromString("00000000-0000-4000-8000-0000000000aa")
-            val http = FakeHttp { url, _ ->
-                when {
-                    url.endsWith("/seed") -> HttpResponse(
-                        200,
-                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://caps.test/inv")).toByteArray(),
-                    )
+            val http =
+                FakeHttp { url, _ ->
+                    when {
+                        url.endsWith("/seed") -> {
+                            HttpResponse(
+                                200,
+                                Llsd
+                                    .toXml(
+                                        mapOf("FetchInventoryDescendents2" to "http://caps.test/inv"),
+                                    ).toByteArray(),
+                            )
+                        }
 
-                    url.endsWith("/inv") -> HttpResponse(
-                        200,
-                        Llsd.toXml(
-                            mapOf(
-                                "folders" to listOf(
-                                    mapOf(
-                                        "folder_id" to rootId,
-                                        "categories" to listOf(
-                                            mapOf("category_id" to goodChildId, "parent_id" to rootId, "name" to "Good Folder"),
-                                            mapOf("parent_id" to rootId, "name" to "No ID Folder"),
+                        url.endsWith("/inv") -> {
+                            HttpResponse(
+                                200,
+                                Llsd
+                                    .toXml(
+                                        mapOf(
+                                            "folders" to
+                                                listOf(
+                                                    mapOf(
+                                                        "folder_id" to rootId,
+                                                        "categories" to
+                                                            listOf(
+                                                                mapOf(
+                                                                    "category_id" to goodChildId,
+                                                                    "parent_id" to rootId,
+                                                                    "name" to "Good Folder",
+                                                                ),
+                                                                mapOf(
+                                                                    "parent_id" to rootId,
+                                                                    "name" to "No ID Folder",
+                                                                ),
+                                                            ),
+                                                        "items" to
+                                                            listOf(
+                                                                mapOf(
+                                                                    "item_id" to goodItemId,
+                                                                    "parent_id" to rootId,
+                                                                    "name" to "Good Item",
+                                                                    "type" to "notecard",
+                                                                    "inv_type" to "notecard",
+                                                                ),
+                                                                mapOf(
+                                                                    "parent_id" to rootId,
+                                                                    "name" to "No ID Item",
+                                                                    "type" to "notecard",
+                                                                ),
+                                                                mapOf(
+                                                                    "item_id" to UUID.randomUUID(),
+                                                                    "parent_id" to UUID.randomUUID(),
+                                                                    "name" to "Wrong Parent Item",
+                                                                    "type" to "notecard",
+                                                                ),
+                                                            ),
+                                                    ),
+                                                    mapOf(
+                                                        "categories" to emptyList<Any>(),
+                                                        "items" to emptyList<Any>(),
+                                                    ),
+                                                ),
                                         ),
-                                        "items" to listOf(
-                                            mapOf(
-                                                "item_id" to goodItemId,
-                                                "parent_id" to rootId,
-                                                "name" to "Good Item",
-                                                "type" to "notecard",
-                                                "inv_type" to "notecard",
-                                            ),
-                                            mapOf("parent_id" to rootId, "name" to "No ID Item", "type" to "notecard"),
-                                            mapOf(
-                                                "item_id" to UUID.randomUUID(),
-                                                "parent_id" to UUID.randomUUID(),
-                                                "name" to "Wrong Parent Item",
-                                                "type" to "notecard",
-                                            ),
-                                        ),
-                                    ),
-                                    mapOf("categories" to emptyList<Any>(), "items" to emptyList<Any>()),
-                                ),
-                            ),
-                        ).toByteArray(),
-                    )
+                                    ).toByteArray(),
+                            )
+                        }
 
-                    else -> HttpResponse(404, ByteArray(0))
+                        else -> {
+                            HttpResponse(404, ByteArray(0))
+                        }
+                    }
                 }
-            }
             val recovery = ErrorRecoveryManager(BasicNetworkMonitor(initialOnline = true), sc)
-            val s = ViewerSession(http, sc, errorRecoveryManager = recovery, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val s =
+                ViewerSession(
+                    http,
+                    sc,
+                    errorRecoveryManager = recovery,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
             eventually { s.capabilities.value["FetchInventoryDescendents2"] }
             s.fetchInventoryFolder(rootId) // must not throw
-            val items = s.inventory.value.items[rootId].orEmpty()
+            val items =
+                s.inventory.value.items[rootId]
+                    .orEmpty()
             assertEquals(listOf("Good Item"), items.map { it.name })
             assertEquals(goodItemId, items.single().id)
-            assertEquals("Good Folder", s.inventory.value.folders[goodChildId]?.name)
+            assertEquals(
+                "Good Folder",
+                s.inventory.value.folders[goodChildId]
+                    ?.name,
+            )
             assertTrue(rootId in s.inventory.value.loaded)
             assertTrue(
                 recovery.telemetryLogs.value.any { it.code == "INVENTORY_RECORD_SKIPPED" },
@@ -253,69 +431,95 @@ class SessionRobustnessTest {
             val stringChildId = UUID.fromString("00000000-0000-4000-8000-0000000000ab")
             val altItemId = UUID.fromString("10000000-0000-4000-8000-000000000002")
             val assetUuid = UUID.fromString("20000000-0000-4000-8000-000000000002")
-            val http = FakeHttp { url, _ ->
-                when {
-                    url.endsWith("/seed") -> HttpResponse(
-                        200,
-                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://caps.test/inv")).toByteArray(),
-                    )
+            val http =
+                FakeHttp { url, _ ->
+                    when {
+                        url.endsWith("/seed") -> {
+                            HttpResponse(
+                                200,
+                                Llsd
+                                    .toXml(
+                                        mapOf("FetchInventoryDescendents2" to "http://caps.test/inv"),
+                                    ).toByteArray(),
+                            )
+                        }
 
-                    url.endsWith("/inv") -> HttpResponse(
-                        200,
-                        Llsd.toXml(
-                            mapOf(
-                                "folders" to listOf(
-                                    mapOf(
-                                        // String-encoded category_id fallback for outer folder
-                                        "category_id" to rootId.toString(),
-                                        "categories" to listOf(
-                                            mapOf(
-                                                "folder_id" to stringChildId.toString(),
-                                                "parent_id" to rootId.toString(),
-                                                "name" to "String Key Folder",
-                                            ),
-                                            mapOf(
-                                                "category_id" to Llsd.NIL_UUID,
-                                                "parent_id" to rootId,
-                                                "name" to "Nil ID Folder",
-                                            ),
+                        url.endsWith("/inv") -> {
+                            HttpResponse(
+                                200,
+                                Llsd
+                                    .toXml(
+                                        mapOf(
+                                            "folders" to
+                                                listOf(
+                                                    mapOf(
+                                                        // String-encoded category_id fallback for outer folder
+                                                        "category_id" to rootId.toString(),
+                                                        "categories" to
+                                                            listOf(
+                                                                mapOf(
+                                                                    "folder_id" to stringChildId.toString(),
+                                                                    "parent_id" to rootId.toString(),
+                                                                    "name" to "String Key Folder",
+                                                                ),
+                                                                mapOf(
+                                                                    "category_id" to Llsd.NIL_UUID,
+                                                                    "parent_id" to rootId,
+                                                                    "name" to "Nil ID Folder",
+                                                                ),
+                                                            ),
+                                                        "items" to
+                                                            listOf(
+                                                                mapOf(
+                                                                    "id" to altItemId.toString(),
+                                                                    "parent_id" to rootId.toString(),
+                                                                    "name" to "Alt Key Item",
+                                                                    "type" to "notecard",
+                                                                    "inv_type" to "notecard",
+                                                                    "linked_id" to Llsd.NIL_UUID,
+                                                                    "asset_id" to assetUuid.toString(),
+                                                                ),
+                                                                mapOf(
+                                                                    "item_id" to Llsd.NIL_UUID,
+                                                                    "parent_id" to rootId,
+                                                                    "name" to "Nil ID Item",
+                                                                    "type" to "notecard",
+                                                                ),
+                                                            ),
+                                                    ),
+                                                ),
                                         ),
-                                        "items" to listOf(
-                                            mapOf(
-                                                "id" to altItemId.toString(),
-                                                "parent_id" to rootId.toString(),
-                                                "name" to "Alt Key Item",
-                                                "type" to "notecard",
-                                                "inv_type" to "notecard",
-                                                "linked_id" to Llsd.NIL_UUID,
-                                                "asset_id" to assetUuid.toString(),
-                                            ),
-                                            mapOf(
-                                                "item_id" to Llsd.NIL_UUID,
-                                                "parent_id" to rootId,
-                                                "name" to "Nil ID Item",
-                                                "type" to "notecard",
-                                            ),
-                                        ),
-                                    ),
-                                ),
-                            ),
-                        ).toByteArray(),
-                    )
+                                    ).toByteArray(),
+                            )
+                        }
 
-                    else -> HttpResponse(404, ByteArray(0))
+                        else -> {
+                            HttpResponse(404, ByteArray(0))
+                        }
+                    }
                 }
-            }
             val recovery = ErrorRecoveryManager(BasicNetworkMonitor(initialOnline = true), sc)
-            val s = ViewerSession(http, sc, errorRecoveryManager = recovery, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val s =
+                ViewerSession(
+                    http,
+                    sc,
+                    errorRecoveryManager = recovery,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
             eventually { s.capabilities.value["FetchInventoryDescendents2"] }
             s.fetchInventoryFolder(rootId)
-            val items = s.inventory.value.items[rootId].orEmpty()
+            val items =
+                s.inventory.value.items[rootId]
+                    .orEmpty()
             assertEquals(listOf("Alt Key Item"), items.map { it.name })
             assertEquals(altItemId, items.single().id)
             assertEquals(assetUuid, items.single().assetId)
-            assertEquals("String Key Folder", s.inventory.value.folders[stringChildId]?.name)
+            assertEquals(
+                "String Key Folder",
+                s.inventory.value.folders[stringChildId]
+                    ?.name,
+            )
             assertTrue(Llsd.NIL_UUID !in s.inventory.value.folders)
             assertTrue(recovery.telemetryLogs.value.any { it.code == "INVENTORY_RECORD_SKIPPED" })
             s.logout()
@@ -327,18 +531,28 @@ class SessionRobustnessTest {
         FakeSim().use { sim ->
             val sc = scope()
             val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
-            val http = FakeHttp { url, _ ->
-                when {
-                    url.endsWith("/seed") -> HttpResponse(
-                        200,
-                        Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://caps.test/inv")).toByteArray(),
-                    )
+            val http =
+                FakeHttp { url, _ ->
+                    when {
+                        url.endsWith("/seed") -> {
+                            HttpResponse(
+                                200,
+                                Llsd
+                                    .toXml(
+                                        mapOf("FetchInventoryDescendents2" to "http://caps.test/inv"),
+                                    ).toByteArray(),
+                            )
+                        }
 
-                    url.endsWith("/inv") -> HttpResponse(200, "<html><body>Bad Gateway</body></html>".toByteArray())
+                        url.endsWith("/inv") -> {
+                            HttpResponse(200, "<html><body>Bad Gateway</body></html>".toByteArray())
+                        }
 
-                    else -> HttpResponse(404, ByteArray(0))
+                        else -> {
+                            HttpResponse(404, ByteArray(0))
+                        }
+                    }
                 }
-            }
             val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
             eventually { s.capabilities.value["FetchInventoryDescendents2"] }
@@ -361,25 +575,32 @@ class SessionRobustnessTest {
     @Test fun aGoneEventQueueDisconnectsAndTearsDownAfterMaxRefreshes() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val seedFetches = java.util.concurrent.atomic.AtomicInteger(0)
-            val http = FakeHttp { url, _ ->
-                if (url.endsWith("/seed")) {
-                    seedFetches.incrementAndGet()
-                    HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray())
-                } else {
-                    HttpResponse(404, ByteArray(0))
+            val seedFetches =
+                java.util.concurrent.atomic
+                    .AtomicInteger(0)
+            val http =
+                FakeHttp { url, _ ->
+                    if (url.endsWith("/seed")) {
+                        seedFetches.incrementAndGet()
+                        HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray())
+                    } else {
+                        HttpResponse(404, ByteArray(0))
+                    }
                 }
-            }
-            val s = ViewerSession(
-                http,
-                sc,
-                eventQueueBaseBackoffMs = 5L,
-                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
-            )
+            val s =
+                ViewerSession(
+                    http,
+                    sc,
+                    eventQueueBaseBackoffMs = 5L,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
             val notices = collectNotices(s, sc)
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
             val disconnected = eventually { notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
-            assertTrue(disconnected.reason, disconnected.reason.contains("404") || disconnected.reason.contains("event queue"))
+            assertTrue(
+                disconnected.reason,
+                disconnected.reason.contains("404") || disconnected.reason.contains("event queue"),
+            )
             eventually { s.state.value.takeIf { it == ConnectionState.DISCONNECTED } }
             assertEquals(4, seedFetches.get())
             assertTrue("capabilities must be cleared on 404 teardown", s.capabilities.value.isEmpty())
@@ -391,22 +612,25 @@ class SessionRobustnessTest {
     @Test fun aGoneSeedCapabilityDisconnectsForReloginWithoutABugReport() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val seedFetches = java.util.concurrent.atomic.AtomicInteger(0)
-            val http = FakeHttp { url, _ ->
-                if (url.endsWith("/seed")) seedFetches.incrementAndGet()
-                HttpResponse(404, ByteArray(0)) // the whole cap set is gone server-side
-            }
+            val seedFetches =
+                java.util.concurrent.atomic
+                    .AtomicInteger(0)
+            val http =
+                FakeHttp { url, _ ->
+                    if (url.endsWith("/seed")) seedFetches.incrementAndGet()
+                    HttpResponse(404, ByteArray(0)) // the whole cap set is gone server-side
+                }
             val monitor = BasicNetworkMonitor(initialOnline = true)
             val recovery = ErrorRecoveryManager(monitor, sc)
-            val s = ViewerSession(
-                http,
-                sc,
-                networkMonitor = monitor,
-                errorRecoveryManager = recovery,
-                eventQueueBaseBackoffMs = 5L,
-
-                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
-            )
+            val s =
+                ViewerSession(
+                    http,
+                    sc,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    eventQueueBaseBackoffMs = 5L,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
             val notices = collectNotices(s, sc)
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
             val d = eventually { notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
@@ -423,43 +647,51 @@ class SessionRobustnessTest {
     @Test fun aGoneExtEnvironmentIsFetchedOnceAndKeepsTheSession() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val envFetches = java.util.concurrent.atomic.AtomicInteger(0)
-            val http = FakeHttp { url, _ ->
-                when {
-                    url.endsWith("/seed") -> HttpResponse(
-                        200,
-                        Llsd.toXml(
-                            mapOf(
-                                "EventQueueGet" to "http://caps.test/eq",
-                                "ExtEnvironment" to "http://caps.test/env",
-                            ),
-                        ).toByteArray(),
-                    )
+            val envFetches =
+                java.util.concurrent.atomic
+                    .AtomicInteger(0)
+            val http =
+                FakeHttp { url, _ ->
+                    when {
+                        url.endsWith("/seed") -> {
+                            HttpResponse(
+                                200,
+                                Llsd
+                                    .toXml(
+                                        mapOf(
+                                            "EventQueueGet" to "http://caps.test/eq",
+                                            "ExtEnvironment" to "http://caps.test/env",
+                                        ),
+                                    ).toByteArray(),
+                            )
+                        }
 
-                    url.endsWith("/env") -> {
-                        envFetches.incrementAndGet()
-                        HttpResponse(404, ByteArray(0))
+                        url.endsWith("/env") -> {
+                            envFetches.incrementAndGet()
+                            HttpResponse(404, ByteArray(0))
+                        }
+
+                        url.endsWith("/eq") -> {
+                            delay(30)
+                            HttpResponse(499, ByteArray(0))
+                        }
+
+                        else -> {
+                            HttpResponse(404, ByteArray(0))
+                        }
                     }
-
-                    url.endsWith("/eq") -> {
-                        Thread.sleep(30)
-                        HttpResponse(499, ByteArray(0))
-                    }
-
-                    else -> HttpResponse(404, ByteArray(0))
                 }
-            }
             val monitor = BasicNetworkMonitor(initialOnline = true)
             val recovery = ErrorRecoveryManager(monitor, sc)
-            val s = ViewerSession(
-                http,
-                sc,
-                networkMonitor = monitor,
-                errorRecoveryManager = recovery,
-                eventQueueBaseBackoffMs = 5L,
-
-                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
-            )
+            val s =
+                ViewerSession(
+                    http,
+                    sc,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    eventQueueBaseBackoffMs = 5L,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
             eventually { recovery.telemetryLogs.value.firstOrNull { it.code == "ENV_FETCH_GONE" } }
             delay(300)
@@ -486,8 +718,16 @@ class SessionRobustnessTest {
             sim.inject(
                 Outgoing(
                     Msg.ChatFromSimulator,
-                    WireWriter().str1("Someone").uuid(UUID.randomUUID()).uuid(UUID.randomUUID())
-                        .u8(1).u8(1).u8(1).vec3(0f, 0f, 0f).str2("marker-after").toByteArray(),
+                    WireWriter()
+                        .str1("Someone")
+                        .uuid(UUID.randomUUID())
+                        .uuid(UUID.randomUUID())
+                        .u8(1)
+                        .u8(1)
+                        .u8(1)
+                        .vec3(0f, 0f, 0f)
+                        .str2("marker-after")
+                        .toByteArray(),
                     true,
                 ),
             )
@@ -501,15 +741,35 @@ class SessionRobustnessTest {
     @Test fun eventQueueEchoesTheLastEventIdAsAck() = runBlocking {
         val bodies = java.util.concurrent.CopyOnWriteArrayList<String>()
         val sc = scope()
-        val calls = java.util.concurrent.atomic.AtomicInteger()
-        val http = FakeHttp { _, body ->
-            bodies += body
-            when (calls.incrementAndGet()) {
-                1 -> HttpResponse(200, Llsd.toXml(mapOf("id" to 41, "events" to listOf(mapOf("message" to "Hello", "body" to mapOf("k" to 1))))).toByteArray())
-                2 -> HttpResponse(200, Llsd.toXml(mapOf("id" to 42, "events" to emptyList<Any>())).toByteArray())
-                else -> HttpResponse(404, ByteArray(0))
+        val calls =
+            java.util.concurrent.atomic
+                .AtomicInteger()
+        val http =
+            FakeHttp { _, body ->
+                bodies += body
+                when (calls.incrementAndGet()) {
+                    1 -> {
+                        HttpResponse(
+                            200,
+                            Llsd
+                                .toXml(
+                                    mapOf(
+                                        "id" to 41,
+                                        "events" to listOf(mapOf("message" to "Hello", "body" to mapOf("k" to 1))),
+                                    ),
+                                ).toByteArray(),
+                        )
+                    }
+
+                    2 -> {
+                        HttpResponse(200, Llsd.toXml(mapOf("id" to 42, "events" to emptyList<Any>())).toByteArray())
+                    }
+
+                    else -> {
+                        HttpResponse(404, ByteArray(0))
+                    }
+                }
             }
-        }
         val seen = java.util.concurrent.CopyOnWriteArrayList<String>()
         var gone: String? = null
         EventQueue(http, "http://caps.test/eq").run(sc, { seen += it.message }, { gone = it })
@@ -529,27 +789,44 @@ class SessionRobustnessTest {
             val sc = scope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim.socket.localPort, sim.agent))
-            fun flags(b: ByteArray) = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).getInt(109).toLong() and 0xFFFFFFFFL
+
+            fun flags(b: ByteArray) = ByteBuffer
+                .wrap(b)
+                .order(ByteOrder.LITTLE_ENDIAN)
+                .getInt(109)
+                .toLong() and 0xFFFFFFFFL
             s.setMovement(forward = 1, strafe = 0)
-            val fwdWalk = eventually { sim.agentUpdates.lastOrNull()?.takeIf { flags(it) and AgentControl.AT_POS != 0L } }
-            assertTrue("Normal forward walk should not force FAST_AT", flags(fwdWalk) and AgentControl.FAST_AT == 0L)
-            assertTrue("Forward walk should not set NUDGE_AT_POS", flags(fwdWalk) and AgentControl.NUDGE_AT_POS == 0L)
+            val fwdWalk =
+                eventually { sim.agentUpdates.lastOrNull()?.takeIf { flags(it) and AgentControl.AT_POS != 0L } }
+            assertTrue(
+                "Normal forward walk should not force FAST_AT",
+                flags(fwdWalk) and AgentControl.FAST_AT == 0L,
+            )
+            assertTrue(
+                "Forward walk should not set NUDGE_AT_POS",
+                flags(fwdWalk) and AgentControl.NUDGE_AT_POS == 0L,
+            )
 
             // Regression: pressing backward must send AT_NEG and NEVER NUDGE_AT_POS (0x80000) or AT_POS, even when running.
             s.setMovement(forward = -1, strafe = 0, fast = false)
-            val backWalk = eventually { sim.agentUpdates.lastOrNull()?.takeIf { flags(it) and AgentControl.AT_NEG != 0L } }
+            val backWalk =
+                eventually { sim.agentUpdates.lastOrNull()?.takeIf { flags(it) and AgentControl.AT_NEG != 0L } }
             assertTrue(flags(backWalk) and AgentControl.AT_POS == 0L)
             assertTrue(flags(backWalk) and AgentControl.NUDGE_AT_POS == 0L)
             assertTrue(flags(backWalk) and AgentControl.FAST_AT == 0L)
 
             s.setMovement(forward = -1, strafe = 0, fast = true)
-            val backRun = eventually {
-                sim.agentUpdates.lastOrNull()?.takeIf {
-                    (flags(it) and AgentControl.AT_NEG != 0L) && (flags(it) and AgentControl.FAST_AT != 0L)
+            val backRun =
+                eventually {
+                    sim.agentUpdates.lastOrNull()?.takeIf {
+                        (flags(it) and AgentControl.AT_NEG != 0L) && (flags(it) and AgentControl.FAST_AT != 0L)
+                    }
                 }
-            }
             assertTrue("Backward run must not set AT_POS", flags(backRun) and AgentControl.AT_POS == 0L)
-            assertTrue("Backward run must not set NUDGE_AT_POS (0x80000)", flags(backRun) and AgentControl.NUDGE_AT_POS == 0L)
+            assertTrue(
+                "Backward run must not set NUDGE_AT_POS (0x80000)",
+                flags(backRun) and AgentControl.NUDGE_AT_POS == 0L,
+            )
 
             s.setMovement(forward = 0, strafe = -1, up = 1, fly = true, fast = true)
             val last = eventually { sim.agentUpdates.lastOrNull()?.takeIf { flags(it) and AgentControl.FLY != 0L } }
@@ -567,11 +844,32 @@ class SessionRobustnessTest {
         }
     }
 
-    private fun im(sim: FakeSim, dialog: Int, text: String, fromGroup: Boolean = false) = sim.inject(
+    private fun im(
+        sim: FakeSim,
+        dialog: Int,
+        text: String,
+        fromGroup: Boolean = false,
+    ) = sim.inject(
         Outgoing(
             Msg.ImprovedInstantMessage,
-            WireWriter().uuid(UUID(7, 7)).uuid(UUID(0, 0)).bool(fromGroup).uuid(sim.agent).u32(0).uuid(UUID(0, 0)).vec3(0f, 0f, 0f).u8(0).u8(dialog)
-                .uuid(UUID(5, 5)).u32(0).str1("Visiting Avatar").str2(text).bin2(ByteArray(0)).u32(0).toByteArray(),
+            WireWriter()
+                .uuid(
+                    UUID(7, 7),
+                ).uuid(UUID(0, 0))
+                .bool(fromGroup)
+                .uuid(sim.agent)
+                .u32(0)
+                .uuid(UUID(0, 0))
+                .vec3(0f, 0f, 0f)
+                .u8(0)
+                .u8(dialog)
+                .uuid(UUID(5, 5))
+                .u32(0)
+                .str1("Visiting Avatar")
+                .str2(text)
+                .bin2(ByteArray(0))
+                .u32(0)
+                .toByteArray(),
             true,
         ),
     )
@@ -584,7 +882,8 @@ class SessionRobustnessTest {
             im(sim, 0, "group spam", fromGroup = true) // group IMs are not shown as person-to-person chat
             im(sim, 38, "friend?") // friendship offer (ImDialog.FRIENDSHIP_OFFERED = 38)
             im(sim, 19, "scripted hello") // object IM
-            im(sim, 41, "typing indicator") // ImDialog.TYPING_START = 41 (updates typing state, not chat or friend offer)
+            // ImDialog.TYPING_START = 41 (updates typing state, not chat or friend offer)
+            im(sim, 41, "typing indicator")
             im(sim, 0, "hello there")
             eventually { s.chat.value.firstOrNull { it.text == "hello there" } }
             val texts = s.chat.value.map { it.kind to it.text }
@@ -602,7 +901,13 @@ class SessionRobustnessTest {
     @Test fun duplicateReliablePacketsAreDeliveredOnceButAckedEachTime() = runBlocking {
         val sim = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 2000 }
         val sc = scope()
-        val c = Circuit(sc, InetSocketAddress("127.0.0.1", sim.localPort), ackIntervalMs = 50, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val c =
+            Circuit(
+                sc,
+                InetSocketAddress("127.0.0.1", sim.localPort),
+                ackIntervalMs = 50,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
         c.start()
         val got = java.util.concurrent.CopyOnWriteArrayList<Int>()
         sc.launch(start = CoroutineStart.UNDISPATCHED) { c.messages.collect { got += it.id } }
@@ -610,7 +915,18 @@ class SessionRobustnessTest {
         val hello = DatagramPacket(ByteArray(2048), 2048)
         sim.receive(hello)
 
-        val pkt = PacketCodec.encode(77, PacketFlags.RELIABLE, Msg.KickUser, WireWriter().bytes(ByteArray(6)).uuid(UUID(1, 1)).uuid(UUID(1, 1)).str2("x").toByteArray())
+        val pkt =
+            PacketCodec.encode(
+                77,
+                PacketFlags.RELIABLE,
+                Msg.KickUser,
+                WireWriter()
+                    .bytes(ByteArray(6))
+                    .uuid(UUID(1, 1))
+                    .uuid(UUID(1, 1))
+                    .str2("x")
+                    .toByteArray(),
+            )
         val dest = InetSocketAddress("127.0.0.1", c.localPort)
         repeat(3) { sim.send(DatagramPacket(pkt, pkt.size, dest)) }
         eventually { got.firstOrNull() }
@@ -628,7 +944,9 @@ class SessionRobustnessTest {
                 break
             }
             val p = PacketCodec.decode(d.data, d.length)
-            if (p.messageId == Msg.PacketAck) {
+            if (p.messageId ==
+                Msg.PacketAck
+            ) {
                 val r = WireReader(p.body)
                 repeat(r.u8()) { if (r.u32().toInt() == 77) acked++ }
             }
@@ -642,7 +960,15 @@ class SessionRobustnessTest {
     @Test fun unackedReliableMessagesAreReportedLostAfterTheLastResend() = runBlocking {
         val sim = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
         val sc = scope()
-        val c = Circuit(sc, InetSocketAddress("127.0.0.1", sim.localPort), resendIntervalMs = 60, maxResends = 2, ackIntervalMs = 30, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val c =
+            Circuit(
+                sc,
+                InetSocketAddress("127.0.0.1", sim.localPort),
+                resendIntervalMs = 60,
+                maxResends = 2,
+                ackIntervalMs = 30,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
         c.start()
         val lost = sc.async(start = CoroutineStart.UNDISPATCHED) { withTimeoutOrNull(3000) { c.lost.first() } }
         c.send(Messages.useCircuitCode(1, UUID.randomUUID(), UUID.randomUUID()))
@@ -655,7 +981,15 @@ class SessionRobustnessTest {
     @Test fun anAckStopsResends() = runBlocking {
         val sim = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 400 }
         val sc = scope()
-        val c = Circuit(sc, InetSocketAddress("127.0.0.1", sim.localPort), resendIntervalMs = 100, maxResends = 5, ackIntervalMs = 30, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val c =
+            Circuit(
+                sc,
+                InetSocketAddress("127.0.0.1", sim.localPort),
+                resendIntervalMs = 100,
+                maxResends = 5,
+                ackIntervalMs = 30,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
         c.start()
         c.send(Messages.useCircuitCode(1, UUID.randomUUID(), UUID.randomUUID()))
         val first = DatagramPacket(ByteArray(2048), 2048)
@@ -689,12 +1023,37 @@ class SessionRobustnessTest {
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim.socket.localPort, sim.agent))
             assertEquals(10f, s.agentPosition.value!!.x, 0f) // from AgentMovementComplete
-            sim.inject(Outgoing(Msg.TeleportLocal, WireWriter().uuid(sim.agent).u32(0).vec3(100f, 90f, 40f).vec3(1f, 0f, 0f).u32(0).toByteArray(), true))
+            sim.inject(
+                Outgoing(
+                    Msg.TeleportLocal,
+                    WireWriter()
+                        .uuid(sim.agent)
+                        .u32(0)
+                        .vec3(100f, 90f, 40f)
+                        .vec3(1f, 0f, 0f)
+                        .u32(0)
+                        .toByteArray(),
+                    true,
+                ),
+            )
             eventually { s.agentPosition.value?.takeIf { it.x == 100f } }
-            assertEquals(app.linkpoint.core.scene.Vec3(100f, 90f, 40f), s.agentPosition.value)
-            eventually { s.region.value?.name?.takeIf { it == "Testville" } } // the handshake may trail connect(); the teleport must not lose it
+            assertEquals(
+                app.linkpoint.core.scene
+                    .Vec3(100f, 90f, 40f),
+                s.agentPosition.value,
+            )
+            eventually {
+                s.region.value
+                    ?.name
+                    ?.takeIf { it == "Testville" }
+            } // the handshake may trail connect(); the teleport must not lose it
             // The next AgentUpdate carries the new spot as camera centre (camera centre starts at byte 57: 32 ids + 2x12 rotation + 1 state).
-            eventually { sim.agentUpdates.lastOrNull()?.takeIf { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).getFloat(57) == 100f } }
+            eventually {
+                sim.agentUpdates.lastOrNull()?.takeIf {
+                    ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).getFloat(57) ==
+                        100f
+                }
+            }
             s.logout()
             sc.cancel()
         }
@@ -705,10 +1064,29 @@ class SessionRobustnessTest {
             val sc = scope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim.socket.localPort, sim.agent))
-            val me = app.linkpoint.core.mock.ObjectSpec(77, fullId = sim.agent, pcode = app.linkpoint.core.scene.PCode.AVATAR, position = app.linkpoint.core.scene.Vec3(200f, 55f, 33f))
-            sim.inject(Outgoing(Msg.ObjectUpdate, app.linkpoint.core.mock.ObjectPackets.full(me), false))
+            val me =
+                app.linkpoint.core.mock.ObjectSpec(
+                    77,
+                    fullId = sim.agent,
+                    pcode = app.linkpoint.core.scene.PCode.AVATAR,
+                    position =
+                    app.linkpoint.core.scene
+                        .Vec3(200f, 55f, 33f),
+                )
+            sim.inject(
+                Outgoing(
+                    Msg.ObjectUpdate,
+                    app.linkpoint.core.mock.ObjectPackets
+                        .full(me),
+                    false,
+                ),
+            )
             val p = eventually { s.agentPosition.value?.takeIf { it.x == 200f } }
-            assertEquals(app.linkpoint.core.scene.Vec3(200f, 55f, 33f), p)
+            assertEquals(
+                app.linkpoint.core.scene
+                    .Vec3(200f, 55f, 33f),
+                p,
+            )
             s.logout()
             assertNull("teardown must reset agentPosition", s.agentPosition.value)
             sc.cancel()
@@ -723,30 +1101,100 @@ class SessionRobustnessTest {
             eventually { s.region.value?.takeIf { it.name == "Testville" && it.handle != 0L } }
             val regionEmissions = java.util.concurrent.CopyOnWriteArrayList<app.linkpoint.core.model.RegionInfo?>()
             val posEmissions = java.util.concurrent.CopyOnWriteArrayList<app.linkpoint.core.scene.Vec3?>()
-            val regJob = sc.launch(start = CoroutineStart.UNDISPATCHED) { s.region.collect { regionEmissions += it } }
-            val posJob = sc.launch(start = CoroutineStart.UNDISPATCHED) { s.agentPosition.collect { posEmissions += it } }
+            val regJob =
+                sc.launch(
+                    start = CoroutineStart.UNDISPATCHED,
+                ) { s.region.collect { regionEmissions += it } }
+            val posJob =
+                sc.launch(
+                    start = CoroutineStart.UNDISPATCHED,
+                ) { s.agentPosition.collect { posEmissions += it } }
             val initialRegCount = regionEmissions.size
 
             s.setMovement(forward = 1, strafe = 0)
             try {
                 // Step >= 0.01 m updates agentPosition
-                val step1 = app.linkpoint.core.mock.ObjectSpec(77, fullId = sim.agent, pcode = app.linkpoint.core.scene.PCode.AVATAR, position = app.linkpoint.core.scene.Vec3(120f, 80f, 25f))
-                sim.inject(Outgoing(Msg.ObjectUpdate, app.linkpoint.core.mock.ObjectPackets.full(step1), false))
-                eventually { posEmissions.lastOrNull()?.takeIf { it == app.linkpoint.core.scene.Vec3(120f, 80f, 25f) } }
+                val step1 =
+                    app.linkpoint.core.mock.ObjectSpec(
+                        77,
+                        fullId = sim.agent,
+                        pcode = app.linkpoint.core.scene.PCode.AVATAR,
+                        position =
+                        app.linkpoint.core.scene
+                            .Vec3(120f, 80f, 25f),
+                    )
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        app.linkpoint.core.mock.ObjectPackets
+                            .full(step1),
+                        false,
+                    ),
+                )
+                eventually {
+                    posEmissions.lastOrNull()?.takeIf {
+                        it ==
+                            app.linkpoint.core.scene
+                                .Vec3(120f, 80f, 25f)
+                    }
+                }
 
                 val countAfterStep1 = posEmissions.size
                 // Sub-threshold jitter (< 0.01 m) is ignored
-                val jitter = app.linkpoint.core.mock.ObjectSpec(77, fullId = sim.agent, pcode = app.linkpoint.core.scene.PCode.AVATAR, position = app.linkpoint.core.scene.Vec3(120.004f, 80.004f, 25.004f))
-                sim.inject(Outgoing(Msg.ObjectUpdate, app.linkpoint.core.mock.ObjectPackets.full(jitter), false))
+                val jitter =
+                    app.linkpoint.core.mock.ObjectSpec(
+                        77,
+                        fullId = sim.agent,
+                        pcode = app.linkpoint.core.scene.PCode.AVATAR,
+                        position =
+                        app.linkpoint.core.scene
+                            .Vec3(120.004f, 80.004f, 25.004f),
+                    )
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        app.linkpoint.core.mock.ObjectPackets
+                            .full(jitter),
+                        false,
+                    ),
+                )
                 delay(250)
                 assertEquals("sub-0.01m jitter should not emit agentPosition", countAfterStep1, posEmissions.size)
 
                 // Another >= 0.01 m step emits agentPosition
-                val step2 = app.linkpoint.core.mock.ObjectSpec(77, fullId = sim.agent, pcode = app.linkpoint.core.scene.PCode.AVATAR, position = app.linkpoint.core.scene.Vec3(121.5f, 80f, 25f))
-                sim.inject(Outgoing(Msg.ObjectUpdate, app.linkpoint.core.mock.ObjectPackets.full(step2), false))
-                eventually { posEmissions.lastOrNull()?.takeIf { it == app.linkpoint.core.scene.Vec3(121.5f, 80f, 25f) } }
+                val step2 =
+                    app.linkpoint.core.mock.ObjectSpec(
+                        77,
+                        fullId = sim.agent,
+                        pcode = app.linkpoint.core.scene.PCode.AVATAR,
+                        position =
+                        app.linkpoint.core.scene
+                            .Vec3(121.5f, 80f, 25f),
+                    )
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        app.linkpoint.core.mock.ObjectPackets
+                            .full(step2),
+                        false,
+                    ),
+                )
+                eventually {
+                    posEmissions.lastOrNull()?.takeIf {
+                        it ==
+                            app.linkpoint.core.scene.Vec3(
+                                121.5f,
+                                80f,
+                                25f,
+                            )
+                    }
+                }
 
-                assertEquals("region StateFlow must emit 0 updates while walking inside one region", initialRegCount, regionEmissions.size)
+                assertEquals(
+                    "region StateFlow must emit 0 updates while walking inside one region",
+                    initialRegCount,
+                    regionEmissions.size,
+                )
             } finally {
                 s.setMovement(0, 0)
                 regJob.cancel()

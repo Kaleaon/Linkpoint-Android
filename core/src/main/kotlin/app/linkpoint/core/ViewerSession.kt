@@ -234,6 +234,7 @@ class ViewerSession(
     private val endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     initialDisplayNameFormat: DisplayNameFormat = DisplayNameFormat.DEFAULT,
     private val objectMetadataFlushWindowMs: Long = OBJECT_METADATA_FLUSH_WINDOW_MS,
+    private val settleDelay: suspend (Long) -> Unit = { delay(it) },
 ) {
     private fun createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = circuitFactory?.invoke(circuitScope, host, port) ?: Circuit(
         scope = circuitScope,
@@ -2163,10 +2164,10 @@ class ViewerSession(
         // Right after arriving, the new region's event queue has usually not announced its neighbours yet; if we sent the
         // request now they would be announced (and connected) in the middle of the teleport. Let that happen first.
         val grace = arrivedAt + ARRIVAL_GRACE_MS - monotonicClock()
-        if (arrivedAt != 0L && grace > 0) delay(grace)
+        if (arrivedAt != 0L && grace > 0) settleDelay(grace)
         val end = monotonicClock() + maxWaitMs
-        while (monotonicClock() < end && children.values.any { !it.heard && monotonicClock() - it.openedAt < maxWaitMs }) delay(50)
-        if (children.isNotEmpty()) delay(500) // the neighbour answered; let its presence finish setting up
+        while (monotonicClock() < end && children.values.any { !it.heard && monotonicClock() - it.openedAt < maxWaitMs }) settleDelay(50)
+        if (children.isNotEmpty()) settleDelay(500) // the neighbour answered; let its presence finish setting up
     }
 
     private fun closeChildren() {
@@ -2425,8 +2426,8 @@ class ViewerSession(
                     "HANDOVER_RECONNECT_ESCALATED",
                     "Simulator did not answer after network handover; escalating to full reconnect",
                 )
-                _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
                 teardown(preserveVoiceIntent = true)
+                _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
             }
         } finally {
             handoverInProgress.set(false)
@@ -2603,12 +2604,12 @@ class ViewerSession(
                                 // acquires a fresh seed instead of looping forever.
                                 _capabilities.value = emptyMap()
                                 environmentBaseUrl = null
+                                teardown(preserveVoiceIntent = true)
                                 _notices.tryEmit(
                                     ViewerNotice.Disconnected(
                                         "The region's capabilities expired and could not be restored",
                                     ),
                                 )
-                                teardown(preserveVoiceIntent = true)
                                 return@launch
                             }
                             val restartQueue: suspend () -> Unit = {
@@ -2675,12 +2676,12 @@ class ViewerSession(
                             "Region capabilities expired (${e.message}); disconnecting for re-login",
                         )
                         if (errorRecoveryManager != null) {
+                            teardown(preserveVoiceIntent = true)
                             _notices.tryEmit(
                                 ViewerNotice.Disconnected(
                                     "The region's capabilities expired and could not be restored",
                                 ),
                             )
-                            teardown(preserveVoiceIntent = true)
                         } else {
                             _notices.tryEmit(ViewerNotice.Error("The event queue is gone (HTTP 404)"))
                         }
@@ -2702,12 +2703,12 @@ class ViewerSession(
                         "Seed capability is gone (probe $seedGoneProbes/$MAX_SEED_GONE_PROBES)",
                     )
                     if (seedGoneProbes > MAX_SEED_GONE_PROBES) {
+                        teardown(preserveVoiceIntent = true)
                         _notices.tryEmit(
                             ViewerNotice.Disconnected(
                                 "The region's capabilities expired and could not be restored",
                             ),
                         )
-                        teardown(preserveVoiceIntent = true)
                         return@launch
                     }
                     if (seedGoneProbes == 1) {
@@ -3682,13 +3683,16 @@ class ViewerSession(
             }
 
             is Incoming.KickUser -> {
-                _notices.tryEmit(
-                    ViewerNotice.Disconnected(
-                        reason = m.reason.ifBlank { "You were disconnected by the simulator" },
-                        kicked = true,
-                    ),
-                )
-                scope.launch { teardown(preserveVoiceIntent = true) }
+                val reason = m.reason.ifBlank { "You were disconnected by the simulator" }
+                scope.launch {
+                    teardown(preserveVoiceIntent = true)
+                    _notices.tryEmit(
+                        ViewerNotice.Disconnected(
+                            reason = reason,
+                            kicked = true,
+                        ),
+                    )
+                }
             }
 
             Incoming.LogoutReply -> logoutDone?.complete(Unit)
