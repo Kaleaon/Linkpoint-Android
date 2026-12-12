@@ -19,6 +19,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import java.io.ByteArrayOutputStream
@@ -94,6 +95,33 @@ class AppearanceBakeCoordinatorTest {
             delay(15)
         }
         throw AssertionError("Timed out waiting for condition")
+    }
+
+    /**
+     * Deliver the simulator's initial `AgentWearablesUpdate` (shape only) and wait until it is
+     * applied. `ViewerSession.wearItem`/`wearOutfitFolder` refuse to run before this sync
+     * (they would transmit `AgentIsNowWearing` without knowing the mandatory body parts), and
+     * FakeSim does not answer `AgentWearablesRequest`, so tests that wear items must seed it.
+     */
+    private suspend fun syncInitialWearables(sim: FakeSim, session: ViewerSession) {
+        val shapeItemId = UUID.fromString("44444444-0000-4000-8000-000000000001")
+        val shapeAssetId = UUID.fromString("55555555-0000-4000-8000-000000000001")
+        sim.inject(
+            Outgoing(
+                Msg.AgentWearablesUpdate,
+                WireWriter()
+                    .uuid(sim.agent)
+                    .uuid(UUID.randomUUID())
+                    .u32(1L)
+                    .u8(1)
+                    .uuid(shapeItemId)
+                    .uuid(shapeAssetId)
+                    .u8(WearableType.SHAPE.code)
+                    .toByteArray(),
+                true,
+            ),
+        )
+        eventually { session.wornWearables.value[WearableType.SHAPE] }
     }
 
     /** Minimal valid TextureEntry binary payload setting the default texture to [textureId]. */
@@ -454,10 +482,9 @@ class AppearanceBakeCoordinatorTest {
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 10))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
-                sim.inject(Messages.agentWearablesUpdate(sim.agent, UUID.randomUUID(), 1L, listOf(WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID()))))
-                eventually { session.wornWearables.value[WearableType.SHAPE] }
                 session.fetchInventoryFolder(cofId)
                 session.fetchInventoryFolder(receivedFolderId)
+                syncInitialWearables(sim, session)
 
                 // 1. wearItem
                 val shirt = InventoryItem(shirtItemId, clothingFolderId, "SSA Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
@@ -560,8 +587,7 @@ class AppearanceBakeCoordinatorTest {
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 20))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
-                sim.inject(Messages.agentWearablesUpdate(sim.agent, UUID.randomUUID(), 1L, listOf(WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID()))))
-                eventually { session.wornWearables.value[WearableType.SHAPE] }
+                syncInitialWearables(sim, session)
 
                 val shirt = InventoryItem(shirtItemId, clothingFolderId, "Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
                 val pants = InventoryItem(pantsItemId, clothingFolderId, "Pants", 5, 18, "", pantsAssetId, flags = WearableType.PANTS.code)
@@ -912,8 +938,7 @@ class AppearanceBakeCoordinatorTest {
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 14))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
-                sim.inject(Messages.agentWearablesUpdate(sim.agent, UUID.randomUUID(), 1L, listOf(WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID()))))
-                eventually { session.wornWearables.value[WearableType.SHAPE] }
+                syncInitialWearables(sim, session)
 
                 val shirt = InventoryItem(shirtItemId, clothingFolderId, "UDP Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
                 assertTrue(session.wearItem(shirt))
