@@ -208,11 +208,20 @@ class SystemDialogAndCsubTest {
         assertEquals("create", registry.activeSubView(ScreenSubViewRegistry.SCREEN_BUILD))
 
         registry.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
-        registry.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "shape")
+        registry.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "appearance")
         registry.select(ScreenSubViewRegistry.SCREEN_WORLD, "gfx")
         assertEquals("group", registry.activeSubViews.value[ScreenSubViewRegistry.SCREEN_CHAT])
-        assertEquals("shape", registry.activeSubViews.value[ScreenSubViewRegistry.SCREEN_OUTFITS])
+        assertEquals("appearance", registry.activeSubViews.value[ScreenSubViewRegistry.SCREEN_OUTFITS])
         assertEquals("gfx", registry.activeSubViews.value[ScreenSubViewRegistry.SCREEN_WORLD])
+
+        // Removed redundant shape/studio sub-views must be rejected.
+        registry.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "shape")
+        registry.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "studio")
+        assertEquals("appearance", registry.activeSubView(ScreenSubViewRegistry.SCREEN_OUTFITS))
+        assertEquals(
+            listOf("outfits", "appearance"),
+            registry.entriesFor(ScreenSubViewRegistry.SCREEN_OUTFITS).map { it.id },
+        )
 
         // Unknown sub-view id for a registered screen is ignored.
         registry.select(ScreenSubViewRegistry.SCREEN_CHAT, "nonexistent")
