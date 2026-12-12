@@ -83,8 +83,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -233,6 +235,17 @@ object AccessibleControlsDefaults {
         if (!announcement.isNullOrBlank()) {
             contentDescription = announcement
         }
+    }
+
+    /**
+     * Exposes overlay pane announcement and focus traversal grouping (`paneTitle` +
+     * `isTraversalGroup = true`) for modal drawers and sheets (WCAG 2.2 SC 2.4.3, 4.1.2).
+     */
+    fun buildOverlayPaneSemantics(
+        title: String,
+    ): SemanticsPropertyReceiver.() -> Unit = {
+        paneTitle = title
+        isTraversalGroup = true
     }
 
     /**
@@ -1033,6 +1046,17 @@ fun Modifier.linkpointAssertiveAlert(
 ): Modifier = semantics(
     mergeDescendants = mergeDescendants,
     properties = AccessibleControlsDefaults.buildAssertiveAlertSemantics(announcement),
+)
+
+/**
+ * Marks a modal drawer or sheet surface as an accessible overlay pane with a localized
+ * [paneTitle] and focus traversal grouping (`isTraversalGroup = true`) so TalkBack announces
+ * the pane when opened and groups focus traversal within it (WCAG 2.2 SC 2.4.3, 4.1.2).
+ */
+fun Modifier.accessibleOverlayPane(
+    title: String,
+): Modifier = semantics(
+    properties = AccessibleControlsDefaults.buildOverlayPaneSemantics(title),
 )
 
 /**
