@@ -60,10 +60,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.WearOutfitResult
+import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LLWearable
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearableTextureSlotSpec
@@ -88,6 +90,23 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
+
+/**
+ * Resolve the worn attachment point label (e.g. `"Chest"` or `"HUD Top Right"`) for a COF
+ * attachment item by correlating its inventory UUID against live scene objects via `AttachItemID`.
+ * Falls back to [fallback] (`"Attachment"`) when the scene object has not arrived yet.
+ */
+internal fun resolveWornAttachmentLabel(
+    item: InventoryItem,
+    scene: SceneStore,
+    fallback: String,
+): String {
+    val targetId = item.assetId ?: item.id
+    val liveObj = scene.findByAttachItemId(targetId)
+        ?: if (item.id != targetId) scene.findByAttachItemId(item.id) else null
+    val pt = liveObj?.attachmentPoint ?: 0
+    return if (pt > 0) AttachmentPoints.nameOf(pt) else fallback
+}
 
 /**
  * Runs an outfit Wear/Add coroutine action at the UI boundary so recoverable inventory or network
@@ -410,6 +429,13 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
         items(wornWearablesList, key = { "worn_wearable_${it.wearableType.code}_${it.itemId}" }) { worn ->
             val label = worn.name.ifBlank { worn.wearableType.label }
             val isRequiredBodyPart = worn.isMandatoryBodyPart
+            val slotLayers = wornWearables[worn.wearableType].orEmpty()
+            val layerIndex = slotLayers.indexOfFirst { it.itemId == worn.itemId }
+            val slotSubtitle = when {
+                isRequiredBodyPart -> "${worn.wearableType.label} · Required body part"
+                slotLayers.size > 1 && layerIndex >= 0 -> "${worn.wearableType.label} · Layer ${layerIndex + 1}"
+                else -> worn.wearableType.label
+            }
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = cs.surfaceContainerLow,
@@ -428,7 +454,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = if (isRequiredBodyPart) "${worn.wearableType.label} · Required body part" else worn.wearableType.label,
+                            text = slotSubtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
@@ -449,6 +475,9 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             }
         }
         items(wornAttachments, key = { "worn_${it.id}" }) { item ->
+            val fallbackLabel = stringResource(R.string.settings_outfits_appearance_attachment)
+            val resolvedSlotLabel = resolveWornAttachmentLabel(item, host.session.scene, fallbackLabel)
+            val resolvedPointName = if (resolvedSlotLabel != fallbackLabel) resolvedSlotLabel.lowercase() else ""
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = cs.surfaceContainerLow,
@@ -467,11 +496,12 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = stringResource(R.string.settings_outfits_appearance_attachment),
+                            text = resolvedSlotLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("cof_attachment_slot_${item.id}"),
                         )
                     }
                     ThemedHudChip(
@@ -479,7 +509,9 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         icon = Icons.Filled.RemoveCircleOutline,
                         onClick = {
                             val targetId = item.assetId ?: item.id
-                            val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
+                            val pointName = resolvedPointName.ifEmpty {
+                                host.session.resolveAttachmentPointName(targetId).orEmpty()
+                            }
                             val ok = host.session.detachInventoryItem(targetId, pointName)
                             status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
                         },
@@ -593,9 +625,12 @@ private fun AppearanceEditorTab(host: ViewerHost) {
         listOf(WearableType.SHAPE, WearableType.SKIN, WearableType.HAIR, WearableType.EYES)
     }
     val availableSlots = remember(wornWearables) {
-        val wornClothing = wornWearables.keys
-            .filter { !it.isBodyPart }
+        val wornClothing = wornWearables.entries
+            .asSequence()
+            .filter { (slot, layers) -> !slot.isBodyPart && layers.isNotEmpty() }
+            .map { it.key }
             .sortedBy { it.code }
+            .toList()
         baseSlots + wornClothing
     }
 
@@ -644,7 +679,7 @@ private fun AppearanceEditorTab(host: ViewerHost) {
         }
     }
 
-    val wornEntry = wornWearables[selectedSlot]?.firstOrNull()
+    val wornEntry = wornWearables[selectedSlot]?.lastOrNull()
     val wornAssetId = wornEntry?.assetId
 
     LaunchedEffect(selectedSlot, wornAssetId) {

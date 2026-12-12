@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.crystal
 
-import android.provider.Settings
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -19,10 +18,10 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.TeleportPhase
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import kotlin.math.min
 
 object TeleportCrystalHeroDefaults {
@@ -70,13 +69,7 @@ fun TeleportCrystalHero(
     size: Dp = 120.dp,
     contentDescription: String? = TeleportCrystalHeroDefaults.DEFAULT_CONTENT_DESCRIPTION,
 ) {
-    val context = LocalContext.current
-    val animatorScale = remember(context) {
-        runCatching {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-        }.getOrDefault(1f)
-    }
-    val reducedMotion = CrystalLoaderDefaults.isReducedMotion(animatorScale)
+    val reducedMotion = rememberReducedMotionEnabled()
 
     val isFailed = phase == TeleportPhase.FAILED
     val validPct = stepPercent.coerceIn(0f, 100f)

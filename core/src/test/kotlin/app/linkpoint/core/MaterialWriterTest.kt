@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
+import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AlphaMode
@@ -10,9 +11,17 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MAX_MATERIAL_UPDATES
 import app.linkpoint.core.scene.MaterialUpdate
 import app.linkpoint.core.scene.MaterialWriter
+import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -219,5 +228,111 @@ class MaterialWriterTest {
         assertEquals(1f, back.metallicFactor, 0f)
         assertEquals(AlphaMode.OPAQUE, back.alphaMode)
         assertTrue(back.textures.isEmpty())
+    }
+
+    @Test fun simObjectResolvedFaceCountMatchesPrimGeometrySculptAndMesh() {
+        val box = SimObject(localId = 1L, params = PrimParams(pathCurve = 0x10, profileCurve = 1))
+        assertEquals(6, box.resolvedFaceCount())
+
+        val cylinder = SimObject(localId = 2L, params = PrimParams(pathCurve = 0x10, profileCurve = 0))
+        assertEquals(3, cylinder.resolvedFaceCount())
+
+        val sphere = SimObject(localId = 3L, params = PrimParams(pathCurve = 0x20, profileCurve = 5))
+        assertEquals(1, sphere.resolvedFaceCount())
+
+        val sculpt = SimObject(localId = 4L, sculpt = SculptInfo(assetId, type = 1))
+        assertEquals(1, sculpt.resolvedFaceCount())
+
+        val mesh = SimObject(localId = 5L, sculpt = SculptInfo(assetId, type = 5))
+        assertEquals(8, mesh.resolvedFaceCount())
+        assertEquals(4, mesh.resolvedFaceCount(meshFaceCount = 4))
+    }
+
+    @Test fun commitFacesMaterialEditBatchesValidFacesInSingleHttpPost() = runBlocking {
+        val sim = FakeSim()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val modifyCapUrl = "http://sim.test/cap/modify-material-params"
+        var modifyReply = successReply()
+        val modifyPosts = ArrayList<ByteArray>()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
+                HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("ModifyMaterialParams" to modifyCapUrl)).toByteArray(),
+                )
+                modifyCapUrl -> {
+                    modifyPosts += body
+                    modifyReply
+                }
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val session = ViewerSession(
+            http = http,
+            scope = scope,
+            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            val login = LoginResult(
+                agentId = sim.agent.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 42,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "http://sim.test/seed",
+                firstName = "Test",
+                lastName = "Builder",
+                regionX = 256000,
+                regionY = 256256,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = null,
+                inventorySkeleton = emptyList(),
+                mfaHash = null,
+                raw = emptyMap(),
+            )
+            session.connect(login)
+            val deadline = System.currentTimeMillis() + 5000L
+            while (session.capabilities.value["ModifyMaterialParams"] == null && System.currentTimeMillis() < deadline) {
+                delay(20)
+            }
+            assertEquals(modifyCapUrl, session.capabilities.value["ModifyMaterialParams"])
+
+            val mat = GltfMaterial(metallicFactor = 0.65f, roughnessFactor = 0.35f)
+            assertTrue(session.commitFacesMaterialEdit(objectId, listOf(0, 1, 2, 3, 4, 5), mat))
+            assertEquals(1, modifyPosts.size)
+            val elements = elementsOf(modifyPosts[0].toString(Charsets.UTF_8))
+            assertEquals(6, elements.size)
+            assertEquals(listOf(0, 1, 2, 3, 4, 5), elements.map { it["side"] })
+            assertTrue(elements.all { it["object_id"] == objectId && it.containsKey("gltf_json") && !it.containsKey("asset_id") })
+
+            // Empty or all-negative sides must not send an HTTP POST.
+            assertFalse(session.commitFacesMaterialEdit(objectId, emptyList(), mat))
+            assertFalse(session.commitFacesMaterialEdit(objectId, listOf(-1, -2), mat))
+            assertEquals(1, modifyPosts.size)
+
+            // Simulator rejection returns false and clears in-flight guard for subsequent commits.
+            modifyReply = HttpResponse(200, Llsd.toXml(mapOf("success" to false, "message" to "denied")).toByteArray())
+            assertFalse(session.commitFacesMaterialEdit(objectId, listOf(0, 1, 2, 3, 4, 5), mat))
+            assertEquals(2, modifyPosts.size)
+
+            modifyReply = successReply()
+            assertTrue(session.commitFacesMaterialEdit(objectId, listOf(0), mat))
+            assertEquals(3, modifyPosts.size)
+        } finally {
+            scope.cancel()
+            sim.close()
+        }
     }
 }

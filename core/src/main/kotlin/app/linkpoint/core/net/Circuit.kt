@@ -30,11 +30,16 @@ class Circuit @JvmOverloads constructor(
     private val maxResends: Int = 5,
     private val ackIntervalMs: Long = 200,
     private val monotonicClock: () -> Long = { System.nanoTime() / 1_000_000L },
-    private val pingSilenceMs: Long = 10_000,
+    private val pingSilenceMs: Long = -1L,
     private val pingIntervalMs: Long = 5_000,
+    private val pingTimeoutMs: Long = pingIntervalMs,
     private val maxUnansweredPings: Int = 3,
+    maxMissedPings: Int = maxUnansweredPings,
     endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
 ) {
+    private val effectivePingSilenceMs: Long = if (pingSilenceMs >= 0L) pingSilenceMs else pingIntervalMs * 2L
+    private val effectiveMaxMissedPings: Int = maxMissedPings
+
     init {
         val addr = remote.address
             ?: throw EndpointBlockedException("Unresolved UDP circuit address: ${remote.hostString}")
@@ -54,11 +59,15 @@ class Circuit @JvmOverloads constructor(
     private val jobs = ArrayList<Job>()
     @Volatile private var closed = false
     @Volatile var lastReceivedAt: Long = monotonicClock(); private set
-    private var pingSilenceAnchorAt: Long = lastReceivedAt
-    private var lastPingSentAt: Long = 0L
-    private var unansweredPings: Int = 0
+    @Volatile var lastPongAt: Long = 0L; private set
+    @Volatile var lastPingRttMs: Long = -1L; private set
+    @Volatile var unansweredPings: Int = 0; private set
     internal val unansweredPingCount: Int get() = synchronized(pingLock) { unansweredPings }
     @Volatile var isTimedOut: Boolean = false; private set
+    private var pingSilenceAnchorAt: Long = lastReceivedAt
+    private var lastPingId: Int = -1
+    private var lastPingSentAt: Long = 0L
+    private var awaitingPong: Boolean = false
 
     /**
      * When a datagram last arrived on the *current* socket (0 = none yet). [rebind] resets
@@ -81,9 +90,21 @@ class Circuit @JvmOverloads constructor(
     private val _timedOut = MutableSharedFlow<Unit>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val timedOut: SharedFlow<Unit> = _timedOut
 
+    /** Emits the consecutive unanswered ping count when keepalive pings time out. */
+    private val _pingTimeout = MutableSharedFlow<Int>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val pingTimeout: SharedFlow<Int> = _pingTimeout
+
     val localPort: Int get() = socket.localPort
 
     fun start() {
+        val now = monotonicClock()
+        synchronized(pingLock) {
+            pingSilenceAnchorAt = now
+            lastPingSentAt = 0L
+            awaitingPong = false
+            unansweredPings = 0
+            isTimedOut = false
+        }
         jobs += scope.launch(Dispatchers.IO) { sendLoop() }
         jobs += scope.launch(Dispatchers.IO) { receiveLoop() }
         jobs += scope.launch(Dispatchers.IO) { maintenanceLoop() }
@@ -110,6 +131,7 @@ class Circuit @JvmOverloads constructor(
         synchronized(pingLock) {
             pingSilenceAnchorAt = now
             lastPingSentAt = 0L
+            awaitingPong = false
             unansweredPings = 0
             isTimedOut = false
         }
@@ -165,17 +187,18 @@ class Circuit @JvmOverloads constructor(
             synchronized(socketLock) {
                 if (socket === s) lastReceivedOnCurrentSocketAt = if (now == 0L) 1L else now
             }
+            handle(packet, now)
             synchronized(pingLock) {
                 pingSilenceAnchorAt = now
                 lastPingSentAt = 0L
+                awaitingPong = false
                 unansweredPings = 0
                 isTimedOut = false
             }
-            handle(packet)
         }
     }
 
-    private fun handle(p: Packet) {
+    private fun handle(p: Packet, now: Long) {
         for (a in p.acks) pending.remove(a)
         if (p.reliable) {
             toAck.add(p.sequence)
@@ -193,8 +216,20 @@ class Circuit @JvmOverloads constructor(
                 try { repeat(r.u8()) { pending.remove(r.u32().toInt()) } } catch (_: IllegalArgumentException) { /* truncated ack list */ }
             }
             Msg.StartPingCheck -> if (p.body.isNotEmpty()) send(Messages.completePingCheck(p.body[0].toInt() and 0xFF))
-            Msg.CompletePingCheck -> Unit
+            Msg.CompletePingCheck -> if (p.body.isNotEmpty()) handleCompletePingCheck(p.body[0].toInt() and 0xFF, now)
             else -> _messages.tryEmit(Received(p.messageId, p.body))
+        }
+    }
+
+    private fun handleCompletePingCheck(pingId: Int, now: Long) {
+        synchronized(pingLock) {
+            lastPongAt = now
+            if (awaitingPong && pingId == lastPingId) {
+                lastPingRttMs = (now - lastPingSentAt).coerceAtLeast(0L)
+            }
+            awaitingPong = false
+            unansweredPings = 0
+            isTimedOut = false
         }
     }
 
@@ -210,33 +245,39 @@ class Circuit @JvmOverloads constructor(
     }
 
     private fun checkPing(now: Long) {
-        var shouldSendPing = false
-        var shouldEmitTimeout = false
+        if (pingIntervalMs <= 0L || closed) return
+        var pingToSendId = -1
+        var timedOutCount = 0
         synchronized(pingLock) {
             if (isTimedOut) return
             if (unansweredPings == 0) {
-                if (now - pingSilenceAnchorAt >= pingSilenceMs) {
+                if (now - pingSilenceAnchorAt >= effectivePingSilenceMs) {
                     unansweredPings = 1
                     lastPingSentAt = now
-                    shouldSendPing = true
+                    awaitingPong = true
+                    pingToSendId = pingId.incrementAndGet() and 0xFF
+                    lastPingId = pingToSendId
                 }
-            } else if (now - lastPingSentAt >= pingIntervalMs) {
-                if (unansweredPings >= maxUnansweredPings) {
+            } else if (now - lastPingSentAt >= pingTimeoutMs) {
+                if (unansweredPings >= effectiveMaxMissedPings) {
                     isTimedOut = true
-                    shouldEmitTimeout = true
+                    awaitingPong = false
+                    timedOutCount = unansweredPings
                 } else {
                     unansweredPings++
                     lastPingSentAt = now
-                    shouldSendPing = true
+                    awaitingPong = true
+                    pingToSendId = pingId.incrementAndGet() and 0xFF
+                    lastPingId = pingToSendId
                 }
             }
         }
-        if (shouldSendPing) {
-            val id = pingId.incrementAndGet() and 0xFF
+        if (pingToSendId >= 0) {
             val oldest = pending.keys.minOrNull() ?: 0
-            send(Messages.startPingCheck(id, oldest))
-        } else if (shouldEmitTimeout) {
+            send(Messages.startPingCheck(pingToSendId, oldest))
+        } else if (timedOutCount > 0) {
             _timedOut.tryEmit(Unit)
+            _pingTimeout.tryEmit(timedOutCount)
         }
     }
 

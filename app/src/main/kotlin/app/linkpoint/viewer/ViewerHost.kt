@@ -49,10 +49,12 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.core.scene.WaypointTarget
+import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.login.Grid
@@ -70,9 +72,12 @@ import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.model.ViewerNotice
+import app.linkpoint.core.net.AutoReconnectController
+import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.net.OkHttpViewerHttp
@@ -98,7 +103,9 @@ import app.linkpoint.core.tools.AoSet
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.core.tools.LovenseApiResult
 import app.linkpoint.core.tools.LovenseConfig
+import app.linkpoint.core.tools.LovenseStatusSnapshot
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.SlurlDestination
@@ -447,8 +454,6 @@ class ViewerHost(
     val pendingMapRegionQuery = MutableStateFlow<String?>(null)
     /** Persistent toggle controlling whether the global Favorites bar is shown below the top header. */
     val showFavoritesBar = MutableStateFlow(prefs.showFavoritesBar)
-    /** Pending `LoadURL` / `IM_GOTO_URL` notification awaiting user host confirmation in `LoadUrlCautionModal`. */
-    val pendingWebLinkModal = MutableStateFlow<app.linkpoint.core.model.NotificationRecord?>(null)
 
     fun openNotificationDrawer() {
         notificationDrawerOpen.value = true
@@ -488,14 +493,6 @@ class ViewerHost(
             pendingMapRegionQuery.value = null
         }
         return current
-    }
-
-    fun openWebLinkCaution(record: app.linkpoint.core.model.NotificationRecord) {
-        pendingWebLinkModal.value = record
-    }
-
-    fun dismissWebLinkCaution() {
-        pendingWebLinkModal.value = null
     }
     val textures = TextureFetcher(
         http = http,
@@ -538,6 +535,37 @@ class ViewerHost(
     val parcelAudio = ParcelAudioPlayer(app, session, prefs, scope, audioSettings, streamingCache)
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
     val uiSounds = LocalUiSounds(scope, audioSettings)
+    /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
+    val notificationPresentation = NotificationPresentationCoordinator(
+        scope = scope,
+        isDoNotDisturb = { session.doNotDisturb.value },
+        onPlayAlertSound = { uiSounds.play(UiSoundEffect.ALERT) },
+        onMarkNotificationRead = { session.markNotificationRead(it) },
+    )
+    /** Active floating non-modal simulator alert toasts (capped at 2). */
+    val activeAlertToasts = notificationPresentation.activeAlertToasts
+    /** Queued modal simulator alerts (`modal = true` or `ImDialog.MESSAGE_BOX`). */
+    val pendingModalAlerts = notificationPresentation.pendingModalAlerts
+    /** Currently presented modal simulator alert awaiting explicit `OK` acknowledgment. */
+    val activeModalAlert = notificationPresentation.activeModalAlert
+    /** Pending `LoadURL` / `IM_GOTO_URL` notification awaiting user host confirmation in `LoadUrlCautionModal`. */
+    val pendingWebLinkModal = notificationPresentation.pendingWebLinkModal
+
+    fun dismissAlertToast(id: String) {
+        notificationPresentation.dismissAlertToast(id)
+    }
+
+    fun acknowledgeModalAlert(id: String) {
+        notificationPresentation.acknowledgeModalAlert(id)
+    }
+
+    fun openWebLinkCaution(record: app.linkpoint.core.model.NotificationRecord) {
+        notificationPresentation.openWebLinkCaution(record)
+    }
+
+    fun dismissWebLinkCaution(markRead: Boolean = true) {
+        notificationPresentation.dismissWebLinkCaution(markRead = markRead)
+    }
     val loginUi = MutableStateFlow<LoginUi>(LoginUi.Idle)
     /** Last unexpected disconnect reason preserved across the transition back to LoginScreen. */
     val lastDisconnectNotice = MutableStateFlow<DisconnectNotice?>(null)
@@ -582,6 +610,9 @@ class ViewerHost(
     val glowOn = MutableStateFlow(prefs.glowOn)
     /** Firestorm-compatible RLVa toggle — strictly OFF by default. */
     val rlvaEnabled = MutableStateFlow(prefs.rlvaEnabled)
+    /** Opt-in Lovense Standard API local bridge configuration — strictly OFF by default. */
+    val lovenseConfig = MutableStateFlow(prefs.loadLovenseConfig())
+    val lovenseStatus: StateFlow<LovenseStatusSnapshot> get() = session.lovenseStatus
     /** Policy controlling which object owners may issue RLVa `@commands` — defaults to [RlvaOwnerVerificationMode.OWNER_ONLY]. */
     val rlvaOwnerVerificationMode = MutableStateFlow(prefs.rlvaOwnerVerificationMode)
     /** User-configured allowlist of trusted foreign owner UUIDs for [RlvaOwnerVerificationMode.TRUSTED_OWNERS]. */
@@ -626,17 +657,20 @@ class ViewerHost(
     val powerAndWifiLocks: PowerAndWifiLockManager = PowerAndWifiLockManager.create(app)
     /** Counted UI Activity tracker decoupling session persistence from Activity lifecycles. */
     val lifecycleTracker: SessionLifecycleTracker = SessionLifecycleTracker(
-        onTransition = { inForeground -> onAppForegroundChanged(inForeground) },
+        onTransition = { visible -> onAppForegroundChanged(visible) },
     )
     val visibleActivityCount: StateFlow<Int> = lifecycleTracker.visibleActivityCount
     /** True while at least one UI Activity is started; message notifications post only when false. */
     val appInForeground: StateFlow<Boolean> = lifecycleTracker.appInForeground
 
+    /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
     fun onActivityStarted() = lifecycleTracker.onActivityStarted()
 
+    /** Called from Activity.onStop() to start the ~10s AgentPause debounce once no UI is visible. */
     fun onActivityStopped() = lifecycleTracker.onActivityStopped()
 
     private fun onAppForegroundChanged(inForeground: Boolean) {
+        session.setAppForeground(inForeground)
         chatNotifications.setAppInForeground(inForeground)
         bugReporter.recordBreadcrumb("lifecycle", if (inForeground) "App entered foreground" else "App moved to background")
         session.setForeground(inForeground)
@@ -708,7 +742,13 @@ class ViewerHost(
     @Volatile private var retainedName: String = ""
     @Volatile private var retainedSecret: String = ""
     @Volatile private var wasConnected = false
-    private var autoReconnectJob: kotlinx.coroutines.Job? = null
+    @Volatile private var lastDisconnectWasKick = false
+    private val autoReconnectController = AutoReconnectController(
+        scope = scope,
+        networkMonitor = networkMonitor,
+    )
+    /** Observable bounded exponential-backoff auto-reconnect state for UI banners and ViewerService. */
+    val autoReconnectState: StateFlow<AutoReconnectState> = autoReconnectController.state
     /** Active 3D rendering backend (Filament PBR or Lumiya-inspired OpenGL ES 3.0/2.0). */
     val renderEngineBackend = MutableStateFlow(
         RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
@@ -755,6 +795,8 @@ class ViewerHost(
     val quickTouchEnabled = MutableStateFlow(prefs.quickTouchEnabled)
     /** Tactile haptic feedback for 3D viewport interactions, HUD controls, and settings toggles. */
     val hapticFeedbackEnabled = MutableStateFlow(prefs.hapticFeedbackEnabled)
+    /** In-app reduced motion preference that suppresses non-essential animations alongside system settings. */
+    val reduceMotionEnabled = MutableStateFlow(prefs.reduceMotionEnabled)
     /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
     val crtEffectsEnabled = MutableStateFlow(prefs.crtEffectsEnabled)
     /** Optional Liquid Glass AGSL refractive shaders, frosted backdrop blur, and silk wave atmosphere. */
@@ -780,6 +822,8 @@ class ViewerHost(
     val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
     /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
     val pendingTeleportPrompt = MutableStateFlow<SlurlDestination?>(null)
+    /** SLurl destination queued from chat or social cards to prefill and view on the World Map tab. */
+    val pendingMapDestination = MutableStateFlow<SlurlDestination?>(null)
     /** Pending `secondlife:///app/chat/<channel>/<text>` command awaiting explicit user confirmation. */
     val pendingChatCommandPrompt = MutableStateFlow<PendingChatCommand?>(null)
     /** In-app group profile inspector opened via a `secondlife:///app/group/<uuid>/about` URI. */
@@ -813,9 +857,6 @@ class ViewerHost(
     val phototoolsSkyState = MutableStateFlow(PhototoolsSkyState())
     /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops. */
     val cinematicLook = MutableStateFlow(prefs.loadCinematicLook())
-    /** Opt-in Lovense local bridge configuration (strictly disabled by default). */
-    val lovenseConfig = MutableStateFlow(prefs.loadLovenseConfig())
-    val lovenseStatus get() = session.lovenseStatus
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
     val avatarPoseState = MutableStateFlow(AvatarPoseState.INACTIVE)
     val customPosePresets = MutableStateFlow(AvatarPoser.parsePresets(prefs.savedPosePresetsJson))
@@ -869,6 +910,7 @@ class ViewerHost(
         session.voice.setPttToggleMode(prefs.voicePttToggleMode)
         session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
         session.setRlvaEnabled(prefs.rlvaEnabled)
+        session.configureLovense(lovenseConfig.value)
         session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
         session.setRlvaTrustedOwners(rlvaTrustedOwners.value)
         backgroundCache.start()
@@ -931,6 +973,12 @@ class ViewerHost(
                                 session.probeOrReconnectAfterHandover()
                             }
                         }
+                        session.voice.onNetworkHandover()
+                        scope.launch {
+                            withContext(Dispatchers.Main) {
+                                parcelAudio.reconnectActiveStreams()
+                            }
+                        }
                     } else if (st == ConnectionState.RECONNECTING) {
                         bugReporter.recordBreadcrumb("network", "Network restored while reconnecting (gen=$gen); rebinding transport")
                         scope.launch {
@@ -972,7 +1020,10 @@ class ViewerHost(
                     powerAndWifiLocks.syncWifiLock(keepWifiOn = keepWifiOn.value, sessionActive = true)
                     wasConnected = true
                     userInitiatedLogout = false
+                    lastDisconnectWasKick = false
+                    autoReconnectController.cancel()
                     lastDisconnectNotice.value = null
+                    updateForegroundServiceStatus("Connected")
                     bugReporter.onLoginCompleted()
                     if (ViewerService.isRunning) {
                         ViewerService.updateNotification(context = app, statusText = "Connected")
@@ -990,13 +1041,25 @@ class ViewerHost(
                     evaluateAoNow()
                     syncForegroundService()
                 }
+                if (st == ConnectionState.RECONNECTING) {
+                    updateForegroundServiceStatus("Reconnecting…")
+                }
                 if (st == ConnectionState.DISCONNECTED) {
                     powerAndWifiLocks.releaseHandshakeWakeLock("session_reconnecting")
                     errorRecoveryManager.clearActiveError()
                     val reconnectAlreadyScheduled =
-                        autoReconnectJob?.isActive == true && userWantsConnected && autoReconnect.value
+                        isAutoReconnectActive() &&
+                            userWantsConnected &&
+                            autoReconnect.value &&
+                            !userInitiatedLogout &&
+                            !lastDisconnectWasKick
                     val canStartAutoReconnect =
-                        wasConnected && userWantsConnected && autoReconnect.value && !userInitiatedLogout && hasAutoReconnectCredentials()
+                        wasConnected &&
+                            userWantsConnected &&
+                            autoReconnect.value &&
+                            !userInitiatedLogout &&
+                            !lastDisconnectWasKick &&
+                            canAutoReconnect()
                     val willAutoReconnect = reconnectAlreadyScheduled || canStartAutoReconnect
                     if (!willAutoReconnect) {
                         stopViewerService()
@@ -1004,9 +1067,11 @@ class ViewerHost(
                         stopSessionForegroundService()
                     }
                     userInitiatedLogout = false
+                    lastDisconnectWasKick = false
                     hoverSyncJob?.cancel()
                     localHoverHeight.value = 0f
                     pendingTeleportPrompt.value = null
+                    pendingMapDestination.value = null
                     pendingChatCommandPrompt.value = null
                     groupInspectorJob?.cancel()
                     groupInspectorState.value = null
@@ -1019,7 +1084,7 @@ class ViewerHost(
                     notificationDrawerOpen.value = false
                     placesDrawerOpen.value = false
                     pendingMapRegionQuery.value = null
-                    pendingWebLinkModal.value = null
+                    notificationPresentation.reset()
                     subViews.reset()
                     unpackProgress.value = UnpackProgressState.Idle
                     miniMapState.update { it.copy(activeWaypoint = null) }
@@ -1057,7 +1122,6 @@ class ViewerHost(
                 busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
             ),
         )
-        session.lovense.updateConfig(lovenseConfig.value)
         // Drive built-in client-side Animation Overrider whenever locomotion or AO profile changes.
         scope.launch {
             kotlinx.coroutines.flow.combine(
@@ -1077,6 +1141,12 @@ class ViewerHost(
                 if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled) {
                     evaluateAoNow()
                 }
+            }
+        }
+        // Route live incoming simulator alerts and LoadURL records to toasts, modal dialogs, and sound cues.
+        scope.launch {
+            session.liveNotifications.collect { record ->
+                notificationPresentation.onLiveNotification(record)
             }
         }
         // Play UI sound cues for unmuted incoming 1-to-1 IMs (respecting Do Not Disturb).
@@ -1246,6 +1316,9 @@ class ViewerHost(
                     }
                     is ViewerNotice.Disconnected -> {
                         bugReporter.recordBreadcrumb("session", "Disconnected: ${notice.reason}")
+                        if (notice.kicked) {
+                            lastDisconnectWasKick = true
+                        }
                         if (!userInitiatedLogout) {
                             lastDisconnectNotice.value = DisconnectNotice(
                                 reason = notice.reason,
@@ -1283,6 +1356,22 @@ class ViewerHost(
                             details = "attempts=${err.attempts}; details=${err.details ?: emptyMap<String, String>()}",
                         )
                     }
+                }
+            }
+        }
+        // Keep ViewerService foreground notification status synchronized with auto-reconnect state.
+        scope.launch {
+            autoReconnectState.collect { st ->
+                when (st) {
+                    is AutoReconnectState.WaitingForNetwork -> syncForegroundService(statusOverride = "Waiting for network…")
+                    is AutoReconnectState.Scheduled -> syncForegroundService(statusOverride = "Reconnecting (${st.attempt}/${st.maxAttempts})…")
+                    is AutoReconnectState.Attempting -> syncForegroundService(statusOverride = "Reconnecting (${st.attempt}/${st.maxAttempts})…")
+                    is AutoReconnectState.Exhausted -> {
+                        if (session.state.value == ConnectionState.DISCONNECTED) {
+                            stopSessionForegroundService()
+                        }
+                    }
+                    AutoReconnectState.Idle -> Unit
                 }
             }
         }
@@ -1350,6 +1439,8 @@ class ViewerHost(
         val effectiveGrid = if (localHosting != null) grid.copy(loginUrl = localHosting.loginUrl) else grid
         val effectivePassword = localSecret ?: password
         userWantsConnected = true
+        lastDisconnectWasKick = false
+        autoReconnectController.resetIfExhausted()
         retainedGrid = grid
         retainedName = name
         retainedSecret = if (localSecret != null) "" else password
@@ -1372,7 +1463,7 @@ class ViewerHost(
                     )
                     if (readyStatus is LocalGridStatus.Failed) {
                         loginUi.value = LoginUi.Failed(readyStatus.message)
-                        if (session.state.value == ConnectionState.DISCONNECTED && autoReconnectJob?.isActive != true) {
+                        if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
                             stopSessionForegroundService()
                         }
                         return@launch
@@ -1449,17 +1540,17 @@ class ViewerHost(
                 } else {
                     loginUi.value = LoginUi.Failed(e.message, code = e.code)
                 }
-                if (session.state.value == ConnectionState.DISCONNECTED && autoReconnectJob?.isActive != true) {
+                if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
                     stopSessionForegroundService()
                 }
             } catch (e: IllegalArgumentException) {
                 loginUi.value = LoginUi.Failed(e.message ?: "Check the details you entered")
-                if (session.state.value == ConnectionState.DISCONNECTED && autoReconnectJob?.isActive != true) {
+                if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
                     stopSessionForegroundService()
                 }
             } catch (e: Exception) {
                 loginUi.value = LoginUi.Failed("Could not connect: ${e.message ?: e::class.simpleName}")
-                if (session.state.value == ConnectionState.DISCONNECTED && autoReconnectJob?.isActive != true) {
+                if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
                     stopSessionForegroundService()
                 }
             } finally {
@@ -1473,13 +1564,12 @@ class ViewerHost(
         }
     }
 
-    /** Immediately cancels any in-flight login HTTP request, region handshake, or logout wait. */
+    /** Immediately cancels any in-flight login HTTP request, auto-reconnect loop, region handshake, or logout wait. */
     fun cancelLogin() {
         userWantsConnected = false
+        autoReconnectController.cancel()
         loginJob?.cancel()
         loginJob = null
-        autoReconnectJob?.cancel()
-        autoReconnectJob = null
         loginUi.value = LoginUi.Idle
         if (session.state.value == ConnectionState.CONNECTING || session.state.value == ConnectionState.LOGGING_OUT) {
             userInitiatedLogout = true
@@ -1761,17 +1851,17 @@ class ViewerHost(
         }
     }
 
-    /**
-     * Lumiya Reconnect(): after an unexpected disconnect, re-login at "last"
-     * with the retained credentials, up to 10 attempts. Stops on explicit
-     * logout, MFA demand, or success. The foreground service notification
-     * shows the reconnecting state meanwhile.
-     */
-    private fun hasAutoReconnectCredentials(): Boolean {
+    private fun canAutoReconnect(): Boolean {
         val grid = retainedGrid ?: return false
-        val name = retainedName
-        val secret = retainedSecret.ifEmpty { prefs.savedPassword(grid.key, name) }
-        return name.isNotBlank() && secret.isNotEmpty()
+        val secret = retainedSecret.ifEmpty { prefs.savedPassword(grid.key, retainedName) }
+        return retainedName.isNotBlank() && secret.isNotEmpty()
+    }
+
+    private fun isAutoReconnectActive(): Boolean =
+        autoReconnectState.value.let { it != AutoReconnectState.Idle && it !is AutoReconnectState.Exhausted }
+
+    private fun updateForegroundServiceStatus(status: String) {
+        syncForegroundService(statusOverride = status)
     }
 
     private fun stopViewerService() {
@@ -1822,74 +1912,77 @@ class ViewerHost(
         }
     }
 
+    /**
+     * Lumiya Reconnect(): after an unexpected disconnect, re-login at "last"
+     * with the retained credentials using bounded exponential backoff (up to 10 attempts).
+     * Pauses while offline, wakes early on network handover, and stops on explicit
+     * logout, MFA demand, or success while keeping [ViewerService] alive throughout.
+     */
     private fun scheduleAutoReconnect() {
-        if (autoReconnectJob?.isActive == true) return
         val grid = retainedGrid ?: return
         val name = retainedName
         val secret = retainedSecret.ifEmpty { prefs.savedPassword(grid.key, name) }
         val hasLocalSecret = grid.key == Grid.LOCAL.key && LocalGridRuntime.activeSecret() != null
         if (name.isBlank() || (secret.isEmpty() && !hasLocalSecret)) return
-        autoReconnectJob = scope.launch {
-            connectivityObserver.start()
-            try {
-                repeat(10) { attempt ->
-                    if (!userWantsConnected || !autoReconnect.value) return@launch
-                    if (session.state.value == ConnectionState.CONNECTED) return@launch
-                    if (!networkMonitor.isOnline.value) {
-                        bugReporter.recordBreadcrumb("session", "Auto-reconnect waiting for network connectivity")
-                        withContext(Dispatchers.Main) {
-                            ViewerService.updateNotification(context = app, statusText = "Waiting for network…")
-                        }
-                        networkMonitor.isOnline.first { it }
-                        if (!userWantsConnected || !autoReconnect.value) return@launch
-                        if (session.state.value == ConnectionState.CONNECTED) return@launch
+        connectivityObserver.start()
+        autoReconnectController.start(
+            shouldContinue = {
+                userWantsConnected &&
+                    autoReconnect.value &&
+                    session.state.value != ConnectionState.CONNECTED
+            },
+            onAttemptStarting = { attempt, maxAttempts ->
+                bugReporter.recordBreadcrumb("session", "Auto-reconnect attempt $attempt/$maxAttempts")
+            },
+            attemptReconnect = {
+                if (!userWantsConnected || session.state.value != ConnectionState.DISCONNECTED) {
+                    return@start if (session.state.value == ConnectionState.CONNECTED) {
+                        ReconnectAttemptResult.CONNECTED
+                    } else {
+                        ReconnectAttemptResult.ABORT
                     }
-                    bugReporter.recordBreadcrumb("session", "Auto-reconnect attempt ${attempt + 1}")
-                    withContext(Dispatchers.Main) {
-                        val updated = ViewerService.updateNotification(
-                            context = app,
-                            statusText = "Reconnecting…",
-                        )
-                        if (!updated && appInForeground.value) {
-                            startOrUpdateViewerService(statusText = "Reconnecting…")
-                        }
-                    }
-                    delay(3_000L)
-                    if (!userWantsConnected || session.state.value != ConnectionState.DISCONNECTED) return@launch
-                    val shouldStopAfterAttempt = powerAndWifiLocks.withWakeLock("auto_reconnect_attempt") {
-                        login(
-                            grid = grid,
-                            name = name,
-                            password = secret,
-                            remember = true,
-                            start = "last",
-                            mfaToken = "",
-                            savePassword = prefs.savePasswordEnabled,
-                            tosAccepted = true,
-                        )
-                        // Wait for the attempt to resolve.
-                        var waitedMs = 0L
-                        while (waitedMs < 45_000L && userWantsConnected) {
-                            if (session.state.value == ConnectionState.CONNECTED) return@withWakeLock true
-                            val ui = loginUi.value
-                            if (ui is LoginUi.NeedsMfa) {
-                                stopViewerService()
-                                return@withWakeLock true
-                            }
-                            if (ui is LoginUi.Failed && session.state.value == ConnectionState.DISCONNECTED) break
-                            delay(500L); waitedMs += 500L
-                        }
-                        session.state.value == ConnectionState.CONNECTED
-                    }
-                    if (shouldStopAfterAttempt) return@launch
                 }
-                bugReporter.recordBreadcrumb("session", "Auto-reconnect gave up after 10 attempts")
-            } finally {
+                powerAndWifiLocks.withWakeLock("auto_reconnect_attempt") {
+                    login(
+                        grid = grid,
+                        name = name,
+                        password = secret,
+                        remember = true,
+                        start = "last",
+                        mfaToken = "",
+                        savePassword = prefs.savePasswordEnabled,
+                        tosAccepted = true,
+                    )
+                    var waitedMs = 0L
+                    while (waitedMs < 45_000L && userWantsConnected) {
+                        if (session.state.value == ConnectionState.CONNECTED) {
+                            return@withWakeLock ReconnectAttemptResult.CONNECTED
+                        }
+                        val ui = loginUi.value
+                        if (ui is LoginUi.NeedsMfa) {
+                            stopViewerService()
+                            return@withWakeLock ReconnectAttemptResult.ABORT
+                        }
+                        if (ui is LoginUi.Failed && session.state.value == ConnectionState.DISCONNECTED) {
+                            return@withWakeLock ReconnectAttemptResult.RETRY
+                        }
+                        delay(500L)
+                        waitedMs += 500L
+                    }
+                    if (session.state.value == ConnectionState.CONNECTED) {
+                        ReconnectAttemptResult.CONNECTED
+                    } else {
+                        ReconnectAttemptResult.RETRY
+                    }
+                }
+            },
+            onExhausted = { attempts ->
+                bugReporter.recordBreadcrumb("session", "Auto-reconnect gave up after $attempts attempts")
                 if (session.state.value == ConnectionState.DISCONNECTED) {
                     stopViewerService()
                 }
-            }
-        }
+            },
+        )
     }
 
     fun setActiveChatView(view: ActiveChatView) {
@@ -2063,7 +2156,7 @@ class ViewerHost(
     fun logout() {
         userWantsConnected = false
         retainedSecret = ""
-        autoReconnectJob?.cancel()
+        autoReconnectController.cancel()
         userInitiatedLogout = true
         lastDisconnectNotice.value = null
         chatNotifications.clearAll()
@@ -2073,6 +2166,7 @@ class ViewerHost(
             profileTarget.value = null
             peopleHubTab.value = null
             pendingTeleportPrompt.value = null
+            pendingMapDestination.value = null
             pendingChatCommandPrompt.value = null
             groupInspectorJob?.cancel()
             groupInspectorState.value = null
@@ -2081,7 +2175,7 @@ class ViewerHost(
             notificationDrawerOpen.value = false
             placesDrawerOpen.value = false
             pendingMapRegionQuery.value = null
-            pendingWebLinkModal.value = null
+            notificationPresentation.reset()
             subViews.reset()
             session.logout()
             stopSessionForegroundService()
@@ -2143,6 +2237,35 @@ class ViewerHost(
     fun clearRecentTeleportLocations() {
         prefs.clearRecentTeleportLocations(prefs.gridKey)
         recentTeleportLocations.value = emptyList()
+    }
+
+    /** Switch to the Map tab and prefill [dest] so the resident can inspect or teleport from the map. */
+    fun openLocationOnMap(dest: SlurlDestination) {
+        pendingMapDestination.value = dest
+        requestAppNavigation(tab = "MAP")
+    }
+
+    fun consumePendingMapDestination() {
+        pendingMapDestination.value = null
+    }
+
+    /** Save an explicit SLurl destination into persisted recent teleport locations for quick access. */
+    fun saveLandmarkDestination(dest: SlurlDestination) {
+        val activeGrid = prefs.gridKey
+        val entry = TeleportHistoryEntry(
+            regionName = dest.region,
+            regionHandle = 0L,
+            x = dest.x.toFloat(),
+            y = dest.y.toFloat(),
+            z = dest.z.toFloat(),
+            timestampMs = System.currentTimeMillis(),
+        )
+        val merged = TeleportHistoryFilter.mergeRecent(
+            incoming = listOf(entry),
+            existing = prefs.loadRecentTeleportLocations(activeGrid),
+        )
+        prefs.saveRecentTeleportLocations(activeGrid, merged)
+        recentTeleportLocations.value = merged
     }
 
     /** Central URI router shared by external `ACTION_VIEW` intents and inline chat/notice links. */
@@ -2361,6 +2484,78 @@ class ViewerHost(
         session.setRlvaEnabled(on)
     }
 
+    fun setLovenseEnabled(on: Boolean) {
+        prefs.lovenseEnabled = on
+        val updated = lovenseConfig.value.copy(enabled = on).normalized()
+        lovenseConfig.value = updated
+        session.configureLovense(updated)
+    }
+
+    fun updateLovenseEndpoint(
+        host: String,
+        httpPort: Int,
+        httpsPort: Int,
+        useHttps: Boolean,
+    ) {
+        val cleanHost = host.trim().ifBlank { LovenseConfig.DEFAULT_HOST }
+        val cleanHttpPort = httpPort.coerceIn(1, 65535)
+        val cleanHttpsPort = httpsPort.coerceIn(1, 65535)
+        prefs.lovenseHost = cleanHost
+        prefs.lovenseHttpPort = cleanHttpPort
+        prefs.lovenseHttpsPort = cleanHttpsPort
+        prefs.lovenseUseHttps = useHttps
+        val updated = lovenseConfig.value.copy(
+            host = cleanHost,
+            httpPort = cleanHttpPort,
+            httpsPort = cleanHttpsPort,
+            useHttps = useHttps,
+        ).normalized()
+        lovenseConfig.value = updated
+        session.configureLovense(updated)
+    }
+
+    fun setLovenseIntensityCap(cap: Int) {
+        val clamped = cap.coerceIn(LovenseConfig.MIN_INTENSITY_CAP, LovenseConfig.MAX_INTENSITY_CAP)
+        prefs.lovenseIntensityCap = clamped
+        val updated = lovenseConfig.value.copy(intensityCap = clamped).normalized()
+        lovenseConfig.value = updated
+        session.configureLovense(updated)
+    }
+
+    suspend fun discoverLovenseToys(): LovenseApiResult = session.lovense.discoverToys()
+
+    suspend fun sendLovenseTestPulse(): LovenseApiResult = session.lovense.sendTestPulse()
+
+    fun panicStopLovense() = session.lovense.panicStop()
+
+    fun resumeLovense() = session.lovense.resume()
+
+    fun approveLovensePrompt(
+        objectId: UUID,
+        approveOwnerForSession: Boolean = false,
+        trustOwnerPermanently: Boolean = false,
+    ) {
+        val updatedTrusted = session.lovense.approvePrompt(
+            objectId = objectId,
+            approveOwnerForSession = approveOwnerForSession,
+            trustOwnerPermanently = trustOwnerPermanently,
+        )
+        if (trustOwnerPermanently) {
+            prefs.saveLovenseTrustedOwners(updatedTrusted)
+            lovenseConfig.value = lovenseConfig.value.copy(trustedOwners = updatedTrusted)
+        }
+    }
+
+    fun denyLovensePrompt(objectId: UUID) = session.lovense.denyPrompt(objectId)
+
+    fun revokeLovenseObject(objectId: UUID) = session.lovense.revokeObject(objectId)
+
+    fun revokeLovenseOwner(ownerId: UUID) {
+        val updatedTrusted = session.lovense.revokeOwner(ownerId)
+        prefs.saveLovenseTrustedOwners(updatedTrusted)
+        lovenseConfig.value = lovenseConfig.value.copy(trustedOwners = updatedTrusted)
+    }
+
     fun setRlvaOwnerVerificationMode(mode: RlvaOwnerVerificationMode) {
         prefs.rlvaOwnerVerificationMode = mode
         rlvaOwnerVerificationMode.value = mode
@@ -2457,7 +2652,17 @@ class ViewerHost(
         keepWorldSceneInBackground.value = enabled
     }
 
-    fun setAutoReconnect(on: Boolean) { prefs.autoReconnect = on; autoReconnect.value = on }
+    fun setAutoReconnect(on: Boolean) {
+        prefs.autoReconnect = on
+        autoReconnect.value = on
+        if (!on) {
+            autoReconnectController.cancel()
+            if (session.state.value == ConnectionState.DISCONNECTED) {
+                stopSessionForegroundService()
+            }
+        }
+    }
+
     fun setKeepWifiOn(on: Boolean) {
         prefs.keepWifiOn = on
         keepWifiOn.value = on
@@ -2527,17 +2732,13 @@ class ViewerHost(
     }
 
     // ---- Lovense Local Bridge (Opt-In, strictly OFF by default) ----
-    fun setLovenseEnabled(enabled: Boolean) {
-        updateLovenseConfig(lovenseConfig.value.copy(enabled = enabled))
-    }
-
     fun updateLovenseConfig(next: LovenseConfig) {
         val clamped = next.copy(
             host = next.host.trim().ifBlank { LovenseConfig.DEFAULT_HOST },
             httpPort = next.httpPort.coerceIn(1, 65535),
             httpsPort = next.httpsPort.coerceIn(1, 65535),
             intensityCap = next.intensityCap.coerceIn(LovenseConfig.MIN_INTENSITY_CAP, LovenseConfig.MAX_INTENSITY_CAP),
-        )
+        ).normalized()
         prefs.lovenseEnabled = clamped.enabled
         prefs.lovenseHost = clamped.host
         prefs.lovenseHttpPort = clamped.httpPort
@@ -2546,46 +2747,10 @@ class ViewerHost(
         prefs.lovenseIntensityCap = clamped.intensityCap
         prefs.saveLovenseTrustedOwners(clamped.trustedOwners)
         lovenseConfig.value = clamped
-        session.lovense.updateConfig(clamped)
-    }
-
-    fun approveLovensePrompt(
-        objectId: UUID,
-        approveOwnerForSession: Boolean = false,
-        trustOwnerPermanently: Boolean = false,
-    ) {
-        val trusted = session.lovense.approvePrompt(
-            objectId = objectId,
-            approveOwnerForSession = approveOwnerForSession,
-            trustOwnerPermanently = trustOwnerPermanently,
-        )
-        if (trusted != lovenseConfig.value.trustedOwners) {
-            prefs.saveLovenseTrustedOwners(trusted)
-            lovenseConfig.update { it.copy(trustedOwners = trusted) }
-        }
-    }
-
-    fun denyLovensePrompt(objectId: UUID) {
-        session.lovense.denyPrompt(objectId)
-    }
-
-    fun panicStopLovense() {
-        session.lovense.panicStop()
-    }
-
-    fun resumeLovense() {
-        session.lovense.resume()
+        session.configureLovense(clamped)
     }
 
     fun lovenseResume() = resumeLovense()
-
-    fun discoverLovenseToys() {
-        scope.launch { runCatching { session.lovense.discoverToys() } }
-    }
-
-    fun sendLovenseTestPulse() {
-        scope.launch { runCatching { session.lovense.sendTestPulse() } }
-    }
 
     // ---- Black Dragon–Inspired Avatar Poser Studio ----
     fun setAvatarPoserEnabled(enabled: Boolean) {
@@ -3059,6 +3224,11 @@ class ViewerHost(
         hapticFeedbackEnabled.value = enabled
     }
 
+    fun setReduceMotionEnabled(enabled: Boolean) {
+        prefs.reduceMotionEnabled = enabled
+        reduceMotionEnabled.value = enabled
+    }
+
     fun setDeveloperModeEnabled(enabled: Boolean) {
         prefs.developerModeEnabled = enabled
         developerModeEnabled.value = enabled
@@ -3425,6 +3595,16 @@ class ViewerHost(
         )
     }
 
+    internal val activeRenderEngineRegistry = ActiveRenderEngineRegistry()
+
+    fun registerActiveRenderEngine(engine: WorldRenderEngine) {
+        activeRenderEngineRegistry.register(engine)
+    }
+
+    fun unregisterActiveRenderEngine(engine: WorldRenderEngine) {
+        activeRenderEngineRegistry.unregister(engine)
+    }
+
     /**
      * Release evictable decoded asset buffers from JVM heap under Android memory pressure.
      * Raw assets remain persisted in [caches] so visible assets reload without re-downloading.
@@ -3433,6 +3613,7 @@ class ViewerHost(
         textures.trimMemory()
         sculpts.trimMemory()
         sharedRenderPool.trimMemory(aggressive)
+        activeRenderEngineRegistry.dispatchTrimMemory(aggressive)
         if (aggressive) {
             meshes.trimMemory()
             materials.trimMemory()
@@ -3624,12 +3805,12 @@ class ViewerHost(
     fun switchToSavedAccount(profile: SavedAccountProfile) {
         userWantsConnected = false
         retainedSecret = ""
-        autoReconnectJob?.cancel()
+        autoReconnectController.cancel()
         scope.launch {
             notificationDrawerOpen.value = false
             placesDrawerOpen.value = false
             pendingMapRegionQuery.value = null
-            pendingWebLinkModal.value = null
+            notificationPresentation.reset()
             subViews.reset()
             pendingChatCommandPrompt.value = null
             groupInspectorJob?.cancel()
@@ -3642,6 +3823,7 @@ class ViewerHost(
                 paymentTarget.value = null
                 profileTarget.value = null
                 pendingTeleportPrompt.value = null
+                pendingMapDestination.value = null
                 session.logout()
                 stopSessionForegroundService()
                 repeat(40) {

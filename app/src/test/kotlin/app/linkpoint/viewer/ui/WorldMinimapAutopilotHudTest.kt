@@ -35,7 +35,7 @@ class WorldMinimapAutopilotHudTest {
         assertTrue(
             "WorldMinimapAndAutopilotHud must stack radar and autopilot in a TopEnd Column",
             hudFnBody.contains(".align(Alignment.TopEnd)") &&
-                hudFnBody.contains(".padding(top = 64.dp, end = 10.dp)") &&
+                hudFnBody.contains(".padding(top = topClearance, end = 10.dp)") &&
                 hudFnBody.contains("horizontalAlignment = Alignment.End") &&
                 hudFnBody.contains("verticalArrangement = Arrangement.spacedBy(8.dp)"),
         )
@@ -44,8 +44,8 @@ class WorldMinimapAutopilotHudTest {
             hudFnBody.contains("Alignment.TopCenter"),
         )
         assertTrue(
-            "WaypointAutopilotStrip must be constrained to 176.dp when paired with the radar",
-            hudFnBody.contains("if (needsMinimap) Modifier.widthIn(max = 176.dp) else Modifier"),
+            "WaypointAutopilotStrip must be constrained to 196.dp when paired with the radar",
+            hudFnBody.contains("if (needsMinimap) Modifier.widthIn(max = 196.dp) else Modifier"),
         )
         val minimapCallIdx = hudFnBody.indexOf("WorldMinimapOverlay(")
         val autopilotCallIdx = hudFnBody.indexOf("WaypointAutopilotStrip(")
@@ -101,10 +101,10 @@ class WorldMinimapAutopilotHudTest {
 
     @Test
     fun stackedColumnHasZeroOverlapOn360dpAnd412dpPortraitViewports() {
-        val topPaddingDp = 64f
+        val topPaddingDp = 66f
         val endPaddingDp = 10f
         val columnSpacingDp = 8f
-        val minimapWidthDp = 176f
+        val minimapWidthDp = 196f
         val minimapHeightDp = 256f // Header + 160dp canvas + controls + helper text
         val autopilotMinHeightDp = 48f
 
