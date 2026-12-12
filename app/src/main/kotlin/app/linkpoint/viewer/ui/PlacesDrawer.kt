@@ -296,6 +296,8 @@ fun PlacesDrawer(
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.shell_notification_center_dismiss),
                     onClick = onDismiss,
                 )
                 .testTag("places_drawer_scrim"),

@@ -100,7 +100,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -1860,7 +1859,7 @@ fun BuildStudioSheet(
                                     Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .clickable {
+                                        .clickable(role = Role.Button) {
                                             session.copyInventoryToTask(selectedObject.localId, invItem)
                                             setStatus("Added ${invItem.name}")
                                             showAddItemDialog = false
@@ -1905,24 +1904,13 @@ private fun PermissionSwitchRow(
     testTag: String,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        ThemedSwitch(
-            checked = checked,
-            enabled = enabled,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier.testTag(testTag),
-        )
-    }
+    ThemedSwitchRow(
+        title = label,
+        checked = checked,
+        enabled = enabled,
+        onCheckedChange = onCheckedChange,
+        modifier = Modifier.testTag(testTag),
+    )
 }
 
 @Composable
@@ -2785,23 +2773,13 @@ private fun BuildStudioPbrSection(
         onValueChangeFinished = { commitPbrEdit(MaterialEdit.AlphaCutoff(alphaCutoff)) },
         modifier = Modifier.testTag("build_pbr_alpha_cutoff"),
     )
-    Row(
-        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.world_build_studio_pbr_double_sided),
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (controlsEnabled) cs.onSurface else cs.onSurfaceVariant,
-        )
-        ThemedSwitch(
-            checked = editorState.material.doubleSided,
-            enabled = controlsEnabled,
-            onCheckedChange = { commitPbrEdit(MaterialEdit.DoubleSided(it)) },
-            modifier = Modifier.testTag("build_pbr_double_sided"),
-        )
-    }
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_build_studio_pbr_double_sided),
+        checked = editorState.material.doubleSided,
+        enabled = controlsEnabled,
+        onCheckedChange = { commitPbrEdit(MaterialEdit.DoubleSided(it)) },
+        modifier = Modifier.testTag("build_pbr_double_sided"),
+    )
 
     // PBR Textures
     ThemedSectionTitle(stringResource(R.string.world_build_studio_pbr_textures))
