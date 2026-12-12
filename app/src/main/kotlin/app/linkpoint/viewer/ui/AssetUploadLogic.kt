@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.audio.TranscodedAudioResult
 import app.linkpoint.core.audio.WavPcmParser
 import app.linkpoint.core.diagnostics.MeshAssetDiagnosticReport
@@ -8,6 +9,8 @@ import app.linkpoint.core.diagnostics.MeshAssetSourceKind
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.model.AssetUploadQuote
+import app.linkpoint.core.model.PaymentValidationResult
+import app.linkpoint.core.model.UploadQuoteExpiredException
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.BvhToAnimEncoder
 import app.linkpoint.core.scene.ColladaConversionResult
@@ -29,6 +32,7 @@ enum class UploadAssetKind(
     val hint: String,
     val defaultFolderType: Int,
     val defaultFolderLabel: String,
+    val usesDynamicFeeQuote: Boolean = false,
 ) {
     MESH(
         shortLabel = "3D Mesh",
@@ -37,6 +41,7 @@ enum class UploadAssetKind(
         hint = "Collada (.dae) models are converted to glTF 2.0 (.glb) and packaged with High/Medium/Low/Lowest LODs and a convex physics hull before requesting a server fee quote.",
         defaultFolderType = 6,
         defaultFolderLabel = "Objects",
+        usesDynamicFeeQuote = true,
     ),
     IMAGE(
         shortLabel = "Image",
@@ -90,11 +95,14 @@ enum class MeshConversionStage {
     CONVERSION_FAILED,
 }
 
-/** State of the server-side `NewFileAgentInventory` fee quote step. */
+/** Lifecycle state of server-side `NewFileAgentInventory` fee quoting & payment confirmation. */
 sealed class UploadQuoteState {
     data object Idle : UploadQuoteState()
     data object Quoting : UploadQuoteState()
     data class Quoted(val quote: AssetUploadQuote) : UploadQuoteState()
+    data class Confirming(val quote: AssetUploadQuote) : UploadQuoteState()
+    data class Uploading(val quote: AssetUploadQuote) : UploadQuoteState()
+    data class Expired(val message: String) : UploadQuoteState()
     data class Failed(val message: String) : UploadQuoteState()
 }
 
@@ -146,6 +154,7 @@ sealed class AssetInspection {
         val byteSize: Int,
         val encodedVorbisBytes: ByteArray? = null,
         val wasTranscoded: Boolean = false,
+        val isGridUploadable: Boolean = encodedVorbisBytes?.isNotEmpty() == true && warning == null,
     ) : AssetInspection()
 
     data class Material(
@@ -418,18 +427,44 @@ object AssetUploadLogic {
         fileName: String,
         transcoded: TranscodedAudioResult? = null,
     ): AssetInspection.Sound {
-        if (WavPcmParser.isOggContainer(bytes)) {
-            return AssetInspection.Sound(
-                formatLabel = "Ogg Vorbis (.ogg)",
-                channels = transcoded?.channels,
-                sampleRateHz = transcoded?.sampleRateHz,
-                bitsPerSample = null,
-                durationSec = transcoded?.durationSec?.takeIf { it > 0f },
-                warning = null,
-                byteSize = bytes.size,
-                encodedVorbisBytes = transcoded?.oggVorbisBytes ?: bytes,
-                wasTranscoded = false,
-            )
+        if (WavPcmParser.isOggContainer(bytes) || fileName.lowercase(Locale.US).endsWith(".ogg")) {
+            return try {
+                val info = OggInfo.parse(bytes)
+                val warning = when {
+                    info.sampleRate != 44_100 ->
+                        "Sample rate is ${info.sampleRate} Hz; Second Life requires 44,100 Hz Ogg Vorbis (.ogg) audio."
+                    info.totalSamples <= 0L ->
+                        "Ogg Vorbis clip has zero duration."
+                    info.durationSeconds > 30.05f ->
+                        String.format(Locale.US, "Clip is %.1fs; Second Life limits sound uploads to 30 seconds.", info.durationSeconds)
+                    else -> null
+                }
+                AssetInspection.Sound(
+                    formatLabel = "Ogg Vorbis (.ogg)",
+                    channels = info.channels,
+                    sampleRateHz = info.sampleRate,
+                    bitsPerSample = null,
+                    durationSec = info.durationSeconds,
+                    warning = warning,
+                    byteSize = bytes.size,
+                    encodedVorbisBytes = if (warning == null) transcoded?.oggVorbisBytes ?: bytes else null,
+                    wasTranscoded = false,
+                    isGridUploadable = warning == null,
+                )
+            } catch (e: IllegalArgumentException) {
+                AssetInspection.Sound(
+                    formatLabel = "Ogg Vorbis (.ogg)",
+                    channels = transcoded?.channels,
+                    sampleRateHz = transcoded?.sampleRateHz,
+                    bitsPerSample = null,
+                    durationSec = transcoded?.durationSec?.takeIf { it > 0f },
+                    warning = "Invalid Ogg Vorbis file: ${e.message ?: "malformed header"}.",
+                    byteSize = bytes.size,
+                    encodedVorbisBytes = null,
+                    wasTranscoded = false,
+                    isGridUploadable = false,
+                )
+            }
         }
         if (bytes.size >= 44 &&
             String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
@@ -476,6 +511,7 @@ object AssetUploadLogic {
                 byteSize = bytes.size,
                 encodedVorbisBytes = transcoded?.oggVorbisBytes,
                 wasTranscoded = transcoded != null && !transcoded.wasAlreadyOgg,
+                isGridUploadable = transcoded?.oggVorbisBytes?.isNotEmpty() == true && warning == null,
             )
         }
         return AssetInspection.Sound(
@@ -484,10 +520,11 @@ object AssetUploadLogic {
             sampleRateHz = null,
             bitsPerSample = null,
             durationSec = null,
-            warning = "Unrecognized audio header; Second Life requires 16-bit PCM .wav or .ogg.",
+            warning = "Unrecognized audio header; Second Life requires validated 44.1 kHz Ogg Vorbis (.ogg) audio.",
             byteSize = bytes.size,
             encodedVorbisBytes = null,
             wasTranscoded = false,
+            isGridUploadable = false,
         )
     }
 
@@ -667,6 +704,61 @@ object AssetUploadLogic {
         bytes < 1024 * 1024 -> String.format(Locale.US, "%.1f KB", bytes / 1024f)
         else -> String.format(Locale.US, "%.2f MB", bytes / (1024f * 1024f))
     }
+
+    /**
+     * Resolve the fee to display for an asset upload:
+     * - If a simulator quote is active (`Quoted`, `Confirming`, `Uploading`), return `quote.uploadPrice`
+     *   (including `0` on free OpenSimulator grids).
+     * - Otherwise return `null` so the UI renders a placeholder / prompts for a server fee quote
+     *   rather than displaying a synthetic L$10 estimate.
+     */
+    fun quoteFeeForDisplay(kind: UploadAssetKind, quoteState: UploadQuoteState): Int? = when (quoteState) {
+        is UploadQuoteState.Quoted -> quoteState.quote.uploadPrice
+        is UploadQuoteState.Confirming -> quoteState.quote.uploadPrice
+        is UploadQuoteState.Uploading -> quoteState.quote.uploadPrice
+        UploadQuoteState.Idle,
+        UploadQuoteState.Quoting,
+        is UploadQuoteState.Expired,
+        is UploadQuoteState.Failed,
+        -> null
+    }
+
+    /** Transition after receiving a simulator upload fee quote result. */
+    fun transitionAfterQuoteResult(result: Result<AssetUploadQuote>): UploadQuoteState =
+        result.fold(
+            onSuccess = { UploadQuoteState.Confirming(it) },
+            onFailure = { err ->
+                UploadQuoteState.Failed(err.message ?: "Could not fetch upload fee quote.")
+            },
+        )
+
+    /** Transition when the user cancels or dismisses the payment confirmation modal. */
+    fun transitionAfterCancel(current: UploadQuoteState): UploadQuoteState = when (current) {
+        is UploadQuoteState.Confirming -> UploadQuoteState.Quoted(current.quote)
+        else -> current
+    }
+
+    /**
+     * Transition after an upload attempt fails. Traverses the cause chain so coroutine stacktrace
+     * recovery cloning [UploadQuoteExpiredException] still routes to [UploadQuoteState.Expired].
+     */
+    fun transitionAfterUploadFailure(error: Throwable): UploadQuoteState {
+        val expired = generateSequence<Throwable>(error) { it.cause }
+            .firstOrNull { it is UploadQuoteExpiredException }
+        if (expired != null) {
+            return UploadQuoteState.Expired(
+                expired.message ?: "Upload quote expired. Tap to request a fresh quote.",
+            )
+        }
+        return UploadQuoteState.Failed(error.message ?: "Asset upload failed.")
+    }
+
+    /** Validate whether the current session L$ balance can cover [quotedFeeLinden]. */
+    fun validateUploadFeeBalance(
+        quotedFeeLinden: Int,
+        currentBalance: Int?,
+    ): PaymentValidationResult =
+        LindenPaymentModalDefaults.evaluateAssetUploadFee(quotedFeeLinden, currentBalance)
 
     private fun isPowerOfTwo(v: Int): Boolean = v > 0 && (v and (v - 1)) == 0
 

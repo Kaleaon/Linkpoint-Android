@@ -38,7 +38,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,6 +52,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 
@@ -80,7 +80,7 @@ fun SaveOutfitDialog(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+                        .worldTextInputFocus(host.worldInput)
                         .testTag("save_outfit_name_input"),
                 )
             }
@@ -117,7 +117,7 @@ fun RenameOutfitDialog(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+                    .worldTextInputFocus(host.worldInput)
                     .testTag("rename_outfit_name_input"),
             )
         },
@@ -159,7 +159,7 @@ fun SaveShapeAsDialog(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
+                        .worldTextInputFocus(host.worldInput)
                         .testTag("save_shape_name_input"),
                 )
             }
