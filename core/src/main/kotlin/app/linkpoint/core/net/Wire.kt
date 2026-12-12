@@ -19,8 +19,11 @@ object PacketFlags {
  */
 object Msg {
     private fun high(n: Int) = n
+
     private fun medium(n: Int) = 0xFF00 or n
+
     private fun low(n: Int) = (0xFFFF0000L or n.toLong()).toInt()
+
     private fun fixed(n: Int) = (0xFFFFFF00L or n.toLong()).toInt()
 
     val PacketAck = fixed(0xFB)
@@ -45,7 +48,6 @@ object Msg {
 
     /** AvatarAnimation: High 20, Trusted, Zerocoded (message_template.msg). Active animation UUIDs for an avatar. */
     val AvatarAnimation = high(20)
-
     /** AvatarSitResponse: High 21, Trusted, Zerocoded (message_template.msg). Simulator approval/rejection and camera offsets for AgentRequestSit. */
     val AvatarSitResponse = high(21)
     val ParcelProperties = high(23)
@@ -97,10 +99,13 @@ object Msg {
     val TeleportCancel = low(72)
     val TeleportStart = low(73)
     val TeleportFailed = low(74)
+    /** AgentPause: Low 78, NotTrusted, Unencoded (message_template.msg). Pauses simulator world updates while backgrounded. */
+    val AgentPause = low(78)
+    /** AgentResume: Low 79, NotTrusted, Unencoded (message_template.msg). Resumes simulator world updates on returning to foreground. */
+    val AgentResume = low(79)
     val ChatFromViewer = low(80)
     val AgentThrottle = low(81)
     val AgentSetAppearance = low(84)
-
     /** RebakeAvatarTextures: Low 87, Trusted, Unencoded (message_template.msg). Simulator request to rebake a specific baked texture UUID. */
     val RebakeAvatarTextures = low(87)
     val SetAlwaysRun = low(88)
@@ -117,6 +122,9 @@ object Msg {
     val ObjectDescription = low(108)
     val ObjectSelect = low(110)
     val ObjectDeselect = low(111)
+    /** ObjectAttach: Low 112, NotTrusted, Zerocoded (message_template.msg). Attach rezzed world objects to the avatar. */
+    val ObjectAttach = low(112)
+    /** ObjectDetach: Low 113, NotTrusted, Unencoded (message_template.msg). Detach worn scene objects by local ID. */
     val ObjectDetach = low(113)
     val ObjectLink = low(115)
     val ObjectDelink = low(116)
@@ -130,7 +138,6 @@ object Msg {
 
     /** AgentAlertMessage: Low 135, Trusted, Unencoded (message_template.msg). Targeted alert for a single agent with modal flag. */
     val AgentAlertMessage = low(135)
-
     /** MeanCollisionAlert: Low 136, Trusted, Zerocoded (message_template.msg). Reports avatar bumps, pushes, and object collisions. */
     val MeanCollisionAlert = low(136)
     val ChatFromSimulator = low(139)
@@ -149,7 +156,6 @@ object Msg {
     val KickUser = low(163)
     val AvatarPropertiesRequest = low(169)
     val AvatarPropertiesReply = low(171)
-
     /** AvatarGroupsReply: Low 173, Trusted, Zerocoded (message_template.msg). Public groups shown on a resident profile. */
     val AvatarGroupsReply = low(173)
     val AvatarPropertiesUpdate = low(174)
@@ -197,6 +203,7 @@ object Msg {
     val MuteListRequest = low(262)
     val UpdateMuteListEntry = low(263)
     val RemoveMuteListEntry = low(264)
+    val UpdateInventoryItem = low(266)
     val UpdateCreateInventoryItem = low(267)
     val MoveInventoryItem = low(268)
     val CopyInventoryItem = low(269)
@@ -235,14 +242,25 @@ object Msg {
     val SetStartLocationRequest = low(324)
     val JoinGroupRequest = low(343)
     val JoinGroupReply = low(344)
+    val EjectGroupMemberRequest = low(345)
+    val EjectGroupMemberReply = low(346)
+    /** InviteGroupRequest (Low 349, NotTrusted, Unencoded): invite one or more agents to a group role. */
+    val InviteGroupRequest = low(349)
     val GroupProfileRequest = low(351)
     val GroupProfileReply = low(352)
+    val GroupMembersRequest = low(366)
+    val GroupMembersReply = low(367)
     val ActivateGroup = low(368)
+    val SetGroupAcceptNotices = low(370)
+    val GroupRoleDataRequest = low(371)
+    val GroupRoleDataReply = low(372)
+    val GroupTitlesRequest = low(375)
+    val GroupTitlesReply = low(376)
+    val GroupTitleUpdate = low(377)
     val AgentWearablesRequest = low(381)
     val AgentWearablesUpdate = low(382)
     val AgentIsNowWearing = low(383)
     val AgentCachedTexture = low(384)
-
     /** AgentCachedTextureResponse: Low 385, Trusted, Zerocoded (message_template.msg). Simulator reply with cached baked texture UUIDs per bake index. */
     val AgentCachedTextureResponse = low(385)
     val AgentDataUpdateRequest = low(386)
@@ -250,6 +268,8 @@ object Msg {
     val LeaveGroupRequest = low(393)
     val LeaveGroupReply = low(394)
     val RezSingleAttachmentFromInv = low(395)
+    /** RezMultipleAttachmentsFromInv: Low 396, NotTrusted, Zerocoded (message_template.msg). Batch attach inventory items. */
+    val RezMultipleAttachmentsFromInv = low(396)
     val DetachAttachmentIntoInv = low(397)
     val MapBlockRequest = low(407)
     val MapNameRequest = low(408)
@@ -293,7 +313,13 @@ class Packet(
 object PacketCodec {
     private const val HEADER = 6
 
-    fun encode(sequence: Int, flags: Int, messageId: Int, body: ByteArray, appendedAcks: List<Int> = emptyList()): ByteArray {
+    fun encode(
+        sequence: Int,
+        flags: Int,
+        messageId: Int,
+        body: ByteArray,
+        appendedAcks: List<Int> = emptyList(),
+    ): ByteArray {
         val out = ByteArrayOutputStream(body.size + 16)
         var f = flags and PacketFlags.ZEROCODE.inv() and PacketFlags.ACK.inv()
         if (appendedAcks.isNotEmpty()) f = f or PacketFlags.ACK
@@ -318,7 +344,12 @@ object PacketCodec {
     }
 
     /** Encode with zero-coding (runs of zero bytes collapsed), as the simulator does for large messages. */
-    fun encodeZeroCoded(sequence: Int, flags: Int, messageId: Int, body: ByteArray): ByteArray {
+    fun encodeZeroCoded(
+        sequence: Int,
+        flags: Int,
+        messageId: Int,
+        body: ByteArray,
+    ): ByteArray {
         val num = ByteArrayOutputStream().also { writeMessageNumber(it, messageId) }.toByteArray()
         val out = ByteArrayOutputStream()
         out.write((flags or PacketFlags.ZEROCODE) and PacketFlags.ACK.inv())
@@ -331,11 +362,15 @@ object PacketCodec {
         return out.toByteArray()
     }
 
-    fun decode(data: ByteArray, length: Int = data.size): Packet {
+    fun decode(
+        data: ByteArray,
+        length: Int = data.size,
+    ): Packet {
         require(length >= HEADER + 1) { "Packet too short" }
         val flags = data[0].toInt() and 0xFF
-        val seq = ((data[1].toInt() and 0xFF) shl 24) or ((data[2].toInt() and 0xFF) shl 16) or
-            ((data[3].toInt() and 0xFF) shl 8) or (data[4].toInt() and 0xFF)
+        val seq =
+            ((data[1].toInt() and 0xFF) shl 24) or ((data[2].toInt() and 0xFF) shl 16) or
+                ((data[3].toInt() and 0xFF) shl 8) or (data[4].toInt() and 0xFF)
         val extra = data[5].toInt() and 0xFF
         var end = length
         val acks = ArrayList<Int>()
@@ -354,12 +389,22 @@ object PacketCodec {
         }
         val start = HEADER + extra
         require(start < end) { "Packet has no message" }
-        val payload = if (flags and PacketFlags.ZEROCODE != 0) zeroDecode(data, start, end) else data.copyOfRange(start, end)
+        val payload =
+            if (flags and PacketFlags.ZEROCODE !=
+                0
+            ) {
+                zeroDecode(data, start, end)
+            } else {
+                data.copyOfRange(start, end)
+            }
         val (id, used) = readMessageNumber(payload)
         return Packet(flags, seq, id, payload.copyOfRange(used, payload.size), acks)
     }
 
-    private fun writeMessageNumber(out: ByteArrayOutputStream, id: Int) {
+    private fun writeMessageNumber(
+        out: ByteArrayOutputStream,
+        id: Int,
+    ) {
         when {
             (id ushr 8) == 0xFFFFFF -> {
                 out.write(0xFF)
@@ -380,7 +425,9 @@ object PacketCodec {
                 out.write(id and 0xFF)
             }
 
-            else -> out.write(id and 0xFF)
+            else -> {
+                out.write(id and 0xFF)
+            }
         }
     }
 
@@ -402,7 +449,11 @@ object PacketCodec {
         }
     }
 
-    fun zeroDecode(src: ByteArray, from: Int, to: Int): ByteArray {
+    fun zeroDecode(
+        src: ByteArray,
+        from: Int,
+        to: Int,
+    ): ByteArray {
         val out = ByteArrayOutputStream((to - from) * 2)
         var i = from
         while (i < to) {
@@ -441,61 +492,98 @@ object PacketCodec {
 /** Little-endian field writer for message bodies. */
 class WireWriter {
     private val out = ByteArrayOutputStream()
+
     fun u8(v: Int) = apply { out.write(v and 0xFF) }
+
     fun bool(v: Boolean) = u8(if (v) 1 else 0)
-    fun u16(v: Int) = apply {
-        out.write(v and 0xFF)
-        out.write((v ushr 8) and 0xFF)
-    }
+
+    fun u16(v: Int) =
+        apply {
+            out.write(v and 0xFF)
+            out.write((v ushr 8) and 0xFF)
+        }
+
     fun s16(v: Int) = u16(v)
+
     fun u32(v: Long) = apply { for (s in 0..24 step 8) out.write(((v ushr s) and 0xFF).toInt()) }
+
     fun s32(v: Int) = u32(v.toLong() and 0xFFFFFFFFL)
+
     fun u64(v: Long) = apply { for (s in 0..56 step 8) out.write(((v ushr s) and 0xFF).toInt()) }
+
     fun f32(v: Float) = s32(java.lang.Float.floatToIntBits(v))
+
     fun f64(v: Double) = u64(java.lang.Double.doubleToRawLongBits(v))
-    fun uuid(v: UUID) = apply {
-        // UUIDs travel as 16 raw bytes, most significant first.
-        for (s in 56 downTo 0 step 8) out.write(((v.mostSignificantBits ushr s) and 0xFF).toInt())
-        for (s in 56 downTo 0 step 8) out.write(((v.leastSignificantBits ushr s) and 0xFF).toInt())
-    }
-    fun vec3(x: Float, y: Float, z: Float) = apply {
+
+    fun uuid(v: UUID) =
+        apply {
+            // UUIDs travel as 16 raw bytes, most significant first.
+            for (s in 56 downTo 0 step 8) out.write(((v.mostSignificantBits ushr s) and 0xFF).toInt())
+            for (s in 56 downTo 0 step 8) out.write(((v.leastSignificantBits ushr s) and 0xFF).toInt())
+        }
+
+    fun vec3(
+        x: Float,
+        y: Float,
+        z: Float,
+    ) = apply {
         f32(x)
         f32(y)
         f32(z)
     }
-    fun vec3d(x: Double, y: Double, z: Double) = apply {
+
+    fun vec3d(
+        x: Double,
+        y: Double,
+        z: Double,
+    ) = apply {
         f64(x)
         f64(y)
         f64(z)
     }
 
     /** A packed quaternion: x, y, z only; w is implied. */
-    fun quat(x: Float, y: Float, z: Float) = vec3(x, y, z)
+    fun quat(
+        x: Float,
+        y: Float,
+        z: Float,
+    ) = vec3(x, y, z)
+
     fun bytes(b: ByteArray) = apply { out.write(b) }
 
     /** Variable field with a 1-byte length. Text is NUL-terminated, as the simulator expects. */
-    fun str1(s: String) = apply {
-        val b = s.toByteArray(Charsets.UTF_8) + 0
-        require(b.size <= 255) { "Text too long" }
-        u8(b.size)
-        out.write(b)
-    }
-    fun str2(s: String) = apply {
-        val b = s.toByteArray(Charsets.UTF_8) + 0
-        require(b.size <= 65535) { "Text too long" }
-        u16(b.size)
-        out.write(b)
-    }
-    fun bin1(b: ByteArray) = apply {
-        require(b.size <= 255)
-        u8(b.size)
-        out.write(b)
-    }
-    fun bin2(b: ByteArray) = apply {
-        require(b.size <= 65535)
-        u16(b.size)
-        out.write(b)
-    }
+    fun str1(s: String) =
+        apply {
+            val b =
+                s.toByteArray(Charsets.UTF_8) + 0
+            require(b.size <= 255) { "Text too long" }
+            u8(b.size)
+            out.write(b)
+        }
+
+    fun str2(s: String) =
+        apply {
+            val b =
+                s.toByteArray(Charsets.UTF_8) + 0
+            require(b.size <= 65535) { "Text too long" }
+            u16(b.size)
+            out.write(b)
+        }
+
+    fun bin1(b: ByteArray) =
+        apply {
+            require(b.size <= 255)
+            u8(b.size)
+            out.write(b)
+        }
+
+    fun bin2(b: ByteArray) =
+        apply {
+            require(b.size <= 65535)
+            u16(b.size)
+            out.write(b)
+        }
+
     fun toByteArray(): ByteArray = out.toByteArray()
 }
 
@@ -524,37 +612,61 @@ fun truncateUtf8Bytes(s: String, maxBytes: Int = 254): String {
 }
 
 /** Little-endian field reader for message bodies. Throws [IllegalArgumentException] on truncated data. */
-class WireReader(bytes: ByteArray) {
+class WireReader(
+    bytes: ByteArray,
+) {
     private val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
     val remaining: Int get() = buf.remaining()
 
-    private inline fun <T> guard(n: Int, f: () -> T): T {
+    private inline fun <T> guard(
+        n: Int,
+        f: () -> T,
+    ): T {
         require(buf.remaining() >= n) { "Truncated message" }
         return f()
     }
+
     fun u8() = guard(1) { buf.get().toInt() and 0xFF }
+
     fun s8() = guard(1) { buf.get().toInt() }
+
     fun bool() = u8() != 0
+
     fun u16() = guard(2) { buf.short.toInt() and 0xFFFF }
+
     fun s16() = guard(2) { buf.short.toInt() }
+
     fun u32() = guard(4) { buf.int.toLong() and 0xFFFFFFFFL }
+
     fun s32() = guard(4) { buf.int }
+
     fun u64() = guard(8) { buf.long }
+
     fun f32() = guard(4) { buf.float }
+
     fun f64() = guard(8) { buf.double }
-    fun uuid(): UUID = guard(16) {
-        var msb = 0L
-        var lsb = 0L
-        repeat(8) { msb = (msb shl 8) or (buf.get().toLong() and 0xFF) }
-        repeat(8) { lsb = (lsb shl 8) or (buf.get().toLong() and 0xFF) }
-        UUID(msb, lsb)
-    }
+
+    fun uuid(): UUID =
+        guard(16) {
+            var msb = 0L
+            var lsb = 0L
+            repeat(8) { msb = (msb shl 8) or (buf.get().toLong() and 0xFF) }
+            repeat(8) { lsb = (lsb shl 8) or (buf.get().toLong() and 0xFF) }
+            UUID(msb, lsb)
+        }
+
     fun vec3(): FloatArray = floatArrayOf(f32(), f32(), f32())
+
     fun vec3d(): DoubleArray = doubleArrayOf(f64(), f64(), f64())
+
     fun bytes(n: Int): ByteArray = guard(n) { ByteArray(n).also { buf.get(it) } }
+
     fun str1(): String = text(bytes(u8()))
+
     fun str2(): String = text(bytes(u16()))
+
     fun bin1(): ByteArray = bytes(u8())
+
     fun bin2(): ByteArray = bytes(u16())
 
     /** IPADDR fields are 4 bytes in network order. */

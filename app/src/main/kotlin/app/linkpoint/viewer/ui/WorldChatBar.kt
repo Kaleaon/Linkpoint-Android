@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -88,6 +89,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -254,6 +256,96 @@ fun parseViewerSlashCommand(
         chatType = fallback.chatType,
         channel = fallback.channel,
     )
+}
+
+/**
+ * Resolves the active chat channel number targeted by [raw] (e.g. `/1 dance` -> `1`,
+ * `/-42 reset` -> `-42`, default local chat -> `0`).
+ */
+internal fun resolveActiveChatChannel(raw: String): Int {
+    val trimmed = raw.trimStart()
+    if (!trimmed.startsWith("/")) return 0
+    val spaceIdx = trimmed.indexOf(' ')
+    val token = if (spaceIdx < 0) trimmed.substring(1) else trimmed.substring(1, spaceIdx)
+    return token.toIntOrNull() ?: 0
+}
+
+/**
+ * Compact persistent channel label displayed beside [WorldChatBar]'s text input so sighted users
+ * always see the active channel both before and during text entry (WCAG 2.2 SC 3.3.2).
+ */
+internal fun resolveWorldChatChannelLabel(
+    raw: String,
+    range: LocalChatRange = LocalChatRange.SAY,
+): String {
+    val channel = resolveActiveChatChannel(raw)
+    if (channel != 0) return "Ch $channel"
+    val trimmed = raw.trimStart()
+    if (trimmed.startsWith("/")) {
+        val spaceIdx = trimmed.indexOf(' ')
+        val cmd = (if (spaceIdx < 0) trimmed.substring(1) else trimmed.substring(1, spaceIdx)).lowercase()
+        when (cmd) {
+            "shout" -> return "Ch 0"
+            "whisper" -> return "Ch 0"
+            "say" -> return "Ch 0"
+        }
+    }
+    return "Ch 0"
+}
+
+/**
+ * Persistent TalkBack `contentDescription` naming the active chat channel and transmission range
+ * for [WorldChatBar]'s text input both before and during text entry (WCAG 2.2 SC 3.3.2 & 4.1.2).
+ */
+internal fun resolveWorldChatInputDescription(
+    raw: String,
+    range: LocalChatRange = LocalChatRange.SAY,
+): String {
+    val channel = resolveActiveChatChannel(raw)
+    val trimmed = raw.trimStart()
+    val effectiveRange = if (channel == 0 && trimmed.startsWith("/")) {
+        val spaceIdx = trimmed.indexOf(' ')
+        val cmd = (if (spaceIdx < 0) trimmed.substring(1) else trimmed.substring(1, spaceIdx)).lowercase()
+        when (cmd) {
+            "shout" -> LocalChatRange.SHOUT
+            "whisper" -> LocalChatRange.WHISPER
+            "say" -> LocalChatRange.SAY
+            else -> range
+        }
+    } else {
+        range
+    }
+    return "Local chat message on channel $channel (${effectiveRange.shortLabel})"
+}
+
+/**
+ * Returns a human-readable validation error when [raw] is a malformed slash command rejected by
+ * [parseViewerSlashCommand], or `null` when [raw] is blank or valid (WCAG 2.2 SC 3.3.1).
+ */
+internal fun validateSlashCommandError(
+    raw: String,
+    range: LocalChatRange = LocalChatRange.SAY,
+): String? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty() || !trimmed.startsWith("/")) return null
+    if (parseViewerSlashCommand(trimmed, range) != null) return null
+
+    val spaceIdx = trimmed.indexOf(' ')
+    val cmdToken = (if (spaceIdx < 0) trimmed.substring(1) else trimmed.substring(1, spaceIdx)).lowercase()
+    return when {
+        cmdToken == "tp" || cmdToken == "teleport" ->
+            "Usage: /tp x y [z] or /tp Region/x/y/z"
+        cmdToken == "follow" ->
+            "Usage: /follow <resident name>"
+        cmdToken == "lookat" ->
+            "Usage: /lookat <resident name>"
+        cmdToken == "shout" || cmdToken == "whisper" || cmdToken == "say" ->
+            "Usage: /$cmdToken <message>"
+        cmdToken.toIntOrNull() != null ->
+            "Enter a message after /$cmdToken"
+        else ->
+            "Invalid slash command: $trimmed"
+    }
 }
 
 private fun parseTeleportCommandArg(argText: String): SlashCommandAction? {
@@ -472,6 +564,7 @@ fun WorldChatBar(
     var range by rememberSaveable { mutableStateOf(LocalChatRange.SAY) }
     var showFeed by rememberSaveable { mutableStateOf(false) }
     var inputFocused by remember { mutableStateOf(false) }
+    var commandError by rememberSaveable { mutableStateOf<String?>(null) }
 
     val shape: Shape = look.inputShape
     val feedShape: Shape = look.feedShape
@@ -495,8 +588,11 @@ fun WorldChatBar(
         if (dispatchChatOrSlashCommand(host, text, range, scope)) {
             performHaptic(HapticEffect.CONFIRM)
             text = ""
+            commandError = null
             focusManager.clearFocus()
             onMessageSent()
+        } else {
+            commandError = validateSlashCommandError(text, range)
         }
     }
 
@@ -526,6 +622,24 @@ fun WorldChatBar(
                     host.handleViewerUri(uri, sourceLabel = sender)
                 },
             )
+        }
+
+        commandError?.let { err ->
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = cs.errorContainer,
+                contentColor = cs.onErrorContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("world_chat_error")
+                    .linkpointAssertiveAlert(),
+            ) {
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
         }
 
         val chatBarModifier = when (pack.navChrome) {
@@ -615,60 +729,86 @@ fun WorldChatBar(
                     }
                 }
 
-                // Local chat text field
-                Box(
+                // Local chat text field with persistent compact channel label
+                val activeChannelLabel = resolveWorldChatChannelLabel(text, range)
+                val activeInputDescription = resolveWorldChatInputDescription(text, range)
+                Row(
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
-                        .padding(horizontal = 6.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.CenterStart,
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (text.isEmpty()) {
+                    Surface(
+                        shape = MaterialTheme.shapes.extraSmall,
+                        color = cs.surfaceContainerHighest.copy(alpha = 0.72f),
+                        contentColor = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("world_chat_channel_label"),
+                    ) {
                         Text(
-                            text = range.placeholder,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant.copy(alpha = 0.8f),
+                            text = activeChannelLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
                         )
                     }
-                    BasicTextField(
-                        value = text,
-                        onValueChange = { text = it },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
-                        cursorBrush = SolidColor(cs.primary),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(
-                            onSend = {
-                                if (canSend) sendCurrentMessage()
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (text.isEmpty()) {
+                            Text(
+                                text = range.placeholder,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurfaceVariant.copy(alpha = 0.8f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        BasicTextField(
+                            value = text,
+                            onValueChange = {
+                                text = it
+                                commandError = null
                             },
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester)
-                            .worldTextInputFocus(host.worldInput)
-                            .onPreviewKeyEvent { keyEvent ->
-                                if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
-                                    focusManager.clearFocus()
-                                    onDismissed()
-                                    true
-                                } else {
-                                    false
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
+                            cursorBrush = SolidColor(cs.primary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(
+                                onSend = {
+                                    if (canSend) sendCurrentMessage()
+                                },
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester)
+                                .worldTextInputFocus(host.worldInput)
+                                .onPreviewKeyEvent { keyEvent ->
+                                    if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
+                                        focusManager.clearFocus()
+                                        onDismissed()
+                                        true
+                                    } else {
+                                        false
+                                    }
                                 }
-                            }
-                            .onFocusChanged { focusState ->
-                                val wasFocused = inputFocused
-                                inputFocused = focusState.isFocused
-                                if (wasFocused && !focusState.isFocused) {
-                                    onDismissed()
+                                .onFocusChanged { focusState ->
+                                    val wasFocused = inputFocused
+                                    inputFocused = focusState.isFocused
+                                    if (wasFocused && !focusState.isFocused) {
+                                        onDismissed()
+                                    }
                                 }
-                            }
-                            .semantics {
-                                contentDescription = range.placeholder
-                            }
-                            .testTag("world_chat_input"),
-                    )
+                                .semantics {
+                                    contentDescription = activeInputDescription
+                                    commandError?.let { error(it) }
+                                }
+                                .testTag("world_chat_input"),
+                        )
+                    }
                 }
 
                 // Send button

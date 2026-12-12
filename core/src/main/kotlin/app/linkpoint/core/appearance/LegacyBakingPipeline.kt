@@ -180,8 +180,7 @@ object LegacyBakeHasher {
         md.update("linkpoint-legacy-bake-v1".toByteArray(Charsets.UTF_8))
         md.update(layer.bakeIndex.toByte())
         for (type in layer.contributingWearables) {
-            val wornList = wearables[type] ?: continue
-            for (worn in wornList) {
+            for (worn in wearables[type].orEmpty()) {
                 md.update(type.code.toByte())
                 val effectiveId = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
                 val bb = ByteBuffer.allocate(16)
