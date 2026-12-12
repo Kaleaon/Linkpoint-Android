@@ -1056,9 +1056,9 @@ class ViewerSession(
     /** Active or recently joined multiagent call so the voice sheet can switch between call and Nearby Spatial. */
     val activeMultiagentCall: StateFlow<app.linkpoint.core.voice.ActiveVoiceCall?> = _activeMultiagentCall
 
-    private val _incomingVoiceCall = MutableStateFlow<app.linkpoint.core.voice.IncomingVoiceCall?>(null)
     /** Pending incoming group or direct voice call invitation from `ChatterBoxInvitation`. */
-    val incomingVoiceCall: StateFlow<app.linkpoint.core.voice.IncomingVoiceCall?> = _incomingVoiceCall
+    val incomingVoiceCall: StateFlow<app.linkpoint.core.voice.IncomingVoiceCall?>
+        get() = voice.incomingCall
 
     @Volatile
     private var pendingOutgoingVoiceCall: PendingOutgoingVoiceCall? = null
@@ -1122,23 +1122,32 @@ class ViewerSession(
 
     /** Accept a pending incoming voice call invitation and join its multiagent WebRTC channel. */
     suspend fun acceptVoiceCall(
-        call: app.linkpoint.core.voice.IncomingVoiceCall? = _incomingVoiceCall.value,
+        call: app.linkpoint.core.voice.IncomingVoiceCall? = voice.incomingCall.value,
     ): Boolean {
         val target = call ?: return false
-        if (_incomingVoiceCall.value?.sessionId == target.sessionId) {
-            _incomingVoiceCall.value = null
+        if (voice.incomingCall.value?.sessionId == target.sessionId) {
+            voice.clearIncomingCall()
         }
         var channelInfo = target.channelInfo
         val capUrl = _capabilities.value["ChatSessionRequest"]
         if (capUrl != null) {
             val res = postChatSessionRequest(capUrl, "accept invitation", target.sessionId)
             res.voiceChannelInfo?.let { channelInfo = it }
+            if (channelInfo == null && res.body != null) {
+                val creds = res.body["voice_credentials"].asLlsdMap() ?: res.body["voice_info"].asLlsdMap()
+                val uri = (creds?.get("channel_uri") ?: res.body["channel_uri"])?.toString().orEmpty().trim()
+                val cred = (creds?.get("channel_credentials") ?: res.body["channel_credentials"])?.toString().orEmpty()
+                if (uri.isNotEmpty() && cred.isNotEmpty()) {
+                    channelInfo = app.linkpoint.core.voice.VoiceChannelInfo(channel = uri, credentials = cred)
+                }
+            }
         }
+        val resolvedChannel = channelInfo ?: return false
         return joinMultiagentCall(
             app.linkpoint.core.voice.ActiveVoiceCall(
                 sessionId = target.sessionId,
                 label = target.label,
-                channelInfo = channelInfo,
+                channelInfo = resolvedChannel,
                 isGroupCall = target.isGroupCall,
             ),
         )
@@ -1146,11 +1155,11 @@ class ViewerSession(
 
     /** Decline a pending incoming voice call invitation by posting `"decline invitation"`. */
     suspend fun declineVoiceCall(
-        call: app.linkpoint.core.voice.IncomingVoiceCall? = _incomingVoiceCall.value,
+        call: app.linkpoint.core.voice.IncomingVoiceCall? = voice.incomingCall.value,
     ): Boolean {
         val target = call ?: return false
-        if (_incomingVoiceCall.value?.sessionId == target.sessionId) {
-            _incomingVoiceCall.value = null
+        if (voice.incomingCall.value?.sessionId == target.sessionId) {
+            voice.rejectIncomingCall(target.callId)
         }
         val capUrl = _capabilities.value["ChatSessionRequest"] ?: return false
         return postChatSessionRequest(capUrl, "decline invitation", target.sessionId).ok
@@ -2734,22 +2743,6 @@ class ViewerSession(
                 val voiceChannelInfo = app.linkpoint.core.voice.VoiceChannelInfo.parse(e.body["voice_channel_info"])
                 val senderMuted = !MuteListCodec.isLinden(senderName) && isMuted(senderId, senderName, MuteFlags.TEXT_CHAT)
                 val groupMuted = isMuted(gid, propertyFlag = MuteFlags.TEXT_CHAT)
-                if (voiceChannelInfo != null) {
-                    val senderVoiceMuted = !MuteListCodec.isLinden(senderName) && isMuted(senderId, senderName, MuteFlags.VOICE_CHAT)
-                    val groupVoiceMuted = isMuted(gid, propertyFlag = MuteFlags.VOICE_CHAT)
-                    if (!senderVoiceMuted && !groupVoiceMuted) {
-                        val isGroupCall = _groups.value.any { it.id == gid } || (imParams?.get("from_group") == true)
-                        val callLabel = sessionName ?: resolveGroupNameOrNull(gid) ?: senderName
-                        _incomingVoiceCall.value = app.linkpoint.core.voice.IncomingVoiceCall(
-                            sessionId = gid,
-                            label = callLabel,
-                            fromAgentId = senderId,
-                            fromName = senderName,
-                            channelInfo = voiceChannelInfo,
-                            isGroupCall = isGroupCall,
-                        )
-                    }
-                }
                 if (!senderMuted && !groupMuted) {
                     if (gid in _activeGroupSessions.value) {
                         startedGroupSessions.add(gid)
@@ -2760,6 +2753,41 @@ class ViewerSession(
                     if (msgText.isNotEmpty()) {
                         appendGroupChatEntry(gid, senderId, senderName, msgText, outgoing = senderId == agentId)
                     }
+                }
+                val sessionInfo = e.body["session_info"].asLlsdMap()
+                val voiceCreds = (
+                    e.body["voice_credentials"].asLlsdMap()
+                        ?: e.body["voice_info"].asLlsdMap()
+                        ?: sessionInfo?.get("voice_credentials").asLlsdMap()
+                        ?: sessionInfo?.get("voice_info").asLlsdMap()
+                    )
+                val channelUri = voiceChannelInfo?.channel
+                    ?: (voiceCreds?.get("channel_uri") ?: e.body["channel_uri"])?.toString().orEmpty().trim()
+                val channelCredentials = voiceChannelInfo?.credentials
+                    ?: (voiceCreds?.get("channel_credentials") ?: e.body["channel_credentials"])?.toString().orEmpty()
+                val voiceFlagged = voiceChannelInfo != null ||
+                    (sessionInfo?.get("voice_enabled") == true) ||
+                    (e.body["voice_enabled"] == true) ||
+                    (e.body["voice_call"] == true) ||
+                    channelUri.isNotEmpty()
+                val voiceSenderMuted = !MuteListCodec.isLinden(senderName) && isMuted(senderId, senderName, MuteFlags.VOICE_CHAT)
+                val voiceGroupMuted = isMuted(gid, propertyFlag = MuteFlags.VOICE_CHAT)
+                if (voiceFlagged && senderId != agentId && !voiceSenderMuted && !voiceGroupMuted) {
+                    val isGroupCall = _groups.value.any { it.id == gid } || (imParams?.get("from_group") == true)
+                    val callLabel = sessionName ?: resolveGroupNameOrNull(gid) ?: senderName
+                    voice.onIncomingCallInvite(
+                        app.linkpoint.core.voice.IncomingVoiceCall(
+                            callId = gid.toString(),
+                            sessionId = gid,
+                            callerId = senderId,
+                            callerName = senderName,
+                            sessionName = callLabel,
+                            channelUri = channelUri,
+                            channelCredentials = channelCredentials,
+                            isGroupCall = isGroupCall,
+                            receivedAtMs = clock(),
+                        ),
+                    )
                 }
             }
             "ChatterBoxSessionStartReply" -> {
@@ -4610,6 +4638,63 @@ class ViewerSession(
             ChatSessionRequestResult(ok = false)
         }
     }
+
+    /**
+     * Accept a pending incoming WebRTC voice call/session invite. Sends `ChatSessionRequest`
+     * (`"accept invitation"`) when advertised to notify the simulator (and fetch `voice_credentials`
+     * if they were not embedded in the invite), then joins the multiagent WebRTC voice channel.
+     */
+    suspend fun acceptIncomingVoiceCall(callId: String? = null): Boolean {
+        val pending = voice.incomingCall.value ?: return false
+        if (callId != null && pending.callId != callId) return false
+        val capUrl = _capabilities.value["ChatSessionRequest"]
+        if (pending.channelUri.isNotBlank() && capUrl != null) {
+            scope.launch { postChatSessionRequest(capUrl, "accept invitation", pending.sessionId) }
+        }
+        var resolvedChannelInfo: app.linkpoint.core.voice.VoiceChannelInfo? = pending.channelInfo
+        val accepted = voice.acceptIncomingCall(callId) { call ->
+            val url = _capabilities.value["ChatSessionRequest"] ?: return@acceptIncomingCall null
+            val res = postChatSessionRequest(url, "accept invitation", call.sessionId)
+            if (!res.ok) return@acceptIncomingCall null
+            res.voiceChannelInfo?.let { info ->
+                resolvedChannelInfo = info
+                return@acceptIncomingCall info.channel to info.credentials
+            }
+            val reply = res.body ?: return@acceptIncomingCall null
+            val creds = reply["voice_credentials"].asLlsdMap() ?: reply["voice_info"].asLlsdMap()
+            val uri = (creds?.get("channel_uri") ?: reply["channel_uri"])?.toString().orEmpty().trim()
+            val cred = (creds?.get("channel_credentials") ?: reply["channel_credentials"])?.toString().orEmpty()
+            if (uri.isNotEmpty()) {
+                resolvedChannelInfo = app.linkpoint.core.voice.VoiceChannelInfo(channel = uri, credentials = cred)
+                uri to cred
+            } else {
+                null
+            }
+        }
+        if (accepted) {
+            _activeVoiceChannelLabel.value = pending.label
+            resolvedChannelInfo?.let { info ->
+                _activeMultiagentCall.value = app.linkpoint.core.voice.ActiveVoiceCall(
+                    sessionId = pending.sessionId,
+                    label = pending.label,
+                    channelInfo = info,
+                    isGroupCall = pending.isGroupCall,
+                )
+            }
+        }
+        return accepted
+    }
+
+    /**
+     * Reject a pending incoming WebRTC voice call/session invite and notify the simulator via
+     * `ChatSessionRequest` (`"decline invitation"`) when advertised.
+     */
+    fun rejectIncomingVoiceCall(callId: String? = null): Boolean =
+        voice.rejectIncomingCall(callId) { call ->
+            _capabilities.value["ChatSessionRequest"]?.let { capUrl ->
+                scope.launch { postChatSessionRequest(capUrl, "decline invitation", call.sessionId) }
+            }
+        }
 
     // ---- actions ---------------------------------------------------------------------------------
 
@@ -15415,7 +15500,6 @@ class ViewerSession(
         pendingOutgoingVoiceCall = null
         _activeVoiceChannelLabel.value = null
         _activeMultiagentCall.value = null
-        _incomingVoiceCall.value = null
         teleportDeadlineJob?.cancel()
         teleportHandoffJob?.cancel()
         teleportCancelled = false
