@@ -1065,7 +1065,7 @@ class InventoryMutationsSessionTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed").copy(inventorySkeleton = foldersWithOutfit))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
 
@@ -1221,7 +1221,7 @@ class InventoryMutationsSessionTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed").copy(inventorySkeleton = folders))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
                 session.fetchInventoryFolder(shoppingFolderId)
@@ -1405,7 +1405,7 @@ class InventoryMutationsSessionTest {
                             return baseHttp.request(method, url, body, contentType, headers, timeoutMs)
                         }
                     }
-                    val session = ViewerSession(http, scope)
+                    val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                     session.connect(buildLogin(sim, "http://sim.test/seed").copy(inventorySkeleton = folders))
                     eventually { session.capabilities.value["FetchInventoryDescendents2"] }
 
