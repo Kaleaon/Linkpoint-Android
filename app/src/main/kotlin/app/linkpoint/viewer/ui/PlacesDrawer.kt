@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
@@ -62,6 +61,7 @@ import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -141,7 +141,7 @@ fun FavoritesBar(
                 if (favorites.isEmpty()) {
                     Surface(
                         onClick = host::openPlacesDrawer,
-                        shape = CircleShape,
+                        shape = LocalLinkpointLook.current.chipShape,
                         color = cs.surfaceContainerHigh,
                         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
                         modifier = Modifier
@@ -179,7 +179,7 @@ fun FavoritesBar(
                                     }
                                 },
                                 enabled = resolvedAssetId != null,
-                                shape = CircleShape,
+                                shape = LocalLinkpointLook.current.chipShape,
                                 color = cs.surfaceContainerHigh,
                                 border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
                                 modifier = Modifier
@@ -206,7 +206,7 @@ fun FavoritesBar(
                 // Trailing Places pill button matching Stitch design
                 Surface(
                     onClick = host::openPlacesDrawer,
-                    shape = CircleShape,
+                    shape = LocalLinkpointLook.current.chipShape,
                     color = cs.surfaceContainerHigh,
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
                     modifier = Modifier
