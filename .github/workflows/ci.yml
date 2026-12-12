@@ -21,6 +21,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
 
       - name: Verify repository guardrails
         run: |
@@ -71,6 +73,32 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+
+      - name: Run Kotlin style check (Spotless)
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && [ -n "${PR_HEAD_SHA}" ] && [ "$(git rev-parse --verify HEAD^2 2>/dev/null || true)" = "${PR_HEAD_SHA}" ]; then
+            RATCHET_FROM="$(git rev-parse HEAD^1)"
+          elif [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && [ -n "${PR_BASE_SHA}" ]; then
+            if ! git cat-file -e "${PR_BASE_SHA}^{commit}" 2>/dev/null; then
+              git fetch --no-tags origin "${PR_BASE_SHA}"
+            fi
+            RATCHET_FROM="${PR_BASE_SHA}"
+          elif [ "${GITHUB_EVENT_NAME}" = "push" ] && [ -n "${PUSH_BEFORE}" ] && [ "${PUSH_BEFORE}" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+            RATCHET_FROM="${PUSH_BEFORE}"
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            RATCHET_FROM="$(git rev-parse HEAD~1)"
+          else
+            if ! git rev-parse --verify origin/main >/dev/null 2>&1; then
+              git fetch --no-tags origin main:refs/remotes/origin/main
+            fi
+            RATCHET_FROM="origin/main"
+          fi
+          echo "Running Spotless check ratcheted from ${RATCHET_FROM}"
+          ./gradlew spotlessCheck "-PspotlessRatchetFrom=${RATCHET_FROM}" --dependency-verification=strict --build-cache --no-daemon --stacktrace
 
       - name: Run core unit tests and compile mockgrid
         run: ./gradlew :core:test :mockgrid:classes --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace
