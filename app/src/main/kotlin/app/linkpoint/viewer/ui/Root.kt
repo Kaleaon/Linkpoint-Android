@@ -25,7 +25,6 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import app.linkpoint.viewer.ui.components.SafeListItem
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -56,28 +55,29 @@ import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import kotlinx.coroutines.launch
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
-import app.linkpoint.viewer.update.UpdateGate
 import app.linkpoint.viewer.ui.components.BadgedTabIcon
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
+import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.update.UpdateGate
+import kotlinx.coroutines.launch
 
 enum class Tab(
     val label: String,
@@ -268,8 +268,11 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
     LaunchedEffect(session) {
         session.notices.collect { n ->
             when (n) {
-                is ViewerNotice.Teleport -> Unit // Presented in branded TeleportModalSheet
+                is ViewerNotice.Teleport -> Unit
+
+                // Presented in branded TeleportModalSheet
                 is ViewerNotice.Disconnected -> snack.showSnackbar("Disconnected: ${n.reason}")
+
                 is ViewerNotice.Error -> {
                     if (session.teleportSession.value == null) {
                         snack.showSnackbar(n.text)
@@ -374,8 +377,11 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                                 }
                                 when (currentTab) {
                                     Tab.CHAT -> ChatScreen(host)
+
                                     Tab.PEOPLE -> PeopleHubScreen(host)
+
                                     Tab.MAP -> MapScreen(host)
+
                                     Tab.WORLD -> {
                                         worldViewport(true, isZen, toggleZen) { tab = Tab.CHAT }
                                         if (!isZen && availWidth >= 840.dp && !splitCockpitEnabled) {
@@ -391,6 +397,7 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                                             }
                                         }
                                     }
+
                                     Tab.MORE -> MoreScreen(
                                         host = host,
                                         returnTab = returnTab,
@@ -452,295 +459,295 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                 )
             }
             CompositionLocalProvider(LocalTabBadges provides tabBadges) {
-            when (layout.navChrome) {
-                NavChrome.LCARS_SPLIT_FRAME -> LcarsSplitFrameShell(
-                    title = formattedTitle,
-                    subtitle = residentSubtitle,
-                    balance = balanceText,
-                    selectedTab = tab,
-                    isWide = isWide,
-                    snack = snack,
-                    host = host,
-                    onSelectTab = { tab = it },
-                    onOpenBalance = onOpenBalancePill,
-                    onOpenMyProfile = host::openOwnProfile,
-                    onOpenAppearance = { showAppearanceSheet = true },
-                    onLogout = host::logout,
-                ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
-                }
+                when (layout.navChrome) {
+                    NavChrome.LCARS_SPLIT_FRAME -> LcarsSplitFrameShell(
+                        title = formattedTitle,
+                        subtitle = residentSubtitle,
+                        balance = balanceText,
+                        selectedTab = tab,
+                        isWide = isWide,
+                        snack = snack,
+                        host = host,
+                        onSelectTab = { tab = it },
+                        onOpenBalance = onOpenBalancePill,
+                        onOpenMyProfile = host::openOwnProfile,
+                        onOpenAppearance = { showAppearanceSheet = true },
+                        onLogout = host::logout,
+                    ) {
+                        activeContent(tab, false) { zenMode = !zenMode }
+                    }
 
-                NavChrome.TOP_PIVOT -> MetroPivotShell(
-                    title = formattedTitle,
-                    subtitle = residentSubtitle,
-                    balance = balanceText,
-                    selectedTab = tab,
-                    snack = snack,
-                    host = host,
-                    onSelectTab = { tab = it },
-                    onOpenBalance = onOpenBalancePill,
-                    onOpenMyProfile = host::openOwnProfile,
-                    onOpenAppearance = { showAppearanceSheet = true },
-                    onLogout = host::logout,
-                ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
-                }
+                    NavChrome.TOP_PIVOT -> MetroPivotShell(
+                        title = formattedTitle,
+                        subtitle = residentSubtitle,
+                        balance = balanceText,
+                        selectedTab = tab,
+                        snack = snack,
+                        host = host,
+                        onSelectTab = { tab = it },
+                        onOpenBalance = onOpenBalancePill,
+                        onOpenMyProfile = host::openOwnProfile,
+                        onOpenAppearance = { showAppearanceSheet = true },
+                        onLogout = host::logout,
+                    ) {
+                        activeContent(tab, false) { zenMode = !zenMode }
+                    }
 
-                NavChrome.LEFT_RAIL -> RuleAndRailShell(
-                    title = formattedTitle,
-                    subtitle = residentSubtitle,
-                    balance = balanceText,
-                    selectedTab = tab,
-                    isWide = isWide,
-                    snack = snack,
-                    host = host,
-                    onSelectTab = { tab = it },
-                    onOpenBalance = onOpenBalancePill,
-                    onOpenMyProfile = host::openOwnProfile,
-                    onOpenAppearance = { showAppearanceSheet = true },
-                    onLogout = host::logout,
-                ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
-                }
+                    NavChrome.LEFT_RAIL -> RuleAndRailShell(
+                        title = formattedTitle,
+                        subtitle = residentSubtitle,
+                        balance = balanceText,
+                        selectedTab = tab,
+                        isWide = isWide,
+                        snack = snack,
+                        host = host,
+                        onSelectTab = { tab = it },
+                        onOpenBalance = onOpenBalancePill,
+                        onOpenMyProfile = host::openOwnProfile,
+                        onOpenAppearance = { showAppearanceSheet = true },
+                        onLogout = host::logout,
+                    ) {
+                        activeContent(tab, false) { zenMode = !zenMode }
+                    }
 
-                NavChrome.BOTTOM_TERMINAL -> TerminalWireframeShell(
-                    title = formattedTitle,
-                    subtitle = residentSubtitle,
-                    balance = balanceText,
-                    selectedTab = tab,
-                    isWide = isWide,
-                    snack = snack,
-                    host = host,
-                    onSelectTab = { tab = it },
-                    onOpenBalance = onOpenBalancePill,
-                    onOpenMyProfile = host::openOwnProfile,
-                    onOpenAppearance = { showAppearanceSheet = true },
-                    onLogout = host::logout,
-                ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
-                }
+                    NavChrome.BOTTOM_TERMINAL -> TerminalWireframeShell(
+                        title = formattedTitle,
+                        subtitle = residentSubtitle,
+                        balance = balanceText,
+                        selectedTab = tab,
+                        isWide = isWide,
+                        snack = snack,
+                        host = host,
+                        onSelectTab = { tab = it },
+                        onOpenBalance = onOpenBalancePill,
+                        onOpenMyProfile = host::openOwnProfile,
+                        onOpenAppearance = { showAppearanceSheet = true },
+                        onLogout = host::logout,
+                    ) {
+                        activeContent(tab, false) { zenMode = !zenMode }
+                    }
 
-                NavChrome.BOTTOM_EDITORIAL -> PressEditorialShell(
-                    title = formattedTitle,
-                    subtitle = residentSubtitle,
-                    balance = balanceText,
-                    selectedTab = tab,
-                    isWide = isWide,
-                    snack = snack,
-                    host = host,
-                    onSelectTab = { tab = it },
-                    onOpenBalance = onOpenBalancePill,
-                    onOpenMyProfile = host::openOwnProfile,
-                    onOpenAppearance = { showAppearanceSheet = true },
-                    onLogout = host::logout,
-                ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
-                }
+                    NavChrome.BOTTOM_EDITORIAL -> PressEditorialShell(
+                        title = formattedTitle,
+                        subtitle = residentSubtitle,
+                        balance = balanceText,
+                        selectedTab = tab,
+                        isWide = isWide,
+                        snack = snack,
+                        host = host,
+                        onSelectTab = { tab = it },
+                        onOpenBalance = onOpenBalancePill,
+                        onOpenMyProfile = host::openOwnProfile,
+                        onOpenAppearance = { showAppearanceSheet = true },
+                        onLogout = host::logout,
+                    ) {
+                        activeContent(tab, false) { zenMode = !zenMode }
+                    }
 
-                NavChrome.BOTTOM_DOCK -> PolishedGlassShell(
-                    title = formattedTitle,
-                    subtitle = residentSubtitle,
-                    balance = balanceText,
-                    selectedTab = tab,
-                    isWide = isWide,
-                    snack = snack,
-                    host = host,
-                    onSelectTab = { tab = it },
-                    onOpenBalance = onOpenBalancePill,
-                    onOpenMyProfile = host::openOwnProfile,
-                    onOpenAppearance = { showAppearanceSheet = true },
-                    onLogout = host::logout,
-                ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
-                }
+                    NavChrome.BOTTOM_DOCK -> PolishedGlassShell(
+                        title = formattedTitle,
+                        subtitle = residentSubtitle,
+                        balance = balanceText,
+                        selectedTab = tab,
+                        isWide = isWide,
+                        snack = snack,
+                        host = host,
+                        onSelectTab = { tab = it },
+                        onOpenBalance = onOpenBalancePill,
+                        onOpenMyProfile = host::openOwnProfile,
+                        onOpenAppearance = { showAppearanceSheet = true },
+                        onLogout = host::logout,
+                    ) {
+                        activeContent(tab, false) { zenMode = !zenMode }
+                    }
 
-                NavChrome.ORBITAL_HUD -> OrbitalHudShell(
-                    title = formattedTitle,
-                    subtitle = residentSubtitle,
-                    balance = balanceText,
-                    selectedTab = tab,
-                    isWide = isWide,
-                    snack = snack,
-                    host = host,
-                    onSelectTab = { tab = it },
-                    onOpenBalance = onOpenBalancePill,
-                    onOpenMyProfile = host::openOwnProfile,
-                    onOpenAppearance = { showAppearanceSheet = true },
-                    onLogout = host::logout,
-                ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
-                }
+                    NavChrome.ORBITAL_HUD -> OrbitalHudShell(
+                        title = formattedTitle,
+                        subtitle = residentSubtitle,
+                        balance = balanceText,
+                        selectedTab = tab,
+                        isWide = isWide,
+                        snack = snack,
+                        host = host,
+                        onSelectTab = { tab = it },
+                        onOpenBalance = onOpenBalancePill,
+                        onOpenMyProfile = host::openOwnProfile,
+                        onOpenAppearance = { showAppearanceSheet = true },
+                        onLogout = host::logout,
+                    ) {
+                        activeContent(tab, false) { zenMode = !zenMode }
+                    }
 
-                NavChrome.COMPACT_DOCK -> CompactDockShell(
-                    title = formattedTitle,
-                    subtitle = residentSubtitle,
-                    balance = balanceText,
-                    selectedTab = tab,
-                    isWide = isWide,
-                    snack = snack,
-                    host = host,
-                    onSelectTab = { tab = it },
-                    onOpenBalance = onOpenBalancePill,
-                    onOpenMyProfile = host::openOwnProfile,
-                    onOpenAppearance = { showAppearanceSheet = true },
-                    onLogout = host::logout,
-                ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
-                }
+                    NavChrome.COMPACT_DOCK -> CompactDockShell(
+                        title = formattedTitle,
+                        subtitle = residentSubtitle,
+                        balance = balanceText,
+                        selectedTab = tab,
+                        isWide = isWide,
+                        snack = snack,
+                        host = host,
+                        onSelectTab = { tab = it },
+                        onOpenBalance = onOpenBalancePill,
+                        onOpenMyProfile = host::openOwnProfile,
+                        onOpenAppearance = { showAppearanceSheet = true },
+                        onLogout = host::logout,
+                    ) {
+                        activeContent(tab, false) { zenMode = !zenMode }
+                    }
 
-                NavChrome.PIP_BOY -> PipBoyConsoleShell(
-                    title = formattedTitle,
-                    subtitle = residentSubtitle,
-                    balance = balanceText,
-                    selectedTab = tab,
-                    isWide = isWide,
-                    snack = snack,
-                    host = host,
-                    onSelectTab = { tab = it },
-                    onOpenBalance = onOpenBalancePill,
-                    onOpenMyProfile = host::openOwnProfile,
-                    onOpenAppearance = { showAppearanceSheet = true },
-                    onLogout = host::logout,
-                ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
-                }
+                    NavChrome.PIP_BOY -> PipBoyConsoleShell(
+                        title = formattedTitle,
+                        subtitle = residentSubtitle,
+                        balance = balanceText,
+                        selectedTab = tab,
+                        isWide = isWide,
+                        snack = snack,
+                        host = host,
+                        onSelectTab = { tab = it },
+                        onOpenBalance = onOpenBalancePill,
+                        onOpenMyProfile = host::openOwnProfile,
+                        onOpenAppearance = { showAppearanceSheet = true },
+                        onLogout = host::logout,
+                    ) {
+                        activeContent(tab, false) { zenMode = !zenMode }
+                    }
 
-                NavChrome.STARGATE_COMMAND -> StargateCommandShell(
-                    title = formattedTitle,
-                    subtitle = residentSubtitle,
-                    balance = balanceText,
-                    selectedTab = tab,
-                    isWide = isWide,
-                    snack = snack,
-                    host = host,
-                    onSelectTab = { tab = it },
-                    onOpenBalance = onOpenBalancePill,
-                    onOpenMyProfile = host::openOwnProfile,
-                    onOpenAppearance = { showAppearanceSheet = true },
-                    onLogout = host::logout,
-                ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
-                }
+                    NavChrome.STARGATE_COMMAND -> StargateCommandShell(
+                        title = formattedTitle,
+                        subtitle = residentSubtitle,
+                        balance = balanceText,
+                        selectedTab = tab,
+                        isWide = isWide,
+                        snack = snack,
+                        host = host,
+                        onSelectTab = { tab = it },
+                        onOpenBalance = onOpenBalancePill,
+                        onOpenMyProfile = host::openOwnProfile,
+                        onOpenAppearance = { showAppearanceSheet = true },
+                        onLogout = host::logout,
+                    ) {
+                        activeContent(tab, false) { zenMode = !zenMode }
+                    }
 
-                NavChrome.LIQUID_GLASS -> LiquidGlassShell(
-                    title = formattedTitle,
-                    subtitle = residentSubtitle,
-                    balance = balanceText,
-                    selectedTab = tab,
-                    isWide = isWide,
-                    snack = snack,
-                    host = host,
-                    onSelectTab = { tab = it },
-                    onOpenBalance = onOpenBalancePill,
-                    onOpenMyProfile = host::openOwnProfile,
-                    onOpenAppearance = { showAppearanceSheet = true },
-                    onLogout = host::logout,
-                ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
-                }
+                    NavChrome.LIQUID_GLASS -> LiquidGlassShell(
+                        title = formattedTitle,
+                        subtitle = residentSubtitle,
+                        balance = balanceText,
+                        selectedTab = tab,
+                        isWide = isWide,
+                        snack = snack,
+                        host = host,
+                        onSelectTab = { tab = it },
+                        onOpenBalance = onOpenBalancePill,
+                        onOpenMyProfile = host::openOwnProfile,
+                        onOpenAppearance = { showAppearanceSheet = true },
+                        onLogout = host::logout,
+                    ) {
+                        activeContent(tab, false) { zenMode = !zenMode }
+                    }
 
-                NavChrome.M3_EXPRESSIVE -> M3ExpressiveShell(
-                    title = formattedTitle,
-                    subtitle = residentSubtitle,
-                    balance = balanceText,
-                    selectedTab = tab,
-                    isWide = isWide,
-                    snack = snack,
-                    host = host,
-                    onSelectTab = { tab = it },
-                    onOpenBalance = onOpenBalancePill,
-                    onOpenMyProfile = host::openOwnProfile,
-                    onOpenAppearance = { showAppearanceSheet = true },
-                    onLogout = host::logout,
-                ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
-                }
+                    NavChrome.M3_EXPRESSIVE -> M3ExpressiveShell(
+                        title = formattedTitle,
+                        subtitle = residentSubtitle,
+                        balance = balanceText,
+                        selectedTab = tab,
+                        isWide = isWide,
+                        snack = snack,
+                        host = host,
+                        onSelectTab = { tab = it },
+                        onOpenBalance = onOpenBalancePill,
+                        onOpenMyProfile = host::openOwnProfile,
+                        onOpenAppearance = { showAppearanceSheet = true },
+                        onLogout = host::logout,
+                    ) {
+                        activeContent(tab, false) { zenMode = !zenMode }
+                    }
 
-                NavChrome.WINAMP_CLASSIC -> WinampClassicShell(
-                    title = formattedTitle,
-                    subtitle = residentSubtitle,
-                    balance = balanceText,
-                    selectedTab = tab,
-                    isWide = isWide,
-                    snack = snack,
-                    host = host,
-                    onSelectTab = { tab = it },
-                    onOpenBalance = onOpenBalancePill,
-                    onOpenMyProfile = host::openOwnProfile,
-                    onOpenAppearance = { showAppearanceSheet = true },
-                    onLogout = host::logout,
-                ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
-                }
+                    NavChrome.WINAMP_CLASSIC -> WinampClassicShell(
+                        title = formattedTitle,
+                        subtitle = residentSubtitle,
+                        balance = balanceText,
+                        selectedTab = tab,
+                        isWide = isWide,
+                        snack = snack,
+                        host = host,
+                        onSelectTab = { tab = it },
+                        onOpenBalance = onOpenBalancePill,
+                        onOpenMyProfile = host::openOwnProfile,
+                        onOpenAppearance = { showAppearanceSheet = true },
+                        onLogout = host::logout,
+                    ) {
+                        activeContent(tab, false) { zenMode = !zenMode }
+                    }
 
-                NavChrome.WIN95_CLASSIC -> Win95ClassicShell(
-                    title = formattedTitle,
-                    subtitle = residentSubtitle,
-                    balance = balanceText,
-                    selectedTab = tab,
-                    isWide = isWide,
-                    snack = snack,
-                    host = host,
-                    onSelectTab = { tab = it },
-                    onOpenBalance = onOpenBalancePill,
-                    onOpenMyProfile = host::openOwnProfile,
-                    onOpenAppearance = { showAppearanceSheet = true },
-                    onLogout = host::logout,
-                ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
-                }
+                    NavChrome.WIN95_CLASSIC -> Win95ClassicShell(
+                        title = formattedTitle,
+                        subtitle = residentSubtitle,
+                        balance = balanceText,
+                        selectedTab = tab,
+                        isWide = isWide,
+                        snack = snack,
+                        host = host,
+                        onSelectTab = { tab = it },
+                        onOpenBalance = onOpenBalancePill,
+                        onOpenMyProfile = host::openOwnProfile,
+                        onOpenAppearance = { showAppearanceSheet = true },
+                        onLogout = host::logout,
+                    ) {
+                        activeContent(tab, false) { zenMode = !zenMode }
+                    }
 
-                NavChrome.FRUTIGER_AERO -> FrutigerAeroShell(
-                    title = formattedTitle,
-                    subtitle = residentSubtitle,
-                    balance = balanceText,
-                    selectedTab = tab,
-                    isWide = isWide,
-                    snack = snack,
-                    host = host,
-                    onSelectTab = { tab = it },
-                    onOpenBalance = onOpenBalancePill,
-                    onOpenMyProfile = host::openOwnProfile,
-                    onOpenAppearance = { showAppearanceSheet = true },
-                    onLogout = host::logout,
-                ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
-                }
+                    NavChrome.FRUTIGER_AERO -> FrutigerAeroShell(
+                        title = formattedTitle,
+                        subtitle = residentSubtitle,
+                        balance = balanceText,
+                        selectedTab = tab,
+                        isWide = isWide,
+                        snack = snack,
+                        host = host,
+                        onSelectTab = { tab = it },
+                        onOpenBalance = onOpenBalancePill,
+                        onOpenMyProfile = host::openOwnProfile,
+                        onOpenAppearance = { showAppearanceSheet = true },
+                        onLogout = host::logout,
+                    ) {
+                        activeContent(tab, false) { zenMode = !zenMode }
+                    }
 
-                NavChrome.PSP_XMB -> PspXmbShell(
-                    title = formattedTitle,
-                    subtitle = residentSubtitle,
-                    balance = balanceText,
-                    selectedTab = tab,
-                    isWide = isWide,
-                    snack = snack,
-                    host = host,
-                    onSelectTab = { tab = it },
-                    onOpenBalance = onOpenBalancePill,
-                    onOpenMyProfile = host::openOwnProfile,
-                    onOpenAppearance = { showAppearanceSheet = true },
-                    onLogout = host::logout,
-                ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
-                }
+                    NavChrome.PSP_XMB -> PspXmbShell(
+                        title = formattedTitle,
+                        subtitle = residentSubtitle,
+                        balance = balanceText,
+                        selectedTab = tab,
+                        isWide = isWide,
+                        snack = snack,
+                        host = host,
+                        onSelectTab = { tab = it },
+                        onOpenBalance = onOpenBalancePill,
+                        onOpenMyProfile = host::openOwnProfile,
+                        onOpenAppearance = { showAppearanceSheet = true },
+                        onLogout = host::logout,
+                    ) {
+                        activeContent(tab, false) { zenMode = !zenMode }
+                    }
 
-                NavChrome.MAC_AQUA -> MacAquaShell(
-                    title = formattedTitle,
-                    subtitle = residentSubtitle,
-                    balance = balanceText,
-                    selectedTab = tab,
-                    isWide = isWide,
-                    snack = snack,
-                    host = host,
-                    onSelectTab = { tab = it },
-                    onOpenBalance = onOpenBalancePill,
-                    onOpenMyProfile = host::openOwnProfile,
-                    onOpenAppearance = { showAppearanceSheet = true },
-                    onLogout = host::logout,
-                ) {
-                    activeContent(tab, false) { zenMode = !zenMode }
+                    NavChrome.MAC_AQUA -> MacAquaShell(
+                        title = formattedTitle,
+                        subtitle = residentSubtitle,
+                        balance = balanceText,
+                        selectedTab = tab,
+                        isWide = isWide,
+                        snack = snack,
+                        host = host,
+                        onSelectTab = { tab = it },
+                        onOpenBalance = onOpenBalancePill,
+                        onOpenMyProfile = host::openOwnProfile,
+                        onOpenAppearance = { showAppearanceSheet = true },
+                        onLogout = host::logout,
+                    ) {
+                        activeContent(tab, false) { zenMode = !zenMode }
+                    }
                 }
-            }
             }
         }
     }
@@ -819,14 +826,15 @@ private fun UriChatCommandConfirmDialog(host: ViewerHost) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
-                OutlinedButton(
+                ThemedButton(
                     onClick = host::dismissPendingChatCommand,
+                    variant = ThemedButtonVariant.OUTLINED,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_cancel"),
                 ) {
                     Text(stringResource(R.string.shell_login_cancel))
                 }
-                Button(
+                ThemedButton(
                     onClick = host::confirmPendingChatCommand,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_confirm"),
@@ -868,6 +876,7 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
             }
+
             is app.linkpoint.viewer.UriGroupInspectorState.Error -> {
                 ThemedToolPanel(
                     title = stringResource(R.string.uri_group_inspector_title),
@@ -888,8 +897,9 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = host::dismissGroupInspector,
+                            variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
                             Text(stringResource(R.string.uri_dialog_close))
@@ -897,6 +907,7 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                     }
                 }
             }
+
             is app.linkpoint.viewer.UriGroupInspectorState.Loaded -> {
                 val profile = current.profile
                 val isMember = myGroups.any { it.id == profile.groupId }
@@ -924,7 +935,7 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     ) {
                         if (isMember) {
-                            Button(
+                            ThemedButton(
                                 onClick = {
                                     host.groupTarget.value = profile.groupId to profile.name
                                     host.dismissGroupInspector()
@@ -936,7 +947,7 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                                 Text(stringResource(R.string.commerce_grid_search_group_chat))
                             }
                         } else if (profile.openEnrollment) {
-                            Button(
+                            ThemedButton(
                                 enabled = !joining,
                                 onClick = {
                                     scope.launch {
@@ -963,8 +974,9 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                                 )
                             }
                         } else {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = {},
+                                variant = ThemedButtonVariant.OUTLINED,
                                 enabled = false,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             ) {
@@ -1005,6 +1017,7 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
             }
+
             is app.linkpoint.viewer.UriParcelInspectorState.Error -> {
                 ThemedToolPanel(
                     title = stringResource(R.string.uri_parcel_inspector_title),
@@ -1025,8 +1038,9 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = host::dismissParcelInspector,
+                            variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
                             Text(stringResource(R.string.uri_dialog_close))
@@ -1034,6 +1048,7 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                     }
                 }
             }
+
             is app.linkpoint.viewer.UriParcelInspectorState.Loaded -> {
                 val info = current.info
                 ThemedToolPanel(
@@ -1060,13 +1075,14 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     ) {
                         if (info.ownerId != app.linkpoint.core.net.Messages.NULL_UUID) {
-                            OutlinedButton(
+                            ThemedButton(
                                 onClick = {
                                     val ownerId = info.ownerId
                                     val ownerName = host.session.knownName(ownerId).orEmpty()
                                     host.dismissParcelInspector()
                                     host.openProfile(ownerId, ownerName)
                                 },
+                                variant = ThemedButtonVariant.OUTLINED,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("uri_parcel_inspector_owner"),
@@ -1075,7 +1091,7 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                             }
                         }
                         if (info.simName.isNotBlank()) {
-                            Button(
+                            ThemedButton(
                                 onClick = {
                                     val dest = app.linkpoint.core.tools.SlurlDestination(
                                         region = info.simName,
@@ -1512,12 +1528,11 @@ internal fun rememberImeVisible(): Boolean {
  * double-counted, and applies [imePadding] so chat composers and text boxes ALWAYS remain
  * visibly above the on-screen soft keyboard in edge-to-edge mode.
  */
-internal fun Modifier.keyboardSafeScaffoldBody(scaffoldPadding: PaddingValues): Modifier =
-    this
-        .padding(scaffoldPadding)
-        .consumeWindowInsets(scaffoldPadding)
-        .imePadding()
-        .fillMaxSize()
+internal fun Modifier.keyboardSafeScaffoldBody(scaffoldPadding: PaddingValues): Modifier = this
+    .padding(scaffoldPadding)
+    .consumeWindowInsets(scaffoldPadding)
+    .imePadding()
+    .fillMaxSize()
 
 internal data class ShellChromeState(
     val title: String,

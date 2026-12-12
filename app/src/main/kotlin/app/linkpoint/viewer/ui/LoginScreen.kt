@@ -342,6 +342,7 @@ fun LoginScreen(host: ViewerHost) {
             HorizontalDivider(color = cs.outlineVariant)
             when (startupOverlay) {
                 StartupOverlay.SOUND -> SoundScreen(host)
+
                 StartupOverlay.SETTINGS -> SettingsScreen(
                     host = host,
                     onOpenControls = { startupOverlay = StartupOverlay.CONTROLS },
@@ -1321,8 +1322,9 @@ fun LoginScreen(host: ViewerHost) {
                 )
             }
             val soundButton: @Composable () -> Unit = {
-                OutlinedButton(
+                ThemedButton(
                     onClick = { startupOverlay = StartupOverlay.SOUND },
+                    variant = ThemedButtonVariant.OUTLINED,
                     shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier

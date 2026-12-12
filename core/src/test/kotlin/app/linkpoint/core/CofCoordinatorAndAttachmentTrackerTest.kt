@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.inventory.AisOperations
 import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.UdpInventoryDataSource
+import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -12,7 +13,6 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
-import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
@@ -24,12 +24,6 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.ObjectChange
 import app.linkpoint.core.scene.ObjectDecoder
 import app.linkpoint.core.scene.PCode
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,6 +39,12 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 
 class CofCoordinatorAndAttachmentTrackerTest {
 
@@ -55,8 +55,10 @@ class CofCoordinatorAndAttachmentTrackerTest {
         val detachedAttachments = CopyOnWriteArrayList<UUID>()
         val rezzedAttachments = CopyOnWriteArrayList<UUID>()
         val appearanceCount = CopyOnWriteArrayList<Long>()
+
         @Volatile var running = true
         private var seq = 0
+
         @Volatile private var client: java.net.SocketAddress? = null
 
         private val thread = Thread {
@@ -89,6 +91,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                             zero = true,
                         )
                     }
+
                     Msg.DetachAttachmentIntoInv -> {
                         val r = WireReader(p.body)
                         r.uuid() // AgentID
@@ -96,20 +99,25 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         detachedAttachments += itemId
                         events += "UDP:DETACH:$itemId"
                     }
+
                     Msg.RezSingleAttachmentFromInv -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val itemId = r.uuid()
                         rezzedAttachments += itemId
                         events += "UDP:ATTACH:$itemId"
                     }
+
                     Msg.AgentSetAppearance -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val serial = r.u32()
                         appearanceCount += serial
                         events += "UDP:APPEARANCE:$serial"
                     }
+
                     Msg.LogoutRequest -> {
                         send(
                             Outgoing(
@@ -121,7 +129,10 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     }
                 }
             }
-        }.apply { isDaemon = true; start() }
+        }.apply {
+            isDaemon = true
+            start()
+        }
 
         fun inject(m: Outgoing) = send(m)
 
@@ -328,11 +339,9 @@ class CofCoordinatorAndAttachmentTrackerTest {
 
         FakeGridSim().use { sim ->
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    HttpResponse(404, ByteArray(0))
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
-                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
 
                 override suspend fun request(
                     method: String,
@@ -342,46 +351,48 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     headers: Map<String, String>,
                     timeoutMs: Int,
                     maxResponseBytes: Int,
-                ): HttpResponse {
-                    return when {
-                        url == "http://sim.test/seed" -> {
-                            val caps = mapOf(
-                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
-                                "InventoryAPIv3" to "http://sim.test/ais",
-                            )
-                            HttpResponse(200, Llsd.toXml(caps).toByteArray(Charsets.UTF_8))
-                        }
-                        url == "http://sim.test/fetch" -> {
-                            val reqText = body?.toString(Charsets.UTF_8).orEmpty()
-                            delay(40)
-                            if (reqText.contains(cofId.toString())) {
-                                sim.events += "HTTP:FETCH_COF"
-                                HttpResponse(200, llsdFolderResponse(cofId, serverCofItems.toList()))
-                            } else {
-                                sim.events += "HTTP:FETCH_OTHER"
-                                HttpResponse(200, llsdFolderResponse(outfitId, listOf(socksItem)))
-                            }
-                        }
-                        method == "POST" && url == "http://sim.test/ais/category/$cofId" -> {
-                            val reqText = body?.toString(Charsets.UTF_8).orEmpty()
-                            delay(40)
-                            val assignedId = when {
-                                reqText.contains(shirtItem.id.toString()) -> shirtLinkId
-                                reqText.contains(socksItem.id.toString()) -> socksLinkId
-                                else -> UUID.randomUUID()
-                            }
-                            sim.events += "HTTP:AIS_CREATE:$assignedId"
-                            HttpResponse(200, """{"item_id":"$assignedId"}""".toByteArray(Charsets.UTF_8))
-                        }
-                        method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
-                            val deletedId = url.substringAfterLast('/')
-                            delay(40)
-                            serverCofItems.removeIf { it.id.toString() == deletedId }
-                            sim.events += "HTTP:AIS_DELETE:$deletedId"
-                            HttpResponse(200, ByteArray(0))
-                        }
-                        else -> HttpResponse(404, ByteArray(0))
+                ): HttpResponse = when {
+                    url == "http://sim.test/seed" -> {
+                        val caps = mapOf(
+                            "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                            "InventoryAPIv3" to "http://sim.test/ais",
+                        )
+                        HttpResponse(200, Llsd.toXml(caps).toByteArray(Charsets.UTF_8))
                     }
+
+                    url == "http://sim.test/fetch" -> {
+                        val reqText = body?.toString(Charsets.UTF_8).orEmpty()
+                        delay(40)
+                        if (reqText.contains(cofId.toString())) {
+                            sim.events += "HTTP:FETCH_COF"
+                            HttpResponse(200, llsdFolderResponse(cofId, serverCofItems.toList()))
+                        } else {
+                            sim.events += "HTTP:FETCH_OTHER"
+                            HttpResponse(200, llsdFolderResponse(outfitId, listOf(socksItem)))
+                        }
+                    }
+
+                    method == "POST" && url.substringBefore('?') == "http://sim.test/ais/category/$cofId" -> {
+                        val reqText = body?.toString(Charsets.UTF_8).orEmpty()
+                        delay(40)
+                        val assignedId = when {
+                            reqText.contains(shirtItem.id.toString()) -> shirtLinkId
+                            reqText.contains(socksItem.id.toString()) -> socksLinkId
+                            else -> UUID.randomUUID()
+                        }
+                        sim.events += "HTTP:AIS_CREATE:$assignedId"
+                        HttpResponse(200, """{"item_id":"$assignedId"}""".toByteArray(Charsets.UTF_8))
+                    }
+
+                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
+                        val deletedId = url.substringAfterLast('/')
+                        delay(40)
+                        serverCofItems.removeIf { it.id.toString() == deletedId }
+                        sim.events += "HTTP:AIS_DELETE:$deletedId"
+                        HttpResponse(200, ByteArray(0))
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
                 }
             }
 
@@ -482,11 +493,9 @@ class CofCoordinatorAndAttachmentTrackerTest {
 
         FakeGridSim().use { sim ->
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    HttpResponse(404, ByteArray(0))
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
-                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
 
                 override suspend fun request(
                     method: String,
@@ -506,11 +515,15 @@ class CofCoordinatorAndAttachmentTrackerTest {
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
+
                     url == "http://sim.test/fetch" -> HttpResponse(200, llsdFolderResponse(cofId, listOf(existingCofLink)))
+
                     method == "POST" && url.startsWith("http://sim.test/ais/category/") ->
                         if (failCreate.get()) HttpResponse(500, "Server error".toByteArray()) else HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray())
+
                     method == "DELETE" && url.startsWith("http://sim.test/ais/item/") ->
                         if (failDelete.get()) HttpResponse(500, "Delete error".toByteArray()) else HttpResponse(200, ByteArray(0))
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
@@ -625,11 +638,9 @@ class CofCoordinatorAndAttachmentTrackerTest {
 
         FakeGridSim().use { sim ->
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    HttpResponse(404, ByteArray(0))
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
-                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
 
                 override suspend fun request(
                     method: String,
@@ -649,6 +660,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
+
                     url == "http://sim.test/fetch" -> {
                         val req = body?.toString(Charsets.UTF_8).orEmpty()
                         if (req.contains(cofId.toString())) {
@@ -657,12 +669,15 @@ class CofCoordinatorAndAttachmentTrackerTest {
                             HttpResponse(200, llsdFolderResponse(newOutfitId, listOf(incomingJacket, incomingPants, incomingRing)))
                         }
                     }
+
                     method == "POST" && url.startsWith("http://sim.test/ais/category/") ->
                         HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray(Charsets.UTF_8))
+
                     method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
                         deletedIds += url.substringAfterLast('/')
                         HttpResponse(200, ByteArray(0))
                     }
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
@@ -794,11 +809,9 @@ class CofCoordinatorAndAttachmentTrackerTest {
 
         FakeGridSim().use { sim ->
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    HttpResponse(404, ByteArray(0))
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
-                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    HttpResponse(404, ByteArray(0))
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
             }
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val session = ViewerSession(http, scope)

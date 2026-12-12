@@ -1183,9 +1183,13 @@ fun BuildStudioSheet(
         val candidates = remember(inventoryState, filter) {
             val all = inventoryState.items.values.flatten().filterNot { it.isLink }
             val q = filter.trim()
-            val filtered = if (q.isEmpty()) all else all.filter {
-                it.name.contains(q, ignoreCase = true) ||
-                    InventoryActionLogic.assetTypeLabel(it.assetType).contains(q, ignoreCase = true)
+            val filtered = if (q.isEmpty()) {
+                all
+            } else {
+                all.filter {
+                    it.name.contains(q, ignoreCase = true) ||
+                        InventoryActionLogic.assetTypeLabel(it.assetType).contains(q, ignoreCase = true)
+                }
             }
             filtered.sortedBy { it.name.lowercase() }.take(80)
         }
