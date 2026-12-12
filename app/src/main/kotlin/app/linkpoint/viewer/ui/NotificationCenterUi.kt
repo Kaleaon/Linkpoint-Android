@@ -37,7 +37,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -449,7 +448,7 @@ fun LoadUrlCautionModal(
 
                 launchError?.let { errMsg ->
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = MaterialTheme.shapes.small,
                         color = cs.errorContainer,
                         contentColor = cs.onErrorContainer,
                         modifier = Modifier
@@ -838,7 +837,7 @@ private fun NotificationCard(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (item.isActive) 1f else 0.65f)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .then(
                 if (isUnread) {
                     Modifier.clickable { host.session.markNotificationRead(item.id) }
