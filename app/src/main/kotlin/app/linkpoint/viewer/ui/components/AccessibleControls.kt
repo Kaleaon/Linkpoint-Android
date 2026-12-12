@@ -568,7 +568,7 @@ fun MasterAudioMuteButton(
         outlineVariant = cs.outlineVariant,
         tonalFloating = tonalFloating,
     )
-    val shape = if (tonalFloating) CircleShape else RoundedCornerShape(14.dp)
+    val shape = if (tonalFloating) CircleShape else MaterialTheme.shapes.medium
 
     Box(
         modifier = modifier

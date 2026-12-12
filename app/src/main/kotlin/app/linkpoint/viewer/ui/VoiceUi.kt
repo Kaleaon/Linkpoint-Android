@@ -60,6 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -256,7 +257,7 @@ fun IncomingVoiceCallBanner(
     }
     Surface(
         color = cs.surfaceContainerHigh,
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.5f)),
         modifier = modifier
             .fillMaxWidth()
@@ -457,11 +458,11 @@ fun VoiceControlsSheet(
             append(
                 when {
                     !isSpatialChannel && activeMultiagentCall?.isGroupCall == true ->
-                        stringResource(R.string.social_voice_status_group_connected, participants.size)
+                        pluralStringResource(R.plurals.social_voice_status_group_connected, participants.size, participants.size)
                     !isSpatialChannel ->
-                        stringResource(R.string.social_voice_status_call_connected, participants.size)
+                        pluralStringResource(R.plurals.social_voice_status_call_connected, participants.size, participants.size)
                     else ->
-                        stringResource(R.string.social_voice_status_spatial_connected, participants.size)
+                        pluralStringResource(R.plurals.social_voice_status_spatial_connected, participants.size, participants.size)
                 },
             )
             if (listenOnly) append(listenOnlySuffix)
@@ -617,7 +618,7 @@ fun VoiceControlsSheet(
                     stringResource(R.string.social_voice_ptt_hold_to_talk)
                 }
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
                     color = if (pttActive) cs.primary else cs.primaryContainer,
                     contentColor = if (pttActive) cs.onPrimary else cs.onPrimaryContainer,
                     border = if (pttActive) BorderStroke(2.dp, cs.onPrimary.copy(alpha = 0.35f)) else null,
@@ -674,7 +675,7 @@ fun VoiceControlsSheet(
                 ThemedButton(
                     onClick = { voice.toggleUserPttState() },
                     variant = ThemedButtonVariant.PRIMARY,
-                    shape = RoundedCornerShape(999.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (pttActive) cs.primary else cs.primaryContainer,
                         contentColor = if (pttActive) cs.onPrimary else cs.onPrimaryContainer,
@@ -717,7 +718,7 @@ fun VoiceControlsSheet(
                         }
                     },
                     variant = ThemedButtonVariant.PRIMARY,
-                    shape = RoundedCornerShape(999.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (micMuted || listenOnly || moderatorMuted) cs.surfaceContainerHighest else cs.primaryContainer,
                         contentColor = if (micMuted || listenOnly || moderatorMuted) cs.onSurface else cs.onPrimaryContainer,
@@ -988,7 +989,7 @@ private fun ParticipantMixerRow(
 
     Surface(
         color = cs.surfaceContainerLow,
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.small,
         border = BorderStroke(
             width = 1.dp,
             color = if (participant.speaking) cs.primary.copy(alpha = 0.5f) else cs.outlineVariant.copy(alpha = 0.4f),
