@@ -73,6 +73,7 @@ import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.Http
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AvatarRenderOverride
@@ -152,6 +153,26 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+internal const val LOCAL_GRID_START_TIMEOUT_MS = 10_000L
+
+internal suspend fun ensureLocalGridReady(
+    statusFlow: StateFlow<LocalGridStatus> = LocalGridRuntime.status,
+    timeoutMs: Long = LOCAL_GRID_START_TIMEOUT_MS,
+    startLocalGrid: () -> Unit,
+): LocalGridStatus {
+    val current = statusFlow.value
+    if (current is LocalGridStatus.Hosting) return current
+    if (current is LocalGridStatus.Stopped || current is LocalGridStatus.Failed) {
+        startLocalGrid()
+    }
+    return withTimeoutOrNull(timeoutMs) {
+        statusFlow.first { it is LocalGridStatus.Hosting || it is LocalGridStatus.Failed }
+    } ?: LocalGridStatus.Failed(
+        "Local region simulator did not start within ${timeoutMs / 1000} seconds.",
+    )
+}
 
 /** What the login screen shows after an attempt. */
 sealed class LoginUi {
@@ -209,7 +230,16 @@ class ViewerHost(
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
     /** GitHub-release self-updater: launch popup + the Settings manual check. */
     val updates: UpdateController by lazy { UpdateController(app, prefs, scope) }
-    private val http: Http = OkHttpViewerHttp()
+    private val activeEndpointPolicy = java.util.concurrent.atomic.AtomicReference(EndpointPolicy.PUBLIC_ONLY)
+    private val endpointPolicy = EndpointPolicy.dynamic { activeEndpointPolicy.get() }
+    private val http: Http = OkHttpViewerHttp(endpointPolicy = endpointPolicy)
+
+    internal fun endpointPolicyForGrid(grid: Grid): EndpointPolicy =
+        if (grid.key == Grid.LOCAL.key || (grid.isCustom && EndpointPolicy.isExplicitLocalUrl(grid.loginUrl))) {
+            EndpointPolicy.ALLOW_LOCAL
+        } else {
+            EndpointPolicy.PUBLIC_ONLY
+        }
     val hasExternalCacheDir: Boolean get() = app.externalCacheDir != null
     private fun resolveCacheRoot(external: Boolean): File {
         val base = if (external) (app.externalCacheDir ?: app.cacheDir) else app.cacheDir
@@ -300,6 +330,7 @@ class ViewerHost(
         assetDiskCache = caches.meshesAssets,
         networkMonitor = networkMonitor,
         errorRecoveryManager = errorRecoveryManager,
+        endpointPolicy = endpointPolicy,
         initialDisplayNameFormat = prefs.displayNameFormat,
     )
     /** Controls the top-level slide-over Notification Center drawer across all shells and Zen mode. */
@@ -1196,9 +1227,11 @@ class ViewerHost(
         tosAccepted: Boolean = prefs.tosAccepted(grid.key),
     ) {
         if (loginUi.value is LoginUi.Working || session.state.value != ConnectionState.DISCONNECTED) return
-        // TPV compliance: never assert agree_to_tos on the user's behalf. The login screen
-        // presents the grid's Terms of Service and collects explicit acceptance first.
-        if (!tosAccepted) {
+        val isLocalGrid = grid.key == Grid.LOCAL.key
+        // TPV compliance: never assert agree_to_tos on the user's behalf for external grids.
+        // The login screen presents the grid's Terms of Service and collects explicit acceptance first.
+        // The built-in On-device Local Region is hosted locally on this device and has no external ToS.
+        if (!isLocalGrid && !tosAccepted) {
             loginUi.value = LoginUi.Failed(
                 message = "Please read and accept ${grid.label}'s Terms of Service on the login screen before logging in.",
                 code = "terms",
@@ -1213,6 +1246,7 @@ class ViewerHost(
         retainedGrid = grid
         retainedName = name
         retainedSecret = if (localSecret != null) "" else password
+        activeEndpointPolicy.set(endpointPolicyForGrid(grid))
         loginUi.value = LoginUi.Working
         lastDisconnectNotice.value = null
         userInitiatedLogout = false
@@ -1225,6 +1259,18 @@ class ViewerHost(
             }
             connectivityObserver.start()
             try {
+                if (isLocalGrid) {
+                    val readyStatus = ensureLocalGridReady(
+                        startLocalGrid = { startLocalGrid(prefs.localGridShareable) },
+                    )
+                    if (readyStatus is LocalGridStatus.Failed) {
+                        loginUi.value = LoginUi.Failed(readyStatus.message)
+                        if (session.state.value == ConnectionState.DISCONNECTED && autoReconnectJob?.isActive != true) {
+                            stopSessionForegroundService()
+                        }
+                        return@launch
+                    }
+                }
                 val req = LoginRequest(
                     grid = effectiveGrid,
                     username = name,
@@ -2716,6 +2762,9 @@ class ViewerHost(
     fun startLocalGrid(shareable: Boolean = false) {
         prefs.localGridEnabled = true
         prefs.localGridShareable = shareable
+        if (LocalGridRuntime.status.value !is LocalGridStatus.Hosting) {
+            LocalGridRuntime.update(LocalGridStatus.Starting)
+        }
         val intent = Intent(app, LocalGridService::class.java)
             .putExtra(LocalGridService.EXTRA_ENABLED, true)
             .putExtra(LocalGridService.EXTRA_SHAREABLE, shareable)
@@ -2852,11 +2901,24 @@ class ViewerHost(
     }
 
     suspend fun fetchGridLiveInfo(grid: Grid): GridLiveInfo = withContext(Dispatchers.IO) {
-        GridInfoClient.fetchLiveInfo(http, grid)
+        val gridPolicy = endpointPolicyForGrid(grid)
+        val gridHttp: Http = if (gridPolicy.allowsLocal) {
+            OkHttpViewerHttp(endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        } else {
+            OkHttpViewerHttp(endpointPolicy = EndpointPolicy.PUBLIC_ONLY)
+        }
+        GridInfoClient.fetchLiveInfo(gridHttp, grid)
     }
 
     suspend fun addCustomGrid(rawUri: String, customLabel: String = ""): Grid = withContext(Dispatchers.IO) {
-        val grid = LoginClient.resolveCustomGrid(http, rawUri, customLabel)
+        val normalized = LoginClient.normalizeLoginUri(rawUri)
+        val probePolicy = if (EndpointPolicy.isExplicitLocalUrl(normalized)) {
+            EndpointPolicy.ALLOW_LOCAL
+        } else {
+            EndpointPolicy.PUBLIC_ONLY
+        }
+        val probeHttp = OkHttpViewerHttp(endpointPolicy = probePolicy)
+        val grid = LoginClient.resolveCustomGrid(probeHttp, rawUri, customLabel)
         val updated = prefs.addCustomGrid(grid)
         customGrids.value = updated
         prefs.gridKey = grid.key

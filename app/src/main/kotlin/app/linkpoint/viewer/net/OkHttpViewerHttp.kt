@@ -1,10 +1,13 @@
 package app.linkpoint.viewer.net
 
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.effectiveResponseCap
 import app.linkpoint.core.net.readBoundedBytes
 import java.io.IOException
+import java.net.InetAddress
+import java.net.URI
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -13,6 +16,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.Dns
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -24,13 +28,23 @@ import okhttp3.Response
  *
  * Supports HTTP/2, connection pooling, and arbitrary AISv3 / WebDAV verbs (`POST`, `DELETE`,
  * `PATCH`, `MOVE`, `COPY`) across all supported Android API levels (API 26+).
+ *
+ * Enforces [endpointPolicy] via a custom pinning [Dns] and explicit bounded redirect validation
+ * that blocks `https` -> `http` downgrades, cross-origin `POST` redirects, and disallowed
+ * loopback/private targets.
  */
-class OkHttpViewerHttp(
+class OkHttpViewerHttp @JvmOverloads constructor(
     private val baseClient: OkHttpClient = OkHttpClient.Builder()
-        .followRedirects(true)
-        .followSslRedirects(true)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build(),
+    private val endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
 ) : Http {
+
+    private val policyDns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> =
+            endpointPolicy.resolveAndValidate(hostname)
+    }
 
     override suspend fun get(
         url: String,
@@ -74,61 +88,116 @@ class OkHttpViewerHttp(
         maxResponseBytes: Int,
     ): HttpResponse = withContext(Dispatchers.IO) {
         require(maxResponseBytes >= 0) { "maxResponseBytes must be non-negative: $maxResponseBytes" }
-        val upperMethod = method.uppercase()
+        var currentUri: URI = EndpointPolicy.parseHttpUri(url)
+        var currentMethod = method.uppercase()
+        var currentBody = body
+        var currentContentType = contentType
+        var currentHeaders = headers
+        var redirects = 0
+
         val client = baseClient.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .dns(policyDns)
             .connectTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
             .readTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
             .writeTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
             .build()
 
-        val mediaType = contentType?.toMediaTypeOrNull()
-        val requiresBody = upperMethod == "POST" || upperMethod == "PUT" || upperMethod == "PATCH"
-        val requestBody = when {
-            body != null -> body.toRequestBody(mediaType)
-            requiresBody -> ByteArray(0).toRequestBody(mediaType)
-            else -> null
-        }
-
-        val reqBuilder = Request.Builder()
-            .url(url)
-            .method(upperMethod, requestBody)
-        for ((k, v) in headers) {
-            reqBuilder.header(k, v)
-        }
-        if (body != null && contentType != null && headers.keys.none { it.equals("Content-Type", ignoreCase = true) }) {
-            reqBuilder.header("Content-Type", contentType)
-        }
-
-        val call = client.newCall(reqBuilder.build())
-        suspendCancellableCoroutine { cont ->
-            cont.invokeOnCancellation {
-                call.cancel()
+        var finalResponse: HttpResponse? = null
+        while (finalResponse == null) {
+            endpointPolicy.resolveAndValidate(currentUri.host)
+            val mediaType = currentContentType?.toMediaTypeOrNull()
+            val requiresBody = currentMethod == "POST" || currentMethod == "PUT" || currentMethod == "PATCH"
+            val requestBody = when {
+                currentBody != null -> currentBody.toRequestBody(mediaType)
+                requiresBody -> ByteArray(0).toRequestBody(mediaType)
+                else -> null
             }
-            call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    if (cont.isActive) cont.resumeWithException(e)
-                }
 
-                override fun onResponse(call: Call, response: Response) {
-                    try {
-                        val httpResponse = response.use { resp ->
-                            val effectiveCap = effectiveResponseCap(resp.code, maxResponseBytes)
-                            val respBody = resp.body
-                            val bytes = respBody.byteStream().use { stream ->
-                                readBoundedBytes(stream, respBody.contentLength(), effectiveCap)
-                            }
-                            val respHeaders = LinkedHashMap<String, String>()
-                            for (i in 0 until resp.headers.size) {
-                                respHeaders[resp.headers.name(i).lowercase()] = resp.headers.value(i)
-                            }
-                            HttpResponse(resp.code, bytes, respHeaders)
-                        }
-                        if (cont.isActive) cont.resume(httpResponse)
-                    } catch (t: Throwable) {
-                        if (cont.isActive) cont.resumeWithException(t)
-                    }
+            val reqBuilder = Request.Builder()
+                .url(currentUri.toASCIIString())
+                .method(currentMethod, requestBody)
+            for ((k, v) in currentHeaders) {
+                reqBuilder.header(k, v)
+            }
+            if (currentBody != null && currentContentType != null && currentHeaders.keys.none { it.equals("Content-Type", ignoreCase = true) }) {
+                reqBuilder.header("Content-Type", currentContentType)
+            }
+
+            val call = client.newCall(reqBuilder.build())
+            val hopResult = suspendCancellableCoroutine<HopResult> { cont ->
+                cont.invokeOnCancellation {
+                    call.cancel()
                 }
-            })
+                call.enqueue(object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        if (cont.isActive) cont.resumeWithException(e)
+                    }
+
+                    override fun onResponse(call: Call, response: Response) {
+                        try {
+                            val result = response.use { resp ->
+                                val location = resp.header("Location")
+                                if (resp.code in REDIRECT_STATUSES && !location.isNullOrBlank()) {
+                                    HopResult.Redirect(resp.code, location)
+                                } else {
+                                    val effectiveCap = effectiveResponseCap(resp.code, maxResponseBytes)
+                                    val respBody = resp.body
+                                    val bytes = respBody.byteStream().use { stream ->
+                                        readBoundedBytes(stream, respBody.contentLength(), effectiveCap)
+                                    }
+                                    val respHeaders = LinkedHashMap<String, String>()
+                                    for (i in 0 until resp.headers.size) {
+                                        respHeaders[resp.headers.name(i).lowercase()] = resp.headers.value(i)
+                                    }
+                                    HopResult.Final(HttpResponse(resp.code, bytes, respHeaders))
+                                }
+                            }
+                            if (cont.isActive) cont.resume(result)
+                        } catch (t: Throwable) {
+                            if (cont.isActive) cont.resumeWithException(t)
+                        }
+                    }
+                })
+            }
+
+            when (hopResult) {
+                is HopResult.Final -> finalResponse = hopResult.response
+                is HopResult.Redirect -> {
+                    if (redirects >= MAX_REDIRECTS) {
+                        throw IOException("Too many HTTP redirects (max $MAX_REDIRECTS)")
+                    }
+                    val (nextUri, _) = endpointPolicy.validateRedirectHop(
+                        currentMethod,
+                        currentUri,
+                        hopResult.location,
+                    )
+                    if (!nextUri.host.equals(currentUri.host, ignoreCase = true)) {
+                        currentHeaders = currentHeaders.filterKeys { k ->
+                            !k.equals("Authorization", ignoreCase = true) && !k.equals("Cookie", ignoreCase = true)
+                        }
+                    }
+                    if (hopResult.status == 303 || ((hopResult.status == 301 || hopResult.status == 302) && currentMethod == "POST")) {
+                        currentMethod = "GET"
+                        currentBody = null
+                        currentContentType = null
+                    }
+                    currentUri = nextUri
+                    redirects++
+                }
+            }
         }
+        finalResponse
+    }
+
+    private sealed class HopResult {
+        class Final(val response: HttpResponse) : HopResult()
+        class Redirect(val status: Int, val location: String) : HopResult()
+    }
+
+    private companion object {
+        private const val MAX_REDIRECTS: Int = 5
+        private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
     }
 }
