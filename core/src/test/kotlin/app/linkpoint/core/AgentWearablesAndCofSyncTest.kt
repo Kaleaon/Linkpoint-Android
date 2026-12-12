@@ -492,9 +492,9 @@ class AgentWearablesAndCofSyncTest {
                 eventually { sim.received.firstOrNull { it == Msg.LinkInventoryItem } }
                 eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
                 assertEquals(
-                    "Only the 3D object attachment should use RezSingleAttachmentFromInv",
+                    "Only the 3D object attachment should use RezMultipleAttachmentsFromInv",
                     1,
-                    sim.received.count { it == Msg.RezSingleAttachmentFromInv },
+                    sim.received.count { it == Msg.RezMultipleAttachmentsFromInv },
                 )
 
                 val cofItems = eventually {

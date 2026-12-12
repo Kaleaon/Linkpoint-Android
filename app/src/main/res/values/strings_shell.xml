@@ -218,6 +218,7 @@
     <string name="shell_notification_center_this_link_will_open_in">This link will open in your device browser outside Linkpoint. Verify the host before continuing.</string>
     <string name="shell_notification_center_blocked_unsafe_link">Blocked unsafe link: %1$s</string>
     <string name="shell_notification_center_open_link">Open Link</string>
+    <string name="shell_notification_center_ok">OK</string>
     <string name="shell_notification_center_notifications">Notifications</string>
     <string name="shell_notification_center_mark_all_read">Mark All Read</string>
     <string name="shell_notification_center_clear_read">Clear Read</string>
@@ -253,4 +254,8 @@
     <string name="shell_teleport_history_dropd_no_locations_match">No locations match \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_show_all">Show all (%1$s)</string>
     <string name="shell_more_return_to_tab">Return to %1$s</string>
+    <plurals name="shell_area_search_resolving_names">
+        <item quantity="one">Resolving %1$d object name…</item>
+        <item quantity="other">Resolving %1$d object names…</item>
+    </plurals>
 </resources>

@@ -40,7 +40,7 @@ import org.webrtc.audio.JavaAudioDeviceModule
  * Honours every contract requirement in [VoiceEngine]:
  * - Unified Plan SDP, `MAXBUNDLE`, `REQUIRE` RTCP mux
  * - Ordered `"SLData"` data channel created before `createOffer`
- * - Hardware AEC/NS via [JavaAudioDeviceModule] + WebRTC APM media constraints
+ * - Software WebRTC APM media constraints (AEC/AGC/NS) hot-swappable mid-call via `RtpSender.setTrack`
  * - Safe listen-only operation when `RECORD_AUDIO` has not yet been granted
  * - Idempotent native resource disposal
  */
@@ -70,14 +70,12 @@ class AndroidWebRtcVoiceEngine(
             }
             val nativeApmAvailable = NativeVoiceApmBridge.isAvailable()
             val customApm = if (nativeApmAvailable) LinkpointAudioProcessingFactory(processing) else null
-            // Official viewer runs software APM with hardware AEC/NS disabled when
-            // native AudioProcessing::Config is active; fall back to hardware +
-            // MediaConstraints when stream-webrtc-android symbols are unavailable.
+            // Disable hardware AEC/NS in JavaAudioDeviceModule so either the native
+            // WebRTC AudioProcessing::Config or the software MediaConstraints hot-swap
+            // fallback has full live mid-call control over AEC/NS toggling.
             val adm = JavaAudioDeviceModule.builder(appContext)
-                .setUseHardwareAcousticEchoCanceler(!nativeApmAvailable && processing.echoCancellation)
-                .setUseHardwareNoiseSuppressor(
-                    !nativeApmAvailable && processing.noiseSuppressionLevel > VoiceProcessingSettings.NS_NONE,
-                )
+                .setUseHardwareAcousticEchoCanceler(false)
+                .setUseHardwareNoiseSuppressor(false)
                 .createAudioDeviceModule()
             audioDeviceModule = adm
             apmFactory = customApm
