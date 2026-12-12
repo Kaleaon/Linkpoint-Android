@@ -31,7 +31,6 @@ jobs:
   verify:
     permissions:
       contents: read
-      checks: write
     uses: ./.github/workflows/reusable-verify.yml
     with:
       assemble_apks: false
