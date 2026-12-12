@@ -150,7 +150,7 @@ class ScriptDialogTest {
 
     @Test fun dialogsQueueInArrivalOrderAndAButtonAnswerRepliesAndDequeues() = runBlocking {
         FakeSim().use { sim ->
-            val sc = scope(); val s = ViewerSession(noHttp, sc)
+            val sc = scope(); val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             sim.inject(Outgoing(Msg.ScriptDialog, dialogBody(listOf("Open", "Close")), true))
             sim.inject(Outgoing(Msg.ScriptDialog, dialogBody(listOf("Red"), channel = -77, objectName = "Paint", message = "Colour?"), true))
@@ -174,7 +174,7 @@ class ScriptDialogTest {
 
     @Test fun aTextBoxAnswersWithTheTypedTextAtTheMarkerIndex() = runBlocking {
         FakeSim().use { sim ->
-            val sc = scope(); val s = ViewerSession(noHttp, sc)
+            val sc = scope(); val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             sim.inject(Outgoing(Msg.ScriptDialog, dialogBody(listOf(ScriptDialog.TEXT_BOX_MARKER), channel = -9, objectName = "Guestbook", message = "Sign it"), true))
             val dialog = eventually { s.dialogs.value.firstOrNull() }
@@ -196,7 +196,7 @@ class ScriptDialogTest {
 
     @Test fun dismissingSendsNothing() = runBlocking {
         FakeSim().use { sim ->
-            val sc = scope(); val s = ViewerSession(noHttp, sc)
+            val sc = scope(); val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             sim.inject(Outgoing(Msg.ScriptDialog, dialogBody(listOf("Open")), true))
             val dialog = eventually { s.dialogs.value.firstOrNull() }
@@ -211,7 +211,7 @@ class ScriptDialogTest {
 
     @Test fun overlongTextIsRefusedAndStaysQueued() = runBlocking {
         FakeSim().use { sim ->
-            val sc = scope(); val s = ViewerSession(noHttp, sc)
+            val sc = scope(); val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             sim.inject(Outgoing(Msg.ScriptDialog, dialogBody(listOf(ScriptDialog.TEXT_BOX_MARKER)), true))
             val dialog = eventually { s.dialogs.value.firstOrNull() }

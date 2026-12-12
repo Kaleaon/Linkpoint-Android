@@ -1,5 +1,6 @@
 package app.linkpoint.core.login
 
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 
 /** Re-exported from [app.linkpoint.core.tools.SlurlDestination] for backwards compatibility. */
@@ -31,8 +32,9 @@ object GridInfoClient {
     suspend fun fetchLiveInfo(http: Http, grid: Grid): GridLiveInfo {
         if (grid.gridInfoUrl.isNotBlank()) {
             return runCatching {
+                val validatedUrl = EndpointPolicy.requireHttpsOrLoopback(grid.gridInfoUrl).toASCIIString()
                 val r = http.get(
-                    grid.gridInfoUrl,
+                    validatedUrl,
                     mapOf("Accept" to "application/xml, text/xml"),
                     12_000,
                     maxResponseBytes = MAX_GRID_METADATA_BYTES,
@@ -48,8 +50,9 @@ object GridInfoClient {
         }
         if (grid.statusApiUrl.isNotBlank()) {
             return runCatching {
+                val validatedUrl = EndpointPolicy.requireHttpsOrLoopback(grid.statusApiUrl).toASCIIString()
                 val r = http.get(
-                    grid.statusApiUrl,
+                    validatedUrl,
                     mapOf("Accept" to "application/json"),
                     12_000,
                     maxResponseBytes = MAX_GRID_METADATA_BYTES,

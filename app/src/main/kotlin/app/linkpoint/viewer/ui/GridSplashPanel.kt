@@ -6,7 +6,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -14,6 +13,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.core.net.toUri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -66,6 +66,16 @@ enum class GridSplashTab(val label: String) {
     INFO("Grid Info"),
 }
 
+/** Returns the first candidate URL that is a valid `https://` URL without userinfo, or empty string. */
+internal fun selectHttpsSplashUrl(vararg candidates: String?): String =
+    candidates.firstNotNullOfOrNull { raw ->
+        raw?.let { LoginClient.sanitizeOptionalHttpsUrl(it) }?.takeIf { it.isNotEmpty() }
+    }.orEmpty()
+
+/** Returns true when a WebView navigation target must be blocked (anything other than valid `https://`). */
+internal fun shouldBlockSplashNavigation(target: String): Boolean =
+    LoginClient.sanitizeOptionalHttpsUrl(target).isEmpty()
+
 /**
  * Theme-matched startup Grid Splash, Destinations Guide & live Grid Info panel.
  * Tapping any `secondlife://`, `maps.secondlife.com/secondlife/`, or `hop://` SLurl inside
@@ -104,12 +114,10 @@ fun GridSplashPanel(
     }
 
     val splashTargetUrl = remember(grid, liveInfo) {
-        liveInfo?.welcomeUrl?.takeIf { it.startsWith("http") }
-            ?: grid.splashUrl.takeIf { it.isNotBlank() }
-            ?: grid.destinationsUrl
+        selectHttpsSplashUrl(liveInfo?.welcomeUrl, grid.splashUrl, grid.destinationsUrl)
     }
     val destinationsTargetUrl = remember(grid) {
-        grid.destinationsUrl.takeIf { it.isNotBlank() } ?: grid.splashUrl
+        selectHttpsSplashUrl(grid.destinationsUrl, grid.splashUrl)
     }
 
     ThemedToolPanel(
@@ -534,7 +542,7 @@ private fun SlurlWebView(
                             linkCopied = false
                             runCatching {
                                 context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                                 )
                             }.onFailure { err ->
                                 browserLaunchError = when (err) {
@@ -602,7 +610,7 @@ private fun SlurlWebView(
                     setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
-                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     settings.loadWithOverviewMode = true
                     settings.useWideViewPort = true
                     settings.allowFileAccess = false
@@ -617,7 +625,7 @@ private fun SlurlWebView(
                                 latestCallback(parsed)
                                 return true
                             }
-                            return !(target.startsWith("https://") || target.startsWith("http://"))
+                            return shouldBlockSplashNavigation(target)
                         }
 
                         override fun onReceivedError(
@@ -658,7 +666,7 @@ private fun SlurlWebView(
             },
             update = { webView ->
                 val loadKey = "$reloadKey|$url|$retryCount"
-                if (lastLoaded != loadKey && url.isNotBlank()) {
+                if (lastLoaded != loadKey && !shouldBlockSplashNavigation(url)) {
                     lastLoaded = loadKey
                     webView.loadUrl(url)
                 }

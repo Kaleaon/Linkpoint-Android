@@ -35,7 +35,7 @@ class SocialTest {
 
     @Test fun aFriendRequestIsSentAsDialog38ToTheRightPerson() = runBlocking {
         FakeSim().use { sim ->
-            val sc = scope(); val s = ViewerSession(noHttp, sc)
+            val sc = scope(); val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             val pal = UUID.randomUUID()
             s.sendFriendRequest(pal, "be my friend")
@@ -48,7 +48,7 @@ class SocialTest {
 
     @Test fun anAcceptedFriendRequestAddsTheFriend() = runBlocking {
         FakeSim().use { sim ->
-            val sc = scope(); val s = ViewerSession(noHttp, sc)
+            val sc = scope(); val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             val pal = UUID.randomUUID()
             im(sim, pal, "Pal Friendly", 39, "")
@@ -64,7 +64,7 @@ class SocialTest {
 
     @Test fun aDeclinedFriendRequestIsReportedAndNobodyIsAdded() = runBlocking {
         FakeSim().use { sim ->
-            val sc = scope(); val s = ViewerSession(noHttp, sc)
+            val sc = scope(); val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             im(sim, UUID.randomUUID(), "Shy Person", 40, "")
             eventually { s.chat.value.firstOrNull { it.text.contains("declined your friendship") } }
@@ -75,7 +75,7 @@ class SocialTest {
 
     @Test fun aTeleportOfferGoesToTheChosenResident() = runBlocking {
         FakeSim().use { sim ->
-            val sc = scope(); val s = ViewerSession(noHttp, sc)
+            val sc = scope(); val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             val pal = UUID.randomUUID()
             s.offerTeleport(pal, "come over")
@@ -87,7 +87,7 @@ class SocialTest {
 
     @Test fun youCannotBefriendOrLureYourself() = runBlocking {
         FakeSim().use { sim ->
-            val sc = scope(); val s = ViewerSession(noHttp, sc)
+            val sc = scope(); val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             assertThrows(IllegalArgumentException::class.java) { s.sendFriendRequest(sim.agent) }
             assertThrows(IllegalArgumentException::class.java) { s.offerTeleport(sim.agent) }
@@ -96,7 +96,7 @@ class SocialTest {
     }
 
     @Test fun socialActionsNeedAConnection() {
-        val s = ViewerSession(noHttp, CoroutineScope(Dispatchers.Default))
+        val s = ViewerSession(noHttp, CoroutineScope(Dispatchers.Default), endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         assertThrows(IllegalStateException::class.java) { s.sendFriendRequest(UUID.randomUUID()) }
         assertThrows(IllegalStateException::class.java) { s.offerTeleport(UUID.randomUUID()) }
     }
@@ -412,7 +412,7 @@ class MuteListTest {
         // Session 1: empty cache -> MuteCRC = 0 -> MuteListUpdate -> multi-packet Xfer download -> persisted CRC.
         MuteSim(agent = agent, muteFileText = xferText, chunkSize = 24).use { sim ->
             val sc = scope()
-            val s1 = ViewerSession(noHttp, sc, muteCacheStore = cacheStore)
+            val s1 = ViewerSession(noHttp, sc, muteCacheStore = cacheStore, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s1.connect(sim.login())
 
             eventually { sim.muteRequests.firstOrNull() }
@@ -436,7 +436,7 @@ class MuteListTest {
         // Session 2: reconnects with cached CRC -> simulator answers UseCachedMuteList -> saved blocks stay active without Xfer.
         MuteSim(agent = agent, muteFileText = xferText, chunkSize = 24).use { sim ->
             val sc = scope()
-            val s2 = ViewerSession(noHttp, sc, muteCacheStore = cacheStore)
+            val s2 = ViewerSession(noHttp, sc, muteCacheStore = cacheStore, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s2.connect(sim.login())
 
             val sentCrc = eventually { sim.muteRequests.firstOrNull() }
@@ -459,7 +459,7 @@ class MuteListTest {
 
         MuteSim(agent = agent, muteFileText = "").use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc, muteCacheStore = cacheStore)
+            val s = ViewerSession(noHttp, sc, muteCacheStore = cacheStore, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(sim.login())
 
             eventually { s.muteList.value.takeIf { it.isEmpty() } }
@@ -479,7 +479,7 @@ class MuteListTest {
 
         MuteSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(sim.login())
 
             s.muteEntity(mutedAvatar, "Griefer Resident", isObject = false)
@@ -584,7 +584,7 @@ class MuteListTest {
 
         MuteSim(muteFileText = initialMuteFile).use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val sounds = java.util.concurrent.CopyOnWriteArrayList<app.linkpoint.core.audio.SoundEvent>()
             sc.launch(start = CoroutineStart.UNDISPATCHED) { s.soundEvents.collect { sounds += it } }
             s.connect(sim.login())
@@ -707,7 +707,7 @@ class RadarTest {
     @Test fun coarseLocationsAreReadWithAgentIdsParallelToLocations() = runBlocking {
         FakeSim().use { sim ->
             val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(LoginResult(agentId = sim.agent.toString(), sessionId = UUID.randomUUID().toString(), secureSessionId = "", circuitCode = 99,
                 simIp = "127.0.0.1", simPort = sim.socket.localPort, seedCapability = "", firstName = "Test", lastName = "Resident",
                 regionX = 256000, regionY = 256256, message = "", buddies = emptyList(), inventoryRootId = null, mfaHash = null, raw = emptyMap()))
@@ -820,7 +820,7 @@ class RadarTest {
     @Test fun radarTeleportToAvatarTeleportHistoryAndAutoPilotWorkEndToEnd() = runBlocking {
         FakeSim().use { sim ->
             val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(LoginResult(
                 agentId = sim.agent.toString(),
                 sessionId = UUID.randomUUID().toString(),
@@ -1085,7 +1085,7 @@ class OfflineImTest {
             }
 
             val sc = scope()
-            val s = ViewerSession(http, sc, clock = { 1_800_000_000_000L })
+            val s = ViewerSession(http, sc, clock = { 1_800_000_000_000L }, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, seed = "http://caps.test/seed"))
 
             val imEntry = eventually {
@@ -1112,7 +1112,7 @@ class OfflineImTest {
         FakeSim().use { sim ->
             val sc = scope()
             val sid = UUID.randomUUID()
-            val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, sc)
+            val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, seed = "", sessionId = sid))
             val pkt = eventually { sim.packets.firstOrNull { it.first == Msg.RetrieveInstantMessages } }
             val r = WireReader(pkt.second)
@@ -1124,7 +1124,7 @@ class OfflineImTest {
         // 2. Seed capability fetch fails
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(500, ByteArray(0)) }, sc)
+            val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(500, ByteArray(0)) }, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, seed = "http://caps.test/seed"))
             eventually { sim.received.firstOrNull { it == Msg.RetrieveInstantMessages } }
             s.logout(); sc.cancel()
@@ -1137,7 +1137,7 @@ class OfflineImTest {
                 if (url == "http://caps.test/seed") HttpResponse(200, Llsd.toXml(emptyMap<String, Any?>()).toByteArray())
                 else HttpResponse(404, ByteArray(0))
             }
-            val s = ViewerSession(http, sc)
+            val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, seed = "http://caps.test/seed"))
             eventually { sim.received.firstOrNull { it == Msg.RetrieveInstantMessages } }
             s.logout(); sc.cancel()
@@ -1156,7 +1156,7 @@ class OfflineImTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val s = ViewerSession(http, sc)
+            val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, seed = "http://caps.test/seed"))
             eventually { sim.received.firstOrNull { it == Msg.RetrieveInstantMessages } }
             s.logout(); sc.cancel()
@@ -1211,7 +1211,7 @@ class OfflineImTest {
             }
 
             val sc = scope()
-            val s = ViewerSession(http, sc, muteCacheStore = muteStore)
+            val s = ViewerSession(http, sc, muteCacheStore = muteStore, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, seed = "http://caps.test/seed"))
 
             eventually { s.chat.value.firstOrNull { it.fromId == allowedId && it.text == "Only once please" } }
@@ -1274,7 +1274,7 @@ class OfflineImTest {
             }
 
             val sc = scope()
-            val s = ViewerSession(http, sc)
+            val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.updatePresenceConfig(
                 PresenceConfig(
                     status = PresenceStatus.BUSY,
@@ -1338,7 +1338,7 @@ class OfflineImTest {
                 }
 
                 val sc = scope()
-                val s = ViewerSession(http, sc)
+                val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 s.connect(login(origin, seed = "http://caps.test/origin/seed"))
                 eventually { fetchCount.get().takeIf { it == 1 } }
 

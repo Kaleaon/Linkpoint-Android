@@ -103,14 +103,7 @@ class InventoryRepository(
         )
 
     suspend fun deleteItem(itemId: String, parentFolderId: String? = null): Boolean =
-        withFallback(
-            aisCall = { it.deleteItem(itemId) },
-            udpCall = {
-                udpDataSource.deleteItem(itemId).also { deleted ->
-                    if (deleted && parentFolderId != null) onUdpFolderMutated?.invoke(parentFolderId)
-                }
-            },
-        )
+        deleteItemWithVersions(itemId, parentFolderId).value
 
     suspend fun deleteItemWithVersions(itemId: String, parentFolderId: String? = null): AisMutationResult<Boolean> =
         withFallback(
@@ -118,7 +111,7 @@ class InventoryRepository(
             udpCall = {
                 val deleted = udpDataSource.deleteItem(itemId)
                 if (deleted && parentFolderId != null) onUdpFolderMutated?.invoke(parentFolderId)
-                AisMutationResult(deleted)
+                AisMutationResult(value = deleted, categoryVersions = emptyMap(), usedAis = false)
             },
         )
 
@@ -130,13 +123,7 @@ class InventoryRepository(
         name: String,
         description: String = "",
     ): String? =
-        withFallback(
-            aisCall = { it.createLink(folderId, targetId, assetType, invType, name, description) },
-            udpCall = {
-                udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description)
-                    .also { onUdpFolderMutated?.invoke(folderId) }
-            },
-        )
+        createLinkWithVersions(folderId, targetId, assetType, invType, name, description).value
 
     suspend fun createLinkWithVersions(
         folderId: String,
@@ -149,12 +136,16 @@ class InventoryRepository(
         withFallback(
             aisCall = {
                 val res = it.createLinkWithVersions(folderId, targetId, assetType, invType, name, description)
-                AisMutationResult(res.value, res.updatedCategoryVersions)
+                AisMutationResult(value = res.value, categoryVersions = res.categoryVersions, usedAis = res.usedAis)
             },
             udpCall = {
                 val created = udpDataSource.linkItem(folderId, targetId, assetType, invType, name, description)
                 onUdpFolderMutated?.invoke(folderId)
-                AisMutationResult(created)
+                AisMutationResult(
+                    value = created,
+                    categoryVersions = emptyMap(),
+                    usedAis = false,
+                )
             },
         )
 
