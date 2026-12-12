@@ -587,6 +587,7 @@ fun WorldActionSheet(
                     label = "Delete",
                     icon = Icons.Filled.Delete,
                     active = showDeleteConfirm,
+                    checked = showDeleteConfirm,
                     accent = cs.error,
                     onClick = {
                         showDeleteConfirm = !showDeleteConfirm

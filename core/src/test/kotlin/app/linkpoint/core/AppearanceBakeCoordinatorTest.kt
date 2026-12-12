@@ -20,6 +20,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import java.io.ByteArrayOutputStream
@@ -95,6 +96,25 @@ class AppearanceBakeCoordinatorTest {
             delay(15)
         }
         throw AssertionError("Timed out waiting for condition")
+    }
+
+    private suspend fun syncInitialWearables(sim: FakeSim, session: ViewerSession) {
+        fun buildUpdate(serialNum: Long, wearables: List<WornWearable>): Outgoing {
+            val w = WireWriter()
+                .uuid(sim.agent)
+                .uuid(UUID.randomUUID())
+                .u32(serialNum)
+                .u8(wearables.size)
+            for (item in wearables) {
+                w.uuid(item.itemId).uuid(item.assetId).u8(item.type.code)
+            }
+            return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), reliable = true)
+        }
+        val marker = listOf(WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID()))
+        sim.inject(buildUpdate(1L, marker))
+        eventually { session.wornWearables.value.takeIf { it.isNotEmpty() } }
+        sim.inject(buildUpdate(2L, emptyList()))
+        eventually { session.wornWearables.value.takeIf { it.isEmpty() } }
     }
 
     /** Minimal valid TextureEntry binary payload setting the default texture to [textureId]. */
@@ -455,6 +475,7 @@ class AppearanceBakeCoordinatorTest {
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 10))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                syncInitialWearables(sim, session)
                 session.fetchInventoryFolder(cofId)
                 session.fetchInventoryFolder(receivedFolderId)
 
@@ -559,6 +580,7 @@ class AppearanceBakeCoordinatorTest {
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 20))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                syncInitialWearables(sim, session)
 
                 val shirt = InventoryItem(shirtItemId, clothingFolderId, "Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
                 val pants = InventoryItem(pantsItemId, clothingFolderId, "Pants", 5, 18, "", pantsAssetId, flags = WearableType.PANTS.code)
@@ -909,6 +931,7 @@ class AppearanceBakeCoordinatorTest {
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 14))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                syncInitialWearables(sim, session)
 
                 val shirt = InventoryItem(shirtItemId, clothingFolderId, "UDP Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
                 assertTrue(session.wearItem(shirt))
