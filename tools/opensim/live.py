@@ -16,16 +16,26 @@ loads it, runs the stable OpenSim live suites through Gradle, then stops OpenSim
 Needs: python3, java 17+, curl, unzip, .NET 8 runtime (`dotnet`) and libgdiplus
 (Debian/Ubuntu: apt-get install -y dotnet-sdk-8.0 libgdiplus).
 """
-import argparse, hashlib, os, re, shutil, subprocess, sys, tarfile, time, urllib.request, zipfile
+import argparse, hashlib, os, re, shutil, stat, subprocess, sys, tarfile, time, urllib.request, zipfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 CACHE = os.path.expanduser("~/.cache/linkpoint-opensim")
 WORK = os.environ.get("OPENSIM_WORK", "/tmp/linkpoint-opensim")
 VERSION = "0.9.3.0"
-DIST = os.environ.get("OPENSIM_DIST_URL", "https://github.com/opensim/opensim/releases/download/r04ca1d9/LastDotNetBuild.zip")
-DIST_SHA256 = os.environ.get("OPENSIM_DIST_SHA256", "e224f9bb3009e5b4df1f01002c7e04925cec0777d8142784fbe861a227efe1ac")
-BIG_OAR = os.environ.get("OPENSIM_BIG_OAR_URL", "https://www.outworldz.com/cgi/sculpt-save.plx?File=/Sculpts/cgi/files/OAR-Furniture_Vault(1X1).tgz")
-BIG_OAR_SHA256 = os.environ.get("OPENSIM_BIG_OAR_SHA256", "497ff7cba7e5e2db0e40195ab0a80e5488839948848e6a6f32c8f4e618643b88")
+DEFAULT_DIST = "https://github.com/opensim/opensim/releases/download/r04ca1d9/LastDotNetBuild.zip"
+DEFAULT_DIST_SHA256 = "e224f9bb3009e5b4df1f01002c7e04925cec0777d8142784fbe861a227efe1ac"
+DIST = os.environ.get("OPENSIM_DIST_URL", DEFAULT_DIST)
+DIST_SHA256 = os.environ.get(
+    "OPENSIM_DIST_SHA256",
+    "" if "OPENSIM_DIST_URL" in os.environ and os.environ["OPENSIM_DIST_URL"] != DEFAULT_DIST else DEFAULT_DIST_SHA256,
+)
+DEFAULT_BIG_OAR = "https://www.outworldz.com/cgi/sculpt-save.plx?File=/Sculpts/cgi/files/OAR-Furniture_Vault(1X1).tgz"
+DEFAULT_BIG_OAR_SHA256 = "497ff7cba7e5e2db0e40195ab0a80e5488839948848e6a6f32c8f4e618643b88"
+BIG_OAR = os.environ.get("OPENSIM_BIG_OAR_URL", DEFAULT_BIG_OAR)
+BIG_OAR_SHA256 = os.environ.get(
+    "OPENSIM_BIG_OAR_SHA256",
+    "" if "OPENSIM_BIG_OAR_URL" in os.environ and os.environ["OPENSIM_BIG_OAR_URL"] != DEFAULT_BIG_OAR else DEFAULT_BIG_OAR_SHA256,
+)
 LOGIN_PORT = int(os.environ.get("OPENSIM_LOGIN_PORT", "9002"))
 UDP_PORT = int(os.environ.get("OPENSIM_UDP_PORT", "9100"))
 NEIGHBOUR_UDP = int(os.environ.get("OPENSIM_NEIGHBOUR_UDP_PORT", "9101"))
@@ -57,22 +67,21 @@ def sha256_file(path):
             h.update(chunk)
     return h.hexdigest()
 
-def verify_sha256(path, expected_sha256):
-    actual = sha256_file(path)
-    if actual.lower() != expected_sha256.lower():
-        try:
-            os.remove(path)
-        except OSError:
-            pass
-        sys.exit(f"checksum mismatch for {path}: expected {expected_sha256}, got {actual} (corrupted file removed)")
-    log(f"verified SHA-256 ({actual[:12]}...) for {os.path.basename(path)}")
-
-def download(url, dest, expected_sha256=None):
-    if os.path.exists(dest) and os.path.getsize(dest) > 0:
-        if expected_sha256:
-            verify_sha256(dest, expected_sha256)
-        return dest
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
+def download(url, dest, expected_sha256):
+    expected = (expected_sha256 or "").strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", expected):
+        sys.exit(f"missing or invalid expected SHA-256 for {url}: {expected_sha256!r} (set OPENSIM_DIST_SHA256 / OPENSIM_BIG_OAR_SHA256)")
+    if os.path.exists(dest):
+        actual = sha256_file(dest) if os.path.getsize(dest) > 0 else ""
+        if actual == expected:
+            log(f"verified SHA-256 ({actual[:12]}...) for {os.path.basename(dest)}")
+            return dest
+        log(f"SHA-256 mismatch for cached {dest}: expected {expected}, got {actual or 'empty'}; removing and re-downloading")
+        os.remove(dest)
+        ids_path = dest + ".ids"
+        if os.path.exists(ids_path):
+            os.remove(ids_path)
+    os.makedirs(os.path.dirname(os.path.abspath(dest)), exist_ok=True)
     log("downloading", url); tmp = dest + ".part"
     # curl honours the proxy settings of sandboxes and CI (urllib can ignore them and hang).
     try:
@@ -82,9 +91,11 @@ def download(url, dest, expected_sha256=None):
         else:
             with urllib.request.urlopen(url, timeout=120) as r, open(tmp, "wb") as f:
                 shutil.copyfileobj(r, f, 1 << 20)
-        if expected_sha256:
-            verify_sha256(tmp, expected_sha256)
-        os.rename(tmp, dest)
+        actual = sha256_file(tmp)
+        if actual != expected:
+            sys.exit(f"SHA-256 mismatch for {dest} ({url}): expected {expected}, got {actual}")
+        log(f"verified SHA-256 ({actual[:12]}...) for {os.path.basename(dest)}")
+        os.replace(tmp, dest)
     except BaseException:
         if os.path.exists(tmp):
             try:
@@ -93,6 +104,46 @@ def download(url, dest, expected_sha256=None):
                 pass
         raise
     return dest
+
+def safe_extract_zip(zip_path, dest_dir):
+    """Extract a ZIP archive into dest_dir after validating every entry against path traversal and symlinks."""
+    dest_real = os.path.realpath(dest_dir)
+    with zipfile.ZipFile(zip_path) as z:
+        entries = []
+        for info in z.infolist():
+            mode = info.external_attr >> 16
+            ftype = stat.S_IFMT(mode)
+            if stat.S_ISLNK(mode):
+                raise ValueError(f"refusing to extract symlink entry from ZIP: {info.filename!r}")
+            if ftype not in (0, stat.S_IFREG, stat.S_IFDIR):
+                raise ValueError(f"refusing to extract non-regular entry from ZIP: {info.filename!r} (mode {oct(mode)})")
+            raw = info.filename
+            if not raw or "\x00" in raw:
+                raise ValueError(f"refusing to extract invalid ZIP entry name: {raw!r}")
+            if raw.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", raw):
+                raise ValueError(f"refusing to extract absolute path from ZIP: {raw!r}")
+            parts = re.split(r"[/\\]", raw)
+            if ".." in parts:
+                raise ValueError(f"refusing to extract parent directory traversal from ZIP: {raw!r}")
+            norm_rel = os.path.normpath(raw.replace("\\", "/"))
+            if norm_rel in ("", "."):
+                if info.is_dir():
+                    continue
+                raise ValueError(f"refusing to extract invalid ZIP entry path: {raw!r}")
+            target = os.path.realpath(os.path.join(dest_real, norm_rel))
+            if os.path.commonpath([dest_real, target]) != dest_real or (not info.is_dir() and target == dest_real):
+                raise ValueError(f"refusing to extract ZIP entry outside target directory: {raw!r}")
+            entries.append((info, target, mode))
+        os.makedirs(dest_real, exist_ok=True)
+        for info, target, mode in entries:
+            if info.is_dir():
+                os.makedirs(target, exist_ok=True)
+                continue
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with z.open(info, "r") as src, open(target, "wb") as dst:
+                shutil.copyfileobj(src, dst, 1 << 20)
+            if mode and (stat.S_IMODE(mode) & 0o111):
+                os.chmod(target, 0o755)
 
 def _replace_ini(text, pattern, repl, label, count=0, flags=0):
     updated, n = re.subn(pattern, repl, text, count=count, flags=flags)
@@ -132,8 +183,7 @@ class OpenSim:
 
     def configure(self):
         archive = download(DIST, os.path.join(self.cache, f"opensim-{VERSION}.zip"), expected_sha256=DIST_SHA256)
-        with zipfile.ZipFile(archive) as z:
-            z.extractall(self.work)
+        safe_extract_zip(archive, self.work)
         if not os.path.exists(self.bin) and os.path.exists(os.path.join(self.work, "bin")):
             self.bin = os.path.join(self.work, "bin")
         b = self.bin
@@ -288,6 +338,8 @@ def gradle(*args, env=None):
 def oar_asset_ids(path):
     """Ids of assets a .tgz/.oar actually contains (archives often omit assets they reference); cached next to the file."""
     out = path + ".ids"
+    if os.path.exists(out) and os.path.getmtime(out) < os.path.getmtime(path):
+        os.remove(out)
     if not os.path.exists(out):
         log("indexing archive assets (once)"); ids = set()
         with tarfile.open(path, "r:gz") as t:

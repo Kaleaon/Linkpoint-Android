@@ -25,12 +25,21 @@ class LiveHarnessTest(unittest.TestCase):
 
             self.assertEqual(live.download("https://example.invalid/a.zip", dest, expected_sha256=good_sha), dest)
 
-            # Corrupt the cached file and verify download() fails immediately and deletes it.
+            # Corrupt the cached file and verify download() deletes it, retries once, and fails closed if tampered.
             with open(dest, "wb") as f:
                 f.write(b"corrupted-payload")
-            with self.assertRaises(SystemExit) as ctx:
-                live.download("https://example.invalid/a.zip", dest, expected_sha256=good_sha)
-            self.assertIn("checksum mismatch", str(ctx.exception))
+
+            def fake_curl(cmd):
+                out_path = cmd[cmd.index("-o") + 1]
+                with open(out_path, "wb") as f:
+                    f.write(b"still-corrupted-payload")
+                return 0
+
+            with mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl):
+                with self.assertRaises(SystemExit) as ctx:
+                    live.download("https://example.invalid/a.zip", dest, expected_sha256=good_sha)
+            self.assertIn("SHA-256 mismatch", str(ctx.exception))
             self.assertFalse(os.path.exists(dest))
 
     def test_replace_ini_fails_fast_when_pattern_missing(self):

@@ -139,16 +139,17 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/linkpoint-opensim/opensim-0.9.3.0.zip
-          key: opensim-dist-0.9.3.0-r04ca1d9
+          key: opensim-dist-0.9.3.0-r04ca1d9-e224f9bb
 
       - name: Cache big real-world OAR archive
         if: needs.changes.outputs.big_oar == 'true'
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
-          path: |
-            ~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz
-            ~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz.ids
-          key: opensim-big-oar-furniture-vault-v1
+          path: ~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz
+          key: opensim-big-oar-furniture-vault-497ff7cb
+
+      - name: Run OpenSim helper unit tests
+        run: python3 -m unittest discover -s tools/opensim
 
       - name: Run OpenSim live test suite
         id: run-opensim-live
