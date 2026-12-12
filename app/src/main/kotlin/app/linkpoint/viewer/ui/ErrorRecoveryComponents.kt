@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
@@ -36,14 +37,24 @@ fun ErrorRecoveryBanner(host: ViewerHost, modifier: Modifier = Modifier) {
     val isOnline by host.errorRecoveryManager.isOnline.collectAsState()
     val isRetrying by host.errorRecoveryManager.isRetrying.collectAsState()
     val sessionState by host.session.state.collectAsState()
-    val isReconnecting = sessionState == ConnectionState.RECONNECTING
+    val autoReconnectState by host.autoReconnectState.collectAsState()
+    val isReconnecting = sessionState == ConnectionState.RECONNECTING || autoReconnectState.isActive
 
     if (isOnline && !isRetrying && !isReconnecting) return
 
-    val statusText = if (!isOnline) {
-        stringResource(R.string.error_recovery_reconnecting)
-    } else {
-        stringResource(R.string.error_recovery_retrying)
+    val statusText = when {
+        autoReconnectState is AutoReconnectState.WaitingForNetwork ->
+            stringResource(R.string.error_recovery_waiting_network)
+        autoReconnectState is AutoReconnectState.Scheduled -> {
+            val st = autoReconnectState as AutoReconnectState.Scheduled
+            stringResource(R.string.error_recovery_reconnecting_attempt, st.attempt, st.maxAttempts)
+        }
+        autoReconnectState is AutoReconnectState.Attempting -> {
+            val st = autoReconnectState as AutoReconnectState.Attempting
+            stringResource(R.string.error_recovery_reconnecting_attempt, st.attempt, st.maxAttempts)
+        }
+        !isOnline -> stringResource(R.string.error_recovery_reconnecting)
+        else -> stringResource(R.string.error_recovery_retrying)
     }
 
     val cs = MaterialTheme.colorScheme
