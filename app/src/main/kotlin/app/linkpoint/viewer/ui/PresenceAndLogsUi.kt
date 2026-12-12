@@ -1,19 +1,16 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
@@ -37,32 +34,38 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import java.text.DateFormat
-import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedTextField
+import java.text.DateFormat
+import java.util.Date
 
 /** Returns the Material icon representing [PresenceStatus]. */
 internal fun PresenceStatus.icon(): ImageVector = when (this) {
@@ -90,11 +93,13 @@ fun PresenceStatusChip(
             cs.primary,
             cs.primary.copy(alpha = 0.55f),
         )
+
         PresenceStatus.AWAY -> Triple(
             cs.tertiaryContainer.copy(alpha = 0.7f),
             cs.onTertiaryContainer,
             cs.tertiary.copy(alpha = 0.65f),
         )
+
         PresenceStatus.BUSY -> Triple(
             cs.errorContainer.copy(alpha = 0.75f),
             cs.onErrorContainer,
@@ -480,6 +485,7 @@ fun ChatLogHistorySheet(
                         )
                     }
                 }
+
                 filtered.isEmpty() -> {
                     Box(
                         modifier = Modifier
@@ -498,6 +504,7 @@ fun ChatLogHistorySheet(
                         )
                     }
                 }
+
                 else -> {
                     LazyColumn(
                         modifier = Modifier
@@ -524,14 +531,22 @@ fun ChatLogHistorySheet(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
+                                        val authorshipPrefix = if (entry.outgoing) "You" else "Incoming"
                                         Text(
-                                            text = entry.senderName,
+                                            text = "$authorshipPrefix · ${entry.senderName}",
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             color = if (entry.outgoing) cs.primary else cs.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .semantics(
+                                                    properties = AccessibleControlsDefaults.buildStatusSemantics(
+                                                        label = entry.senderName,
+                                                        state = if (entry.outgoing) "Outgoing" else "Incoming",
+                                                    ),
+                                                ),
                                         )
                                         Text(
                                             text = "${entry.channelLabel} · ${timeFmt.format(Date(entry.timestampMs))}",
@@ -763,18 +778,14 @@ private fun SavedAccountRow(
                 }
             }
             if (!isActive) {
-                ThemedButton(
+                ThemedEntityActionButton(
+                    actionLabel = stringResource(R.string.social_presence_and_logs_switch),
+                    entityName = profile.residentName,
+                    style = EntityActionButtonStyle.TONAL,
+                    icon = Icons.Filled.SwapHoriz,
                     onClick = onSwitch,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("alt_switch_${profile.gridKey}_${profile.residentName}"),
-                    variant = ThemedButtonVariant.TONAL,
-                ) {
-                    Icon(Icons.Filled.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.social_presence_and_logs_switch))
-                }
+                    modifier = Modifier.testTag("alt_switch_${profile.gridKey}_${profile.residentName}"),
+                )
             }
             IconButton(
                 onClick = onRemove,

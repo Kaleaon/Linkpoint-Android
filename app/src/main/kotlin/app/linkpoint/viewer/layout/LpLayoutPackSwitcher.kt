@@ -61,14 +61,19 @@ object LpLayoutPackSwitcher {
         BOTTOM_DOCK,
         BOTTOM_TERMINAL,
         BOTTOM_EDITORIAL,
+
         /** LCARS split frame (elbow rail). */
         SPLIT_FRAME,
+
         /** Top pivot strip (metro). */
         TOP_PIVOT,
+
         /** Left rail (rule_rail). */
         LEFT_RAIL,
+
         /** Floating translucent canopy (orbital, Android-only). */
         ORBITAL_CANOPY,
+
         /** Ultra-slim spatial dock/rail (compact, Android-only). */
         COMPACT_DOCK,
     }
@@ -78,11 +83,11 @@ object LpLayoutPackSwitcher {
      *  The names are LayoutPacks.NavChrome entry names (LayoutPacks.kt);
      *  the model takes the name as a string so it never imports Compose. */
     fun chromePlacementFor(navChromeName: String): LpChromePlacement = when (navChromeName) {
-        "BOTTOM_DOCK" -> LpChromePlacement.BOTTOM_DOCK
-        "BOTTOM_TERMINAL" -> LpChromePlacement.BOTTOM_TERMINAL
+        "BOTTOM_DOCK", "SKEUOMORPH" -> LpChromePlacement.BOTTOM_DOCK
+        "BOTTOM_TERMINAL", "BRUTALIST" -> LpChromePlacement.BOTTOM_TERMINAL
         "LCARS_SPLIT_FRAME" -> LpChromePlacement.SPLIT_FRAME
         "TOP_PIVOT" -> LpChromePlacement.TOP_PIVOT
-        "LEFT_RAIL" -> LpChromePlacement.LEFT_RAIL
+        "LEFT_RAIL", "SWISS_GRID", "CYBERPUNK" -> LpChromePlacement.LEFT_RAIL
         "BOTTOM_EDITORIAL" -> LpChromePlacement.BOTTOM_EDITORIAL
         "ORBITAL_HUD" -> LpChromePlacement.ORBITAL_CANOPY
         "COMPACT_DOCK" -> LpChromePlacement.COMPACT_DOCK
@@ -99,8 +104,7 @@ object LpLayoutPackSwitcher {
         packKey: String,
         viewport: LpViewport,
         currentPaletteKey: String = "ink",
-    ): LpLayoutState =
-        LpLayoutModel.fromPropertiesForPack(stored, packKey, viewport, currentPaletteKey)
+    ): LpLayoutState = LpLayoutModel.fromPropertiesForPack(stored, packKey, viewport, currentPaletteKey)
 
     /** Persist a layout state with a MERGE, never an overwrite (O5 C-O5-7):
      *  the store holds one namespaced state per pack, and a plain
@@ -148,7 +152,8 @@ object LpLayoutPackSwitcher {
         // the sequence, so a future geometry-record change that needs a
         // repair pass has its hook.
         val next = LpLayoutModel.applyPack(
-            loaded.copy(zen = current.zen, paletteKey = paletteKey), key,
+            loaded.copy(zen = current.zen, paletteKey = paletteKey),
+            key,
         )
         val note = if (key != requestedKey) {
             "Layout: $key (unknown pack \"$requestedKey\" fell back to polished)"

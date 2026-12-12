@@ -1,15 +1,12 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -44,6 +41,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,18 +50,20 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
-import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /**
  * Firestorm-style **Area Search** panel with live in-world 3D beacon toggling, focus camera,
@@ -274,8 +275,10 @@ fun AreaSearchPanel(
                     val profileTarget = when {
                         item.isAvatar && item.fullId != null && item.fullId != Messages.NULL_UUID ->
                             item.fullId!! to item.name
+
                         !item.isAvatar && sceneOwnerId != null ->
                             sceneOwnerId to (item.ownerName ?: session.knownName(sceneOwnerId) ?: "Resident")
+
                         else -> null
                     }
                     AreaSearchResultRow(
@@ -335,7 +338,9 @@ fun AreaSearchPanel(
                                 }
                                 host.openPaymentModal(target)
                             }
-                        } else null,
+                        } else {
+                            null
+                        },
                     )
                 }
             }
@@ -406,106 +411,75 @@ private fun AreaSearchResultRow(
                 }
             }
 
-            IconButton(
-                onClick = onToggleBeacon,
-                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Explore,
-                    contentDescription = if (isBeaconActive) "Clear beacon" else "Set 3D beacon",
+                ThemedEntityIconButton(
+                    icon = Icons.Filled.Explore,
+                    actionLabel = if (isBeaconActive) "Clear beacon" else "Set 3D beacon",
+                    entityName = item.name,
                     tint = if (isBeaconActive) cs.primary else cs.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
+                    onClick = onToggleBeacon,
                 )
-            }
-            IconButton(
-                onClick = onFocus,
-                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.CenterFocusStrong,
-                    contentDescription = "Focus camera",
-                    modifier = Modifier.size(20.dp),
+                ThemedEntityIconButton(
+                    icon = Icons.Filled.CenterFocusStrong,
+                    actionLabel = "Focus camera",
+                    entityName = item.name,
+                    onClick = onFocus,
                 )
-            }
-            if (onOpenProfile != null) {
-                IconButton(
-                    onClick = onOpenProfile,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("area_search_profile_btn"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Person,
-                        contentDescription = if (item.isAvatar) "Open resident profile" else "Open owner profile",
-                        modifier = Modifier.size(20.dp),
+                if (onOpenProfile != null) {
+                    ThemedEntityIconButton(
+                        icon = Icons.Filled.Person,
+                        actionLabel = if (item.isAvatar) "Open resident profile" else "Open owner profile",
+                        entityName = item.name,
+                        onClick = onOpenProfile,
+                        modifier = Modifier.testTag("area_search_profile_btn"),
                     )
                 }
-            }
-            if (onPay != null) {
-                IconButton(
-                    onClick = onPay,
-                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.AttachMoney,
-                        contentDescription = "Pay L$",
+                if (onPay != null) {
+                    ThemedEntityIconButton(
+                        icon = Icons.Filled.AttachMoney,
+                        actionLabel = "Pay L$",
+                        entityName = item.name,
                         tint = cs.primary,
-                        modifier = Modifier.size(20.dp),
+                        onClick = onPay,
                     )
                 }
-            }
-            if (!item.isAvatar && onInspect != null) {
-                IconButton(
-                    onClick = onInspect,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("area_search_inspect_${item.localId}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = "Inspect object",
-                        modifier = Modifier.size(20.dp),
+                if (!item.isAvatar && onInspect != null) {
+                    ThemedEntityIconButton(
+                        icon = Icons.Filled.Search,
+                        actionLabel = "Inspect object",
+                        entityName = item.name,
+                        onClick = onInspect,
+                        modifier = Modifier.testTag("area_search_inspect_${item.localId}"),
                     )
                 }
-            }
-            if (!item.isAvatar && isSeated && onStand != null) {
-                IconButton(
-                    onClick = onStand,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("area_search_stand_${item.localId}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Person,
-                        contentDescription = "Stand up",
-                        modifier = Modifier.size(20.dp),
+                if (!item.isAvatar && isSeated && onStand != null) {
+                    ThemedEntityIconButton(
+                        icon = Icons.Filled.Person,
+                        actionLabel = "Stand up",
+                        entityName = item.name,
+                        onClick = onStand,
+                        modifier = Modifier.testTag("area_search_stand_${item.localId}"),
+                    )
+                } else if (!item.isAvatar && onSit != null) {
+                    ThemedEntityIconButton(
+                        icon = Icons.Filled.Person,
+                        actionLabel = "Sit here",
+                        entityName = item.name,
+                        onClick = onSit,
+                        modifier = Modifier.testTag("area_search_sit_${item.localId}"),
                     )
                 }
-            } else if (!item.isAvatar && onSit != null) {
-                IconButton(
-                    onClick = onSit,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("area_search_sit_${item.localId}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Person,
-                        contentDescription = "Sit here",
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-            if (!item.isAvatar) {
-                IconButton(
-                    onClick = onTouch,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("area_search_touch_${item.localId}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.TouchApp,
-                        contentDescription = "Touch object",
-                        modifier = Modifier.size(20.dp),
+                if (!item.isAvatar) {
+                    ThemedEntityIconButton(
+                        icon = Icons.Filled.TouchApp,
+                        actionLabel = "Touch object",
+                        entityName = item.name,
+                        onClick = onTouch,
+                        modifier = Modifier.testTag("area_search_touch_${item.localId}"),
                     )
                 }
             }

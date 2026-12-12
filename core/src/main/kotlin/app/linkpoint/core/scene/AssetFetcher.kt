@@ -8,9 +8,6 @@ import app.linkpoint.core.net.CapabilityAssetCache
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.completedFailureOrNull
 import app.linkpoint.core.net.completedValueOrNull
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -18,6 +15,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Downloads mesh assets from the region's GetMesh2/GetMesh capability and decodes them. Results
@@ -145,9 +145,8 @@ class MeshFetcher(
         return job
     }
 
-    fun failure(id: UUID): Throwable? =
-        decoded.entries.firstNotNullOfOrNull { if (it.key.first == id) it.value.completedFailureOrNull() else null }
-            ?: downloads.failure(id)
+    fun failure(id: UUID): Throwable? = decoded.entries.firstNotNullOfOrNull { if (it.key.first == id) it.value.completedFailureOrNull() else null }
+        ?: downloads.failure(id)
 
     /** Snapshot of all currently decoded LLMesh assets in memory, keyed by mesh asset UUID. */
     fun loadedMeshes(): Map<UUID, LlMesh.Decoded> {
@@ -251,6 +250,9 @@ class MaterialFetcher(
         sizeOf = ::estimateMaterialBytes,
         decode = GltfMaterial::parseAsset,
     )
+
+    /** Monotonic version incremented whenever a material finishes downloading or is cleared. */
+    val completionVersion: Long get() = cache.completionVersion
 
     /** The parsed material if it has arrived, null while pending, failed or unavailable. */
     fun peek(id: UUID): GltfMaterial? = cache.peek(id)

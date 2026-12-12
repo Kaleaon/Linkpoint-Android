@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.scene.*
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -28,6 +29,7 @@ class SharedAvatarPoseCoordinator(
         var poseRevision: Long = 0L,
         var lastSkinNanos: Long = 0L,
         val animPlayer: AnimationPlayer = AnimationPlayer(),
+        var cachedVisualParams: ByteArray? = null,
         var cachedParamsHash: Int = 0,
         var cachedHoverZ: Float = 0f,
         var cachedScaleZ: Float = 0f,
@@ -38,6 +40,12 @@ class SharedAvatarPoseCoordinator(
         var indexedJointPosOverrides: IndexedJointPosOverrides = IndexedJointPosOverrides.fromMap(jointPosOverrides),
         val poseWorkspace: AvatarPoseWorkspace = AvatarPoseWorkspace(),
         var overridesDirty: Boolean = false,
+        var cachedBomStructuralVersion: Long = Long.MIN_VALUE,
+        var cachedArcStructuralVersion: Long = Long.MIN_VALUE,
+        var cachedComplexitySettingsVersion: Long = Long.MIN_VALUE,
+        var cachedMaterialVersion: Long = Long.MIN_VALUE,
+        var cachedReadyAttachmentsVersion: Long = Long.MIN_VALUE,
+        var cachedIsSelf: Boolean = false,
         var lastCollisionPlane: Vec4? = null,
     )
 
@@ -57,10 +65,27 @@ class SharedAvatarPoseCoordinator(
     private val animeshStates = HashMap<Long, AnimeshState>()
     private val avatarJointOverrides = HashMap<Long, Map<String, Vec3>>()
     private val animeshJointOverrides = HashMap<Long, Map<String, Vec3>>()
+    private val seen = HashSet<Long>()
+    private val seenAnimesh = HashSet<Long>()
+
+    private val complexitySettingsCounter = AtomicLong(0L)
+    val complexitySettingsVersion: Long get() = complexitySettingsCounter.get()
 
     @Volatile var maxAvatarComplexity: Int = AvatarComplexity.DEFAULT_MAX_COMPLEXITY
+        set(value) {
+            if (field != value) {
+                field = value
+                complexitySettingsCounter.incrementAndGet()
+            }
+        }
 
     @Volatile var avatarOverrides: Map<UUID, AvatarRenderOverride> = emptyMap()
+        set(value) {
+            if (field != value) {
+                field = value
+                complexitySettingsCounter.incrementAndGet()
+            }
+        }
 
     /** Live local-avatar bone rotation overrides from the Avatar Poser Studio. */
     @Volatile var selfPoserOverrides: Map<String, Quat> = emptyMap()
@@ -125,9 +150,12 @@ class SharedAvatarPoseCoordinator(
         cameraPos: Vec3? = null,
         readyAttachmentIds: Set<Long>? = null,
         pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
+        readyAttachmentsVersion: Long = UNVERSIONED,
+        materialVersion: Long = UNVERSIONED,
+        baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
     ) {
-        val seen = HashSet<Long>()
-        val seenAnimesh = HashSet<Long>()
+        seen.clear()
+        seenAnimesh.clear()
         val bodyAttachments = HashMap<Long, ArrayList<SimObject>>()
 
         for (o in all) {
@@ -149,7 +177,7 @@ class SharedAvatarPoseCoordinator(
             seen += o.localId
             processAvatar(
                 o = o,
-                attachments = bodyAttachments[o.localId].orEmpty(),
+                precomputedAttachments = bodyAttachments[o.localId].orEmpty(),
                 scene = scene,
                 dt = dt,
                 nowNanos = nowNanos,
@@ -157,13 +185,16 @@ class SharedAvatarPoseCoordinator(
                 cameraPos = cameraPos,
                 readyAttachmentIds = readyAttachmentIds,
                 pbrResolver = pbrResolver,
+                readyAttachmentsVersion = readyAttachmentsVersion,
+                materialVersion = materialVersion,
+                baseColorResolver = baseColorResolver,
             )
         }
 
-        states.keys.retainAll(seen)
-        animeshStates.keys.retainAll(seenAnimesh)
-        avatarJointOverrides.keys.retainAll(seen)
-        animeshJointOverrides.keys.retainAll(seenAnimesh)
+        if (states.isNotEmpty()) states.keys.retainAll(seen)
+        if (animeshStates.isNotEmpty()) animeshStates.keys.retainAll(seenAnimesh)
+        if (avatarJointOverrides.isNotEmpty()) avatarJointOverrides.keys.retainAll(seen)
+        if (animeshJointOverrides.isNotEmpty()) animeshJointOverrides.keys.retainAll(seenAnimesh)
     }
 
     /**
@@ -177,9 +208,12 @@ class SharedAvatarPoseCoordinator(
         cameraPos: Vec3? = null,
         readyAttachmentIds: Set<Long>? = null,
         pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
+        readyAttachmentsVersion: Long = UNVERSIONED,
+        materialVersion: Long = UNVERSIONED,
+        baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
     ) {
-        val seen = HashSet<Long>()
-        val seenAnimesh = HashSet<Long>()
+        seen.clear()
+        seenAnimesh.clear()
 
         for (o in scene.animeshObjects()) {
             if (o.sculpt?.kind == SculptKind.MESH) {
@@ -192,7 +226,7 @@ class SharedAvatarPoseCoordinator(
             seen += av.localId
             processAvatar(
                 o = av,
-                attachments = scene.bodyAttachmentsOf(av.localId),
+                precomputedAttachments = null,
                 scene = scene,
                 dt = dt,
                 nowNanos = nowNanos,
@@ -200,13 +234,16 @@ class SharedAvatarPoseCoordinator(
                 cameraPos = cameraPos,
                 readyAttachmentIds = readyAttachmentIds,
                 pbrResolver = pbrResolver,
+                readyAttachmentsVersion = readyAttachmentsVersion,
+                materialVersion = materialVersion,
+                baseColorResolver = baseColorResolver,
             )
         }
 
-        states.keys.retainAll(seen)
-        animeshStates.keys.retainAll(seenAnimesh)
-        avatarJointOverrides.keys.retainAll(seen)
-        animeshJointOverrides.keys.retainAll(seenAnimesh)
+        if (states.isNotEmpty()) states.keys.retainAll(seen)
+        if (animeshStates.isNotEmpty()) animeshStates.keys.retainAll(seenAnimesh)
+        if (avatarJointOverrides.isNotEmpty()) avatarJointOverrides.keys.retainAll(seen)
+        if (animeshJointOverrides.isNotEmpty()) animeshJointOverrides.keys.retainAll(seenAnimesh)
     }
 
     private fun processAnimesh(o: SimObject, dt: Float, nowNanos: Long) {
@@ -249,7 +286,7 @@ class SharedAvatarPoseCoordinator(
 
     private fun processAvatar(
         o: SimObject,
-        attachments: List<SimObject>,
+        precomputedAttachments: List<SimObject>?,
         scene: SceneStore,
         dt: Float,
         nowNanos: Long,
@@ -257,28 +294,38 @@ class SharedAvatarPoseCoordinator(
         cameraPos: Vec3?,
         readyAttachmentIds: Set<Long>?,
         pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
+        readyAttachmentsVersion: Long = UNVERSIONED,
+        materialVersion: Long = UNVERSIONED,
+        baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
     ) {
         val wt = scene.interpolatedWorldTransform(o, nowNanos) ?: return
         val pos = wt.first
         val appState = scene.avatarAppearance(o.fullId)
-        val hidden = AvatarAppearanceResolver.hiddenClassicSlots(
-            attachments,
-            readyAttachmentIds = readyAttachmentIds,
-            pbrResolver = pbrResolver,
-        )
-
         val isSelf = ownAvatarId != null && o.fullId == ownAvatarId
-        val override = o.fullId?.let { avatarOverrides[it] } ?: AvatarRenderOverride.AUTO
-        val report = AvatarComplexity.evaluate(
-            avatar = o,
-            bodyAttachments = attachments,
-            maxComplexity = maxAvatarComplexity,
-            isSelf = isSelf,
-            override = override,
-        )
+        val structuralVer = scene.structuralVersion
+        val settingsVer = complexitySettingsCounter.get()
+        val hasPbr = baseColorResolver != null || pbrResolver != null
+        val effectiveReadyVer = if (readyAttachmentIds == null) NO_READY_FILTER_VERSION else readyAttachmentsVersion
+        val effectiveMatVer = if (!hasPbr) NO_PBR_VERSION else materialVersion
 
         val existing = states[o.localId]
         if (existing == null) {
+            val attachments = precomputedAttachments ?: scene.bodyAttachmentsOf(o.localId)
+            val hidden = AvatarAppearanceResolver.hiddenClassicSlots(
+                attachments = attachments,
+                readyAttachmentIds = readyAttachmentIds,
+                pbrResolver = pbrResolver,
+                baseColorResolver = baseColorResolver,
+                hasPbrOverrides = if (baseColorResolver != null) { obj -> !scene.overridesFor(obj.localId).isNullOrEmpty() } else null,
+            )
+            val override = o.fullId?.let { avatarOverrides[it] } ?: AvatarRenderOverride.AUTO
+            val report = AvatarComplexity.evaluate(
+                avatar = o,
+                bodyAttachments = attachments,
+                maxComplexity = maxAvatarComplexity,
+                isSelf = isSelf,
+                override = override,
+            )
             val activeAnimIds = appState?.animations.orEmpty()
             val initialSpeed = if (o.parentId == 0L && o.motionTimestampNanos > 0L) {
                 sqrt(o.velocity.x * o.velocity.x + o.velocity.y * o.velocity.y).coerceAtMost(12f)
@@ -287,7 +334,7 @@ class SharedAvatarPoseCoordinator(
             }
             val rawMotion = AvatarAnimations.classify(activeAnimIds, initialSpeed)
             val motion = resolveSeatedMotion(o, rawMotion)
-            val vpBytes = appState?.visualParams ?: ByteArray(0)
+            val vpBytes = appState?.visualParams ?: EMPTY_BYTES
             val morph = VisualParams.decode(vpBytes)
             val player = AnimationPlayer()
             val procedural = if (animFetcher != null && activeAnimIds.isNotEmpty()) {
@@ -336,6 +383,7 @@ class SharedAvatarPoseCoordinator(
                 poseRevision = 1L,
                 lastSkinNanos = nowNanos,
                 animPlayer = player,
+                cachedVisualParams = vpBytes,
                 cachedParamsHash = vpBytes.contentHashCode(),
                 cachedHoverZ = hoverZ,
                 cachedScaleZ = scaleZ,
@@ -345,12 +393,57 @@ class SharedAvatarPoseCoordinator(
                 jointPosOverrides = overrides,
                 indexedJointPosOverrides = indexedOverrides,
                 poseWorkspace = workspace,
+                cachedBomStructuralVersion = structuralVer,
+                cachedArcStructuralVersion = structuralVer,
+                cachedComplexitySettingsVersion = settingsVer,
+                cachedMaterialVersion = effectiveMatVer,
+                cachedReadyAttachmentsVersion = effectiveReadyVer,
+                cachedIsSelf = isSelf,
                 lastCollisionPlane = o.collisionPlane,
             )
         } else {
+            val readyDirty = (readyAttachmentIds != null && readyAttachmentsVersion < 0L) ||
+                effectiveReadyVer != existing.cachedReadyAttachmentsVersion
+            val matDirty = (hasPbr && materialVersion < 0L) ||
+                effectiveMatVer != existing.cachedMaterialVersion
+            val bomDirty = structuralVer != existing.cachedBomStructuralVersion || readyDirty || matDirty
+            val arcDirty = structuralVer != existing.cachedArcStructuralVersion ||
+                settingsVer != existing.cachedComplexitySettingsVersion ||
+                isSelf != existing.cachedIsSelf ||
+                o.fullId != existing.fullId
+
+            if (bomDirty || arcDirty) {
+                val attachments = precomputedAttachments ?: scene.bodyAttachmentsOf(o.localId)
+                if (bomDirty) {
+                    existing.hiddenClassicSlots = AvatarAppearanceResolver.hiddenClassicSlots(
+                        attachments = attachments,
+                        readyAttachmentIds = readyAttachmentIds,
+                        pbrResolver = pbrResolver,
+                        baseColorResolver = baseColorResolver,
+                        hasPbrOverrides = if (baseColorResolver != null) { obj -> !scene.overridesFor(obj.localId).isNullOrEmpty() } else null,
+                    )
+                    existing.cachedBomStructuralVersion = structuralVer
+                    existing.cachedReadyAttachmentsVersion = effectiveReadyVer
+                    existing.cachedMaterialVersion = effectiveMatVer
+                }
+                if (arcDirty) {
+                    val override = o.fullId?.let { avatarOverrides[it] } ?: AvatarRenderOverride.AUTO
+                    val report = AvatarComplexity.evaluate(
+                        avatar = o,
+                        bodyAttachments = attachments,
+                        maxComplexity = maxAvatarComplexity,
+                        isSelf = isSelf,
+                        override = override,
+                    )
+                    existing.complexity = report
+                    existing.jellyDolled = report.isJellyDoll
+                    existing.cachedArcStructuralVersion = structuralVer
+                    existing.cachedComplexitySettingsVersion = settingsVer
+                    existing.cachedIsSelf = isSelf
+                }
+            }
+
             existing.fullId = o.fullId
-            existing.complexity = report
-            existing.jellyDolled = report.isJellyDoll
             val instantSpeed = if (o.parentId == 0L && o.motionTimestampNanos > 0L) {
                 sqrt(o.velocity.x * o.velocity.x + o.velocity.y * o.velocity.y)
             } else {
@@ -360,15 +453,17 @@ class SharedAvatarPoseCoordinator(
             }
             existing.speedMps = existing.speedMps * 0.78f + instantSpeed.coerceAtMost(12f) * 0.22f
             existing.lastPos = pos
-            existing.hiddenClassicSlots = hidden
 
-            val vpBytes = appState?.visualParams ?: ByteArray(0)
-            val vpHash = vpBytes.contentHashCode()
+            val vpBytes = appState?.visualParams ?: EMPTY_BYTES
             var morphChanged = false
-            if (vpHash != existing.cachedParamsHash) {
-                existing.cachedParamsHash = vpHash
-                existing.shapeMorph = VisualParams.decode(vpBytes)
-                morphChanged = true
+            if (vpBytes !== existing.cachedVisualParams) {
+                existing.cachedVisualParams = vpBytes
+                val vpHash = vpBytes.contentHashCode()
+                if (vpHash != existing.cachedParamsHash) {
+                    existing.cachedParamsHash = vpHash
+                    existing.shapeMorph = VisualParams.decode(vpBytes)
+                    morphChanged = true
+                }
             }
 
             val hoverZ = appState?.hoverHeight?.z ?: 0f
@@ -506,14 +601,30 @@ class SharedAvatarPoseCoordinator(
         scene: SceneStore,
         readyAttachmentIds: Set<Long>,
         pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
+        readyAttachmentsVersion: Long = UNVERSIONED,
+        materialVersion: Long = UNVERSIONED,
+        baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
     ): Set<Long> {
         val changed = HashSet<Long>()
+        val structuralVer = scene.structuralVersion
+        val hasPbr = baseColorResolver != null || pbrResolver != null
+        val effectiveMatVer = if (!hasPbr) NO_PBR_VERSION else materialVersion
+        val hasOverrides: ((SimObject) -> Boolean)? = if (baseColorResolver != null) {
+            { obj -> !scene.overridesFor(obj.localId).isNullOrEmpty() }
+        } else {
+            null
+        }
         for ((avatarLocalId, st) in states) {
             val next = AvatarAppearanceResolver.hiddenClassicSlots(
-                scene.bodyAttachmentsOf(avatarLocalId),
+                attachments = scene.bodyAttachmentsOf(avatarLocalId),
                 readyAttachmentIds = readyAttachmentIds,
                 pbrResolver = pbrResolver,
+                baseColorResolver = baseColorResolver,
+                hasPbrOverrides = hasOverrides,
             )
+            st.cachedBomStructuralVersion = structuralVer
+            st.cachedReadyAttachmentsVersion = readyAttachmentsVersion
+            st.cachedMaterialVersion = effectiveMatVer
             if (next != st.hiddenClassicSlots) {
                 st.hiddenClassicSlots = next
                 changed += avatarLocalId
@@ -531,6 +642,9 @@ class SharedAvatarPoseCoordinator(
         scene: SceneStore,
         readyAttachmentIds: Set<Long>,
         pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
+        readyAttachmentsVersion: Long = UNVERSIONED,
+        materialVersion: Long = UNVERSIONED,
+        baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
     ): Set<Long> {
         val bodyAttachments = HashMap<Long, ArrayList<SimObject>>()
         for (o in all) {
@@ -542,12 +656,25 @@ class SharedAvatarPoseCoordinator(
             bodyAttachments.getOrPut(avatar.localId) { ArrayList() }.add(o)
         }
         val changed = HashSet<Long>()
+        val structuralVer = scene.structuralVersion
+        val hasPbr = baseColorResolver != null || pbrResolver != null
+        val effectiveMatVer = if (!hasPbr) NO_PBR_VERSION else materialVersion
+        val hasOverrides: ((SimObject) -> Boolean)? = if (baseColorResolver != null) {
+            { obj -> !scene.overridesFor(obj.localId).isNullOrEmpty() }
+        } else {
+            null
+        }
         for ((avatarLocalId, st) in states) {
             val next = AvatarAppearanceResolver.hiddenClassicSlots(
-                bodyAttachments[avatarLocalId].orEmpty(),
+                attachments = bodyAttachments[avatarLocalId].orEmpty(),
                 readyAttachmentIds = readyAttachmentIds,
                 pbrResolver = pbrResolver,
+                baseColorResolver = baseColorResolver,
+                hasPbrOverrides = hasOverrides,
             )
+            st.cachedBomStructuralVersion = structuralVer
+            st.cachedReadyAttachmentsVersion = readyAttachmentsVersion
+            st.cachedMaterialVersion = effectiveMatVer
             if (next != st.hiddenClassicSlots) {
                 st.hiddenClassicSlots = next
                 changed += avatarLocalId
@@ -600,10 +727,16 @@ class SharedAvatarPoseCoordinator(
         animeshStates.clear()
         avatarJointOverrides.clear()
         animeshJointOverrides.clear()
+        seen.clear()
+        seenAnimesh.clear()
     }
 
     private companion object {
         val UNIT_SCALE = Vec3(1f, 1f, 1f)
+        val EMPTY_BYTES = ByteArray(0)
+        const val UNVERSIONED = -1L
+        const val NO_READY_FILTER_VERSION = -2L
+        const val NO_PBR_VERSION = -3L
         const val SELF_ACTIVE_SKIN_INTERVAL_NS = 16_000_000L
         const val ACTIVE_SKIN_INTERVAL_NS = 33_000_000L
         const val IDLE_SKIN_INTERVAL_NS = 100_000_000L

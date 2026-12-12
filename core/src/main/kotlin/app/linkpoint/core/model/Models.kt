@@ -185,14 +185,13 @@ data class InventoryItem(
     fun effectiveAllowedMask(): Long = ownerMask and baseMask
 
     /** Concise owner permission summary matching viewer conventions (e.g. `Copy · Mod · No Trans`). */
-    fun permissionSummary(): String =
-        buildString {
-            append(if (canOwnerCopy) "Copy" else "No Copy")
-            append(" · ")
-            append(if (canOwnerModify) "Mod" else "No Mod")
-            append(" · ")
-            append(if (canOwnerTransfer) "Trans" else "No Trans")
-        }
+    fun permissionSummary(): String = buildString {
+        append(if (canOwnerCopy) "Copy" else "No Copy")
+        append(" · ")
+        append(if (canOwnerModify) "Mod" else "No Mod")
+        append(" · ")
+        append(if (canOwnerTransfer) "Trans" else "No Trans")
+    }
 
     /** Classic/BoM wearable slot index (`flags and 0xFF`) when [assetType] is Clothing (5) or Bodypart (13). */
     val wearableType: WearableType?
@@ -203,27 +202,26 @@ data class InventoryItem(
         get() = if (crc32 != 0L) crc32 else computeCrc32()
 
     /** Compute the Second Life `LLInventoryItem::getCRC32()` unsigned 32-bit checksum. */
-    fun computeCrc32(): Long =
-        computeCrc32(
-            itemId = id,
-            parentId = parentId,
-            creatorId = creatorId,
-            ownerId = ownerId,
-            lastOwnerId = lastOwnerId,
-            groupId = groupId,
-            baseMask = baseMask,
-            ownerMask = ownerMask,
-            everyoneMask = everyoneMask,
-            groupMask = groupMask,
-            nextOwnerMask = nextOwnerMask,
-            assetId = assetId ?: UUID(0L, 0L),
-            assetType = assetType,
-            invType = invType,
-            flags = flags,
-            salePrice = salePrice,
-            saleType = saleType,
-            creationDate = creationDate,
-        )
+    fun computeCrc32(): Long = computeCrc32(
+        itemId = id,
+        parentId = parentId,
+        creatorId = creatorId,
+        ownerId = ownerId,
+        lastOwnerId = lastOwnerId,
+        groupId = groupId,
+        baseMask = baseMask,
+        ownerMask = ownerMask,
+        everyoneMask = everyoneMask,
+        groupMask = groupMask,
+        nextOwnerMask = nextOwnerMask,
+        assetId = assetId ?: UUID(0L, 0L),
+        assetType = assetType,
+        invType = invType,
+        flags = flags,
+        salePrice = salePrice,
+        saleType = saleType,
+        creationDate = creationDate,
+    )
 
     val canCopy: Boolean get() = (ownerMask and PERM_COPY) != 0L
     val canTransfer: Boolean get() = (ownerMask and PERM_TRANSFER) != 0L
@@ -373,6 +371,31 @@ enum class WearableType(
     }
 }
 
+/** Live status of shape upload and server-side or legacy avatar appearance baking. */
+sealed class AppearanceSyncState {
+    /** No upload or bake is currently active. */
+    data object Idle : AppearanceSyncState()
+
+    /** Serialized Shape wearable asset is being uploaded to the grid. */
+    data class Uploading(val message: String = "Uploading Shape wearable…") : AppearanceSyncState()
+
+    /** Simulator bake (`UpdateAvatarAppearance` or legacy `AgentSetAppearance`) is in progress. */
+    data class Baking(val message: String = "Requesting grid bake…") : AppearanceSyncState()
+
+    /** Upload and/or bake completed and was accepted by the simulator. */
+    data class Succeeded(val message: String = "Appearance synced to grid") : AppearanceSyncState()
+
+    /** Upload or bake failed, or the worn Shape requires saving as a new editable copy. */
+    data class Failed(
+        val message: String,
+        val requiresSaveAsNew: Boolean = false,
+        val retryable: Boolean = true,
+    ) : AppearanceSyncState()
+
+    /** True while an upload or bake operation is actively running. */
+    val isActive: Boolean get() = this is Uploading || this is Baking
+}
+
 /** A wearable slot currently active on the local avatar (from `AgentWearablesUpdate` or local wear actions). */
 data class WornWearable(
     val wearableType: WearableType,
@@ -430,8 +453,7 @@ data class InventoryState(
         folders.values.firstOrNull { it.typeDefault == 14 }?.id
     }
 
-    fun children(folder: UUID): List<InventoryFolder> =
-        childrenByParent[folder].orEmpty()
+    fun children(folder: UUID): List<InventoryFolder> = childrenByParent[folder].orEmpty()
 
     /** Find an item anywhere in the currently loaded folders by its [itemId]. */
     fun findItem(itemId: UUID): InventoryItem? = itemById[itemId]
@@ -541,13 +563,16 @@ data class InventoryState(
         val resolved = resolveItem(item)
         return when (resolved.assetType) {
             13 -> WearableType.fromCode(resolved.flags and 0xFF)?.takeIf { it.isBodyPart } ?: WearableType.SHAPE
+
             5 -> WearableType.fromCode(resolved.flags and 0xFF)?.takeIf { !it.isBodyPart } ?: WearableType.SHIRT
+
             24 -> if (resolved.invType == 18) {
                 val code = resolved.flags and 0xFF
                 if (code in 0..16) WearableType.fromCode(code) else null
             } else {
                 null
             }
+
             else -> null
         }
     }
@@ -752,6 +777,7 @@ object GroupPowers {
     const val ROLE_REMOVE_MEMBER: Long = 1L shl 9
     const val ROLE_CHANGE_ACTIONS: Long = 1L shl 10
     const val GROUP_CHANGE_IDENTITY: Long = 1L shl 11
+
     /** Deed land and buy land for group (`GP_LAND_DEED = 0x1 << 11`). */
     const val GP_LAND_DEED: Long = 1L shl 11
     const val NOTICES_SEND: Long = 1L shl 42
@@ -1026,25 +1052,24 @@ sealed class PendingOffer {
     }
 
     companion object {
-        fun assetTypeLabelFor(assetType: Int): String =
-            when (assetType) {
-                0 -> "Texture"
-                1 -> "Sound"
-                2 -> "Calling Card"
-                3 -> "Landmark"
-                5 -> "Clothing"
-                6 -> "Object"
-                7 -> "Notecard"
-                8 -> "Folder"
-                10 -> "Script"
-                13 -> "Body Part"
-                20 -> "Animation"
-                21 -> "Gesture"
-                49 -> "Mesh"
-                56 -> "Settings"
-                57 -> "Material"
-                else -> "Item"
-            }
+        fun assetTypeLabelFor(assetType: Int): String = when (assetType) {
+            0 -> "Texture"
+            1 -> "Sound"
+            2 -> "Calling Card"
+            3 -> "Landmark"
+            5 -> "Clothing"
+            6 -> "Object"
+            7 -> "Notecard"
+            8 -> "Folder"
+            10 -> "Script"
+            13 -> "Body Part"
+            20 -> "Animation"
+            21 -> "Gesture"
+            49 -> "Mesh"
+            56 -> "Settings"
+            57 -> "Material"
+            else -> "Item"
+        }
     }
 }
 
@@ -1699,8 +1724,7 @@ object ParcelPurchaseValidator {
     private val ZERO_UUID = UUID(0L, 0L)
 
     /** True when the estate covenant UUID is non-zero and requires display + explicit acceptance. */
-    fun requiresCovenantAcceptance(covenantId: UUID?): Boolean =
-        covenantId != null && covenantId != ZERO_UUID
+    fun requiresCovenantAcceptance(covenantId: UUID?): Boolean = covenantId != null && covenantId != ZERO_UUID
 
     /** Determine whether the Buy Land button should be enabled for [parcel] and [selfId]. */
     fun checkAvailability(parcel: ParcelInfo, selfId: UUID?): ParcelBuyAvailability {
@@ -1822,8 +1846,7 @@ data class MuteEntry(
      * Returns true when this entry blocks [propertyFlag] (`llmutelist.cpp:L798-L804`).
      * Passing `0L` checks whether the entry is muted as a whole.
      */
-    fun blocksProperty(propertyFlag: Long = 0L): Boolean =
-        if (propertyFlag == 0L) true else (flags and propertyFlag) == 0L
+    fun blocksProperty(propertyFlag: Long = 0L): Boolean = if (propertyFlag == 0L) true else (flags and propertyFlag) == 0L
 }
 
 /** Cached mute list text and its `LLCRC` (CRC-32) for `MuteListRequest` / `UseCachedMuteList`. */
@@ -2291,8 +2314,16 @@ object TaskInventoryParser {
                 ownerMask = ownerMask,
                 nextOwnerMask = nextMask,
             )
-            itemId = null; parentId = UUID(0, 0); assetId = null; name = ""; desc = ""; assetType = -1; invType = -1
-            flags = 0L; ownerMask = 0L; nextMask = 0L
+            itemId = null
+            parentId = UUID(0, 0)
+            assetId = null
+            name = ""
+            desc = ""
+            assetType = -1
+            invType = -1
+            flags = 0L
+            ownerMask = 0L
+            nextMask = 0L
         }
 
         for (raw in rawText.lineSequence()) {
@@ -2304,9 +2335,11 @@ object TaskInventoryParser {
                     inItem = true
                     braceDepth = if (line.endsWith("{")) 1 else 0
                 }
+
                 inItem && line == "{" -> {
                     braceDepth++
                 }
+
                 inItem && line == "}" -> {
                     braceDepth--
                     if (braceDepth <= 0) {
@@ -2315,6 +2348,7 @@ object TaskInventoryParser {
                         braceDepth = 0
                     }
                 }
+
                 inItem && line.endsWith("{") -> {
                     braceDepth++
                 }

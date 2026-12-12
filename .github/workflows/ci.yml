@@ -95,7 +95,7 @@ jobs:
         run: ./gradlew spotlessCheck --build-cache --no-daemon --stacktrace
 
       - name: Run core unit tests and compile mockgrid
-        run: ./gradlew :core:test :mockgrid:classes --continue --build-cache --no-daemon --stacktrace
+        run: ./gradlew :core:test :mockgrid:classes --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace
 
       - name: Upload core JUnit XML test reports
         if: failure()
@@ -202,15 +202,17 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
 
-      - name: Run app unit tests, AAR metadata checks, Android Lint, and assemble debug & release APKs
+      - name: Run design token parity check, app unit tests, AAR metadata checks, Android Lint, and assemble debug & release APKs
         run: >-
           ./gradlew
+          :app:verifyDesignTokensParity
           :app:testDebugUnitTest
           :app:checkDebugAarMetadata
           :app:checkReleaseAarMetadata
           :app:lintDebug
           :app:assembleDebug
           :app:assembleRelease
+          --dependency-verification=strict
           --continue
           --build-cache
           --no-daemon

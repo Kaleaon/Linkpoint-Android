@@ -1,14 +1,10 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -23,27 +19,31 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.net.Messages
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import java.util.UUID
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import kotlinx.coroutines.delay
+import java.util.UUID
 
 // Uses ResidentPicker.kt helpers (resolveResidentDisplayName falls back to "Loading resident...").
 
@@ -507,29 +507,33 @@ fun ParcelAdminScreen(host: ViewerHost) {
 
                         Text(stringResource(R.string.settings_parcel_admin_allowed, allowedList.size), style = MaterialTheme.typography.labelLarge)
                         for (entry in allowedList) {
+                            val entryLabel = resolveResidentDisplayName(entry.name, knownNames[entry.agentId])
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    resolveResidentDisplayName(entry.name, knownNames[entry.agentId]),
-                                    Modifier.weight(1f),
-                                    style = MaterialTheme.typography.bodySmall,
+                                Text(entryLabel, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                ThemedEntityIconButton(
+                                    actionLabel = "Remove allowed",
+                                    entityName = entryLabel,
+                                    icon = Icons.Filled.Delete,
+                                    onClick = {
+                                        host.session.updateParcelAccessList(false, allowedList.filterNot { it.agentId == entry.agentId })
+                                    },
                                 )
-                                IconButton(onClick = {
-                                    host.session.updateParcelAccessList(false, allowedList.filterNot { it.agentId == entry.agentId })
-                                }) { Icon(Icons.Filled.Delete, contentDescription = "Remove allowed") }
                             }
                         }
 
                         Text(stringResource(R.string.settings_parcel_admin_banned, bannedList.size), style = MaterialTheme.typography.labelLarge)
                         for (entry in bannedList) {
+                            val entryLabel = resolveResidentDisplayName(entry.name, knownNames[entry.agentId])
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    resolveResidentDisplayName(entry.name, knownNames[entry.agentId]),
-                                    Modifier.weight(1f),
-                                    style = MaterialTheme.typography.bodySmall,
+                                Text(entryLabel, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                ThemedEntityIconButton(
+                                    actionLabel = "Unban",
+                                    entityName = entryLabel,
+                                    icon = Icons.Filled.Delete,
+                                    onClick = {
+                                        host.session.updateParcelAccessList(true, bannedList.filterNot { it.agentId == entry.agentId })
+                                    },
                                 )
-                                IconButton(onClick = {
-                                    host.session.updateParcelAccessList(true, bannedList.filterNot { it.agentId == entry.agentId })
-                                }) { Icon(Icons.Filled.Delete, contentDescription = "Unban") }
                             }
                         }
 
@@ -577,7 +581,17 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 )
                             }
                         }
-                        Text(stringResource(R.string.settings_parcel_admin_brush_size, when (brushSize) { 0 -> "Small"; 1 -> "Medium"; else -> "Large" }), style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            stringResource(
+                                R.string.settings_parcel_admin_brush_size,
+                                when (brushSize) {
+                                    0 -> "Small"
+                                    1 -> "Medium"
+                                    else -> "Large"
+                                },
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
                         Row(
                             modifier = Modifier.selectableGroup(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -18,6 +18,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -43,17 +44,22 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
@@ -66,9 +72,6 @@ import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedTextField
 
 private enum class GraphicsSettingsTab(val label: String) {
     GENERAL("General"),
@@ -115,8 +118,7 @@ internal data class RenderBackendCapabilities(
 
 internal typealias ShadowBackendCapability = RenderBackendCapabilities
 
-internal fun resolveShadowBackendCapability(status: RenderBackendStatus): RenderBackendCapabilities =
-    resolveRenderBackendCapabilities(status)
+internal fun resolveShadowBackendCapability(status: RenderBackendStatus): RenderBackendCapabilities = resolveRenderBackendCapabilities(status)
 
 internal fun resolveRenderBackendCapabilities(status: RenderBackendStatus): RenderBackendCapabilities {
     val isGles = status.activeBackend == RenderEngineBackend.OPENGL_ES
@@ -230,8 +232,10 @@ internal fun GraphicsSettingsPanel(
     val predictivePreloading by host.predictiveTexturePreloading.collectAsState()
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
     val autoReconnect by host.autoReconnect.collectAsState()
-    val notifyImGroup by host.notifyImGroup.collectAsState()
+    val notifyPrivateIm by host.notifyPrivateIm.collectAsState()
+    val notifyGroupChat by host.notifyGroupChat.collectAsState()
     val notifyLocalChat by host.notifyLocalChat.collectAsState()
+    val notifyWorldAlerts by host.notifyWorldAlerts.collectAsState()
     val renderEngineBackend by host.renderEngineBackend.collectAsState()
     val renderBackendStatus by host.renderBackendStatus.collectAsState()
     val predictiveTelemetry by host.predictivePreloadTelemetry.collectAsState()
@@ -312,7 +316,7 @@ internal fun GraphicsSettingsPanel(
 
     ThemedToolPanel(
         title = "Graphics & Quality",
-        subtitle = "$statusLabel · ${drawDistanceMeters.roundToInt()}m draw · ${maxDrawnObjects} objs · ${"%.2fx".format(lodFactor)} LOD$batterySuffix",
+        subtitle = "$statusLabel · ${drawDistanceMeters.roundToInt()}m draw · $maxDrawnObjects objs · ${"%.2fx".format(lodFactor)} LOD$batterySuffix",
         accentColor = panelAccent,
         headerActions = {
             IconButton(
@@ -665,27 +669,97 @@ internal fun GraphicsSettingsPanel(
                     onCheckedChange = { host.setAutoReconnect(it) },
                     modifier = Modifier.testTag("settings_auto_reconnect_toggle"),
                 )
-                ThemedSwitchRow(
-                    title = "IM & Group Notifications in Background",
-                    summary = if (notifyImGroup) {
-                        "Active — incoming IMs and group chat notify while Linkpoint runs in the background"
+                NotificationCategorySettingRow(
+                    title = stringResource(R.string.settings_notify_private_im_title),
+                    summary = if (notifyPrivateIm) {
+                        stringResource(R.string.settings_notify_private_im_summary_on)
                     } else {
-                        "Off — no message notifications while backgrounded"
+                        stringResource(R.string.settings_notify_private_im_summary_off)
                     },
-                    checked = notifyImGroup,
-                    onCheckedChange = { host.setNotifyImGroup(it) },
-                    modifier = Modifier.testTag("settings_notify_im_group_toggle"),
+                    checked = notifyPrivateIm,
+                    onCheckedChange = { host.setNotifyPrivateIm(it) },
+                    channel = BackgroundNotificationChannel.PRIVATE_IM,
+                    onOpenChannelSettings = { ch ->
+                        host.backgroundNotifications.ensureChannelsRegistered()
+                        try {
+                            ctx.startActivity(
+                                BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
+                            )
+                        } catch (_: Exception) {
+                            // Ignore if system notification settings activity is unavailable.
+                        }
+                    },
+                    toggleTag = "settings_notify_private_im_toggle",
+                    channelButtonTag = "settings_notify_private_im_channel_button",
                 )
-                ThemedSwitchRow(
-                    title = "Local Chat Notifications in Background",
-                    summary = if (notifyLocalChat) {
-                        "Active — nearby local chat also notifies while backgrounded"
+                NotificationCategorySettingRow(
+                    title = stringResource(R.string.settings_notify_group_chat_title),
+                    summary = if (notifyGroupChat) {
+                        stringResource(R.string.settings_notify_group_chat_summary_on)
                     } else {
-                        "Off — nearby chat stays quiet in the background"
+                        stringResource(R.string.settings_notify_group_chat_summary_off)
+                    },
+                    checked = notifyGroupChat,
+                    onCheckedChange = { host.setNotifyGroupChat(it) },
+                    channel = BackgroundNotificationChannel.GROUP_CHAT,
+                    onOpenChannelSettings = { ch ->
+                        host.backgroundNotifications.ensureChannelsRegistered()
+                        try {
+                            ctx.startActivity(
+                                BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
+                            )
+                        } catch (_: Exception) {
+                            // Ignore if system notification settings activity is unavailable.
+                        }
+                    },
+                    toggleTag = "settings_notify_group_chat_toggle",
+                    channelButtonTag = "settings_notify_group_chat_channel_button",
+                )
+                NotificationCategorySettingRow(
+                    title = stringResource(R.string.settings_notify_local_chat_title),
+                    summary = if (notifyLocalChat) {
+                        stringResource(R.string.settings_notify_local_chat_summary_on)
+                    } else {
+                        stringResource(R.string.settings_notify_local_chat_summary_off)
                     },
                     checked = notifyLocalChat,
                     onCheckedChange = { host.setNotifyLocalChat(it) },
-                    modifier = Modifier.testTag("settings_notify_local_chat_toggle"),
+                    channel = BackgroundNotificationChannel.LOCAL_CHAT,
+                    onOpenChannelSettings = { ch ->
+                        host.backgroundNotifications.ensureChannelsRegistered()
+                        try {
+                            ctx.startActivity(
+                                BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
+                            )
+                        } catch (_: Exception) {
+                            // Ignore if system notification settings activity is unavailable.
+                        }
+                    },
+                    toggleTag = "settings_notify_local_chat_toggle",
+                    channelButtonTag = "settings_notify_local_chat_channel_button",
+                )
+                NotificationCategorySettingRow(
+                    title = stringResource(R.string.settings_notify_world_alerts_title),
+                    summary = if (notifyWorldAlerts) {
+                        stringResource(R.string.settings_notify_world_alerts_summary_on)
+                    } else {
+                        stringResource(R.string.settings_notify_world_alerts_summary_off)
+                    },
+                    checked = notifyWorldAlerts,
+                    onCheckedChange = { host.setNotifyWorldAlerts(it) },
+                    channel = BackgroundNotificationChannel.WORLD_ALERTS,
+                    onOpenChannelSettings = { ch ->
+                        host.backgroundNotifications.ensureChannelsRegistered()
+                        try {
+                            ctx.startActivity(
+                                BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
+                            )
+                        } catch (_: Exception) {
+                            // Ignore if system notification settings activity is unavailable.
+                        }
+                    },
+                    toggleTag = "settings_notify_world_alerts_toggle",
+                    channelButtonTag = "settings_notify_world_alerts_channel_button",
                 )
             }
 
@@ -711,8 +785,11 @@ internal fun GraphicsSettingsPanel(
                 )
                 ThemedSwitchRow(
                     title = "Hardware Bone Skinning (GPU)",
-                    summary = if (gpuSkinning) "Rigged avatars & Animesh skin on GPU via mobile-compiled prim_lit_skinned"
-                    else "Off — CPU vertex skinning fallback for all rigged meshes",
+                    summary = if (gpuSkinning) {
+                        "Rigged avatars & Animesh skin on GPU via mobile-compiled prim_lit_skinned"
+                    } else {
+                        "Off — CPU vertex skinning fallback for all rigged meshes"
+                    },
                     checked = gpuSkinning,
                     onCheckedChange = { host.setGpuSkinningEnabled(it) },
                     modifier = Modifier.testTag("settings_gpu_skinning_toggle"),
@@ -816,8 +893,11 @@ internal fun GraphicsSettingsPanel(
                 }
                 ThemedSwitchRow(
                     title = "Glow / Bloom",
-                    summary = if (glowOn) "Glowing faces bloom — bright emissives soften into the scene"
-                    else "Off — disables bloom post-processing pass",
+                    summary = if (glowOn) {
+                        "Glowing faces bloom — bright emissives soften into the scene"
+                    } else {
+                        "Off — disables bloom post-processing pass"
+                    },
                     checked = glowOn,
                     onCheckedChange = { host.setGlowOn(it) },
                     modifier = Modifier.testTag("settings_glow_toggle"),
@@ -869,8 +949,11 @@ internal fun GraphicsSettingsPanel(
                 )
                 ThemedLabeledSlider(
                     label = "Bloom Glow Strength",
-                    summary = if (glowOn) "Adjusts bloom intensity across OpenGL ES & Filament"
-                    else "Enable Glow / Bloom above to apply bloom strength",
+                    summary = if (glowOn) {
+                        "Adjusts bloom intensity across OpenGL ES & Filament"
+                    } else {
+                        "Enable Glow / Bloom above to apply bloom strength"
+                    },
                     value = auroraSettings.bloomStrength,
                     onValueChange = host::setAuroraBloomStrength,
                     valueRange = 0f..1.5f,
@@ -909,8 +992,11 @@ internal fun GraphicsSettingsPanel(
                     )
                     ThemedSwitchRow(
                         title = "Hardware IMU Head Tracking",
-                        summary = if (xrStatus.hasRotationSensor) "Uses device rotation sensor to steer stereo view"
-                        else "No rotation-vector sensor detected on this device",
+                        summary = if (xrStatus.hasRotationSensor) {
+                            "Uses device rotation sensor to steer stereo view"
+                        } else {
+                            "No rotation-vector sensor detected on this device"
+                        },
                         checked = xrHeadTracking,
                         onCheckedChange = { host.setXrHeadTrackingEnabled(it) },
                         enabled = xrStatus.hasRotationSensor,
@@ -980,5 +1066,43 @@ internal fun GraphicsSettingsPanel(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun NotificationCategorySettingRow(
+    title: String,
+    summary: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    channel: BackgroundNotificationChannel,
+    onOpenChannelSettings: (BackgroundNotificationChannel) -> Unit,
+    toggleTag: String,
+    channelButtonTag: String,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        ThemedSwitchRow(
+            title = title,
+            summary = summary,
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(toggleTag),
+        )
+        ThemedButton(
+            onClick = { onOpenChannelSettings(channel) },
+            modifier = Modifier.testTag(channelButtonTag),
+            variant = ThemedButtonVariant.TEXT,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Notifications,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.size(6.dp))
+            Text(stringResource(R.string.settings_notification_channel_shortcut, channel.displayName))
+        }
     }
 }

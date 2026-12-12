@@ -1,12 +1,6 @@
 package app.linkpoint.core.net
 
 import app.linkpoint.core.cache.DiskByteCache
-import java.io.IOException
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
-import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -15,18 +9,21 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun <T> Deferred<Result<T>>.completedValueOrNull(): T? =
-    if (isCompleted && !isCancelled) getCompleted().getOrNull() else null
+internal fun <T> Deferred<Result<T>>.completedValueOrNull(): T? = if (isCompleted && !isCancelled) getCompleted().getOrNull() else null
 
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun <T> Deferred<Result<T>>.completedFailureOrNull(): Throwable? =
-    if (isCompleted && !isCancelled) getCompleted().exceptionOrNull() else null
+internal fun <T> Deferred<Result<T>>.completedFailureOrNull(): Throwable? = if (isCompleted && !isCancelled) getCompleted().exceptionOrNull() else null
 
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun <T> Deferred<Result<T>>.isCompletedSuccess(): Boolean =
-    isCompleted && !isCancelled && getCompleted().isSuccess
+internal fun <T> Deferred<Result<T>>.isCompletedSuccess(): Boolean = isCompleted && !isCancelled && getCompleted().isSuccess
 
 internal fun capabilityAssetUrl(capabilityUrl: String, queryParam: String, id: UUID): String {
     val sep = if (capabilityUrl.contains('?')) '&' else '?'
@@ -60,10 +57,14 @@ internal class CapabilityAssetCache<T>(
     private val gate = Semaphore(maxConcurrent)
     private val priorityGate = Semaphore((maxConcurrent / 2).coerceAtLeast(2))
     private val cache = ConcurrentHashMap<UUID, Deferred<Result<T>>>()
+    private val completionCounter = AtomicLong(0L)
     private val lruLock = Any()
     private val lruBytes = LinkedHashMap<UUID, Long>(64, 0.75f, true)
     private var totalCachedBytes = 0L
     private val generation = AtomicLong(0L)
+
+    /** Monotonic counter incremented after each asset completes or is evicted/cleared. */
+    val completionVersion: Long get() = completionCounter.get()
 
     fun peek(id: UUID): T? {
         val value = cache[id]?.completedValueOrNull() ?: return null
@@ -87,7 +88,9 @@ internal class CapabilityAssetCache<T>(
     fun release(id: UUID) {
         val d = cache[id] ?: return
         if (d.isCompletedSuccess()) {
-            cache.remove(id, d)
+            if (cache.remove(id, d)) {
+                completionCounter.incrementAndGet()
+            }
             synchronized(lruLock) {
                 lruBytes.remove(id)?.let { totalCachedBytes = (totalCachedBytes - it).coerceAtLeast(0L) }
             }
@@ -97,9 +100,13 @@ internal class CapabilityAssetCache<T>(
     /** Drop completed in-memory entries under OS memory pressure (disk cache retains raw payloads). */
     fun trimMemory() {
         val snapshot = cache.entries.toList()
+        var removedAny = false
         for ((id, d) in snapshot) {
-            if (d.isCompletedSuccess()) cache.remove(id, d)
+            if (d.isCompletedSuccess() && cache.remove(id, d)) {
+                removedAny = true
+            }
         }
+        if (removedAny) completionCounter.incrementAndGet()
         synchronized(lruLock) {
             lruBytes.clear()
             totalCachedBytes = 0L
@@ -161,6 +168,11 @@ internal class CapabilityAssetCache<T>(
             prior.start()
             return prior
         }
+        job.invokeOnCompletion { cause ->
+            if (cause == null && job.isCompletedSuccess()) {
+                completionCounter.incrementAndGet()
+            }
+        }
         job.start()
         return job
     }
@@ -194,6 +206,7 @@ internal class CapabilityAssetCache<T>(
         generation.incrementAndGet()
         val snapshot = cache.values.toList()
         cache.clear()
+        if (snapshot.isNotEmpty()) completionCounter.incrementAndGet()
         for (deferred in snapshot) {
             if (!deferred.isCompleted) deferred.cancel()
         }

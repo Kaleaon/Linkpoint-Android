@@ -63,8 +63,11 @@ import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -74,9 +77,6 @@ import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 import java.util.UUID
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedTextField
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -118,6 +118,7 @@ fun ChatScreen(host: ViewerHost) {
     }
     LaunchedEffect(activeSubView) {
         if (activeSubView == "local") {
+            host.backgroundNotifications.clearLocalChat()
             host.setActiveChatView(ActiveChatView.LocalChat)
         }
     }
@@ -315,8 +316,11 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
             selfId = host.session.selfId,
             mutedIds = mutedIds,
             onToggleBlock = { id, name, isObject, currentlyMuted ->
-                if (currentlyMuted) host.session.unmuteEntity(id, name)
-                else host.session.muteEntity(id, name, isObject = isObject)
+                if (currentlyMuted) {
+                    host.session.unmuteEntity(id, name)
+                } else {
+                    host.session.muteEntity(id, name, isObject = isObject)
+                }
             },
             onOpenProfile = { id, name -> host.openProfile(id, name) },
             onTeleportLandmark = { dest ->
@@ -408,7 +412,13 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
     val unreadIms by host.session.unreadImCounts.collectAsState()
     var openId by remember { mutableStateOf<UUID?>(null) }
     var openName by remember { mutableStateOf("") }
-    LaunchedEffect(target) { target?.let { openId = it.first; openName = it.second; host.imTarget.value = null } }
+    LaunchedEffect(target) {
+        target?.let {
+            openId = it.first
+            openName = it.second
+            host.imTarget.value = null
+        }
+    }
     val selfId = host.session.selfId
     val openSessionId = remember(selfId, openId) {
         val currentOpenId = openId
@@ -420,6 +430,7 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
     }
     LaunchedEffect(openId, openSessionId) {
         val currentOpenId = openId
+        currentOpenId?.let { host.backgroundNotifications.clearPrivateIm(it) }
         host.setActiveChatView(
             if (currentOpenId != null) {
                 ActiveChatView.PrivateIm(peerId = currentOpenId, sessionId = openSessionId)
@@ -630,8 +641,11 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
             if (id != me) {
                 ThemedButton(
                     onClick = {
-                        if (blocked) host.session.unmuteEntity(id, openName)
-                        else host.session.muteEntity(id, openName, isObject = false)
+                        if (blocked) {
+                            host.session.unmuteEntity(id, openName)
+                        } else {
+                            host.session.muteEntity(id, openName, isObject = false)
+                        }
                     },
                     variant = ThemedButtonVariant.TEXT,
                 ) {
@@ -651,8 +665,11 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
             onAcceptLure = { lure -> host.session.acceptOffer(lure) },
             onDeclineLure = { lure -> host.session.declineOffer(lure) },
             onToggleBlock = { senderId, senderName, isObject, currentlyMuted ->
-                if (currentlyMuted) host.session.unmuteEntity(senderId, senderName)
-                else host.session.muteEntity(senderId, senderName, isObject = isObject)
+                if (currentlyMuted) {
+                    host.session.unmuteEntity(senderId, senderName)
+                } else {
+                    host.session.muteEntity(senderId, senderName, isObject = isObject)
+                }
             },
             onOpenProfile = { senderId, senderName -> host.openProfile(senderId, senderName) },
             onTeleportLandmark = { dest ->
@@ -679,7 +696,10 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
             onText = { text = it },
             hint = stringResource(R.string.chat_message_hint, openName),
             onFocusChange = { host.worldInput.textInputFocused = it },
-        ) { host.session.sendInstantMessage(id, text, peerName = openName); text = "" }
+        ) {
+            host.session.sendInstantMessage(id, text, peerName = openName)
+            text = ""
+        }
     }
 }
 
@@ -692,12 +712,11 @@ internal fun resolveImThreadTitle(
     otherId: UUID?,
     knownNames: Map<UUID, String>,
     friends: List<app.linkpoint.core.model.Friend>,
-): String =
-    threadEntries.lastOrNull { !it.outgoing }?.fromName?.takeIf { it.isNotBlank() }
-        ?: threadEntries.lastOrNull { !it.peerName.isNullOrBlank() }?.peerName
-        ?: otherId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
-        ?: otherId?.let { id -> friends.firstOrNull { it.id == id }?.name }?.takeIf { it.isNotBlank() }
-        ?: "—"
+): String = threadEntries.lastOrNull { !it.outgoing }?.fromName?.takeIf { it.isNotBlank() }
+    ?: threadEntries.lastOrNull { !it.peerName.isNullOrBlank() }?.peerName
+    ?: otherId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
+    ?: otherId?.let { id -> friends.firstOrNull { it.id == id }?.name }?.takeIf { it.isNotBlank() }
+    ?: "—"
 
 /**
  * Dedicated group chat sessions tab (`Local` / `Messages` / `Groups`).
@@ -732,6 +751,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
     }
     LaunchedEffect(openGroupId) {
         val currentGroupId = openGroupId
+        currentGroupId?.let { host.backgroundNotifications.clearGroupChat(it) }
         host.setActiveChatView(
             if (currentGroupId != null) ActiveChatView.GroupChat(currentGroupId) else ActiveChatView.None,
         )
@@ -867,7 +887,9 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                                     }
                                 }
                             }
-                        } else null,
+                        } else {
+                            null
+                        },
                         modifier = Modifier
                             .clickable(role = Role.Button) {
                                 openGroupId = g.id
@@ -1082,8 +1104,11 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                         mutedIds = mutedIds,
                         onOpenProfile = { senderId, senderName -> host.openProfile(senderId, senderName) },
                         onToggleBlock = { senderId, senderName, currentlyMuted ->
-                            if (currentlyMuted) host.session.unmuteEntity(senderId, senderName)
-                            else host.session.muteEntity(senderId, senderName, isObject = false)
+                            if (currentlyMuted) {
+                                host.session.unmuteEntity(senderId, senderName)
+                            } else {
+                                host.session.muteEntity(senderId, senderName, isObject = false)
+                            }
                         },
                         onTeleportLandmark = { dest ->
                             host.teleportToLocation(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
@@ -1112,8 +1137,11 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                                 onClose = { showRoster = false },
                                 onOpenProfile = { pid, pname -> host.openProfile(pid, pname) },
                                 onToggleBlock = { pid, pname, isBlocked ->
-                                    if (isBlocked) host.session.unmuteEntity(pid, pname)
-                                    else host.session.muteEntity(pid, pname, isObject = false)
+                                    if (isBlocked) {
+                                        host.session.unmuteEntity(pid, pname)
+                                    } else {
+                                        host.session.muteEntity(pid, pname, isObject = false)
+                                    }
                                 },
                             )
                         }
@@ -1137,8 +1165,11 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                                     host.openProfile(pid, pname)
                                 },
                                 onToggleBlock = { pid, pname, isBlocked ->
-                                    if (isBlocked) host.session.unmuteEntity(pid, pname)
-                                    else host.session.muteEntity(pid, pname, isObject = false)
+                                    if (isBlocked) {
+                                        host.session.unmuteEntity(pid, pname)
+                                    } else {
+                                        host.session.muteEntity(pid, pname, isObject = false)
+                                    }
                                 },
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             )

@@ -7,11 +7,11 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Unit tests for the refactored single-skeleton [ThemedToolPanel] token table ([panelChromeStyle])
@@ -39,6 +39,9 @@ class ThemedToolPanelStyleTest {
             NavChrome.COMPACT_DOCK,
             NavChrome.STARGATE_COMMAND,
             NavChrome.MAC_AQUA,
+            NavChrome.SWISS_GRID,
+            NavChrome.BRUTALIST,
+            NavChrome.CYBERPUNK,
         )
 
         for (layout in LayoutPacks.ALL) {
@@ -65,6 +68,7 @@ class ThemedToolPanelStyleTest {
                         style.closeIconSize,
                     )
                 }
+
                 in expected18DpIconPacks -> {
                     assertEquals(
                         "${layout.key} must use standard IconButton close button",
@@ -77,6 +81,7 @@ class ThemedToolPanelStyleTest {
                         style.closeIconSize,
                     )
                 }
+
                 else -> {
                     assertEquals(
                         "${layout.key} must use standard IconButton close button",
@@ -109,17 +114,19 @@ class ThemedToolPanelStyleTest {
 
                 val expectedSpine = when (layout.navChrome) {
                     NavChrome.LCARS_SPLIT_FRAME -> PanelSpineStyle.LCARS_ELBOW
-                    NavChrome.LEFT_RAIL -> PanelSpineStyle.ART_DECO_RULE
+                    NavChrome.LEFT_RAIL, NavChrome.SWISS_GRID -> PanelSpineStyle.ART_DECO_RULE
                     else -> PanelSpineStyle.NONE
                 }
                 assertEquals("${palette.key}×${layout.key} spine", expectedSpine, style.spine)
 
                 val expectedDivider = when (layout.navChrome) {
                     NavChrome.BOTTOM_EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
+
                     NavChrome.LCARS_SPLIT_FRAME,
                     NavChrome.TOP_PIVOT,
                     NavChrome.WIN95_CLASSIC,
                     -> PanelDividerStyle.NONE
+
                     else -> PanelDividerStyle.SINGLE
                 }
                 assertEquals("${palette.key}×${layout.key} divider", expectedDivider, style.divider)
@@ -147,7 +154,9 @@ class ThemedToolPanelStyleTest {
                     NavChrome.BOTTOM_TERMINAL,
                     NavChrome.PIP_BOY,
                     NavChrome.WINAMP_CLASSIC,
+                    NavChrome.BRUTALIST,
                     -> PanelSubtitlePlacement.BELOW_HEADER
+
                     else -> PanelSubtitlePlacement.IN_HEADER
                 }
                 assertEquals("${palette.key}×${layout.key} subtitlePlacement", expectedSubtitlePlacement, style.subtitlePlacement)

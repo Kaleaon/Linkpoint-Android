@@ -1,7 +1,6 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.llsd.LlsdBinary
-import java.util.UUID
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -20,6 +19,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import java.util.UUID
 
 /**
  * PBR material assets and per-face overrides (design §6, Phase 4 PBR end-to-end,
@@ -42,8 +42,10 @@ enum class TextureSlot { BASE_COLOR, NORMAL, METALLIC_ROUGHNESS, EMISSIVE }
 
 /** UV transform for one texture slot (KHR_texture_transform; identity when absent). */
 data class TextureTransform(
-    val offsetU: Float = 0f, val offsetV: Float = 0f,
-    val scaleU: Float = 1f, val scaleV: Float = 1f,
+    val offsetU: Float = 0f,
+    val offsetV: Float = 0f,
+    val scaleU: Float = 1f,
+    val scaleV: Float = 1f,
     val rotation: Float = 0f,
 )
 
@@ -96,8 +98,14 @@ data class GltfMaterial(
                 if (xf != TextureTransform()) {
                     putJsonObject("extensions") {
                         putJsonObject("KHR_texture_transform") {
-                            putJsonArray("offset") { add(JsonPrimitive(xf.offsetU)); add(JsonPrimitive(xf.offsetV)) }
-                            putJsonArray("scale") { add(JsonPrimitive(xf.scaleU)); add(JsonPrimitive(xf.scaleV)) }
+                            putJsonArray("offset") {
+                                add(JsonPrimitive(xf.offsetU))
+                                add(JsonPrimitive(xf.offsetV))
+                            }
+                            putJsonArray("scale") {
+                                add(JsonPrimitive(xf.scaleU))
+                                add(JsonPrimitive(xf.scaleV))
+                            }
                             if (xf.rotation != 0f) put("rotation", JsonPrimitive(xf.rotation))
                         }
                     }
@@ -105,7 +113,10 @@ data class GltfMaterial(
             }
         }
         return buildJsonObject {
-            putJsonObject("asset") { put("version", JsonPrimitive("2.0")); put("generator", JsonPrimitive("Linkpoint")) }
+            putJsonObject("asset") {
+                put("version", JsonPrimitive("2.0"))
+                put("generator", JsonPrimitive("Linkpoint"))
+            }
             putJsonArray("materials") {
                 addJsonObject {
                     putJsonObject("pbrMetallicRoughness") {
@@ -124,8 +135,10 @@ data class GltfMaterial(
                 }
             }
             if (texturesJson.isNotEmpty()) put("textures", texturesJson)
-            if (images.isNotEmpty()) putJsonArray("images") {
-                for (id in images) addJsonObject { put("uri", JsonPrimitive(id.toString())) }
+            if (images.isNotEmpty()) {
+                putJsonArray("images") {
+                    for (id in images) addJsonObject { put("uri", JsonPrimitive(id.toString())) }
+                }
             }
         }.toString()
     }
@@ -174,13 +187,17 @@ data class GltfMaterial(
                     ?.let { images?.getOrNull(it)?.jsonObject?.get("uri")?.jsonPrimitive?.content }
                 val id = uri?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 val ext = info["extensions"]?.jsonObject?.get("KHR_texture_transform")?.jsonObject
-                val transform = if (ext == null) TextureTransform() else TextureTransform(
-                    offsetU = ext["offset"]?.jsonArray?.floatAt(0) ?: 0f,
-                    offsetV = ext["offset"]?.jsonArray?.floatAt(1) ?: 0f,
-                    scaleU = ext["scale"]?.jsonArray?.floatAt(0) ?: 1f,
-                    scaleV = ext["scale"]?.jsonArray?.floatAt(1) ?: 1f,
-                    rotation = ext["rotation"]?.jsonPrimitive?.floatOrNull ?: 0f,
-                )
+                val transform = if (ext == null) {
+                    TextureTransform()
+                } else {
+                    TextureTransform(
+                        offsetU = ext["offset"]?.jsonArray?.floatAt(0) ?: 0f,
+                        offsetV = ext["offset"]?.jsonArray?.floatAt(1) ?: 0f,
+                        scaleU = ext["scale"]?.jsonArray?.floatAt(0) ?: 1f,
+                        scaleV = ext["scale"]?.jsonArray?.floatAt(1) ?: 1f,
+                        rotation = ext["rotation"]?.jsonPrimitive?.floatOrNull ?: 0f,
+                    )
+                }
                 return id to transform
             }
 
@@ -203,12 +220,16 @@ data class GltfMaterial(
                 alphaCutoff = mat["alphaCutoff"]?.jsonPrimitive?.floatOrNull?.coerceIn(0f, 1f) ?: 0.5f,
                 doubleSided = mat["doubleSided"]?.jsonPrimitive?.booleanOrNull ?: false,
                 textures = mapOfNotNull(
-                    TextureSlot.BASE_COLOR to baseTex, TextureSlot.NORMAL to normalTex,
-                    TextureSlot.METALLIC_ROUGHNESS to mrTex, TextureSlot.EMISSIVE to emissiveTex,
+                    TextureSlot.BASE_COLOR to baseTex,
+                    TextureSlot.NORMAL to normalTex,
+                    TextureSlot.METALLIC_ROUGHNESS to mrTex,
+                    TextureSlot.EMISSIVE to emissiveTex,
                 ),
                 transforms = mapOf(
-                    TextureSlot.BASE_COLOR to baseXform, TextureSlot.NORMAL to normalXform,
-                    TextureSlot.METALLIC_ROUGHNESS to mrXform, TextureSlot.EMISSIVE to emissiveXform,
+                    TextureSlot.BASE_COLOR to baseXform,
+                    TextureSlot.NORMAL to normalXform,
+                    TextureSlot.METALLIC_ROUGHNESS to mrXform,
+                    TextureSlot.EMISSIVE to emissiveXform,
                 ),
             )
         }
@@ -222,8 +243,7 @@ data class GltfMaterial(
             return out
         }
 
-        private fun <K, V> mapOfNotNull(vararg pairs: Pair<K, V?>): Map<K, V> =
-            pairs.mapNotNull { (k, v) -> if (v == null) null else k to v }.toMap()
+        private fun <K, V> mapOfNotNull(vararg pairs: Pair<K, V?>): Map<K, V> = pairs.mapNotNull { (k, v) -> if (v == null) null else k to v }.toMap()
     }
 }
 
@@ -265,11 +285,13 @@ data class MaterialOverride(
                     2 -> AlphaMode.MASK
                     else -> AlphaMode.OPAQUE
                 }
+
                 is String -> when (am) {
                     "MASK" -> AlphaMode.MASK
                     "BLEND" -> AlphaMode.BLEND
                     else -> AlphaMode.OPAQUE
                 }
+
                 else -> null
             }
             val texList = (map["tex"] as? List<*>)?.map { el ->
@@ -287,8 +309,10 @@ data class MaterialOverride(
                     val o = (entry["o"] as? List<*>)?.mapNotNull { (it as? Number)?.toFloat() }
                     val s = (entry["s"] as? List<*>)?.mapNotNull { (it as? Number)?.toFloat() }
                     transforms[slot] = TextureTransform(
-                        offsetU = o?.getOrNull(0) ?: 0f, offsetV = o?.getOrNull(1) ?: 0f,
-                        scaleU = s?.getOrNull(0) ?: 1f, scaleV = s?.getOrNull(1) ?: 1f,
+                        offsetU = o?.getOrNull(0) ?: 0f,
+                        offsetV = o?.getOrNull(1) ?: 0f,
+                        scaleU = s?.getOrNull(0) ?: 1f,
+                        scaleV = s?.getOrNull(1) ?: 1f,
                         rotation = (entry["r"] as? Number)?.toFloat() ?: 0f,
                     )
                 }
@@ -340,7 +364,8 @@ fun parseRenderMaterialParams(data: ByteArray): List<java.util.UUID> {
     var p = 1
     repeat(count) {
         val teIdx = data[p++].toInt() and 0xFF
-        var msb = 0L; var lsb = 0L
+        var msb = 0L
+        var lsb = 0L
         for (i in 0 until 8) msb = (msb shl 8) or (data[p + i].toLong() and 0xFF)
         for (i in 8 until 16) lsb = (lsb shl 8) or (data[p + i].toLong() and 0xFF)
         p += 16
@@ -462,6 +487,13 @@ data class ResolvedPbr(
 }
 
 /**
+ * Zero-allocation lookup of the resolved `BASE_COLOR` texture UUID from a base [GltfMaterial]
+ * and optional [MaterialOverride], matching `ResolvedPbr.resolve(base, override).textures[TextureSlot.BASE_COLOR]`.
+ */
+fun resolveBaseColorTexture(base: GltfMaterial?, override: MaterialOverride?): UUID? = override?.textures?.getOrNull(TextureSlot.BASE_COLOR.ordinal)
+    ?: base?.textures?.get(TextureSlot.BASE_COLOR)
+
+/**
  * The texture id a face actually samples (design §6, step 4; pinned official viewer
  * cf58687, llvovolume.cpp rebuildGeom + llfetchedgltfmaterial.cpp bind): the resolved
  * material's BASE_COLOR texture replaces the face (TextureEntry) texture for
@@ -475,8 +507,7 @@ data class ResolvedPbr(
  * media texture. [faceTextureId] is null when the face has no texture
  * (null/blank id); the result is null when neither supplies one.
  */
-fun effectiveBaseColorTexture(pbr: ResolvedPbr?, faceTextureId: java.util.UUID?, mediaTextureId: java.util.UUID? = null): java.util.UUID? =
-    mediaTextureId ?: pbr?.textures?.get(TextureSlot.BASE_COLOR) ?: faceTextureId
+fun effectiveBaseColorTexture(pbr: ResolvedPbr?, faceTextureId: java.util.UUID?, mediaTextureId: java.util.UUID? = null): java.util.UUID? = mediaTextureId ?: pbr?.textures?.get(TextureSlot.BASE_COLOR) ?: faceTextureId
 
 /**
  * The texture id a face samples for one of the other three PBR channels (design §6,
@@ -494,5 +525,4 @@ fun effectiveBaseColorTexture(pbr: ResolvedPbr?, faceTextureId: java.util.UUID?,
  * them from the material alone, with no media branch); [mediaTextureId] is ignored
  * for those slots.
  */
-fun effectiveSlotTexture(pbr: ResolvedPbr?, slot: TextureSlot, mediaTextureId: java.util.UUID? = null): java.util.UUID? =
-    if (slot == TextureSlot.EMISSIVE && pbr != null) mediaTextureId ?: pbr.textures[slot] else pbr?.textures?.get(slot)
+fun effectiveSlotTexture(pbr: ResolvedPbr?, slot: TextureSlot, mediaTextureId: java.util.UUID? = null): java.util.UUID? = if (slot == TextureSlot.EMISSIVE && pbr != null) mediaTextureId ?: pbr.textures[slot] else pbr?.textures?.get(slot)

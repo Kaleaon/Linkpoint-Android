@@ -38,7 +38,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
 
 /**
- * Unified segmented sub-view bar shared across all 16 non-LCARS [NavChrome] layout packs.
+ * Unified segmented sub-view bar shared across all non-LCARS [NavChrome] layout packs.
  * Automatically hides on [NavChrome.LCARS_SPLIT_FRAME] (when [hideOnLcars] is true) because
  * LCARS renders indented sub-segments directly beneath the active spine block.
  */
@@ -66,50 +66,56 @@ fun ThemedSegmentedSubViewBar(
     val containerShape: Shape = when (navChrome) {
         NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY, NavChrome.WIN95_CLASSIC,
         NavChrome.WINAMP_CLASSIC, NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.SWISS_GRID, NavChrome.BRUTALIST,
         -> RectangleShape
 
-        NavChrome.STARGATE_COMMAND, NavChrome.LEFT_RAIL -> MaterialTheme.shapes.extraSmall
+        NavChrome.STARGATE_COMMAND, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK ->
+            MaterialTheme.shapes.extraSmall
 
         NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE, NavChrome.ORBITAL_HUD,
         NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA,
         -> CircleShape
 
         NavChrome.BOTTOM_DOCK, NavChrome.COMPACT_DOCK, NavChrome.PSP_XMB,
-        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.LCARS_SPLIT_FRAME, NavChrome.SKEUOMORPH,
         -> RoundedCornerShape(layout.cornerMedium)
     }
 
     val segmentShape: Shape = when (navChrome) {
         NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY, NavChrome.WIN95_CLASSIC,
         NavChrome.WINAMP_CLASSIC, NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.SWISS_GRID, NavChrome.BRUTALIST,
         -> RectangleShape
 
-        NavChrome.STARGATE_COMMAND, NavChrome.LEFT_RAIL -> MaterialTheme.shapes.extraSmall
+        NavChrome.STARGATE_COMMAND, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK ->
+            MaterialTheme.shapes.extraSmall
 
         NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE, NavChrome.ORBITAL_HUD,
         NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA,
         -> CircleShape
 
         NavChrome.BOTTOM_DOCK, NavChrome.COMPACT_DOCK, NavChrome.PSP_XMB,
-        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.LCARS_SPLIT_FRAME, NavChrome.SKEUOMORPH,
         -> RoundedCornerShape(layout.cornerSmall)
     }
 
     val containerColor: Color = when (navChrome) {
-        NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL -> cs.background
+        NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL, NavChrome.CYBERPUNK -> cs.background
 
         NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> cs.surfaceContainerHighest
 
         NavChrome.LIQUID_GLASS, NavChrome.FRUTIGER_AERO, NavChrome.PSP_XMB ->
             cs.surfaceContainerLow.copy(alpha = 0.80f)
 
-        NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL -> cs.surface
+        NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL, NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        -> cs.surface
 
         else -> cs.surfaceContainerLow
     }
 
     val containerBorder: BorderStroke = when (navChrome) {
-        NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL ->
+        NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL, NavChrome.CYBERPUNK ->
             BorderStroke(1.dp, cs.primary.copy(alpha = 0.65f))
 
         NavChrome.STARGATE_COMMAND ->
@@ -118,17 +124,19 @@ fun ThemedSegmentedSubViewBar(
         NavChrome.LIQUID_GLASS, NavChrome.FRUTIGER_AERO ->
             BorderStroke(1.dp, lp.specularHighlight.copy(alpha = 0.28f))
 
-        NavChrome.WIN95_CLASSIC, NavChrome.WINAMP_CLASSIC ->
+        NavChrome.WIN95_CLASSIC, NavChrome.WINAMP_CLASSIC, NavChrome.BRUTALIST ->
             BorderStroke(1.5.dp, cs.outline)
 
         else -> BorderStroke(1.dp, cs.outlineVariant)
     }
 
     val activeBg: Color = when (navChrome) {
-        NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL -> cs.primary
+        NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL, NavChrome.CYBERPUNK,
+        NavChrome.BRUTALIST,
+        -> cs.primary
 
         NavChrome.M3_EXPRESSIVE, NavChrome.LIQUID_GLASS, NavChrome.ORBITAL_HUD,
-        NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA,
+        NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA, NavChrome.SKEUOMORPH,
         -> cs.primaryContainer
 
         NavChrome.WIN95_CLASSIC -> cs.primary

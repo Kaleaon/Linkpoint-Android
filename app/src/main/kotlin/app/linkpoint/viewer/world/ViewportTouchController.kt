@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import android.annotation.SuppressLint
 import android.view.MotionEvent
 import android.view.View
 import app.linkpoint.core.scene.CameraMode
@@ -45,6 +46,7 @@ class ViewportTouchController(
     private var mouselookExitAccumMeters = 0f
     private var hudGrabPointerId = MotionEvent.INVALID_POINTER_ID
 
+    @SuppressLint("ClickableViewAccessibility") // dispatchTap() invokes v.performClick() on tap
     override fun onTouch(v: View, e: MotionEvent): Boolean {
         val worldSv = v as? WorldSurfaceView
         when (e.actionMasked) {

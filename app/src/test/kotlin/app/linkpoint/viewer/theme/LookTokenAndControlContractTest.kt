@@ -1,11 +1,11 @@
 package app.linkpoint.viewer.theme
 
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Exhaustive JVM contract tests for Linkpoint's semantic look token architecture:
@@ -28,12 +28,11 @@ class LookTokenAndControlContractTest {
         error("Could not locate app module from ${File(".").absolutePath}")
     }
 
-    private fun readAppSource(relPath: String): String =
-        File(resolveAppDir(), relPath).readText()
+    private fun readAppSource(relPath: String): String = File(resolveAppDir(), relPath).readText()
 
     @Test
-    fun all17LayoutPacksProvideValidSemanticLookTokensMatchingCanonicalDefinitions() {
-        assertEquals(17, LayoutPacks.ALL.size)
+    fun all21LayoutPacksProvideValidSemanticLookTokensMatchingCanonicalDefinitions() {
+        assertEquals(21, LayoutPacks.ALL.size)
         for (pack in LayoutPacks.ALL) {
             assertNotNull("${pack.key} must declare LayoutLook", pack.look)
             assertTrue("${pack.key} gap must be non-negative", pack.look.gap.value >= 0f)
@@ -48,6 +47,19 @@ class LookTokenAndControlContractTest {
         assertEquals(CardStyle.BOX, LayoutPacks.PIP_BOY.look.card)
         assertEquals(HeadStyle.STACK, LayoutPacks.PIP_BOY.look.head)
         assertEquals(SegStyle.FILL, LayoutPacks.PIP_BOY.look.seg)
+
+        assertEquals(CardStyle.RULE, LayoutPacks.SWISS.look.card)
+        assertEquals(HeadStyle.RULE, LayoutPacks.SWISS.look.head)
+        assertEquals(SegStyle.TEXT, LayoutPacks.SWISS.look.seg)
+        assertFalse(LayoutPacks.SWISS.look.chips)
+
+        assertEquals(CardStyle.BOX, LayoutPacks.BRUTALIST.look.card)
+        assertEquals(HeadStyle.STACK, LayoutPacks.BRUTALIST.look.head)
+        assertEquals(SegStyle.FILL, LayoutPacks.BRUTALIST.look.seg)
+
+        assertEquals(CardStyle.SOFT, LayoutPacks.SKEUOMORPH.look.card)
+        assertEquals(HeadStyle.STACK, LayoutPacks.SKEUOMORPH.look.head)
+        assertEquals(SegStyle.FILL, LayoutPacks.SKEUOMORPH.look.seg)
 
         assertEquals(CardStyle.CAP, LayoutPacks.LCARS.look.card)
         assertEquals(HeadStyle.SWEEP, LayoutPacks.LCARS.look.head)
@@ -74,6 +86,7 @@ class LookTokenAndControlContractTest {
         assertEquals(CardStyle.SOFT, LayoutPacks.LIQUID_GLASS.look.card)
         assertEquals(CardStyle.TONAL, LayoutPacks.M3_EXPRESSIVE.look.card)
         assertEquals(CardStyle.CHAMFER, LayoutPacks.STARGATE.look.card)
+        assertEquals(CardStyle.CHAMFER, LayoutPacks.CYBERPUNK.look.card)
     }
 
     @Test

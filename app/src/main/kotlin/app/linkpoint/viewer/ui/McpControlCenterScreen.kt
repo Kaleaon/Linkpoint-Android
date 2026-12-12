@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -10,6 +7,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -56,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -69,19 +69,21 @@ import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.McpUrlValidation
 import app.linkpoint.viewer.McpRuntimeStatus
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedEntityFilterChip
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Full **MCP Agent Control Center** (accessible pre-login & in-world):
@@ -141,9 +143,12 @@ fun McpControlCenterScreen(
     val running = status as? McpRuntimeStatus.Running
     val primaryDisplayUrl = when (accessScope) {
         McpAccessScope.INTERNET_RELAY -> relayUrlStored.ifBlank { "wss://your-relay.example.com/mcp-relay" }
+
         McpAccessScope.REMOTE_PUBLIC -> running?.publicEndpointUrl?.takeIf { it.isNotBlank() }
             ?: publicUrlStored.ifBlank { "https://your-tunnel.example.com/mcp" }
+
         McpAccessScope.LAN -> running?.endpointUrl ?: "https://<wifi-ip>:$port/mcp"
+
         McpAccessScope.LOOPBACK -> running?.endpointUrl ?: "http://127.0.0.1:$port/mcp"
     }
     val timeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
@@ -278,8 +283,11 @@ fun McpControlCenterScreen(
                                         "Running · ${st.scope.label}"
                                     }
                                 }
+
                                 McpRuntimeStatus.Starting -> "Starting MCP server..."
+
                                 is McpRuntimeStatus.Failed -> "Failed: ${st.message}"
+
                                 McpRuntimeStatus.Stopped -> "Stopped · Toggle on to control & test Linkpoint via MCP"
                             }
                             Text(
@@ -810,20 +818,23 @@ fun McpControlCenterScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
-                    Row(
-                        modifier = Modifier.selectableGroup(),
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         for (perm in McpToolPermission.entries) {
                             val disabledAllow = tool.requireConfirmationFloor && perm == McpToolPermission.ALLOW
-                            ThemedChip(
+                            ThemedEntityFilterChip(
+                                label = perm.label,
+                                entityName = tool.title,
                                 selected = currentPerm == perm,
                                 enabled = !disabledAllow,
                                 onClick = { host.setMcpToolPermission(tool.name, perm) },
-                                label = { Text(perm.label) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("mcp_perm_${tool.name}_${perm.name.lowercase()}"),
+                                modifier = Modifier.testTag("mcp_perm_${tool.name}_${perm.name.lowercase()}"),
                             )
                         }
                     }

@@ -485,13 +485,13 @@ class ServerSideAppearanceTest {
                 assertEquals(listOf(6, 7), bakePosts.toList())
                 assertEquals(7, session.inventory.value.folders[cofId]?.version)
 
-                // 3. wearOutfitFolder -> links jacket, pants, and outfit folder (versions 8, 9, 10) and triggers ONE bake with cof_version=10
+                // 3. wearOutfitFolder -> batches jacket, pants, and outfit folder links into 1 POST (version 8) and triggers ONE bake with cof_version=8
                 bakePosts.clear()
                 assertTrue(session.wearOutfitFolder(outfitId, replace = true))
                 eventually { bakePosts.takeIf { it.size >= 1 } }
                 assertEquals(1, bakePosts.size)
-                assertEquals(10, bakePosts[0])
-                assertEquals(10, session.inventory.value.folders[cofId]?.version)
+                assertEquals(8, bakePosts[0])
+                assertEquals(8, session.inventory.value.folders[cofId]?.version)
 
                 // 4. Version mismatch retry: simulate server drift to version 14 -> first POST fails, fetches COF, retries once with 14
                 bakePosts.clear()
@@ -500,7 +500,7 @@ class ServerSideAppearanceTest {
                 rejectNextBakeAsMismatch.set(true)
                 val retrySuccess = session.requestServerSideBake()
                 assertTrue("Retry after COF refresh must succeed", retrySuccess)
-                assertEquals("Should POST stale version then refreshed version once", listOf(10, 14), bakePosts.toList())
+                assertEquals("Should POST stale version then refreshed version once", listOf(8, 14), bakePosts.toList())
                 assertEquals("Should fetch COF once on mismatch", fetchesBefore + 1, fetchCofCalls.get())
                 assertEquals(14, session.inventory.value.folders[cofId]?.version)
             } finally {

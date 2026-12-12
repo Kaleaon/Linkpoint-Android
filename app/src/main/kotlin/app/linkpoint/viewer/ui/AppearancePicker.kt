@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -39,16 +36,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -61,8 +62,6 @@ import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.LinkpointCrystal
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 
 private val PRESET_GROUP_ORDER = listOf(
     PaletteFamily.TERMINAL_NEON,
@@ -378,15 +377,21 @@ private fun LiveDesignPreviewCard(
     val supportsGlass = chrome.supportsGlassEffects()
 
     val cardModifier = when (chrome) {
-        NavChrome.LIQUID_GLASS -> Modifier
-            .fillMaxWidth()
-            .themedLiquidGlass(cornerRadius = activeLayout.cornerMedium, alpha = 0.80f, refractionStrength = 1.0f)
-        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> Modifier
-            .fillMaxWidth()
-            .bevel3DFrame(raised = true, thickness = 2.dp)
-        NavChrome.FRUTIGER_AERO -> Modifier
-            .fillMaxWidth()
-            .frutigerAeroGloss(cornerRadius = 12.dp, tint = cs.surfaceContainerHigh)
+        NavChrome.LIQUID_GLASS ->
+            Modifier
+                .fillMaxWidth()
+                .themedLiquidGlass(cornerRadius = activeLayout.cornerMedium, alpha = 0.80f, refractionStrength = 1.0f)
+
+        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
+            Modifier
+                .fillMaxWidth()
+                .bevel3DFrame(raised = true, thickness = 2.dp)
+
+        NavChrome.FRUTIGER_AERO ->
+            Modifier
+                .fillMaxWidth()
+                .frutigerAeroGloss(cornerRadius = 12.dp, tint = cs.surfaceContainerHigh)
+
         else -> Modifier.fillMaxWidth()
     }
 
@@ -460,15 +465,20 @@ private fun LiveDesignPreviewCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         SettingsAccentBadge(text = activePalette.family().label, accent = cs.secondary)
+                        if (LayoutPacks.isCanonical(activeLayout.key)) {
+                            SettingsAccentBadge(text = "Canonical", accent = cs.primary)
+                        }
                         when {
                             isPipBoy -> SettingsAccentBadge(
                                 text = if (crtEffectsEnabled) "CRT ON" else "CRT OFF",
                                 accent = if (crtEffectsEnabled) lp.ok else cs.onSurfaceVariant,
                             )
+
                             supportsGlass -> SettingsAccentBadge(
                                 text = if (glassEffectsEnabled) "GLASS ON" else "GLASS OFF",
                                 accent = if (glassEffectsEnabled) lp.info else cs.onSurfaceVariant,
                             )
+
                             else -> SettingsAccentBadge(
                                 text = if (activePalette.light) "Daylight" else "Dark",
                                 accent = lp.info,
@@ -979,10 +989,10 @@ private fun LayoutWireframePreview(
         val r = when (chrome) {
             NavChrome.BOTTOM_DOCK -> CornerRadius(6f, 6f)
             NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS -> CornerRadius(10f, 10f)
-            NavChrome.M3_EXPRESSIVE -> CornerRadius(9f, 9f)
+            NavChrome.M3_EXPRESSIVE, NavChrome.SKEUOMORPH -> CornerRadius(9f, 9f)
             NavChrome.LCARS_SPLIT_FRAME -> CornerRadius(8f, 8f)
             NavChrome.COMPACT_DOCK, NavChrome.STARGATE_COMMAND -> CornerRadius(3f, 3f)
-            NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL -> CornerRadius(0f, 0f)
+            NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK -> CornerRadius(0f, 0f)
             else -> CornerRadius(2f, 2f)
         }
         drawRoundRect(color = frameBg, cornerRadius = r)
@@ -991,43 +1001,51 @@ private fun LayoutWireframePreview(
                 drawRoundRect(color = surface, topLeft = Offset(3f, 3f), size = Size(w - 6f, h - 13f), cornerRadius = CornerRadius(4f, 4f))
                 drawRoundRect(color = accent, topLeft = Offset(6f, h - 8f), size = Size(w - 12f, 5f), cornerRadius = CornerRadius(4f, 4f))
             }
+
             NavChrome.ORBITAL_HUD -> {
                 drawRoundRect(color = muted, topLeft = Offset(8f, 2f), size = Size(w - 16f, 3f), cornerRadius = CornerRadius(3f, 3f))
                 drawRoundRect(color = surface, topLeft = Offset(3f, 7f), size = Size(w - 6f, h - 15f), cornerRadius = CornerRadius(6f, 6f))
                 drawRoundRect(color = accent, topLeft = Offset(9f, h - 6f), size = Size(w - 18f, 4f), cornerRadius = CornerRadius(4f, 4f))
             }
+
             NavChrome.COMPACT_DOCK -> {
                 drawRect(color = muted, topLeft = Offset(2f, 2f), size = Size(w - 4f, 3f))
                 drawRect(color = surface, topLeft = Offset(2f, 6f), size = Size(w - 4f, h - 12f))
                 drawRoundRect(color = accent, topLeft = Offset(4f, h - 5f), size = Size(w - 8f, 3f), cornerRadius = CornerRadius(2f, 2f))
             }
+
             NavChrome.BOTTOM_TERMINAL -> {
                 drawRect(color = muted, topLeft = Offset(2f, 2f), size = Size(w - 4f, 5f))
                 drawRect(color = surface, topLeft = Offset(2f, 9f), size = Size(w - 4f, h - 18f))
                 drawRect(color = accent, topLeft = Offset(2f, h - 7f), size = Size(w - 4f, 5f))
             }
+
             NavChrome.LCARS_SPLIT_FRAME -> {
                 drawRoundRect(color = accent, topLeft = Offset(2f, 2f), size = Size(w - 4f, 6f), cornerRadius = CornerRadius(4f, 4f))
                 drawRoundRect(color = accent, topLeft = Offset(2f, 2f), size = Size(11f, h * 0.48f), cornerRadius = CornerRadius(4f, 4f))
                 drawRoundRect(color = cs.tertiary, topLeft = Offset(2f, h * 0.56f), size = Size(11f, h * 0.40f), cornerRadius = CornerRadius(4f, 4f))
                 drawRect(color = surface, topLeft = Offset(16f, 11f), size = Size(w - 18f, h - 13f))
             }
+
             NavChrome.TOP_PIVOT -> {
                 drawRect(color = accent, topLeft = Offset(2f, 3f), size = Size(w * 0.45f, 4f))
                 drawRect(color = muted, topLeft = Offset(w * 0.52f, 3f), size = Size(w * 0.35f, 4f))
                 drawRect(color = accent, topLeft = Offset(2f, 9f), size = Size(w * 0.35f, 2f))
                 drawRect(color = surface, topLeft = Offset(2f, 13f), size = Size(w - 4f, h - 15f))
             }
+
             NavChrome.LEFT_RAIL -> {
                 drawRect(color = accent, topLeft = Offset(2f, 2f), size = Size(10f, h - 4f))
                 drawLine(color = muted, start = Offset(14f, 2f), end = Offset(14f, h - 2f), strokeWidth = 1.5f)
                 drawRect(color = surface, topLeft = Offset(16f, 2f), size = Size(w - 18f, h - 4f))
             }
+
             NavChrome.BOTTOM_EDITORIAL -> {
                 drawLine(color = accent, start = Offset(3f, 7f), end = Offset(w - 3f, 7f), strokeWidth = 1.5f)
                 drawRect(color = surface, topLeft = Offset(3f, 10f), size = Size(w - 6f, h - 18f))
                 drawLine(color = accent, start = Offset(3f, h - 6f), end = Offset(w - 3f, h - 6f), strokeWidth = 2f)
             }
+
             NavChrome.PIP_BOY -> {
                 // Notched top CRT tab bar + phosphor scanline screen + segmented bottom telemetry footer
                 drawLine(color = accent, start = Offset(2f, 7f), end = Offset(w - 2f, 7f), strokeWidth = 1.5f)
@@ -1041,6 +1059,7 @@ private fun LayoutWireframePreview(
                     drawRect(color = if (i == 0) accent else muted, topLeft = Offset(2f + i * (segW + 2f), h - 5f), size = Size(segW, 3f))
                 }
             }
+
             NavChrome.STARGATE_COMMAND -> {
                 // 7-chevron strip at top + angular viewport + tactical bottom dock
                 val segW = (w - 10f) / 7f
@@ -1050,18 +1069,21 @@ private fun LayoutWireframePreview(
                 drawRect(color = surface, topLeft = Offset(2f, 7f), size = Size(w - 4f, h - 14f))
                 drawRect(color = accent, topLeft = Offset(2f, h - 5f), size = Size(w - 4f, 3f))
             }
+
             NavChrome.LIQUID_GLASS -> {
                 // Floating translucent capsule canopy + floating capsule dock island
                 drawRoundRect(color = accent.copy(alpha = 0.45f), topLeft = Offset(5f, 2f), size = Size(w - 10f, 5f), cornerRadius = CornerRadius(6f, 6f))
                 drawRoundRect(color = surface, topLeft = Offset(3f, 9f), size = Size(w - 6f, h - 17f), cornerRadius = CornerRadius(6f, 6f))
                 drawRoundRect(color = accent, topLeft = Offset(6f, h - 7f), size = Size(w - 12f, 5f), cornerRadius = CornerRadius(8f, 8f))
             }
+
             NavChrome.M3_EXPRESSIVE -> {
                 // Sculpted rounded viewport + bold oversized pill indicator inside bottom NavigationBar
                 drawRoundRect(color = surface, topLeft = Offset(2f, 3f), size = Size(w - 4f, h - 11f), cornerRadius = CornerRadius(6f, 6f))
                 drawRect(color = muted.copy(alpha = 0.5f), topLeft = Offset(2f, h - 7f), size = Size(w - 4f, 5f))
                 drawRoundRect(color = accent, topLeft = Offset(w * 0.16f, h - 6f), size = Size(w * 0.28f, 3.5f), cornerRadius = CornerRadius(4f, 4f))
             }
+
             NavChrome.WINAMP_CLASSIC -> {
                 // Beveled dark player deck + glowing green LCD EQ spectrum + bottom transport keys
                 drawRect(color = muted, topLeft = Offset(2f, 2f), size = Size(w - 4f, 4f))
@@ -1074,6 +1096,7 @@ private fun LayoutWireframePreview(
                 }
                 drawRect(color = muted, topLeft = Offset(2f, h - 6f), size = Size(w - 4f, 4f))
             }
+
             NavChrome.WIN95_CLASSIC -> {
                 // Classic blue titlebar + beveled 3D window + bottom Start taskbar
                 drawRect(color = accent, topLeft = Offset(2f, 2f), size = Size(w - 4f, 5f))
@@ -1081,6 +1104,7 @@ private fun LayoutWireframePreview(
                 drawRect(color = muted, topLeft = Offset(2f, h - 6f), size = Size(w - 4f, 5f))
                 drawRect(color = accent, topLeft = Offset(3f, h - 5f), size = Size(w * 0.26f, 3f))
             }
+
             NavChrome.FRUTIGER_AERO -> {
                 // Wet-glass Aurora reflection band + glossy orb bottom taskbar
                 drawRoundRect(color = accent.copy(alpha = 0.55f), topLeft = Offset(2f, 2f), size = Size(w - 4f, 6f), cornerRadius = CornerRadius(6f, 6f))
@@ -1088,6 +1112,7 @@ private fun LayoutWireframePreview(
                 drawRoundRect(color = accent.copy(alpha = 0.45f), topLeft = Offset(2f, h - 6f), size = Size(w - 4f, 5f), cornerRadius = CornerRadius(4f, 4f))
                 drawCircle(color = accent, radius = 3.2f, center = Offset(8f, h - 3.5f))
             }
+
             NavChrome.PSP_XMB -> {
                 // Flowing sine ribbon backdrop + horizontal floating icon cross-bar
                 val wave = Path().apply {
@@ -1103,6 +1128,7 @@ private fun LayoutWireframePreview(
                     )
                 }
             }
+
             NavChrome.MAC_AQUA -> {
                 // Brushed pinstripe header with 3 traffic lights + floating bottom Aqua dock
                 drawRoundRect(color = muted.copy(alpha = 0.7f), topLeft = Offset(2f, 2f), size = Size(w - 4f, 6f), cornerRadius = CornerRadius(4f, 4f))
@@ -1111,6 +1137,52 @@ private fun LayoutWireframePreview(
                 drawCircle(color = cs.primary, radius = 1.6f, center = Offset(15f, 5f))
                 drawRoundRect(color = surface, topLeft = Offset(3f, 10f), size = Size(w - 6f, h - 17f), cornerRadius = CornerRadius(4f, 4f))
                 drawRoundRect(color = accent.copy(alpha = 0.7f), topLeft = Offset(7f, h - 6f), size = Size(w - 14f, 4.5f), cornerRadius = CornerRadius(4f, 4f))
+            }
+
+            NavChrome.SWISS_GRID -> {
+                // Strict left rail + sharp 2-column grid with hairline rules
+                drawRect(color = accent, topLeft = Offset(2f, 2f), size = Size(9f, h - 4f))
+                drawLine(color = muted, start = Offset(12.5f, 2f), end = Offset(12.5f, h - 2f), strokeWidth = 1f)
+                val gridX = 14.5f
+                val gridW = w - gridX - 2f
+                val halfW = (gridW - 2f) / 2f
+                val topH = (h - 6f) * 0.48f
+                drawRect(color = surface, topLeft = Offset(gridX, 2f), size = Size(halfW, topH))
+                drawRect(color = surface, topLeft = Offset(gridX + halfW + 2f, 2f), size = Size(halfW, topH))
+                drawRect(color = muted.copy(alpha = 0.65f), topLeft = Offset(gridX, 4f + topH), size = Size(gridW, h - 6f - topH))
+            }
+
+            NavChrome.BRUTALIST -> {
+                // Raw 1px sharp boxes: exposed top header + 3-column hard-bordered grid
+                drawRect(color = muted.copy(alpha = 0.7f), topLeft = Offset(2f, 2f), size = Size(w - 4f, 6f))
+                drawRect(color = accent, topLeft = Offset(2f, 2f), size = Size(w - 4f, 6f), style = Stroke(width = 1f))
+                val colW = (w - 8f) / 3f
+                val rowY = 10f
+                val rowH = h - 12f
+                for (i in 0..2) {
+                    val x = 2f + i * (colW + 2f)
+                    drawRect(color = surface, topLeft = Offset(x, rowY), size = Size(colW, rowH))
+                    drawRect(color = accent, topLeft = Offset(x, rowY), size = Size(colW, rowH), style = Stroke(width = 1f))
+                }
+            }
+
+            NavChrome.SKEUOMORPH -> {
+                // Soft tactile rounded pill header + twin rounded surface cards
+                drawRoundRect(color = accent.copy(alpha = 0.75f), topLeft = Offset(3f, 3f), size = Size(w - 6f, 6f), cornerRadius = CornerRadius(6f, 6f))
+                val cardW = (w - 9f) / 2f
+                val cardH = h - 14f
+                drawRoundRect(color = surface, topLeft = Offset(3f, 11f), size = Size(cardW, cardH), cornerRadius = CornerRadius(5f, 5f))
+                drawRoundRect(color = surface, topLeft = Offset(6f + cardW, 11f), size = Size(cardW, cardH), cornerRadius = CornerRadius(5f, 5f))
+            }
+
+            NavChrome.CYBERPUNK -> {
+                // Chamfered telemetry left rail + wireframe top HUD bar + main viewport
+                drawRect(color = accent.copy(alpha = 0.25f), topLeft = Offset(2f, 2f), size = Size(8f, h - 4f))
+                drawRect(color = accent, topLeft = Offset(2f, 2f), size = Size(8f, h - 4f), style = Stroke(width = 1.2f))
+                drawRect(color = cs.secondary.copy(alpha = 0.22f), topLeft = Offset(12f, 2f), size = Size(w - 14f, 5.5f))
+                drawRect(color = cs.secondary, topLeft = Offset(12f, 2f), size = Size(w - 14f, 5.5f), style = Stroke(width = 1f))
+                drawRect(color = surface, topLeft = Offset(12f, 9.5f), size = Size(w - 14f, h - 11.5f))
+                drawRect(color = muted, topLeft = Offset(12f, 9.5f), size = Size(w - 14f, h - 11.5f), style = Stroke(width = 1f))
             }
         }
     }

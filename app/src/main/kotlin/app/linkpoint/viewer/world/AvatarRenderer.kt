@@ -28,15 +28,21 @@ internal class AvatarRenderer(
 
     var maxAvatarComplexity: Int
         get() = coordinator.maxAvatarComplexity
-        set(value) { coordinator.maxAvatarComplexity = value }
+        set(value) {
+            coordinator.maxAvatarComplexity = value
+        }
 
     var avatarOverrides: Map<UUID, AvatarRenderOverride>
         get() = coordinator.avatarOverrides
-        set(value) { coordinator.avatarOverrides = value }
+        set(value) {
+            coordinator.avatarOverrides = value
+        }
 
     var selfPoserOverrides: Map<String, Quat>
         get() = coordinator.selfPoserOverrides
-        set(value) { coordinator.selfPoserOverrides = value }
+        set(value) {
+            coordinator.selfPoserOverrides = value
+        }
 
     fun updateJointOverrides(
         avatarSkins: Map<Long, List<LlMesh.MeshSkin>>,
@@ -51,7 +57,21 @@ internal class AvatarRenderer(
         cameraPos: Vec3? = null,
         readyAttachmentIds: Set<Long>? = null,
         pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
-    ) = coordinator.updatePoses(scene, dt, nowNanos, ownAvatarId, cameraPos, readyAttachmentIds, pbrResolver)
+        readyAttachmentsVersion: Long = -1L,
+        materialVersion: Long = -1L,
+        baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+    ) = coordinator.updatePoses(
+        scene = scene,
+        dt = dt,
+        nowNanos = nowNanos,
+        ownAvatarId = ownAvatarId,
+        cameraPos = cameraPos,
+        readyAttachmentIds = readyAttachmentIds,
+        pbrResolver = pbrResolver,
+        readyAttachmentsVersion = readyAttachmentsVersion,
+        materialVersion = materialVersion,
+        baseColorResolver = baseColorResolver,
+    )
 
     fun updatePoses(
         all: List<SimObject>,
@@ -62,34 +82,66 @@ internal class AvatarRenderer(
         cameraPos: Vec3? = null,
         readyAttachmentIds: Set<Long>? = null,
         pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
-    ) = coordinator.updatePoses(all, scene, dt, nowNanos, ownAvatarId, cameraPos, readyAttachmentIds, pbrResolver)
+        readyAttachmentsVersion: Long = -1L,
+        materialVersion: Long = -1L,
+        baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+    ) = coordinator.updatePoses(
+        all = all,
+        scene = scene,
+        dt = dt,
+        nowNanos = nowNanos,
+        ownAvatarId = ownAvatarId,
+        cameraPos = cameraPos,
+        readyAttachmentIds = readyAttachmentIds,
+        pbrResolver = pbrResolver,
+        readyAttachmentsVersion = readyAttachmentsVersion,
+        materialVersion = materialVersion,
+        baseColorResolver = baseColorResolver,
+    )
 
-    fun stateFor(avatarLocalId: Long): SharedAvatarPoseCoordinator.AvatarState? =
-        coordinator.stateFor(avatarLocalId)
+    fun stateFor(avatarLocalId: Long): SharedAvatarPoseCoordinator.AvatarState? = coordinator.stateFor(avatarLocalId)
 
-    fun eyeOffsetZ(avatar: SimObject?, scene: SceneStore, isSeated: Boolean = false): Float =
-        coordinator.eyeOffsetZ(avatar, scene, isSeated)
+    fun eyeOffsetZ(avatar: SimObject?, scene: SceneStore, isSeated: Boolean = false): Float = coordinator.eyeOffsetZ(avatar, scene, isSeated)
     fun animeshPoseRevision(objectLocalId: Long): Long = coordinator.animeshPoseRevision(objectLocalId)
     fun isJellyDolled(avatarLocalId: Long): Boolean = coordinator.isJellyDolled(avatarLocalId)
     fun jellyDollCount(): Int = coordinator.jellyDollCount()
-    fun complexityReportFor(avatarFullId: UUID): AvatarComplexityReport? =
-        coordinator.complexityReportFor(avatarFullId)
+    fun complexityReportFor(avatarFullId: UUID): AvatarComplexityReport? = coordinator.complexityReportFor(avatarFullId)
 
-    fun isClassicSlotHidden(avatarLocalId: Long, bakedSlot: Int): Boolean =
-        coordinator.isClassicSlotHidden(avatarLocalId, bakedSlot)
+    fun isClassicSlotHidden(avatarLocalId: Long, bakedSlot: Int): Boolean = coordinator.isClassicSlotHidden(avatarLocalId, bakedSlot)
 
     fun refreshHiddenClassicSlots(
         scene: SceneStore,
         readyAttachmentIds: Set<Long>,
         pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
-    ): Set<Long> = coordinator.refreshHiddenClassicSlots(scene, readyAttachmentIds, pbrResolver)
+        readyAttachmentsVersion: Long = -1L,
+        materialVersion: Long = -1L,
+        baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+    ): Set<Long> = coordinator.refreshHiddenClassicSlots(
+        scene = scene,
+        readyAttachmentIds = readyAttachmentIds,
+        pbrResolver = pbrResolver,
+        readyAttachmentsVersion = readyAttachmentsVersion,
+        materialVersion = materialVersion,
+        baseColorResolver = baseColorResolver,
+    )
 
     fun refreshHiddenClassicSlots(
         all: List<SimObject>,
         scene: SceneStore,
         readyAttachmentIds: Set<Long>,
         pbrResolver: ((SimObject, Int) -> ResolvedPbr?)? = null,
-    ): Set<Long> = coordinator.refreshHiddenClassicSlots(all, scene, readyAttachmentIds, pbrResolver)
+        readyAttachmentsVersion: Long = -1L,
+        materialVersion: Long = -1L,
+        baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+    ): Set<Long> = coordinator.refreshHiddenClassicSlots(
+        all = all,
+        scene = scene,
+        readyAttachmentIds = readyAttachmentIds,
+        pbrResolver = pbrResolver,
+        readyAttachmentsVersion = readyAttachmentsVersion,
+        materialVersion = materialVersion,
+        baseColorResolver = baseColorResolver,
+    )
 
     /** Upload a freshly skinned system avatar body for [avatarLocalId]. Caller owns the returned [GpuFace]s. */
     fun buildAvatarBodyFaces(avatarLocalId: Long, fallbackScaleZ: Float): List<GpuFace> {
@@ -198,8 +250,10 @@ internal class AvatarRenderer(
     private fun resolveRiggedPose(ownerLocalId: Long?, isAnimesh: Boolean, fallbackScaleZ: Float): AvatarPose = when {
         isAnimesh && ownerLocalId != null ->
             coordinator.animeshPoseFor(ownerLocalId) ?: AvatarRig.computePose(fallbackScaleZ.coerceIn(0.5f, 3f))
+
         ownerLocalId != null ->
             coordinator.poseFor(ownerLocalId) ?: AvatarRig.computePose(fallbackScaleZ)
+
         else -> AvatarRig.computePose(fallbackScaleZ)
     }
 
@@ -280,8 +334,12 @@ internal class AvatarRenderer(
     }
 
     private fun updateFacesAndBounds(drawn: WorldRenderer.Drawn, skinned: List<MeshFace>, rm: RenderableManager) {
-        var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE; var minZ = Float.MAX_VALUE
-        var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE; var maxZ = -Float.MAX_VALUE
+        var minX = Float.MAX_VALUE
+        var minY = Float.MAX_VALUE
+        var minZ = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
+        var maxZ = -Float.MAX_VALUE
         var any = false
         for (i in drawn.faces.indices) {
             val box = if (sharedPool != null) {
@@ -289,9 +347,14 @@ internal class AvatarRenderer(
             } else {
                 Geometry.updateVertices(engine, drawn.faces[i], skinned[i])
             } ?: continue
-            val ctr = box.center; val h = box.halfExtent
-            minX = minOf(minX, ctr[0] - h[0]); minY = minOf(minY, ctr[1] - h[1]); minZ = minOf(minZ, ctr[2] - h[2])
-            maxX = maxOf(maxX, ctr[0] + h[0]); maxY = maxOf(maxY, ctr[1] + h[1]); maxZ = maxOf(maxZ, ctr[2] + h[2])
+            val ctr = box.center
+            val h = box.halfExtent
+            minX = minOf(minX, ctr[0] - h[0])
+            minY = minOf(minY, ctr[1] - h[1])
+            minZ = minOf(minZ, ctr[2] - h[2])
+            maxX = maxOf(maxX, ctr[0] + h[0])
+            maxY = maxOf(maxY, ctr[1] + h[1])
+            maxZ = maxOf(maxZ, ctr[2] + h[2])
             any = true
         }
         if (any) {
@@ -300,7 +363,9 @@ internal class AvatarRenderer(
                 rm.setAxisAlignedBoundingBox(
                     ri,
                     Box(
-                        (minX + maxX) / 2f, (minY + maxY) / 2f, (minZ + maxZ) / 2f,
+                        (minX + maxX) / 2f,
+                        (minY + maxY) / 2f,
+                        (minZ + maxZ) / 2f,
                         ((maxX - minX) / 2f).coerceAtLeast(1e-3f),
                         ((maxY - minY) / 2f).coerceAtLeast(1e-3f),
                         ((maxZ - minZ) / 2f).coerceAtLeast(1e-3f),

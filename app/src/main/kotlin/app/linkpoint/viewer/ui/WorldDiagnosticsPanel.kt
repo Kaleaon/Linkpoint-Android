@@ -1,18 +1,13 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.os.Build
 import android.os.PersistableBundle
-import app.linkpoint.core.diagnostics.BugReportSanitizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -29,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
@@ -43,6 +39,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,12 +56,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.diagnostics.BugReportSanitizer
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
@@ -75,28 +74,32 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.diagnostics.BugReportExporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.WorldRenderEngine
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlinx.coroutines.launch
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedTextField
 
 enum class DiagnosticsTab(val label: String) {
     OBJECTS("Objects"),
@@ -220,11 +223,13 @@ fun WorldDiagnosticsPanel(
                         performHaptic(HapticEffect.CONFIRM)
                         statusNotice = "Saved full 3D scene ${res.locationLabel} (${finalSnap.inSightTotalCount} scene objs, $suspectCount suspects)"
                     }
+
                     is BugReportSaveResult.NeedsDocumentPicker -> {
                         pendingSafExport = res
                         createDocLauncher.launch(res.suggestedFileName)
                         statusNotice = "Choose folder to save (${finalSnap.inSightTotalCount} scene objs, $suspectCount suspects)"
                     }
+
                     is BugReportSaveResult.Failed -> {
                         copyToClipboard("Linkpoint 3D Diagnostics", markdown)
                         performHaptic(HapticEffect.REJECT)
@@ -287,6 +292,7 @@ fun WorldDiagnosticsPanel(
                             statusNotice = res.message
                         }
                     }
+
                     "github" -> {
                         val payload = host.bugReporter.createAndSendManualBugReportToGitHub(
                             ctx = ctx,
@@ -308,6 +314,7 @@ fun WorldDiagnosticsPanel(
                             if (bundle.snapshot != null) append(" · Snapshot saved locally for Share")
                         }
                     }
+
                     "downloads" -> {
                         val (_, res) = host.bugReporter.createAndSaveManualReportToDownloads(
                             ctx = ctx,
@@ -327,11 +334,13 @@ fun WorldDiagnosticsPanel(
                                 performHaptic(HapticEffect.CONFIRM)
                                 statusNotice = "Saved ${res.locationLabel}"
                             }
+
                             is BugReportSaveResult.NeedsDocumentPicker -> {
                                 pendingSafExport = res
                                 createDocLauncher.launch(res.suggestedFileName)
                                 statusNotice = "Choose folder to save 3D scene bug report."
                             }
+
                             is BugReportSaveResult.Failed -> {
                                 performHaptic(HapticEffect.REJECT)
                                 statusNotice = "Downloads export failed: ${res.reason}"
@@ -551,12 +560,14 @@ fun WorldDiagnosticsPanel(
                 onUpdateFilter = onUpdateFilter,
                 onInspectObject = onInspectObject,
             )
+
             DiagnosticsTab.LAYERS -> LayersTabContent(
                 host = host,
                 snapshot = snapshot,
                 filter = filter,
                 onUpdateFilter = onUpdateFilter,
             )
+
             DiagnosticsTab.INSPECT -> InspectTabContent(
                 snapshot = snapshot,
                 filter = filter,
@@ -649,9 +660,13 @@ private fun ObjectsTabContent(
         val filtered = raw.filter { obj ->
             val catOk = when (categoryFilter) {
                 ObjectCategoryFilter.ALL -> true
+
                 ObjectCategoryFilter.SUSPECTS -> obj.labels.any { it.isSuspect }
-                ObjectCategoryFilter.ATTACHMENTS -> obj.category == SceneObjectCategory.SELF_ATTACHMENT ||
-                    obj.category == SceneObjectCategory.OTHER_ATTACHMENT
+
+                ObjectCategoryFilter.ATTACHMENTS ->
+                    obj.category == SceneObjectCategory.SELF_ATTACHMENT ||
+                        obj.category == SceneObjectCategory.OTHER_ATTACHMENT
+
                 ObjectCategoryFilter.CULLED_OR_FILTERED -> obj.renderState != "DRAWN"
             }
             if (!catOk) return@filter false
@@ -730,46 +745,42 @@ private fun ObjectsTabContent(
                                 }
                             }
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            ThemedButton(
+                            ThemedEntityActionButton(
+                                actionLabel = if (isHidden) "Show" else "Hide",
+                                entityName = obj.displayName,
                                 onClick = {
                                     onUpdateFilter { cur ->
                                         val nextHidden = if (isHidden) cur.hiddenLocalIds - obj.localId else cur.hiddenLocalIds + obj.localId
                                         cur.copy(hiddenLocalIds = nextHidden)
                                     }
                                 },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_toggle_hide_${obj.localId}"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) {
-                                Icon(
-                                    imageVector = if (isHidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(if (isHidden) "Show" else "Hide")
-                            }
-                            ThemedButton(
+                                style = EntityActionButtonStyle.OUTLINED,
+                                icon = if (isHidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                                modifier = Modifier.testTag("diag_toggle_hide_${obj.localId}"),
+                            )
+                            ThemedEntityActionButton(
+                                actionLabel = if (isIsolated) "Unisolate" else "Isolate",
+                                entityName = obj.displayName,
                                 onClick = {
                                     onUpdateFilter { cur ->
                                         cur.copy(isolatedLocalId = if (isIsolated) null else obj.localId)
                                     }
                                 },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_toggle_isolate_${obj.localId}"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) {
-                                Text(if (isIsolated) "Unisolate" else "Isolate")
-                            }
-                            ThemedButton(
+                                style = EntityActionButtonStyle.OUTLINED,
+                                modifier = Modifier.testTag("diag_toggle_isolate_${obj.localId}"),
+                            )
+                            ThemedEntityActionButton(
+                                actionLabel = stringResource(R.string.world_world_diagnostics_inspect),
+                                entityName = obj.displayName,
                                 onClick = { onInspectObject(obj) },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_open_inspect_${obj.localId}"),
-                                variant = ThemedButtonVariant.TEXT,
-                            ) {
-                                Text(stringResource(R.string.world_world_diagnostics_inspect))
-                            }
+                                style = EntityActionButtonStyle.TEXT,
+                                modifier = Modifier.testTag("diag_open_inspect_${obj.localId}"),
+                            )
                         }
                     }
                 }
@@ -1049,50 +1060,49 @@ private fun InspectTabContent(
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            ThemedButton(
+            ThemedEntityActionButton(
+                actionLabel = if (isHidden) "Show" else "Hide",
+                entityName = target.displayName,
                 onClick = {
                     onUpdateFilter { cur ->
                         val next = if (isHidden) cur.hiddenLocalIds - target.localId else cur.hiddenLocalIds + target.localId
                         cur.copy(hiddenLocalIds = next)
                     }
                 },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_inspect_hide_button"),
-            ) {
-                Icon(if (isHidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(if (isHidden) "Show" else "Hide")
-            }
-            ThemedButton(
+                style = EntityActionButtonStyle.FILLED,
+                icon = if (isHidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                modifier = Modifier.testTag("diag_inspect_hide_button"),
+            )
+            ThemedEntityActionButton(
+                actionLabel = if (isIsolated) "Unisolate" else "Isolate",
+                entityName = target.displayName,
                 onClick = {
                     onUpdateFilter { cur -> cur.copy(isolatedLocalId = if (isIsolated) null else target.localId) }
                 },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_inspect_isolate_button"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Text(if (isIsolated) "Unisolate" else "Isolate")
-            }
-            ThemedButton(
+                style = EntityActionButtonStyle.OUTLINED,
+                modifier = Modifier.testTag("diag_inspect_isolate_button"),
+            )
+            ThemedEntityActionButton(
+                actionLabel = stringResource(R.string.world_world_diagnostics_focus),
+                entityName = target.displayName,
                 onClick = { onFocusTarget(target.worldPos) },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_inspect_focus_button"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Icon(Icons.Filled.CenterFocusStrong, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.world_world_diagnostics_focus))
-            }
-            ThemedButton(
+                style = EntityActionButtonStyle.OUTLINED,
+                icon = Icons.Filled.CenterFocusStrong,
+                modifier = Modifier.testTag("diag_inspect_focus_button"),
+            )
+            ThemedEntityActionButton(
+                actionLabel = stringResource(R.string.world_world_diagnostics_copy),
+                entityName = target.displayName,
                 onClick = { onCopyMarkdown(target) },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_inspect_copy_button"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.world_world_diagnostics_copy))
-            }
+                style = EntityActionButtonStyle.OUTLINED,
+                icon = Icons.Filled.ContentCopy,
+                modifier = Modifier.testTag("diag_inspect_copy_button"),
+            )
         }
 
         Surface(
@@ -1152,12 +1162,32 @@ private fun DiagnosticLabelPill(label: SceneDiagnosticLabel) {
         color = if (label.isSuspect) cs.errorContainer else cs.surfaceContainerHighest,
         contentColor = if (label.isSuspect) cs.onErrorContainer else cs.onSurfaceVariant,
         shape = MaterialTheme.shapes.extraSmall,
+        border = if (label.isSuspect) BorderStroke(1.dp, cs.error.copy(alpha = 0.7f)) else null,
+        modifier = Modifier.semantics(
+            mergeDescendants = true,
+            properties = AccessibleControlsDefaults.buildStatusSemantics(
+                label = label.tag,
+                state = if (label.isSuspect) "Suspect" else "Normal",
+            ),
+        ),
     ) {
-        Text(
-            text = label.tag,
-            style = MaterialTheme.typography.labelSmall,
+        Row(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            if (label.isSuspect) {
+                Icon(
+                    imageVector = Icons.Filled.Warning,
+                    contentDescription = null,
+                    modifier = Modifier.size(12.dp),
+                )
+            }
+            Text(
+                text = label.tag,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
     }
 }
 

@@ -1,10 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,6 +21,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -35,16 +33,19 @@ import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.net.Messages
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import java.util.UUID
 import kotlinx.coroutines.launch
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedTextField
+import java.util.UUID
 
 /**
  * Theme-matched Second Life / OpenSim Grid Directory Search (Places, Events, Groups, People, Classifieds).
@@ -109,7 +110,10 @@ fun GridSearchScreen(host: ViewerHost) {
             ) {
                 ThemedTextField(
                     value = query,
-                    onValueChange = { query = it; statusMessage = null },
+                    onValueChange = {
+                        query = it
+                        statusMessage = null
+                    },
                     label = { Text(stringResource(R.string.commerce_grid_search_search, tab.label.lowercase())) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).testTag("grid_search_input"),
@@ -136,8 +140,11 @@ fun GridSearchScreen(host: ViewerHost) {
                         .fillMaxWidth()
                         .linkpointPoliteStatus(
                             loadingLabel
-                                ?: if (joiningGroup) "Joining group…"
-                                else "Searching ${tab.label.lowercase()}…",
+                                ?: if (joiningGroup) {
+                                    "Joining group…"
+                                } else {
+                                    "Searching ${tab.label.lowercase()}…"
+                                },
                         ),
                 )
             }
@@ -191,6 +198,7 @@ fun GridSearchScreen(host: ViewerHost) {
                             )
                         }
                     }
+
                     GridSearchTab.PEOPLE -> {
                         if (searchState.people.isEmpty() && !searchState.searching) {
                             item { EmptySearchHint("Search residents by name to inspect profiles or send IMs.") }
@@ -204,6 +212,7 @@ fun GridSearchScreen(host: ViewerHost) {
                             )
                         }
                     }
+
                     GridSearchTab.EVENTS -> {
                         if (searchState.events.isEmpty() && !searchState.searching) {
                             item { EmptySearchHint("Search live & upcoming grid events.") }
@@ -236,6 +245,7 @@ fun GridSearchScreen(host: ViewerHost) {
                             )
                         }
                     }
+
                     GridSearchTab.GROUPS -> {
                         if (searchState.groups.isEmpty() && !searchState.searching) {
                             item { EmptySearchHint("Search communities and groups across the grid.") }
@@ -273,6 +283,7 @@ fun GridSearchScreen(host: ViewerHost) {
                             )
                         }
                     }
+
                     GridSearchTab.CLASSIFIEDS -> {
                         if (searchState.classifieds.isEmpty() && !searchState.searching) {
                             item { EmptySearchHint("Search grid classifieds.") }
@@ -788,9 +799,12 @@ private fun SearchResultCard(
                 )
             }
             if (actionLabel != null) {
-                ThemedButton(onClick = onAction, modifier = Modifier.defaultMinSize(minHeight = 48.dp), variant = ThemedButtonVariant.OUTLINED) {
-                    Text(actionLabel)
-                }
+                ThemedEntityActionButton(
+                    actionLabel = actionLabel,
+                    entityName = title,
+                    onClick = onAction,
+                    style = EntityActionButtonStyle.OUTLINED,
+                )
             }
         }
     }

@@ -25,7 +25,7 @@ spotless {
     }
     kotlin {
         target("**/*.kt")
-        targetExclude("**/build/**")
+        targetExclude("**/build/**", "**/GeneratedCanonical*.kt")
         ktlint(ktlintVersion)
     }
     kotlinGradle {

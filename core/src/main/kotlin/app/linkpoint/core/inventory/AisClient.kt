@@ -4,7 +4,6 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.core.net.Http
-import java.util.UUID
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -20,6 +19,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import java.util.UUID
 
 open class AisHttpException(
     val statusCode: Int,
@@ -49,6 +49,15 @@ data class AisEmbeddedLink(
     val item_id: String? = null,
     val id: String? = null,
     val target_id: String? = null,
+    val linked_id: String? = null,
+)
+
+data class AisLinkRequest(
+    val targetId: String,
+    val assetType: Int = 24,
+    val invType: Int = 18,
+    val name: String,
+    val description: String = "",
 )
 
 @Serializable
@@ -114,8 +123,7 @@ interface AisOperations {
     suspend fun renameFolder(
         folderId: String,
         newName: String,
-    ): String =
-        throw AisCapabilityUnavailableException(501, "renameFolder not implemented by ${this::class.simpleName}")
+    ): String = throw AisCapabilityUnavailableException(501, "renameFolder not implemented by ${this::class.simpleName}")
 
     suspend fun renameItem(
         itemId: String,
@@ -125,11 +133,10 @@ interface AisOperations {
     suspend fun updateItemProperties(
         itemId: String,
         update: InventoryItemPropertiesUpdate,
-    ): String =
-        throw AisCapabilityUnavailableException(
-            501,
-            "updateItemProperties not implemented by ${this::class.simpleName}",
-        )
+    ): String = throw AisCapabilityUnavailableException(
+        501,
+        "updateItemProperties not implemented by ${this::class.simpleName}",
+    )
 
     suspend fun moveItem(
         itemId: String,
@@ -143,8 +150,7 @@ interface AisOperations {
         newName: String = "",
     ): String = throw AisCapabilityUnavailableException(501, "copyItem not implemented by ${this::class.simpleName}")
 
-    suspend fun purgeFolder(folderId: String): Boolean =
-        throw AisCapabilityUnavailableException(501, "purgeFolder not implemented by ${this::class.simpleName}")
+    suspend fun purgeFolder(folderId: String): Boolean = throw AisCapabilityUnavailableException(501, "purgeFolder not implemented by ${this::class.simpleName}")
 
     suspend fun createLink(
         folderId: String,
@@ -153,17 +159,22 @@ interface AisOperations {
         invType: Int = 18,
         name: String,
         description: String = "",
-    ): String? {
-        throw AisCapabilityUnavailableException(501, "createLink not implemented by ${this::class.simpleName}")
-    }
+    ): String? = throw AisCapabilityUnavailableException(501, "createLink not implemented by ${this::class.simpleName}")
 
-    suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> =
-        AisMutationResult(value = deleteItem(itemId), categoryVersions = emptyMap(), usedAis = true)
+    suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String?> = throw AisCapabilityUnavailableException(501, "createLinks not implemented by ${this::class.simpleName}")
 
-    suspend fun getItem(itemId: String): String {
-        throw AisCapabilityUnavailableException(501, "getItem not implemented by ${this::class.simpleName}")
-    }
+    suspend fun createLinksWithVersions(
+        folderId: String,
+        links: List<AisLinkRequest>,
+    ): AisMutationResult<List<String?>> = AisMutationResult(
+        value = createLinks(folderId, links),
+        categoryVersions = emptyMap(),
+        usedAis = true,
+    )
 
+    suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> = AisMutationResult(value = deleteItem(itemId), categoryVersions = emptyMap(), usedAis = true)
+
+    suspend fun getItem(itemId: String): String = throw AisCapabilityUnavailableException(501, "getItem not implemented by ${this::class.simpleName}")
     suspend fun createLinkWithVersions(
         folderId: String,
         targetId: String,
@@ -264,8 +275,12 @@ class HttpAisTransport(
 class AisClient(
     private val transport: AisTransport,
     capabilityUrl: String,
+    private val maxLinksPerBatch: Int = MAX_LINKS_PER_BATCH,
     private val onFolderVersionsUpdated: ((Map<String, Int>) -> Unit)? = null,
 ) : AisOperations {
+    init {
+        require(maxLinksPerBatch > 0) { "maxLinksPerBatch must be positive, got $maxLinksPerBatch" }
+    }
     private val baseUrl: String = capabilityUrl.trimEnd('/')
 
     private val json =
@@ -274,12 +289,10 @@ class AisClient(
             isLenient = true
         }
 
-    override suspend fun copyCategory(folderId: String, targetFolderId: String): String {
-        throw AisCapabilityUnavailableException(
-            501,
-            "AISv3 does not support copying inventory categories ($folderId -> $targetFolderId).",
-        )
-    }
+    override suspend fun copyCategory(folderId: String, targetFolderId: String): String = throw AisCapabilityUnavailableException(
+        501,
+        "AISv3 does not support copying inventory categories ($folderId -> $targetFolderId).",
+    )
 
     override suspend fun moveCategory(folderId: String, targetFolderId: String): String {
         val bodyPayload = Llsd.toXml(
@@ -414,7 +427,7 @@ class AisClient(
         val response = transport.execute(
             method = "COPY",
             url = "$baseUrl/item/$itemId",
-            headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId")
+            headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId"),
         )
         notifyFolderVersions(response.body, targetFolderId)
         val copiedId = extractIdFromResponse(response.body, "")
@@ -428,7 +441,7 @@ class AisClient(
     override suspend fun deleteFolder(folderId: String): Boolean {
         val response = transport.execute(
             method = "DELETE",
-            url = "$baseUrl/category/$folderId"
+            url = "$baseUrl/category/$folderId",
         )
         notifyFolderVersions(response.body, folderId)
         return response.statusCode in 200..299
@@ -437,14 +450,13 @@ class AisClient(
     override suspend fun purgeFolder(folderId: String): Boolean {
         val response = transport.execute(
             method = "DELETE",
-            url = "$baseUrl/category/$folderId/children"
+            url = "$baseUrl/category/$folderId/children",
         )
         notifyFolderVersions(response.body, folderId)
         return response.statusCode in 200..299
     }
 
-    override suspend fun deleteItem(itemId: String): Boolean =
-        deleteItemWithVersions(itemId).value
+    override suspend fun deleteItem(itemId: String): Boolean = deleteItemWithVersions(itemId).value
 
     override suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> {
         val response = transport.execute(
@@ -463,7 +475,7 @@ class AisClient(
         val response = transport.execute(
             method = "GET",
             url = "$baseUrl/item/$itemId",
-            headers = mapOf("Accept" to "application/llsd+xml")
+            headers = mapOf("Accept" to "application/llsd+xml"),
         )
         return response.body
     }
@@ -498,18 +510,66 @@ class AisClient(
         name: String,
         description: String,
     ): AisMutationResult<String?> {
+        val (statusCode, result) = postLinkChunk(
+            folderId = folderId,
+            chunk = listOf(
+                AisLinkRequest(
+                    targetId = targetId,
+                    assetType = assetType,
+                    invType = invType,
+                    name = name,
+                    description = description,
+                ),
+            ),
+        )
+        val linkId = result.value.firstOrNull()
+        if (linkId.isNullOrBlank() ||
+            linkId.equals(targetId, ignoreCase = true) ||
+            linkId.equals(folderId, ignoreCase = true)
+        ) {
+            throw AisHttpException(statusCode, "AIS link creation response did not include a new link ID")
+        }
+        return AisMutationResult(value = linkId, categoryVersions = result.updatedCategoryVersions, usedAis = true)
+    }
+
+    override suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String?> = createLinksWithVersions(folderId, links).value
+
+    override suspend fun createLinksWithVersions(
+        folderId: String,
+        links: List<AisLinkRequest>,
+    ): AisMutationResult<List<String?>> {
+        if (links.isEmpty()) return AisMutationResult(emptyList())
+        val createdIds = ArrayList<String?>(links.size)
+        val updatedVersions = LinkedHashMap<String, Int>()
+        for (chunk in links.chunked(maxLinksPerBatch)) {
+            val (_, chunkResult) = postLinkChunk(folderId, chunk)
+            createdIds.addAll(chunkResult.value)
+            for ((catId, ver) in chunkResult.updatedCategoryVersions) {
+                val existing = updatedVersions[catId]
+                if (existing == null || ver > existing) {
+                    updatedVersions[catId] = ver
+                }
+            }
+        }
+        return AisMutationResult(createdIds, updatedVersions)
+    }
+
+    private suspend fun postLinkChunk(
+        folderId: String,
+        chunk: List<AisLinkRequest>,
+    ): Pair<Int, AisMutationResult<List<String?>>> {
         val tid = UUID.randomUUID().toString()
         val bodyPayload = Llsd.toXml(
             mapOf(
-                "links" to listOf(
+                "links" to chunk.map { req ->
                     mapOf(
-                        "linked_id" to parseUuidOrString(targetId),
-                        "type" to assetType,
-                        "inv_type" to invType,
-                        "name" to name,
-                        "desc" to description,
-                    ),
-                ),
+                        "linked_id" to parseUuidOrString(req.targetId),
+                        "type" to req.assetType,
+                        "inv_type" to req.invType,
+                        "name" to req.name,
+                        "desc" to req.description,
+                    )
+                },
             ),
         )
         val response = transport.execute(
@@ -518,18 +578,12 @@ class AisClient(
             body = bodyPayload,
             headers = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML),
         )
+        val ids = extractLinkIdsFromResponse(response.body, folderId, chunk)
         val versions = extractCategoryVersions(response.body, defaultFolderId = folderId)
         if (versions.isNotEmpty()) {
             onFolderVersionsUpdated?.invoke(versions)
         }
-        val linkId = extractLinkIdFromResponse(response.body, folderId, "")
-        if (linkId.isBlank() ||
-            linkId.equals(targetId, ignoreCase = true) ||
-            linkId.equals(folderId, ignoreCase = true)
-        ) {
-            throw AisHttpException(response.statusCode, "AIS link creation response did not include a new link ID")
-        }
-        return AisMutationResult(value = linkId, categoryVersions = versions, usedAis = true)
+        return response.statusCode to AisMutationResult(value = ids, categoryVersions = versions, usedAis = true)
     }
 
     /**
@@ -553,8 +607,7 @@ class AisClient(
      * Extract folder UUID -> version mappings from an AISv3 JSON or LLSD XML response body.
      * Delegates to [extractCategoryVersions].
      */
-    fun extractFolderVersions(responseBody: String, fallbackFolderId: String? = null): Map<String, Int> =
-        extractCategoryVersions(responseBody, defaultFolderId = fallbackFolderId)
+    fun extractFolderVersions(responseBody: String, fallbackFolderId: String? = null): Map<String, Int> = extractCategoryVersions(responseBody, defaultFolderId = fallbackFolderId)
 
     private fun notifyFolderVersions(responseBody: String, fallbackFolderId: String? = null) {
         val cb = onFolderVersionsUpdated ?: return
@@ -590,6 +643,7 @@ class AisClient(
                     extractJsonCategoryVersion(obj, null)?.let { (id, ver) -> result[id] = ver }
                 }
             }
+
             is JsonObject -> {
                 for ((key, entry) in categories) {
                     val obj = entry as? JsonObject ?: continue
@@ -604,6 +658,7 @@ class AisClient(
                     }
                 }
             }
+
             else -> Unit
         }
         result
@@ -648,6 +703,7 @@ class AisClient(
                     }
                 }
             }
+
             is Map<*, *> -> {
                 for ((key, entry) in categories) {
                     val cm = entry.asLlsdMap() ?: continue
@@ -776,6 +832,7 @@ class AisClient(
                             }
                         }
                     }
+
                     is Map<*, *> -> {
                         for ((mapKey, entryVal) in group) {
                             val entry = entryVal.asLlsdMap()
@@ -794,52 +851,161 @@ class AisClient(
         null
     }.getOrNull()
 
+    private data class ParsedLinkEntry(
+        val linkId: String,
+        val targetId: String?,
+    )
+
+    private fun extractLinkIdsFromResponse(
+        responseBody: String,
+        folderId: String,
+        requests: List<AisLinkRequest>,
+    ): List<String?> {
+        if (requests.isEmpty()) return emptyList()
+        if (responseBody.isBlank()) return List(requests.size) { null }
+
+        fun isValidLinkId(candidate: String?, targetId: String): Boolean = !candidate.isNullOrBlank() &&
+            !candidate.equals(folderId, ignoreCase = true) &&
+            !candidate.equals(targetId, ignoreCase = true)
+
+        val trimmed = responseBody.trimStart()
+        val parsed = if (trimmed.startsWith("<")) {
+            extractLinksFromLlsdXml(trimmed)
+        } else {
+            extractLinksFromJson(responseBody)
+        }
+
+        if (parsed.isEmpty()) {
+            return if (requests.size == 1) {
+                val extracted = extractIdFromResponse(responseBody, "")
+                listOf(extracted.takeIf { isValidLinkId(it, requests[0].targetId) })
+            } else {
+                List(requests.size) { null }
+            }
+        }
+
+        val used = BooleanArray(parsed.size)
+        val matched = arrayOfNulls<String>(requests.size)
+
+        // Pass 1: match by target_id / linked_id (case-insensitive)
+        for (i in requests.indices) {
+            val wantedTarget = requests[i].targetId
+            val matchIdx = parsed.indices.firstOrNull { idx ->
+                !used[idx] && parsed[idx].targetId?.equals(wantedTarget, ignoreCase = true) == true
+            }
+            if (matchIdx != null) {
+                used[matchIdx] = true
+                matched[i] = parsed[matchIdx].linkId.takeIf { isValidLinkId(it, wantedTarget) }
+            }
+        }
+
+        // Pass 2: positional fallback, then next unused entry; never fall back to request.targetId
+        for (i in requests.indices) {
+            if (matched[i] != null) continue
+            val fallbackIdx = when {
+                i < parsed.size && !used[i] -> i
+                else -> parsed.indices.firstOrNull { !used[it] }
+            }
+            if (fallbackIdx != null) {
+                used[fallbackIdx] = true
+                matched[i] = parsed[fallbackIdx].linkId.takeIf { isValidLinkId(it, requests[i].targetId) }
+            }
+        }
+
+        return matched.toList()
+    }
+
+    private fun extractLinksFromJson(responseBody: String): List<ParsedLinkEntry> {
+        val entries = mutableListOf<ParsedLinkEntry>()
+        val decoded = parseEmbeddedPayload(responseBody)
+        decoded._embedded?.links?.forEach { link ->
+            val linkId = link.item_id?.takeIf { it.isNotEmpty() }
+                ?: link.id?.takeIf { it.isNotEmpty() }
+                ?: return@forEach
+            val targetId = link.target_id?.takeIf { it.isNotEmpty() }
+                ?: link.linked_id?.takeIf { it.isNotEmpty() }
+            entries += ParsedLinkEntry(linkId = linkId, targetId = targetId)
+        }
+        if (entries.isNotEmpty()) return entries
+
+        // Handle _embedded.links represented as a UUID-keyed JSON object map (HAL/AISv3 format)
+        try {
+            val mapResponse = json.decodeFromString<AisItemEmbeddedMap>(responseBody)
+            when (val linksElem = mapResponse._embedded?.get("links")) {
+                is JsonArray -> {
+                    for (item in linksElem) {
+                        val obj = item as? JsonObject ?: continue
+                        val linkId = obj["item_id"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() }
+                            ?: obj["id"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() }
+                            ?: continue
+                        val targetId = obj["target_id"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() }
+                            ?: obj["linked_id"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() }
+                        entries += ParsedLinkEntry(linkId = linkId, targetId = targetId)
+                    }
+                }
+
+                is JsonObject -> {
+                    for ((key, child) in linksElem) {
+                        val obj = child as? JsonObject ?: continue
+                        val linkId = obj["item_id"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() }
+                            ?: obj["id"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() }
+                            ?: key.takeIf { it.isNotEmpty() }
+                            ?: continue
+                        val targetId = obj["target_id"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() }
+                            ?: obj["linked_id"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() }
+                        entries += ParsedLinkEntry(linkId = linkId, targetId = targetId)
+                    }
+                }
+
+                else -> Unit
+            }
+        } catch (_: Exception) {
+            // Fall through with any entries parsed above.
+        }
+        return entries
+    }
+
+    private fun extractLinksFromLlsdXml(xml: String): List<ParsedLinkEntry> = runCatching {
+        val root = Llsd.parseXml(xml.toByteArray(Charsets.UTF_8)).asLlsdMap() ?: return emptyList()
+        val embedded = root["_embedded"].asLlsdMap() ?: return emptyList()
+        val linksGroup = embedded["links"] ?: return emptyList()
+        val entries = mutableListOf<ParsedLinkEntry>()
+        when (linksGroup) {
+            is List<*> -> {
+                for (elem in linksGroup) {
+                    val map = elem.asLlsdMap() ?: continue
+                    val linkId = map["item_id"]?.toString()?.takeIf { it.isNotEmpty() }
+                        ?: map["id"]?.toString()?.takeIf { it.isNotEmpty() }
+                        ?: continue
+                    val targetId = map["target_id"]?.toString()?.takeIf { it.isNotEmpty() }
+                        ?: map["linked_id"]?.toString()?.takeIf { it.isNotEmpty() }
+                    entries += ParsedLinkEntry(linkId = linkId, targetId = targetId)
+                }
+            }
+
+            is Map<*, *> -> {
+                for ((mapKey, entryVal) in linksGroup) {
+                    val map = entryVal.asLlsdMap()
+                    val linkId = map?.get("item_id")?.toString()?.takeIf { it.isNotEmpty() }
+                        ?: map?.get("id")?.toString()?.takeIf { it.isNotEmpty() }
+                        ?: mapKey?.toString()?.takeIf { it.isNotEmpty() }
+                        ?: continue
+                    val targetId = map?.get("target_id")?.toString()?.takeIf { it.isNotEmpty() }
+                        ?: map?.get("linked_id")?.toString()?.takeIf { it.isNotEmpty() }
+                    entries += ParsedLinkEntry(linkId = linkId, targetId = targetId)
+                }
+            }
+        }
+        entries
+    }.getOrDefault(emptyList())
+
     /** Alias for [extractCategoryVersions] supporting AIS v3 `_updated_category_versions` and `_categories_versions`. */
     fun extractUpdatedCategoryVersions(
         responseBody: String,
         defaultFolderId: String? = null,
     ): Map<String, Int> = extractCategoryVersions(responseBody, defaultFolderId)
 
-    private fun extractLinkIdFromResponse(responseBody: String, folderId: String, fallbackId: String): String {
-        if (responseBody.isBlank()) return fallbackId
-        val trimmed = responseBody.trimStart()
-        if (trimmed.startsWith("<")) {
-            try {
-                val root = Llsd.parseXml(trimmed.toByteArray(Charsets.UTF_8)).asLlsdMap()
-                val embedded = root?.get("_embedded").asLlsdMap()
-                val links = embedded?.get("links")
-                when (links) {
-                    is List<*> -> {
-                        val first = links.firstOrNull().asLlsdMap()
-                        for (key in listOf("item_id", "id")) {
-                            first?.get(key)?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
-                        }
-                    }
-                    is Map<*, *> -> {
-                        for ((mapKey, entryVal) in links) {
-                            val entry = entryVal.asLlsdMap()
-                            for (key in listOf("item_id", "id")) {
-                                entry?.get(key)?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
-                            }
-                            mapKey?.toString()?.takeIf { it.isNotEmpty() }?.let { return it }
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-                // Fall back to generic ID extraction below.
-            }
-        } else {
-            val decoded = parseEmbeddedPayload(responseBody)
-            decoded._embedded?.links?.firstOrNull()?.let { link ->
-                link.item_id?.takeIf { it.isNotEmpty() }?.let { return it }
-                link.id?.takeIf { it.isNotEmpty() }?.let { return it }
-            }
-        }
-        val extracted = extractIdFromResponse(responseBody, fallbackId)
-        return if (extracted.equals(folderId, ignoreCase = true)) fallbackId else extracted
-    }
-    private fun parseUuidOrString(value: String): Any =
-        runCatching { UUID.fromString(value) }.getOrDefault(value)
+    private fun parseUuidOrString(value: String): Any = runCatching { UUID.fromString(value) }.getOrDefault(value)
 
     private fun normalizePayloadToLlsdXml(payload: String): String {
         val trimmed = payload.trimStart()
@@ -854,6 +1020,7 @@ class AisClient(
 
     private fun jsonElementToLlsd(element: JsonElement): Any? = when (element) {
         is JsonNull -> null
+
         is JsonPrimitive -> {
             if (element.isString) {
                 element.content
@@ -865,11 +1032,14 @@ class AisClient(
                     ?: element.content
             }
         }
+
         is JsonArray -> element.map { jsonElementToLlsd(it) }
+
         is JsonObject -> element.entries.associate { (k, v) -> k to jsonElementToLlsd(v) }
     }
 
     companion object {
+        const val MAX_LINKS_PER_BATCH = 50
         const val CONTENT_TYPE_LLSD_XML = "application/llsd+xml"
         private val EMBEDDED_GROUP_KEYS = listOf("categories", "links", "items")
         private val ROOT_ID_KEYS = listOf("category_id", "item_id", "folder_id", "id")

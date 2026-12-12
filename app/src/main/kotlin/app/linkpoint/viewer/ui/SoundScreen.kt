@@ -67,6 +67,7 @@ import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -302,7 +303,11 @@ fun SoundScreen(host: ViewerHost) {
                                 }
                                 val muteTarget = src.objectId ?: src.ownerId
                                 if (muteTarget != null) {
-                                    IconButton(
+                                    ThemedEntityIconButton(
+                                        actionLabel = "Mute sound source",
+                                        entityName = src.label,
+                                        icon = Icons.Filled.Block,
+                                        tint = MaterialTheme.colorScheme.error,
                                         onClick = {
                                             host.session.muteEntity(
                                                 id = muteTarget,
@@ -310,10 +315,7 @@ fun SoundScreen(host: ViewerHost) {
                                                 isObject = src.objectId != null,
                                             )
                                         },
-                                        modifier = Modifier.defaultMinSize(48.dp, 48.dp),
-                                    ) {
-                                        Icon(Icons.Filled.Block, contentDescription = "Mute sound source", tint = MaterialTheme.colorScheme.error)
-                                    }
+                                    )
                                 }
                             }
                         }
