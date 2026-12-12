@@ -478,6 +478,7 @@ class AccessibleControlsTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",
