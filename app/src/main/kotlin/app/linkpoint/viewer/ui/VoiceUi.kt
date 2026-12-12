@@ -183,7 +183,13 @@ fun VoiceCockpitPill(
         ThemedHudChip(
             label = label,
             icon = icon,
-            active = voiceState == VoiceSessionState.CONNECTED,
+            checked = voiceState == VoiceSessionState.CONNECTED,
+            stateDescription = when (voiceState) {
+                VoiceSessionState.CONNECTED -> if (micMuted) "Connected, muted" else "Connected, live"
+                VoiceSessionState.CONNECTING -> "Connecting"
+                VoiceSessionState.FAILED -> "Failed"
+                else -> "Disconnected"
+            },
             accent = if (voiceState == VoiceSessionState.FAILED) cs.error else cs.primary,
             onClick = {
                 when (voiceState) {
@@ -526,14 +532,16 @@ fun VoiceControlsSheet(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
+                        .horizontalScroll(rememberScrollState())
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedHudChip(
                         label = stringResource(R.string.social_voice_channel_nearby_spatial),
                         icon = Icons.Filled.RecordVoiceOver,
-                        active = state == VoiceSessionState.CONNECTED && isSpatialChannel,
+                        selected = state == VoiceSessionState.CONNECTED && isSpatialChannel,
+                        role = Role.Tab,
                         onClick = {
                             runWithMicPermission {
                                 scope.launch {
@@ -553,7 +561,8 @@ fun VoiceControlsSheet(
                         ThemedHudChip(
                             label = activeCallLabel?.takeIf { !isSpatialChannel } ?: call.label,
                             icon = Icons.Filled.Call,
-                            active = state == VoiceSessionState.CONNECTED && !isSpatialChannel,
+                            selected = state == VoiceSessionState.CONNECTED && !isSpatialChannel,
+                            role = Role.Tab,
                             onClick = {
                                 runWithMicPermission {
                                     scope.launch {

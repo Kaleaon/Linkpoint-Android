@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
@@ -584,13 +586,16 @@ internal fun NonMeshAssetInspectionCard(
                             color = cs.onSurfaceVariant,
                         )
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .selectableGroup(),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             for (p in 0..6) {
                                 ThemedHudChip(
                                     label = "$p",
-                                    active = bvhOptions.priority == p,
+                                    selected = bvhOptions.priority == p,
+                                    role = Role.RadioButton,
                                     onClick = { onBvhOptionsChanged(bvhOptions.copy(priority = p)) },
                                     modifier = Modifier.testTag("upload_anim_priority_$p"),
                                 )

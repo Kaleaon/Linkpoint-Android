@@ -12,6 +12,7 @@ import app.linkpoint.core.diagnostics.BugReportSanitizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -371,7 +372,7 @@ fun WorldDiagnosticsPanel(
             ThemedHudChip(
                 label = if (diagnosticPickMode) "Cancel Tap" else "Tap to Inspect",
                 icon = Icons.Filled.TouchApp,
-                active = diagnosticPickMode,
+                checked = diagnosticPickMode,
                 accent = cs.primary,
                 onClick = onToggleDiagnosticPickMode,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_tap_inspect_button"),
@@ -379,7 +380,7 @@ fun WorldDiagnosticsPanel(
             ThemedHudChip(
                 label = if (exporting) "Diagnosing..." else "Self-Diag & Export",
                 icon = Icons.Filled.BugReport,
-                active = exporting,
+                enabled = !exporting,
                 accent = cs.tertiary,
                 onClick = { if (!exporting) runSelfDiagnosticAndExport() },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("diag_self_diag_export_button"),
@@ -387,12 +388,11 @@ fun WorldDiagnosticsPanel(
             ThemedHudChip(
                 label = if (showBugReportComposer) "Hide Bug Form" else "Send Bug Report",
                 icon = Icons.Filled.CloudUpload,
-                active = showBugReportComposer,
+                checked = showBugReportComposer,
                 accent = cs.primary,
                 onClick = { showBugReportComposer = !showBugReportComposer },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .semantics { contentDescription = "Compose bug report with full 3D scene and live viewport snapshot" }
                     .testTag("diag_send_scene_bug_report_button"),
             )
             ThemedHudChip(
@@ -524,7 +524,10 @@ fun WorldDiagnosticsPanel(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             for (tab in DiagnosticsTab.entries) {
