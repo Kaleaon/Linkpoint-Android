@@ -11,9 +11,13 @@ android {
     namespace = "app.linkpoint.viewer"
     compileSdk = 37
 
-    fun readDotEnvValue(dotEnvText: String?, key: String): String? {
+    fun readDotEnvValue(
+        dotEnvText: String?,
+        key: String,
+    ): String? {
         if (dotEnvText.isNullOrEmpty()) return null
-        return dotEnvText.lineSequence()
+        return dotEnvText
+            .lineSequence()
             .map { it.trim() }
             .filter { it.isNotEmpty() && !it.startsWith("#") }
             .mapNotNull { line ->
@@ -22,13 +26,15 @@ android {
                     null
                 } else {
                     val k = line.substring(0, idx).trim()
-                    val v = line.substring(idx + 1).trim()
-                        .removeSurrounding("\"")
-                        .removeSurrounding("'")
+                    val v =
+                        line
+                            .substring(idx + 1)
+                            .trim()
+                            .removeSurrounding("\"")
+                            .removeSurrounding("'")
                     k to v
                 }
-            }
-            .firstOrNull { it.first == key }
+            }.firstOrNull { it.first == key }
             ?.second
     }
 
@@ -39,8 +45,9 @@ android {
         return if (trimmed == "BUG_REPORT_KEY_DEFAULT_VALUE") "" else trimmed
     }
 
-    val dotEnvText = providers.fileContents(rootProject.layout.projectDirectory.file(".env")).asText.orNull
-        ?: providers.fileContents(layout.projectDirectory.file(".env")).asText.orNull
+    val dotEnvText =
+        providers.fileContents(rootProject.layout.projectDirectory.file(".env")).asText.orNull
+            ?: providers.fileContents(layout.projectDirectory.file(".env")).asText.orNull
 
     defaultConfig {
         applicationId = "app.linkpoint.viewer"
@@ -54,12 +61,13 @@ android {
         versionCode = (findProperty("linkpointVersionCode") as? String)?.toIntOrNull() ?: 1
         versionName = (findProperty("linkpointVersionName") as? String) ?: "2.0.0"
 
-        val bugReportEndpoint = (
-            providers.gradleProperty("bugReportEndpoint").orNull?.takeIf { it.isNotBlank() }
-                ?: providers.environmentVariable("BUG_REPORT_ENDPOINT").orNull?.takeIf { it.isNotBlank() }
-                ?: readDotEnvValue(dotEnvText, "BUG_REPORT_ENDPOINT")?.takeIf { it.isNotBlank() }
-                ?: "https://bug-report-endpoint.kalaeon.workers.dev/report"
-            ).trim()
+        val bugReportEndpoint =
+            (
+                providers.gradleProperty("bugReportEndpoint").orNull?.takeIf { it.isNotBlank() }
+                    ?: providers.environmentVariable("BUG_REPORT_ENDPOINT").orNull?.takeIf { it.isNotBlank() }
+                    ?: readDotEnvValue(dotEnvText, "BUG_REPORT_ENDPOINT")?.takeIf { it.isNotBlank() }
+                    ?: "https://bug-report-endpoint.kalaeon.workers.dev/report"
+                ).trim()
         buildConfigField("String", "BUG_REPORT_ENDPOINT", escapeBuildConfigString(bugReportEndpoint))
     }
 
@@ -69,17 +77,28 @@ android {
     // (app-release-unsigned.apk). Pass -PrequireReleaseSigning=true in CI
     // publish workflows to fail closed if any signing variable is missing.
     val releaseKeystorePath = providers.environmentVariable("RELEASE_KEYSTORE_PATH").orNull?.takeIf { it.isNotBlank() }
-    val releaseStorePassword = providers.environmentVariable("RELEASE_STORE_PASSWORD").orNull?.takeIf { it.isNotBlank() }
+    val releaseStorePassword =
+        providers
+            .environmentVariable(
+                "RELEASE_STORE_PASSWORD",
+            ).orNull
+            ?.takeIf { it.isNotBlank() }
     val releaseKeyAlias = providers.environmentVariable("RELEASE_KEY_ALIAS").orNull?.takeIf { it.isNotBlank() }
     val releaseKeyPassword = providers.environmentVariable("RELEASE_KEY_PASSWORD").orNull?.takeIf { it.isNotBlank() }
-    val requireReleaseSigning = providers.gradleProperty("requireReleaseSigning").orNull.equals("true", ignoreCase = true)
+    val requireReleaseSigning =
+        providers
+            .gradleProperty(
+                "requireReleaseSigning",
+            ).orNull
+            .equals("true", ignoreCase = true)
 
-    val missingReleaseSigningVars = buildList {
-        if (releaseKeystorePath == null) add("RELEASE_KEYSTORE_PATH")
-        if (releaseStorePassword == null) add("RELEASE_STORE_PASSWORD")
-        if (releaseKeyAlias == null) add("RELEASE_KEY_ALIAS")
-        if (releaseKeyPassword == null) add("RELEASE_KEY_PASSWORD")
-    }
+    val missingReleaseSigningVars =
+        buildList {
+            if (releaseKeystorePath == null) add("RELEASE_KEYSTORE_PATH")
+            if (releaseStorePassword == null) add("RELEASE_STORE_PASSWORD")
+            if (releaseKeyAlias == null) add("RELEASE_KEY_ALIAS")
+            if (releaseKeyPassword == null) add("RELEASE_KEY_PASSWORD")
+        }
     val hasReleaseSigning = missingReleaseSigningVars.isEmpty()
 
     if (requireReleaseSigning) {
@@ -114,19 +133,21 @@ android {
             // Never stamp the live bug-report key into debug/unit-test builds:
             // AutoBugReporterTest pins blank-in-debug unless explicitly
             // overridden via -PdebugBugReportKey=... for local diagnostics.
-            val debugBugReportKey = normalizeBugReportKey(
-                providers.gradleProperty("debugBugReportKey").orNull,
-            )
+            val debugBugReportKey =
+                normalizeBugReportKey(
+                    providers.gradleProperty("debugBugReportKey").orNull,
+                )
             buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(debugBugReportKey))
             isPseudoLocalesEnabled = true
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
-            val releaseBugReportKey = normalizeBugReportKey(
-                providers.gradleProperty("bugReportKey").orNull?.takeIf { it.isNotBlank() }
-                    ?: providers.environmentVariable("BUG_REPORT_KEY").orNull?.takeIf { it.isNotBlank() }
-                    ?: readDotEnvValue(dotEnvText, "BUG_REPORT_KEY")?.takeIf { it.isNotBlank() },
-            )
+            val releaseBugReportKey =
+                normalizeBugReportKey(
+                    providers.gradleProperty("bugReportKey").orNull?.takeIf { it.isNotBlank() }
+                        ?: providers.environmentVariable("BUG_REPORT_KEY").orNull?.takeIf { it.isNotBlank() }
+                        ?: readDotEnvValue(dotEnvText, "BUG_REPORT_KEY")?.takeIf { it.isNotBlank() },
+                )
             buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(releaseBugReportKey))
             isMinifyEnabled = true
             isShrinkResources = true
@@ -206,24 +227,43 @@ kotlin {
 }
 
 internal object DesignTokenCodegen {
-    private val baseColorOrder = listOf(
-        "bg", "surf", "surf2", "ink", "ink2",
-        "pri", "onpri", "priC", "onpriC",
-        "sec", "onsec", "sec2",
-        "bdg", "onbdg", "info", "outv",
-        "ok", "err", "warn",
-        "sky1", "sky2", "gnd", "gnd2",
-    )
+    private val baseColorOrder =
+        listOf(
+            "bg",
+            "surf",
+            "surf2",
+            "ink",
+            "ink2",
+            "pri",
+            "onpri",
+            "priC",
+            "onpriC",
+            "sec",
+            "onsec",
+            "sec2",
+            "bdg",
+            "onbdg",
+            "info",
+            "outv",
+            "ok",
+            "err",
+            "warn",
+            "sky1",
+            "sky2",
+            "gnd",
+            "gnd2",
+        )
 
-    private val surfaceTokenOrder = listOf(
-        "surfaceDim",
-        "surfaceContainerLowest",
-        "surfaceContainerLow",
-        "surfaceContainer",
-        "surfaceContainerHigh",
-        "surfaceContainerHighest",
-        "surfaceBright",
-    )
+    private val surfaceTokenOrder =
+        listOf(
+            "surfaceDim",
+            "surfaceContainerLowest",
+            "surfaceContainerLow",
+            "surfaceContainer",
+            "surfaceContainerHigh",
+            "surfaceContainerHighest",
+            "surfaceBright",
+        )
 
     private fun escapeKotlinString(raw: String): String = raw.replace("\\", "\\\\").replace("\"", "\\\"")
 
@@ -264,7 +304,10 @@ internal object DesignTokenCodegen {
         layouts: List<Map<String, Any?>>,
         aliases: Map<String, String>,
     ): String = buildString {
-        appendLine("// AUTO-GENERATED by :app:generateDesignTokens from app/src/main/design-tokens/canonical-tokens.json.")
+        appendLine(
+            "// AUTO-GENERATED by :app:generateDesignTokens from " +
+                "app/src/main/design-tokens/canonical-tokens.json.",
+        )
         appendLine("// Do not edit by hand. Run `./gradlew :app:generateDesignTokens` to regenerate.")
         appendLine("package app.linkpoint.viewer.theme")
         appendLine()
@@ -346,7 +389,10 @@ internal object DesignTokenCodegen {
         palettes: List<Map<String, Any?>>,
         aliases: Map<String, String>,
     ): String = buildString {
-        appendLine("// AUTO-GENERATED by :app:generateDesignTokens from app/src/main/design-tokens/canonical-tokens.json.")
+        appendLine(
+            "// AUTO-GENERATED by :app:generateDesignTokens from " +
+                "app/src/main/design-tokens/canonical-tokens.json.",
+        )
         appendLine("// Do not edit by hand. Run `./gradlew :app:generateDesignTokens` to regenerate.")
         appendLine("package app.linkpoint.viewer.theme")
         appendLine()
@@ -439,10 +485,11 @@ abstract class VerifyDesignTokensParityTask : org.gradle.api.DefaultTask() {
     @org.gradle.api.tasks.TaskAction
     fun verify() {
         val expected = DesignTokenCodegen.render(snapshotFile.get().asFile)
-        val pairs = listOf(
-            "GeneratedCanonicalLayoutPacks.kt" to layoutPacksFile.get().asFile,
-            "GeneratedCanonicalPalettes.kt" to palettesFile.get().asFile,
-        )
+        val pairs =
+            listOf(
+                "GeneratedCanonicalLayoutPacks.kt" to layoutPacksFile.get().asFile,
+                "GeneratedCanonicalPalettes.kt" to palettesFile.get().asFile,
+            )
         val drifted = mutableListOf<String>()
         for ((fileName, actualFile) in pairs) {
             val expectedContent = expected.getValue(fileName)
@@ -463,25 +510,34 @@ abstract class VerifyDesignTokensParityTask : org.gradle.api.DefaultTask() {
 }
 
 val canonicalTokensSnapshot = layout.projectDirectory.file("src/main/design-tokens/canonical-tokens.json")
-val generatedLayoutPacksKt = layout.projectDirectory.file("src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt")
-val generatedPalettesKt = layout.projectDirectory.file("src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt")
+val generatedLayoutPacksKt =
+    layout.projectDirectory.file(
+        "src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt",
+    )
+val generatedPalettesKt =
+    layout.projectDirectory.file(
+        "src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt",
+    )
 
-val generateDesignTokens = tasks.register<GenerateDesignTokensTask>("generateDesignTokens") {
-    group = "design tokens"
-    description = "Generates immutable Kotlin canonical layout pack and palette catalogs from canonical-tokens.json."
-    snapshotFile.set(canonicalTokensSnapshot)
-    layoutPacksOutputFile.set(generatedLayoutPacksKt)
-    palettesOutputFile.set(generatedPalettesKt)
-}
+val generateDesignTokens =
+    tasks.register<GenerateDesignTokensTask>("generateDesignTokens") {
+        group = "design tokens"
+        description =
+            "Generates immutable Kotlin canonical layout pack and palette catalogs from canonical-tokens.json."
+        snapshotFile.set(canonicalTokensSnapshot)
+        layoutPacksOutputFile.set(generatedLayoutPacksKt)
+        palettesOutputFile.set(generatedPalettesKt)
+    }
 
-val verifyDesignTokensParity = tasks.register<VerifyDesignTokensParityTask>("verifyDesignTokensParity") {
-    group = "verification"
-    description = "Verifies checked-in generated design token Kotlin catalogs match canonical-tokens.json."
-    snapshotFile.set(canonicalTokensSnapshot)
-    layoutPacksFile.set(generatedLayoutPacksKt)
-    palettesFile.set(generatedPalettesKt)
-    mustRunAfter(generateDesignTokens)
-}
+val verifyDesignTokensParity =
+    tasks.register<VerifyDesignTokensParityTask>("verifyDesignTokensParity") {
+        group = "verification"
+        description = "Verifies checked-in generated design token Kotlin catalogs match canonical-tokens.json."
+        snapshotFile.set(canonicalTokensSnapshot)
+        layoutPacksFile.set(generatedLayoutPacksKt)
+        palettesFile.set(generatedPalettesKt)
+        mustRunAfter(generateDesignTokens)
+    }
 
 tasks.named("check") {
     dependsOn(verifyDesignTokensParity)

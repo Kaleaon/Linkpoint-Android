@@ -18,7 +18,7 @@ CI (`.github/workflows/ci.yml` and `.github/workflows/opensim-live.yml`) runs ev
 - Full CI check suite (Kotlin style + all modules + AAR metadata + lint + debug & release APKs) with strict dependency verification:
   `./gradlew spotlessCheck :core:test :app:testDebugUnitTest :mockgrid:classes :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --dependency-verification=strict --build-cache`
 - Individual checks:
-  - Kotlin style check on modified `.kt`/`.kts` files (Spotless + ktlint + `.editorconfig`, ratcheted from `origin/main`): `./gradlew spotlessCheck` (auto-format modified files with `./gradlew spotlessApply`)
+  - Kotlin style check on modified `.kt`/`.kts` files (Spotless + ktlint + `.editorconfig`, ratcheted from `origin/main` or `-PspotlessRatchetFrom=<ref>`): `./gradlew spotlessCheck --dependency-verification=strict` (auto-format modified files with `./gradlew spotlessApply`)
   - Core JVM protocol & decoder unit tests (includes a fake grid over real sockets): `./gradlew :core:test --dependency-verification=strict`
   - App JVM unit tests: `./gradlew :app:testDebugUnitTest --dependency-verification=strict`
   - MockGrid compilation: `./gradlew :mockgrid:classes --dependency-verification=strict`
@@ -41,7 +41,7 @@ CI (`.github/workflows/ci.yml` and `.github/workflows/opensim-live.yml`) runs ev
 
 ## Git hooks
 
-The `:installGitHooks` task runs automatically on the first local Gradle build (`:app:preBuild`, `:core:compileKotlin`, `:mockgrid:compileKotlin`) whenever `.git` is present and `CI` is unset. It configures `core.hooksPath = .githooks` and ensures `gradlew`, `.githooks/pre-commit`, and `.githooks/pre-push` (all `.githooks/*`) are executable. You can also run it manually:
+The `:installGitHooks` task runs automatically on local Gradle builds (`:core:compileKotlin`, `:mockgrid:compileKotlin`, `:app:preBuild`) whenever `.git` is present and `CI` is unset. It configures `core.hooksPath = .githooks` and ensures `gradlew`, `.githooks/pre-commit`, and `.githooks/pre-push` (all `.githooks/*`) are executable. You can also run it manually:
 
 ```sh
 ./gradlew installGitHooks   # or: git config core.hooksPath .githooks

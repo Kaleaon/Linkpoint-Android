@@ -15,13 +15,20 @@ val ktlintVersion =
         .get()
         .requiredVersion
 
+val spotlessRatchetFrom =
+    providers
+        .gradleProperty("spotlessRatchetFrom")
+        .map(String::trim)
+        .filter(String::isNotEmpty)
+        .orElse("origin/main")
+
 spotless {
     if (layout.projectDirectory
             .file(".git")
             .asFile
             .exists()
     ) {
-        ratchetFrom("origin/main")
+        ratchetFrom(spotlessRatchetFrom.get())
     }
     kotlin {
         target("**/*.kt")
