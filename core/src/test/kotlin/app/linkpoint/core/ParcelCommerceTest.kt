@@ -433,7 +433,7 @@ class ParcelCommerceTest {
 
             val sessionId = UUID.randomUUID()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(http = http, scope = scope)
+            val session = ViewerSession(http = http, scope = scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             session.connect(
                 LoginResult(
                     agentId = sim.agent.toString(),

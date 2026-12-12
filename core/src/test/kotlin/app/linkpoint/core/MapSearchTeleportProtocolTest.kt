@@ -238,7 +238,7 @@ class MapSearchTeleportProtocolTest {
     @Test
     fun localGridServerServesMapServerUrlTerrainTileAndMapBlockUdpReplies() = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-local-map").toFile()
-        val http = UrlConnectionHttp()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).use { server ->
             server.start()
             val grid = Grid("local", "Linkpoint Local", server.endpoint.loginUrl)
@@ -350,14 +350,14 @@ class MapSearchTeleportProtocolTest {
     @Test
     fun localGridServerSessionUpdatesTerrainVersionStateFlowAndIgnoresNonSentinelMapBlocksDuringLookup() = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-session-map-race").toFile()
-        val http = UrlConnectionHttp()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
         try {
             LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).use { server ->
                 server.start()
                 val grid = Grid("local", "Linkpoint Local", server.endpoint.loginUrl)
                 val login = LoginClient.login(http, LoginRequest(grid, "Terrain Watcher", "local", deviceId = "dev-terrain"))
-                val session = ViewerSession(http = http, scope = scope)
+                val session = ViewerSession(http = http, scope = scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
 
                 // 1. LayerData terrain patches from LocalGridServer increment terrainVersion StateFlow
