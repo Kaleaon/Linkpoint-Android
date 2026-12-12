@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.TravelExplore
@@ -118,6 +120,25 @@ internal fun objectGeometryKindLabel(obj: SimObject): String = when {
     obj.pcode == PCode.PRIM -> "Prim"
     else -> "Object (pcode ${obj.pcode})"
 }
+
+/** True when [obj] is a non-avatar world object that the local resident can attach directly. */
+internal fun canAttachWorldObject(
+    obj: SimObject,
+    attachRoot: SimObject?,
+    ownerId: UUID?,
+    selfId: UUID?,
+): Boolean {
+    if (obj.isAvatar || attachRoot != null) return false
+    if (selfId == null) return false
+    val resolvedOwner = ownerId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+    return resolvedOwner == null || resolvedOwner == selfId
+}
+
+/** True when [attachRoot] is currently worn by the local avatar. */
+internal fun isLocalWornAttachment(
+    attachRoot: SimObject?,
+    selfAvatarLocalId: Long?,
+): Boolean = attachRoot != null && selfAvatarLocalId != null && attachRoot.parentId == selfAvatarLocalId
 
 /**
  * Compact contextual 3D object/avatar sheet shown when the resident taps a target in the 3D
@@ -557,6 +578,34 @@ fun WorldActionSheet(
                     onClick = { onOpenBuildStudio(hit, BuildStudioTab.CONTENTS) },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_contents"),
                 )
+                val attachRoot = session.scene.attachmentRoot(obj)
+                val selfAvatarLocalId = session.selfId?.let { session.scene.findByFullId(it)?.localId }
+                if (isLocalWornAttachment(attachRoot, selfAvatarLocalId)) {
+                    ThemedHudChip(
+                        label = "Detach",
+                        icon = Icons.Filled.RemoveCircleOutline,
+                        accent = cs.secondary,
+                        onClick = {
+                            val ok = session.detachSceneObject(attachRoot!!.localId)
+                            if (ok) {
+                                onDismiss()
+                            } else {
+                                statusMsg = "Detach blocked by RLVa"
+                            }
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_detach"),
+                    )
+                } else if (canAttachWorldObject(obj, attachRoot, ownerId, session.selfId)) {
+                    ThemedHudChip(
+                        label = "Attach",
+                        icon = Icons.Filled.Checkroom,
+                        onClick = {
+                            val ok = session.attachWorldObject(obj.localId, attachmentPt = 0, add = true)
+                            statusMsg = if (ok) "Attached $displayName" else "Attach blocked by RLVa"
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_attach"),
+                    )
+                }
                 ThemedHudChip(
                     label = "Unpack",
                     icon = Icons.Filled.Unarchive,

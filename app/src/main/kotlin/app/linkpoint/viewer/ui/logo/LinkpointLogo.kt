@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui.logo
 
-import android.provider.Settings
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,11 +20,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -37,7 +37,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -54,6 +53,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
@@ -119,6 +119,8 @@ enum class LinkpointLogoVariant(val logicalHeight: Float) {
 object LinkpointLogoSpec {
     const val WIDTH = 512f
     const val CYCLE_MS = 6000L
+    /** Bounded decorative intro duration (< 4.5s) satisfying WCAG 2.2 SC 2.2.2 (< 5.0s). */
+    const val BOUNDED_DURATION_MS = 4_200
     const val DEFAULT_CONTENT_DESCRIPTION = "Linkpoint logo"
     const val DEFAULT_FULL_CONTENT_DESCRIPTION = "Linkpoint, SecondLife Communicator"
     const val LOCKUP_TITLE = "LINKPOINT"
@@ -443,13 +445,12 @@ internal fun Modifier.linkpointLogoSemantics(
 }
 
 /**
- * The Linkpoint logo. Animated by default: the 6000 ms cycle runs while the
- * composable is on screen and the lifecycle is started; hiding the surface
- * freezes the accumulated cycle time instead of restarting it (spec
- * behaviour requirements). With [animated] off — or the system animator
- * duration scale at 0 (reduced motion) — it renders the static frame
- * (t = 0, the aligned closed octahedron), the same frame exported for
- * splash and icons.
+ * The Linkpoint logo. By default ([bounded] = true), runs a single bounded
+ * [Animatable] cycle ([LinkpointLogoSpec.BOUNDED_DURATION_MS] = 4200 ms, under 4.5 s)
+ * and settles gently into the static closed octahedron per WCAG 2.2 SC 2.2.2.
+ * Essential active-connection screens may pass `bounded = false` to loop while
+ * connecting. With [animated] off — or live reduced motion active via
+ * [rememberReducedMotionEnabled] — it snaps immediately to the static frame (`t = 0`).
  */
 @Composable
 fun LinkpointLogo(
@@ -459,16 +460,12 @@ fun LinkpointLogo(
     plate: Boolean = false,
     colours: LinkpointLogoColours = linkpointLogoColours(),
     contentDescription: String? = LinkpointLogoSpec.DEFAULT_CONTENT_DESCRIPTION,
+    bounded: Boolean = true,
 ) {
-    val context = LocalContext.current
-    val animatorScale = remember(context) {
-        runCatching {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-        }.getOrDefault(1f)
-    }
-    val isStatic = !LinkpointLogoSpec.shouldAnimate(animated, animatorScale)
+    val reducedMotion = rememberReducedMotionEnabled()
+    val isStatic = !animated || reducedMotion
 
-    var timeMs by remember { mutableLongStateOf(0L) }
+    val animProgress = remember { Animatable(0f) }
     var running by remember { mutableStateOf(true) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -482,18 +479,38 @@ fun LinkpointLogo(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(running, isStatic) {
-        if (!running || isStatic) return@LaunchedEffect
-        var last = -1L
-        while (true) {
-            withFrameMillis { now ->
-                if (last >= 0) timeMs += (now - last)
-                last = now
+    LaunchedEffect(running, isStatic, bounded) {
+        if (isStatic) {
+            animProgress.snapTo(0f)
+            return@LaunchedEffect
+        }
+        if (!running) return@LaunchedEffect
+        if (bounded) {
+            if (animProgress.value < 1f) {
+                val remainingMs = ((1f - animProgress.value) * LinkpointLogoSpec.BOUNDED_DURATION_MS)
+                    .toInt()
+                    .coerceAtLeast(1)
+                animProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = remainingMs, easing = LinearEasing),
+                )
+            }
+        } else {
+            while (true) {
+                val remainingFraction = (1f - animProgress.value).coerceIn(0f, 1f)
+                val remainingMs = (remainingFraction * LinkpointLogoSpec.CYCLE_MS)
+                    .toInt()
+                    .coerceAtLeast(1)
+                animProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = remainingMs, easing = LinearEasing),
+                )
+                animProgress.snapTo(0f)
             }
         }
     }
 
-    val frameTimeMs = if (isStatic) 0L else timeMs
+    val frameTimeMs = if (isStatic) 0L else (animProgress.value * LinkpointLogoSpec.CYCLE_MS).toLong()
 
     if (variant == LinkpointLogoVariant.Mark) {
         Canvas(
