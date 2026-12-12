@@ -914,30 +914,42 @@ object Messages {
         val description: String = "",
     )
 
-    /** Attach a single inventory object to an attachment point (RezSingleAttachmentFromInv, Low 395). */
+    /**
+     * Attach a single inventory object to an attachment point (`RezSingleAttachmentFromInv`, Low 395).
+     * When [append] is true (or [ATTACHMENT_ADD_FLAG] is already set in [attachmentPt]), bit `0x80`
+     * is set on `AttachmentPt` so the simulator appends without replacing existing attachments on that point.
+     */
     fun rezSingleAttachmentFromInv(
         agentId: UUID,
         sessionId: UUID,
         itemId: UUID,
         ownerId: UUID = agentId,
         attachmentPt: Int = 0,
+        append: Boolean = false,
+        itemFlags: Int = 0,
+        groupMask: Long = 0L,
+        everyoneMask: Long = 0L,
+        nextOwnerMask: Long = 0L,
         name: String = "",
         description: String = "",
-    ): Outgoing = Outgoing(
-        Msg.RezSingleAttachmentFromInv,
-        agentData(agentId, sessionId)
-            .uuid(itemId)
-            .uuid(ownerId)
-            .u8(attachmentPt and 0xFF)
-            .u32(0) // ItemFlags
-            .u32(0) // GroupMask
-            .u32(0) // EveryoneMask
-            .u32(0) // NextOwnerMask
-            .str1(truncateUtf8Bytes(name, 254))
-            .str1(truncateUtf8Bytes(description, 254))
-            .toByteArray(),
-        true,
-    )
+    ): Outgoing {
+        val wireAttachmentPt = (attachmentPt and 0xFF) or (if (append) 0x80 else 0)
+        return Outgoing(
+            Msg.RezSingleAttachmentFromInv,
+            agentData(agentId, sessionId)
+                .uuid(itemId)
+                .uuid(ownerId)
+                .u8(wireAttachmentPt)
+                .u32(itemFlags.toLong() and 0xFFFFFFFFL) // ItemFlags
+                .u32(groupMask and 0xFFFFFFFFL) // GroupMask
+                .u32(everyoneMask and 0xFFFFFFFFL) // EveryoneMask
+                .u32(nextOwnerMask and 0xFFFFFFFFL) // NextOwnerMask
+                .str1(truncateUtf8Bytes(name, 254))
+                .str1(truncateUtf8Bytes(description, 254))
+                .toByteArray(),
+            true,
+        )
+    }
 
     /**
      * Attach multiple inventory objects in a single packet (`RezMultipleAttachmentsFromInv`, Low 396).
@@ -1687,6 +1699,50 @@ object Messages {
         agentData(agentId, sessionId).bool(true).u8(1).uuid(itemId).uuid(newFolderId).str1(newName.take(63)).toByteArray(),
         true,
     )
+
+    /**
+     * Update an inventory item's metadata, permissions, and sale info (`UpdateInventoryItem`, Low 266).
+     * Encodes the exact `LLInventoryItem` wire block including its unsigned 32-bit CRC.
+     */
+    fun updateInventoryItem(
+        agentId: UUID,
+        sessionId: UUID,
+        item: InventoryItem,
+        transactionId: UUID = NULL_UUID,
+        callbackId: Long = 0L,
+    ): Outgoing {
+        val crc = item.computeCrc32()
+        return Outgoing(
+            Msg.UpdateInventoryItem,
+            agentData(agentId, sessionId)
+                .uuid(transactionId)
+                .u8(1)
+                .uuid(item.id)
+                .uuid(item.parentId)
+                .u32(callbackId)
+                .uuid(item.creatorId)
+                .uuid(item.ownerId)
+                .uuid(item.groupId)
+                .u32(item.baseMask)
+                .u32(item.ownerMask)
+                .u32(item.groupMask)
+                .u32(item.everyoneMask)
+                .u32(item.nextOwnerMask)
+                .bool(item.groupOwned)
+                .uuid(transactionId)
+                .u8(item.assetType and 0xFF)
+                .u8(item.invType and 0xFF)
+                .u32(item.flags.toLong() and 0xFFFFFFFFL)
+                .u8(item.saleType and 0xFF)
+                .s32(item.salePrice)
+                .str1(item.name.take(63))
+                .str1(item.description.take(127))
+                .s32(item.creationDate)
+                .u32(crc)
+                .toByteArray(),
+            true,
+        )
+    }
 
     /** Copy an inventory item into [newFolderId] (`CopyInventoryItem`, Low 269). */
     fun copyInventoryItem(
