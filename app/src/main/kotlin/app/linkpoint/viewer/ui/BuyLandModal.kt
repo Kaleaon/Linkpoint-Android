@@ -70,13 +70,17 @@ import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
 import java.util.UUID
 
 /** Pure, host-JVM-testable state helpers for [BuyLandModal] and parcel commerce flows. */
 object BuyLandModalDefaults {
+    const val COVENANT_REPLY_TIMEOUT_MS = 8_000L
+
     private val ZERO_UUID = UUID(0L, 0L)
 
     /** Filter [groups] to only those where the resident holds `GP_LAND_DEED` powers. */
@@ -190,6 +194,7 @@ fun BuyLandModal(
     var covenantAccepted by remember { mutableStateOf(false) }
     var covenantRetryNonce by remember { mutableIntStateOf(0) }
     var covenantState by remember { mutableStateOf<CovenantLoadState>(CovenantLoadState.Loading) }
+    var submissionError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         try {
@@ -199,15 +204,6 @@ fun BuyLandModal(
         } catch (_: Exception) {
             // Balance remains null/stale until next refresh
         }
-        if (covenant == null) {
-            try {
-                session.requestEstateCovenant()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Covenant loading state handles missing reply
-            }
-        }
     }
 
     val covenantId = covenant?.covenantId
@@ -216,6 +212,21 @@ fun BuyLandModal(
         val cid = covenantId
         if (cid == null) {
             covenantState = CovenantLoadState.Loading
+            try {
+                session.requestEstateCovenant()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                covenantState = CovenantLoadState.Failed(
+                    e.message?.takeIf { it.isNotBlank() }
+                        ?: context.getString(R.string.commerce_buy_land_covenant_request_failed),
+                )
+                return@LaunchedEffect
+            }
+            delay(BuyLandModalDefaults.COVENANT_REPLY_TIMEOUT_MS)
+            covenantState = CovenantLoadState.Failed(
+                context.getString(R.string.commerce_buy_land_covenant_timeout),
+            )
             return@LaunchedEffect
         }
         if (!ParcelPurchaseValidator.requiresCovenantAcceptance(cid)) {
@@ -229,7 +240,10 @@ fun BuyLandModal(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            CovenantLoadState.Failed(e.message?.takeIf { it.isNotBlank() } ?: "Unable to fetch covenant.")
+            CovenantLoadState.Failed(
+                e.message?.takeIf { it.isNotBlank() }
+                    ?: context.getString(R.string.commerce_buy_land_covenant_request_failed),
+            )
         }
     }
 
@@ -292,7 +306,10 @@ fun BuyLandModal(
                             OwnershipTogglePill(
                                 label = stringResource(R.string.commerce_buy_land_for_myself),
                                 selected = !buyForGroup,
-                                onClick = { buyForGroup = false },
+                                onClick = {
+                                    buyForGroup = false
+                                    submissionError = null
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("buy_land_mode_myself"),
@@ -300,7 +317,10 @@ fun BuyLandModal(
                             OwnershipTogglePill(
                                 label = stringResource(R.string.commerce_buy_land_for_group),
                                 selected = buyForGroup,
-                                onClick = { buyForGroup = true },
+                                onClick = {
+                                    buyForGroup = true
+                                    submissionError = null
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("buy_land_mode_group"),
@@ -362,6 +382,7 @@ fun BuyLandModal(
                                             onClick = {
                                                 selectedGroupId = group.id
                                                 groupMenuOpen = false
+                                                submissionError = null
                                             },
                                         )
                                     }
@@ -550,13 +571,14 @@ fun BuyLandModal(
                                     }
                                     ThemedButton(
                                         onClick = {
-                                            if (covenant == null) {
-                                                val _ = runCatching { session.requestEstateCovenant() }
-                                            }
+                                            submissionError = null
                                             covenantRetryNonce++
                                         },
                                         variant = ThemedButtonVariant.OUTLINED,
-                                        modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("buy_land_covenant_retry_btn"),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Refresh,
@@ -601,7 +623,10 @@ fun BuyLandModal(
                                     .toggleable(
                                         value = covenantAccepted,
                                         role = Role.Checkbox,
-                                        onValueChange = { covenantAccepted = it },
+                                        onValueChange = {
+                                            covenantAccepted = it
+                                            submissionError = null
+                                        },
                                     )
                                     .padding(horizontal = 4.dp)
                                     .testTag("buy_land_covenant_checkbox"),
@@ -618,6 +643,38 @@ fun BuyLandModal(
                                     color = cs.onSurface,
                                 )
                             }
+                        }
+                    }
+                }
+
+                submissionError?.let { errorMessage ->
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = cs.errorContainer.copy(alpha = 0.35f),
+                        border = BorderStroke(1.dp, cs.error.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .linkpointPoliteStatus()
+                            .testTag("buy_land_submission_error"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ErrorOutline,
+                                contentDescription = null,
+                                tint = cs.error,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = errorMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.error,
+                            )
                         }
                     }
                 }
@@ -649,6 +706,7 @@ fun BuyLandModal(
                             )
                             when (result) {
                                 is ParcelPurchaseSubmissionResult.Sent -> {
+                                    submissionError = null
                                     onStatus(
                                         context.getString(
                                             R.string.commerce_buy_land_sent,
@@ -659,21 +717,21 @@ fun BuyLandModal(
                                 }
 
                                 is ParcelPurchaseSubmissionResult.Rejected -> {
-                                    onStatus(
-                                        context.getString(
-                                            R.string.commerce_buy_land_rejected,
-                                            BuyLandModalDefaults.validationSummary(result.reason),
-                                        ),
+                                    val message = context.getString(
+                                        R.string.commerce_buy_land_rejected,
+                                        BuyLandModalDefaults.validationSummary(result.reason),
                                     )
+                                    submissionError = message
+                                    onStatus(message)
                                 }
 
                                 ParcelPurchaseSubmissionResult.Disconnected -> {
-                                    onStatus(
-                                        context.getString(
-                                            R.string.commerce_buy_land_rejected,
-                                            "Not connected to a simulator.",
-                                        ),
+                                    val message = context.getString(
+                                        R.string.commerce_buy_land_rejected,
+                                        context.getString(R.string.commerce_buy_land_disconnected),
                                     )
+                                    submissionError = message
+                                    onStatus(message)
                                 }
                             }
                         },
