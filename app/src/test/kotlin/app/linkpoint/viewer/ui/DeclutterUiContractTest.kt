@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.ui
 
-import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Contract tests guarding the Lumiya-inspired UX & visual declutter pass across
@@ -93,17 +93,22 @@ class DeclutterUiContractTest {
         val engine = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt")
         val filament = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
         val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val sharedControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedHudControlCoordinator.kt")
         val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
 
         assertTrue("WorldRenderEngine must declare hudEditLayoutMode", engine.contains("var hudEditLayoutMode: Boolean"))
-        assertTrue("WorldRenderer must gate HUD touch gestures on hudEditLayoutMode", filament.contains("displayedHudId != null && hudEditLayoutMode"))
-        assertTrue("GlesWorldRenderer must gate HUD touch gestures on hudEditLayoutMode", gles.contains("displayedHudId != null && hudEditLayoutMode"))
+        assertTrue("SharedHudControlCoordinator must gate HUD touch gestures on hudEditLayoutMode", sharedControls.contains("displayedHudId != null && hudEditLayoutMode"))
+        assertTrue("WorldRenderer must wire SharedHudControlCoordinator.isHudEditActive", filament.contains("isHudEditActive = hudControls::isHudEditActive"))
+        assertTrue("GlesWorldRenderer must wire SharedHudControlCoordinator.isHudEditActive", gles.contains("isHudEditActive = hudControls::isHudEditActive"))
 
         val filamentTap = filament.substringAfter("private fun dispatchViewportTap(").substringBefore("val pose = lastCameraPose")
         val glesTap = gles.substringAfter("private fun dispatchViewportTap(").substringBefore("val pose = lastCameraPose")
-        assertTrue("WorldRenderer.dispatchViewportTap must only return early when HUD onTap handles the tap", filamentTap.contains("if (hudRenderer.onTap(") && filamentTap.contains("return true"))
+        val sharedTap = sharedControls.substringAfter("fun dispatchHudTap(").substringBefore("// ---- ViewportTouchController")
+        assertTrue("SharedHudControlCoordinator.dispatchHudTap must only return true when HUD onTap handles the tap", sharedTap.contains("if (onTap(") && sharedTap.contains("return true"))
+        assertTrue("SharedHudControlCoordinator.dispatchHudTap must return null on HUD miss so WorldPicker runs", sharedTap.contains("return null"))
+        assertTrue("WorldRenderer.dispatchViewportTap must delegate to SharedHudControlCoordinator.dispatchHudTap", filamentTap.contains("hudControls.dispatchHudTap("))
         assertFalse("WorldRenderer.dispatchViewportTap must not return false from HUD miss before WorldPicker", filamentTap.contains("return handled"))
-        assertTrue("GlesWorldRenderer.dispatchViewportTap must only return early when HUD onTap handles the tap", glesTap.contains("if (hudPass?.onTap(") && glesTap.contains("return true"))
+        assertTrue("GlesWorldRenderer.dispatchViewportTap must delegate to SharedHudControlCoordinator.dispatchHudTap", glesTap.contains("hudControls.dispatchHudTap("))
         assertFalse("GlesWorldRenderer.dispatchViewportTap must not return false from HUD miss before WorldPicker", glesTap.contains("return handled"))
 
         assertTrue("WorldScreen must expose Adjust HUD toggle button", world.contains("world_hud_adjust_toggle"))
