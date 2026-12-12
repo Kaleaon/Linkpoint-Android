@@ -13,6 +13,8 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.UdpAssetUploader
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
@@ -25,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,10 +66,14 @@ class LLWearableCodecAndUploadTest {
     )
 
     @Test
-    fun capsWantedRequestsUpdateWearableAgentInventory() {
-        assertTrue(
-            "Caps.WANTED must request UpdateWearableAgentInventory",
+    fun capsWantedExcludesNonexistentUpdateWearableCapabilities() {
+        assertFalse(
+            "Caps.WANTED must not request nonexistent UpdateWearableAgentInventory",
             "UpdateWearableAgentInventory" in Caps.WANTED,
+        )
+        assertFalse(
+            "Caps.WANTED must not request nonexistent UpdateAgentInventory",
+            "UpdateAgentInventory" in Caps.WANTED,
         )
     }
 
@@ -248,18 +255,16 @@ class LLWearableCodecAndUploadTest {
         val uploadedBodies = CopyOnWriteArrayList<ByteArray>()
         val http = buildMockHttp(
             calls = calls,
-            includeUpdateCap = true,
+            includeUpdateCap = false,
             assets = mapOf("bodypart_id=$shapeAssetId" to originalShape.serializeBytes()),
-            onUpdateUpload = { bytes ->
-                uploadedBodies += bytes
-                updatedShapeAssetId
-            },
         )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
-            session.connect(buildLogin(sim))
-            assertTrue(waitUntil { session.capabilities.value["UpdateWearableAgentInventory"] != null })
+            val login = buildLogin(sim)
+            val secureId = UUID.fromString(login.secureSessionId)
+            session.connect(login)
+            assertTrue(waitUntil { session.capabilities.value["ViewerAsset"] != null })
             session.fetchInventoryFolder(bodyPartsFolderId)
             sendAgentWearablesUpdate(
                 sim,
@@ -278,8 +283,26 @@ class LLWearableCodecAndUploadTest {
             val edited = loaded!!.withSliderNormalized(heightSpec, 0.85f)
             val editedVisualParams = edited.applyToVisualParams(VisualParams.defaultParams())
 
+            var derivedAssetId: UUID? = null
+            val responder = scope.launch {
+                assertTrue(waitUntil { sim.packets.any { it.first == Msg.AssetUploadRequest } })
+                val body = sim.packets.first { it.first == Msg.AssetUploadRequest }.second
+                val r = WireReader(body)
+                val txId = r.uuid()
+                val assetType = r.u8()
+                r.bool() // tempfile
+                r.bool() // storeLocal
+                val data = r.bin2()
+                uploadedBodies += data
+                val expectedAsset = UdpAssetUploader.deriveAssetId(txId, secureId)
+                derivedAssetId = expectedAsset
+                val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
+                sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+            }
+
             val newAsset = session.saveWearableInPlace(WearableType.SHAPE, edited, editedVisualParams)
-            assertEquals(updatedShapeAssetId, newAsset)
+            responder.join()
+            assertEquals(derivedAssetId, newAsset)
 
             // Uploaded payload must preserve unknown parameter 8888 and contain updated height 0.85.
             assertEquals(1, uploadedBodies.size)
@@ -287,13 +310,16 @@ class LLWearableCodecAndUploadTest {
             assertEquals(0.85f, uploadedWearable.parameters[33]!!, 1e-4f)
             assertEquals(0.33f, uploadedWearable.parameters[8888]!!, 1e-4f)
 
+            // UpdateInventoryItem must be sent after AssetUploadComplete.
+            assertTrue(waitUntil { sim.received.any { it == Msg.UpdateInventoryItem } })
+
             // Inventory item keeps same itemId (preserving My Outfits links) with updated assetId.
             val invItem = session.inventory.value.findItem(shapeItemId)
             assertNotNull(invItem)
-            assertEquals(updatedShapeAssetId, invItem!!.assetId)
+            assertEquals(derivedAssetId, invItem!!.assetId)
 
             // Worn wearables updated to new assetId.
-            assertEquals(updatedShapeAssetId, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId)
+            assertEquals(derivedAssetId, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId)
 
             // Outbound UDP packets include AgentIsNowWearing and AgentSetAppearance.
             assertTrue(waitUntil { sim.received.any { it == Msg.AgentIsNowWearing } })
@@ -469,7 +495,7 @@ class LLWearableCodecAndUploadTest {
     private fun buildLogin(sim: FakeSim) = LoginResult(
         agentId = sim.agent.toString(),
         sessionId = UUID.randomUUID().toString(),
-        secureSessionId = "",
+        secureSessionId = UUID.randomUUID().toString(),
         circuitCode = 99,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,

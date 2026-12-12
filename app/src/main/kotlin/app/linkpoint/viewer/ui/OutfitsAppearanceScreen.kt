@@ -1405,7 +1405,6 @@ private fun AppearanceEditorTab(host: ViewerHost) {
     val syncState by host.session.appearanceSyncState.collectAsState()
     val wornWearables by host.session.wornWearables.collectAsState()
     val inv by host.session.inventory.collectAsState()
-    val caps by host.session.capabilities.collectAsState()
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     val isConnected = connState == ConnectionState.CONNECTED
@@ -1544,12 +1543,10 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                 seedVisualParams = params,
             )
     val isSlotDirty = selectedSlot in dirtySlots
-    val hasUpdateCap = !caps["UpdateWearableAgentInventory"].isNullOrBlank()
-    val hasShapeUpdateCap = !caps["UpdateAgentInventory"].isNullOrBlank()
     val canModify = wornEntry != null && host.session.canModifyWearable(selectedSlot)
     val canSaveInPlace =
-        wornEntry != null && canModify &&
-            (hasUpdateCap || (selectedSlot == WearableType.SHAPE && hasShapeUpdateCap))
+        isConnected && wornEntry != null && canModify &&
+            host.session.canSaveWearableInPlace(selectedSlot)
 
     fun applyPreview(
         nextWearable: LLWearable,
@@ -1709,10 +1706,6 @@ private fun AppearanceEditorTab(host: ViewerHost) {
 
             !canModify -> {
                 stringResource(R.string.settings_outfits_appearance_no_modify_hint)
-            }
-
-            !hasUpdateCap && !(selectedSlot == WearableType.SHAPE && hasShapeUpdateCap) -> {
-                stringResource(R.string.settings_outfits_appearance_copy_only_hint)
             }
 
             else -> {
@@ -1996,29 +1989,25 @@ private fun AppearanceEditorTab(host: ViewerHost) {
                                 isSlotDirty && canSaveInPlace && !savingWearable && !isSyncActive &&
                                     !loadingWearable,
                                 onClick = {
-                                    if (selectedSlot == WearableType.SHAPE && !hasUpdateCap) {
-                                        launchShapeSync(saveAsNew = false)
-                                    } else {
-                                        savingWearable = true
-                                        errorMessage = null
-                                        statusMessage = null
-                                        scope.launch {
-                                            try {
-                                                host.session.saveWearableInPlace(selectedSlot, activeWearable, params)
-                                                savedBySlot = savedBySlot + (selectedSlot to activeWearable)
-                                                savedVisualParams = params.copyOf()
-                                                dirtySlots = dirtySlots - selectedSlot
-                                                if (dirtySlots.isEmpty()) {
-                                                    host.session.setAppearanceEditingDirty(false)
-                                                }
-                                                statusMessage = "Saved ${selectedSlot.label}"
-                                            } catch (e: CancellationException) {
-                                                throw e
-                                            } catch (e: Exception) {
-                                                errorMessage = e.message ?: "Could not save wearable"
-                                            } finally {
-                                                savingWearable = false
+                                    savingWearable = true
+                                    errorMessage = null
+                                    statusMessage = null
+                                    scope.launch {
+                                        try {
+                                            host.session.saveWearableInPlace(selectedSlot, activeWearable, params)
+                                            savedBySlot = savedBySlot + (selectedSlot to activeWearable)
+                                            savedVisualParams = params.copyOf()
+                                            dirtySlots = dirtySlots - selectedSlot
+                                            if (dirtySlots.isEmpty()) {
+                                                host.session.setAppearanceEditingDirty(false)
                                             }
+                                            statusMessage = "Saved ${selectedSlot.label}"
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            errorMessage = e.message ?: "Could not save wearable"
+                                        } finally {
+                                            savingWearable = false
                                         }
                                     }
                                 },
