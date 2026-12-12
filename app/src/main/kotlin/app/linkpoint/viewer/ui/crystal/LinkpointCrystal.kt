@@ -1,24 +1,24 @@
 package app.linkpoint.viewer.ui.crystal
 
-import android.provider.Settings
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.platform.LocalContext
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
 object LinkpointCrystalDefaults {
     const val DEFAULT_CONTENT_DESCRIPTION = "Linkpoint crystal logo"
+    const val BOUNDED_DURATION_MS = 4_200
 
     fun shouldAnimate(animated: Boolean, animatorDurationScale: Float): Boolean =
         animated && !CrystalLoaderDefaults.isReducedMotion(animatorDurationScale)
@@ -34,13 +34,8 @@ fun LinkpointCrystal(
     animated: Boolean = true,
     contentDescription: String? = LinkpointCrystalDefaults.DEFAULT_CONTENT_DESCRIPTION,
 ) {
-    val context = LocalContext.current
-    val animatorScale = remember(context) {
-        runCatching {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-        }.getOrDefault(1f)
-    }
-    val shouldAnimate = LinkpointCrystalDefaults.shouldAnimate(animated, animatorScale)
+    val reducedMotion = rememberReducedMotionEnabled()
+    val shouldAnimate = animated && !reducedMotion
     val colorScheme = MaterialTheme.colorScheme
 
     val pri = colorScheme.primary
@@ -111,22 +106,23 @@ fun LinkpointCrystal(
     val faceStroke = remember { Stroke(width = 1.5f, join = StrokeJoin.Round, cap = StrokeCap.Round) }
     val baseStroke = remember { Stroke(width = 1.5f, join = StrokeJoin.Round) }
 
-    // Hardware-accelerated animation transition for orbiting motes unless disabled or reduced motion is active
-    val orbitAngle = if (shouldAnimate) {
-        val transition = rememberInfiniteTransition(label = "LinkpointCrystalTransition")
-        val angle by transition.animateFloat(
-            initialValue = 0f,
+    // Bounded Animatable orbit cycle (< 4.5s) unless disabled or reduced motion is active
+    val orbitAnim = remember { Animatable(0f) }
+    LaunchedEffect(shouldAnimate) {
+        if (!shouldAnimate) {
+            orbitAnim.snapTo(0f)
+            return@LaunchedEffect
+        }
+        orbitAnim.snapTo(0f)
+        orbitAnim.animateTo(
             targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 6000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
+            animationSpec = tween(
+                durationMillis = LinkpointCrystalDefaults.BOUNDED_DURATION_MS,
+                easing = LinearEasing,
             ),
-            label = "orbitAngle"
         )
-        angle
-    } else {
-        0f
     }
+    val orbitAngle = if (shouldAnimate) orbitAnim.value else 0f
 
     val paths = CrystalGeometry.paths
 
