@@ -25,7 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -425,7 +425,7 @@ fun BuyLandModal(
                                     Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
                                     Spacer(Modifier.width(4.dp))
                                     Icon(
-                                        imageVector = Icons.Filled.OpenInNew,
+                                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -542,7 +542,7 @@ fun BuyLandModal(
                                     ThemedButton(
                                         onClick = {
                                             if (covenant == null) {
-                                                runCatching { session.requestEstateCovenant() }
+                                                val _ = runCatching { session.requestEstateCovenant() }
                                             }
                                             covenantRetryNonce++
                                         },

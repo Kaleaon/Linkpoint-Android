@@ -431,14 +431,14 @@ object StreamUrlResolver {
     fun buildCandidates(rawUrl: String): ResolvedStream {
         val trimmed = rawUrl.trim()
         val fallbacks = ArrayList<String>()
-        runCatching {
+        val _ = runCatching {
             val uri = URI(trimmed)
             val path = uri.path.orEmpty()
             if ((path.isEmpty() || path == "/") && !trimmed.endsWith(";")) {
                 val shoutcastUrl = if (trimmed.endsWith("/")) "${trimmed};" else "$trimmed/;"
                 fallbacks += shoutcastUrl
             }
-        }.getOrNull()
+        }
         return ResolvedStream(
             streamUrl = trimmed,
             isHls = isHlsUrl(trimmed),

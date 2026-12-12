@@ -55,7 +55,7 @@ internal class CofSyncCoordinator(
             ensureCofLoadedLocked(cofId)
             val result = removeLinksByIdsLocked(cofId, linkItemIds)
             if (requestBake) {
-                onRequestServerSideBakeLocked()
+                val _ = onRequestServerSideBakeLocked()
             }
             result
         }
@@ -81,7 +81,7 @@ internal class CofSyncCoordinator(
                     }.map { it.id }
             val result = removeLinksByIdsLocked(cofId, matchingIds)
             if (requestBake) {
-                onRequestServerSideBakeLocked()
+                val _ = onRequestServerSideBakeLocked()
             }
             result
         }
@@ -250,7 +250,7 @@ internal class CofSyncCoordinator(
             }
 
             if (requestBake) {
-                onRequestServerSideBakeLocked()
+                val _ = onRequestServerSideBakeLocked()
             }
 
             allSucceeded
