@@ -61,9 +61,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,8 +100,26 @@ internal object MapScreenAccessibility {
     }
 
     fun buildMapGridSemantics(description: String): SemanticsPropertyReceiver.() -> Unit = {
-        role = Role.Image
-        contentDescription = description
+        paneTitle = description
+    }
+
+    fun formatTileContentDescription(
+        regionName: String?,
+        gridX: Int,
+        gridY: Int,
+        isCurrent: Boolean,
+        isOnline: Boolean,
+    ): String {
+        if (!isOnline) {
+            return "Offline water tile at $gridX, $gridY"
+        }
+        val cleanName = regionName?.trim()?.takeIf { it.isNotEmpty() }
+        val base = if (cleanName != null) {
+            "$cleanName, grid $gridX, $gridY"
+        } else {
+            "Region at grid $gridX, $gridY"
+        }
+        return if (isCurrent) "$base, current region" else base
     }
 
     /** Convert a tap offset inside a map tile to clamped local region coordinates (1..254). */
@@ -148,7 +167,7 @@ internal object MapScreenAccessibility {
 }
 
 internal fun Modifier.mapGridSummarySemantics(description: String): Modifier =
-    this.clearAndSetSemantics(MapScreenAccessibility.buildMapGridSemantics(description))
+    this.semantics(properties = MapScreenAccessibility.buildMapGridSemantics(description))
 
 /** Visible region-grid bounds covered by the current [WorldMapViewport]. */
 internal data class GridBounds(val minX: Int, val maxX: Int, val minY: Int, val maxY: Int)
@@ -540,6 +559,38 @@ fun MapScreen(host: ViewerHost) {
                         val block = mapBlocks[gx to gy]
                         val isOnline = isCurrent || MapTiles.isBlockOnline(block)
                         val tileUrl = if (isOnline) MapTiles.tileUrl(gx, gy, mapServerUrl) else null
+                        val tileRegionName = block?.name?.takeIf { it.isNotBlank() }
+                            ?: if (isCurrent) r.name?.takeIf { it.isNotBlank() } else null
+                        val tileDescription = MapScreenAccessibility.formatTileContentDescription(
+                            regionName = tileRegionName,
+                            gridX = gx,
+                            gridY = gy,
+                            isCurrent = isCurrent,
+                            isOnline = isOnline,
+                        )
+                        val selectTileCoords: (Float, Float) -> Unit = { localX, localY ->
+                            if (isOnline) {
+                                val resolvedName = tileRegionName ?: "Region $gx, $gy"
+                                val resolvedAccess = block?.access ?: if (isCurrent) r.access else null
+                                val hit = MapTapResult.OnlineRegion(
+                                    gridX = gx,
+                                    gridY = gy,
+                                    localX = localX,
+                                    localY = localY,
+                                    regionName = resolvedName,
+                                    access = resolvedAccess,
+                                    regionHandle = MapScreenAccessibility.regionHandleForGrid(gx, gy),
+                                )
+                                selectedTarget = hit
+                                val curZ = (host.session.agentPosition.value?.z ?: 30f).toInt()
+                                destination = "${hit.regionName}/${hit.localX.toInt()}/${hit.localY.toInt()}/$curZ"
+                            } else {
+                                selectedTarget = null
+                                scope.launch {
+                                    snack.showSnackbar("Offline / Water ($gx, $gy) — teleport unavailable")
+                                }
+                            }
+                        }
 
                         Box(
                             modifier = Modifier
@@ -549,6 +600,25 @@ fun MapScreen(host: ViewerHost) {
                                     width = if (isCurrent) 2.dp else 0.5.dp,
                                     color = if (isCurrent) cs.primary else cs.outlineVariant.copy(alpha = 0.3f),
                                 )
+                                .pointerInput(gx, gy, isOnline, block, r.handle) {
+                                    detectTapGestures { offset ->
+                                        val (localX, localY) = MapScreenAccessibility.tileTapToLocalCoords(
+                                            tapX = offset.x,
+                                            tapY = offset.y,
+                                            tileWidth = size.width.toFloat(),
+                                            tileHeight = size.height.toFloat(),
+                                        )
+                                        selectTileCoords(localX, localY)
+                                    }
+                                }
+                                .semantics { contentDescription = tileDescription }
+                                .clickable(
+                                    enabled = isOnline,
+                                    role = Role.Button,
+                                    onClickLabel = "Select region center for teleport",
+                                ) {
+                                    selectTileCoords(128f, 128f)
+                                }
                                 .testTag("map_tile_${gx}_${gy}"),
                         ) {
                             if (isOnline) {
