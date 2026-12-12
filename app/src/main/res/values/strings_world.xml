@@ -289,7 +289,12 @@
     <string name="world_world_down">Down</string>
     <string name="world_world_cam">Cam</string>
     <string name="world_world_fly">Fly</string>
-    <string name="world_world_none">None</string>
+    <string name="world_hud_show_all">Show All</string>
+    <string name="world_hud_hide_all">Hide All</string>
+    <string name="world_hud_shown_badge">Shown</string>
+    <string name="world_hud_hidden_badge">Hidden</string>
+    <string name="world_hud_action_adjust">Adjust</string>
+    <string name="world_hud_action_detach">Detach</string>
     <string name="world_world_menu">Menu</string>
     <string name="world_world_capturing_360_panorama">Capturing 360° Panorama</string>
     <string name="world_world_holding_steady_display_while_6">Holding steady display while 6 cubemap views are rendered…</string>
