@@ -537,21 +537,17 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
             }
         } else {
             val unreadChatCount = rememberChatUnreadCount(session = session, selectedTab = tab)
-            val unreadLocal by session.unreadLocalChat.collectAsState()
-            val unreadIms by session.unreadImCounts.collectAsState()
-            val unreadGroups by session.unreadGroupCounts.collectAsState()
+            val chatUnread by session.chatUnreadState.collectAsState()
             val unreadNotices by session.unreadNoticeCount.collectAsState()
             val pendingOffers by session.offers.collectAsState()
             val tabBadges = remember(
-                unreadLocal,
-                unreadIms,
-                unreadGroups,
+                chatUnread,
                 unreadChatCount,
                 unreadNotices,
                 pendingOffers.size,
             ) {
                 mapOf(
-                    Tab.CHAT to maxOf(unreadLocal + unreadIms.values.sum() + unreadGroups.values.sum(), unreadChatCount),
+                    Tab.CHAT to maxOf(chatUnread.totalCount, unreadChatCount),
                     Tab.PEOPLE to (unreadNotices + pendingOffers.size),
                 )
             }

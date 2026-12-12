@@ -65,9 +65,12 @@ import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.LoadUrlValidationResult
+import app.linkpoint.core.model.LoadUrlValidator
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.model.ViewerNotice
@@ -618,6 +621,29 @@ class ViewerHost(
 
     fun openWebLinkCaution(record: app.linkpoint.core.model.NotificationRecord) {
         notificationPresentation.openWebLinkCaution(record)
+    }
+
+    fun openWebLinkCaution(url: String, senderName: String? = null, body: String = "") {
+        val validation = LoadUrlValidator.validate(url)
+        val resolvedUrl = (validation as? LoadUrlValidationResult.Valid)?.url ?: url.trim()
+        val resolvedHost = (validation as? LoadUrlValidationResult.Valid)?.host
+        val cleanSender = senderName?.trim().orEmpty()
+        openWebLinkCaution(
+            NotificationRecord(
+                id = "chat_link_${System.nanoTime()}",
+                category = NotificationCategory.LINKS,
+                kind = NotificationKind.WEB_LINK,
+                title = "Web link in chat",
+                subtitle = cleanSender,
+                body = body,
+                timestampMs = System.currentTimeMillis(),
+                status = NotificationStatus.READ,
+                requiresCaution = true,
+                url = resolvedUrl,
+                host = resolvedHost,
+                senderName = cleanSender.takeIf { it.isNotEmpty() },
+            ),
+        )
     }
 
     fun dismissWebLinkCaution(markRead: Boolean = true) {
