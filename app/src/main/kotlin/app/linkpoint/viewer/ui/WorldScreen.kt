@@ -1076,7 +1076,7 @@ fun WorldScreen(
     LaunchedEffect(host.worldInput, isActive, renderer) {
         if (!isActive) return@LaunchedEffect
         host.worldInput.movementPulses.collect { action ->
-            when (action) {
+            when (remapHardwareMovementPulseForCameraMode(renderer.cameraRig.mode, action)) {
                 WorldAction.MOVE_FORWARD -> pulseForwardStep(1, durationMs = KEY_TAP_PULSE_MS)
                 WorldAction.MOVE_BACKWARD -> pulseForwardStep(-1, durationMs = KEY_TAP_PULSE_MS)
                 WorldAction.STRAFE_LEFT -> pulseStrafeStep(1, durationMs = KEY_TAP_PULSE_MS)
@@ -4238,6 +4238,19 @@ internal fun remapHardwareMoveAxesForCameraMode(
         strafeAxis = moveStrafe,
         turnAxis = turnYaw,
     )
+}
+
+internal fun remapHardwareMovementPulseForCameraMode(
+    mode: CameraMode,
+    action: WorldAction,
+): WorldAction = if (mode == CameraMode.MOUSELOOK) {
+    when (action) {
+        WorldAction.TURN_LEFT -> WorldAction.STRAFE_LEFT
+        WorldAction.TURN_RIGHT -> WorldAction.STRAFE_RIGHT
+        else -> action
+    }
+} else {
+    action
 }
 
 internal fun shouldShowReleaseKeysChip(scriptControls: ScriptControlState): Boolean = scriptControls.hasCapturedControls
