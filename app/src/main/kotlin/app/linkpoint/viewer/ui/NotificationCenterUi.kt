@@ -3,6 +3,10 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
 import androidx.activity.compose.BackHandler
@@ -39,6 +43,7 @@ import androidx.compose.foundation.verticalScroll
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.GppMaybe
@@ -89,6 +94,7 @@ import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationOfferSubtype
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.ViewerHost
@@ -546,6 +552,8 @@ fun LoadUrlCautionModal(
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val validation = remember(item.url) { LoadUrlValidator.validate(item.url) }
+    var launchError by remember(item.id, item.url) { mutableStateOf<String?>(null) }
+    var linkCopied by remember(item.id, item.url) { mutableStateOf(false) }
 
     Dialog(onDismissRequest = { host.dismissWebLinkCaution(markRead = true) }) {
         Surface(
@@ -657,6 +665,49 @@ fun LoadUrlCautionModal(
                     }
                 }
 
+                launchError?.let { errMsg ->
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = cs.errorContainer,
+                        contentColor = cs.onErrorContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .linkpointPoliteStatus()
+                            .testTag("load_url_launch_error"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = errMsg,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            val validUrl = (validation as? LoadUrlValidationResult.Valid)?.url ?: item.url
+                            ThemedButton(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    cm?.setPrimaryClip(ClipData.newPlainText("Web Link", validUrl))
+                                    linkCopied = true
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("load_url_copy_link"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ContentCopy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (linkCopied) "Link Copied" else "Copy Link")
+                            }
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -675,15 +726,23 @@ fun LoadUrlCautionModal(
                         enabled = validation is LoadUrlValidationResult.Valid,
                         onClick = {
                             val valid = validation as? LoadUrlValidationResult.Valid ?: return@ThemedButton
-                            val launched = runCatching {
+                            launchError = null
+                            linkCopied = false
+                            runCatching {
                                 val intent = Intent(Intent.ACTION_VIEW, valid.url.toUri()).apply {
                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 }
                                 context.startActivity(intent)
                             }.onSuccess {
                                 host.session.markWebLinkOpened(item.id)
-                            }.isSuccess
-                            host.dismissWebLinkCaution(markRead = !launched)
+                                host.dismissWebLinkCaution(markRead = false)
+                            }.onFailure { err ->
+                                launchError = when (err) {
+                                    is ActivityNotFoundException -> "No browser app is available to open this link."
+                                    else -> err.message?.takeIf { it.isNotBlank() }
+                                        ?: "Could not open link in an external browser."
+                                }
+                            }
                         },
                         modifier = Modifier
                             .weight(1f)
