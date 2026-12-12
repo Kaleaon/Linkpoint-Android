@@ -3214,7 +3214,7 @@ fun WorldScreen(
                             ThemedHudChip(
                                 label = stringResource(R.string.settings_outfits_appearance_body_shape),
                                 icon = Icons.Filled.Tune,
-                                active = activeTool == ActiveWorldTool.BODY_SHAPE,
+                                checked = activeTool == ActiveWorldTool.BODY_SHAPE,
                                 accent = cs.primary,
                                 onClick = {
                                     selectedPick = null
