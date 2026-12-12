@@ -204,6 +204,10 @@
     <string name="shell_login_aero_glass_grid_access">Aero Glass · Grid Access</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMB™ Cross Media · Grid Access</string>
     <string name="shell_login_linkpoint_aqua_sign_in">Linkpoint Aqua — Sign In</string>
+    <string name="shell_login_swiss_grid_access">01 · GRID ACCESS</string>
+    <string name="shell_login_brutalist_grid_access">GRID ACCESS // LINKPOINT</string>
+    <string name="shell_login_skeuomorph_grid_access">Linkpoint · Grid Sign-In</string>
+    <string name="shell_login_cyberpunk_grid_access">NETLINK // GRID AUTH</string>
     <string name="shell_login_saved_accounts">Saved Accounts</string>
     <string name="shell_login_grid">Grid</string>
     <string name="shell_login_add_custom_grid">Add custom grid</string>

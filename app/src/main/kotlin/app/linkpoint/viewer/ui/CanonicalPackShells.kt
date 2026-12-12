@@ -74,8 +74,8 @@ internal fun SwissGridShell(
                     .background(cs.primary),
             )
             Spacer(Modifier.height(12.dp))
-            Tab.entries.forEach { t ->
-                val active = state.selectedTab == t
+            NavDestination.ALL_ITEMS.forEach { dest ->
+                val active = state.selectedDestination == dest
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -83,23 +83,23 @@ internal fun SwissGridShell(
                         .background(if (active) cs.surfaceContainerHigh else cs.surfaceContainerLow)
                         .selectable(
                             selected = active,
-                            onClick = { state.onSelectTab(t) },
+                            onClick = { state.onSelectDestination(dest) },
                             role = Role.Tab,
                         )
                         .padding(vertical = 8.dp, horizontal = 4.dp)
-                        .testTag("nav_tab_${t.name.lowercase()}"),
+                        .testTag("nav_tab_${dest.testTagKey}"),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     ShellBadgedTabIcon(
-                        tab = t,
-                        badgeCount = state.badgeCount(t),
+                        destination = dest,
+                        badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
                         tint = if (active) cs.primary else cs.onSurfaceVariant,
                         iconSize = 20.dp,
                         active = active,
                     )
                     Text(
-                        text = localizedTabLabel(t),
+                        text = localizedTabLabel(dest, useRailLabel = true),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                         color = if (active) cs.primary else cs.onSurfaceVariant,
@@ -160,8 +160,8 @@ internal fun BrutalistShell(
                     .background(cs.surface)
                     .testTag("shell_brutalist_rail"),
             ) {
-                Tab.entries.forEach { t ->
-                    val active = state.selectedTab == t
+                NavDestination.ALL_ITEMS.forEach { dest ->
+                    val active = state.selectedDestination == dest
                     Surface(
                         shape = RectangleShape,
                         color = if (active) cs.primary else cs.surface,
@@ -172,10 +172,10 @@ internal fun BrutalistShell(
                             .defaultMinSize(minHeight = 52.dp)
                             .selectable(
                                 selected = active,
-                                onClick = { state.onSelectTab(t) },
+                                onClick = { state.onSelectDestination(dest) },
                                 role = Role.Tab,
                             )
-                            .testTag("nav_tab_${t.name.lowercase()}"),
+                            .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
                         Column(
                             modifier = Modifier.padding(6.dp),
@@ -183,14 +183,14 @@ internal fun BrutalistShell(
                             verticalArrangement = Arrangement.Center,
                         ) {
                             ShellBadgedTabIcon(
-                                tab = t,
-                                badgeCount = state.badgeCount(t),
+                                destination = dest,
+                                badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
                                 tint = if (active) cs.onPrimary else cs.onSurface,
                                 iconSize = 18.dp,
                                 active = active,
                             )
                             Text(
-                                text = localizedTabLabel(t, ShellTabLabelCasing.UPPERCASE),
+                                text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -234,8 +234,8 @@ internal fun BrutalistShell(
                         .selectableGroup()
                         .testTag("shell_brutalist_bar"),
                 ) {
-                    Tab.entries.forEach { t ->
-                        val active = state.selectedTab == t
+                    NavDestination.COMPACT_ITEMS.forEach { dest ->
+                        val active = state.selectedDestination.compactSelection() == dest
                         Surface(
                             shape = RectangleShape,
                             color = if (active) cs.primary else cs.surface,
@@ -246,11 +246,11 @@ internal fun BrutalistShell(
                                 .defaultMinSize(minHeight = 52.dp)
                                 .selectable(
                                     selected = active,
-                                    onClick = { state.onSelectTab(t) },
+                                    onClick = { state.onSelectDestination(dest) },
                                     role = Role.Tab,
                                 )
                                 .semantics { selected = active }
-                                .testTag("nav_tab_${t.name.lowercase()}"),
+                                .testTag("nav_tab_${dest.testTagKey}"),
                         ) {
                             Column(
                                 modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp),
@@ -258,14 +258,14 @@ internal fun BrutalistShell(
                                 verticalArrangement = Arrangement.Center,
                             ) {
                                 ShellBadgedTabIcon(
-                                    tab = t,
-                                    badgeCount = state.badgeCount(t),
+                                    destination = dest,
+                                    badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
                                     tint = if (active) cs.onPrimary else cs.onSurface,
                                     iconSize = 18.dp,
                                     active = active,
                                 )
                                 Text(
-                                    text = localizedTabLabel(t, ShellTabLabelCasing.UPPERCASE),
+                                    text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -315,8 +315,8 @@ internal fun SkeuomorphShell(
                     contentPadding = PaddingValues(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Tab.entries.forEach { t ->
-                        val active = state.selectedTab == t
+                    NavDestination.ALL_ITEMS.forEach { dest ->
+                        val active = state.selectedDestination == dest
                         val tabShape = MaterialTheme.shapes.small
                         Surface(
                             shape = tabShape,
@@ -329,10 +329,10 @@ internal fun SkeuomorphShell(
                                 .clip(tabShape)
                                 .selectable(
                                     selected = active,
-                                    onClick = { state.onSelectTab(t) },
+                                    onClick = { state.onSelectDestination(dest) },
                                     role = Role.Tab,
                                 )
-                                .testTag("nav_tab_${t.name.lowercase()}"),
+                                .testTag("nav_tab_${dest.testTagKey}"),
                         ) {
                             Column(
                                 modifier = Modifier.padding(6.dp),
@@ -340,14 +340,14 @@ internal fun SkeuomorphShell(
                                 verticalArrangement = Arrangement.Center,
                             ) {
                                 ShellBadgedTabIcon(
-                                    tab = t,
-                                    badgeCount = state.badgeCount(t),
+                                    destination = dest,
+                                    badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
                                     tint = if (active) cs.onPrimary else cs.onSurface,
                                     iconSize = 18.dp,
                                     active = active,
                                 )
                                 Text(
-                                    text = localizedTabLabel(t),
+                                    text = localizedTabLabel(dest, useRailLabel = true),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
@@ -399,8 +399,8 @@ internal fun SkeuomorphShell(
                             .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Tab.entries.forEach { t ->
-                            val active = state.selectedTab == t
+                        NavDestination.COMPACT_ITEMS.forEach { dest ->
+                            val active = state.selectedDestination.compactSelection() == dest
                             val tabShape = MaterialTheme.shapes.small
                             Surface(
                                 shape = tabShape,
@@ -413,11 +413,11 @@ internal fun SkeuomorphShell(
                                     .clip(tabShape)
                                     .selectable(
                                         selected = active,
-                                        onClick = { state.onSelectTab(t) },
+                                        onClick = { state.onSelectDestination(dest) },
                                         role = Role.Tab,
                                     )
                                     .semantics { selected = active }
-                                    .testTag("nav_tab_${t.name.lowercase()}"),
+                                    .testTag("nav_tab_${dest.testTagKey}"),
                             ) {
                                 Column(
                                     modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp),
@@ -425,14 +425,14 @@ internal fun SkeuomorphShell(
                                     verticalArrangement = Arrangement.Center,
                                 ) {
                                     ShellBadgedTabIcon(
-                                        tab = t,
-                                        badgeCount = state.badgeCount(t),
+                                        destination = dest,
+                                        badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
                                         tint = if (active) cs.onPrimary else cs.onSurfaceVariant,
                                         iconSize = 18.dp,
                                         active = active,
                                     )
                                     Text(
-                                        text = localizedTabLabel(t),
+                                        text = localizedTabLabel(dest),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                         maxLines = 1,
@@ -484,8 +484,8 @@ internal fun CyberpunkShell(
                     .height(3.dp)
                     .background(cs.primary),
             )
-            Tab.entries.forEach { t ->
-                val active = state.selectedTab == t
+            NavDestination.ALL_ITEMS.forEach { dest ->
+                val active = state.selectedDestination == dest
                 Surface(
                     shape = chamfer,
                     color = if (active) cs.primaryContainer else cs.surfaceContainer,
@@ -500,10 +500,10 @@ internal fun CyberpunkShell(
                         .clip(chamfer)
                         .selectable(
                             selected = active,
-                            onClick = { state.onSelectTab(t) },
+                            onClick = { state.onSelectDestination(dest) },
                             role = Role.Tab,
                         )
-                        .testTag("nav_tab_${t.name.lowercase()}"),
+                        .testTag("nav_tab_${dest.testTagKey}"),
                 ) {
                     Column(
                         modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp),
@@ -511,14 +511,14 @@ internal fun CyberpunkShell(
                         verticalArrangement = Arrangement.Center,
                     ) {
                         ShellBadgedTabIcon(
-                            tab = t,
-                            badgeCount = state.badgeCount(t),
+                            destination = dest,
+                            badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
                             tint = if (active) cs.onPrimaryContainer else cs.secondary,
                             iconSize = 18.dp,
                             active = active,
                         )
                         Text(
-                            text = localizedTabLabel(t, ShellTabLabelCasing.UPPERCASE),
+                            text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
