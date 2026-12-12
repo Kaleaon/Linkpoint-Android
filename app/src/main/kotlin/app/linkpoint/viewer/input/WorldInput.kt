@@ -54,6 +54,7 @@ enum class WorldAction(
     FOCUS_CHAT("Focus Local Chat", ActionCategory.INTERFACE),
     TOGGLE_ZEN_HUD("Hide / Show HUD", ActionCategory.INTERFACE),
     OPEN_QUICK_MENU("Open Quick Menu", ActionCategory.INTERFACE),
+    TOGGLE_MASTER_MUTE("Mute / Unmute All Audio", ActionCategory.INTERFACE),
 }
 
 /** A keyboard chord: Android KeyEvent keyCode + modifier flags. */
@@ -406,6 +407,7 @@ data class InputConfig(
             WorldAction.FOCUS_CHAT to listOf(KeyChord(KeyEvent.KEYCODE_ENTER)),
             WorldAction.TOGGLE_ZEN_HUD to listOf(KeyChord(KeyEvent.KEYCODE_H, ctrl = true, alt = true)),
             WorldAction.OPEN_QUICK_MENU to listOf(KeyChord(KeyEvent.KEYCODE_F, ctrl = true)),
+            WorldAction.TOGGLE_MASTER_MUTE to listOf(KeyChord(KeyEvent.KEYCODE_M, alt = true)),
         )
 
         /** Standard twin-stick Bluetooth/USB gamepad defaults matching Second Life controls. */
@@ -592,6 +594,9 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
     private val _axes = MutableStateFlow(InputAxesState())
     val axes: StateFlow<InputAxesState> = _axes.asStateFlow()
 
+    private val _hardwareActive = MutableStateFlow(false)
+    val hardwareActive: StateFlow<Boolean> = _hardwareActive.asStateFlow()
+
     private val _actions = MutableSharedFlow<WorldAction>(extraBufferCapacity = 32)
     /** One-shot discrete actions (Toggle Fly, Toggle Mouselook, Interact, Reset Camera, etc.). */
     val actions: SharedFlow<WorldAction> = _actions.asSharedFlow()
@@ -734,6 +739,54 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         )
     }
 
+    /**
+     * Global keyboard shortcut fallback invoked by `MainActivity` when [onKeyEvent] did not consume
+     * the event (for example on `LoginScreen`, non-World tabs, overlays, or unfocused 3D viewport).
+     * Never fires while key rebind capture is active or when a bare key is typed inside a text field.
+     */
+    fun tryConsumeGlobalAction(
+        event: KeyEvent,
+        targetAction: WorldAction,
+        onTriggered: () -> Unit,
+    ): Boolean {
+        val keyCode = event.keyCode
+        if (isGamepadSource(event.source) || isGamepadButtonCode(keyCode)) return false
+        return dispatchGlobalActionDirect(
+            keyCode = keyCode,
+            down = event.action == KeyEvent.ACTION_DOWN,
+            repeatCount = event.repeatCount,
+            shift = event.isShiftPressed,
+            ctrl = event.isCtrlPressed,
+            alt = event.isAltPressed,
+            targetAction = targetAction,
+            onTriggered = onTriggered,
+        )
+    }
+
+    /** Pure-Kotlin global shortcut helper shared with JVM unit tests. */
+    fun dispatchGlobalActionDirect(
+        keyCode: Int,
+        down: Boolean,
+        repeatCount: Int = 0,
+        shift: Boolean = false,
+        ctrl: Boolean = false,
+        alt: Boolean = false,
+        targetAction: WorldAction,
+        onTriggered: () -> Unit,
+    ): Boolean {
+        if (captureListener != null) return false
+        val cfg = _config.value
+        if (!cfg.keyboardEnabled) return false
+        // Avoid hijacking unmodified typing inside text fields if the user rebounds a global action to a bare key.
+        if (_textInputFocused && !alt && !ctrl) return false
+        val matched = resolveKeyboardBinding(cfg, keyCode, shift, ctrl, alt)?.first
+        if (matched != targetAction) return false
+        if (down && repeatCount == 0) {
+            onTriggered()
+        }
+        return true
+    }
+
     /** Called by MainActivity.dispatchGenericMotionEvent for analog sticks, triggers, & D-pad HAT axes. */
     fun onGenericMotionEvent(event: MotionEvent): Boolean {
         val isJoystick = (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
@@ -874,6 +927,26 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
             return false
         }
 
+        applyAnalogAxes(
+            lx = lx,
+            ly = ly,
+            rx = rx,
+            ry = ry,
+            lt = lt,
+            rt = rt,
+        )
+        return true
+    }
+
+    /** Pure-Kotlin helper used by [dispatchMotionDirect] and JVM unit tests to apply shaped analog stick/trigger axes. */
+    internal fun applyAnalogAxes(
+        lx: Float,
+        ly: Float,
+        rx: Float = 0f,
+        ry: Float = 0f,
+        lt: Float = 0f,
+        rt: Float = 0f,
+    ) {
         leftStickX = lx
         leftStickY = ly
         rightStickX = rx
@@ -882,7 +955,6 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         rightTrigger = rt
         lastHardwareMs = System.currentTimeMillis()
         recomputeAxes()
-        return true
     }
 
     private fun updateVirtualPadButton(
@@ -1183,6 +1255,8 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         if (WorldAction.ZOOM_OUT in heldActions && (l2Action != WorldAction.ZOOM_OUT || leftTrigger <= 0.1f)) zoom -= 1f
 
         val recentHw = (System.currentTimeMillis() - lastHardwareMs) < 10_000L
+        val isHardwareActive = recentHw || _connectedGamepads.value.isNotEmpty()
+        _hardwareActive.value = isHardwareActive
         _axes.value = InputAxesState(
             moveForward = fwd.coerceIn(-1f, 1f),
             moveStrafe = strafe.coerceIn(-1f, 1f),
@@ -1191,7 +1265,7 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
             lookYaw = lookYaw.coerceIn(-3f, 3f),
             lookPitch = lookPitch.coerceIn(-3f, 3f),
             zoomDelta = zoom.coerceIn(-1f, 1f),
-            hardwareActive = recentHw || _connectedGamepads.value.isNotEmpty(),
+            hardwareActive = isHardwareActive,
         )
     }
 
