@@ -270,32 +270,32 @@ fun SnapshotPreviewSheet(
     val sheetTitle = stringResource(R.string.snapshot_preview_title)
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(LocalLinkpoint.current.overlayScrim.copy(alpha = 0.55f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                enabled = canDismiss,
-                onClick = {
-                    activeUploadJob?.cancel()
-                    activeUploadJob = null
-                    onDismiss()
-                },
-            )
-            .testTag("snapshot_preview_backdrop"),
+        modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.BottomCenter,
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(LocalLinkpoint.current.overlayScrim.copy(alpha = 0.55f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    enabled = canDismiss,
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.world_snapshot_dismiss_cd),
+                    onClick = {
+                        activeUploadJob?.cancel()
+                        activeUploadJob = null
+                        onDismiss()
+                    },
+                )
+                .testTag("snapshot_preview_backdrop"),
+        )
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
                 .accessibleOverlayPane(sheetTitle)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                )
                 .testTag("snapshot_preview_sheet"),
             shape = LocalLinkpointLayout.current.topSheetShape(),
             color = cs.surfaceContainer.copy(alpha = 0.96f),
