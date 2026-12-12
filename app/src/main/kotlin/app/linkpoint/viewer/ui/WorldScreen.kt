@@ -13,6 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -92,6 +93,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -109,6 +111,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -129,7 +132,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -166,7 +171,9 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
+import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
@@ -531,6 +538,24 @@ fun WorldScreen(
     val aoRuntime by host.aoRuntime.collectAsState()
     var touchJoystickState by remember { mutableStateOf(TouchJoystickState.NEUTRAL) }
     var showHoverPopover by remember { mutableStateOf(false) }
+    val activeDrawerFocusRequester = remember { FocusRequester() }
+    val quickPrefsTriggerFocusRequester = remember { FocusRequester() }
+    val aoTriggerFocusRequester = remember { FocusRequester() }
+    val toolsMenuTriggerFocusRequester = remember { FocusRequester() }
+    val hoverTriggerFocusRequester = remember { FocusRequester() }
+    val hoverHeaderFocusRequester = remember { FocusRequester() }
+    val mcpKillChipFocusRequester = remember { FocusRequester() }
+    var lastToolTriggerFocus by remember { mutableStateOf<FocusRequester?>(null) }
+    var prevActiveTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
+    LaunchedEffect(activeTool) {
+        if (activeTool != ActiveWorldTool.NONE) {
+            val _ = runCatching { activeDrawerFocusRequester.requestFocus() }
+        } else if (prevActiveTool != ActiveWorldTool.NONE) {
+            val restoreTarget = lastToolTriggerFocus ?: toolsMenuTriggerFocusRequester
+            val _ = runCatching { restoreTarget.requestFocus() }
+        }
+        prevActiveTool = activeTool
+    }
     var camControlsExpanded by remember { mutableStateOf(false) }
     var diagnosticPickMode by remember { mutableStateOf(false) }
     var topHudHeightPx by remember { mutableIntStateOf(0) }
@@ -1801,9 +1826,13 @@ fun WorldScreen(
                             icon = Icons.Filled.Tune,
                             checked = activeTool == ActiveWorldTool.QUICK_PREFS,
                             accent = cs.primary,
-                            onClick = { toggleTool(ActiveWorldTool.QUICK_PREFS) },
+                            onClick = {
+                                lastToolTriggerFocus = quickPrefsTriggerFocusRequester
+                                toggleTool(ActiveWorldTool.QUICK_PREFS)
+                            },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
+                                .focusRequester(quickPrefsTriggerFocusRequester)
                                 .testTag("world_quick_prefs_chip"),
                         )
                         ThemedHudChip(
@@ -1811,9 +1840,13 @@ fun WorldScreen(
                             icon = Icons.AutoMirrored.Filled.DirectionsRun,
                             checked = aoRuntime.enabled || activeTool == ActiveWorldTool.AO,
                             accent = cs.secondary,
-                            onClick = { toggleTool(ActiveWorldTool.AO) },
+                            onClick = {
+                                lastToolTriggerFocus = aoTriggerFocusRequester
+                                toggleTool(ActiveWorldTool.AO)
+                            },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
+                                .focusRequester(aoTriggerFocusRequester)
                                 .testTag("world_ao_chip"),
                         )
                         ThemedHudChip(
@@ -1821,9 +1854,13 @@ fun WorldScreen(
                             icon = Icons.Filled.Apps,
                             checked = secondaryToolActive,
                             accent = cs.tertiary,
-                            onClick = { toggleTool(ActiveWorldTool.TOOLS_MENU) },
+                            onClick = {
+                                lastToolTriggerFocus = toolsMenuTriggerFocusRequester
+                                toggleTool(ActiveWorldTool.TOOLS_MENU)
+                            },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
+                                .focusRequester(toolsMenuTriggerFocusRequester)
                                 .testTag("world_tools_menu_chip"),
                         )
                         if (stereoEnabled) {
@@ -1945,11 +1982,13 @@ fun WorldScreen(
                         onKillSwitch = { host.triggerMcpKillSwitch("World HUD") },
                         onOpenCenter = {
                             selectedPick = null
+                            lastToolTriggerFocus = mcpKillChipFocusRequester
                             if (zenMode) {
                                 onToggleZen()
                             }
                             activeTool = ActiveWorldTool.MCP_CENTER
                         },
+                        modifier = Modifier.focusRequester(mcpKillChipFocusRequester),
                     )
                 }
                 if (zenMode) {
@@ -2644,6 +2683,7 @@ fun WorldScreen(
                                     label = { Text(hoverChipLabel) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
+                                        .focusRequester(hoverTriggerFocusRequester)
                                         .testTag("world_hover_chip"),
                                 )
                                 FilledTonalIconButton(
@@ -2719,10 +2759,17 @@ fun WorldScreen(
                             }
 
                             if (showHoverPopover) {
+                                val hoverPaneTitle = stringResource(R.string.hover_height_panel_title)
+                                NonModalPanelFocusEffect(
+                                    panelFocusRequester = hoverHeaderFocusRequester,
+                                    restoreFocusRequester = hoverTriggerFocusRequester,
+                                    focusKey = showHoverPopover,
+                                )
                                 ThemedHudSurface(
                                     accentColor = cs.primary,
                                     modifier = Modifier
                                         .widthIn(min = 240.dp, max = 300.dp)
+                                        .semantics { paneTitle = hoverPaneTitle }
                                         .testTag("world_hover_popover"),
                                 ) {
                                     Column(
@@ -2735,10 +2782,14 @@ fun WorldScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                         ) {
                                             Text(
-                                                text = "${stringResource(R.string.hover_height_panel_title)} · ${String.format(Locale.US, "%+.2f m", localHoverHeight)}",
+                                                text = "$hoverPaneTitle · ${String.format(Locale.US, "%+.2f m", localHoverHeight)}",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.SemiBold,
-                                                modifier = Modifier.weight(1f),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .focusRequester(hoverHeaderFocusRequester)
+                                                    .focusable()
+                                                    .semantics { heading() },
                                             )
                                             IconButton(
                                                 onClick = { showHoverPopover = false },
@@ -3081,6 +3132,7 @@ fun WorldScreen(
                                 Text(
                                     text = banner.second,
                                     style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.linkpointPoliteStatus(),
                                 )
                                 ThemedButton(
                                     onClick = {
@@ -3134,6 +3186,7 @@ fun WorldScreen(
             }
 
             if (!zenMode && pick == null) {
+                CompositionLocalProvider(LocalPanelHeaderFocusRequester provides activeDrawerFocusRequester) {
                 when (activeTool) {
                     ActiveWorldTool.QUICK_PREFS -> QuickPrefsDrawer(
                         host = host,
@@ -3610,6 +3663,7 @@ fun WorldScreen(
                     }
                     ActiveWorldTool.NONE -> Unit
                 }
+                }
             }
 
             // Floating 3D Mini-Map HUD & Compass Waypoint Autopilot Strip
@@ -3624,11 +3678,13 @@ fun WorldScreen(
                     rlvaEnabled = rlvaEnabled,
                     showMinimap = activeTool == ActiveWorldTool.NONE && pick == null,
                     topClearance = hudTopClearance,
+                    minimapRestoreFocusRequester = toolsMenuTriggerFocusRequester,
                 )
             }
 
             // Always-reachable live Agent Action Approval Card (single-owner: suppressed while MCP_CENTER drawer renders its inline card)
             if (activeTool != ActiveWorldTool.MCP_CENTER) {
+                val mcpChipVisible = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged
                 mcpPendingApprovals.firstOrNull()?.let { pendingApproval ->
                     McpApprovalOverlayCard(
                         pending = pendingApproval,
@@ -3642,6 +3698,7 @@ fun WorldScreen(
                                 start = 12.dp,
                                 end = 12.dp,
                             ),
+                        restoreFocusRequester = if (mcpChipVisible) mcpKillChipFocusRequester else null,
                     )
                 }
             }
@@ -3876,6 +3933,7 @@ private fun BoxScope.WorldMinimapAndAutopilotHud(
     rlvaEnabled: Boolean,
     showMinimap: Boolean,
     topClearance: Dp,
+    minimapRestoreFocusRequester: FocusRequester? = null,
 ) {
     val rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap()
     val rlvaCanShowLocation = !rlvaEnabled || host.session.rlva.canShowLocation()
@@ -3910,6 +3968,7 @@ private fun BoxScope.WorldMinimapAndAutopilotHud(
                 onCycleZoom = host::cycleMiniMapZoom,
                 onToggleRotate = host::toggleMiniMapRotation,
                 onClose = { host.setMiniMapVisible(false) },
+                restoreFocusRequester = minimapRestoreFocusRequester,
             )
         }
         if (needsAutopilot) {
