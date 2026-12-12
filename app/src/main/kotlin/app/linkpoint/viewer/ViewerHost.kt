@@ -160,7 +160,7 @@ sealed class LoginUi {
     data object Idle : LoginUi()
     data object Working : LoginUi()
     data class NeedsMfa(val message: String, val rejectedCode: Boolean = false) : LoginUi()
-    data class Failed(val message: String) : LoginUi()
+    data class Failed(val message: String, val code: String = "login_failed") : LoginUi()
 }
 
 /** Persistent post-disconnect alert shown on [app.linkpoint.viewer.ui.LoginScreen] after an unexpected drop. */
@@ -1200,7 +1200,8 @@ class ViewerHost(
         // presents the grid's Terms of Service and collects explicit acceptance first.
         if (!tosAccepted) {
             loginUi.value = LoginUi.Failed(
-                "Please read and accept ${grid.label}'s Terms of Service on the login screen before logging in.",
+                message = "Please read and accept ${grid.label}'s Terms of Service on the login screen before logging in.",
+                code = "terms",
             )
             return
         }
@@ -1293,7 +1294,7 @@ class ViewerHost(
                         rejectedCode = e.code == "mfa_failed" || e.reason == "mfa_failure" || cleanToken.isNotEmpty(),
                     )
                 } else {
-                    loginUi.value = LoginUi.Failed(e.message)
+                    loginUi.value = LoginUi.Failed(e.message, code = e.code)
                 }
                 if (session.state.value == ConnectionState.DISCONNECTED && autoReconnectJob?.isActive != true) {
                     stopSessionForegroundService()
