@@ -78,11 +78,11 @@ object LpLayoutPackSwitcher {
      *  The names are LayoutPacks.NavChrome entry names (LayoutPacks.kt);
      *  the model takes the name as a string so it never imports Compose. */
     fun chromePlacementFor(navChromeName: String): LpChromePlacement = when (navChromeName) {
-        "BOTTOM_DOCK" -> LpChromePlacement.BOTTOM_DOCK
-        "BOTTOM_TERMINAL" -> LpChromePlacement.BOTTOM_TERMINAL
+        "BOTTOM_DOCK", "SKEUOMORPH" -> LpChromePlacement.BOTTOM_DOCK
+        "BOTTOM_TERMINAL", "BRUTALIST" -> LpChromePlacement.BOTTOM_TERMINAL
         "LCARS_SPLIT_FRAME" -> LpChromePlacement.SPLIT_FRAME
         "TOP_PIVOT" -> LpChromePlacement.TOP_PIVOT
-        "LEFT_RAIL" -> LpChromePlacement.LEFT_RAIL
+        "LEFT_RAIL", "SWISS_GRID", "CYBERPUNK" -> LpChromePlacement.LEFT_RAIL
         "BOTTOM_EDITORIAL" -> LpChromePlacement.BOTTOM_EDITORIAL
         "ORBITAL_HUD" -> LpChromePlacement.ORBITAL_CANOPY
         "COMPACT_DOCK" -> LpChromePlacement.COMPACT_DOCK

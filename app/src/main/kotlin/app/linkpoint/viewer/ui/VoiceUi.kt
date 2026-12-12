@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -75,15 +74,19 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -997,6 +1000,12 @@ private fun ParticipantMixerRow(
     }
     val volumeLabel = stringResource(R.string.social_voice_speaker_volume_label, displayName)
 
+    val participantState = when {
+        muted -> "Muted"
+        participant.speaking -> "Speaking"
+        else -> "Silent"
+    }
+
     Surface(
         color = cs.surfaceContainerLow,
         shape = MaterialTheme.shapes.small,
@@ -1038,7 +1047,17 @@ private fun ParticipantMixerRow(
                         color = if (participant.speaking) cs.primary else cs.onSurfaceVariant,
                     )
                 }
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics(
+                            mergeDescendants = true,
+                            properties = AccessibleControlsDefaults.buildStatusSemantics(
+                                label = displayName,
+                                state = participantState,
+                            ),
+                        ),
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1057,11 +1076,18 @@ private fun ParticipantMixerRow(
                             modifier = Modifier.weight(1f, fill = false),
                         )
                         if (participant.speaking) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(cs.primary),
+                            ThemedStatusBadge(
+                                label = "Speaking",
+                                icon = Icons.Filled.GraphicEq,
+                                tone = StatusBadgeTone.PRIMARY,
+                                stateDescriptionText = "Speaking",
+                            )
+                        } else if (muted) {
+                            ThemedStatusBadge(
+                                label = "Muted",
+                                icon = Icons.AutoMirrored.Filled.VolumeOff,
+                                tone = StatusBadgeTone.ERROR,
+                                stateDescriptionText = "Muted",
                             )
                         }
                     }
@@ -1074,39 +1100,31 @@ private fun ParticipantMixerRow(
                             .semantics { contentDescription = levelDesc },
                     )
                 }
-                IconButton(
+                ThemedEntityIconButton(
+                    icon = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                    actionLabel = muteDesc,
+                    entityName = displayName,
                     onClick = {
                         muted = !muted
                         onToggleMute(muted)
                     },
-                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                ) {
-                    Icon(
-                        imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = muteDesc,
-                        tint = if (muted) cs.error else cs.onSurface,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                    tint = if (muted) cs.error else cs.onSurface,
+                )
                 if (canModerate && onModeratorToggleMute != null) {
                     val modCd = if (participant.muted) {
                         stringResource(R.string.social_voice_moderation_unmute_speaker_cd, displayName)
                     } else {
                         stringResource(R.string.social_voice_moderation_mute_speaker_cd, displayName)
                     }
-                    IconButton(
+                    ThemedEntityIconButton(
+                        icon = Icons.Filled.Gavel,
+                        actionLabel = modCd,
+                        entityName = displayName,
                         onClick = { onModeratorToggleMute(!participant.muted) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("voice_moderate_speaker_${participant.agentId}"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Gavel,
-                            contentDescription = modCd,
-                            tint = if (participant.muted) cs.error else cs.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                        modifier = Modifier.testTag("voice_moderate_speaker_${participant.agentId}"),
+                        tint = if (participant.muted) cs.error else cs.onSurfaceVariant,
+                        iconSize = 18.dp,
+                    )
                 }
             }
             ThemedLabeledSlider(
