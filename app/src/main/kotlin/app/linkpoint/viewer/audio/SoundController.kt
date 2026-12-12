@@ -71,6 +71,7 @@ class SoundController(
         if (avatarPosition != null) {
             avatarPos = avatarPosition
         }
+        if (session.state.value != ConnectionState.CONNECTED) return
         val region = session.region.value ?: return
         val speakerPos = avatarPosition ?: avatarPos ?: session.agentPosition.value ?: return
         pushVoiceSpatial(region, speakerPos)
