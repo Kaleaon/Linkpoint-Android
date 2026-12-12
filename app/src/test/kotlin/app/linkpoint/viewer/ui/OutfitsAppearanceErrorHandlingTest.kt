@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -107,6 +108,169 @@ class OutfitsAppearanceErrorHandlingTest {
         assertTrue(
             "OutfitsAppearanceScreen must rethrow CancellationException in error handlers",
             src.contains("catch (e: CancellationException)"),
+        )
+        assertTrue(
+            "OutfitsAppearanceScreen must batch COF and My Outfits via fetchInventoryFolders",
+            src.contains("fetchOutfitScreenFolders(") && src.contains("host.session::fetchInventoryFolders"),
+        )
+    }
+
+    @Test
+    fun outfitsScreenBatchesUnloadedCofAndMyOutfitsIntoSingleCall() = runBlocking {
+        val cofId = UUID(0, 101)
+        val myOutfitsId = UUID(0, 102)
+        val calls = mutableListOf<List<UUID>>()
+
+        // Initial load with both unloaded -> 1 batched call with [cofId, myOutfitsId].
+        assertNull(
+            fetchOutfitScreenFolders(
+                cofId = cofId,
+                myOutfitsId = myOutfitsId,
+                loadedFolders = emptySet(),
+                fetchFolders = { calls += it },
+            ),
+        )
+        assertEquals(listOf(listOf(cofId, myOutfitsId)), calls)
+
+        // Initial load when cofId is already loaded -> only myOutfitsId is requested.
+        calls.clear()
+        assertNull(
+            fetchOutfitScreenFolders(
+                cofId = cofId,
+                myOutfitsId = myOutfitsId,
+                loadedFolders = setOf(cofId),
+                fetchFolders = { calls += it },
+            ),
+        )
+        assertEquals(listOf(listOf(myOutfitsId)), calls)
+
+        // Initial load when both are already loaded -> 0 calls.
+        calls.clear()
+        assertNull(
+            fetchOutfitScreenFolders(
+                cofId = cofId,
+                myOutfitsId = myOutfitsId,
+                loadedFolders = setOf(cofId, myOutfitsId),
+                fetchFolders = { calls += it },
+            ),
+        )
+        assertTrue(calls.isEmpty())
+
+        // Refresh (loadedFolders = null) -> 1 batched call with both folders.
+        assertNull(
+            fetchOutfitScreenFolders(
+                cofId = cofId,
+                myOutfitsId = myOutfitsId,
+                loadedFolders = null,
+                fetchFolders = { calls += it },
+            ),
+        )
+        assertEquals(listOf(listOf(cofId, myOutfitsId)), calls)
+    }
+
+    @Test
+    fun outfitsScreenBatchFetchHandlesErrorsAndRethrowsCancellation() = runBlocking {
+        val cofId = UUID(0, 201)
+        val myOutfitsId = UUID(0, 202)
+        assertEquals(
+            "Could not refresh outfit folders.",
+            fetchOutfitScreenFolders(
+                cofId = cofId,
+                myOutfitsId = myOutfitsId,
+                loadedFolders = null,
+                fallbackError = "Could not refresh outfit folders.",
+                fetchFolders = { throw IOException("  ") },
+            ),
+        )
+        try {
+            fetchOutfitScreenFolders(
+                cofId = cofId,
+                myOutfitsId = myOutfitsId,
+                loadedFolders = null,
+                fetchFolders = { throw CancellationException("cancelled") },
+            )
+            fail("Expected CancellationException to be rethrown")
+        } catch (_: CancellationException) {
+            // Expected.
+        }
+    }
+
+    @Test
+    fun shapeSyncActionGuardsDisconnectedCatchesExceptionsAndRethrowsCancellation() = runBlocking {
+        assertEquals(
+            "Disconnected",
+            executeShapeSyncAction(isConnected = false, disconnectedError = "Disconnected") {
+                error("Should not execute when disconnected")
+            },
+        )
+        assertNull(
+            executeShapeSyncAction(isConnected = true) { true },
+        )
+        assertEquals(
+            "Upload timed out",
+            executeShapeSyncAction(isConnected = true) {
+                throw IOException("Upload timed out")
+            },
+        )
+        try {
+            executeShapeSyncAction(isConnected = true) {
+                throw CancellationException("cancelled")
+            }
+            fail("Expected CancellationException to be rethrown")
+        } catch (_: CancellationException) {
+            // Expected structured-concurrency behavior.
+        }
+    }
+
+    @Test
+    fun rebakeActionGuardsDisconnectedAndCatchesExceptions() {
+        assertEquals(
+            "Offline",
+            executeRebakeAction(isConnected = false, disconnectedError = "Offline") {
+                error("Should not run when offline")
+            },
+        )
+        assertNull(executeRebakeAction(isConnected = true) { /* ok */ })
+        assertEquals(
+            "Sim unavailable",
+            executeRebakeAction(isConnected = true) {
+                throw IllegalStateException("Sim unavailable")
+            },
+        )
+    }
+
+    @Test
+    fun bodyShapeAndBomCardEnforceLiveStatusAndInteractiveWearableChips() {
+        val screenSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val dialogSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt")
+
+        assertTrue(
+            "BodyShapeSlidersTab must observe appearanceSyncState",
+            screenSrc.contains("host.session.appearanceSyncState.collectAsState()"),
+        )
+        assertTrue(
+            "BodyShapeSlidersTab must route shape sync through executeShapeSyncAction",
+            screenSrc.contains("executeShapeSyncAction("),
+        )
+        assertTrue(
+            "BodyShapeSlidersTab must offer Save as New Shape",
+            screenSrc.contains("shape_save_as_new"),
+        )
+        assertTrue(
+            "BomWearablesStatusCard must observe appearanceSyncState",
+            dialogSrc.contains("host.session.appearanceSyncState.collectAsState()"),
+        )
+        assertTrue(
+            "BomWearablesStatusCard must provide a Retry button on bake failure",
+            dialogSrc.contains("outfits_rebake_retry_button"),
+        )
+        assertTrue(
+            "BomWearablesStatusCard must open a wearable quick action ModalBottomSheet",
+            dialogSrc.contains("ModalBottomSheet(") && dialogSrc.contains("wearable_quick_action_sheet"),
+        )
+        assertTrue(
+            "BomWearablesStatusCard must not leave worn wearable chips with an empty onClick handler",
+            !dialogSrc.contains("onClick = {}"),
         )
     }
 }
