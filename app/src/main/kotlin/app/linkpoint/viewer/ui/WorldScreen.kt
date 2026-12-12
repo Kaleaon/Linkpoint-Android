@@ -556,7 +556,7 @@ fun WorldScreen(
     LaunchedEffect(activeTool) {
         if (activeTool != ActiveWorldTool.NONE) {
             val _ = runCatching { activeDrawerFocusRequester.requestFocus() }
-        } else if (prevActiveTool != ActiveWorldTool.NONE) {
+        } else if (prevActiveTool != ActiveWorldTool.NONE && !showSnapshotPreview) {
             val restoreTarget = lastToolTriggerFocus ?: toolsMenuTriggerFocusRequester
             val _ = runCatching { restoreTarget.requestFocus() }
         }
@@ -1486,6 +1486,7 @@ fun WorldScreen(
                 if (bmp != null) {
                     snapshotPreviewBitmap = bmp
                     showSnapshotPreview = true
+                    activeTool = ActiveWorldTool.NONE
                 } else {
                     performHaptic(HapticEffect.REJECT)
                     captureStatus = ctx.getString(R.string.phototools_status_snapshot_failed)
@@ -3347,7 +3348,7 @@ fun WorldScreen(
 
                 // Bottom Sheet Hub: Categorized World Tools & In-World Tool Sheets (never top-anchored)
                 if (!zenMode && pick == null) {
-                    if (activeTool != ActiveWorldTool.NONE) {
+                    if (!showSnapshotPreview && activeTool != ActiveWorldTool.NONE) {
                         val toolSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                         ModalBottomSheet(
                             onDismissRequest = { activeTool = ActiveWorldTool.NONE },

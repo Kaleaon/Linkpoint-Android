@@ -17,10 +17,6 @@
     <string name="chat_group_session_active">Group session active</string>
     <string name="chat_group_session_starting">Starting group session…</string>
     <string name="chat_action_back_cd">Back</string>
-    <plurals name="radar_nearby_count_header">
-        <item quantity="one">%1$d nearby (this region) · 20m say / 96m shout rings</item>
-        <item quantity="other">%1$d nearby (this region) · 20m say / 96m shout rings</item>
-    </plurals>
     <string name="social_chat_local">Local</string>
     <string name="social_chat_messages">Messages</string>
     <string name="social_chat_groups">Groups</string>
@@ -401,4 +397,22 @@
         <item quantity="one">%1$d conversation</item>
         <item quantity="other">%1$d conversations</item>
     </plurals>
+    <plurals name="radar_avatar_census">
+        <item quantity="one">%1$d avatar · %2$d in chat range</item>
+        <item quantity="other">%1$d avatars · %2$d in chat range</item>
+    </plurals>
+    <plurals name="radar_object_census">
+        <item quantity="one">%1$d object · %2$d in chat range</item>
+        <item quantity="other">%1$d objects · %2$d in chat range</item>
+    </plurals>
+    <string name="radar_elevation_level">LEVEL</string>
+    <string name="radar_elevation_hidden">—</string>
+    <string name="radar_objects_empty">No nearby scene objects detected.</string>
+    <string name="radar_object_scripted">Scripted</string>
+    <string name="radar_object_light">Light</string>
+    <string name="radar_object_attachment">Attachment</string>
+    <string name="radar_object_static">Object</string>
+    <string name="radar_object_focus">Focus</string>
+    <string name="radar_object_beacon">Track</string>
+    <string name="radar_object_unnamed">Unnamed Object</string>
 </resources>
