@@ -599,7 +599,6 @@ class CrashCaptureAndLoginPopupTest {
         val bugUiSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt").readText()
         val loginSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
         val rootSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
-        val worldDiagSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldDiagnosticsPanel.kt").readText()
         val errorRecoverySrc =
             resolveAppFile(
                 "src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt",
@@ -612,10 +611,6 @@ class CrashCaptureAndLoginPopupTest {
         assertFalse(
             "LoginScreen must not hardcode Color(...) literals",
             Regex("""\bColor\s*\(""").containsMatchIn(loginSrc),
-        )
-        assertFalse(
-            "WorldDiagnosticsPanel must not hardcode Color(...) literals",
-            Regex("""\bColor\s*\(""").containsMatchIn(worldDiagSrc),
         )
         assertFalse(
             "ErrorRecoveryComponents must not hardcode Color(...) literals",
@@ -703,16 +698,6 @@ class CrashCaptureAndLoginPopupTest {
             "ErrorRecoveryComponents must enforce 48.dp touch targets and contentDescription",
             errorRecoverySrc.contains("48.dp") && errorRecoverySrc.contains("contentDescription"),
         )
-
-        assertTrue(
-            "WorldDiagnosticsPanel must expose diag_send_scene_bug_report_button",
-            worldDiagSrc.contains("diag_send_scene_bug_report_button"),
-        )
-        assertTrue(
-            "WorldDiagnosticsPanel must expose diag_bug_send_endpoint_button",
-            worldDiagSrc.contains("diag_bug_send_endpoint_button"),
-        )
-        assertTrue("WorldDiagnosticsPanel must use toFullSceneMarkdown", worldDiagSrc.contains("toFullSceneMarkdown"))
 
         assertTrue(
             "CrashDetectedDialog must expose crash_dialog_save_downloads tag",

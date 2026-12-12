@@ -1,14 +1,15 @@
 package app.linkpoint.core.llsd
 
+import app.linkpoint.core.util.XmlSupport
+import org.xml.sax.Attributes
+import org.xml.sax.InputSource
+import org.xml.sax.SAXException
+import org.xml.sax.ext.DefaultHandler2
 import java.io.ByteArrayInputStream
 import java.io.StringReader
 import java.util.Base64
 import java.util.UUID
 import javax.xml.parsers.SAXParserFactory
-import org.xml.sax.Attributes
-import org.xml.sax.InputSource
-import org.xml.sax.SAXException
-import org.xml.sax.ext.DefaultHandler2
 
 /**
  * LLSD (Linden Lab Structured Data) in its XML form, as used by capabilities and the event queue.
@@ -23,19 +24,7 @@ object Llsd {
     private const val LEXICAL_HANDLER_PROPERTY = "http://xml.org/sax/properties/lexical-handler"
 
     private val saxFactory: ThreadLocal<SAXParserFactory> = ThreadLocal.withInitial {
-        SAXParserFactory.newInstance().apply {
-            isNamespaceAware = false
-            try { isXIncludeAware = false } catch (_: Exception) { /* not supported by this parser */ }
-            // Responses come from a remote host; never resolve DTDs or external entities.
-            for ((feature, value) in listOf(
-                "http://apache.org/xml/features/disallow-doctype-decl" to true,
-                "http://xml.org/sax/features/external-general-entities" to false,
-                "http://xml.org/sax/features/external-parameter-entities" to false,
-                "http://apache.org/xml/features/nonvalidating/load-external-dtd" to false,
-            )) {
-                try { setFeature(feature, value) } catch (_: Exception) { /* not supported by this parser */ }
-            }
-        }
+        XmlSupport.newHardenedSaxParserFactory()
     }
 
     fun parseXml(xml: String): Any? = parseXml(InputSource(StringReader(xml)))
@@ -79,17 +68,11 @@ object Llsd {
         var rootValue: Any? = null
             private set
 
-        override fun startDTD(name: String?, publicId: String?, systemId: String?) {
-            throw SAXException("DOCTYPE declarations are not allowed")
-        }
+        override fun startDTD(name: String?, publicId: String?, systemId: String?): Unit = throw SAXException("DOCTYPE declarations are not allowed")
 
-        override fun resolveEntity(publicId: String?, systemId: String?): InputSource {
-            throw SAXException("External entities are not allowed")
-        }
+        override fun resolveEntity(publicId: String?, systemId: String?): InputSource = throw SAXException("External entities are not allowed")
 
-        override fun resolveEntity(name: String?, publicId: String?, baseURI: String?, systemId: String?): InputSource {
-            throw SAXException("External entities are not allowed")
-        }
+        override fun resolveEntity(name: String?, publicId: String?, baseURI: String?, systemId: String?): InputSource = throw SAXException("External entities are not allowed")
 
         override fun startElement(uri: String?, localName: String?, qName: String?, attributes: Attributes?) {
             val tag = qName.orEmpty().ifEmpty { localName.orEmpty() }
@@ -119,11 +102,14 @@ object Llsd {
             }
             when (tag) {
                 "map" -> stack.add(Frame.MapFrame())
+
                 "array" -> stack.add(Frame.ArrayFrame())
+
                 "undef", "boolean", "integer", "real", "string", "uri", "uuid", "date", "binary" -> {
                     leafTag = tag
                     textBuf.setLength(0)
                 }
+
                 else -> throw IllegalArgumentException("Unknown LLSD element <$tag>")
             }
         }
@@ -186,6 +172,7 @@ object Llsd {
                     parent.currentKey = null
                     parent.expectKey = true
                 }
+
                 is Frame.ArrayFrame -> parent.list.add(value)
             }
         }
@@ -200,15 +187,25 @@ object Llsd {
     private fun write(sb: StringBuilder, v: Any?) {
         when (v) {
             null -> sb.append("<undef />")
+
             is Boolean -> sb.append("<boolean>").append(if (v) "1" else "0").append("</boolean>")
+
             is Int -> sb.append("<integer>").append(v).append("</integer>")
+
             is Long -> sb.append("<integer>").append(v.toInt()).append("</integer>")
+
             is Double -> sb.append("<real>").append(v).append("</real>")
+
             is Float -> sb.append("<real>").append(v.toDouble()).append("</real>")
+
             is String -> sb.append("<string>").append(escape(v)).append("</string>")
+
             is UUID -> sb.append("<uuid>").append(v).append("</uuid>")
+
             is LlsdDate -> sb.append("<date>").append(escape(v.iso)).append("</date>")
+
             is ByteArray -> sb.append("<binary encoding=\"base64\">").append(Base64.getEncoder().encodeToString(v)).append("</binary>")
+
             is Map<*, *> -> {
                 sb.append("<map>")
                 for ((k, x) in v) {
@@ -217,19 +214,25 @@ object Llsd {
                 }
                 sb.append("</map>")
             }
+
             is Iterable<*> -> {
                 sb.append("<array>")
                 for (x in v) write(sb, x)
                 sb.append("</array>")
             }
+
             else -> throw IllegalArgumentException("Cannot encode ${v::class.simpleName} as LLSD")
         }
     }
 
     private fun escape(s: String) = buildString(s.length) {
-        for (c in s) when (c) {
-            '&' -> append("&amp;"); '<' -> append("&lt;"); '>' -> append("&gt;")
-            else -> append(c)
+        for (c in s) {
+            when (c) {
+                '&' -> append("&amp;")
+                '<' -> append("&lt;")
+                '>' -> append("&gt;")
+                else -> append(c)
+            }
         }
     }
 

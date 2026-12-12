@@ -389,24 +389,39 @@ class SceneStore(
             }
             applied = true
             val nextRev = (prev?.revision ?: 0L) + 1L
-            val mergedTe = AvatarAppearanceResolver.mergeTextureEntries(
-                previous = prev?.textures,
-                incoming = parsedTe,
-                authoritative = authoritative,
-            )
+            val prevAuthoritativeTextures = prev?.authoritativeTexturesReceived == true
+            val keepPrevAuthoritative = !authoritative && prevAuthoritativeTextures
+            val mergedTe = if (keepPrevAuthoritative) {
+                prev.textures
+            } else {
+                AvatarAppearanceResolver.mergeTextureEntries(
+                    previous = prev?.textures,
+                    incoming = parsedTe,
+                    authoritative = authoritative,
+                )
+            }
             val hasServerParams = (prev?.serverVisualParamsReceived == true) || (authoritative && visualParams.isNotEmpty())
+            val hasAuthTextures = prevAuthoritativeTextures || (authoritative && parsedTe != null)
             (prev ?: AvatarAppearanceState(avatarId)).copy(
                 textures = mergedTe,
-                textureEntryBytes = if (textureEntryBytes.isNotEmpty()) textureEntryBytes.copyOf() else (prev?.textureEntryBytes ?: ByteArray(0)),
+                textureEntryBytes = if (textureEntryBytes.isNotEmpty() && !keepPrevAuthoritative) textureEntryBytes.copyOf() else (prev?.textureEntryBytes ?: ByteArray(0)),
                 visualParams = if (visualParams.isNotEmpty()) visualParams.copyOf() else (prev?.visualParams ?: ByteArray(0)),
                 appearanceVersion = appearanceVersion,
                 cofVersion = cofVersion,
                 hoverHeight = hoverHeight,
                 revision = nextRev,
                 serverVisualParamsReceived = hasServerParams,
+                authoritativeTexturesReceived = hasAuthTextures,
             )
         }
         if (applied) {
+            if (authoritative && parsedTe != null) {
+                fullIdToLocalId[avatarId]?.let { localId ->
+                    objects.computeIfPresent(localId) { _, obj ->
+                        if (obj.isAvatar && obj.fullId == avatarId) obj.copy(textures = parsedTe) else obj
+                    }
+                }
+            }
             _appearanceRevision.update { it + 1L }
             bumpStructuralVersion()
             version++
@@ -538,7 +553,7 @@ class SceneStore(
                 is ObjectChange.Full -> {
                     structuralChanged = true
                     val prev = objects[c.obj.localId]
-                    val incoming = if (
+                    val baseIncoming = if (
                         c.obj.attachItemId == null &&
                         prev?.attachItemId != null &&
                         prev.parentId == c.obj.parentId &&
@@ -548,14 +563,29 @@ class SceneStore(
                     } else {
                         c.obj.copy(motionTimestampNanos = now)
                     }
+                    val existingAuthState = if (baseIncoming.isAvatar && baseIncoming.fullId != null) {
+                        avatarStates[baseIncoming.fullId]?.takeIf { it.authoritativeTexturesReceived }
+                    } else {
+                        null
+                    }
+                    val incoming = if (existingAuthState != null) {
+                        baseIncoming.copy(textures = existingAuthState.textures)
+                    } else {
+                        baseIncoming
+                    }
                     objects[incoming.localId] = incoming
                     recordMotionState(prev, incoming, now)
                     onObjectReplaced(prev, incoming)
                     recordMediaAndWaterDirty(prev, incoming)
-                    if (incoming.isAvatar && incoming.fullId != null && incoming.textures != null) {
+                    if (incoming.isAvatar && incoming.fullId != null && incoming.textures != null && existingAuthState == null) {
                         val id = incoming.fullId
                         val te = incoming.textures
+                        var updatedState = false
                         avatarStates.compute(id) { _, prevState ->
+                            if (prevState?.authoritativeTexturesReceived == true) {
+                                return@compute prevState
+                            }
+                            updatedState = true
                             val merged = AvatarAppearanceResolver.mergeTextureEntries(
                                 previous = prevState?.textures,
                                 incoming = te,
@@ -563,7 +593,7 @@ class SceneStore(
                             )
                             (prevState ?: AvatarAppearanceState(id)).copy(textures = merged, revision = (prevState?.revision ?: 0L) + 1L)
                         }
-                        appearanceChanged = true
+                        if (updatedState) appearanceChanged = true
                     }
                     // A cap response that arrived before the object did: apply it
                     // only when its version matches the one the Full update carries.
@@ -577,8 +607,17 @@ class SceneStore(
                     var prevObj: SimObject? = null
                     val updatedObj = objects.computeIfPresent(c.localId) { _, o ->
                         prevObj = o
-                        val mergedObjTe = if (o.isAvatar && c.textures != null) {
-                            AvatarAppearanceResolver.mergeTextureEntries(o.textures, c.textures, authoritative = false)
+                        val authState = if (o.isAvatar && o.fullId != null) {
+                            avatarStates[o.fullId]?.takeIf { it.authoritativeTexturesReceived }
+                        } else {
+                            null
+                        }
+                        val mergedObjTe = if (o.isAvatar) {
+                            when {
+                                authState != null -> authState.textures
+                                c.textures != null -> AvatarAppearanceResolver.mergeTextureEntries(o.textures, c.textures, authoritative = false)
+                                else -> o.textures
+                            }
                         } else {
                             c.textures ?: o.textures
                         }
@@ -592,9 +631,14 @@ class SceneStore(
                             motionTimestampNanos = now,
                             textures = mergedObjTe,
                         )
-                        if (updated.isAvatar && updated.fullId != null && c.textures != null) {
+                        if (updated.isAvatar && updated.fullId != null && c.textures != null && authState == null) {
                             val id = updated.fullId
+                            var updatedState = false
                             avatarStates.compute(id) { _, prev ->
+                                if (prev?.authoritativeTexturesReceived == true) {
+                                    return@compute prev
+                                }
+                                updatedState = true
                                 val merged = AvatarAppearanceResolver.mergeTextureEntries(
                                     previous = prev?.textures,
                                     incoming = c.textures,
@@ -602,7 +646,7 @@ class SceneStore(
                                 )
                                 (prev ?: AvatarAppearanceState(id)).copy(textures = merged, revision = (prev?.revision ?: 0L) + 1L)
                             }
-                            appearanceChanged = true
+                            if (updatedState) appearanceChanged = true
                         }
                         updated
                     }
