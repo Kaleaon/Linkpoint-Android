@@ -2,15 +2,19 @@
 # Shared repository guardrail check for Linkpoint-Android:
 #   1. Verifies file existence, on-disk execute permissions, and Git index mode 100755
 #      for all required executable scripts/hooks (including .githooks/pre-push).
-#   2. Runs the GitHub Actions SHA-pinning check (tools/ci/check_pinned_actions.sh).
-#   3. Validates .github/dependabot.yml schema, no Gradle wildcard "*" catch-all group,
+#   2. Verifies Gradle wrapper distributionSha256Sum (gradle-wrapper.properties) and
+#      gradle-wrapper.jar SHA-256 checksums.
+#   3. Runs the GitHub Actions SHA-pinning check (tools/ci/check_pinned_actions.sh).
+#   4. Validates .github/dependabot.yml schema, no Gradle wildcard "*" catch-all group,
 #      minor/patch-only grouping, and isolation of high-risk toolchain updates.
-#   4. Validates .github/rulesets/main-protection.json schema, enforcement, no admin
+#   5. Validates .github/rulesets/main-protection.json schema, enforcement, no admin
 #      bypass, strict up-to-date checks, and exact match against CI job names.
-#   5. Validates every .github/workflows/*.yml actions/upload-artifact step scopes
+#   6. Validates every .github/workflows/*.yml actions/upload-artifact step scopes
 #      its artifact name with github.run_attempt (directly or via a step output)
 #      or sets overwrite: true so workflow reruns do not fail with HTTP 409.
-#   6. Validates .github/workflows/publish.yml gates the build job behind
+#   7. Validates .githooks/pre-commit, AGENTS.md, and docs parity against
+#      .github/workflows/reusable-verify.yml (SDK package and key Gradle tasks).
+#   8. Validates .github/workflows/publish.yml gates the build job behind
 #      needs: [verify], if: github.ref == 'refs/heads/main', and
 #      environment: production-release so unreviewed branches cannot access
 #      production signing secrets.
@@ -84,6 +88,53 @@ if [ "$violations" -gt 0 ]; then
 fi
 
 echo "[check_repo_guardrails] OK: all ${#REQUIRED_EXECUTABLES[@]} required files exist, are executable on disk, and have git index mode 100755."
+
+# Verify Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 before invoking ./gradlew.
+EXPECTED_DIST_SHA256="4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b"
+EXPECTED_WRAPPER_JAR_SHA256="621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8"
+WRAPPER_PROPS="gradle/wrapper/gradle-wrapper.properties"
+WRAPPER_JAR="gradle/wrapper/gradle-wrapper.jar"
+
+if [ ! -f "$WRAPPER_PROPS" ]; then
+    echo "check_repo_guardrails error: required file '$WRAPPER_PROPS' is missing." >&2
+    exit 1
+fi
+
+ACTUAL_DIST_SHA256="$(sed -nE 's/^[[:space:]]*distributionSha256Sum[[:space:]]*=[[:space:]]*([0-9a-fA-F]+)[[:space:]]*$/\1/p' "$WRAPPER_PROPS" | tr -d '\r' | tail -n 1)"
+if [ -z "$ACTUAL_DIST_SHA256" ]; then
+    echo "check_repo_guardrails error: '$WRAPPER_PROPS' is missing distributionSha256Sum." >&2
+    echo "Expected: distributionSha256Sum=$EXPECTED_DIST_SHA256" >&2
+    exit 1
+fi
+if [ "$ACTUAL_DIST_SHA256" != "$EXPECTED_DIST_SHA256" ]; then
+    echo "check_repo_guardrails error: '$WRAPPER_PROPS' distributionSha256Sum mismatch." >&2
+    echo "  actual:   $ACTUAL_DIST_SHA256" >&2
+    echo "  expected: $EXPECTED_DIST_SHA256" >&2
+    exit 1
+fi
+
+if [ ! -f "$WRAPPER_JAR" ]; then
+    echo "check_repo_guardrails error: required file '$WRAPPER_JAR' is missing." >&2
+    exit 1
+fi
+
+if command -v sha256sum >/dev/null 2>&1; then
+    ACTUAL_WRAPPER_JAR_SHA256="$(sha256sum "$WRAPPER_JAR" | awk '{print $1}')"
+elif command -v shasum >/dev/null 2>&1; then
+    ACTUAL_WRAPPER_JAR_SHA256="$(shasum -a 256 "$WRAPPER_JAR" | awk '{print $1}')"
+else
+    echo "check_repo_guardrails error: neither sha256sum nor shasum is available to verify '$WRAPPER_JAR'." >&2
+    exit 1
+fi
+
+if [ "$ACTUAL_WRAPPER_JAR_SHA256" != "$EXPECTED_WRAPPER_JAR_SHA256" ]; then
+    echo "check_repo_guardrails error: '$WRAPPER_JAR' SHA-256 mismatch." >&2
+    echo "  actual:   $ACTUAL_WRAPPER_JAR_SHA256" >&2
+    echo "  expected: $EXPECTED_WRAPPER_JAR_SHA256" >&2
+    exit 1
+fi
+
+echo "[check_repo_guardrails] OK: Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 verified."
 
 ./tools/ci/check_pinned_actions.sh
 
@@ -292,7 +343,7 @@ end
 
 workflow_paths.each do |wf_path|
   wf_name = File.basename(wf_path)
-  wf = YAML.safe_load(File.read(wf_path), permitted_classes: [Symbol], aliases: true)
+  wf = YAML.safe_load(File.read(wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
   unless wf.is_a?(Hash)
     errors << "#{wf_name}: workflow YAML must parse to a mapping"
     next
@@ -329,9 +380,62 @@ workflow_paths.each do |wf_path|
   end
 end
 
-# 4. Validate .github/workflows/publish.yml gates the build job before exposing signing secrets
+# 4. Validate .githooks/pre-commit, AGENTS.md, and docs parity against reusable-verify.yml
+reusable_verify_path = File.join(repo_root, ".github", "workflows", "reusable-verify.yml")
+reusable_verify_text = File.read(reusable_verify_path, encoding: "UTF-8")
+reusable_verify = YAML.safe_load(reusable_verify_text, permitted_classes: [Symbol], aliases: true)
+ci_run_scripts = (reusable_verify["jobs"] || {}).values.flat_map do |job|
+  next [] unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+  job["steps"].map { |step| step.is_a?(Hash) ? step["run"].to_s : "" }
+end.join("\n")
+
+ci_sdk_packages = ci_run_scripts.scan(/platforms;android-[0-9.]+/).uniq
+if ci_sdk_packages.length != 1
+  errors << "reusable-verify.yml: expected exactly one Android SDK platform package token, found #{ci_sdk_packages.inspect}"
+else
+  expected_sdk_pkg = ci_sdk_packages.first
+  [".githooks/pre-commit", "AGENTS.md", "docs/AUTO-PUBLISH.md", "docs/android-kotlin-README.md"].each do |rel_path|
+    file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
+    unless file_text.include?(expected_sdk_pkg)
+      errors << "#{rel_path}: must reference active CI Android SDK package #{expected_sdk_pkg.inspect}"
+    end
+    stale_pkgs = file_text.scan(/platforms;android-[0-9.]+/).uniq - [expected_sdk_pkg]
+    unless stale_pkgs.empty?
+      errors << "#{rel_path}: references stale Android SDK package(s) #{stale_pkgs.inspect} (expected #{expected_sdk_pkg.inspect})"
+    end
+  end
+end
+
+required_ci_tasks = %w[
+  :mockgrid:test
+  :mockgrid:runOar
+  :app:verifyDesignTokensParity
+]
+required_ci_tasks.each do |task|
+  unless ci_run_scripts.include?(task)
+    errors << "reusable-verify.yml: expected active CI task #{task.inspect} not found in workflow steps"
+  end
+end
+
+[".githooks/pre-commit", "AGENTS.md"].each do |rel_path|
+  file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
+  required_ci_tasks.each do |task|
+    unless file_text.include?(task)
+      errors << "#{rel_path}: missing required CI task #{task.inspect}"
+    end
+  end
+  if file_text.include?("platforms;android-37.2")
+    errors << "#{rel_path}: must not reference stale SDK package \"platforms;android-37.2\""
+  end
+  if file_text.include?("app/lint-baseline.xml")
+    errors << "#{rel_path}: must not reference deleted \"app/lint-baseline.xml\""
+  end
+end
+
+# 5. Validate .github/workflows/publish.yml gates the build job before exposing signing secrets
 publish_path = File.join(repo_root, ".github", "workflows", "publish.yml")
-publish_wf = YAML.safe_load(File.read(publish_path), permitted_classes: [Symbol], aliases: true)
+publish_wf = YAML.safe_load(File.read(publish_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
 build_job = publish_wf.is_a?(Hash) ? (publish_wf["jobs"] || {})["build"] : nil
 if !build_job.is_a?(Hash)
   errors << "publish.yml: missing build job"
@@ -363,5 +467,5 @@ unless errors.empty?
   exit 1
 end
 
-puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow artifact rerun-safety, publish.yml build gate, and pre-push hook verified."
+puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow artifact rerun-safety, pre-push hook, pre-commit/docs CI parity, and publish.yml build gate verified."
 ' "$REPO_ROOT"

@@ -6,7 +6,7 @@ Linkpoint-Android verifies every pull request and publishes releases automatical
 
 Every `pull_request`, `merge_group` (GitHub Merge Queue), and manual `workflow_dispatch` delegates to `.github/workflows/reusable-verify.yml`, running three parallel isolated read-only jobs with per-PR concurrency cancellation. Each job first checks changed files against the PR base: if a pull request touches only `**.md` or `docs/**`, JDK, Android SDK, and Gradle steps are skipped so all required branch-protection checks still conclude with `success` immediately.
 
-1. **Core & MockGrid JVM Tests** (`verify / Core & MockGrid JVM Tests`) — runs purely on JDK 21 without setting up the Android SDK by skipping `:app` in `settings.gradle.kts` (`-Plinkpoint.jvmOnly=true`): ratcheted `spotlessCheck`, `./gradlew :core:test :mockgrid:classes -Plinkpoint.jvmOnly=true --dependency-verification=strict --continue --build-cache --no-daemon`, and `:mockgrid:runOar` archive verification
+1. **Core & MockGrid JVM Tests** (`verify / Core & MockGrid JVM Tests`) — runs purely on JDK 21 without setting up the Android SDK by skipping `:app` in `settings.gradle.kts` (`-Plinkpoint.jvmOnly=true`): ratcheted `spotlessCheck`, `./gradlew :core:test :mockgrid:test -Plinkpoint.jvmOnly=true --dependency-verification=strict --continue --build-cache --no-daemon`, and `:mockgrid:runOar` archive verification
 2. **Android App Unit Tests & Lint** (`verify / Android App Unit Tests & Lint`) — compiles and checks Filament `.filamat` freshness, then runs `./gradlew :app:verifyDesignTokensParity :app:testDebugUnitTest :app:checkDebugAarMetadata :app:lintDebug --dependency-verification=strict --continue --build-cache --no-daemon`
 3. **Android App Debug & Release APKs** (`verify / Android App Debug & Release APKs`) — runs `./gradlew :app:checkReleaseAarMetadata :app:assembleDebug :app:assembleRelease --dependency-verification=strict --continue --build-cache --no-daemon` in parallel with tests and lint
 
@@ -79,7 +79,7 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
    Pushes that only touch Markdown (`**.md`) or `docs/**` do not trigger either workflow.
    The workflow can also be run by hand from the Actions tab
    ("Publish Android release" → "Run workflow").
-2. **`verify` job (`contents: read`)** — calls `./.github/workflows/reusable-verify.yml` (`assemble_apks: false`, `verify_mockgrid_oar: true`) before `build`, running repository guardrails, Filament `.filamat` freshness, ratcheted `spotlessCheck`, `:core:test`, `:mockgrid:classes`, `:mockgrid:runOar`, `:app:verifyDesignTokensParity`, `:app:testDebugUnitTest`, `:app:checkDebugAarMetadata`, and `:app:lintDebug`.
+2. **`verify` job (`contents: read`)** — calls `./.github/workflows/reusable-verify.yml` (`assemble_apks: false`, `verify_mockgrid_oar: true`) before `build`, running repository guardrails, Filament `.filamat` freshness, ratcheted `spotlessCheck`, `:core:test`, `:mockgrid:test`, `:mockgrid:runOar`, `:app:verifyDesignTokensParity`, `:app:testDebugUnitTest`, `:app:checkDebugAarMetadata`, and `:app:lintDebug`.
 3. **`build` job (`needs: [verify]`, `if: github.ref == 'refs/heads/main'`, `environment: production-release`, `contents: read`)** —
    - Runs only after `verify` succeeds on `refs/heads/main`, inside the `production-release` GitHub Environment (whose deployment branch policy allows only `main`) so unreviewed branches cannot access production signing secrets.
    - Verifies repository guardrails (`tools/ci/check_repo_guardrails.sh`).
@@ -241,12 +241,12 @@ a missing `gradlew` execute bit (guarded by `.githooks/pre-commit` and
 library or plugin in `gradle/libs.versions.toml` (refresh
 `gradle/verification-metadata.xml` and `gradle/verification-keyring.keys`
 locally with
-`./gradlew :core:test :mockgrid:classes :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --write-verification-metadata pgp,sha256 --export-keys`,
+`./gradlew :core:test :mockgrid:test :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --write-verification-metadata pgp,sha256 --export-keys`,
 restore `<key-servers enabled="false"/>` with group-scoped `<trusted-keys>` and
 multi-OS `aapt2` SHA-256 digests, and re-verify with
 `--dependency-verification=strict`), or Maven Central rate-limiting on a cold
 cache (`gradle/actions/setup-gradle@v5` persists the Gradle wrapper
 distribution, Maven artifacts, and `--build-cache` task outputs across runs
-alongside `actions/cache@v5` for Android SDK `platforms;android-37.2` and
+alongside `actions/cache@v5` for Android SDK `platforms;android-37.0` and
 `build-tools;37.0.0`, while SDK licenses are re-accepted on every run;
 re-run the workflow if an initial cold populate hits HTTP 429).
