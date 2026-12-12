@@ -42,10 +42,16 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import java.text.DateFormat
-import java.util.Date
-import java.util.UUID
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
+import java.util.UUID
+
+private val cooldownDateFmt: DateTimeFormatter =
+    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
 
 /** Portrait slot being edited in [ProfileExtrasDialog]. */
 internal enum class ProfilePortraitSlot {
@@ -175,6 +181,7 @@ internal fun InventoryTexturePickerDialog(
                             label = stringResource(R.string.social_texture_picker_loading),
                         )
                     }
+
                     filteredTextures.isEmpty() -> {
                         Column(
                             modifier = Modifier
@@ -208,6 +215,7 @@ internal fun InventoryTexturePickerDialog(
                             }
                         }
                     }
+
                     else -> {
                         LazyColumn(
                             modifier = Modifier
@@ -325,6 +333,7 @@ internal fun EditDisplayNameDialog(
     }
     val validationError = when (val v = validation) {
         is DisplayNameValidationResult.Valid -> null
+
         is DisplayNameValidationResult.Invalid -> when (v.reason) {
             DisplayNameValidationResult.Reason.EMPTY -> stringResource(R.string.social_profile_display_name_empty_error)
             DisplayNameValidationResult.Reason.TOO_LONG -> stringResource(R.string.social_profile_display_name_too_long_error)
@@ -335,7 +344,9 @@ internal fun EditDisplayNameDialog(
     val nextUpdateLabel = remember(currentAvatarName?.nextUpdateMs) {
         val ts = currentAvatarName?.nextUpdateMs ?: return@remember null
         if (ts > System.currentTimeMillis()) {
-            DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(ts))
+            Instant.ofEpochMilli(ts)
+                .atZone(ZoneId.systemDefault())
+                .format(cooldownDateFmt.withLocale(Locale.getDefault()))
         } else {
             null
         }
@@ -414,12 +425,15 @@ internal fun EditDisplayNameDialog(
                                     is SetDisplayNameResult.Accepted -> {
                                         onUpdated(result.avatarName.displayName)
                                     }
+
                                     is SetDisplayNameResult.Cooldown -> {
                                         serverError = result.reason.ifBlank { cooldownHint }
                                     }
+
                                     is SetDisplayNameResult.Rejected -> {
                                         serverError = result.reason
                                     }
+
                                     SetDisplayNameResult.CapabilityUnavailable -> {
                                         serverError = unavailableMsg
                                     }
@@ -493,11 +507,13 @@ internal fun ProfileGroupInspectorDialog(
                         layout = LinkpointLoadingLayout.Block,
                         label = stringResource(R.string.social_profile_group_loading),
                     )
+
                     detail == null -> Text(
                         text = stringResource(R.string.social_profile_group_unavailable, group.groupName),
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurfaceVariant,
                     )
+
                     else -> {
                         val gp = detail!!
                         Row(

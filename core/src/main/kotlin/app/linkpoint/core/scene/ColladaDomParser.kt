@@ -1,11 +1,10 @@
 package app.linkpoint.core.scene
 
-import java.io.ByteArrayInputStream
-import javax.xml.parsers.DocumentBuilderFactory
-import kotlin.math.max
-import kotlin.math.sqrt
+import app.linkpoint.core.util.XmlSupport
 import org.w3c.dom.Document
 import org.w3c.dom.Element
+import kotlin.math.max
+import kotlin.math.sqrt
 
 /**
  * Shared XXE-hardened Collada (`.dae`) DOM parser for [ColladaToGltfConverter] and [MeshUploadEncoder].
@@ -26,20 +25,11 @@ internal object ColladaDomParser {
     )
 
     internal fun parseDocument(xmlBytes: ByteArray, wrapErrors: Boolean = true): Document {
-        val factory = DocumentBuilderFactory.newInstance()
-        for ((feature, value) in listOf(
-            "http://apache.org/xml/features/disallow-doctype-decl" to true,
-            "http://xml.org/sax/features/external-general-entities" to false,
-            "http://xml.org/sax/features/external-parameter-entities" to false,
-        )) {
-            val _ = runCatching { factory.setFeature(feature, value) }
-        }
-        factory.isExpandEntityReferences = false
         if (!wrapErrors) {
-            return factory.newDocumentBuilder().parse(ByteArrayInputStream(xmlBytes))
+            return XmlSupport.parseDocument(xmlBytes)
         }
         return try {
-            factory.newDocumentBuilder().parse(ByteArrayInputStream(xmlBytes))
+            XmlSupport.parseDocument(xmlBytes)
         } catch (e: Exception) {
             throw IllegalArgumentException("Invalid Collada (.dae) XML: ${e.message ?: "parse error"}", e)
         }
@@ -53,14 +43,17 @@ internal object ColladaDomParser {
             val geomName = geomEl.getAttribute("name").ifBlank {
                 geomEl.getAttribute("id").ifBlank { "Geometry #$gIdx" }
             }
-            val meshEl = firstChildByTag(geomEl, "mesh") ?: continue
+            val meshEl = XmlSupport.firstChildByTag(geomEl, "mesh") ?: continue
 
             val floatArrays = HashMap<String, Pair<FloatArray, Int>>() // sourceId -> (floats, stride)
-            for (src in childElementsByTag(meshEl, "source")) {
+            for (src in XmlSupport.childElementsByTag(meshEl, "source")) {
                 val srcId = src.getAttribute("id")
-                val fa = firstChildByTag(src, "float_array")?.textContent.orEmpty()
+                val fa = XmlSupport.firstChildByTag(src, "float_array")?.textContent.orEmpty()
                 val floats = parseFloatList(fa)
-                val accessor = firstChildByTag(firstChildByTag(src, "technique_common"), "accessor")
+                val accessor = XmlSupport.firstChildByTag(
+                    XmlSupport.firstChildByTag(src, "technique_common"),
+                    "accessor",
+                )
                 val stride = accessor?.getAttribute("stride")?.toIntOrNull() ?: 3
                 if (srcId.isNotBlank() && floats.isNotEmpty()) {
                     floatArrays[srcId] = floats to stride
@@ -71,10 +64,10 @@ internal object ColladaDomParser {
             val vertexPosMap = HashMap<String, String>()
             val vertexNormMap = HashMap<String, String>()
             val vertexUvMap = HashMap<String, String>()
-            for (vertsEl in childElementsByTag(meshEl, "vertices")) {
+            for (vertsEl in XmlSupport.childElementsByTag(meshEl, "vertices")) {
                 val vid = vertsEl.getAttribute("id")
                 if (vid.isBlank()) continue
-                for (inp in childElementsByTag(vertsEl, "input")) {
+                for (inp in XmlSupport.childElementsByTag(vertsEl, "input")) {
                     val ref = inp.getAttribute("source").removePrefix("#")
                     if (ref.isBlank()) continue
                     when (inp.getAttribute("semantic")) {
@@ -85,14 +78,18 @@ internal object ColladaDomParser {
                 }
             }
 
-            val primGroups = childElementsByTag(meshEl, "triangles") + childElementsByTag(meshEl, "polylist")
+            val primGroups = XmlSupport.childElementsByTag(meshEl, "triangles") +
+                XmlSupport.childElementsByTag(meshEl, "polylist")
             for ((pIdx, pg) in primGroups.withIndex()) {
-                val inputs = childElementsByTag(pg, "input")
+                val inputs = XmlSupport.childElementsByTag(pg, "input")
                 if (inputs.isEmpty()) continue
                 var maxOffset = 0
-                var posSrcId: String? = null; var posOffset = -1
-                var normSrcId: String? = null; var normOffset = -1
-                var uvSrcId: String? = null; var uvOffset = -1
+                var posSrcId: String? = null
+                var posOffset = -1
+                var normSrcId: String? = null
+                var normOffset = -1
+                var uvSrcId: String? = null
+                var uvOffset = -1
                 var uvFromPrimitive = false
                 for (inp in inputs) {
                     val sem = inp.getAttribute("semantic")
@@ -112,8 +109,17 @@ internal object ColladaDomParser {
                                 uvOffset = off
                             }
                         }
-                        "POSITION" -> { posSrcId = rawSrc; posOffset = off }
-                        "NORMAL" -> { normSrcId = rawSrc; normOffset = off }
+
+                        "POSITION" -> {
+                            posSrcId = rawSrc
+                            posOffset = off
+                        }
+
+                        "NORMAL" -> {
+                            normSrcId = rawSrc
+                            normOffset = off
+                        }
+
                         "TEXCOORD" -> if (!uvFromPrimitive) {
                             uvSrcId = rawSrc
                             uvOffset = off
@@ -126,12 +132,12 @@ internal object ColladaDomParser {
                 val uvData = uvSrcId?.let { floatArrays[it] }
                 val stride = maxOffset + 1
 
-                val pText = firstChildByTag(pg, "p")?.textContent.orEmpty()
+                val pText = XmlSupport.firstChildByTag(pg, "p")?.textContent.orEmpty()
                 val rawIndices = parseIntList(pText)
                 if (rawIndices.size < stride * 3) continue
 
                 val vcountList = if (pg.tagName == "polylist") {
-                    parseIntList(firstChildByTag(pg, "vcount")?.textContent.orEmpty())
+                    parseIntList(XmlSupport.firstChildByTag(pg, "vcount")?.textContent.orEmpty())
                 } else {
                     IntArray(0)
                 }
@@ -209,26 +215,6 @@ internal object ColladaDomParser {
             }
         }
         return primitives
-    }
-
-    internal fun firstChildByTag(parent: Element?, tag: String): Element? {
-        parent ?: return null
-        var node = parent.firstChild
-        while (node != null) {
-            if (node is Element && node.tagName == tag) return node
-            node = node.nextSibling
-        }
-        return null
-    }
-
-    internal fun childElementsByTag(parent: Element, tag: String): List<Element> {
-        val out = ArrayList<Element>()
-        var node = parent.firstChild
-        while (node != null) {
-            if (node is Element && node.tagName == tag) out += node
-            node = node.nextSibling
-        }
-        return out
     }
 
     internal fun parseFloatList(raw: String): FloatArray {
