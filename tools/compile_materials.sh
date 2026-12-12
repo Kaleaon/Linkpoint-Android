@@ -37,10 +37,16 @@ if [[ -z "${MATC_BIN}" || ! -x "${MATC_BIN}" ]]; then
     exit 1
 fi
 
-# Verify both the matc material format version (minor version) and the exact Filament release
-# version against gradle/libs.versions.toml.
+# Verify both the matc material format version (minor version) and the Filament release
+# series (major.minor) against gradle/libs.versions.toml.
 EXPECTED_MATC_VERSION="$(echo "${FILAMENT_VERSION}" | cut -d. -f2)"
-ACTUAL_MATC_VERSION="$("${MATC_BIN}" --version 2>/dev/null | tr -d '[:space:]' || true)"
+EXPECTED_FILAMENT_SERIES="$(echo "${FILAMENT_VERSION}" | cut -d. -f1,2)"
+if ! MATC_VERSION_OUTPUT="$("${MATC_BIN}" --version 2>&1)"; then
+    echo "ERROR: Failed to execute '${MATC_BIN} --version':" >&2
+    echo "  ${MATC_VERSION_OUTPUT}" >&2
+    exit 1
+fi
+ACTUAL_MATC_VERSION="$(printf '%s' "${MATC_VERSION_OUTPUT}" | tr -d '[:space:]')"
 
 if [[ "${ACTUAL_MATC_VERSION}" != "${EXPECTED_MATC_VERSION}" ]]; then
     echo "ERROR: matc material format version mismatch." >&2
@@ -63,20 +69,23 @@ elif [[ "${MATC_BIN}" =~ filament-v?([0-9]+\.[0-9]+\.[0-9]+) ]]; then
 fi
 
 if [[ -n "${ACTUAL_FILAMENT_VERSION}" ]]; then
-    if [[ "${ACTUAL_FILAMENT_VERSION}" != "${FILAMENT_VERSION}" ]]; then
-        echo "ERROR: Filament matc release version mismatch." >&2
-        echo "  Expected Filament version: ${FILAMENT_VERSION} (from gradle/libs.versions.toml)" >&2
-        echo "  Actual matc toolchain:     ${ACTUAL_FILAMENT_VERSION} (${MATC_BIN})" >&2
+    ACTUAL_FILAMENT_SERIES="$(echo "${ACTUAL_FILAMENT_VERSION}" | cut -d. -f1,2)"
+    if [[ "${ACTUAL_FILAMENT_SERIES}" != "${EXPECTED_FILAMENT_SERIES}" ]]; then
+        echo "ERROR: Filament matc release series mismatch." >&2
+        echo "  Expected Filament series: ${EXPECTED_FILAMENT_SERIES}.x (from gradle/libs.versions.toml: ${FILAMENT_VERSION})" >&2
+        echo "  Actual matc toolchain:    ${ACTUAL_FILAMENT_VERSION} (${MATC_BIN})" >&2
         echo "Download Filament v${FILAMENT_VERSION} from https://github.com/google/filament/releases/tag/v${FILAMENT_VERSION}" >&2
         exit 1
+    elif [[ "${ACTUAL_FILAMENT_VERSION}" != "${FILAMENT_VERSION}" ]]; then
+        echo "Note: Using Filament ${ACTUAL_FILAMENT_VERSION} matc for Filament ${FILAMENT_VERSION} runtime (matching ${EXPECTED_FILAMENT_SERIES}.x / material version ${ACTUAL_MATC_VERSION})."
     fi
 elif [[ "${CI:-}" == "true" || "${REQUIRE_EXACT_FILAMENT_VERSION:-}" == "1" ]]; then
-    echo "ERROR: Unable to verify exact Filament release version for ${MATC_BIN}." >&2
-    echo "  Expected Filament ${FILAMENT_VERSION} (from gradle/libs.versions.toml)." >&2
+    echo "ERROR: Unable to verify Filament release version for ${MATC_BIN}." >&2
+    echo "  Expected Filament ${EXPECTED_FILAMENT_SERIES}.x (from gradle/libs.versions.toml: ${FILAMENT_VERSION})." >&2
     echo "  Ensure the toolchain directory contains a .filament-version stamp file or use ./.github/actions/setup-filament-matc." >&2
     exit 1
 else
-    echo "WARNING: Could not verify exact Filament patch version for ${MATC_BIN} (only material version ${ACTUAL_MATC_VERSION} was verified; expected Filament ${FILAMENT_VERSION})." >&2
+    echo "WARNING: Could not verify Filament release version for ${MATC_BIN} (only material version ${ACTUAL_MATC_VERSION} was verified; expected Filament ${FILAMENT_VERSION})." >&2
 fi
 
 mkdir -p "${OUT_DIR}"
