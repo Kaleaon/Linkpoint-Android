@@ -1,18 +1,39 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TaskInventoryParser
 import app.linkpoint.core.net.Caps
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.PacketCodec
+import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.SocketAddress
+import java.net.SocketTimeoutException
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -230,6 +251,185 @@ class BuildAndTaskInventoryTest {
     }
 
     @Test
+    fun taskInventoryParserPreservesMetadataAcrossNestedPermissionsAndSaleInfoBlocks() {
+        val jacketId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val jacketAsset = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        val noteId = UUID.fromString("33333333-3333-4333-8333-333333333333")
+        val noteAsset = UUID.fromString("44444444-4444-4444-8444-444444444444")
+        val scriptId = UUID.fromString("55555555-5555-4555-8555-555555555555")
+        val scriptAsset = UUID.fromString("66666666-6666-4666-8666-666666666666")
+        val ownerId = UUID.fromString("77777777-7777-4777-8777-777777777777")
+        val taskId = UUID.fromString("88888888-8888-4888-8888-888888888888")
+
+        val raw = """
+            inv_object	0
+            {
+            	obj_id	$taskId
+            	parent_id	00000000-0000-0000-0000-000000000000
+            	type	category
+            	name	Contents|
+            }
+            inv_item	0
+            {
+            	item_id	$jacketId
+            	parent_id	$taskId
+            	permissions 0
+            	{
+            		base_mask	7fffffff
+            		owner_mask	7fffffff
+            		group_mask	00000000
+            		everyone_mask	00000000
+            		next_mask	00008000
+            		creator_id	$ownerId
+            		owner_id	$ownerId
+            		last_owner_id	$ownerId
+            		group_id	00000000-0000-0000-0000-000000000000
+            	}
+            	asset_id	$jacketAsset
+            	type	clothing
+            	inv_type	wearable
+            	flags	00000000
+            	sale_info	0
+            	{
+            		sale_type	not
+            		sale_price	10
+            	}
+            	name	Cyberpunk Jacket|
+            	desc	Mesh rigged jacket|
+            	creation_date	1700000000
+            }
+            inv_item	0
+            {
+            	item_id	$noteId
+            	parent_id	$taskId
+            	permissions 0
+            	{
+            		base_mask	7fffffff
+            		owner_mask	7fffffff
+            		group_mask	00000000
+            		everyone_mask	00000000
+            		next_mask	0000c000
+            		creator_id	$ownerId
+            		owner_id	$ownerId
+            		last_owner_id	$ownerId
+            		group_id	00000000-0000-0000-0000-000000000000
+            	}
+            	asset_id	$noteAsset
+            	type	notecard
+            	inv_type	notecard
+            	flags	00000000
+            	sale_info	0
+            	{
+            		sale_type	not
+            		sale_price	0
+            	}
+            	name	Sizing Guide|
+            	desc	Fit tips|
+            	creation_date	1700000001
+            }
+            inv_item	0
+            {
+            	item_id	$scriptId
+            	parent_id	$taskId
+            	permissions 0
+            	{
+            		base_mask	7fffffff
+            		owner_mask	7fffffff
+            		next_mask	0000e000
+            	}
+            	asset_id	$scriptAsset
+            	type	lsltext
+            	inv_type	lsl
+            	flags	00000001
+            	sale_info	0
+            	{
+            		sale_type	not
+            		sale_price	0
+            	}
+            	name	Color HUD Driver|
+            	desc	Texture switcher|
+            	creation_date	1700000002
+            }
+        """.trimIndent()
+
+        val items = TaskInventoryParser.parse(raw)
+        assertEquals(3, items.size)
+
+        // Scripts sort first, then alphabetical
+        val script = items[0]
+        assertTrue(script.isScript)
+        assertEquals(scriptId, script.itemId)
+        assertEquals("Color HUD Driver", script.name)
+        assertEquals("Texture switcher", script.description)
+        assertEquals(scriptAsset, script.assetId)
+        assertEquals(10, script.assetType)
+        assertEquals(10, script.invType)
+        assertEquals(0x7fffffffL, script.ownerMask)
+        assertEquals(0x0000e000L, script.nextOwnerMask)
+
+        val jacket = items[1]
+        assertEquals(jacketId, jacket.itemId)
+        assertEquals("Cyberpunk Jacket", jacket.name)
+        assertEquals("Mesh rigged jacket", jacket.description)
+        assertEquals(jacketAsset, jacket.assetId)
+        assertEquals(5, jacket.assetType)
+        assertEquals(18, jacket.invType)
+        assertEquals(0x00008000L, jacket.nextOwnerMask)
+
+        val note = items[2]
+        assertTrue(note.isNotecard)
+        assertEquals(noteId, note.itemId)
+        assertEquals("Sizing Guide", note.name)
+        assertEquals("Fit tips", note.description)
+        assertEquals(noteAsset, note.assetId)
+        assertEquals(7, note.assetType)
+        assertEquals(7, note.invType)
+        assertEquals(0x0000c000L, note.nextOwnerMask)
+    }
+
+    @Test
+    fun taskInventoryParserMapsStringAndIntegerInvTypes() {
+        val cases = listOf(
+            Triple("texture", "texture", 0),
+            Triple("sound", "sound", 1),
+            Triple("landmark", "landmark", 3),
+            Triple("clothing", "clothing", 18),
+            Triple("object", "object", 6),
+            Triple("notecard", "notecard", 7),
+            Triple("lsltext", "lsl", 10),
+            Triple("bodypart", "bodypart", 18),
+            Triple("animation", "animation", 19),
+            Triple("gesture", "gesture", 20),
+            Triple("mesh", "mesh", 22),
+            Triple("settings", "settings", 25),
+            Triple("mesh", "22", 22),
+        )
+        val raw = buildString {
+            cases.forEachIndexed { idx, (assetTypeStr, invTypeStr, _) ->
+                val id = UUID(0L, (idx + 1).toLong())
+                val assetId = UUID(1L, (idx + 1).toLong())
+                appendLine("inv_item\t0")
+                appendLine("{")
+                appendLine("\titem_id\t$id")
+                appendLine("\tasset_id\t$assetId")
+                appendLine("\ttype\t$assetTypeStr")
+                appendLine("\tinv_type\t$invTypeStr")
+                appendLine("\tname\tItem_${idx.toString().padStart(2, '0')}|")
+                appendLine("\tdesc\tDesc_$idx|")
+                appendLine("}")
+            }
+        }
+        val items = TaskInventoryParser.parse(raw).associateBy { it.itemId }
+        assertEquals(cases.size, items.size)
+        cases.forEachIndexed { idx, (_, invTypeStr, expectedInvType) ->
+            val id = UUID(0L, (idx + 1).toLong())
+            val parsed = items[id]
+            assertNotNull("Missing parsed item for inv_type=$invTypeStr", parsed)
+            assertEquals("Unexpected invType for '$invTypeStr'", expectedInvType, parsed!!.invType)
+        }
+    }
+
+    @Test
     fun objectPermissionsAndObjectLinkEncodeWireFormatAccurately() {
         val agentId = UUID.randomUUID()
         val sessionId = UUID.randomUUID()
@@ -272,6 +472,288 @@ class BuildAndTaskInventoryTest {
 
         assertThrows(IllegalArgumentException::class.java) {
             Messages.objectLink(agentId, sessionId, listOf(1042L))
+        }
+    }
+
+    @Test
+    fun taskInventoryXferBuffersOutOfOrderPacketsAndConfirmsInSequence() = runBlocking {
+        val taskId = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111111")
+        val itemId = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222222")
+        val assetId = UUID.fromString("cccccccc-3333-4333-8333-333333333333")
+        val payloadText = """
+            inv_item	0
+            {
+            	item_id	$itemId
+            	parent_id	$taskId
+            	permissions 0
+            	{
+            		owner_mask	7fffffff
+            		next_mask	00008000
+            	}
+            	asset_id	$assetId
+            	type	object
+            	inv_type	object
+            	name	Reordered Box Item|
+            	desc	Delivered out of order|
+            }
+        """.trimIndent()
+        val payloadBytes = payloadText.toByteArray(Charsets.UTF_8)
+        val split1 = payloadBytes.size / 3
+        val split2 = (payloadBytes.size * 2) / 3
+        val pkt0 = payloadBytes.copyOfRange(0, split1)
+        val pkt1 = payloadBytes.copyOfRange(split1, split2)
+        val pkt2 = payloadBytes.copyOfRange(split2, payloadBytes.size)
+
+        TaskInvSim(
+            taskId = taskId,
+            onXferRequest = { sim, xferId ->
+                // Send packets completely out of order: 2 (last), 1, then 0.
+                sim.send(Messages.sendXferPacket(xferId, 2, pkt2, isLast = true, totalSizePrefix = null))
+                sim.send(Messages.sendXferPacket(xferId, 1, pkt1, isLast = false, totalSizePrefix = null))
+                sim.send(Messages.sendXferPacket(xferId, 0, pkt0, isLast = false, totalSizePrefix = payloadBytes.size))
+            },
+        ).use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(sim.login())
+                session.requestTaskInventory(42L)
+                val loaded = eventually {
+                    session.taskInventoryStates.value[taskId] as? TaskInventoryLoadState.Loaded
+                }
+                assertEquals(1, loaded.items.size)
+                assertEquals("Reordered Box Item", loaded.items[0].name)
+                assertEquals("Delivered out of order", loaded.items[0].description)
+                assertEquals(assetId, loaded.items[0].assetId)
+                assertEquals(6, loaded.items[0].assetType)
+                assertEquals(6, loaded.items[0].invType)
+                assertEquals(loaded.items, session.taskInventories.value[taskId])
+
+                val confirms = eventually {
+                    sim.xferConfirms.takeIf { it.size >= 3 }
+                }
+                assertEquals(listOf(0L, 1L, 2L), confirms.map { it.second })
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun taskInventoryXferAbortTransitionsStateToFailed() = runBlocking {
+        val taskId = UUID.fromString("dddddddd-1111-4111-8111-111111111111")
+        TaskInvSim(
+            taskId = taskId,
+            onXferRequest = { sim, xferId ->
+                sim.send(Messages.abortXfer(xferId, -1))
+            },
+        ).use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(sim.login())
+                session.requestTaskInventory(42L)
+                val failed = eventually {
+                    session.taskInventoryStates.value[taskId] as? TaskInventoryLoadState.Failed
+                }
+                assertTrue(failed.reason.contains("abort", ignoreCase = true))
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun taskInventoryXferShortPacketZeroTransitionsStateToFailed() = runBlocking {
+        val taskId = UUID.fromString("eeeeeeee-1111-4111-8111-111111111111")
+        TaskInvSim(
+            taskId = taskId,
+            onXferRequest = { sim, xferId ->
+                sim.send(Messages.sendXferPacket(xferId, 0, byteArrayOf(0x01, 0x02), isLast = true, totalSizePrefix = null))
+            },
+        ).use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(sim.login())
+                session.requestTaskInventory(42L)
+                val failed = eventually {
+                    session.taskInventoryStates.value[taskId] as? TaskInventoryLoadState.Failed
+                }
+                assertTrue(failed.reason.contains("truncated", ignoreCase = true))
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun taskInventoryXferTimeoutTransitionsStateToFailed() = runBlocking {
+        val taskId = UUID.fromString("ffffffff-1111-4111-8111-111111111111")
+        TaskInvSim(
+            taskId = taskId,
+            onXferRequest = { _, _ ->
+                // Simulator never sends SendXferPacket; client timeout must fail cleanly.
+            },
+        ).use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            session.taskInventoryXferTimeoutMs = 150L
+            try {
+                session.connect(sim.login())
+                session.requestTaskInventory(42L)
+                val failed = eventually {
+                    session.taskInventoryStates.value[taskId] as? TaskInventoryLoadState.Failed
+                }
+                assertTrue(failed.reason.contains("timed out", ignoreCase = true))
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    private val noHttp = object : Http {
+        override suspend fun get(
+            url: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+        override suspend fun post(
+            url: String,
+            body: ByteArray,
+            contentType: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(404, ByteArray(0))
+    }
+
+    private suspend fun <T> eventually(timeoutMs: Long = 5000, f: () -> T?): T {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < end) {
+            f()?.let { return it }
+            delay(25)
+        }
+        throw AssertionError("condition not met in ${timeoutMs}ms")
+    }
+
+    private class TaskInvSim(
+        val taskId: UUID,
+        val onXferRequest: (TaskInvSim, Long) -> Unit,
+        val agent: UUID = UUID.randomUUID(),
+    ) : AutoCloseable {
+        val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
+        val xferConfirms = CopyOnWriteArrayList<Pair<Long, Long>>()
+        @Volatile private var running = true
+        @Volatile private var client: SocketAddress? = null
+        private var seq = 0
+
+        private val thread = Thread {
+            val buf = ByteArray(2048)
+            while (running) {
+                val dp = DatagramPacket(buf, buf.size)
+                try {
+                    socket.receive(dp)
+                } catch (_: SocketTimeoutException) {
+                    continue
+                } catch (_: Exception) {
+                    return@Thread
+                }
+                client = dp.socketAddress
+                val p = PacketCodec.decode(buf, dp.length)
+                if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
+                when (p.messageId) {
+                    Msg.CompleteAgentMovement -> {
+                        send(
+                            Outgoing(
+                                Msg.AgentMovementComplete,
+                                WireWriter().uuid(agent).uuid(UUID.randomUUID())
+                                    .vec3(128f, 128f, 30f).vec3(1f, 0f, 0f)
+                                    .u64((1000L * 256L shl 32) or (1001L * 256L)).u32(0).u16(0).toByteArray(),
+                                true,
+                            ),
+                            zero = true,
+                        )
+                        send(
+                            Outgoing(
+                                Msg.RegionHandshake,
+                                WireWriter().u32(0).u8(13).str1("Sandbox").uuid(UUID.randomUUID())
+                                    .bool(false).f32(20f).f32(1f).uuid(UUID.randomUUID())
+                                    .also { w ->
+                                        repeat(4) { w.uuid(UUID(0, 0)) }
+                                        repeat(4) { w.uuid(UUID(9, it.toLong())) }
+                                        repeat(4) { w.f32(10f + it) }
+                                        repeat(4) { w.f32(40f) }
+                                    }.toByteArray(),
+                                true,
+                            ),
+                            zero = true,
+                        )
+                    }
+                    Msg.RequestTaskInventory -> {
+                        send(
+                            Outgoing(
+                                Msg.ReplyTaskInventory,
+                                WireWriter().uuid(taskId).s16(1).str1("inv_${taskId}.txt").toByteArray(),
+                                true,
+                            ),
+                        )
+                    }
+                    Msg.RequestXfer -> {
+                        val r = WireReader(p.body)
+                        val xferId = r.u64()
+                        onXferRequest(this, xferId)
+                    }
+                    Msg.ConfirmXferPacket -> {
+                        val r = WireReader(p.body)
+                        xferConfirms += (r.u64() to r.u32())
+                    }
+                }
+            }
+        }.apply { isDaemon = true; start() }
+
+        fun login() = LoginResult(
+            agentId = agent.toString(),
+            sessionId = UUID.randomUUID().toString(),
+            secureSessionId = "",
+            circuitCode = 77,
+            simIp = "127.0.0.1",
+            simPort = socket.localPort,
+            seedCapability = "",
+            firstName = "Test",
+            lastName = "Resident",
+            regionX = 256000,
+            regionY = 256256,
+            message = "",
+            buddies = emptyList(),
+            inventoryRootId = null,
+            mfaHash = null,
+            raw = emptyMap(),
+        )
+
+        @Synchronized
+        fun send(out: Outgoing, zero: Boolean = false) {
+            val dest = client ?: return
+            val flags = if (out.reliable) PacketFlags.RELIABLE else 0
+            val s = ++seq
+            val bytes = if (zero) {
+                PacketCodec.encodeZeroCoded(s, flags, out.id, out.body)
+            } else {
+                PacketCodec.encode(s, flags, out.id, out.body)
+            }
+            socket.send(DatagramPacket(bytes, bytes.size, dest))
+        }
+
+        override fun close() {
+            running = false
+            socket.close()
+            thread.join(1000)
         }
     }
 
