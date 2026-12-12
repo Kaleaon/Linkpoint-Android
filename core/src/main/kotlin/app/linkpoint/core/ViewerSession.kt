@@ -8144,8 +8144,8 @@ class ViewerSession(
                 val newAssetId = updateAgentInventoryAsset(inPlaceItemId, serializedShape)
                 if (newAssetId != null && newAssetId != Messages.NULL_UUID) {
                     if (shapeItem != null) {
-                        _inventory.update { st ->
-                            val list = st.items[shapeItem.parentId] ?: return@update st
+                        updateInventoryState { st, _ ->
+                            val list = st.items[shapeItem.parentId] ?: return@updateInventoryState st
                             st.copy(
                                 items = st.items + (
                                     shapeItem.parentId to list.map { cur ->
@@ -8199,8 +8199,9 @@ class ViewerSession(
                     baseMask = 0x7FFFFFFFL,
                     ownerMask = 0x7FFFFFFFL,
                 )
-                _inventory.update { st ->
+                updateInventoryState { st, index ->
                     val existing = st.items[uploadResult.folderId].orEmpty().filterNot { it.id == newItem.id }
+                    index[newItem.id] = uploadResult.folderId
                     st.copy(items = st.items + (uploadResult.folderId to (existing + newItem)))
                 }
                 val previousShapeId = shapeItem?.id ?: wornShape?.itemId?.takeUnless { it == Messages.NULL_UUID }
