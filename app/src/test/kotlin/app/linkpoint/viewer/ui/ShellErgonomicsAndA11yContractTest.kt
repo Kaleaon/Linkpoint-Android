@@ -329,4 +329,54 @@ class ShellErgonomicsAndA11yContractTest {
             assertFalse("$name must not use CircularProgressIndicator", src.contains("CircularProgressIndicator"))
         }
     }
+
+    @Test
+    fun splitCockpitReopenHeaderVoiceAndShellChromeContractsHold() {
+        val rootSrc = uiFile("Root.kt")
+        val designPackSrc = uiFile("DesignPackShells.kt")
+        val classicSrc = uiFile("ClassicAppShells.kt")
+
+        // 1. Split cockpit reopen button uses themed ThemedHudChip with 48dp touch target, not FilledTonalIconButton.
+        val reopenBlock =
+            rootSrc
+                .substringAfter("if (!isZen && availWidth >= 840.dp && !splitCockpitEnabled)")
+                .substringBefore("NavDestination.INVENTORY ->")
+        assertTrue("Reopen control must use ThemedHudChip", reopenBlock.contains("ThemedHudChip("))
+        assertFalse("Reopen control must not use unthemed FilledTonalIconButton", reopenBlock.contains("FilledTonalIconButton("))
+        assertTrue("Reopen control must keep split_cockpit_expand tag", reopenBlock.contains("split_cockpit_expand"))
+        assertTrue(
+            "Reopen control must enforce 48.dp touch target",
+            reopenBlock.contains("minWidth = 48.dp, minHeight = 48.dp"),
+        )
+
+        // 2. HeaderActionIcons exposes global voice status button and overflow entry backed by host.session.voice.
+        val headerFn = sliceFunction(rootSrc, "internal fun HeaderActionIcons(")
+        assertTrue("HeaderActionIcons must read host.session.voice", headerFn.contains("host.session.voice"))
+        assertTrue("HeaderActionIcons must expose topbar_voice_status_button", headerFn.contains("topbar_voice_status_button"))
+        assertTrue("HeaderActionIcons must expose topbar_voice_status_menu_item", headerFn.contains("topbar_voice_status_menu_item"))
+        assertTrue("HeaderActionIcons must open VoiceControlsSheet", headerFn.contains("VoiceControlsSheet("))
+        assertTrue("HeaderActionIcons must gate voice status on host != null", headerFn.contains("if (host != null)"))
+
+        // 3. PipBoyConsoleShell retains telemetry footer on wide screens while keeping IME hiding via ShellScaffoldFrame.
+        val pipBoyBody = sliceFunction(designPackSrc, "internal fun PipBoyConsoleShell(")
+        assertTrue(
+            "PipBoyConsoleShell must pass hideBottomBarOnWide = false to ShellScaffoldFrame",
+            pipBoyBody.contains("hideBottomBarOnWide = false"),
+        )
+        assertTrue(
+            "PipBoyConsoleShell must render shell_pipboy_telemetry_bar",
+            pipBoyBody.contains("shell_pipboy_telemetry_bar"),
+        )
+
+        // 4. Win95ClassicShell constrains menu bar text with Modifier.weight(1f) beside HeaderActionIcons.
+        val win95Body = sliceFunction(classicSrc, "internal fun Win95ClassicShell(")
+        val menuStrip =
+            win95Body
+                .substringAfter("R.string.shell_classic_app_file_view_world_help")
+                .substringBefore("HeaderActionIcons(state)")
+        assertTrue(
+            "Win95ClassicShell menu Text must use Modifier.weight(1f)",
+            menuStrip.contains("Modifier.weight(1f)"),
+        )
+    }
 }
