@@ -78,10 +78,14 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointFieldError
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
+
+private val paymentNoticeTimeFmt: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US)
 
 /** Target of an in-viewer L$ transfer opened via [ViewerHost.openPaymentModal]. */
 sealed class PaymentTarget {
@@ -1085,7 +1089,9 @@ internal fun PaymentNoticeRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val timeText = remember(notice.timestampMs) {
-        SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(notice.timestampMs))
+        Instant.ofEpochMilli(notice.timestampMs)
+            .atZone(ZoneId.systemDefault())
+            .format(paymentNoticeTimeFmt)
     }
     val statusColor = when (notice.status) {
         PaymentStatus.CONFIRMED, PaymentStatus.RECEIVED -> okColor

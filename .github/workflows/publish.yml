@@ -31,7 +31,6 @@ jobs:
   verify:
     permissions:
       contents: read
-      checks: write
     uses: ./.github/workflows/reusable-verify.yml
     with:
       assemble_apks: false
@@ -46,6 +45,7 @@ jobs:
     outputs:
       version_code: ${{ steps.version.outputs.code }}
       version_name: ${{ steps.version.outputs.name }}
+      artifact_name: ${{ steps.apk.outputs.artifact_name }}
       apk_filename: ${{ steps.apk.outputs.apk_filename }}
       sha256_filename: ${{ steps.apk.outputs.sha256_filename }}
       apk_sha256: ${{ steps.apk.outputs.sha256 }}
@@ -204,7 +204,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: publish-failure-reports-${{ github.run_number }}
+          name: publish-failure-reports-${{ github.run_number }}-${{ github.run_attempt }}
           path: |
             app/build/reports/lint-results-*.*
             app/build/outputs/mapping/release/configuration.txt
@@ -213,6 +213,8 @@ jobs:
       - name: Verify release APK signature and prepare APK, symbol archives, and SHA-256 checksums
         id: apk
         env:
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
           SDK_DIR: ${{ steps.android-sdk.outputs.dir }}
         run: |
@@ -286,6 +288,7 @@ jobs:
           fi
 
           {
+            echo "artifact_name=linkpoint-release-apk-${RUN_NUMBER}-${RUN_ATTEMPT}"
             echo "apk_filename=${APK_FILENAME}"
             echo "sha256_filename=${SHA256_FILENAME}"
             echo "sha256=${SHA256}"
@@ -302,7 +305,7 @@ jobs:
       - name: Upload release APK and symbol artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: linkpoint-release-apk-${{ github.run_number }}
+          name: ${{ steps.apk.outputs.artifact_name }}
           path: dist/*
           if-no-files-found: error
           retention-days: 7
@@ -368,7 +371,7 @@ jobs:
         if: steps.release-guard.outputs.should_publish == 'true'
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: linkpoint-release-apk-${{ github.run_number }}
+          name: ${{ needs.build.outputs.artifact_name }}
           path: release-assets
 
       - name: Verify release asset checksums

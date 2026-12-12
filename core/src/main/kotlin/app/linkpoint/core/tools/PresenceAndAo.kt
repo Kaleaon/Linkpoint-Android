@@ -106,7 +106,9 @@ enum class AoSlot(val label: String, val shortLabel: String) {
     SIT("Sitting", "Sit"),
     GROUND_SIT("Ground Sit", "Ground Sit"),
     JUMP("Jumping", "Jump"),
+    FALL("Falling", "Fall"),
     CROUCH("Crouching", "Crouch"),
+    CROUCH_WALK("Crouch Walking", "Crouch Walk"),
     TURN_LEFT("Turning Left", "Turn L"),
     TURN_RIGHT("Turning Right", "Turn R"),
     ;
@@ -175,6 +177,10 @@ data class AoLocomotionState(
     val isRunning: Boolean = false,
     val isSeated: Boolean = false,
     val isGroundSitting: Boolean = false,
+    val isFalling: Boolean = false,
+    val isJumping: Boolean = false,
+    val isCrouching: Boolean = false,
+    val isCrouchWalking: Boolean = false,
 ) {
     fun detectSlot(): AoSlot = when {
         isGroundSitting -> AoSlot.GROUND_SIT
@@ -188,9 +194,13 @@ data class AoLocomotionState(
             else -> AoSlot.HOVER
         }
 
-        up > 0 -> AoSlot.JUMP
+        isFalling -> AoSlot.FALL
 
-        up < 0 -> AoSlot.CROUCH
+        isJumping || up > 0 -> AoSlot.JUMP
+
+        isCrouchWalking || ((isCrouching || up < 0) && (forward != 0 || strafe != 0)) -> AoSlot.CROUCH_WALK
+
+        isCrouching || up < 0 -> AoSlot.CROUCH
 
         forward != 0 || strafe != 0 -> if (isRunning) AoSlot.RUN else AoSlot.WALK
 
@@ -336,6 +346,7 @@ class ClientAoController(
         if (direct.isNotEmpty()) return direct
         return when (slot) {
             AoSlot.RUN -> set.animationsFor(AoSlot.WALK)
+            AoSlot.CROUCH_WALK -> set.animationsFor(AoSlot.CROUCH)
             AoSlot.FLY_UP, AoSlot.FLY_DOWN -> set.animationsFor(AoSlot.FLY).ifEmpty { set.animationsFor(AoSlot.HOVER) }
             AoSlot.HOVER -> set.animationsFor(AoSlot.FLY)
             AoSlot.TURN_LEFT, AoSlot.TURN_RIGHT -> set.animationsFor(AoSlot.STAND)
