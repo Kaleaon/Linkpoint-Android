@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -362,7 +361,7 @@ fun WorldActionSheet(
                 Surface(
                     onClick = { onOpenSharedMedia(hit, mediaFace.faceIndex) },
                     color = cs.surfaceContainerHigh,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.small,
                     border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -619,6 +618,7 @@ fun WorldActionSheet(
                 creatorName = creatorName,
                 mediaFace = mediaFace,
                 mediaImpl = mediaImpl,
+                onEditPermissions = { onOpenBuildStudio(hit, BuildStudioTab.PERMISSIONS) },
             )
             val validOwnerId = ownerId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
             val validCreatorId = creatorId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
@@ -718,6 +718,7 @@ internal fun ObjectDetailsSummary(
     creatorName: String = "—",
     mediaFace: SharedMediaLogic.ResolvedMediaFace? = null,
     mediaImpl: ObjectMediaPlayback.MediaImplState? = null,
+    onEditPermissions: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val obj = hit.obj
@@ -744,6 +745,17 @@ internal fun ObjectDetailsSummary(
         if (props != null) {
             DetailRow("Your Perms", formatPermMask(props.ownerMask))
             DetailRow("Next Owner", formatPermMask(props.nextOwnerMask))
+            if (onEditPermissions != null) {
+                ThemedButton(
+                    onClick = onEditPermissions,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("world_details_edit_permissions"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(R.string.world_build_studio_edit_permissions))
+                }
+            }
             DetailRow(
                 "Sale",
                 if (props.isForSale) "${props.saleTypeLabel} — L$${props.salePrice}" else "Not for sale",

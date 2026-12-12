@@ -718,7 +718,7 @@ fun SharedMediaSheet(
             // Address Row
             Surface(
                 color = cs.surfaceContainerHigh,
-                shape = RoundedCornerShape(10.dp),
+                shape = MaterialTheme.shapes.small,
                 border = BorderStroke(1.dp, cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -805,7 +805,7 @@ fun SharedMediaSheet(
             statusMessage?.let { msg ->
                 Surface(
                     color = if (isErrorStatus) cs.errorContainer else cs.secondaryContainer,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("shared_media_status_banner"),
@@ -826,9 +826,9 @@ fun SharedMediaSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .background(cs.surfaceContainerLowest)
-                    .border(1.dp, cs.outlineVariant, RoundedCornerShape(12.dp))
+                    .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.medium)
                     .testTag("shared_media_canvas"),
                 contentAlignment = Alignment.Center,
             ) {

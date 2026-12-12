@@ -1,5 +1,6 @@
 package app.linkpoint.core.voice
 
+import app.linkpoint.core.llsd.asLlsdMap
 import java.util.UUID
 
 /**
@@ -26,14 +27,14 @@ data class IceServerConfig(
 ) {
     companion object {
         /**
-         * Grid-default STUN servers when provisioning returns no
-         * `ice_servers`: Agni has three hosts, every other Second Life
-         * grid two. [gridKey] is the grid's x-grid-info name ("agni",
-         * "aditi", …); null or blank yields no defaults (the platform
-         * engine's own defaults, if any, then apply).
+         * Grid-default STUN servers when provisioning returns no `ice_servers`:
+         * Second Life's Agni has three hosts and Aditi has two. Non-Second Life
+         * grids (OpenSim, LocalGrid, custom grids) and blank/null keys yield no
+         * SL-specific STUN defaults so SL infrastructure never bleeds into other grids.
          */
         fun defaultStunServers(gridKey: String?): List<IceServerConfig> {
             val grid = gridKey?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return emptyList()
+            if (!app.linkpoint.core.net.GridPlatform.isSecondLifeKey(grid)) return emptyList()
             val hosts = if (grid == "agni") 3 else 2
             return (1..hosts).map { IceServerConfig(listOf("stun:stun$it.$grid.secondlife.io:3478")) }
         }
@@ -149,5 +150,39 @@ sealed interface VoiceEvent {
      */
     data class SelfModeratorMuted(val muted: Boolean) : VoiceEvent
 }
+
+/** Parsed `voice_channel_info` payload from `ChatSessionRequest` or `ChatterBox*` events. */
+data class VoiceChannelInfo(
+    val channel: String,
+    val credentials: String,
+) {
+    companion object {
+        fun parse(raw: Any?): VoiceChannelInfo? {
+            val map = raw.asLlsdMap() ?: return null
+            val channel = (map["channel"] ?: map["channel_uri"])?.toString()?.trim().orEmpty()
+            val credentials = (map["credentials"] ?: map["channel_credentials"])?.toString()?.trim().orEmpty()
+            if (channel.isEmpty() || credentials.isEmpty()) return null
+            return VoiceChannelInfo(channel = channel, credentials = credentials)
+        }
+    }
+}
+
+/** A pending incoming group or direct voice call invitation from `ChatterBoxInvitation`. */
+data class IncomingVoiceCall(
+    val sessionId: UUID,
+    val label: String,
+    val fromAgentId: UUID? = null,
+    val fromName: String = "",
+    val channelInfo: VoiceChannelInfo,
+    val isGroupCall: Boolean = false,
+)
+
+/** Metadata for an active or recently joined multiagent voice call so residents can switch channels. */
+data class ActiveVoiceCall(
+    val sessionId: UUID,
+    val label: String,
+    val channelInfo: VoiceChannelInfo,
+    val isGroupCall: Boolean = false,
+)
 
 class VoiceException(message: String) : Exception(message)
