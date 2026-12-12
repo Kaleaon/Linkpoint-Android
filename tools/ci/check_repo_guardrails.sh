@@ -14,6 +14,7 @@ REQUIRED_EXECUTABLES=(
     ".githooks/pre-commit"
     ".githooks/pre-push"
     "tools/compile_materials.sh"
+    "tools/ci/setup_filament_matc.sh"
     "tools/ci/check_pinned_actions.sh"
     "tools/ci/check_repo_guardrails.sh"
 )

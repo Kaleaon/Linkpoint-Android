@@ -12,7 +12,7 @@ published APKs and report they work well).
 CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build target, AAR metadata check, and Android Lint gate on every pull request and `main` push. Run the exact same suite locally before committing or opening a PR:
 
 - Repository guardrails & local tooling scripts:
-  - Unified repository guardrails (verifies existence, on-disk execute bits, and Git index mode `100755` for `gradlew`, `.githooks/pre-commit`, `.githooks/pre-push`, `tools/compile_materials.sh`, `tools/ci/check_pinned_actions.sh`, and `tools/ci/check_repo_guardrails.sh`, then runs the action-pinning check): `./tools/ci/check_repo_guardrails.sh`
+  - Unified repository guardrails (verifies existence, on-disk execute bits, and Git index mode `100755` for `gradlew`, `.githooks/pre-commit`, `.githooks/pre-push`, `tools/compile_materials.sh`, `tools/ci/setup_filament_matc.sh`, `tools/ci/check_pinned_actions.sh`, and `tools/ci/check_repo_guardrails.sh`, then runs the action-pinning check): `./tools/ci/check_repo_guardrails.sh`
   - GitHub Actions SHA-pinning check (verifies all external `uses:` references in `.github/workflows/*.yml` are pinned to 40-character commit SHAs): `./tools/ci/check_pinned_actions.sh`
   - Filament material compiler (compiles `materials/*.mat` into `app/src/main/assets/materials/*.filamat` using Filament `matc`): `MATC=/path/to/matc ./tools/compile_materials.sh` (or `./tools/compile_materials.sh` when `matc` is on `PATH`)
 - Full CI check suite (all modules + AAR metadata + lint + debug & release APKs):
@@ -23,7 +23,8 @@ CI (`.github/workflows/ci.yml`) runs every non-skipped unit test, module build t
   - MockGrid compilation: `./gradlew :mockgrid:classes`
   - Android Lint (strict: `abortOnError = true`, `warningsAsErrors = true`, `checkReleaseBuilds = true`, `error += "LintBaselineFixed"`, backed by `app/lint-baseline.xml`): `./gradlew :app:lintDebug`
   - Kotlin compiler warnings: `allWarningsAsErrors = true` is enforced across `:core`, `:mockgrid`, and `:app` (`:app` downgrades only `DEPRECATION` via `-Xwarning-level=DEPRECATION:warning` so upstream SDK/Compose deprecations do not block builds; all three modules disable Kotlin 2.5's default-on unused-return-value checker via `-Xreturn-value-checker=disable` because the codebase deliberately fire-and-forgets `runCatching { }` / LRU-touch `get()` calls — do not re-enable it without consuming those results, `.getOrNull()` does not count). Do not add broad `@Suppress` annotations to hide real nullability, cast, or unreachable-code warnings.
-  - AAR metadata compatibility checks (`compileSdk = 37`, `targetSdk = 35`, Filament 1.81.0): `./gradlew :app:checkDebugAarMetadata :app:checkReleaseAarMetadata`
+  - AAR metadata compatibility checks (`compileSdk = 37`, `targetSdk = 35`, Filament version pinned in `gradle/libs.versions.toml`): `./gradlew :app:checkDebugAarMetadata :app:checkReleaseAarMetadata`
+  - Filament shader freshness (recompile `.filamat` bundles with the pinned `matc` and verify no drift): `./tools/compile_materials.sh && git diff --exit-code -- app/src/main/assets/materials`
   - Debug APK: `./gradlew :app:assembleDebug`
   - Release APK (R8 minification, resource shrinking, and vital lint): `./gradlew :app:assembleRelease`
 - Against a REAL OpenSim, fully automated (downloads and configures OpenSim, creates an account, loads an OAR, runs the tests, stops it):
