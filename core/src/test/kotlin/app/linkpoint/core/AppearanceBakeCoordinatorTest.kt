@@ -14,11 +14,13 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.Caps
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import java.io.ByteArrayOutputStream
@@ -94,6 +96,25 @@ class AppearanceBakeCoordinatorTest {
             delay(15)
         }
         throw AssertionError("Timed out waiting for condition")
+    }
+
+    private fun simAgentWearablesUpdate(
+        agentId: UUID,
+        sessionId: UUID = UUID.randomUUID(),
+        serialNum: Long = 1L,
+        wearables: List<WornWearable> = listOf(
+            WornWearable(
+                WearableType.SHAPE,
+                UUID.fromString("11111111-0000-4000-8000-000000000001"),
+                UUID.fromString("22222222-0000-4000-8000-000000000001"),
+            ),
+        ),
+    ): Outgoing {
+        val w = WireWriter().uuid(agentId).uuid(sessionId).u32(serialNum).u8(wearables.size)
+        for (entry in wearables) {
+            w.uuid(entry.itemId).uuid(entry.assetId).u8(entry.wearableType.code and 0xFF)
+        }
+        return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true)
     }
 
     /** Minimal valid TextureEntry binary payload setting the default texture to [textureId]. */
@@ -213,7 +234,7 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim))
                 val config = eventually {
@@ -270,7 +291,7 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 1))
                 eventually { session.capabilities.value["FetchInventoryDescendents2"] }
@@ -450,10 +471,12 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, appearanceBakeDebounceMs = 30L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 30L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 10))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                sim.inject(simAgentWearablesUpdate(sim.agent))
+                eventually { session.wornWearables.value.takeIf { it.isNotEmpty() } }
                 session.fetchInventoryFolder(cofId)
                 session.fetchInventoryFolder(receivedFolderId)
 
@@ -554,10 +577,12 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, appearanceBakeDebounceMs = 120L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 120L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 20))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                sim.inject(simAgentWearablesUpdate(sim.agent))
+                eventually { session.wornWearables.value.takeIf { it.isNotEmpty() } }
 
                 val shirt = InventoryItem(shirtItemId, clothingFolderId, "Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
                 val pants = InventoryItem(pantsItemId, clothingFolderId, "Pants", 5, 18, "", pantsAssetId, flags = WearableType.PANTS.code)
@@ -734,7 +759,7 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim))
                 eventually { session.capabilities.value["FetchInventoryDescendents2"] }
@@ -783,7 +808,7 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim))
                 eventually { session.capabilities.value["UpdateAvatarAppearance"] }
@@ -832,7 +857,7 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 9))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
@@ -904,10 +929,12 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 14))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                sim.inject(simAgentWearablesUpdate(sim.agent))
+                eventually { session.wornWearables.value.takeIf { it.isNotEmpty() } }
 
                 val shirt = InventoryItem(shirtItemId, clothingFolderId, "UDP Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
                 assertTrue(session.wearItem(shirt))
@@ -954,7 +981,7 @@ class AppearanceBakeCoordinatorTest {
                     maxResponseBytes: Int,
                 ): HttpResponse = HttpResponse(404, ByteArray(0))
             }
-            val session = ViewerSession(http, scope)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim))
                 val myId = session.selfId!!
