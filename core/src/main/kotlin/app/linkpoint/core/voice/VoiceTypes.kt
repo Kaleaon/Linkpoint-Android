@@ -131,6 +131,65 @@ data class VoiceParticipant(
     val gain: Int? = null,
 )
 
+/** An incoming WebRTC voice call/session invite awaiting user Accept or Reject. */
+data class IncomingVoiceCall(
+    val callId: String,
+    val sessionId: UUID,
+    val callerId: UUID? = null,
+    val callerName: String = "",
+    val sessionName: String = "",
+    val channelUri: String = "",
+    val channelCredentials: String = "",
+    val isGroupCall: Boolean = false,
+    val receivedAtMs: Long = System.currentTimeMillis(),
+) {
+    /** Secondary constructor compatible with [VoiceChannelInfo]-based callers. */
+    constructor(
+        sessionId: UUID,
+        label: String,
+        fromAgentId: UUID? = null,
+        fromName: String = "",
+        channelInfo: VoiceChannelInfo,
+        isGroupCall: Boolean = false,
+        receivedAtMs: Long = System.currentTimeMillis(),
+    ) : this(
+        callId = sessionId.toString(),
+        sessionId = sessionId,
+        callerId = fromAgentId,
+        callerName = fromName,
+        sessionName = label,
+        channelUri = channelInfo.channel,
+        channelCredentials = channelInfo.credentials,
+        isGroupCall = isGroupCall,
+        receivedAtMs = receivedAtMs,
+    )
+
+    /** Display label for UI banners and notifications. */
+    val label: String
+        get() = when {
+            isGroupCall && sessionName.isNotBlank() -> sessionName
+            sessionName.isNotBlank() -> sessionName
+            callerName.isNotBlank() && callerName != "—" -> callerName
+            else -> "Voice Call"
+        }
+
+    /** Alias for [callerId] used by chat/voice invite banners. */
+    val fromAgentId: UUID?
+        get() = callerId
+
+    /** Alias for [callerName] used by chat/voice invite banners. */
+    val fromName: String
+        get() = callerName
+
+    /** Parsed [VoiceChannelInfo] when both [channelUri] and [channelCredentials] are present. */
+    val channelInfo: VoiceChannelInfo?
+        get() = if (channelUri.isNotBlank() && channelCredentials.isNotBlank()) {
+            VoiceChannelInfo(channel = channelUri, credentials = channelCredentials)
+        } else {
+            null
+        }
+}
+
 /** Notable voice happenings an app may want to surface; state flows carry the rest. */
 sealed interface VoiceEvent {
     /** ICE trickle POST failed; the session stays up (the viewer retries the whole session from its own policy layer). */
@@ -149,6 +208,12 @@ sealed interface VoiceEvent {
      * viewer (`setMutedInfo` + `setUserPTTState(false)`).
      */
     data class SelfModeratorMuted(val muted: Boolean) : VoiceEvent
+
+    /** An incoming call invite was not answered before the ring timeout elapsed. */
+    data class IncomingCallTimedOut(val call: IncomingVoiceCall) : VoiceEvent
+
+    /** An incoming call invite was explicitly rejected by the local user. */
+    data class IncomingCallRejected(val call: IncomingVoiceCall) : VoiceEvent
 }
 
 /** Parsed `voice_channel_info` payload from `ChatSessionRequest` or `ChatterBox*` events. */
@@ -166,16 +231,6 @@ data class VoiceChannelInfo(
         }
     }
 }
-
-/** A pending incoming group or direct voice call invitation from `ChatterBoxInvitation`. */
-data class IncomingVoiceCall(
-    val sessionId: UUID,
-    val label: String,
-    val fromAgentId: UUID? = null,
-    val fromName: String = "",
-    val channelInfo: VoiceChannelInfo,
-    val isGroupCall: Boolean = false,
-)
 
 /** Metadata for an active or recently joined multiagent voice call so residents can switch channels. */
 data class ActiveVoiceCall(

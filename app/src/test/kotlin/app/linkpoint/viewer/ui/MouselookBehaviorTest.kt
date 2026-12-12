@@ -139,8 +139,9 @@ class MouselookBehaviorTest {
             worldScreen.contains("renderer.cameraRig.toggleMouselook(host.session.bodyYawRadians)"),
         )
         assertTrue(
-            "QuickPrefsDrawer must pass avatarYaw to toggleMouselook",
-            quickPrefs.contains("rig.toggleMouselook(avatarYaw)"),
+            "WorldScreen Cam bottom sheet must expose world_cam_mode_mouselook instead of duplicating presets in QuickPrefsDrawer",
+            worldScreen.contains("world_cam_mode_mouselook") &&
+                !quickPrefs.contains("applyQuickCameraPreset"),
         )
     }
 

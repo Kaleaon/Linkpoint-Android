@@ -4,8 +4,10 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
@@ -39,7 +41,7 @@ import org.junit.Test
  * 1. Login `AgentWearablesRequest` & `wearItem` sync guard before `Incoming.AgentWearablesUpdate`.
  * 2. Outbound `AgentIsNowWearing` only (never simulator-only `AgentWearablesUpdate`).
  * 3. UTF-8 byte-length truncation for `WireWriter.str1` across CJK and emoji strings.
- * 4. Distinct `WearOutfitResult` reasons (`BlockedByRlva` vs `Failed` vs `Applied`).
+ * 4. Distinct `OutfitActionResult` reasons (`BlockedByRlva` vs `Failed` vs `Success`).
  * 5. Case-insensitive RLVa rules, object kill / attachment detach lock release, per-point detach checks, and `@getinvworn`.
  */
 class ProtocolUtf8AndRlvaFixesTest {
@@ -205,7 +207,7 @@ class ProtocolUtf8AndRlvaFixesTest {
 
         MiniFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
                 waitUntil { Msg.AgentWearablesRequest in sim.receivedIds }
@@ -275,7 +277,7 @@ class ProtocolUtf8AndRlvaFixesTest {
 
         MiniFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
                 // Mark empty outfit folder as loaded
@@ -290,13 +292,13 @@ class ProtocolUtf8AndRlvaFixesTest {
 
                 // Empty folder -> Failed (NOT BlockedByRlva!)
                 val emptyRes = session.wearOutfitFolderResult(outfitId, replace = true)
-                assertTrue("Empty outfit should return Failed, got $emptyRes", emptyRes is WearOutfitResult.Failed)
+                assertTrue("Empty outfit should return Failed, got $emptyRes", emptyRes is OutfitActionResult.Failed)
 
                 // With RLVa restriction -> BlockedByRlva
                 session.setRlvaEnabled(true)
                 session.rlva.processCommand(UUID.randomUUID(), "Collar", "@addoutfit=n")
                 val blockedRes = session.wearOutfitFolderResult(outfitId, replace = false)
-                assertTrue("RLVa denial should return BlockedByRlva, got $blockedRes", blockedRes is WearOutfitResult.BlockedByRlva)
+                assertTrue("RLVa denial should return BlockedByRlva, got $blockedRes", blockedRes is OutfitActionResult.BlockedByRlva)
             } finally {
                 session.logout()
                 scope.cancel()
@@ -336,7 +338,7 @@ class ProtocolUtf8AndRlvaFixesTest {
         val outfitId = UUID.randomUUID()
         MiniFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
                 session.setRlvaEnabled(true)

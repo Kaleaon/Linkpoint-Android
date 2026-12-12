@@ -6,8 +6,8 @@ Linkpoint-Android verifies every pull request and publishes releases automatical
 
 Every `pull_request` and `push` to `main` (including documentation-only PRs so required branch-protection checks never hang) runs two isolated read-only jobs with per-PR concurrency cancellation:
 
-1. **Core & MockGrid JVM Tests** — `./gradlew :core:test :mockgrid:classes --continue --build-cache --no-daemon`, followed by `:mockgrid:runOar` writing `${RUNNER_TEMP:-/tmp}/linkpoint-test.oar` and verifying a non-empty `.oar` archive (exercising `/mock/` classpath assets at runtime)
-2. **Android App Unit Tests, Lint & Debug APK** — `./gradlew :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug --continue --build-cache --no-daemon`
+1. **Core & MockGrid JVM Tests** — `./gradlew :core:test :mockgrid:classes --dependency-verification=strict --continue --build-cache --no-daemon`, followed by `:mockgrid:runOar` writing `${RUNNER_TEMP:-/tmp}/linkpoint-test.oar` and verifying a non-empty `.oar` archive (exercising `/mock/` classpath assets at runtime)
+2. **Android App Unit Tests, Lint & Debug APK** — `./gradlew :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --dependency-verification=strict --continue --build-cache --no-daemon`
 
 Both workflows cache Gradle state via `gradle/actions/setup-gradle@v5` and cache `$ANDROID_HOME/platforms/android-37.0` + `$ANDROID_HOME/build-tools/37.0.0` via `actions/cache@v5` (re-accepting SDK licenses on every run while skipping `sdkmanager` package downloads on cache hits). On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
 
@@ -79,28 +79,36 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
      installs as an update over the previous one.
    - Runs `:core:test`, `:app:testDebugUnitTest`, `:mockgrid:classes`,
      `:app:lintDebug`, `:app:assembleRelease` (which also runs
-     `checkReleaseAarMetadata` and release lint checks) with
-     `-PrequireReleaseSigning=true` using an ephemeral keystore decoded from
-     GitHub Actions secrets into `$RUNNER_TEMP` (shredded immediately after
-     the build), and `:mockgrid:runOar` (verifying a non-empty `.oar` archive
-     output).
+     `checkReleaseAarMetadata` and release lint checks) and
+     `:app:mergeReleaseNativeDebugMetadata` with `-PrequireReleaseSigning=true`
+     using an ephemeral keystore decoded from GitHub Actions secrets into
+     `$RUNNER_TEMP` (shredded immediately after the build), and
+     `:mockgrid:runOar` (verifying a non-empty `.oar` archive output).
    - Verifies the release APK signature with
      `apksigner verify --min-sdk-version 26 --print-certs` (rejecting
      `CN=Android Debug` and the retired `debug.keystore` certificate), then
-     emits both `Linkpoint-<versionName>.apk` and
-     `Linkpoint-<versionName>.apk.sha256` as a versioned workflow artifact
-     (`linkpoint-release-apk-<run number>`) after verifying `sha256sum -c`.
+     packages and verifies `sha256sum -c` for:
+     - `Linkpoint-<versionName>.apk` + `.sha256`
+     - `Linkpoint-<versionName>-mapping.zip` + `.sha256` (the R8 `mapping.txt`
+       compressed with `zip -9 -j`, with `SourceFile` and `LineNumberTable`
+       retained for `retrace`)
+     - `Linkpoint-<versionName>-native-symbols.zip` + `.sha256` (extracted via
+       `ndk.debugSymbolLevel = "FULL"` whenever unstripped native `.so`
+       libraries are present; skipped cleanly when all bundled `.so` libraries
+       are pre-stripped)
+     and uploads them as a versioned workflow artifact
+     (`linkpoint-release-apk-<run number>`).
 3. **`release` job (`needs: build`; scoped to `contents: write`, `attestations: write`, `id-token: write`)** —
    - Runs in an isolated workspace **without** checking out repository code
      or build scripts.
-   - Downloads the build artifact and re-verifies `sha256sum -c`.
-   - Generates a SLSA build provenance attestation for
-     `Linkpoint-<versionName>.apk` with `actions/attest-build-provenance@v3`.
-   - Creates a GitHub Release tagged `v<versionName>` (marked *latest*)
-     via `softprops/action-gh-release@v3` with both
-     `Linkpoint-<versionName>.apk` and `Linkpoint-<versionName>.apk.sha256`
-     attached and the SHA-256 in the release notes. Auto-generated notes list
-     the commits and PRs in the release.
+   - Downloads the build artifact and re-verifies `sha256sum -c` for the APK
+     and every symbol archive.
+   - Generates SLSA build provenance attestations for the APK and symbol
+     archives with `actions/attest-build-provenance@v3`.
+   - Creates a GitHub Release tagged `v2.0.0.<run number>` (marked *latest*)
+     via `gh release create` with the APK, symbol archives, and
+     their `.sha256` files attached and their SHA-256 digests in the release
+     notes. Auto-generated notes list the commits and PRs in the release.
 
 The newest build is always at:
 <https://github.com/Kaleaon/Linkpoint-Android/releases/latest>
@@ -108,16 +116,61 @@ The newest build is always at:
 Every build ever published is at:
 <https://github.com/Kaleaon/Linkpoint-Android/releases>
 
-## Verifying a downloaded APK
+## Verifying a downloaded APK and symbol archives
 
-Download both `Linkpoint-<versionName>.apk` and
-`Linkpoint-<versionName>.apk.sha256` from the release page, then verify
-the SHA-256 checksum and GitHub Actions SLSA build provenance attestation:
+Download the release files and their matching `.sha256` checksum files from the
+release page, then verify the SHA-256 checksums and GitHub Actions SLSA build
+provenance attestations:
 
 ```sh
 sha256sum -c Linkpoint-<versionName>.apk.sha256
+sha256sum -c Linkpoint-<versionName>-mapping.zip.sha256
 gh attestation verify Linkpoint-<versionName>.apk --repo Kaleaon/Linkpoint-Android
+gh attestation verify Linkpoint-<versionName>-mapping.zip --repo Kaleaon/Linkpoint-Android
 ```
+
+If `Linkpoint-<versionName>-native-symbols.zip` is attached to the release,
+verify it the same way:
+
+```sh
+sha256sum -c Linkpoint-<versionName>-native-symbols.zip.sha256
+gh attestation verify Linkpoint-<versionName>-native-symbols.zip --repo Kaleaon/Linkpoint-Android
+```
+
+## Decoding crash stack traces with release symbols
+
+Crash reports captured by `AutoBugReporter` (serialized via `BugReport` in
+`core/src/main/kotlin/app/linkpoint/core/diagnostics/BugReportModels.kt`)
+include `appVersion`, `abi`, `exceptionClass`, and `stackTrace`. Because release
+APKs are minified by R8, decode managed Kotlin/Java stack traces with the
+matching release's mapping archive:
+
+1. Match `BugReport.appVersion` (for example `2.0.1`) to the corresponding
+   GitHub Release and download `Linkpoint-<versionName>-mapping.zip` and
+   `Linkpoint-<versionName>-mapping.zip.sha256`.
+2. Verify the archive digest and unpack `mapping.txt`:
+   ```sh
+   sha256sum -c Linkpoint-<versionName>-mapping.zip.sha256
+   unzip Linkpoint-<versionName>-mapping.zip -d symbols/
+   ```
+3. Save `BugReport.exceptionClass` and `BugReport.stackTrace` to a text file
+   (e.g. `stacktrace.txt`) and run Android SDK `retrace`:
+   ```sh
+   "$ANDROID_HOME/cmdline-tools/latest/bin/retrace" symbols/mapping.txt stacktrace.txt
+   ```
+4. For Android 11+ native exits (`BugReportSeverity.NATIVE_OR_ANR`), if the
+   release includes `Linkpoint-<versionName>-native-symbols.zip`, verify its
+   checksum, unpack it, and symbolize native frames for the report's
+   `BugReport.abi` (for example `arm64-v8a`) with `ndk-stack` or
+   `llvm-symbolizer`:
+   ```sh
+   sha256sum -c Linkpoint-<versionName>-native-symbols.zip.sha256
+   unzip Linkpoint-<versionName>-native-symbols.zip -d native-symbols/
+   ndk-stack -sym "native-symbols/<abi>" -dump native-crash.txt
+   ```
+   *(Note: third-party `.so` libraries shipped pre-stripped by upstream AARs do
+   not contain DWARF debug info, so `Linkpoint-<versionName>-native-symbols.zip`
+   is only emitted when unstripped native libraries are part of the build.)*
 
 ## Installing and updating on Android
 
@@ -168,11 +221,18 @@ Open the failed run in the Actions tab — the step that failed is the
 diagnosis, and any failing JUnit XML or Android Lint reports are attached
 as the `publish-failure-reports-<run number>` workflow artifact. Common causes: a
 failing `:core` or `:app` unit test or new Android Lint error (fix the
-issue locally with `./gradlew :core:test :app:testDebugUnitTest :app:lintDebug`),
+issue locally with `./gradlew :core:test :app:testDebugUnitTest :app:lintDebug --dependency-verification=strict`),
 a missing `gradlew` execute bit (guarded by `.githooks/pre-commit` and
-`chmod +x` in CI), or Maven Central rate-limiting on a cold cache
-(`gradle/actions/setup-gradle@v5` persists the Gradle wrapper distribution,
-Maven artifacts, and `--build-cache` task outputs across runs alongside
-`actions/cache@v5` for Android SDK `platforms;android-37.0` and
+`chmod +x` in CI), a dependency verification failure after upgrading a
+library or plugin in `gradle/libs.versions.toml` (refresh
+`gradle/verification-metadata.xml` and `gradle/verification-keyring.keys`
+locally with
+`./gradlew :core:test :mockgrid:classes :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --write-verification-metadata pgp,sha256 --export-keys`,
+restore `<key-servers enabled="false"/>` with group-scoped `<trusted-keys>` and
+multi-OS `aapt2` SHA-256 digests, and re-verify with
+`--dependency-verification=strict`), or Maven Central rate-limiting on a cold
+cache (`gradle/actions/setup-gradle@v5` persists the Gradle wrapper
+distribution, Maven artifacts, and `--build-cache` task outputs across runs
+alongside `actions/cache@v5` for Android SDK `platforms;android-37.0` and
 `build-tools;37.0.0`, while SDK licenses are re-accepted on every run;
 re-run the workflow if an initial cold populate hits HTTP 429).

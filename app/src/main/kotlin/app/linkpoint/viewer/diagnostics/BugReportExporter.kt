@@ -143,7 +143,7 @@ object BugReportExporter {
                 locationLabel = "$relativePath/$safeName",
             )
         } catch (t: Throwable) {
-            insertedUri?.let { uri -> runCatching { resolver.delete(uri, null, null) } }
+            insertedUri?.let { uri -> val _ = runCatching { resolver.delete(uri, null, null) } }
             BugReportSaveResult.Failed(t.message ?: t::class.simpleName ?: "Unknown error saving to Downloads")
         }
     }
@@ -201,7 +201,7 @@ object BugReportExporter {
                 locationLabel = "$relativePath/$safeName",
             )
         } catch (t: Throwable) {
-            insertedUri?.let { uri -> runCatching { resolver.delete(uri, null, null) } }
+            insertedUri?.let { uri -> val _ = runCatching { resolver.delete(uri, null, null) } }
             BugReportSaveResult.Failed(t.message ?: t::class.simpleName ?: "Unknown error saving snapshot to Downloads")
         }
     }

@@ -135,8 +135,8 @@ internal fun PipBoyConsoleShell(
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                     )
                     HorizontalDivider(thickness = 1.5.dp, color = cs.primary.copy(alpha = 0.7f))
-                    Tab.entries.forEach { t ->
-                        val active = state.selectedTab == t
+                    NavDestination.ALL_ITEMS.forEach { dest ->
+                        val active = state.selectedDestination == dest
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -148,21 +148,21 @@ internal fun PipBoyConsoleShell(
                                     color = if (active) cs.primary else cs.outlineVariant,
                                     shape = RoundedCornerShape(2.dp),
                                 )
-                                .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectTab(t) })
+                                .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
                                 .padding(horizontal = 8.dp, vertical = 8.dp)
-                                .testTag("nav_tab_${t.name.lowercase()}"),
+                                .testTag("nav_tab_${dest.testTagKey}"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             ShellBadgedTabIcon(
-                                tab = t,
-                                badgeCount = maxOf(state.badgeCount(t), LocalTabBadges.current[t] ?: 0),
+                                destination = dest,
+                                badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
                                 tint = if (active) cs.primary else cs.onSurfaceVariant,
                                 iconSize = 16.dp,
                                 active = active,
                             )
                             Text(
-                                text = localizedTabLabel(t, ShellTabLabelCasing.UPPERCASE),
+                                text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                 color = if (active) cs.primary else cs.onSurfaceVariant,
@@ -218,8 +218,8 @@ internal fun PipBoyConsoleShell(
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 verticalAlignment = Alignment.Bottom,
                             ) {
-                                Tab.entries.forEach { t ->
-                                    val active = state.selectedTab == t
+                                NavDestination.COMPACT_ITEMS.forEach { dest ->
+                                    val active = state.selectedDestination.compactSelection() == dest
                                     Box(
                                         modifier = Modifier
                                             .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
@@ -239,9 +239,9 @@ internal fun PipBoyConsoleShell(
                                                     drawLine(borderColor, Offset(size.width - s / 2f, topY), Offset(size.width - s / 2f, size.height), s)
                                                 }
                                             }
-                                            .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectTab(t) })
+                                            .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
                                             .padding(horizontal = 10.dp, vertical = 10.dp)
-                                            .testTag("nav_tab_${t.name.lowercase()}"),
+                                            .testTag("nav_tab_${dest.testTagKey}"),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Row(
@@ -249,14 +249,14 @@ internal fun PipBoyConsoleShell(
                                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
                                             Text(
-                                                text = localizedTabLabel(t, ShellTabLabelCasing.UPPERCASE),
+                                                text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                                 letterSpacing = 1.1.sp,
                                                 color = if (active) cs.primary else cs.onSurfaceVariant,
                                                 maxLines = 1,
                                             )
-                                            ShellTabBadge(count = state.badgeCount(t), tab = t, active = active)
+                                            ShellTabBadge(count = state.badgeCount(dest), destination = dest, active = active)
                                         }
                                     }
                                 }
@@ -288,7 +288,7 @@ internal fun PipBoyConsoleShell(
                             ) {
                                 PipBoyTelemetryCell(
                                     label = "MOD",
-                                    value = localizedTabLabel(state.selectedTab, ShellTabLabelCasing.UPPERCASE),
+                                    value = localizedTabLabel(state.selectedDestination, ShellTabLabelCasing.UPPERCASE),
                                     modifier = Modifier.weight(1f),
                                 )
                                 PipBoyLinkGaugeCell(
@@ -414,7 +414,7 @@ internal fun StargateCommandShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val activeChevronIndex = state.selectedTab.ordinal.coerceIn(0, 6)
+    val activeChevronIndex = state.selectedDestination.ordinal % 7
 
     Row(
         modifier = Modifier
@@ -441,8 +441,8 @@ internal fun StargateCommandShell(
                     color = cs.primary,
                 )
                 HorizontalDivider(color = cs.primary.copy(alpha = 0.55f))
-                Tab.entries.forEach { t ->
-                    val active = state.selectedTab == t
+                NavDestination.ALL_ITEMS.forEach { dest ->
+                    val active = state.selectedDestination == dest
                     val chamferShape = ChamferedCornerShape(6.dp)
                     Surface(
                         shape = chamferShape,
@@ -455,8 +455,8 @@ internal fun StargateCommandShell(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 52.dp)
                             .clip(chamferShape)
-                            .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectTab(t) })
-                            .testTag("nav_tab_${t.name.lowercase()}"),
+                            .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
+                            .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
                         Column(
                             modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
@@ -464,14 +464,14 @@ internal fun StargateCommandShell(
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             ShellBadgedTabIcon(
-                                tab = t,
-                                badgeCount = state.badgeCount(t),
+                                destination = dest,
+                                badgeCount = state.badgeCount(dest),
                                 tint = if (active) cs.primary else cs.onSurfaceVariant,
                                 iconSize = 18.dp,
                                 active = active,
                             )
                             Text(
-                                text = localizedTabLabel(t, ShellTabLabelCasing.UPPERCASE),
+                                text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                 color = if (active) cs.primary else cs.onSurfaceVariant,
@@ -554,8 +554,8 @@ internal fun StargateCommandShell(
                                 .selectableGroup(),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Tab.entries.forEach { t ->
-                                val active = state.selectedTab == t
+                            NavDestination.COMPACT_ITEMS.forEach { dest ->
+                                val active = state.selectedDestination.compactSelection() == dest
                                 val tabShape = ChamferedCornerShape(5.dp)
                                 Box(
                                     modifier = Modifier
@@ -568,9 +568,9 @@ internal fun StargateCommandShell(
                                             color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.4f),
                                             shape = tabShape,
                                         )
-                                        .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectTab(t) })
+                                        .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
                                         .padding(vertical = 6.dp, horizontal = 2.dp)
-                                        .testTag("nav_tab_${t.name.lowercase()}"),
+                                        .testTag("nav_tab_${dest.testTagKey}"),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Column(
@@ -584,14 +584,14 @@ internal fun StargateCommandShell(
                                                 .background(if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.45f)),
                                         )
                                         ShellBadgedTabIcon(
-                                            tab = t,
-                                            badgeCount = state.badgeCount(t),
+                                            destination = dest,
+                                            badgeCount = state.badgeCount(dest),
                                             tint = if (active) cs.primary else cs.onSurfaceVariant,
                                             iconSize = 18.dp,
                                             active = active,
                                         )
                                         Text(
-                                            text = localizedTabLabel(t, ShellTabLabelCasing.UPPERCASE),
+                                            text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontSize = 9.sp,
                                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
@@ -687,8 +687,8 @@ internal fun LiquidGlassShell(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Tab.entries.forEach { t ->
-                            val active = state.selectedTab == t
+                        NavDestination.ALL_ITEMS.forEach { dest ->
+                            val active = state.selectedDestination == dest
                             val pillShape = RoundedCornerShape(20.dp)
                             Column(
                                 modifier = Modifier
@@ -708,21 +708,21 @@ internal fun LiquidGlassShell(
                                             Modifier.clip(pillShape)
                                         },
                                     )
-                                    .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectTab(t) })
+                                    .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
                                     .padding(vertical = 6.dp, horizontal = 4.dp)
-                                    .testTag("nav_tab_${t.name.lowercase()}"),
+                                    .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 ShellBadgedTabIcon(
-                                    tab = t,
-                                    badgeCount = state.badgeCount(t),
+                                    destination = dest,
+                                    badgeCount = state.badgeCount(dest),
                                     tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                     iconSize = 20.dp,
                                     active = active,
                                 )
                                 Text(
-                                    text = localizedTabLabel(t),
+                                    text = localizedTabLabel(dest, useRailLabel = true),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                     color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
@@ -794,8 +794,8 @@ internal fun LiquidGlassShell(
                                 .selectableGroup(),
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            Tab.entries.forEach { t ->
-                                val active = state.selectedTab == t
+                            NavDestination.COMPACT_ITEMS.forEach { dest ->
+                                val active = state.selectedDestination.compactSelection() == dest
                                 val pillShape = RoundedCornerShape(22.dp)
                                 Column(
                                     modifier = Modifier
@@ -815,21 +815,21 @@ internal fun LiquidGlassShell(
                                                 Modifier.clip(pillShape)
                                             },
                                         )
-                                        .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectTab(t) })
+                                        .selectable(selected = active, role = Role.Tab, onClick = { state.onSelectDestination(dest) })
                                         .padding(vertical = 6.dp, horizontal = 2.dp)
-                                        .testTag("nav_tab_${t.name.lowercase()}"),
+                                        .testTag("nav_tab_${dest.testTagKey}"),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
                                     ShellBadgedTabIcon(
-                                        tab = t,
-                                        badgeCount = state.badgeCount(t),
+                                        destination = dest,
+                                        badgeCount = state.badgeCount(dest),
                                         tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                         iconSize = 19.dp,
                                         active = active,
                                     )
                                     Text(
-                                        text = localizedTabLabel(t),
+                                        text = localizedTabLabel(dest),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontSize = 10.sp,
                                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
@@ -880,15 +880,15 @@ internal fun M3ExpressiveShell(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Spacer(Modifier.height(8.dp))
-                    Tab.entries.forEach { t ->
-                        val active = state.selectedTab == t
+                    NavDestination.ALL_ITEMS.forEach { dest ->
+                        val active = state.selectedDestination == dest
                         NavigationRailItem(
                             selected = active,
-                            onClick = { state.onSelectTab(t) },
+                            onClick = { state.onSelectDestination(dest) },
                             icon = {
                                 ShellBadgedTabIcon(
-                                    tab = t,
-                                    badgeCount = state.badgeCount(t),
+                                    destination = dest,
+                                    badgeCount = state.badgeCount(dest),
                                     tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                     iconSize = 24.dp,
                                     active = active,
@@ -896,7 +896,7 @@ internal fun M3ExpressiveShell(
                             },
                             label = {
                                 Text(
-                                    text = localizedTabLabel(t),
+                                    text = localizedTabLabel(dest, useRailLabel = true),
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
                                 )
@@ -908,7 +908,7 @@ internal fun M3ExpressiveShell(
                                 unselectedIconColor = cs.onSurfaceVariant,
                                 unselectedTextColor = cs.onSurfaceVariant,
                             ),
-                            modifier = Modifier.testTag("nav_tab_${t.name.lowercase()}"),
+                            modifier = Modifier.testTag("nav_tab_${dest.testTagKey}"),
                         )
                     }
                 }
@@ -961,15 +961,15 @@ internal fun M3ExpressiveShell(
                     tonalElevation = 4.dp,
                     modifier = Modifier.testTag("shell_m3_expressive_dock"),
                 ) {
-                    Tab.entries.forEach { t ->
-                        val active = state.selectedTab == t
+                    NavDestination.COMPACT_ITEMS.forEach { dest ->
+                        val active = state.selectedDestination.compactSelection() == dest
                         NavigationBarItem(
                             selected = active,
-                            onClick = { state.onSelectTab(t) },
+                            onClick = { state.onSelectDestination(dest) },
                             icon = {
                                 ShellBadgedTabIcon(
-                                    tab = t,
-                                    badgeCount = state.badgeCount(t),
+                                    destination = dest,
+                                    badgeCount = state.badgeCount(dest),
                                     tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                     iconSize = 24.dp,
                                     active = active,
@@ -977,7 +977,7 @@ internal fun M3ExpressiveShell(
                             },
                             label = {
                                 Text(
-                                    text = localizedTabLabel(t),
+                                    text = localizedTabLabel(dest),
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -992,7 +992,7 @@ internal fun M3ExpressiveShell(
                             ),
                             modifier = Modifier
                                 .semantics { selected = active }
-                                .testTag("nav_tab_${t.name.lowercase()}"),
+                                .testTag("nav_tab_${dest.testTagKey}"),
                         )
                     }
                 }

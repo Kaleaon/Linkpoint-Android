@@ -522,11 +522,14 @@ class CrashCaptureAndLoginPopupTest {
         assertTrue("MeshAssetIntegrityScannerPanel must expose mesh_diag_send_endpoint_button", bugUiSrc.contains("mesh_diag_send_endpoint_button"))
         assertTrue("ErrorRecoveryModal must expose error_recovery_send_endpoint_button", errorRecoverySrc.contains("error_recovery_send_endpoint_button"))
         assertTrue("Every bug report surface must expose Send to Reporting Endpoint CTA", bugUiSrc.contains("Send to Reporting Endpoint") && errorRecoverySrc.contains("Send to Reporting Endpoint"))
-        // D280: the bug-report card footer must scroll at flip width. Pin the
-        // footer region (Send button to the end of BugReportCard) so the
-        // assertion cannot pass on the chip rows above it.
+        // D280: the bug-report card footer must reflow cleanly at flip width
+        // (via ThemedFlowActionRow). Pin the footer region (Send button to the
+        // end of BugReportCard) so the assertion cannot pass on rows above it.
         val footerRegion = bugUiSrc.substringAfter("bug_card_send_github_").substringBefore("private enum class MeshScanFilter")
-        assertTrue("Bug report card footer must scroll horizontally at flip width", footerRegion.contains("horizontalScroll(rememberScrollState())"))
+        assertTrue(
+            "Bug report card footer must reflow via ThemedFlowActionRow at flip width",
+            footerRegion.contains("ThemedFlowActionRow("),
+        )
         assertFalse("Bug report card footer must not keep a weighted spacer inside a scrolling Row", footerRegion.contains("Spacer(Modifier.weight(1f))"))
         assertFalse("BugReportCard must not hide endpoint upload when already sent to GitHub", footerRegion.contains("report.status != BugReportStatus.SENT"))
         assertTrue("BugReportUi must enforce 48.dp touch targets", bugUiSrc.contains("48.dp"))
@@ -1054,7 +1057,7 @@ class CrashCaptureAndLoginPopupTest {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/report") { exchange ->
             exchange.requestHeaders.getFirst("X-Linkpoint-Fingerprint")?.let { uploadedFingerprints += it }
-            exchange.requestBody.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val _ = exchange.requestBody.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val resp = """{"ok":true}""".toByteArray(Charsets.UTF_8)
             exchange.sendResponseHeaders(200, resp.size.toLong())
             exchange.responseBody.use { it.write(resp) }

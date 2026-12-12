@@ -2,12 +2,29 @@ package app.linkpoint.core.inventory
 
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryItemPropertiesUpdate
+import java.io.IOException
+import java.util.UUID
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 class InventoryRepository(
     private val aisClient: AisOperations?,
     private val udpDataSource: UdpInventoryDataSource,
     private val onUdpFolderMutated: ((folderId: String) -> Unit)? = null,
 ) {
+    @Volatile
+    private var aisDisabled: Boolean = false
+
+    val isAisDisabled: Boolean
+        get() = aisDisabled
+
+    fun resetAisFallback() {
+        aisDisabled = false
+    }
+
     suspend fun copyCategory(
         folderId: String,
         targetFolderId: String,
@@ -30,10 +47,11 @@ class InventoryRepository(
         parentId: String,
         name: String,
         folderType: Int = -1,
+        preferredFolderId: UUID? = null,
     ): String =
         withFallback(
             aisCall = { it.createFolder(parentId, name, folderType) },
-            udpCall = { udpDataSource.createFolder(parentId, name, folderType).also { onUdpFolderMutated?.invoke(parentId) } },
+            udpCall = { udpDataSource.createFolder(parentId, name, folderType, preferredFolderId).also { onUdpFolderMutated?.invoke(parentId) } },
         )
 
     suspend fun renameFolder(
@@ -105,6 +123,80 @@ class InventoryRepository(
     suspend fun deleteItem(itemId: String, parentFolderId: String? = null): Boolean =
         deleteItemWithVersions(itemId, parentFolderId).value
 
+    suspend fun deleteItems(
+        itemIds: List<String>,
+        maxConcurrency: Int = 6,
+        parentFolderId: String? = null,
+    ): List<Boolean> {
+        if (itemIds.isEmpty()) return emptyList()
+        val concurrency = maxConcurrency.coerceAtLeast(1)
+        return withFallback(
+            aisCall = { ais ->
+                coroutineScope {
+                    val semaphore = Semaphore(concurrency)
+                    itemIds.map { itemId ->
+                        async {
+                            semaphore.withPermit {
+                                ais.deleteItem(itemId)
+                            }
+                        }
+                    }.awaitAll()
+                }
+            },
+            udpCall = {
+                itemIds.map { itemId ->
+                    udpDataSource.deleteItem(itemId).also { deleted ->
+                        if (deleted && parentFolderId != null) onUdpFolderMutated?.invoke(parentFolderId)
+                    }
+                }
+            },
+        )
+    }
+
+    suspend fun deleteItemsWithVersions(
+        itemIds: List<String>,
+        maxConcurrency: Int = 6,
+        parentFolderId: String? = null,
+    ): AisMutationResult<List<Boolean>> {
+        if (itemIds.isEmpty()) return AisMutationResult(emptyList())
+        val concurrency = maxConcurrency.coerceAtLeast(1)
+        return withFallback(
+            aisCall = { ais ->
+                val results = coroutineScope {
+                    val semaphore = Semaphore(concurrency)
+                    itemIds.map { itemId ->
+                        async {
+                            semaphore.withPermit {
+                                ais.deleteItemWithVersions(itemId)
+                            }
+                        }
+                    }.awaitAll()
+                }
+                val mergedVersions = LinkedHashMap<String, Int>()
+                for (res in results) {
+                    for ((catId, ver) in res.updatedCategoryVersions) {
+                        val existing = mergedVersions[catId]
+                        if (existing == null || ver > existing) {
+                            mergedVersions[catId] = ver
+                        }
+                    }
+                }
+                AisMutationResult(results.map { it.value }, mergedVersions)
+            },
+            udpCall = {
+                AisMutationResult(
+                    value = itemIds.map { itemId ->
+                        udpDataSource.deleteItem(itemId).also { deleted ->
+                            if (deleted && parentFolderId != null) onUdpFolderMutated?.invoke(parentFolderId)
+                        }
+                    },
+                    categoryVersions = emptyMap(),
+                    usedAis = false,
+                )
+            },
+        )
+    }
+
     suspend fun deleteItemWithVersions(itemId: String, parentFolderId: String? = null): AisMutationResult<Boolean> =
         withFallback(
             aisCall = { it.deleteItemWithVersions(itemId) },
@@ -124,6 +216,51 @@ class InventoryRepository(
         description: String = "",
     ): String? =
         createLinkWithVersions(folderId, targetId, assetType, invType, name, description).value
+
+    suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String?> {
+        if (links.isEmpty()) return emptyList()
+        return withFallback(
+            aisCall = { it.createLinks(folderId, links) },
+            udpCall = {
+                links.map { req ->
+                    udpDataSource.linkItem(
+                        folderId = folderId,
+                        targetId = req.targetId,
+                        assetType = req.assetType,
+                        invType = req.invType,
+                        name = req.name,
+                        description = req.description,
+                    ).also { onUdpFolderMutated?.invoke(folderId) }
+                }
+            },
+        )
+    }
+
+    suspend fun createLinksWithVersions(
+        folderId: String,
+        links: List<AisLinkRequest>,
+    ): AisMutationResult<List<String?>> {
+        if (links.isEmpty()) return AisMutationResult(emptyList())
+        return withFallback(
+            aisCall = { it.createLinksWithVersions(folderId, links) },
+            udpCall = {
+                AisMutationResult(
+                    value = links.map { req ->
+                        udpDataSource.linkItem(
+                            folderId = folderId,
+                            targetId = req.targetId,
+                            assetType = req.assetType,
+                            invType = req.invType,
+                            name = req.name,
+                            description = req.description,
+                        ).also { onUdpFolderMutated?.invoke(folderId) }
+                    },
+                    categoryVersions = emptyMap(),
+                    usedAis = false,
+                )
+            },
+        )
+    }
 
     suspend fun createLinkWithVersions(
         folderId: String,
@@ -149,25 +286,34 @@ class InventoryRepository(
             },
         )
 
+    private fun shouldFallbackToUdp(statusCode: Int): Boolean =
+        statusCode == 400 ||
+            statusCode == 404 ||
+            statusCode == 405 ||
+            statusCode == 415 ||
+            statusCode == 501 ||
+            statusCode in 500..599
+
     private suspend inline fun <T> withFallback(
         aisCall: (AisOperations) -> T,
         udpCall: () -> T,
     ): T {
-        val ais = aisClient ?: return udpCall()
+        val ais = aisClient?.takeUnless { aisDisabled } ?: return udpCall()
         return try {
             aisCall(ais)
-        } catch (e: AisCapabilityUnavailableException) {
+        } catch (_: AisCapabilityUnavailableException) {
+            aisDisabled = true
             udpCall()
         } catch (e: AisHttpException) {
-            if (e.statusCode in UDP_FALLBACK_STATUS_CODES) {
+            if (shouldFallbackToUdp(e.statusCode)) {
+                aisDisabled = true
                 udpCall()
             } else {
                 throw e
             }
+        } catch (_: IOException) {
+            aisDisabled = true
+            udpCall()
         }
-    }
-
-    companion object {
-        private val UDP_FALLBACK_STATUS_CODES = setOf(400, 405, 415, 501)
     }
 }

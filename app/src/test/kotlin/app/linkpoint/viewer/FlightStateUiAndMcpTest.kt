@@ -214,17 +214,9 @@ class FlightStateUiAndMcpTest {
             worldSrc.contains("host.session.setMovement(0, 0)"),
         )
 
-        assertTrue(
-            "QuickPrefsDrawer must collect host.session.isFlying directly",
-            quickPrefsSrc.contains("host.session.isFlying.collectAsState()"),
-        )
-        assertTrue(
-            "QuickPrefsDrawer must call host.session.setFlying",
-            quickPrefsSrc.contains("host.session.setFlying("),
-        )
-        assertTrue(
-            "QuickPrefsDrawer must observe host.session.parcelAllowsFly",
-            quickPrefsSrc.contains("host.session.parcelAllowsFly.collectAsState()"),
+        assertFalse(
+            "QuickPrefsDrawer must not duplicate flight mode toggle (owned by World HUD Fly pill)",
+            quickPrefsSrc.contains("quick_prefs_fly_toggle"),
         )
     }
 }

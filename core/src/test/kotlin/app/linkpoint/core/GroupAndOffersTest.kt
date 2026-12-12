@@ -178,7 +178,7 @@ class GroupAndOffersTest {
         fun send(msg: Outgoing) {
             val dest = client ?: return
             val encoded = PacketCodec.encode(++seq, if (msg.reliable) PacketFlags.RELIABLE else 0, msg.id, msg.body)
-            runCatching { socket.send(DatagramPacket(encoded, encoded.size, dest)) }
+            val _ = runCatching { socket.send(DatagramPacket(encoded, encoded.size, dest)) }
         }
 
         fun injectIm(
@@ -290,7 +290,7 @@ class GroupAndOffersTest {
 
         override fun close() {
             running = false
-            runCatching { socket.close() }
+            val _ = runCatching { socket.close() }
         }
     }
 
@@ -509,9 +509,10 @@ class GroupAndOffersTest {
                         )
                         url.startsWith("http://127.0.0.1/ais/item/") && method == "PATCH" -> {
                             val itemId = url.substringAfter("/ais/item/")
-                            val parentId = body?.toString(Charsets.UTF_8)
-                                ?.let { Regex("\"parent_id\"\\s*:\\s*\"([^\"]+)\"").find(it)?.groupValues?.get(1) }
-                                .orEmpty()
+                            val parentId = body?.let { bytes ->
+                                runCatching { Llsd.parseXml(bytes).asLlsdMap()?.get("parent_id")?.toString() }.getOrNull()
+                                    ?: Regex("\"parent_id\"\\s*:\\s*\"([^\"]+)\"").find(bytes.toString(Charsets.UTF_8))?.groupValues?.get(1)
+                            }.orEmpty()
                             aisMovedItems += itemId to parentId
                             HttpResponse(200, "{}".toByteArray())
                         }

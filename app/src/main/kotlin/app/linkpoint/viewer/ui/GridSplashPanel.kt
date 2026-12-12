@@ -13,14 +13,12 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.core.net.toUri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Info
@@ -42,6 +40,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.net.toUri
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
@@ -49,12 +50,14 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import kotlinx.coroutines.CancellationException
@@ -92,6 +95,7 @@ fun GridSplashPanel(
     modifier: Modifier = Modifier,
 ) {
     var activeTab by rememberSaveable { mutableStateOf(GridSplashTab.SPLASH) }
+    var openWebDialogTab by rememberSaveable { mutableStateOf<GridSplashTab?>(null) }
     var liveInfo by remember(grid.key) { mutableStateOf<GridLiveInfo?>(null) }
     var infoError by remember(grid.key) { mutableStateOf<String?>(null) }
     var loadingInfo by remember(grid.key) { mutableStateOf(false) }
@@ -133,12 +137,12 @@ fun GridSplashPanel(
             }
         },
     ) {
-        Row(
+        ThemedFlowActionRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
                 .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalSpacing = 6.dp,
+            verticalSpacing = 6.dp,
         ) {
             ThemedHudChip(
                 label = GridSplashTab.SPLASH.label,
@@ -208,20 +212,41 @@ fun GridSplashPanel(
                         color = cs.onSurfaceVariant,
                     )
                 } else {
-                    Text(
-                        stringResource(R.string.shell_grid_splash_tap_any_destination_or_slurl),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                    SlurlWebView(
-                        url = splashTargetUrl,
-                        reloadKey = "${grid.key}:splash:$refreshNonce",
-                        onSlurlSelected = onSelectDestination,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(340.dp)
-                            .testTag("grid_splash_webview"),
-                    )
+                    Surface(
+                        color = cs.surfaceContainerLow,
+                        border = BorderStroke(1.dp, cs.outlineVariant),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.shell_grid_splash_tap_any_destination_or_slurl),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                            Text(
+                                text = splashTargetUrl,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.primary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            ThemedButton(
+                                onClick = { openWebDialogTab = GridSplashTab.SPLASH },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("grid_splash_open_button"),
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.shell_grid_splash_open_splash_page))
+                            }
+                        }
+                    }
                 }
             }
             GridSplashTab.DESTINATIONS -> {
@@ -232,20 +257,41 @@ fun GridSplashPanel(
                         color = cs.onSurfaceVariant,
                     )
                 } else {
-                    Text(
-                        stringResource(R.string.shell_grid_splash_tap_visit_this_location_or),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                    SlurlWebView(
-                        url = destinationsTargetUrl,
-                        reloadKey = "${grid.key}:dest:$refreshNonce",
-                        onSlurlSelected = onSelectDestination,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(360.dp)
-                            .testTag("grid_destinations_webview"),
-                    )
+                    Surface(
+                        color = cs.surfaceContainerLow,
+                        border = BorderStroke(1.dp, cs.outlineVariant),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.shell_grid_splash_tap_visit_this_location_or),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                            Text(
+                                text = destinationsTargetUrl,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.primary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            ThemedButton(
+                                onClick = { openWebDialogTab = GridSplashTab.DESTINATIONS },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("grid_destinations_open_button"),
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.shell_grid_splash_open_destinations_guide))
+                            }
+                        }
+                    }
                 }
             }
             GridSplashTab.INFO -> {
@@ -255,6 +301,40 @@ fun GridSplashPanel(
                     error = infoError,
                     loading = loadingInfo,
                     onRefresh = { refreshNonce++ },
+                )
+            }
+        }
+    }
+
+    openWebDialogTab?.let { dialogTab ->
+        val targetUrl = if (dialogTab == GridSplashTab.SPLASH) splashTargetUrl else destinationsTargetUrl
+        val dialogTitle = if (dialogTab == GridSplashTab.SPLASH) "${grid.label} · Splash" else "${grid.label} · Destinations"
+        val webTag = if (dialogTab == GridSplashTab.SPLASH) "grid_splash_webview" else "grid_destinations_webview"
+        val reloadPrefix = if (dialogTab == GridSplashTab.SPLASH) "splash" else "dest"
+        Dialog(
+            onDismissRequest = { openWebDialogTab = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            ThemedToolPanel(
+                title = dialogTitle,
+                subtitle = "Tap any SLurl link to select your start location",
+                onClose = { openWebDialogTab = null },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(12.dp)
+                    .testTag("grid_splash_web_dialog"),
+            ) {
+                SlurlWebView(
+                    url = targetUrl,
+                    reloadKey = "${grid.key}:$reloadPrefix:$refreshNonce",
+                    onSlurlSelected = { dest ->
+                        onSelectDestination(dest)
+                        openWebDialogTab = null
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .testTag(webTag),
                 )
             }
         }
@@ -272,10 +352,12 @@ private fun GridInfoDetails(
     val cs = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (loading) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
-                Text(stringResource(R.string.shell_grid_splash_querying_live_grid_status), style = MaterialTheme.typography.labelMedium)
-            }
+            LinkpointLoadingState(
+                layout = LinkpointLoadingLayout.Inline,
+                label = stringResource(R.string.shell_grid_splash_querying_live_grid_status),
+                contentPadding = PaddingValues(0.dp),
+                modifier = Modifier.testTag("grid_info_loading_state"),
+            )
         }
         ThemedSectionTitle("Live Grid Status")
         Surface(
@@ -457,7 +539,7 @@ private fun InfoLinkRow(
             .defaultMinSize(minHeight = 48.dp)
             .clip(MaterialTheme.shapes.small)
             .clickable(role = Role.Button) {
-                runCatching { uriHandler.openUri(safeUrl) }
+                val _ = runCatching { uriHandler.openUri(safeUrl) }
             }
             .padding(vertical = 6.dp),
         verticalArrangement = Arrangement.Center,
@@ -494,7 +576,7 @@ private fun SlurlWebView(
     DisposableEffect(reloadKey, url, retryCount) {
         onDispose {
             webViewRef?.let { wv ->
-                runCatching {
+                val _ = runCatching {
                     wv.stopLoading()
                     wv.onPause()
                     wv.loadUrl("about:blank")
@@ -523,6 +605,9 @@ private fun SlurlWebView(
                     text = crashOrErrorMessage ?: "Web preview unavailable",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .linkpointAssertiveAlert()
+                        .testTag("slurl_webview_error_alert"),
                 )
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -540,7 +625,7 @@ private fun SlurlWebView(
                         onClick = {
                             browserLaunchError = null
                             linkCopied = false
-                            runCatching {
+                            val _ = runCatching {
                                 context.startActivity(
                                     Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                                 )
@@ -655,7 +740,7 @@ private fun SlurlWebView(
                         ): Boolean {
                             if (view != null) {
                                 (view.parent as? android.view.ViewGroup)?.removeView(view)
-                                runCatching { view.destroy() }
+                                val _ = runCatching { view.destroy() }
                             }
                             if (webViewRef === view) webViewRef = null
                             crashOrErrorMessage = "Web preview renderer closed — tap Reload or Open in Browser."

@@ -149,10 +149,11 @@ class UdpInventoryDataSource(
         parentId: String,
         name: String,
         folderType: Int = -1,
+        preferredFolderId: UUID? = null,
     ): String {
         operationLog.add("UDP:CreateInventoryFolder(parentId=$parentId, name=$name, type=$folderType)")
         if (packetSender != null) {
-            val createdId = folderIdGenerator()
+            val createdId = preferredFolderId ?: folderIdGenerator()
             packetSender.createFolder(createdId, parseUuid(parentId), name, folderType)
             return createdId.toString()
         }

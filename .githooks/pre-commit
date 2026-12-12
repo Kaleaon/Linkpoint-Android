@@ -43,7 +43,52 @@ check_exec_file "tools/ci/setup_filament_matc.sh"
 ./tools/ci/check_pinned_actions.sh
 ./tools/ci/check_repo_guardrails.sh
 
-# 2. Guard against UTF-8 replacement-character (EF BF BD) corruption in staged J2K PNM fixtures.
+# 2. Verify Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 before invoking ./gradlew.
+EXPECTED_DIST_SHA256="4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b"
+EXPECTED_WRAPPER_JAR_SHA256="621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8"
+WRAPPER_PROPS="gradle/wrapper/gradle-wrapper.properties"
+WRAPPER_JAR="gradle/wrapper/gradle-wrapper.jar"
+
+if [ ! -f "$WRAPPER_PROPS" ]; then
+    echo "pre-commit error: required file '$WRAPPER_PROPS' is missing." >&2
+    exit 1
+fi
+
+ACTUAL_DIST_SHA256="$(sed -nE 's/^[[:space:]]*distributionSha256Sum[[:space:]]*=[[:space:]]*([0-9a-fA-F]+)[[:space:]]*$/\1/p' "$WRAPPER_PROPS" | tr -d '\r' | tail -n 1)"
+if [ -z "$ACTUAL_DIST_SHA256" ]; then
+    echo "pre-commit error: '$WRAPPER_PROPS' is missing distributionSha256Sum." >&2
+    echo "Expected: distributionSha256Sum=$EXPECTED_DIST_SHA256" >&2
+    exit 1
+fi
+if [ "$ACTUAL_DIST_SHA256" != "$EXPECTED_DIST_SHA256" ]; then
+    echo "pre-commit error: '$WRAPPER_PROPS' distributionSha256Sum mismatch." >&2
+    echo "  actual:   $ACTUAL_DIST_SHA256" >&2
+    echo "  expected: $EXPECTED_DIST_SHA256" >&2
+    exit 1
+fi
+
+if [ ! -f "$WRAPPER_JAR" ]; then
+    echo "pre-commit error: required file '$WRAPPER_JAR' is missing." >&2
+    exit 1
+fi
+
+if command -v sha256sum >/dev/null 2>&1; then
+    ACTUAL_WRAPPER_JAR_SHA256="$(sha256sum "$WRAPPER_JAR" | awk '{print $1}')"
+elif command -v shasum >/dev/null 2>&1; then
+    ACTUAL_WRAPPER_JAR_SHA256="$(shasum -a 256 "$WRAPPER_JAR" | awk '{print $1}')"
+else
+    echo "pre-commit error: neither sha256sum nor shasum is available to verify '$WRAPPER_JAR'." >&2
+    exit 1
+fi
+
+if [ "$ACTUAL_WRAPPER_JAR_SHA256" != "$EXPECTED_WRAPPER_JAR_SHA256" ]; then
+    echo "pre-commit error: '$WRAPPER_JAR' SHA-256 mismatch." >&2
+    echo "  actual:   $ACTUAL_WRAPPER_JAR_SHA256" >&2
+    echo "  expected: $EXPECTED_WRAPPER_JAR_SHA256" >&2
+    exit 1
+fi
+
+# 3. Guard against UTF-8 replacement-character (EF BF BD) corruption in staged J2K PNM fixtures.
 STAGED_PNM_FILES="$(git diff --cached --name-only --diff-filter=ACMR -- 'core/src/test/resources/j2k/*.pgm' 'core/src/test/resources/j2k/*.ppm' || true)"
 if [ -n "$STAGED_PNM_FILES" ]; then
     while IFS= read -r pnm_file; do
@@ -86,12 +131,14 @@ if [ "$has_local_sdk_dir" = false ] && [ -z "${ANDROID_HOME:-}" ] && [ -z "${AND
     exit 1
 fi
 
-echo "[pre-commit] Running unit tests, compilation, AAR metadata, and Android Lint guardrails..."
+echo "[pre-commit] Running Spotless, unit tests, compilation, AAR metadata, and Android Lint guardrails..."
 ./gradlew \
+    spotlessCheck \
     :core:test \
     :app:testDebugUnitTest \
     :mockgrid:classes \
     :app:checkDebugAarMetadata \
     :app:checkReleaseAarMetadata \
     :app:lintDebug \
+    --dependency-verification=strict \
     --build-cache

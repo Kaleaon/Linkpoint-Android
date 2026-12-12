@@ -1,0 +1,181 @@
+package app.linkpoint.viewer.ui
+
+import app.linkpoint.core.mcp.McpPendingApproval
+import app.linkpoint.core.mcp.McpToolCategory
+import app.linkpoint.core.model.TeleportPhase
+import app.linkpoint.core.model.TeleportPresentationMode
+import app.linkpoint.core.model.TeleportSessionState
+import app.linkpoint.viewer.ui.crystal.TeleportBannerTransitionDefaults
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Unit and source-contract tests for local live regions, non-modal panel focus management,
+ * MCP expiry throttling, and silent-local teleport announcements (WCAG 2.2 SC 1.3.1, 2.4.3, 4.1.3).
+ */
+class LiveRegionsAndPanelFocusTest {
+
+    private fun readAppSource(relPath: String): String {
+        val candidates = listOf(File(relPath), File("app", relPath))
+        val file = candidates.firstOrNull { it.exists() }
+            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
+        return file.readText()
+    }
+
+    @Test
+    fun mcpApprovalExpiryTrackerEmitsSingleTenSecondWarningWithoutTickSpam() {
+        val tracker = McpApprovalExpiryTracker()
+
+        // Above 10s threshold produces no warning
+        assertNull(tracker.onTick(remainingSec = 30L, toolTitle = "Send Chat"))
+        assertNull(tracker.onTick(remainingSec = 15L, toolTitle = "Send Chat"))
+        assertNull(tracker.onTick(remainingSec = 11L, toolTitle = "Send Chat"))
+
+        // Crossing <= 10s emits exactly one warning
+        val warning = tracker.onTick(remainingSec = 10L, toolTitle = "Send Chat")
+        assertNotNull(warning)
+        assertEquals("10 seconds remaining to approve or deny Send Chat.", warning)
+
+        // Subsequent 500 ms ticks never re-trigger speech
+        for (sec in listOf(10L, 9L, 9L, 8L, 5L, 2L, 1L, 0L)) {
+            assertNull("Tick at ${sec}s must not spam expiry warning", tracker.onTick(sec, "Send Chat"))
+        }
+    }
+
+    @Test
+    fun mcpHudAnnouncementDefaultsFormatAlertsAndPendingCounts() {
+        val pending = McpPendingApproval(
+            id = "req-1",
+            clientName = "Claude Desktop",
+            toolName = "send_local_chat",
+            toolTitle = "Send Local Chat",
+            category = McpToolCategory.SOCIAL,
+            argumentsSummary = """{"message":"hello"}""",
+            createdAtMs = 1_000L,
+            expiresAtMs = 61_000L,
+            canApproveForSession = true,
+        )
+        assertEquals(
+            "Agent action request: Claude Desktop wants to run Send Local Chat (${McpToolCategory.SOCIAL.label}). Expires in 60 seconds.",
+            McpHudAnnouncementDefaults.formatApprovalRequestAnnouncement(pending, initialRemainingSec = 60L),
+        )
+        assertEquals(
+            "MCP emergency kill switch engaged. All agent actions halted.",
+            McpHudAnnouncementDefaults.formatKillSwitchAlert(),
+        )
+        assertEquals("No pending MCP approvals.", McpHudAnnouncementDefaults.formatPendingCountStatus(0))
+        assertEquals("1 pending MCP approval.", McpHudAnnouncementDefaults.formatPendingCountStatus(1))
+        assertEquals("4 pending MCP approvals.", McpHudAnnouncementDefaults.formatPendingCountStatus(4))
+    }
+
+    @Test
+    fun teleportSilentLocalAnnouncementCoversSameRegionArrivalsWithoutRemoteBanner() {
+        assertNull(TeleportBannerTransitionDefaults.silentLocalAnnouncement(null))
+
+        val remote = TeleportSessionState(
+            destination = "Ahern",
+            regionName = "Ahern",
+            phase = TeleportPhase.COMPLETED,
+            presentationMode = TeleportPresentationMode.BANNER_REMOTE,
+        )
+        assertNull(TeleportBannerTransitionDefaults.silentLocalAnnouncement(remote))
+
+        val silentFailed = TeleportSessionState(
+            destination = "Sandbox",
+            regionName = "Sandbox",
+            phase = TeleportPhase.FAILED,
+            presentationMode = TeleportPresentationMode.SILENT_LOCAL,
+        )
+        assertNull(TeleportBannerTransitionDefaults.silentLocalAnnouncement(silentFailed))
+
+        val silentArrived = TeleportSessionState(
+            destination = "Sandbox (128, 128, 25)",
+            regionName = "Sandbox",
+            phase = TeleportPhase.COMPLETED,
+            presentationMode = TeleportPresentationMode.SILENT_LOCAL,
+        )
+        assertEquals("Arrived at Sandbox", TeleportBannerTransitionDefaults.silentLocalAnnouncement(silentArrived))
+
+        val silentArriving = TeleportSessionState(
+            destination = "Sandbox (64, 64, 25)",
+            regionName = "Sandbox",
+            phase = TeleportPhase.ARRIVING,
+            presentationMode = TeleportPresentationMode.SILENT_LOCAL,
+        )
+        assertEquals("Arriving at Sandbox", TeleportBannerTransitionDefaults.silentLocalAnnouncement(silentArriving))
+    }
+
+    @Test
+    fun chatLiveRegionsAndMiniFeedMergingAreWiredInWorldChatBarAndChatScreen() {
+        val worldChatBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val chatScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt")
+
+        assertTrue("WorldChatBar must use ChatAnnouncementCoalescer", worldChatBar.contains("ChatAnnouncementCoalescer("))
+        assertTrue("WorldChatBar must suppress speech when inputFocused or chatScreenVisible", worldChatBar.contains("val suppressChatSpeech = inputFocused || chatScreenVisible") && worldChatBar.contains("suppress = suppressChatSpeech"))
+        assertTrue("WorldChatBar must expose world_chat_live_region", worldChatBar.contains("testTag(\"world_chat_live_region\")"))
+        assertTrue("WorldChatBar must announce valid slash command status politely", worldChatBar.contains("testTag(\"world_chat_slash_status\")") && worldChatBar.contains("linkpointPoliteStatus"))
+        assertTrue("WorldChatBar must announce unmatched slash command errors assertively", worldChatBar.contains("testTag(\"world_chat_slash_error\")") && worldChatBar.contains("linkpointAssertiveAlert"))
+        assertTrue("WorldChatMiniFeed rows must merge sender and body text", worldChatBar.contains("semantics(mergeDescendants = true)"))
+
+        assertTrue("ChatScreen must track chatScreenVisible on ViewerHost", chatScreen.contains("host.setChatScreenVisible(true)") && chatScreen.contains("host.setChatScreenVisible(false)"))
+        assertTrue("GroupsChat must coalesce group chat entries", chatScreen.contains("ingestGroupChat("))
+        assertTrue("GroupsChat must expose group_chat_live_region", chatScreen.contains("testTag(\"group_chat_live_region\")"))
+    }
+
+    @Test
+    fun mcpHudOverlaysAndWorldDrawersWirePaneTitleFocusAndLiveRegions() {
+        val mcpHud = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/McpHudOverlays.kt")
+        val minimap = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt")
+        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+
+        assertTrue("McpApprovalOverlayCard must set paneTitle", mcpHud.contains("paneTitle ="))
+        assertTrue("McpApprovalOverlayCard must mark header as heading()", mcpHud.contains("heading()"))
+        assertTrue("McpApprovalOverlayCard must use NonModalPanelFocusEffect", mcpHud.contains("NonModalPanelFocusEffect("))
+        assertTrue("McpApprovalOverlayCard must use linkpointAssertiveAlert", mcpHud.contains("linkpointAssertiveAlert("))
+        assertTrue("McpApprovalOverlayCard must use McpApprovalExpiryTracker", mcpHud.contains("McpApprovalExpiryTracker()"))
+        assertTrue("McpHudKillSwitchChip must announce kill switch assertively", mcpHud.contains("testTag(\"mcp_kill_switch_live_alert\")"))
+        assertTrue("McpHudKillSwitchChip must announce pending count politely", mcpHud.contains("testTag(\"mcp_pending_count_live_status\")"))
+
+        assertTrue("WorldMinimapOverlay must set paneTitle", minimap.contains("paneTitle = \"Mini-Map\""))
+        assertTrue("WorldMinimapOverlay must use NonModalPanelFocusEffect", minimap.contains("NonModalPanelFocusEffect("))
+        assertTrue("WaypointAutopilotStrip must use AutoPilotAnnouncementTracker", minimap.contains("AutoPilotAnnouncementTracker()"))
+
+        assertTrue("WorldScreen must provide LocalPanelHeaderFocusRequester to ActiveWorldTool drawers", worldScreen.contains("LocalPanelHeaderFocusRequester provides activeDrawerFocusRequester"))
+        assertTrue("world_cam_bottom_sheet must set paneTitle and heading() for consolidated camera/hover controls", worldScreen.contains("testTag(\"world_cam_bottom_sheet\")") && worldScreen.contains("paneTitle = camSheetTitle") && worldScreen.contains("heading()"))
+        assertTrue("world_quick_touch_banner must use linkpointPoliteStatus", worldScreen.contains("testTag(\"world_quick_touch_banner\")") && worldScreen.contains("linkpointPoliteStatus"))
+    }
+
+    @Test
+    fun loadingStatesAssertiveAlertsPoliteStatusesAndScriptDialogAreWired() {
+        val bugReport = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt")
+        val gridSplash = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt")
+        val loginScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
+        val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
+        val more = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
+        val teleport = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt")
+        val people = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt")
+
+        assertTrue("PostCrashLoginBanner must use linkpointAssertiveAlert", bugReport.contains("linkpointAssertiveAlert(") && bugReport.contains("login_post_crash_alert"))
+        assertTrue("GridInfoDetails must adopt LinkpointLoadingState", gridSplash.contains("LinkpointLoadingState("))
+        assertTrue("SlurlWebView error card must use linkpointAssertiveAlert", gridSplash.contains("linkpointAssertiveAlert()") && gridSplash.contains("slurl_webview_error_alert"))
+        assertTrue("LoginUi.Working must adopt LinkpointLoadingState", loginScreen.contains("LinkpointLoadingState("))
+        assertTrue("ConnectingScreen must adopt LinkpointLoadingState", root.contains("LinkpointLoadingState("))
+        assertTrue("ScriptDialogCard must set paneTitle, heading, focusRequester, and linkpointPoliteStatus", root.contains("paneTitle = \"Script dialog from \$objectLabel\"") && root.contains("script_dialog_live_status") && root.contains("focusRequester(headerFocusRequester)"))
+        assertTrue("settings_render_engine_status must use linkpointPoliteStatus", graphics.contains("linkpointPoliteStatus(mergeDescendants = true)"))
+        assertTrue("LocalGridStatus.Failed must use linkpointAssertiveAlert", more.contains("settings_local_region_error") && more.contains("linkpointAssertiveAlert()"))
+        assertTrue("LocalRegionSettingsPanel must announce simulator status and clipboard copies politely", more.contains("settings_local_region_live_status") && more.contains("settings_local_region_clipboard_status"))
+        assertTrue("TeleportModalSheet must announce SILENT_LOCAL and set paneTitle", teleport.contains("teleport_silent_local_announcement") && teleport.contains("paneTitle = if (isFailed)"))
+        assertTrue("AutoPilotStatusBanner must use AutoPilotAnnouncementTracker", people.contains("AutoPilotAnnouncementTracker()"))
+
+        // Guardrail: never use deprecated View.announceForAccessibility in any modified UI file
+        for (src in listOf(bugReport, gridSplash, loginScreen, root, graphics, more, teleport, people)) {
+            assertFalse("Must not use deprecated announceForAccessibility", src.contains("announceForAccessibility"))
+        }
+    }
+}

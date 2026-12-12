@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.components
 import android.view.KeyEvent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -12,8 +13,12 @@ import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsModifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
@@ -21,6 +26,8 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.RadarAccessibility
+import app.linkpoint.viewer.ui.RadarMarkerKind
 import app.linkpoint.viewer.ui.TexturePreviewAccessibility
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -139,9 +146,9 @@ class AccessibleControlsTest {
     }
 
     @Test
-    fun teleportMilestoneColorsMeetWcagContrastAcrossAll952PaletteByLayoutCombinations() {
-        assertEquals(56, Palettes.ALL.size)
-        assertEquals(17, LayoutPacks.ALL.size)
+    fun teleportMilestoneColorsMeetWcagContrastAcrossAll1302PaletteByLayoutCombinations() {
+        assertEquals(62, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
         for (palette in Palettes.ALL) {
             for (layout in LayoutPacks.ALL) {
                 val scheme = buildLinkpointColorScheme(palette, layout)
@@ -254,6 +261,216 @@ class AccessibleControlsTest {
     }
 
     @Test
+    fun chatAnnouncementCoalescerHandlesGroupChatAndSuppressionWithoutReplay() {
+        val groupId = UUID.randomUUID()
+        val mutedSender = UUID.randomUUID()
+        val alice = UUID.randomUUID()
+        val bob = UUID.randomUUID()
+        val groupNames = mapOf(groupId to "Builders")
+
+        val initialScrollback = listOf(
+            GroupChatEntry(
+                id = 100L,
+                groupId = groupId,
+                fromName = "History",
+                fromId = alice,
+                text = "Earlier group chat",
+                outgoing = false,
+                timestampMs = 1_000L,
+            ),
+        )
+        val coalescer = ChatAnnouncementCoalescer(throttleMs = 1_500L)
+
+        // Initial scrollback must be suppressed on mount
+        assertFalse(coalescer.ingestGroupChat(initialScrollback, groupNames = groupNames))
+        assertNull(coalescer.flush(nowMs = 1_000L))
+
+        // Outgoing and muted group messages must be ignored
+        val withIgnored = initialScrollback + listOf(
+            GroupChatEntry(
+                id = 101L,
+                groupId = groupId,
+                fromName = "Me",
+                fromId = UUID.randomUUID(),
+                text = "My reply",
+                outgoing = true,
+                timestampMs = 1_100L,
+            ),
+            GroupChatEntry(
+                id = 102L,
+                groupId = groupId,
+                fromName = "Spammer",
+                fromId = mutedSender,
+                text = "Blocked group spam",
+                outgoing = false,
+                timestampMs = 1_150L,
+            ),
+        )
+        assertFalse(coalescer.ingestGroupChat(withIgnored, groupNames = groupNames, mutedIds = setOf(mutedSender)))
+        assertNull(coalescer.flush(nowMs = 1_200L))
+
+        // First real incoming group message emits immediately
+        val firstIncoming = withIgnored + GroupChatEntry(
+            id = 103L,
+            groupId = groupId,
+            fromName = "Alice",
+            fromId = alice,
+            text = "Welcome to the build!",
+            outgoing = false,
+            timestampMs = 2_000L,
+        )
+        assertTrue(coalescer.ingestGroupChat(firstIncoming, groupNames = groupNames, mutedIds = setOf(mutedSender)))
+        assertEquals(
+            "Incoming in Builders from Alice: Welcome to the build!",
+            coalescer.flush(nowMs = 2_000L),
+        )
+
+        // Rapid burst within 1.5s throttle window coalesces until 3_500ms
+        val burst = firstIncoming + listOf(
+            GroupChatEntry(
+                id = 104L,
+                groupId = groupId,
+                fromName = "Bob",
+                fromId = bob,
+                text = "Line 1",
+                outgoing = false,
+                timestampMs = 2_300L,
+            ),
+            GroupChatEntry(
+                id = 105L,
+                groupId = groupId,
+                fromName = "Bob",
+                fromId = bob,
+                text = "Line 2",
+                outgoing = false,
+                timestampMs = 2_500L,
+            ),
+        )
+        assertTrue(coalescer.ingestGroupChat(burst, groupNames = groupNames, mutedIds = setOf(mutedSender)))
+        assertNull(coalescer.flush(nowMs = 2_600L))
+        assertEquals(
+            "2 new group messages. Latest in Builders from Bob: Line 2",
+            coalescer.flush(nowMs = 3_500L),
+        )
+
+        // When suppressed (e.g. input focused or ChatScreen visible), incoming messages are dropped without later replay
+        val whileSuppressed = burst + GroupChatEntry(
+            id = 106L,
+            groupId = groupId,
+            fromName = "Alice",
+            fromId = alice,
+            text = "Should not replay",
+            outgoing = false,
+            timestampMs = 4_000L,
+        )
+        assertFalse(
+            coalescer.ingestGroupChat(
+                whileSuppressed,
+                groupNames = groupNames,
+                mutedIds = setOf(mutedSender),
+                suppress = true,
+            ),
+        )
+        assertNull(coalescer.flush(nowMs = 6_000L))
+        // Unsuppressing later with no new messages must not replay the suppressed entry
+        assertFalse(
+            coalescer.ingestGroupChat(
+                whileSuppressed,
+                groupNames = groupNames,
+                mutedIds = setOf(mutedSender),
+                suppress = false,
+            ),
+        )
+        assertNull(coalescer.flush(nowMs = 7_000L))
+    }
+
+    @Test
+    fun autoPilotAnnouncementTrackerEmitsOnlyOnDiscreteTransitionsAndIgnoresDistanceTicks() {
+        val tracker = AutoPilotAnnouncementTracker()
+        val targetId = UUID.randomUUID()
+
+        // Initial idle produces no speech
+        assertNull(tracker.onTransition(AutoPilotAnnouncementHelper.snapshotForAutoPilot(AutoPilotState.Idle)))
+
+        // Start following emits once
+        assertEquals(
+            "Following Alice",
+            tracker.onTransition(
+                AutoPilotAnnouncementHelper.snapshotForAutoPilot(
+                    AutoPilotState.Following(targetId = targetId, targetName = "Alice", distanceMeters = 18.0f),
+                ),
+            ),
+        )
+
+        // 10 Hz distance ticks must never re-trigger speech
+        for (d in listOf(17.4f, 16.8f, 15.9f, 14.2f, 12.0f, 8.5f)) {
+            assertNull(
+                "Distance tick $d m must not emit announcement",
+                tracker.onTransition(
+                    AutoPilotAnnouncementHelper.snapshotForAutoPilot(
+                        AutoPilotState.Following(targetId = targetId, targetName = "Alice", distanceMeters = d),
+                    ),
+                ),
+            )
+        }
+
+        // Switching target emits a single new transition
+        assertEquals(
+            "Walking to Harbor Dock",
+            tracker.onTransition(
+                AutoPilotAnnouncementHelper.snapshotForAutoPilot(
+                    AutoPilotState.WalkingTo(
+                        label = "Harbor Dock",
+                        targetX = 128f,
+                        targetY = 64f,
+                        targetZ = 25f,
+                        distanceMeters = 42.0f,
+                    ),
+                ),
+            ),
+        )
+
+        // Distance ticks while walking produce zero announcements
+        assertNull(
+            tracker.onTransition(
+                AutoPilotAnnouncementHelper.snapshotForAutoPilot(
+                    AutoPilotState.WalkingTo(
+                        label = "Harbor Dock",
+                        targetX = 128f,
+                        targetY = 64f,
+                        targetZ = 25f,
+                        distanceMeters = 12.0f,
+                    ),
+                ),
+            ),
+        )
+
+        // Transitioning back to Idle emits arrival/stop once
+        assertEquals(
+            "Arrived at Harbor Dock",
+            tracker.onTransition(AutoPilotAnnouncementHelper.snapshotForAutoPilot(AutoPilotState.Idle)),
+        )
+        assertNull(tracker.onTransition(AutoPilotAnnouncementHelper.snapshotForAutoPilot(AutoPilotState.Idle)))
+
+        // Waypoint strip transitions
+        val waypointTracker = AutoPilotAnnouncementTracker()
+        val wp = WaypointTarget(x = 90f, y = 110f, z = 25f, label = "Plaza")
+        assertEquals(
+            "Walking to waypoint Plaza",
+            waypointTracker.onTransition(AutoPilotAnnouncementHelper.snapshotForWaypoint(wp, AutoPilotState.Idle)),
+        )
+        // Same waypoint on next tick emits nothing
+        assertNull(
+            waypointTracker.onTransition(AutoPilotAnnouncementHelper.snapshotForWaypoint(wp, AutoPilotState.Idle)),
+        )
+        // Clearing waypoint emits ended once
+        assertEquals(
+            "Waypoint navigation ended",
+            waypointTracker.onTransition(AutoPilotAnnouncementHelper.snapshotForWaypoint(null, AutoPilotState.Idle)),
+        )
+    }
+
+    @Test
     fun migratedScreensContainZeroRawControlCallsAndPreserveSiblingBoundary() {
         val migratedScreens = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
@@ -348,9 +565,9 @@ class AccessibleControlsTest {
             listOf("Zoom in", "Zoom out", "Pan left", "Pan right", "Pan up", "Pan down", "Reset view"),
             custom2x.map { it.label },
         )
-        custom2x.first { it.label == "Zoom in" }.action()
-        custom2x.first { it.label == "Pan left" }.action()
-        custom2x.first { it.label == "Reset view" }.action()
+        val _ = custom2x.first { it.label == "Zoom in" }.action()
+        val _ = custom2x.first { it.label == "Pan left" }.action()
+        val _ = custom2x.first { it.label == "Reset view" }.action()
         assertEquals(1, zoomedIn)
         assertEquals(Offset(TexturePreviewAccessibility.PAN_STEP, 0f), lastPan)
         assertEquals(1, resets)
@@ -391,6 +608,77 @@ class AccessibleControlsTest {
             ),
         )
         assertEquals(1, zoomedOut)
+    }
+
+    @Test
+    fun formatEntityActionLabelPreservesVisibleLabelPrefixAndHandlesFallbacks() {
+        // Exact visible label prefix (WCAG 2.5.3 Label in Name)
+        assertEquals(
+            "Teleport, Maya Vance",
+            AccessibleControlsDefaults.formatEntityActionLabel("Teleport", "Maya Vance"),
+        )
+        assertEquals(
+            "Offer TP, Alex Resident",
+            AccessibleControlsDefaults.formatEntityActionLabel("  Offer TP ", "  Alex Resident "),
+        )
+        // Blank or em-dash entity falls back cleanly
+        assertEquals(
+            "Pay L$, resident",
+            AccessibleControlsDefaults.formatEntityActionLabel("Pay L$", "—", fallbackEntity = "resident"),
+        )
+        assertEquals(
+            "Copy UUID",
+            AccessibleControlsDefaults.formatEntityActionLabel("Copy UUID", "   "),
+        )
+        // Deduplication when action already ends with entity name
+        assertEquals(
+            "Remove Alice",
+            AccessibleControlsDefaults.formatEntityActionLabel("Remove Alice", "Alice"),
+        )
+    }
+
+    @Test
+    fun buildStatusSemanticsExposesNameAndStateDescription() {
+        val cfg = SemanticsConfiguration().apply(
+            AccessibleControlsDefaults.buildStatusSemantics(label = "Mesh health", state = "Flagged"),
+        )
+        assertEquals(listOf("Mesh health"), cfg[SemanticsProperties.ContentDescription])
+        assertEquals("Flagged", cfg[SemanticsProperties.StateDescription])
+    }
+
+    @Test
+    fun statusBadgeColorsMeetWcagContrastAcrossAllPaletteByLayoutCombinations() {
+        assertEquals(62, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val scheme = buildLinkpointColorScheme(palette, layout)
+                for (tone in StatusBadgeTone.entries) {
+                    val tag = "${palette.key}×${layout.key} (tone=$tone)"
+                    val colors = AccessibleControlsDefaults.resolveStatusBadgeColors(
+                        tone = tone,
+                        surface = scheme.surface,
+                        surfaceVariant = scheme.surfaceVariant,
+                        onSurface = scheme.onSurface,
+                        onSurfaceVariant = scheme.onSurfaceVariant,
+                        primary = scheme.primary,
+                        error = scheme.error,
+                        ok = Color(palette.c.getValue("ok")),
+                        warn = Color(palette.c.getValue("warn")),
+                        outlineVariant = scheme.outlineVariant,
+                    )
+                    val textRatio = ColorContrast.contrastRatio(colors.textTint, colors.effectiveBackground)
+                    val iconRatio = ColorContrast.contrastRatio(colors.iconTint, colors.effectiveBackground)
+                    val borderSurfaceRatio = ColorContrast.contrastRatio(colors.borderColor, scheme.surface)
+                    val borderInnerRatio = ColorContrast.contrastRatio(colors.borderColor, colors.effectiveBackground)
+
+                    assertTrue("$tag text contrast was $textRatio (< 4.45)", textRatio >= 4.45)
+                    assertTrue("$tag icon contrast was $iconRatio (< 2.95)", iconRatio >= 2.95)
+                    assertTrue("$tag border vs surface contrast was $borderSurfaceRatio (< 2.95)", borderSurfaceRatio >= 2.95)
+                    assertTrue("$tag border vs inner contrast was $borderInnerRatio (< 2.95)", borderInnerRatio >= 2.95)
+                }
+            }
+        }
     }
 
     @Test
@@ -618,7 +906,7 @@ class AccessibleControlsTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt" to 1,
             "src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt" to 1,
             "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to 1,
-            "src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt" to 2,
+            "src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt" to 3,
         )
         val rawFocusMutation = Regex("""onFocusChanged\s*\{[^}]*textInputFocused""")
         val helperUsage = Regex("""\.worldTextInputFocus\(\s*host\.worldInput\s*\)""")
@@ -688,6 +976,39 @@ class AccessibleControlsTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun radarMarkerClassificationAndSummaryExposeFriendAndBlockedStatus() {
+        val friendId = UUID.randomUUID()
+        val blockedId = UUID.randomUUID()
+        val residentId = UUID.randomUUID()
+        val bothId = UUID.randomUUID()
+
+        val friends = setOf(friendId, bothId)
+        val muted = setOf(blockedId, bothId)
+
+        assertEquals(RadarMarkerKind.FRIEND, RadarAccessibility.resolveMarkerKind(friendId, friends, muted))
+        assertEquals(RadarMarkerKind.BLOCKED, RadarAccessibility.resolveMarkerKind(blockedId, friends, muted))
+        assertEquals(RadarMarkerKind.RESIDENT, RadarAccessibility.resolveMarkerKind(residentId, friends, muted))
+        // Blocked status takes precedence over friend marker
+        assertEquals(RadarMarkerKind.BLOCKED, RadarAccessibility.resolveMarkerKind(bothId, friends, muted))
+
+        val selfPos = floatArrayOf(128f, 128f, 25f)
+        val avatars = listOf(
+            NearbyAvatar(id = friendId, name = "Maya Vance", x = 128, y = 140, z = 25, distance = null),
+            NearbyAvatar(id = blockedId, name = "Spam Bot", x = 148, y = 128, z = 25, distance = null),
+            NearbyAvatar(id = residentId, name = "Alex Resident", x = 128, y = 98, z = 25, distance = null),
+        )
+        val summary = RadarAccessibility.summarizeRadar(
+            nearby = avatars,
+            selfPosition = selfPos,
+            friendIds = friends,
+            mutedIds = muted,
+        )
+        assertTrue("Summary should mention friend count: $summary", summary.contains("1 friend"))
+        assertTrue("Summary should mention blocked count: $summary", summary.contains("1 blocked"))
+        assertTrue("Summary should mention nearest distance and direction: $summary", summary.contains("nearest 12 meters North"))
     }
 
     @Test
@@ -786,7 +1107,8 @@ class AccessibleControlsTest {
         val gridSearchSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt").readText()
         assertTrue(
             "GridSearchScreen result action button should enforce 48dp minHeight",
-            gridSearchSource.contains("ThemedButton(onClick = onAction, modifier = Modifier.defaultMinSize(minHeight = 48.dp)"),
+            gridSearchSource.contains("ThemedButton(onClick = onAction, modifier = Modifier.defaultMinSize(minHeight = 48.dp)") ||
+                gridSearchSource.contains("ThemedEntityActionButton("),
         )
         assertFalse(
             "GridSearchScreen must not retain 40dp result action OutlinedButton",
@@ -869,8 +1191,8 @@ class AccessibleControlsTest {
             )
         }
 
-        assertEquals(56, Palettes.ALL.size)
-        assertEquals(17, LayoutPacks.ALL.size)
+        assertEquals(62, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
         for (palette in Palettes.ALL) {
             for (layout in LayoutPacks.ALL) {
                 val tag = "${palette.key}×${layout.key}"

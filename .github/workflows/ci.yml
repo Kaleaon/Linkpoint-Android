@@ -85,7 +85,15 @@ jobs:
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
 
       - name: Run core unit tests and compile mockgrid
-        run: ./gradlew :core:test :mockgrid:classes --continue --build-cache --no-daemon --stacktrace
+        run: ./gradlew :core:test :mockgrid:classes --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace
+
+      - name: Verify MockGrid OAR archive generation
+        run: |
+          OAR_OUT="${RUNNER_TEMP:-/tmp}/linkpoint-test.oar"
+          rm -f "$OAR_OUT"
+          ./gradlew :mockgrid:runOar "--args=${OAR_OUT}" --dependency-verification=strict --build-cache --no-daemon --stacktrace
+          test -s "$OAR_OUT"
+          ls -lh "$OAR_OUT"
 
       - name: Upload core JUnit XML test reports
         if: failure()
@@ -104,6 +112,11 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+
+      - name: Fetch origin/main for Spotless ratchet
+        run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
 
       - name: Verify executable permissions on gradlew, hooks, material compiler, and CI scripts
         run: |
@@ -164,45 +177,24 @@ jobs:
             echo "Using cached Android SDK platform 37.0 and build-tools 37.0.0"
           fi
 
-      - name: Resolve Filament matc version and checksum
-        id: filament-matc
-        run: ./tools/ci/setup_filament_matc.sh --resolve
-
-      - name: Cache Filament matc toolchain
-        id: cache-filament-matc
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: ${{ steps.filament-matc.outputs.dir }}
-          key: ${{ steps.filament-matc.outputs.cache_key }}
-
-      - name: Download and verify Filament matc
-        if: steps.cache-filament-matc.outputs.cache-hit != 'true'
-        run: ./tools/ci/setup_filament_matc.sh
-
-      - name: Compile Filament materials and verify .filamat freshness
-        env:
-          MATC: ${{ steps.filament-matc.outputs.dir }}/filament/bin/matc
-        run: |
-          ./tools/compile_materials.sh
-          git diff --exit-code -- app/src/main/assets/materials
-          if [ -n "$(git status --porcelain -- app/src/main/assets/materials)" ]; then
-            echo "ERROR: Untracked or modified files detected in app/src/main/assets/materials after matc compilation." >&2
-            git status --short -- app/src/main/assets/materials >&2
-            exit 1
-          fi
+      - name: Set up Filament matc and verify .filamat freshness
+        uses: ./.github/actions/setup-filament-matc
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
 
-      - name: Run app unit tests, AAR metadata checks, Android Lint, and assemble debug & release APKs
+      - name: Run Spotless, design token parity check, app unit tests, AAR metadata checks, Android Lint, and assemble debug & release APKs
         run: >-
           ./gradlew
+          spotlessCheck
+          :app:verifyDesignTokensParity
           :app:testDebugUnitTest
           :app:checkDebugAarMetadata
           :app:checkReleaseAarMetadata
           :app:lintDebug
           :app:assembleDebug
           :app:assembleRelease
+          --dependency-verification=strict
           --continue
           --build-cache
           --no-daemon

@@ -20,9 +20,7 @@ data class AvatarShapeMorph(
     val jointScales: Map<String, Vec3> = emptyMap(),
     /** Per-joint local position offset deltas in meters. */
     val jointOffsets: Map<String, Vec3> = emptyMap(),
-    /** Extra vertical hover offset from the Hover visual param (meters). */
-    val extraHoverZ: Float = 0f,
-    /** Overall height scale multiplier from the Height visual param (default 1.0). */
+    /** Overall height scale multiplier when [hasVisualParams] is false (default 1.0). */
     val heightScale: Float = 1f,
     /** True when decoded from a non-empty `AvatarAppearance.visualParams` payload that drives height. */
     val hasVisualParams: Boolean = false,
@@ -75,9 +73,9 @@ data class AvatarShapeMorph(
 
 /** User-editable visual parameter slider definition for the Appearance editor UI. */
 data class ShapeSliderSpec(
-    /** Official `avatar_lad.xml` visual parameter ID serialized in `LLWearable` assets. */
+    /** Official Second Life `avatar_lad.xml` visual parameter ID serialized in `LLWearable` assets. */
     val id: Int,
-    /** Index inside the standard 249-byte `AvatarAppearance.visualParams` payload. */
+    /** Transmitted byte index inside the standard 249-byte `AvatarAppearance.visualParams` payload. */
     val paramIndex: Int,
     val label: String,
     val category: String,
@@ -86,6 +84,12 @@ data class ShapeSliderSpec(
     val minValue: Float = 0f,
     val maxValue: Float = 1f,
     val sex: String? = null,
+    /** Official Second Life `avatar_lad.xml` parameter ID persisted in `LLWearable` v22 assets. */
+    val wearableParamId: Int = id,
+    /** Minimum float value in `avatar_lad.xml` for `LLWearable` serialization. */
+    val valueMin: Float = 0f,
+    /** Maximum float value in `avatar_lad.xml` for `LLWearable` serialization. */
+    val valueMax: Float = 1f,
 )
 
 /** Editable texture entry slot exposed for a wearable type in the Appearance editor. */
@@ -216,6 +220,8 @@ private class CompiledShapeTable(
     val categories: List<String>,
     val sliders: List<ShapeSliderSpec>,
     val defaultBytes: ByteArray,
+    val transmittedParamIds: IntArray,
+    val wireIndexById: Map<Int, Int>,
     val maleParam: WireParamJson?,
     val activeParams: Array<CompiledActiveParam>,
     val skeletonByParamId: Map<Int, CompiledSkeletonMorph>,
@@ -233,6 +239,12 @@ private class CompiledShapeTable(
 object VisualParams {
     const val STANDARD_PARAM_COUNT = 249
 
+    /** Official `avatar_lad.xml` transmitted visual parameter IDs in wire order (`0..248`). */
+    val TRANSMITTED_PARAM_IDS: IntArray get() = table.transmittedParamIds
+
+    /** Return the wire byte index for an official `avatar_lad.xml` parameter [paramId], or -1 if absent. */
+    fun wireIndexForParamId(paramId: Int): Int = table.wireIndexById[paramId] ?: -1
+
     // Exact ID-sorted group="0" wire indices from official avatar_lad.xml.
     const val IDX_HEIGHT = 25           // id=33
     const val IDX_BODY_THICKNESS = 26   // id=34
@@ -245,6 +257,7 @@ object VisualParams {
     const val IDX_BREAST_BUOYANCY = 80  // id=507
     const val IDX_FOOT_SIZE = 84        // id=515
     const val IDX_BODY_FAT = 100        // id=637
+    const val IDX_EGG_HEAD = 102        // id=646
     const val IDX_HAND_SIZE = 116       // id=675
     const val IDX_LOVE_HANDLES = 117    // id=676
     const val IDX_HEAD_SIZE = 119       // id=682
@@ -258,12 +271,16 @@ object VisualParams {
     const val IDX_BUTT_SIZE = 164       // id=795
     const val IDX_KNEE_ANGLE = 199      // id=841
     const val IDX_HIP_LENGTH = 200      // id=842
+    const val IDX_WAIST_HEIGHT = IDX_HIP_LENGTH // id=842 (Hip Length / Waist Height)
     const val IDX_PACKAGE = 209         // id=879
     const val IDX_HOVER = 248           // id=11001
 
     private const val RESOURCE_PATH = "avatar/shape_params.json"
     private val JSON = Json { ignoreUnknownKeys = true }
     private val ONE = Vec3(1f, 1f, 1f)
+
+    /** Default avatar bounding-box size (width, depth, height in meters) when height param is unavailable. */
+    val DEFAULT_AVATAR_SIZE = Vec3(0.45f, 0.6f, 1.75f)
 
     private val table: CompiledShapeTable by lazy { loadTable() }
 
@@ -449,11 +466,43 @@ object VisualParams {
     /** Ordered shape editor categories (`Body`, `Torso`, `Legs`, `Head`, `Eyes`, `Ears`, `Nose`, `Mouth`, `Chin`). */
     val SHAPE_CATEGORIES: List<String> get() = table.categories
 
+    /** Alias for [SHAPE_CATEGORIES] for appearance editor callers. */
+    val SLIDER_CATEGORIES: List<String> get() = SHAPE_CATEGORIES
+
     /** All 83 `wearable="shape"` slider specs from `avatar_lad.xml` for the Appearance Shape editor. */
     val EDITABLE_SLIDERS: List<ShapeSliderSpec> get() = table.sliders
 
+    /** Return all editable sliders belonging to [category]. */
+    fun slidersForCategory(category: String): List<ShapeSliderSpec> =
+        EDITABLE_SLIDERS.filter { it.category == category }
+
+    /** Convert a normalized `0f..1f` slider position to its `avatar_lad.xml` float value. */
+    fun normalizedToWearableFloat(spec: ShapeSliderSpec, normalized: Float): Float {
+        val clamped = normalized.coerceIn(0f, 1f)
+        return spec.valueMin + clamped * (spec.valueMax - spec.valueMin)
+    }
+
+    /** Convert an `avatar_lad.xml` float value to a normalized `0f..1f` slider position. */
+    fun wearableFloatToNormalized(spec: ShapeSliderSpec, value: Float): Float {
+        val span = spec.valueMax - spec.valueMin
+        if (span <= 0f || !value.isFinite()) return spec.defaultNormalized
+        return ((value - spec.valueMin) / span).coerceIn(0f, 1f)
+    }
+
     /** Build a neutral 249-byte visual-param array initialized to `avatar_lad.xml` default values. */
     fun defaultParams(): ByteArray = table.defaultBytes.copyOf()
+
+    /**
+     * Estimate avatar bounding-box `Size` (width, depth, height in meters) for `AgentSetAppearance`
+     * from [IDX_HEIGHT] (0..255 mapped to 1.10m..2.40m, neutral 0.50 -> 1.75m), falling back to
+     * [DEFAULT_AVATAR_SIZE] when [IDX_HEIGHT] is absent.
+     */
+    fun estimateAvatarSize(visualParams: ByteArray): Vec3 {
+        if (IDX_HEIGHT !in visualParams.indices) return DEFAULT_AVATAR_SIZE
+        val normalized = (visualParams[IDX_HEIGHT].toInt() and 0xFF) / 255f
+        val heightMeters = 1.10f + normalized * 1.30f
+        return Vec3(DEFAULT_AVATAR_SIZE.x, DEFAULT_AVATAR_SIZE.y, heightMeters)
+    }
 
     /** Decode a [visualParams] byte array of any length into an [AvatarShapeMorph]. */
     fun decode(visualParams: ByteArray): AvatarShapeMorph {
@@ -586,21 +635,9 @@ object VisualParams {
             (1f + heightSigned * 0.25f).coerceIn(0.75f, 1.25f)
         }
 
-        val hoverSigned = if (IDX_HOVER in visualParams.indices) {
-            ((visualParams[IDX_HOVER].toInt() and 0xFF) / 255f - 0.5f) * 2f
-        } else {
-            0f
-        }
-        val extraHoverZ = if (abs(hoverSigned) < 0.005f) {
-            0f
-        } else {
-            (hoverSigned * 2.0f).coerceIn(-2.0f, 2.0f)
-        }
-
         return AvatarShapeMorph(
             jointScales = scales,
             jointOffsets = offsets,
-            extraHoverZ = extraHoverZ,
             heightScale = heightScale,
             hasVisualParams = true,
         )
@@ -696,8 +733,12 @@ object VisualParams {
         val parsed = JSON.decodeFromString<ShapeParamsTableJson>(raw)
 
         val defaultBytes = ByteArray(STANDARD_PARAM_COUNT) { 128.toByte() }
+        val transmittedParamIds = IntArray(parsed.wireParams.size)
+        val wireIndexById = HashMap<Int, Int>(parsed.wireParams.size)
         var maleParam: WireParamJson? = null
-        for (wp in parsed.wireParams) {
+        for ((idx, wp) in parsed.wireParams.withIndex()) {
+            transmittedParamIds[idx] = wp.id
+            wireIndexById[wp.id] = wp.wireIndex
             if (wp.wireIndex in defaultBytes.indices) {
                 val span = wp.max - wp.min
                 val norm = if (span > 1e-6f) ((wp.default - wp.min) / span).coerceIn(0f, 1f) else 0.5f
@@ -708,7 +749,9 @@ object VisualParams {
             }
         }
 
+        val wireById = parsed.wireParams.associateBy { it.id }
         val sliders = parsed.sliders.map { s ->
+            val wp = wireById[s.id]
             ShapeSliderSpec(
                 id = s.id,
                 paramIndex = s.wireIndex,
@@ -716,6 +759,9 @@ object VisualParams {
                 category = s.category,
                 defaultNormalized = s.defaultNormalized,
                 sex = s.sex,
+                wearableParamId = s.id,
+                valueMin = wp?.min ?: 0f,
+                valueMax = wp?.max ?: 1f,
             )
         }
 
@@ -779,6 +825,8 @@ object VisualParams {
             categories = parsed.categories,
             sliders = sliders,
             defaultBytes = defaultBytes,
+            transmittedParamIds = transmittedParamIds,
+            wireIndexById = wireIndexById,
             maleParam = maleParam,
             activeParams = activeList.toTypedArray(),
             skeletonByParamId = skelMap,

@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Unit tests for tools/opensim/live.py and tools/opensim/report_junit.py."""
+import hashlib
+import io
+import os
+import sys
+import tempfile
+import unittest
+import zipfile
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(__file__))
+import live
+import report_junit
+
+
+class LiveHarnessTest(unittest.TestCase):
+    def test_download_verifies_cached_file_and_deletes_corrupted_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, "archive.zip")
+            good_bytes = b"valid-opensim-archive"
+            good_sha = hashlib.sha256(good_bytes).hexdigest()
+            with open(dest, "wb") as f:
+                f.write(good_bytes)
+
+            self.assertEqual(live.download("https://example.invalid/a.zip", dest, expected_sha256=good_sha), dest)
+
+            # Corrupt the cached file and verify download() deletes it, retries once, and fails closed if tampered.
+            with open(dest, "wb") as f:
+                f.write(b"corrupted-payload")
+
+            def fake_curl(cmd):
+                out_path = cmd[cmd.index("-o") + 1]
+                with open(out_path, "wb") as f:
+                    f.write(b"still-corrupted-payload")
+                return 0
+
+            with mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl):
+                with self.assertRaises(SystemExit) as ctx:
+                    live.download("https://example.invalid/a.zip", dest, expected_sha256=good_sha)
+            self.assertIn("SHA-256 mismatch", str(ctx.exception))
+            self.assertFalse(os.path.exists(dest))
+
+    def test_replace_ini_fails_fast_when_pattern_missing(self):
+        with self.assertRaises(RuntimeError) as ctx:
+            live._replace_ini("PublicPort = \"8000\"", r'PublicPort = "9000"', 'PublicPort = "9002"', "PublicPort")
+        self.assertIn("PublicPort", str(ctx.exception))
+
+    def test_configure_applies_ports_and_passes_subn_checks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = os.path.join(tmp, "cache")
+            work = os.path.join(tmp, "work")
+            os.makedirs(cache)
+            os.makedirs(work)
+            archive = os.path.join(cache, f"opensim-{live.VERSION}.zip")
+            with zipfile.ZipFile(archive, "w") as z:
+                z.writestr(
+                    "bin/OpenSim.ini.example",
+                    '    Include-Architecture = "config-include/Standalone.ini"\n'
+                    '    PublicPort = "9000"\n'
+                    '    ; http_listener_port = 9000\n'
+                    '  ;; ProfileServiceURL = ${Const|BaseURL}:${Const|PublicPort}\n',
+                )
+                z.writestr(
+                    "bin/config-include/StandaloneCommon.ini.example",
+                    '    Region_Welcome_Area = "DefaultRegion, DefaultHGRegion"\n'
+                    '[UserProfilesService]\n'
+                    '    ;; comment\n'
+                    '    Enabled = false\n',
+                )
+            archive_sha = live.sha256_file(archive)
+
+            with mock.patch.object(live, "DIST_SHA256", archive_sha):
+                sim = live.OpenSim(work=work, cache=cache, login_port=9099, udp_port=9200, neighbour_udp=9201)
+                sim.configure()
+
+            with open(os.path.join(sim.bin, "OpenSim.ini"), encoding="utf-8") as f:
+                ini = f.read()
+            self.assertIn('PublicPort = "9099"', ini)
+            self.assertIn("http_listener_port = 9099", ini)
+            self.assertIn('ProfileServiceURL = "http://127.0.0.1:9099"', ini)
+
+            with open(os.path.join(sim.bin, "config-include", "StandaloneCommon.ini"), encoding="utf-8") as f:
+                common = f.read()
+            self.assertIn('Region_Test_Isle = "DefaultRegion, DefaultHGRegion, FallbackRegion"', common)
+            self.assertIn("Enabled = true", common)
+
+            with open(os.path.join(sim.bin, "Regions", "Regions.ini"), encoding="utf-8") as f:
+                regions = f.read()
+            self.assertIn("InternalPort = 9200", regions)
+            self.assertIn("InternalPort = 9201", regions)
+
+    def test_stop_closes_log_file_handle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sim = live.OpenSim(work=tmp, cache=tmp)
+            sim._log_fp = open(sim.logfile, "w", encoding="utf-8")
+            fp = sim._log_fp
+            sim.stop()
+            self.assertTrue(fp.closed)
+            self.assertIsNone(sim._log_fp)
+
+    def test_resolve_test_selection_and_probe_quarantine(self):
+        tests, probe = live.resolve_test_selection(None, include_probes=False)
+        self.assertEqual(tests, live.STABLE_LIVE_TESTS)
+        self.assertFalse(probe)
+        self.assertNotIn("app.linkpoint.core.MaterialIdsOpenSimLiveTest", tests)
+
+        tests, probe = live.resolve_test_selection(None, include_probes=True)
+        self.assertEqual(tests, live.STABLE_LIVE_TESTS + live.PROBE_LIVE_TESTS)
+        self.assertTrue(probe)
+
+        tests, probe = live.resolve_test_selection(["*MaterialIdsOpenSimLiveTest*"], include_probes=False)
+        self.assertEqual(tests, ["*MaterialIdsOpenSimLiveTest*"])
+        self.assertTrue(probe)
+
+    def test_cli_port_overrides_and_validation(self):
+        args = live.build_arg_parser().parse_args([
+            "--login-port", "9050",
+            "--udp-port", "9150",
+            "--neighbour-udp-port", "9151",
+            "--include-probes",
+        ])
+        self.assertEqual(args.login_port, 9050)
+        self.assertEqual(args.udp_port, 9150)
+        self.assertEqual(args.neighbour_udp_port, 9151)
+        self.assertTrue(args.include_probes)
+
+        with self.assertRaises(SystemExit):
+            live.validate_ports(9002, 9100, 9100)
+
+
+class ReportJunitTest(unittest.TestCase):
+    def test_parses_failures_emits_annotations_and_writes_summary_with_log_tail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = os.path.join(tmp, "results")
+            os.makedirs(results)
+            xml_path = os.path.join(results, "TEST-app.linkpoint.core.OpenSimLiveTest.xml")
+            with open(xml_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="app.linkpoint.core.OpenSimLiveTest" tests="3" skipped="1" failures="1" errors="0">\n'
+                    '  <testcase name="logsInAndStreamsTheRegion" classname="app.linkpoint.core.OpenSimLiveTest"/>\n'
+                    '  <testcase name="streamsAndDecodesRegionContent" classname="app.linkpoint.core.OpenSimLiveTest">\n'
+                    '    <failure message="geometry failures: [42: bad mesh]" type="java.lang.AssertionError">'
+                    'java.lang.AssertionError: geometry failures: [42: bad mesh]\n\tat OpenSimLiveTest.kt:91</failure>\n'
+                    '  </testcase>\n'
+                    '  <testcase name="realWorldContentSummary" classname="app.linkpoint.core.OpenSimLiveTest">\n'
+                    '    <skipped/>\n'
+                    '  </testcase>\n'
+                    '</testsuite>\n'
+                )
+
+            log_path = os.path.join(tmp, "opensim.log")
+            with open(log_path, "w", encoding="utf-8") as f:
+                f.write("line 1\nRegion (Test Isle) # ready\nERROR: sample simulator error\n")
+
+            summary_path = os.path.join(tmp, "summary.md")
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_junit.main([
+                    "--results-dir", results,
+                    "--opensim-log", log_path,
+                    "--step-outcome", "failure",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc, 0)
+
+            annotations = stdout_buf.getvalue()
+            self.assertIn(
+                "::error title=app.linkpoint.core.OpenSimLiveTest.streamsAndDecodesRegionContent::"
+                "geometry failures: [42: bad mesh]",
+                annotations,
+            )
+
+            with open(summary_path, encoding="utf-8") as f:
+                summary = f.read()
+            self.assertIn("app.linkpoint.core.OpenSimLiveTest.streamsAndDecodesRegionContent", summary)
+            self.assertIn("geometry failures: [42: bad mesh]", summary)
+            self.assertIn("OpenSim Console Log (tail)", summary)
+            self.assertIn("ERROR: sample simulator error", summary)
+
+
+if __name__ == "__main__":
+    unittest.main()

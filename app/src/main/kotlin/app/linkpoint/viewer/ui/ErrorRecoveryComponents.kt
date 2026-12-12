@@ -2,8 +2,8 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material3.*
@@ -27,6 +27,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -132,8 +133,9 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
         ) {
             Column(
                 modifier = Modifier
-                    .padding(20.dp)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
@@ -187,18 +189,18 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                         contentColor = extra.ok,
                         shape = MaterialTheme.shapes.small,
                         border = BorderStroke(1.dp, cs.outlineVariant),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 140.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        LazyColumn(modifier = Modifier.padding(8.dp)) {
-                            items(telemetryLogs) { log ->
+                        Column(
+                            modifier = Modifier.padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            for (log in telemetryLogs.takeLast(50)) {
                                 Text(
                                     text = "[${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}",
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         color = extra.ok,
                                         fontFamily = FontFamily.Monospace,
-                                        fontSize = 10.sp,
                                     ),
                                 )
                             }
@@ -206,16 +208,14 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ThemedFlowActionRow(
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 8.dp,
                 ) {
                     ThemedButton(
                         onClick = { host.retryActiveRecovery() },
                         shape = MaterialTheme.shapes.small,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = cs.primary,
                             contentColor = cs.onPrimary,
@@ -228,15 +228,13 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                         onClick = {
                             host.errorRecoveryManager.clearActiveError()
                             if (host.session.state.value == ConnectionState.CONNECTED) {
-                                runCatching { host.session.teleportHome() }
+                                val _ = runCatching { host.session.teleportHome() }
                             } else {
                                 onNavigateFallback(Tab.CHAT)
                             }
                         },
                         shape = MaterialTheme.shapes.small,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = extra.ok,
                             contentColor = extra.onOk,

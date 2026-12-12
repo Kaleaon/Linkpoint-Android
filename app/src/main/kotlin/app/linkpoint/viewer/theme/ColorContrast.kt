@@ -133,16 +133,26 @@ object ColorContrast {
         return ensureMinContrast(pref, bg, minRatio)
     }
 
+    private fun lerpSrgb(fg: Color, target: Color, t: Float): Color {
+        val f = t.coerceIn(0f, 1f)
+        return Color(
+            red = fg.red + (target.red - fg.red) * f,
+            green = fg.green + (target.green - fg.green) * f,
+            blue = fg.blue + (target.blue - fg.blue) * f,
+            alpha = 1f,
+        )
+    }
+
     private fun searchToward(fg: Color, target: Color, bg: Color, minRatio: Double): Color? {
         if (contrastRatio(target, bg) < minRatio) return null
         var lo = 0f
         var hi = 1f
         repeat(16) {
             val mid = (lo + hi) * 0.5f
-            val c = lerp(fg, target, mid).copy(alpha = 1f)
+            val c = lerpSrgb(fg, target, mid)
             if (contrastRatio(c, bg) >= minRatio) hi = mid else lo = mid
         }
-        return lerp(fg, target, hi).copy(alpha = 1f)
+        return lerpSrgb(fg, target, hi)
     }
 
     private fun searchTowardAll(fg: Color, target: Color, bgs: List<Color>, minRatio: Double): Color? {
@@ -151,9 +161,9 @@ object ColorContrast {
         var hi = 1f
         repeat(16) {
             val mid = (lo + hi) * 0.5f
-            val c = lerp(fg, target, mid).copy(alpha = 1f)
+            val c = lerpSrgb(fg, target, mid)
             if (bgs.all { contrastRatio(c, it) >= minRatio }) hi = mid else lo = mid
         }
-        return lerp(fg, target, hi).copy(alpha = 1f)
+        return lerpSrgb(fg, target, hi)
     }
 }
