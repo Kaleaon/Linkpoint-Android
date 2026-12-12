@@ -180,7 +180,7 @@ fun LinkifiedMessageText(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
             containerColor = cs.surfaceContainerHigh,
-            shape = MaterialTheme.shapes.medium,
+            shape = MaterialTheme.shapes.small,
             border = BorderStroke(1.dp, cs.onSurface.copy(alpha = 0.1f)),
             modifier = Modifier.testTag("chat_link_copy_menu"),
         ) {

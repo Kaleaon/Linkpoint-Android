@@ -59,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -77,6 +78,7 @@ import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -255,7 +257,7 @@ fun IncomingVoiceCallBanner(
     }
     Surface(
         color = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.small,
         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.5f)),
         modifier = modifier
             .fillMaxWidth()
@@ -456,11 +458,11 @@ fun VoiceControlsSheet(
             append(
                 when {
                     !isSpatialChannel && activeMultiagentCall?.isGroupCall == true ->
-                        stringResource(R.string.social_voice_status_group_connected, participants.size)
+                        pluralStringResource(R.plurals.social_voice_status_group_connected, participants.size, participants.size)
                     !isSpatialChannel ->
-                        stringResource(R.string.social_voice_status_call_connected, participants.size)
+                        pluralStringResource(R.plurals.social_voice_status_call_connected, participants.size, participants.size)
                     else ->
-                        stringResource(R.string.social_voice_status_spatial_connected, participants.size)
+                        pluralStringResource(R.plurals.social_voice_status_spatial_connected, participants.size, participants.size)
                 },
             )
             if (listenOnly) append(listenOnlySuffix)
@@ -616,7 +618,7 @@ fun VoiceControlsSheet(
                     stringResource(R.string.social_voice_ptt_hold_to_talk)
                 }
                 Surface(
-                    shape = MaterialTheme.shapes.extraLarge,
+                    shape = LocalLinkpointLook.current.chipShape,
                     color = if (pttActive) cs.primary else cs.primaryContainer,
                     contentColor = if (pttActive) cs.onPrimary else cs.onPrimaryContainer,
                     border = if (pttActive) BorderStroke(2.dp, cs.onPrimary.copy(alpha = 0.35f)) else null,
@@ -673,7 +675,6 @@ fun VoiceControlsSheet(
                 ThemedButton(
                     onClick = { voice.toggleUserPttState() },
                     variant = ThemedButtonVariant.PRIMARY,
-                    shape = MaterialTheme.shapes.extraLarge,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (pttActive) cs.primary else cs.primaryContainer,
                         contentColor = if (pttActive) cs.onPrimary else cs.onPrimaryContainer,
@@ -716,7 +717,6 @@ fun VoiceControlsSheet(
                         }
                     },
                     variant = ThemedButtonVariant.PRIMARY,
-                    shape = MaterialTheme.shapes.extraLarge,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (micMuted || listenOnly || moderatorMuted) cs.surfaceContainerHighest else cs.primaryContainer,
                         contentColor = if (micMuted || listenOnly || moderatorMuted) cs.onSurface else cs.onPrimaryContainer,

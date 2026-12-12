@@ -966,7 +966,7 @@ class InventoryMutationsSessionTest {
                         timeoutMs: Int,
                         maxResponseBytes: Int,
                     ): HttpResponse {
-                        if (method == "POST" && url.startsWith("http://sim.test/ais/category/$userFolderId")) {
+                        if (method == "POST" && url.startsWith("http://sim.test/ais/category/$userFolderId?tid=")) {
                             calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
                             return HttpResponse(
                                 201,

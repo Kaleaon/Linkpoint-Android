@@ -906,7 +906,6 @@ fun MapScreen(host: ViewerHost) {
                     Spacer(Modifier.width(8.dp))
                     ThemedButton(
                         onClick = host::openPlacesDrawer,
-                        shape = MaterialTheme.shapes.extraLarge,
                         variant = ThemedButtonVariant.TONAL,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
