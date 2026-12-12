@@ -436,6 +436,115 @@ class InventoryActionLogicTest {
     }
 
     @Test
+    fun notecardSaveGuardRequiresDirtyBodyForEditAndNonBlankTitleForCreate() {
+        // Existing notecard: cannot save until body actually changes
+        assertFalse(
+            InventoryActionLogic.canSaveNotecard(
+                isCreate = false,
+                title = "Welcome",
+                body = "Hello world",
+                initialBody = "Hello world",
+                saving = false,
+            ),
+        )
+        assertTrue(
+            InventoryActionLogic.canSaveNotecard(
+                isCreate = false,
+                title = "Welcome",
+                body = "Hello updated world",
+                initialBody = "Hello world",
+                saving = false,
+            ),
+        )
+        // Disabled while saving
+        assertFalse(
+            InventoryActionLogic.canSaveNotecard(
+                isCreate = false,
+                title = "Welcome",
+                body = "Hello updated world",
+                initialBody = "Hello world",
+                saving = true,
+            ),
+        )
+        // New notecard: requires non-blank title (even if body is empty)
+        assertFalse(
+            InventoryActionLogic.canSaveNotecard(
+                isCreate = true,
+                title = "   ",
+                body = "Draft text",
+                initialBody = "",
+                saving = false,
+            ),
+        )
+        assertTrue(
+            InventoryActionLogic.canSaveNotecard(
+                isCreate = true,
+                title = "New Note",
+                body = "",
+                initialBody = "",
+                saving = false,
+            ),
+        )
+    }
+
+    @Test
+    fun permissionSummaryAndGiveGatingReflectOwnerMask() {
+        val noTransferJacket = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = customFolderId,
+            name = "Cyber Jacket (Mesh)",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_MODIFY,
+        )
+        assertEquals("Copy · Modify · No Transfer", InventoryActionLogic.permissionSummary(noTransferJacket))
+        assertFalse(InventoryActionLogic.canGiveItem(noTransferJacket))
+
+        val transferableGift = noTransferJacket.copy(
+            ownerMask = InventoryItem.PERM_TRANSFER,
+        )
+        assertEquals("No Copy · No Modify · Transfer", InventoryActionLogic.permissionSummary(transferableGift))
+        assertTrue(InventoryActionLogic.canGiveItem(transferableGift))
+
+        val linkItem = transferableGift.copy(assetType = InventoryActionLogic.ASSET_LINK)
+        assertFalse("Links cannot be given directly", InventoryActionLogic.canGiveItem(linkItem))
+    }
+
+    @Test
+    fun isItemAttachedChecksWornAttachmentIdsAndCofLinks() {
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val jacket = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000001"),
+            parentId = customFolderId,
+            name = "Cyber Jacket (Mesh)",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val cofLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000002"),
+            parentId = cofId,
+            name = "Cyber Jacket (Mesh)",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 6,
+            description = "",
+            assetId = jacket.id,
+        )
+        val baseState = sampleState()
+        assertFalse(InventoryActionLogic.isItemAttached(jacket, baseState, emptySet()))
+        assertTrue(InventoryActionLogic.isItemAttached(jacket, baseState, setOf(jacket.id)))
+
+        val stateWithCof = baseState.copy(
+            folders = baseState.folders + (cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1)),
+            items = baseState.items + (cofId to listOf(cofLink)),
+        )
+        assertTrue(InventoryActionLogic.isItemAttached(jacket, stateWithCof, emptySet()))
+    }
+
+    @Test
     fun capabilitiesEnforceTransferNoCopyAndProtectedFolderGuards() {
         val state = sampleState()
 

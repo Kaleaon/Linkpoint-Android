@@ -536,6 +536,13 @@ class ViewerSession(
     val rlvaVisionSphere: StateFlow<RlvaVisionSphereState> = _rlvaVisionSphere
     /** Tracks inventory item IDs attached during this session alongside COF & wearables for RLVa `@getinvworn`. */
     private val attachedItemIds = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+    private val _wornAttachmentIds = MutableStateFlow<Set<UUID>>(emptySet())
+    /** Reactive set of inventory item IDs attached during this session. */
+    val wornAttachmentIds: StateFlow<Set<UUID>> = _wornAttachmentIds
+
+    private fun syncWornAttachmentIds() {
+        _wornAttachmentIds.value = attachedItemIds.toSet()
+    }
 
     /**
      * Opt-in Lovense Standard API bridge — disabled by default; when disabled, OwnerSay
@@ -5690,7 +5697,7 @@ class ViewerSession(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Best-effort refresh while polling for newly created notecard.
+                // Retry on the next polling attempt.
             }
             val candidates = _inventory.value.items[folderId].orEmpty()
                 .filter { it.assetType == 7 && it.id !in beforeIds }
@@ -5698,22 +5705,12 @@ class ViewerSession(
                 ?: candidates.firstOrNull()
             if (created != null) return@repeat
         }
-        val finalItem = created ?: InventoryItem(
-            id = txId,
-            parentId = folderId,
-            name = cleanName,
-            assetType = 7,
-            invType = 7,
-            description = cleanDesc,
-            assetId = txId,
-        ).also { fallback ->
-            _inventory.update { st ->
-                val cur = st.items[folderId].orEmpty()
-                st.copy(items = st.items + (folderId to (cur + fallback)))
-            }
-        }
+        val finalItem = created
+            ?: throw java.io.IOException(
+                "Timed out waiting for simulator to create notecard \"$cleanName\". Please try again.",
+            )
         recordLocalInventoryIds(finalItem.id)
-        if (bodyText.isNotEmpty() && created != null) {
+        if (bodyText.isNotEmpty()) {
             val newAsset = saveNotecardText(finalItem, bodyText)
             if (newAsset != null) {
                 return finalItem.copy(assetId = newAsset)
@@ -5967,6 +5964,7 @@ class ViewerSession(
                     attachedItemIds += targetId
                     attachedItemIds += rawItem.id
                     attachedItemIds += item.id
+                    syncWornAttachmentIds()
                     itemsToLink += item
                 }
             }
@@ -6037,6 +6035,7 @@ class ViewerSession(
                 attachedItemIds.remove(targetId)
                 attachedItemIds.remove(rawItem.id)
                 attachedItemIds.remove(item.id)
+                syncWornAttachmentIds()
                 detachedTargetIds += targetId
                 detachedTargetIds += rawItem.id
                 detachedTargetIds += item.id
@@ -6681,7 +6680,7 @@ class ViewerSession(
         if (saleType == 3) {
             val baseFolder = receivedItemsOrObjectsFolderId()
             scope.launch {
-                runCatching { buyObjectAsync(localId, saleType, salePrice, objectName, objectId) }.getOrNull()
+                val _ = runCatching { buyObjectAsync(localId, saleType, salePrice, objectName, objectId) }
             }
             return BuyObjectResult.Sent(destinationFolderId = baseFolder, notice = null)
         }
@@ -7899,7 +7898,7 @@ class ViewerSession(
                     appliedAttachmentItems += att
                     Messages.AttachmentRezItem(
                         itemId = targetId,
-                        ownerId = agentId,
+                        ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
                         attachmentPt = Messages.ATTACHMENT_ADD_FLAG,
                         itemFlags = resolved.flags.toLong(),
                         groupMask = resolved.groupMask,
@@ -7909,6 +7908,7 @@ class ViewerSession(
                         description = resolved.description,
                     )
                 }
+                syncWornAttachmentIds()
                 for (pkt in Messages.rezMultipleAttachmentsFromInvChunked(agentId, sessionId, rezItems, firstDetachAll = false)) {
                     circuit!!.send(pkt)
                 }
@@ -8599,14 +8599,19 @@ class ViewerSession(
                 agentId = agentId,
                 sessionId = sessionId,
                 itemId = targetId,
-                ownerId = agentId,
+                ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
                 attachmentPt = wirePt,
+                itemFlags = resolved.flags,
+                groupMask = resolved.groupMask,
+                everyoneMask = resolved.everyoneMask,
+                nextOwnerMask = resolved.nextOwnerMask,
                 name = resolved.name,
                 description = resolved.description,
             ),
         )
         attachedItemIds += targetId
         attachedItemIds += item.id
+        syncWornAttachmentIds()
         wornAttachmentTracker.recordFallback(targetId, wirePt)
         if (item.id != targetId) wornAttachmentTracker.recordFallback(item.id, wirePt)
         scope.launch {
@@ -8616,8 +8621,9 @@ class ViewerSession(
                 if (e is kotlinx.coroutines.CancellationException) throw e
             }
         }
-        system("Attaching ${resolved.name}…")
-        return OutfitActionResult.Success(itemCount = 1, detail = "Attaching ${resolved.name}")
+        val statusText = if (add) "Adding ${resolved.name}…" else "Attaching ${resolved.name}…"
+        system(statusText)
+        return OutfitActionResult.Success(itemCount = 1, detail = statusText)
     }
 
     /**
@@ -8682,6 +8688,7 @@ class ViewerSession(
         circuit!!.send(Messages.detachAttachmentIntoInv(agentId, targetId))
         attachedItemIds.remove(targetId)
         attachedItemIds.remove(itemId)
+        syncWornAttachmentIds()
         wornAttachmentTracker.removeFallback(targetId)
         wornAttachmentTracker.removeFallback(itemId)
         rlva.releaseObject(targetId)
@@ -8718,6 +8725,45 @@ class ViewerSession(
     /** Detach an attachment back into inventory (or remove a clothing wearable). Respects RLVa `@detach=n` / `@remoutfit=n`. */
     fun detachInventoryItem(itemId: UUID, attachmentPointName: String = ""): Boolean =
         detachInventoryItemResult(itemId, attachmentPointName).isSuccess
+
+    /**
+     * Offer an inventory item to another resident via `ImprovedInstantMessage` (`ImDialog.INVENTORY_OFFERED`)
+     * with `Messages.encodeInventoryOfferBucket`. Rejects items lacking Transfer permission or links.
+     */
+    fun giveInventory(item: InventoryItem, toResidentId: UUID, recipientName: String? = null): Boolean {
+        requireConnected()
+        if (toResidentId == Messages.NULL_UUID || toResidentId == agentId) {
+            _notices.tryEmit(ViewerNotice.Error("Select a valid resident to give \"${item.name}\" to."))
+            return false
+        }
+        val inv = _inventory.value
+        val resolved = inv.resolveItem(item)
+        if (item.isLink || resolved.isLink) {
+            _notices.tryEmit(ViewerNotice.Error("Inventory links cannot be given directly."))
+            return false
+        }
+        if (!resolved.canTransfer) {
+            _notices.tryEmit(ViewerNotice.Error("Cannot give \"${resolved.name}\": No Transfer permission."))
+            return false
+        }
+        val offerSessionId = UUID.randomUUID()
+        val bucket = Messages.encodeInventoryOfferBucket(resolved.assetType, resolved.id)
+        circuit!!.send(
+            Messages.instantMessage(
+                agentId = agentId,
+                sessionId = sessionId,
+                fromName = login!!.fullName,
+                toId = toResidentId,
+                text = resolved.name,
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionIdForIm = offerSessionId,
+                binaryBucket = bucket,
+            ),
+        )
+        val recipientLabel = recipientName?.trim()?.takeIf { it.isNotEmpty() } ?: toResidentId.toString()
+        system("Offered \"${resolved.name}\" to $recipientLabel")
+        return true
+    }
 
     /**
      * Attach a rezzed world object by [localId] to [attachmentPt] via `ObjectAttach` (Low 112).
@@ -8775,6 +8821,7 @@ class ViewerSession(
         val attachItemId = root?.attachItemId
         if (attachItemId != null) {
             attachedItemIds.remove(attachItemId)
+            syncWornAttachmentIds()
             wornAttachmentTracker.removeFallback(attachItemId)
             val cofId = currentOutfitFolderId()
             if (cofId != null) {
@@ -9015,7 +9062,7 @@ class ViewerSession(
                 attachedItemIds += att.id
                 Messages.AttachmentRezItem(
                     itemId = targetId,
-                    ownerId = agentId,
+                    ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
                     attachmentPt = Messages.ATTACHMENT_ADD_FLAG,
                     itemFlags = resolved.flags.toLong(),
                     groupMask = resolved.groupMask,
@@ -9028,6 +9075,9 @@ class ViewerSession(
             for (pkt in Messages.rezMultipleAttachmentsFromInvChunked(agentId, sessionId, rezItems, firstDetachAll = false)) {
                 circuit!!.send(pkt)
             }
+        }
+        if (attachments.isNotEmpty()) {
+            syncWornAttachmentIds()
         }
         val count = appliedWearables.size + attachments.size
         if (count > 0) {
@@ -13366,7 +13416,7 @@ class ViewerSession(
         }
         if (entry.regionName.isBlank()) return false
         scope.launch {
-            runCatching { teleport(entry.regionName, entry.x, entry.y, entry.z) }.getOrNull()
+            val _ = runCatching { teleport(entry.regionName, entry.x, entry.y, entry.z) }
         }
         return true
     }
@@ -13821,6 +13871,7 @@ class ViewerSession(
         _rlvaRestrictions.value = emptyList()
         _rlvaVisionSphere.value = RlvaVisionSphereState.INACTIVE
         attachedItemIds.clear()
+        syncWornAttachmentIds()
         wornAttachmentTracker.clear()
         _teleportSession.value = null
         _teleportHistory.value = TeleportHistoryState()

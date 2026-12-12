@@ -225,12 +225,17 @@ data class InventoryItem(
             creationDate = creationDate,
         )
 
+    val canCopy: Boolean get() = (ownerMask and PERM_COPY) != 0L
+    val canTransfer: Boolean get() = (ownerMask and PERM_TRANSFER) != 0L
+
     companion object {
+        /** Official Second Life inventory permission bits (`llpermissionsflags.h`). */
         const val PERM_TRANSFER = 0x00002000L
         const val PERM_MODIFY = 0x00004000L
         const val PERM_COPY = 0x00008000L
         const val PERM_MOVE = 0x00080000L
         const val PERM_ALL = 0x7FFFFFFFL
+
         private const val SALE_TYPE_CRC_MULTIPLIER = 0x07073096L
 
         private fun uuidCrc32(id: UUID): Long {

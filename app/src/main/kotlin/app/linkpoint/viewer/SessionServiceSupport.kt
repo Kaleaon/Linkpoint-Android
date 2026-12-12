@@ -214,7 +214,7 @@ class PowerAndWifiLockManager(
             if (want) {
                 val handle = wifiLock ?: runCatching { wifiLockFactory() }.getOrNull()?.also { wifiLock = it }
                 if (handle != null && !handle.isHeld) {
-                    runCatching { handle.acquire() }
+                    val _ = runCatching { handle.acquire() }
                 }
             } else {
                 releaseWifiLockLocked()
@@ -237,7 +237,7 @@ class PowerAndWifiLockManager(
             activeWakeReasons += cleanReason
             val handle = wakeLock ?: runCatching { wakeLockFactory() }.getOrNull()?.also { wakeLock = it }
             if (handle != null) {
-                runCatching { handle.acquire(boundedTimeoutMs) }
+                val _ = runCatching { handle.acquire(boundedTimeoutMs) }
             }
         }
     }
@@ -279,7 +279,7 @@ class PowerAndWifiLockManager(
     private fun releaseWifiLockLocked() {
         wifiLock?.let { handle ->
             if (handle.isHeld) {
-                runCatching { handle.release() }
+                val _ = runCatching { handle.release() }
             }
         }
         wifiLock = null
@@ -288,7 +288,7 @@ class PowerAndWifiLockManager(
     private fun releaseWakeLockLocked() {
         wakeLock?.let { handle ->
             if (handle.isHeld) {
-                runCatching { handle.release() }
+                val _ = runCatching { handle.release() }
             }
         }
         wakeLock = null
