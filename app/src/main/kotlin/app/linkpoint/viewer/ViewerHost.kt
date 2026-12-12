@@ -207,6 +207,25 @@ internal object ReconnectBackoff {
     }
 }
 
+internal const val LOCAL_GRID_START_TIMEOUT_MS = 10_000L
+
+internal suspend fun ensureLocalGridReady(
+    statusFlow: StateFlow<LocalGridStatus> = LocalGridRuntime.status,
+    timeoutMs: Long = LOCAL_GRID_START_TIMEOUT_MS,
+    startLocalGrid: () -> Unit,
+): LocalGridStatus {
+    val current = statusFlow.value
+    if (current is LocalGridStatus.Hosting) return current
+    if (current is LocalGridStatus.Stopped || current is LocalGridStatus.Failed) {
+        startLocalGrid()
+    }
+    return withTimeoutOrNull(timeoutMs) {
+        statusFlow.first { it is LocalGridStatus.Hosting || it is LocalGridStatus.Failed }
+    } ?: LocalGridStatus.Failed(
+        "Local region simulator did not start within ${timeoutMs / 1000} seconds.",
+    )
+}
+
 /** What the login screen shows after an attempt. */
 sealed class LoginUi {
     data object Idle : LoginUi()
@@ -229,6 +248,106 @@ data class DisconnectNotice(
         } else {
             "$cleanReason."
         }
+    }
+}
+
+/** One sub-view entry inside a screen's CSUB sub-view list. */
+data class SubViewEntry(
+    val id: String,
+    val label: String,
+    val shortLabel: String = label,
+    val code: String = "",
+)
+
+/**
+ * Shared sub-view registry (`CSUB`) driving both indented LCARS spine sub-segments
+ * and [app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar] across all
+ * 17 [app.linkpoint.viewer.theme.NavChrome] layout packs without desynchronization.
+ */
+class ScreenSubViewRegistry(
+    private val definitions: Map<String, List<SubViewEntry>> = CSUB,
+) {
+    private val _activeSubViews = MutableStateFlow(defaultSelections(definitions))
+    val activeSubViews: StateFlow<Map<String, String>> = _activeSubViews.asStateFlow()
+
+    fun entriesFor(screenKey: String): List<SubViewEntry> =
+        definitions[screenKey.uppercase()].orEmpty()
+
+    fun activeSubView(screenKey: String): String {
+        val key = screenKey.uppercase()
+        val entries = definitions[key].orEmpty()
+        val current = _activeSubViews.value[key]
+        if (current != null && (entries.isEmpty() || entries.any { it.id == current })) {
+            return current
+        }
+        return entries.firstOrNull()?.id.orEmpty()
+    }
+
+    fun select(screenKey: String, subViewId: String) {
+        val key = screenKey.uppercase()
+        val entries = definitions[key]
+        if (entries != null && entries.none { it.id == subViewId }) return
+        _activeSubViews.update { current ->
+            if (current[key] == subViewId) current else current + (key to subViewId)
+        }
+    }
+
+    fun reset() {
+        _activeSubViews.value = defaultSelections(definitions)
+    }
+
+    companion object {
+        const val SCREEN_CHAT = "CHAT"
+        const val SCREEN_PEOPLE = "PEOPLE"
+        const val SCREEN_RADAR = "RADAR"
+        const val SCREEN_MAP = "MAP"
+        const val SCREEN_WORLD = "WORLD"
+        const val SCREEN_OUTFITS = "OUTFITS"
+        const val SCREEN_BUILD = "BUILD"
+
+        /** Canonical screen-to-sub-view table (`CSUB`) shared across all layout packs. */
+        val CSUB: Map<String, List<SubViewEntry>> = linkedMapOf(
+            SCREEN_CHAT to listOf(
+                SubViewEntry(id = "local", label = "Local", shortLabel = "LOC", code = "01"),
+                SubViewEntry(id = "im", label = "Messages", shortLabel = "IM", code = "02"),
+                SubViewEntry(id = "group", label = "Groups", shortLabel = "GRP", code = "03"),
+            ),
+            SCREEN_PEOPLE to listOf(
+                SubViewEntry(id = "all", label = "All Friends", shortLabel = "ALL", code = "01"),
+                SubViewEntry(id = "online", label = "Online", shortLabel = "ONL", code = "02"),
+                SubViewEntry(id = "offline", label = "Offline", shortLabel = "OFF", code = "03"),
+            ),
+            SCREEN_RADAR to listOf(
+                SubViewEntry(id = "nearby", label = "Nearby", shortLabel = "NBY", code = "01"),
+                SubViewEntry(id = "friends", label = "Friends", shortLabel = "FRD", code = "02"),
+            ),
+            SCREEN_MAP to listOf(
+                SubViewEntry(id = "region", label = "Region", shortLabel = "REG", code = "01"),
+                SubViewEntry(id = "landmarks", label = "Landmarks", shortLabel = "LMK", code = "02"),
+            ),
+            SCREEN_WORLD to listOf(
+                SubViewEntry(id = "cam", label = "Camera", shortLabel = "CAM", code = "01"),
+                SubViewEntry(id = "gfx", label = "Graphics", shortLabel = "GFX", code = "02"),
+            ),
+            SCREEN_OUTFITS to listOf(
+                SubViewEntry(id = "outfits", label = "Outfits", shortLabel = "WORN", code = "01"),
+                SubViewEntry(id = "shape", label = "Body Shape", shortLabel = "SHP", code = "02"),
+            ),
+            SCREEN_BUILD to listOf(
+                SubViewEntry(id = "create", label = "Create", shortLabel = "NEW", code = "01"),
+                SubViewEntry(id = "object", label = "Object", shortLabel = "OBJ", code = "02"),
+                SubViewEntry(id = "permissions", label = "Perms", shortLabel = "PRM", code = "03"),
+                SubViewEntry(id = "shape", label = "Shape", shortLabel = "SHP", code = "04"),
+                SubViewEntry(id = "texture", label = "Texture", shortLabel = "TEX", code = "05"),
+                SubViewEntry(id = "contents", label = "Contents", shortLabel = "CNT", code = "06"),
+            ),
+        )
+
+        private fun defaultSelections(
+            definitions: Map<String, List<SubViewEntry>>,
+        ): Map<String, String> = definitions.mapNotNull { (screen, entries) ->
+            entries.firstOrNull()?.let { screen to it.id }
+        }.toMap()
     }
 }
 
@@ -777,6 +896,7 @@ class ViewerHost(
 
     /** Live UI navigation & overlay telemetry + remote automation triggers for MCP App Control. */
     val activeAppTab = MutableStateFlow("CHAT")
+    val subViews = ScreenSubViewRegistry()
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val activeMoreSubscreen = MutableStateFlow<String?>(null)
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
@@ -950,7 +1070,7 @@ class ViewerHost(
                     placesDrawerOpen.value = false
                     pendingMapRegionQuery.value = null
                     pendingWebLinkModal.value = null
-                    miniMapState.update { it.copy(activeWaypoint = null) }
+                    subViews.reset()
                     unpackProgress.value = UnpackProgressState.Idle
                     miniMapState.update { it.copy(activeWaypoint = null) }
                     aoController.reset()
@@ -1264,9 +1384,11 @@ class ViewerHost(
         tosAccepted: Boolean = prefs.tosAccepted(grid.key),
     ) {
         if (loginUi.value is LoginUi.Working || session.state.value != ConnectionState.DISCONNECTED) return
-        // TPV compliance: never assert agree_to_tos on the user's behalf. The login screen
-        // presents the grid's Terms of Service and collects explicit acceptance first.
-        if (!tosAccepted) {
+        val isLocalGrid = grid.key == Grid.LOCAL.key
+        // TPV compliance: never assert agree_to_tos on the user's behalf for external grids.
+        // The login screen presents the grid's Terms of Service and collects explicit acceptance first.
+        // The built-in On-device Local Region is hosted locally on this device and has no external ToS.
+        if (!isLocalGrid && !tosAccepted) {
             loginUi.value = LoginUi.Failed(
                 message = "Please read and accept ${grid.label}'s Terms of Service on the login screen before logging in.",
                 code = "terms",
@@ -1294,6 +1416,18 @@ class ViewerHost(
             }
             connectivityObserver.start()
             try {
+                if (isLocalGrid) {
+                    val readyStatus = ensureLocalGridReady(
+                        startLocalGrid = { startLocalGrid(prefs.localGridShareable) },
+                    )
+                    if (readyStatus is LocalGridStatus.Failed) {
+                        loginUi.value = LoginUi.Failed(readyStatus.message)
+                        if (session.state.value == ConnectionState.DISCONNECTED && autoReconnectJob?.isActive != true) {
+                            stopSessionForegroundService()
+                        }
+                        return@launch
+                    }
+                }
                 val req = LoginRequest(
                     grid = effectiveGrid,
                     username = name,
@@ -2009,6 +2143,7 @@ class ViewerHost(
             placesDrawerOpen.value = false
             pendingMapRegionQuery.value = null
             pendingWebLinkModal.value = null
+            subViews.reset()
             session.logout()
             stopSessionForegroundService()
         }
@@ -2796,6 +2931,9 @@ class ViewerHost(
     fun startLocalGrid(shareable: Boolean = false) {
         prefs.localGridEnabled = true
         prefs.localGridShareable = shareable
+        if (LocalGridRuntime.status.value !is LocalGridStatus.Hosting) {
+            LocalGridRuntime.update(LocalGridStatus.Starting)
+        }
         val intent = Intent(app, LocalGridService::class.java)
             .putExtra(LocalGridService.EXTRA_ENABLED, true)
             .putExtra(LocalGridService.EXTRA_SHAREABLE, shareable)
@@ -3553,6 +3691,7 @@ class ViewerHost(
             placesDrawerOpen.value = false
             pendingMapRegionQuery.value = null
             pendingWebLinkModal.value = null
+            subViews.reset()
             pendingChatCommandPrompt.value = null
             groupInspectorJob?.cancel()
             groupInspectorState.value = null

@@ -176,6 +176,8 @@ class DeveloperSettingsTest {
         assertTrue(devScreenSrc.contains("dev_settings_file_log_export_toggle"))
         assertTrue(devScreenSrc.contains("dev_settings_export_session_log_button"))
         assertTrue(devScreenSrc.contains("dev_settings_export_all_reports_button"))
+        assertTrue(devScreenSrc.contains("dev_settings_open_mcp_agent_button"))
+        assertTrue(devScreenSrc.contains("onOpenMcpAgent"))
         assertTrue(devScreenSrc.contains("host.setDeveloperModeEnabled"))
         assertTrue(devScreenSrc.contains("host.setPerformanceMonitorEnabled"))
         assertTrue(devScreenSrc.contains("host.bugReporter.setAutoSaveToDownloadsEnabled"))
