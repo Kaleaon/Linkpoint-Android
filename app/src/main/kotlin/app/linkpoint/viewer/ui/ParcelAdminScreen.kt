@@ -8,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -161,41 +162,49 @@ fun ParcelAdminScreen(host: ViewerHost) {
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 ThemedHudChip(
                     label = ParcelAdminTab.GENERAL.label,
                     icon = Icons.Filled.Tune,
-                    active = activeTab == ParcelAdminTab.GENERAL,
+                    selected = activeTab == ParcelAdminTab.GENERAL,
+                    role = Role.Tab,
                     onClick = { activeTab = ParcelAdminTab.GENERAL },
                     modifier = Modifier.testTag("parcel_tab_general"),
                 )
                 ThemedHudChip(
                     label = ParcelAdminTab.PERMISSIONS.label,
                     icon = Icons.Filled.Lock,
-                    active = activeTab == ParcelAdminTab.PERMISSIONS,
+                    selected = activeTab == ParcelAdminTab.PERMISSIONS,
+                    role = Role.Tab,
                     onClick = { activeTab = ParcelAdminTab.PERMISSIONS },
                     modifier = Modifier.testTag("parcel_tab_options"),
                 )
                 ThemedHudChip(
                     label = ParcelAdminTab.ACCESS.label,
                     icon = Icons.Filled.People,
-                    active = activeTab == ParcelAdminTab.ACCESS,
+                    selected = activeTab == ParcelAdminTab.ACCESS,
+                    role = Role.Tab,
                     onClick = { activeTab = ParcelAdminTab.ACCESS },
                     modifier = Modifier.testTag("parcel_tab_access"),
                 )
                 ThemedHudChip(
                     label = ParcelAdminTab.TERRAFORM.label,
                     icon = Icons.Filled.Landscape,
-                    active = activeTab == ParcelAdminTab.TERRAFORM,
+                    selected = activeTab == ParcelAdminTab.TERRAFORM,
+                    role = Role.Tab,
                     onClick = { activeTab = ParcelAdminTab.TERRAFORM },
                     modifier = Modifier.testTag("parcel_tab_terraform"),
                 )
                 ThemedHudChip(
                     label = ParcelAdminTab.ESTATE.label,
                     icon = Icons.Filled.Gavel,
-                    active = activeTab == ParcelAdminTab.ESTATE,
+                    selected = activeTab == ParcelAdminTab.ESTATE,
+                    role = Role.Tab,
                     onClick = { activeTab = ParcelAdminTab.ESTATE },
                     modifier = Modifier.testTag("parcel_tab_estate"),
                 )
@@ -218,7 +227,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     ParcelAdminTab.GENERAL -> {
                         ThemedSectionTitle("Parcel Details & Media Streams")
                         val ownerLabel = p.ownerId?.takeIf { it != Messages.NULL_UUID }?.let { oid ->
-                            resolveResidentDisplayName(knownNames[oid].orEmpty(), "Loading resident...")
+                            resolveResidentDisplayName(knownNames[oid], "Loading resident...")
                         } ?: "—"
                         Text(
                             stringResource(R.string.settings_parcel_admin_owner_uuid, ownerLabel),

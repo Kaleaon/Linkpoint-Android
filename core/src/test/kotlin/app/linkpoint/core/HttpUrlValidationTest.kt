@@ -13,7 +13,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class HttpUrlValidationTest {
-    private val http = UrlConnectionHttp()
+    private val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
 
     private fun Throwable.hasCause(predicate: (Throwable) -> Boolean): Boolean =
         generateSequence(cause) { it.cause }.any(predicate)

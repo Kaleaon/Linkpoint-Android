@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -794,7 +796,8 @@ fun LoginScreen(host: ViewerHost) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                            .horizontalScroll(rememberScrollState())
+                            .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         for (account in savedAccounts) {
@@ -804,7 +807,8 @@ fun LoginScreen(host: ViewerHost) {
                             ThemedHudChip(
                                 label = "${account.residentName} · $accGridLabel",
                                 icon = Icons.Filled.SwitchAccount,
-                                active = selected,
+                                selected = selected,
+                                role = Role.Tab,
                                 onClick = {
                                     if (!working) {
                                         gridKey = account.gridKey
@@ -1628,20 +1632,25 @@ fun LoginScreen(host: ViewerHost) {
             } else {
                 // Compact phones: clean switch between Sign In and live Grid Splash / Destinations
                 Row(
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 520.dp)
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ThemedHudChip(
                         label = "Sign In",
                         icon = Icons.AutoMirrored.Filled.Login,
-                        active = compactPane == CompactLoginPane.SIGN_IN,
+                        selected = compactPane == CompactLoginPane.SIGN_IN,
+                        role = Role.Tab,
                         onClick = { compactPane = CompactLoginPane.SIGN_IN },
                         modifier = Modifier.weight(1f).testTag("login_pane_signin"),
                     )
                     ThemedHudChip(
                         label = "Splash & Destinations",
                         icon = Icons.Filled.Explore,
-                        active = compactPane == CompactLoginPane.SPLASH,
+                        selected = compactPane == CompactLoginPane.SPLASH,
+                        role = Role.Tab,
                         accent = cs.secondary,
                         onClick = { compactPane = CompactLoginPane.SPLASH },
                         modifier = Modifier.weight(1f).testTag("login_pane_splash"),

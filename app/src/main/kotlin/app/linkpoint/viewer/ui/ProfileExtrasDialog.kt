@@ -298,35 +298,40 @@ fun ProfileExtrasDialog(
                     ThemedHudChip(
                         label = stringResource(ProfileTab.ABOUT.labelRes),
                         icon = Icons.Filled.Person,
-                        active = tab == ProfileTab.ABOUT,
+                        selected = tab == ProfileTab.ABOUT,
+                        role = Role.Tab,
                         onClick = { tab = ProfileTab.ABOUT; statusText = null },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_about"),
                     )
                     ThemedHudChip(
                         label = stringResource(ProfileTab.GROUPS.labelRes),
                         icon = Icons.Filled.Groups,
-                        active = tab == ProfileTab.GROUPS,
+                        selected = tab == ProfileTab.GROUPS,
+                        role = Role.Tab,
                         onClick = { tab = ProfileTab.GROUPS; statusText = null },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_groups"),
                     )
                     ThemedHudChip(
                         label = stringResource(ProfileTab.PICKS.labelRes),
                         icon = Icons.Filled.Star,
-                        active = tab == ProfileTab.PICKS,
+                        selected = tab == ProfileTab.PICKS,
+                        role = Role.Tab,
                         onClick = { tab = ProfileTab.PICKS; statusText = null },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_picks"),
                     )
                     ThemedHudChip(
                         label = stringResource(ProfileTab.CLASSIFIEDS.labelRes),
                         icon = Icons.Filled.Campaign,
-                        active = tab == ProfileTab.CLASSIFIEDS,
+                        selected = tab == ProfileTab.CLASSIFIEDS,
+                        role = Role.Tab,
                         onClick = { tab = ProfileTab.CLASSIFIEDS; statusText = null },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_classifieds"),
                     )
                     ThemedHudChip(
                         label = stringResource(ProfileTab.NOTES.labelRes),
                         icon = Icons.Filled.EditNote,
-                        active = tab == ProfileTab.NOTES,
+                        selected = tab == ProfileTab.NOTES,
+                        role = Role.Tab,
                         onClick = { tab = ProfileTab.NOTES; statusText = null },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_notes"),
                     )
@@ -1191,7 +1196,8 @@ fun ProfileExtrasDialog(
                                         for (cat in ClassifiedCategory.entries) {
                                             ThemedHudChip(
                                                 label = cat.label,
-                                                active = adCategory == cat,
+                                                selected = adCategory == cat,
+                                                role = Role.RadioButton,
                                                 onClick = { adCategory = cat },
                                                 modifier = Modifier
                                                     .defaultMinSize(minHeight = 48.dp)

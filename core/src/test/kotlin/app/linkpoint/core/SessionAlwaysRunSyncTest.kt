@@ -62,7 +62,7 @@ class SessionAlwaysRunSyncTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
-            val session = ViewerSession(http, scope)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(login(sim))
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
@@ -112,7 +112,7 @@ class SessionAlwaysRunSyncTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
-            val session = ViewerSession(http, scope)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(login(sim))
 

@@ -217,7 +217,7 @@ fun ChatScreen(host: ViewerHost) {
                     ThemedHudChip(
                         label = "Logs",
                         icon = Icons.Filled.History,
-                        active = showLogsSheet,
+                        checked = showLogsSheet,
                         onClick = { showLogsSheet = true },
                         modifier = Modifier.testTag("chat_open_logs_chip"),
                     )
