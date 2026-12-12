@@ -336,7 +336,7 @@ class AgentWearablesAndCofSyncTest {
                 eventually {
                     calls.firstOrNull {
                         it.method == "POST" &&
-                            it.url == "http://sim.test/ais/category/$cofId" &&
+                            it.url.startsWith("http://sim.test/ais/category/$cofId?tid=") &&
                             it.body?.contains(jacketItemId.toString()) == true
                     }
                 }

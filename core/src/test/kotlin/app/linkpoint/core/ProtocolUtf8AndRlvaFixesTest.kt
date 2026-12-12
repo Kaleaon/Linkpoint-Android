@@ -347,8 +347,8 @@ class ProtocolUtf8AndRlvaFixesTest {
                 // Attach chestItem on Chest (point 1) and handItem on Left Hand (point 5).
                 assertTrue(session.attachInventoryItem(chestItem, attachmentPt = 1))
                 assertTrue(session.attachInventoryItem(handItem, attachmentPt = 5))
-                assertEquals("Chest", session.resolveAttachmentPointName(chestItem.id))
-                assertEquals("Left Hand", session.resolveAttachmentPointName(handItem.id))
+                assertEquals("chest", session.resolveAttachmentPointName(chestItem.id))
+                assertEquals("left hand", session.resolveAttachmentPointName(handItem.id))
 
                 // Lock Chest via mixed-case @detach:Chest=n; handItem locks @fly=n.
                 session.rlva.processCommand(chestItem.id, "Chest Collar", "@detach:Chest=n")
