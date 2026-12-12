@@ -6,6 +6,7 @@ import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TaskInventoryParser
 import app.linkpoint.core.net.Caps
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Incoming
@@ -513,7 +514,7 @@ class BuildAndTaskInventoryTest {
             },
         ).use { sim ->
             val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noHttp, sc)
+            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(sim.login())
                 session.requestTaskInventory(42L)
@@ -549,7 +550,7 @@ class BuildAndTaskInventoryTest {
             },
         ).use { sim ->
             val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noHttp, sc)
+            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(sim.login())
                 session.requestTaskInventory(42L)
@@ -574,7 +575,7 @@ class BuildAndTaskInventoryTest {
             },
         ).use { sim ->
             val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noHttp, sc)
+            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(sim.login())
                 session.requestTaskInventory(42L)
@@ -599,7 +600,7 @@ class BuildAndTaskInventoryTest {
             },
         ).use { sim ->
             val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noHttp, sc)
+            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             session.taskInventoryXferTimeoutMs = 150L
             try {
                 session.connect(sim.login())
