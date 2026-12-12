@@ -2314,14 +2314,14 @@ class AvatarSystemTest {
             val matId1 = UUID.randomUUID()
             val matId2 = UUID.randomUUID()
             val d1 = fetcher.request(matId1)!!
-            d1.await().getOrThrow()
+            val _ = d1.await().getOrThrow()
             // Wait briefly for invokeOnCompletion callback to run if dispatched concurrently.
             val v1 = eventually { fetcher.completionVersion.takeIf { it >= 1L } }
             assertNotNull(fetcher.peek(matId1))
             assertEquals(baseUuid, fetcher.peek(matId1)?.textures?.get(TextureSlot.BASE_COLOR))
 
             val d2 = fetcher.request(matId2)!!
-            d2.await().getOrThrow()
+            val _ = d2.await().getOrThrow()
             val v2 = eventually { fetcher.completionVersion.takeIf { it > v1 } }
             assertTrue("completionVersion must increase monotonically", v2 > v1)
             assertNotNull(fetcher.peek(matId2))
