@@ -262,6 +262,12 @@ class Prefs(private val sp: SharedPreferences) {
         private const val MCP_BEARER_TOKEN = "mcp_bearer_token"
         private const val MCP_RELAY_TOKEN = "mcp_relay_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
+        internal const val KEY_NOTIFY_IM_GROUP_LEGACY = "notify_im_group"
+        internal const val KEY_NOTIFY_IM_GROUP_MIGRATED = "notify_im_group_migrated"
+        internal const val KEY_NOTIFY_PRIVATE_IM = "notify_private_im"
+        internal const val KEY_NOTIFY_GROUP_CHAT = "notify_group_chat"
+        internal const val KEY_NOTIFY_LOCAL_CHAT = "notify_local_chat"
+        internal const val KEY_NOTIFY_WORLD_ALERTS = "notify_world_alerts"
     }
 
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
@@ -760,15 +766,51 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("auto_reconnect", true)
         set(v) = sp.edit { putBoolean("auto_reconnect", v) }
 
-    /** Post notifications for incoming IMs and group chat while the app is backgrounded. */
-    var notifyImGroup: Boolean
-        get() = sp.getBoolean("notify_im_group", true)
-        set(v) = sp.edit { putBoolean("notify_im_group", v) }
+    /** Post notifications for incoming private IMs and object IMs while backgrounded. */
+    var notifyPrivateIm: Boolean
+        get() {
+            migrateLegacyNotificationPrefsIfNeeded()
+            return sp.getBoolean(KEY_NOTIFY_PRIVATE_IM, true)
+        }
+        set(v) {
+            migrateLegacyNotificationPrefsIfNeeded()
+            sp.edit { putBoolean(KEY_NOTIFY_PRIVATE_IM, v) }
+        }
+
+    /** Post notifications for incoming group chat while backgrounded. */
+    var notifyGroupChat: Boolean
+        get() {
+            migrateLegacyNotificationPrefsIfNeeded()
+            return sp.getBoolean(KEY_NOTIFY_GROUP_CHAT, true)
+        }
+        set(v) {
+            migrateLegacyNotificationPrefsIfNeeded()
+            sp.edit { putBoolean(KEY_NOTIFY_GROUP_CHAT, v) }
+        }
 
     /** Post notifications for nearby local chat while backgrounded (off: local chat is chatty). */
     var notifyLocalChat: Boolean
-        get() = sp.getBoolean("notify_local_chat", false)
-        set(v) = sp.edit { putBoolean("notify_local_chat", v) }
+        get() = sp.getBoolean(KEY_NOTIFY_LOCAL_CHAT, false)
+        set(v) = sp.edit { putBoolean(KEY_NOTIFY_LOCAL_CHAT, v) }
+
+    /** Post notifications for world alerts (lures, offers, script dialogs, alerts) while backgrounded. */
+    var notifyWorldAlerts: Boolean
+        get() = sp.getBoolean(KEY_NOTIFY_WORLD_ALERTS, true)
+        set(v) = sp.edit { putBoolean(KEY_NOTIFY_WORLD_ALERTS, v) }
+
+    private fun migrateLegacyNotificationPrefsIfNeeded() {
+        migrateLegacyNotificationPrefs(
+            contains = { key -> sp.contains(key) },
+            getBoolean = { key, default -> sp.getBoolean(key, default) },
+            writeAll = { updates ->
+                sp.edit {
+                    for ((k, v) in updates) {
+                        putBoolean(k, v)
+                    }
+                }
+            },
+        )
+    }
 
     /** Hold a WiFi lock while connected (Lumiya's keep_wifi_on, default on). */
     var keepWifiOn: Boolean
@@ -1073,3 +1115,32 @@ class Prefs(private val sp: SharedPreferences) {
         sp.unregisterOnSharedPreferenceChangeListener(listener)
     }
 }
+
+/**
+ * Pure-Kotlin one-time migration from legacy `notify_im_group` into separate
+ * `notify_private_im` and `notify_group_chat` preferences.
+ *
+ * Idempotent: once `notify_im_group_migrated` is written, subsequent calls are a no-op
+ * and any explicit per-channel preference changes are preserved.
+ */
+internal fun migrateLegacyNotificationPrefs(
+    contains: (String) -> Boolean,
+    getBoolean: (String, Boolean) -> Boolean,
+    writeAll: (Map<String, Boolean>) -> Unit,
+): Boolean {
+    if (contains(Prefs.KEY_NOTIFY_IM_GROUP_MIGRATED)) return false
+    val updates = LinkedHashMap<String, Boolean>()
+    if (contains(Prefs.KEY_NOTIFY_IM_GROUP_LEGACY)) {
+        val legacyValue = getBoolean(Prefs.KEY_NOTIFY_IM_GROUP_LEGACY, true)
+        if (!contains(Prefs.KEY_NOTIFY_PRIVATE_IM)) {
+            updates[Prefs.KEY_NOTIFY_PRIVATE_IM] = legacyValue
+        }
+        if (!contains(Prefs.KEY_NOTIFY_GROUP_CHAT)) {
+            updates[Prefs.KEY_NOTIFY_GROUP_CHAT] = legacyValue
+        }
+    }
+    updates[Prefs.KEY_NOTIFY_IM_GROUP_MIGRATED] = true
+    writeAll(updates)
+    return true
+}
+
