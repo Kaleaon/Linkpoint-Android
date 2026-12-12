@@ -6,7 +6,6 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
@@ -206,7 +205,7 @@ class ProtocolUtf8AndRlvaFixesTest {
 
         MiniFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
                 waitUntil { Msg.AgentWearablesRequest in sim.receivedIds }
@@ -276,7 +275,7 @@ class ProtocolUtf8AndRlvaFixesTest {
 
         MiniFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
                 // Mark empty outfit folder as loaded
@@ -337,7 +336,7 @@ class ProtocolUtf8AndRlvaFixesTest {
         val outfitId = UUID.randomUUID()
         MiniFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
                 session.setRlvaEnabled(true)

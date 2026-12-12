@@ -334,6 +334,24 @@ class OutfitWearablesAndAttachmentTest {
         return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), reliable = true)
     }
 
+    /**
+     * Deliver the simulator's initial `AgentWearablesUpdate` (shape only) and wait until it is
+     * applied. `ViewerSession.wearItem` refuses to run before this sync (it would transmit
+     * `AgentIsNowWearing` without knowing the mandatory body parts), and FakeSim does not
+     * answer `AgentWearablesRequest`, so tests that wear items must seed it.
+     */
+    private suspend fun syncInitialWearables(sim: FakeSim, session: ViewerSession) {
+        sim.inject(
+            buildAgentWearablesUpdatePacket(
+                agentId = sim.agent,
+                sessionId = UUID.randomUUID(),
+                serialNum = 1L,
+                wearables = listOf(Triple(shapeTargetId, shapeAssetId, WearableType.SHAPE.code)),
+            ),
+        )
+        eventually { session.wornWearables.value[WearableType.SHAPE] }
+    }
+
     private fun decodeAgentIsNowWearing(body: ByteArray): List<Pair<UUID, Int>> {
         val r = WireReader(body)
         r.uuid() // agentId
@@ -393,11 +411,26 @@ class OutfitWearablesAndAttachmentTest {
                 }
                 assertEquals(listOf(oldHudTargetId), detachedIds)
 
-                // Outfit attachment link must attach via RezSingleAttachmentFromInv with unwrapped target UUID and 0x80 addToPoint bit.
+                // Outfit attachment link must attach via RezMultipleAttachmentsFromInv with unwrapped target UUID and 0x80 addToPoint bit.
                 val rezzedAttachments = eventually {
-                    sim.packets.filter { it.first == Msg.RezSingleAttachmentFromInv }
+                    sim.packets.filter { it.first == Msg.RezMultipleAttachmentsFromInv }
                         .takeIf { it.isNotEmpty() }
-                        ?.map { decodeRezAttachment(it.second) }
+                        ?.flatMap { (_, body) ->
+                            val r = WireReader(body)
+                            r.uuid(); r.uuid() // AgentID, SessionID
+                            r.uuid() // CompoundMsgID
+                            r.u8() // TotalObjects
+                            r.bool() // FirstDetachAll
+                            val count = r.u8()
+                            List(count) {
+                                val itemId = r.uuid()
+                                r.uuid() // OwnerID
+                                val pt = r.u8()
+                                r.u32(); r.u32(); r.u32(); r.u32()
+                                r.str1(); r.str1()
+                                itemId to pt
+                            }
+                        }
                 }
                 assertEquals(listOf(newRingTargetId to 0x80), rezzedAttachments)
 
@@ -606,16 +639,7 @@ class OutfitWearablesAndAttachmentTest {
                 session.fetchInventoryFolder(cofId)
                 session.fetchInventoryFolder(clothingFolderId)
                 assertEquals(1, cofFetchCount)
-
-                sim.inject(
-                    buildAgentWearablesUpdatePacket(
-                        agentId = sim.agent,
-                        sessionId = UUID.randomUUID(),
-                        serialNum = 1L,
-                        wearables = listOf(Triple(shapeTargetId, shapeAssetId, WearableType.SHAPE.code)),
-                    ),
-                )
-                eventually { session.wornWearables.value[WearableType.SHAPE] }
+                syncInitialWearables(sim, session)
 
                 val jacket = session.inventory.value.items[clothingFolderId]!!.single()
                 assertTrue(session.wearItem(jacket))
@@ -756,15 +780,7 @@ class OutfitWearablesAndAttachmentTest {
                 session.fetchInventoryFolder(cofId)
                 session.fetchInventoryFolder(clothingFolderId)
 
-                sim.inject(
-                    buildAgentWearablesUpdatePacket(
-                        agentId = sim.agent,
-                        sessionId = UUID.randomUUID(),
-                        serialNum = 1L,
-                        wearables = listOf(Triple(shapeTargetId, shapeAssetId, WearableType.SHAPE.code)),
-                    ),
-                )
-                eventually { session.wornWearables.value[WearableType.SHAPE] }
+                syncInitialWearables(sim, session)
 
                 // Wear jacket while COF refresh fails: no fake targetId link is stored, so takeOff deletes nothing.
                 failCofRefresh = true

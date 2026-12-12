@@ -14,7 +14,6 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.Caps
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
@@ -98,17 +97,30 @@ class AppearanceBakeCoordinatorTest {
         throw AssertionError("Timed out waiting for condition")
     }
 
+    /**
+     * Deliver the simulator's initial `AgentWearablesUpdate` (shape only) and wait until it is
+     * applied. `ViewerSession.wearItem`/`wearOutfitFolder` refuse to run before this sync
+     * (they would transmit `AgentIsNowWearing` without knowing the mandatory body parts), and
+     * FakeSim does not answer `AgentWearablesRequest`, so tests that wear items must seed it.
+     */
     private suspend fun syncInitialWearables(sim: FakeSim, session: ViewerSession) {
-        val body = WireWriter()
-            .uuid(sim.agent)
-            .uuid(UUID.randomUUID())
-            .u32(1L)
-            .u8(1)
-            .uuid(UUID.fromString("11111111-0000-4000-8000-000000000001"))
-            .uuid(UUID.fromString("22222222-0000-4000-8000-000000000001"))
-            .u8(WearableType.SHAPE.code)
-            .toByteArray()
-        sim.inject(Outgoing(Msg.AgentWearablesUpdate, body, true))
+        val shapeItemId = UUID.fromString("44444444-0000-4000-8000-000000000001")
+        val shapeAssetId = UUID.fromString("55555555-0000-4000-8000-000000000001")
+        sim.inject(
+            Outgoing(
+                Msg.AgentWearablesUpdate,
+                WireWriter()
+                    .uuid(sim.agent)
+                    .uuid(UUID.randomUUID())
+                    .u32(1L)
+                    .u8(1)
+                    .uuid(shapeItemId)
+                    .uuid(shapeAssetId)
+                    .u8(WearableType.SHAPE.code)
+                    .toByteArray(),
+                true,
+            ),
+        )
         eventually { session.wornWearables.value[WearableType.SHAPE] }
     }
 
@@ -229,7 +241,7 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim))
                 val config = eventually {
@@ -286,7 +298,7 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 1))
                 eventually { session.capabilities.value["FetchInventoryDescendents2"] }
@@ -466,13 +478,13 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 30L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 30L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 10))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
-                syncInitialWearables(sim, session)
                 session.fetchInventoryFolder(cofId)
                 session.fetchInventoryFolder(receivedFolderId)
+                syncInitialWearables(sim, session)
 
                 // 1. wearItem
                 val shirt = InventoryItem(shirtItemId, clothingFolderId, "SSA Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
@@ -571,7 +583,7 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 120L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 120L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 20))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
@@ -752,7 +764,7 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim))
                 eventually { session.capabilities.value["FetchInventoryDescendents2"] }
@@ -801,7 +813,7 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim))
                 eventually { session.capabilities.value["UpdateAvatarAppearance"] }
@@ -850,7 +862,7 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 9))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
@@ -922,7 +934,7 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 14))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
@@ -973,7 +985,7 @@ class AppearanceBakeCoordinatorTest {
                     maxResponseBytes: Int,
                 ): HttpResponse = HttpResponse(404, ByteArray(0))
             }
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim))
                 val myId = session.selfId!!
