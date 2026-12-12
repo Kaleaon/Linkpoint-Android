@@ -682,7 +682,7 @@ internal fun GraphicsSettingsPanel(
                     channel = BackgroundNotificationChannel.PRIVATE_IM,
                     onOpenChannelSettings = { ch ->
                         host.backgroundNotifications.ensureChannelsRegistered()
-                        runCatching {
+                        val _ = runCatching {
                             ctx.startActivity(
                                 BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
                             )
@@ -703,7 +703,7 @@ internal fun GraphicsSettingsPanel(
                     channel = BackgroundNotificationChannel.GROUP_CHAT,
                     onOpenChannelSettings = { ch ->
                         host.backgroundNotifications.ensureChannelsRegistered()
-                        runCatching {
+                        val _ = runCatching {
                             ctx.startActivity(
                                 BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
                             )
@@ -724,7 +724,7 @@ internal fun GraphicsSettingsPanel(
                     channel = BackgroundNotificationChannel.LOCAL_CHAT,
                     onOpenChannelSettings = { ch ->
                         host.backgroundNotifications.ensureChannelsRegistered()
-                        runCatching {
+                        val _ = runCatching {
                             ctx.startActivity(
                                 BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
                             )
@@ -745,7 +745,7 @@ internal fun GraphicsSettingsPanel(
                     channel = BackgroundNotificationChannel.WORLD_ALERTS,
                     onOpenChannelSettings = { ch ->
                         host.backgroundNotifications.ensureChannelsRegistered()
-                        runCatching {
+                        val _ = runCatching {
                             ctx.startActivity(
                                 BackgroundNotificationManager.buildChannelSettingsIntent(ctx.packageName, ch),
                             )
