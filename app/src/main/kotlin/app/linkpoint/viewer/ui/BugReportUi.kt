@@ -800,17 +800,26 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
+                    val isInvalidEndpoint =
+                        endpointDraft.isNotBlank() && !AutoBugReporter.isValidEndpoint(endpointDraft)
+                    val endpointError =
+                        if (isInvalidEndpoint) {
+                            stringResource(R.string.shell_bug_report_endpoint_must_be_a_valid)
+                        } else {
+                            null
+                        }
                     ThemedTextField(
                         value = endpointDraft,
                         onValueChange = { endpointDraft = it },
                         label = { Text(stringResource(R.string.shell_bug_report_bug_collector_https_endpoint)) },
                         placeholder = { Text(AutoBugReporter.DEFAULT_ENDPOINT) },
                         singleLine = true,
-                        isError = endpointDraft.isNotBlank() && !AutoBugReporter.isValidEndpoint(endpointDraft),
+                        isError = isInvalidEndpoint,
+                        errorMessage = endpointError,
                         supportingText = {
-                            if (endpointDraft.isNotBlank() && !AutoBugReporter.isValidEndpoint(endpointDraft)) {
+                            if (endpointError != null) {
                                 Text(
-                                    text = stringResource(R.string.shell_bug_report_endpoint_must_be_a_valid),
+                                    text = endpointError,
                                     modifier = Modifier.linkpointPoliteStatus(),
                                 )
                             }

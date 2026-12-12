@@ -1248,7 +1248,7 @@ fun BuildStudioSheet(
                                                     )
                                                 },
                                                 isError = legacyTexUuidError != null,
-                                                supportingText = legacyTexUuidError?.let { err -> { Text(err) } },
+                                                errorMessage = legacyTexUuidError,
                                                 singleLine = true,
                                                 modifier =
                                                 Modifier
@@ -2571,7 +2571,7 @@ private fun BuildStudioPbrSection(
                     },
                     label = { Text(stringResource(R.string.world_build_studio_pbr_base_material_uuid)) },
                     isError = baseMatUuidError != null,
-                    supportingText = baseMatUuidError?.let { err -> { Text(err) } },
+                    errorMessage = baseMatUuidError,
                     singleLine = true,
                     modifier =
                     Modifier
@@ -3144,7 +3144,7 @@ private fun PbrTextureSlotRow(
                     label = { Text(label) },
                     enabled = enabled,
                     isError = uuidError != null,
-                    supportingText = uuidError?.let { err -> { Text(err) } },
+                    errorMessage = uuidError,
                     singleLine = true,
                     modifier =
                     Modifier

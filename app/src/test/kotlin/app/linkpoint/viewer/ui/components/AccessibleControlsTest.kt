@@ -1420,4 +1420,187 @@ class AccessibleControlsTest {
             }
         }
     }
+
+    @Test
+    fun fieldErrorSemanticsBuilderAndModifierExposeSemanticsErrorOnlyWhenNonBlank() {
+        val validCfg =
+            SemanticsConfiguration().apply(
+                AccessibleControlsDefaults.buildFieldErrorSemantics("Enter a valid UUID."),
+            )
+        assertEquals("Enter a valid UUID.", validCfg[SemanticsProperties.Error])
+
+        val nullCfg =
+            SemanticsConfiguration().apply(
+                AccessibleControlsDefaults.buildFieldErrorSemantics(null),
+            )
+        assertFalse(nullCfg.contains(SemanticsProperties.Error))
+
+        val blankCfg =
+            SemanticsConfiguration().apply(
+                AccessibleControlsDefaults.buildFieldErrorSemantics("   "),
+            )
+        assertFalse(blankCfg.contains(SemanticsProperties.Error))
+
+        val errorMod = Modifier.linkpointFieldError("Invalid endpoint URL.") as SemanticsModifier
+        assertEquals("Invalid endpoint URL.", errorMod.semanticsConfiguration[SemanticsProperties.Error])
+
+        assertTrue(Modifier.linkpointFieldError(null) === Modifier)
+        assertTrue(Modifier.linkpointFieldError("   ") === Modifier)
+    }
+
+    private fun scanThemedTextFieldErrorViolations(
+        fileName: String,
+        source: String,
+    ): Pair<Int, List<String>> {
+        val callPattern = Regex("""\bThemedTextField\s*\(""")
+        val isErrorPattern = Regex("""\bisError\s*=\s*([^,\n)]+)""")
+        val errorSemanticsPattern = Regex("""\berrorMessage\s*=|\.linkpointFieldError\s*\(""")
+        val violations = mutableListOf<String>()
+        var validatedCallCount = 0
+
+        for (match in callPattern.findAll(source)) {
+            val prefixStart = (match.range.first - 12).coerceAtLeast(0)
+            if (source.substring(prefixStart, match.range.first).contains("fun ")) continue
+            // Balance parentheses to extract the full call expression.
+            var depth = 0
+            var i = match.range.last
+            var inStr = false
+            var escaped = false
+            while (i < source.length) {
+                val ch = source[i]
+                if (inStr) {
+                    if (escaped) {
+                        escaped = false
+                    } else if (ch == '\\') {
+                        escaped = true
+                    } else if (ch == '"') {
+                        inStr = false
+                    }
+                } else {
+                    when (ch) {
+                        '"' -> inStr = true
+
+                        '(' -> depth++
+
+                        ')' -> {
+                            depth--
+                            if (depth == 0) break
+                        }
+                    }
+                }
+                i++
+            }
+            val callSource = source.substring(match.range.first, (i + 1).coerceAtMost(source.length))
+            val isErrorMatch = isErrorPattern.find(callSource) ?: continue
+            val isErrorExpr = isErrorMatch.groupValues[1].trim()
+            if (isErrorExpr == "false") continue
+            validatedCallCount++
+            if (!errorSemanticsPattern.containsMatchIn(callSource)) {
+                val line = source.substring(0, match.range.first).count { it == '\n' } + 1
+                violations +=
+                    "$fileName:$line sets isError=$isErrorExpr without errorMessage or linkpointFieldError"
+            }
+        }
+        return validatedCallCount to violations
+    }
+
+    @Test
+    fun themedTextFieldSourceGuardrailBlocksIsErrorWithoutErrorSemantics() {
+        val themedControlsSrc =
+            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt").readText()
+        assertTrue(
+            "ThemedTextField must derive effectiveIsError from isError and errorMessage",
+            themedControlsSrc.contains("effectiveIsError") && themedControlsSrc.contains("errorMessage: String? = null"),
+        )
+        assertTrue(
+            "ThemedTextField must chain Modifier.linkpointFieldError(errorMessage)",
+            themedControlsSrc.contains(".linkpointFieldError(errorMessage)"),
+        )
+        assertTrue(
+            "ThemedTextField must render polite live-region supportingText when supportingText is null",
+            themedControlsSrc.contains("Modifier.linkpointPoliteStatus()"),
+        )
+
+        // Verify the scanner itself detects violations and accepts compliant call sites.
+        val (_, badDynamic) =
+            scanThemedTextFieldErrorViolations(
+                "Sample.kt",
+                """
+                ThemedTextField(
+                    value = v,
+                    onValueChange = { v = it },
+                    isError = hasError,
+                )
+                """.trimIndent(),
+            )
+        assertEquals(1, badDynamic.size)
+
+        val (_, badTrue) =
+            scanThemedTextFieldErrorViolations(
+                "Sample.kt",
+                """
+                ThemedTextField(
+                    value = v,
+                    onValueChange = { v = it },
+                    isError = true,
+                )
+                """.trimIndent(),
+            )
+        assertEquals(1, badTrue.size)
+
+        val (_, okErrorMessage) =
+            scanThemedTextFieldErrorViolations(
+                "Sample.kt",
+                """
+                ThemedTextField(
+                    value = v,
+                    onValueChange = { v = it },
+                    isError = err != null,
+                    errorMessage = err,
+                )
+                """.trimIndent(),
+            )
+        assertTrue(okErrorMessage.isEmpty())
+
+        val (_, okModifier) =
+            scanThemedTextFieldErrorViolations(
+                "Sample.kt",
+                """
+                ThemedTextField(
+                    value = v,
+                    onValueChange = { v = it },
+                    isError = err != null,
+                    modifier = Modifier.linkpointFieldError(err),
+                )
+                """.trimIndent(),
+            )
+        assertTrue(okModifier.isEmpty())
+
+        // Scan every Compose UI file under app/src/main/kotlin/app/linkpoint/viewer/ui/.
+        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertTrue("Expected UI directory to exist: ${uiDir.path}", uiDir.isDirectory)
+        val ktFiles =
+            uiDir
+                .walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.path }
+                .toList()
+        var totalValidatedCalls = 0
+        val violations = mutableListOf<String>()
+        for (file in ktFiles) {
+            val (count, fileViolations) = scanThemedTextFieldErrorViolations(file.name, file.readText())
+            totalValidatedCalls += count
+            violations += fileViolations
+        }
+
+        assertTrue(
+            "Expected at least 27 validated ThemedTextField call sites across UI sources, found $totalValidatedCalls",
+            totalValidatedCalls >= 27,
+        )
+        assertTrue(
+            "Found validated ThemedTextField call sites missing errorMessage or linkpointFieldError:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
 }

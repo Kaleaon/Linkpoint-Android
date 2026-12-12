@@ -422,6 +422,7 @@ fun McpControlCenterScreen(
                             },
                             singleLine = true,
                             isError = isError,
+                            errorMessage = (validation as? McpUrlValidation.Invalid)?.reason?.takeIf { isError },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                             supportingText = {
                                 Text(
@@ -488,6 +489,7 @@ fun McpControlCenterScreen(
                             },
                             singleLine = true,
                             isError = isError,
+                            errorMessage = (validation as? McpUrlValidation.Invalid)?.reason?.takeIf { isError },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                             supportingText = {
                                 Text(
