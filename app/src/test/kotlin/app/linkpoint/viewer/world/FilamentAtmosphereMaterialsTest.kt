@@ -245,7 +245,7 @@ class FilamentAtmosphereMaterialsTest {
         val materialsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
         assertTrue(
             "Materials.kt must load weather_precip via MobileMaterialCompiler.loadOrCompile",
-            materialsSrc.contains("loadOrCompile(engine, context, \"weather_precip\")"),
+            materialsSrc.contains("loadOrCompile(engine, context, \"weather_precip\", targetApi = targetApi)"),
         )
     }
 
@@ -292,4 +292,3 @@ class FilamentAtmosphereMaterialsTest {
         }
     }
 }
-

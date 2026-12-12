@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -10,15 +7,12 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
-import androidx.core.graphics.scale
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -67,10 +62,13 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.scale
 import app.linkpoint.core.audio.AudioUploadTranscoder
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.inventory.NotecardParser
@@ -79,23 +77,24 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.core.scene.MeshUploadEncoder
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AndroidVorbisAudioTranscoder
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedTextField
+import java.util.UUID
 
 /**
  * Decode an Android image file (PNG/JPEG/WebP/BMP) or pass through an existing `.j2c` codestream,
@@ -526,30 +525,35 @@ fun AssetUploadScreen(
                                 nextOwnerMask = permMask,
                             )
                         }
+
                         UploadAssetKind.IMAGE -> host.session.requestTextureUploadQuote(
                             name = cleanName,
                             description = cleanDesc,
                             targetFolderId = targetFolderId,
                             nextOwnerMask = permMask,
                         )
+
                         UploadAssetKind.ANIMATION -> host.session.requestAnimationUploadQuote(
                             name = cleanName,
                             description = cleanDesc,
                             targetFolderId = targetFolderId,
                             nextOwnerMask = permMask,
                         )
+
                         UploadAssetKind.SOUND -> host.session.requestSoundUploadQuote(
                             name = cleanName,
                             description = cleanDesc,
                             targetFolderId = targetFolderId,
                             nextOwnerMask = permMask,
                         )
+
                         UploadAssetKind.MATERIAL -> host.session.requestMaterialUploadQuote(
                             name = cleanName,
                             description = cleanDesc,
                             targetFolderId = targetFolderId,
                             nextOwnerMask = permMask,
                         )
+
                         UploadAssetKind.TEXT -> {
                             val textInfo = currentInspection as? AssetInspection.Text
                             if (textInfo?.isLslScript == true) {
@@ -627,10 +631,15 @@ fun AssetUploadScreen(
         if (canConfirmUpload && currentQuote != null && !uploading) {
             val payloadBytes: ByteArray? = when (kind) {
                 UploadAssetKind.MESH -> (currentInspection as? AssetInspection.Mesh)?.llMeshBytes
+
                 UploadAssetKind.IMAGE -> (currentInspection as? AssetInspection.Image)?.encodedJ2cBytes
+
                 UploadAssetKind.ANIMATION -> (currentInspection as? AssetInspection.Animation)?.encodedAnimBytes
+
                 UploadAssetKind.SOUND -> (currentInspection as? AssetInspection.Sound)?.encodedVorbisBytes
+
                 UploadAssetKind.MATERIAL -> bytes
+
                 UploadAssetKind.TEXT -> {
                     val textInfo = currentInspection as? AssetInspection.Text
                     if (bytes == null) {
@@ -1030,7 +1039,10 @@ fun AssetUploadScreen(
                     color = cs.surfaceContainerHighest.copy(alpha = 0.85f),
                     border = BorderStroke(1.dp, cs.outlineVariant),
                     modifier = Modifier
-                        .clickable(enabled = connState == ConnectionState.CONNECTED) {
+                        .clickable(
+                            enabled = connState == ConnectionState.CONNECTED,
+                            role = Role.Button,
+                        ) {
                             host.session.refreshBalance()
                         }
                         .testTag("upload_header_balance_pill"),

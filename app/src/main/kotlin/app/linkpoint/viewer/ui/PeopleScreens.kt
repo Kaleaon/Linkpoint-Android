@@ -25,7 +25,9 @@ import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
@@ -118,6 +120,9 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+/** True when [friend] is online, not the local resident, and has granted map location permission. */
+internal fun canLocateFriendOnMap(friend: Friend, selfId: UUID?): Boolean = friend.id != selfId && friend.online == true && (friend.rightsHas and FriendRights.MAP) != 0
 
 internal enum class RadarMarkerKind {
     FRIEND,
@@ -653,6 +658,22 @@ fun FriendsScreen(host: ViewerHost) {
                         onClick = { host.session.requestTeleport(f.id) },
                         modifier = Modifier.testTag("friend_request_tp_${f.id}"),
                     )
+                    val locateOnMapLabel = stringResource(R.string.social_people_locate_on_map)
+                    ThemedHudChip(
+                        label = locateOnMapLabel,
+                        icon = Icons.Filled.MyLocation,
+                        enabled = canLocateFriendOnMap(f, host.session.selfId),
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            locateOnMapLabel,
+                            f.name,
+                            "resident",
+                        ),
+                        onClick = {
+                            onClose()
+                            host.locateFriendOnMap(f.id)
+                        },
+                        modifier = Modifier.testTag("friend_locate_map_${f.id}"),
+                    )
                     val payLabel = stringResource(R.string.social_people_pay_linden)
                     ThemedHudChip(
                         label = payLabel,
@@ -718,6 +739,27 @@ fun FriendsScreen(host: ViewerHost) {
                             }
                         },
                         modifier = Modifier.testTag("friend_block_${f.id}"),
+                    )
+                    val reportFriendLabel = stringResource(R.string.report_abuse_title)
+                    ThemedHudChip(
+                        label = reportFriendLabel,
+                        icon = Icons.Filled.Flag,
+                        accent = cs.error,
+                        enabled = f.id != host.session.selfId,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            reportFriendLabel,
+                            f.name,
+                            "resident",
+                        ),
+                        onClick = {
+                            host.openAbuseReport(
+                                ViewerHost.AbuseReportTarget(
+                                    abuserId = f.id,
+                                    abuserName = f.name,
+                                ),
+                            )
+                        },
+                        modifier = Modifier.testTag("friend_report_abuse_${f.id}"),
                     )
                     val removeFriendLabel = stringResource(R.string.social_people_remove_friend)
                     ThemedHudChip(
@@ -1804,6 +1846,27 @@ fun RadarScreen(host: ViewerHost) {
                                 }
                             },
                             modifier = Modifier.testTag("radar_action_block"),
+                        )
+                        val reportRadarLabel = stringResource(R.string.report_abuse_title)
+                        ThemedHudChip(
+                            label = reportRadarLabel,
+                            icon = Icons.Filled.Flag,
+                            accent = cs.error,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                reportRadarLabel,
+                                selectedDisplayName,
+                                "resident",
+                            ),
+                            onClick = {
+                                host.openAbuseReport(
+                                    ViewerHost.AbuseReportTarget(
+                                        abuserId = target.id,
+                                        abuserName = target.name,
+                                        position = Vec3(target.x.toFloat(), target.y.toFloat(), target.z.toFloat()),
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.testTag("radar_action_report_abuse"),
                         )
                     }
                 }

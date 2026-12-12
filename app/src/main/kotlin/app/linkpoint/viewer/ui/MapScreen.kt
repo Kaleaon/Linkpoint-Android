@@ -12,6 +12,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,13 +29,16 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
@@ -58,18 +63,22 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.TrackedFriendLocation
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.SlurlParser
@@ -78,6 +87,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -105,6 +115,62 @@ internal object MapScreenAccessibility {
 
     fun buildMapGridSemantics(description: String): SemanticsPropertyReceiver.() -> Unit = {
         paneTitle = description
+    }
+
+    /** Compute integer zoom percentage relative to [WorldMapViewport.DEFAULT_TILE_SIZE_PX]. */
+    fun formatWorldMapZoomPercent(tileSizePx: Float): Int = ((tileSizePx / WorldMapViewport.DEFAULT_TILE_SIZE_PX) * 100f).roundToInt().coerceAtLeast(1)
+
+    /** Build non-pointer semantics and custom actions for the interactive world map canvas. */
+    fun buildWorldMapCanvasSemantics(
+        canvasDescription: String,
+        canvasState: String,
+        panNorthLabel: String,
+        panSouthLabel: String,
+        panEastLabel: String,
+        panWestLabel: String,
+        zoomInLabel: String,
+        zoomOutLabel: String,
+        recenterLabel: String,
+        onPanNorth: () -> Unit,
+        onPanSouth: () -> Unit,
+        onPanEast: () -> Unit,
+        onPanWest: () -> Unit,
+        onZoomIn: () -> Unit,
+        onZoomOut: () -> Unit,
+        onRecenter: () -> Unit,
+    ): SemanticsPropertyReceiver.() -> Unit = {
+        contentDescription = canvasDescription
+        stateDescription = canvasState
+        customActions = listOf(
+            CustomAccessibilityAction(panNorthLabel) {
+                onPanNorth()
+                true
+            },
+            CustomAccessibilityAction(panSouthLabel) {
+                onPanSouth()
+                true
+            },
+            CustomAccessibilityAction(panEastLabel) {
+                onPanEast()
+                true
+            },
+            CustomAccessibilityAction(panWestLabel) {
+                onPanWest()
+                true
+            },
+            CustomAccessibilityAction(zoomInLabel) {
+                onZoomIn()
+                true
+            },
+            CustomAccessibilityAction(zoomOutLabel) {
+                onZoomOut()
+                true
+            },
+            CustomAccessibilityAction(recenterLabel) {
+                onRecenter()
+                true
+            },
+        )
     }
 
     fun formatTileContentDescription(
@@ -159,6 +225,24 @@ internal object MapScreenAccessibility {
         centerGridX = (block.x + 0.5f).coerceIn(0f, 65535f),
         centerGridY = (block.y + 0.5f).coerceIn(0f, 65535f),
     )
+
+    /**
+     * Center [viewport] on a located friend beacon while preserving current zoom.
+     * Leaves [viewport] unchanged when [tracked] is searching or unavailable (e.g. `(0.0, 0.0)`),
+     * preventing the map from jumping to grid origin `(0, 0)`.
+     */
+    fun centerViewportOnTrackedFriend(
+        viewport: WorldMapViewport,
+        tracked: TrackedFriendLocation?,
+    ): WorldMapViewport {
+        if (tracked == null || tracked.status != TrackedFriendLocation.Status.LOCATED) {
+            return viewport
+        }
+        return viewport.copy(
+            centerGridX = (tracked.gridX + tracked.localX / 256f).coerceIn(0f, 65535f),
+            centerGridY = (tracked.gridY + tracked.localY / 256f).coerceIn(0f, 65535f),
+        )
+    }
 
     /** Format resident count label for search results (e.g. "1 resident", "18 residents"). */
     fun formatResidentCount(agents: Int): String {
@@ -350,6 +434,7 @@ fun MapScreen(host: ViewerHost) {
     val teleportHistory by host.session.teleportHistory.collectAsState()
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
     val mapBlocks by host.session.mapBlocks.collectAsState()
+    val trackedFriend by host.session.trackedFriendLocation.collectAsState()
     val terrainVersion by host.session.terrainVersion.collectAsState()
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
@@ -458,6 +543,13 @@ fun MapScreen(host: ViewerHost) {
         }
     }
 
+    LaunchedEffect(trackedFriend?.friendId, trackedFriend?.status, trackedFriend?.updatedAtMs) {
+        val loc = trackedFriend
+        if (loc != null && loc.status == TrackedFriendLocation.Status.LOCATED) {
+            viewport = MapScreenAccessibility.centerViewportOnTrackedFriend(viewport, loc)
+        }
+    }
+
     val visibleBounds = remember(viewport, canvasSize) {
         viewport.visibleGridBounds(
             widthPx = canvasSize.width.toFloat().coerceAtLeast(1f),
@@ -505,6 +597,21 @@ fun MapScreen(host: ViewerHost) {
         val latestMapBlocks by rememberUpdatedState(mapBlocks)
         val latestViewport by rememberUpdatedState(viewport)
         val latestRegion by rememberUpdatedState(r)
+        val currentRegionLabel = r.name?.trim()?.takeIf { it.isNotEmpty() } ?: "${r.gridX}, ${r.gridY}"
+        val zoomPercent = MapScreenAccessibility.formatWorldMapZoomPercent(viewport.tileSizePx)
+        val worldMapCanvasCd = stringResource(R.string.world_map_canvas_cd)
+        val worldMapCanvasState = stringResource(
+            R.string.world_map_canvas_state,
+            currentRegionLabel,
+            zoomPercent,
+        )
+        val panNorthLabel = stringResource(R.string.world_map_action_pan_north)
+        val panSouthLabel = stringResource(R.string.world_map_action_pan_south)
+        val panEastLabel = stringResource(R.string.world_map_action_pan_east)
+        val panWestLabel = stringResource(R.string.world_map_action_pan_west)
+        val zoomInLabel = stringResource(R.string.world_map_action_zoom_in)
+        val zoomOutLabel = stringResource(R.string.world_map_action_zoom_out)
+        val recenterLabel = stringResource(R.string.world_map_action_recenter)
 
         Box(
             modifier = mod
@@ -512,6 +619,33 @@ fun MapScreen(host: ViewerHost) {
                 .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.medium)
                 .background(Color(MapTiles.WATER_COLOR))
                 .clipToBounds()
+                .semantics(
+                    properties = MapScreenAccessibility.buildWorldMapCanvasSemantics(
+                        canvasDescription = worldMapCanvasCd,
+                        canvasState = worldMapCanvasState,
+                        panNorthLabel = panNorthLabel,
+                        panSouthLabel = panSouthLabel,
+                        panEastLabel = panEastLabel,
+                        panWestLabel = panWestLabel,
+                        zoomInLabel = zoomInLabel,
+                        zoomOutLabel = zoomOutLabel,
+                        recenterLabel = recenterLabel,
+                        onPanNorth = { viewport = viewport.panByRegions(0f, 1f) },
+                        onPanSouth = { viewport = viewport.panByRegions(0f, -1f) },
+                        onPanEast = { viewport = viewport.panByRegions(1f, 0f) },
+                        onPanWest = { viewport = viewport.panByRegions(-1f, 0f) },
+                        onZoomIn = { viewport = viewport.zoomBy(1.25f) },
+                        onZoomOut = { viewport = viewport.zoomBy(0.8f) },
+                        onRecenter = {
+                            viewport = WorldMapViewport(
+                                centerGridX = r.gridX + 0.5f,
+                                centerGridY = r.gridY + 0.5f,
+                                tileSizePx = WorldMapViewport.DEFAULT_TILE_SIZE_PX,
+                            )
+                            selectedTarget = null
+                        },
+                    ),
+                )
                 .testTag("world_map_canvas")
                 .onSizeChanged { canvasSize = it }
                 .pointerInput(r.handle) {
@@ -696,9 +830,10 @@ fun MapScreen(host: ViewerHost) {
                 }
             }
 
-            // 2. Live avatar radar dots, YOU reticle, and selected destination pin
+            // 2. Live avatar radar dots, YOU reticle, tracked friend beacon, and selected destination pin
             val reticleHalo = cs.surface
             val reticleInk = cs.primary
+            val friendBeaconInk = cs.tertiary
             val agentPosState = host.session.agentPosition.collectAsState()
             Canvas(
                 modifier = Modifier
@@ -715,6 +850,19 @@ fun MapScreen(host: ViewerHost) {
                     val pt = viewport.gridToScreen(ax, ay, cw, ch)
                     drawCircle(reticleHalo, radius = 5.5f, center = pt)
                     drawCircle(okColor, radius = 3.8f, center = pt)
+                }
+
+                // Tracked friend live beacon ring
+                val locatedFriend = trackedFriend?.takeIf { it.status == TrackedFriendLocation.Status.LOCATED }
+                if (locatedFriend != null) {
+                    val fx = locatedFriend.gridX + (locatedFriend.localX / 256f).coerceIn(0f, 1f)
+                    val fy = locatedFriend.gridY + (locatedFriend.localY / 256f).coerceIn(0f, 1f)
+                    val fPt = viewport.gridToScreen(fx, fy, cw, ch)
+                    val beaconRadius = (viewport.tileSizePx * 0.16f).coerceIn(10f, 20f)
+                    drawCircle(friendBeaconInk.copy(alpha = 0.22f), radius = beaconRadius * 1.45f, center = fPt)
+                    drawCircle(reticleHalo, radius = beaconRadius, center = fPt, style = Stroke(width = 4.5f))
+                    drawCircle(friendBeaconInk, radius = beaconRadius, center = fPt, style = Stroke(width = 2.5f))
+                    drawCircle(friendBeaconInk, radius = 4f, center = fPt)
                 }
 
                 // Current avatar reticle
@@ -768,6 +916,52 @@ fun MapScreen(host: ViewerHost) {
                     maxLines = 1,
                     softWrap = false,
                 )
+            }
+
+            // Live Friend Beacon Pin when a friend has been located via FindAgent
+            trackedFriend?.takeIf { it.status == TrackedFriendLocation.Status.LOCATED }?.let { friendLoc ->
+                val beaconPt = viewport.gridToScreen(
+                    friendLoc.gridX + friendLoc.localX / 256f,
+                    friendLoc.gridY + friendLoc.localY / 256f,
+                    canvasSize.width.toFloat().coerceAtLeast(1f),
+                    canvasSize.height.toFloat().coerceAtLeast(1f),
+                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .offset { IntOffset((beaconPt.x - 40f).roundToInt(), (beaconPt.y - 46f).roundToInt()) }
+                        .testTag("map_friend_beacon"),
+                ) {
+                    Surface(
+                        shape = MaterialTheme.shapes.extraSmall,
+                        color = cs.tertiaryContainer,
+                        contentColor = cs.onTertiaryContainer,
+                        border = BorderStroke(1.dp, cs.tertiary),
+                    ) {
+                        Text(
+                            text = friendLoc.friendName?.takeIf { it.isNotBlank() } ?: "—",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = cs.tertiaryContainer,
+                        contentColor = cs.onTertiaryContainer,
+                        border = BorderStroke(1.dp, cs.tertiary),
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Person,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
             }
 
             // Highlighted Destination Pin when an online region is tapped
@@ -1005,6 +1199,135 @@ fun MapScreen(host: ViewerHost) {
                     }
                 }
 
+                // Tracked Friend Beacon Status & One-Tap Teleport Card (FindAgent)
+                trackedFriend?.let { friendLoc ->
+                    val friendDisplayName = friendLoc.friendName?.takeIf { it.isNotBlank() } ?: "—"
+                    val friendRegionName = mapBlocks[friendLoc.gridX to friendLoc.gridY]?.name?.takeIf { it.isNotBlank() }
+                        ?: if (friendLoc.gridX == r.gridX && friendLoc.gridY == r.gridY) {
+                            r.name?.takeIf { it.isNotBlank() }
+                        } else {
+                            null
+                        }
+                        ?: "Region ${friendLoc.gridX}, ${friendLoc.gridY}"
+                    val isUnavailable = friendLoc.status == TrackedFriendLocation.Status.UNAVAILABLE
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = if (isUnavailable) cs.errorContainer.copy(alpha = 0.45f) else cs.tertiaryContainer.copy(alpha = 0.35f),
+                        border = BorderStroke(1.dp, if (isUnavailable) cs.error else cs.tertiary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag(
+                                if (isUnavailable) "map_friend_tracking_unavailable" else "map_friend_tracking_card",
+                            ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = friendDisplayName,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (isUnavailable) cs.onErrorContainer else cs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val statusText = when (friendLoc.status) {
+                                        TrackedFriendLocation.Status.SEARCHING -> stringResource(
+                                            R.string.world_map_friend_locating,
+                                            friendDisplayName,
+                                        )
+
+                                        TrackedFriendLocation.Status.UNAVAILABLE -> stringResource(
+                                            R.string.world_map_friend_unavailable,
+                                            friendDisplayName,
+                                        )
+
+                                        TrackedFriendLocation.Status.LOCATED -> "$friendRegionName (${friendLoc.localX.toInt()}, ${friendLoc.localY.toInt()}) · grid ${friendLoc.gridX}, ${friendLoc.gridY}"
+                                    }
+                                    Text(
+                                        text = statusText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isUnavailable) cs.onErrorContainer else cs.onSurfaceVariant,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { host.session.clearTrackedFriendLocation() },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("map_friend_tracking_dismiss"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.world_map_friend_dismiss),
+                                    )
+                                }
+                            }
+                            if (friendLoc.status == TrackedFriendLocation.Status.SEARCHING) {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            } else if (friendLoc.status == TrackedFriendLocation.Status.LOCATED) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    ThemedButton(
+                                        onClick = {
+                                            val tz = host.session.agentPosition.value?.z ?: 30f
+                                            val label = "$friendRegionName (${friendLoc.localX.toInt()}, ${friendLoc.localY.toInt()}, ${tz.toInt()})"
+                                            host.session.teleportByRegionHandle(
+                                                regionHandle = friendLoc.regionHandle,
+                                                x = friendLoc.localX,
+                                                y = friendLoc.localY,
+                                                z = tz,
+                                                destinationLabel = label,
+                                            )
+                                            scope.launch { snack.showSnackbar("Teleporting to $friendDisplayName at $label") }
+                                        },
+                                        shape = MaterialTheme.shapes.small,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("map_friend_teleport_button"),
+                                    ) {
+                                        Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.world_map_friend_teleport, friendDisplayName),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    ThemedButton(
+                                        onClick = {
+                                            try {
+                                                host.session.findFriendOnMap(friendLoc.friendId)
+                                            } catch (_: IllegalStateException) {
+                                                // Ignore refresh tap when session is not connected.
+                                            }
+                                        },
+                                        shape = MaterialTheme.shapes.small,
+                                        variant = ThemedButtonVariant.TONAL,
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("map_friend_refresh_button"),
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Refresh,
+                                            contentDescription = stringResource(R.string.world_map_friend_refresh),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Compact SLurl Destination Bar + Find + Go + Copy SLurl
                 val destinationError = if (destination.isNotBlank() && parsedDestination == null) {
                     "Enter a valid region name, Region/x/y/z, or SLurl"
@@ -1066,14 +1389,12 @@ fun MapScreen(host: ViewerHost) {
                     )
                     ThemedButton(
                         enabled = destination.isNotBlank() && !isSearching,
-                        shape = MaterialTheme.shapes.small,
                         variant = ThemedButtonVariant.TONAL,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("map_find_button"),
                         onClick = { triggerRegionSearch(destination, false) },
                     ) { Text(stringResource(R.string.world_map_find)) }
                     ThemedButton(
                         enabled = destination.isNotBlank(),
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("map_teleport_button"),
                         onClick = triggerTeleport,
                     ) { Text(stringResource(R.string.world_map_go)) }
@@ -1114,7 +1435,8 @@ fun MapScreen(host: ViewerHost) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 196.dp)
-                                .verticalScroll(rememberScrollState()),
+                                .verticalScroll(rememberScrollState())
+                                .selectableGroup(),
                         ) {
                             searchResults.forEachIndexed { idx, block ->
                                 val isSelected = sel != null && sel.gridX == block.x && sel.gridY == block.y
@@ -1125,7 +1447,11 @@ fun MapScreen(host: ViewerHost) {
                                         .background(
                                             if (isSelected) cs.primaryContainer.copy(alpha = 0.16f) else Color.Transparent,
                                         )
-                                        .clickable { selectSearchResult(block) }
+                                        .selectable(
+                                            selected = isSelected,
+                                            role = Role.RadioButton,
+                                            onClick = { selectSearchResult(block) },
+                                        )
                                         .padding(horizontal = 12.dp, vertical = 8.dp)
                                         .testTag("map_search_result_${block.x}_${block.y}"),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1187,7 +1513,6 @@ fun MapScreen(host: ViewerHost) {
                             )
                             scope.launch { snack.showSnackbar("Teleporting to $label") }
                         },
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -1208,7 +1533,6 @@ fun MapScreen(host: ViewerHost) {
                     ThemedButton(
                         enabled = teleportHistory.canGoBack,
                         onClick = { host.session.teleportBack() },
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_teleport_back_button"),
@@ -1221,7 +1545,6 @@ fun MapScreen(host: ViewerHost) {
                     ThemedButton(
                         enabled = teleportHistory.canGoForward,
                         onClick = { host.session.teleportForward() },
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_teleport_forward_button"),
@@ -1233,7 +1556,6 @@ fun MapScreen(host: ViewerHost) {
                     }
                     ThemedButton(
                         onClick = { host.session.teleportHome() },
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_teleport_home_button"),
@@ -1258,7 +1580,6 @@ fun MapScreen(host: ViewerHost) {
                                 snack.showSnackbar(if (ok) "Home location set to current position" else "Could not set Home location")
                             }
                         },
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_set_home_button"),
@@ -1284,7 +1605,6 @@ fun MapScreen(host: ViewerHost) {
                             bookmarkPinToFavorites = true
                             showBookmarkDialog = true
                         },
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_create_landmark_button"),
@@ -1488,6 +1808,7 @@ fun MapScreen(host: ViewerHost) {
     if (showBookmarkDialog) {
         AlertDialog(
             onDismissRequest = { showBookmarkDialog = false },
+            shape = LocalLinkpointLook.current.panelShape,
             modifier = Modifier.testTag("map_bookmark_dialog"),
             icon = { Icon(Icons.Filled.BookmarkAdd, contentDescription = null) },
             title = { Text(stringResource(R.string.world_map_bookmark_dialog_title)) },

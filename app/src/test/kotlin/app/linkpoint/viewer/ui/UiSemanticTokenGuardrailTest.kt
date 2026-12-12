@@ -1,8 +1,8 @@
 package app.linkpoint.viewer.ui
 
-import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * CI source-scanning guardrail enforcing Linkpoint's one-design-truth contract across
@@ -25,12 +25,11 @@ class UiSemanticTokenGuardrailTest {
             ?: error("Could not locate viewer/ui directory from ${File(".").absolutePath}")
     }
 
-    private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> =
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .map { uiDir.toPath().relativize(it.toPath()).toString().replace('\\', '/') to it }
-            .sortedBy { it.first }
-            .toList()
+    private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> = uiDir.walkTopDown()
+        .filter { it.isFile && it.extension == "kt" }
+        .map { uiDir.toPath().relativize(it.toPath()).toString().replace('\\', '/') to it }
+        .sortedBy { it.first }
+        .toList()
 
     /**
      * Low-level procedural artwork/logo shaders and skin-primitive components that legitimately
@@ -42,7 +41,6 @@ class UiSemanticTokenGuardrailTest {
         "crystal/TeleportCrystalHero.kt",
         "logo/LinkpointLogo.kt",
         "components/LiquidGlassShaders.kt",
-        "components/SkinNativeControls.kt",
         "components/ThemedToolChrome.kt",
     )
 
@@ -61,8 +59,89 @@ class UiSemanticTokenGuardrailTest {
         "components/ThemedToolChrome.kt",
     )
 
+    /**
+     * Ratcheted legacy allowlist of untouched UI files that still have raw `ModalBottomSheet` or
+     * `AlertDialog` calls without an explicit `shape` parameter. Never add new files here; remove
+     * entries as each file is migrated to themed modal shapes.
+     */
+    private val legacyUnshapedModalExemptFiles = setOf(
+        "BuildStudioSheet.kt",
+        "ChatRichContent.kt",
+        "ChatScreen.kt",
+        "ControllerMappingDiagram.kt",
+        "ControlsSettingsScreen.kt",
+        "EepEditorDialog.kt",
+        "EstateToolsSection.kt",
+        "GraphicsSettingsSection.kt",
+        "InfoScreens.kt",
+        "InventoryAssetPickerSheet.kt",
+        "InventoryDialogs.kt",
+        "InventoryShoppingToolsUi.kt",
+        "ObjectBuySheet.kt",
+        "OutfitBomDialogs.kt",
+        "OutfitsAppearanceScreen.kt",
+        "PeopleScreens.kt",
+        "PresenceAndLogsUi.kt",
+        "WorldActionSheet.kt",
+        "WorldAoDrawer.kt",
+        "components/ConfirmDestructiveDialog.kt",
+    )
+
     private val rawBlackWhiteRegex = Regex("""\bColor\.(White|Black)\b""")
     private val literalDpRegex = Regex("""\b\d+(\.\d+)?\.dp\b""")
+    private val themedButtonCallRegex = Regex("""\bThemedButton\s*\(""")
+    private val cornerLargeClampRegex = Regex("""\bcornerLarge\.coerceAtLeast\b""")
+    private val roundedCornerShape50Regex = Regex("""\bRoundedCornerShape\(\s*50\s*\)""")
+    private val modalCallRegex = Regex("""\b(ModalBottomSheet|AlertDialog)\s*\(""")
+    private val topLevelShapeArgRegex = Regex("""\bshape\s*=""")
+
+    private fun extractTopLevelCallArgs(
+        lines: List<String>,
+        startLine: Int,
+        startCol: Int,
+        maxLines: Int = 60,
+    ): String {
+        val topLevel = StringBuilder()
+        var parenDepth = 0
+        var braceDepth = 0
+        var started = false
+        var lineIdx = startLine
+        var col = startCol
+        loop@ while (lineIdx < lines.size && lineIdx < startLine + maxLines) {
+            val cur = lines[lineIdx]
+            while (col < cur.length) {
+                val ch = cur[col]
+                when (ch) {
+                    '(' -> {
+                        parenDepth++
+                        started = true
+                    }
+
+                    ')' -> {
+                        parenDepth--
+                        if (started && parenDepth == 0) break@loop
+                    }
+
+                    '{' -> braceDepth++
+
+                    '}' -> if (braceDepth > 0) braceDepth--
+
+                    else -> {
+                        if (started && parenDepth == 1 && braceDepth == 0) {
+                            topLevel.append(ch)
+                        }
+                    }
+                }
+                col++
+            }
+            if (started && parenDepth == 1 && braceDepth == 0) {
+                topLevel.append(' ')
+            }
+            lineIdx++
+            col = 0
+        }
+        return topLevel.toString()
+    }
 
     @Test
     fun noUiScreenIntroducesRawColorWhiteOrColorBlackLiterals() {
@@ -144,6 +223,86 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(
             "Found forbidden unconditional RoundedCornerShape(<literal>.dp) literals under viewer/ui/ " +
                 "(use MaterialTheme.shapes or LocalLinkpointLayout.current shape helpers instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noThemedButtonOverridesLookButtonShapeWithMaterialSmall() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val lines = file.readLines()
+            lines.forEachIndexed { idx, line ->
+                val trimmed = line.trim()
+                if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+                val match = themedButtonCallRegex.find(line) ?: return@forEachIndexed
+                val topLevelArgs = extractTopLevelCallArgs(lines, idx, match.range.first)
+                if (Regex("""\bshape\s*=\s*MaterialTheme\.shapes\.small\b""").containsMatchIn(topLevelArgs)) {
+                    violations += "$relPath:${idx + 1}: $trimmed"
+                }
+            }
+        }
+
+        assertTrue(
+            "Found ThemedButton calls overriding look.buttonShape with MaterialTheme.shapes.small " +
+                "(omit shape so ThemedButton uses LocalLinkpointLook.current.buttonShape):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noUiFileClampsCornerLargeOrUsesRoundedCornerShape50() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            file.readLines().forEachIndexed { idx, line ->
+                val trimmed = line.trim()
+                if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+                if (cornerLargeClampRegex.containsMatchIn(line)) {
+                    violations += "$relPath:${idx + 1} (cornerLarge clamp): $trimmed"
+                }
+                if (roundedCornerShape50Regex.containsMatchIn(line)) {
+                    violations += "$relPath:${idx + 1} (RoundedCornerShape(50)): $trimmed"
+                }
+            }
+        }
+
+        assertTrue(
+            "Found forbidden cornerLarge.coerceAtLeast clamps or RoundedCornerShape(50) literals " +
+                "(use layout.cornerLarge directly and LocalLinkpointLook.current.badgeShape instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noAuditedModalBottomSheetOrAlertDialogOmitsShape() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath in legacyUnshapedModalExemptFiles) continue
+            val lines = file.readLines()
+            lines.forEachIndexed { idx, line ->
+                val trimmed = line.trim()
+                if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+                val match = modalCallRegex.find(line) ?: return@forEachIndexed
+                val topLevelArgs = extractTopLevelCallArgs(lines, idx, match.range.first)
+                if (!topLevelShapeArgRegex.containsMatchIn(topLevelArgs)) {
+                    violations += "$relPath:${idx + 1} (${match.groupValues[1]}): $trimmed"
+                }
+            }
+        }
+
+        assertTrue(
+            "Found ModalBottomSheet or AlertDialog calls omitting an explicit shape argument " +
+                "(pass RoundedCornerShape(topStart = layout.cornerLarge, topEnd = layout.cornerLarge) " +
+                "or LocalLinkpointLook.current.panelShape):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
