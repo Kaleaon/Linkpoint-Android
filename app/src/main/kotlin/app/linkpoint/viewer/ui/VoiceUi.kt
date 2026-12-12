@@ -78,6 +78,7 @@ import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -262,7 +263,7 @@ fun IncomingVoiceCallBanner(
     }
     Surface(
         color = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.small,
         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.5f)),
         modifier = modifier
             .fillMaxWidth()
@@ -626,7 +627,7 @@ fun VoiceControlsSheet(
                     stringResource(R.string.social_voice_ptt_hold_to_talk)
                 }
                 Surface(
-                    shape = CircleShape,
+                    shape = LocalLinkpointLook.current.chipShape,
                     color = if (pttActive) cs.primary else cs.primaryContainer,
                     contentColor = if (pttActive) cs.onPrimary else cs.onPrimaryContainer,
                     border = if (pttActive) BorderStroke(2.dp, cs.onPrimary.copy(alpha = 0.35f)) else null,
@@ -683,7 +684,6 @@ fun VoiceControlsSheet(
                 ThemedButton(
                     onClick = { voice.toggleUserPttState() },
                     variant = ThemedButtonVariant.PRIMARY,
-                    shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (pttActive) cs.primary else cs.primaryContainer,
                         contentColor = if (pttActive) cs.onPrimary else cs.onPrimaryContainer,
@@ -726,7 +726,6 @@ fun VoiceControlsSheet(
                         }
                     },
                     variant = ThemedButtonVariant.PRIMARY,
-                    shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (micMuted || listenOnly || moderatorMuted) cs.surfaceContainerHighest else cs.primaryContainer,
                         contentColor = if (micMuted || listenOnly || moderatorMuted) cs.onSurface else cs.onPrimaryContainer,
