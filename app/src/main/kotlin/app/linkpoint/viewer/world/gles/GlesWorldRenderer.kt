@@ -336,10 +336,12 @@ class GlesWorldRenderer(
     )
     override val visibleHudIds: List<Long> get() = multiHudState.visibleHudIds
     override val displayedHudId: Long? get() = multiHudState.displayedHudId
+
     @Volatile override var hudEditLayoutMode: Boolean = false
     override val hudScaleFactor: Float get() = multiHudState.activeTransform().scaleFactor
     override val hudOffsetX: Float get() = multiHudState.activeTransform().offsetX
     override val hudOffsetY: Float get() = multiHudState.activeTransform().offsetY
+
     @Volatile private var activeHudGrab: HudPickHit? = null
     private val wornHudTracker = SharedWornHudTracker(session.scene, session::knownName)
 
@@ -423,8 +425,8 @@ class GlesWorldRenderer(
     private val lightColorIntBuf = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
 
     private val sharedTexturePooledListener: (UUID, app.linkpoint.viewer.world.shared.SharedTextureEntry) -> Unit = {
-        id,
-        _,
+            id,
+            _,
         ->
         if (!destroyed && sharedPool.textureStreamer.isVisibleTrack(id)) {
             hasPendingDrawTextures = true
@@ -454,8 +456,7 @@ class GlesWorldRenderer(
         forceSync = true
     }
 
-    override fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport? =
-        avatarTracker.complexityReportFor(avatarId)
+    override fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport? = avatarTracker.complexityReportFor(avatarId)
 
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {
         renderDebugFilter = transform(renderDebugFilter)
@@ -542,8 +543,13 @@ class GlesWorldRenderer(
         val focused = sv.focusedVirtualNode()?.takeIf { it.isHudPrim }
         if (focused != null) {
             val handled = hudPass?.activateVirtualPrim(
-                visibleHudIds, ::hudTransformFor,
-                focused.localId, focused.centerXPx, focused.centerYPx, w, h,
+                visibleHudIds,
+                ::hudTransformFor,
+                focused.localId,
+                focused.centerXPx,
+                focused.centerYPx,
+                w,
+                h,
             ) == true
             if (handled) LinkpointHaptics.perform(sv, HapticEffect.HUD_TAP, hapticsEnabled)
             return handled
@@ -671,25 +677,25 @@ class GlesWorldRenderer(
             includeMeshIntegrityCheck = includeMeshIntegrityCheck,
             includeAllRegionObjects = includeAllRegionObjects,
             pipelineTelemetry =
-                app.linkpoint.core.diagnostics.RenderPipelineTelemetry(
-                    backendLabel = if (glContext.isEs3) "OpenGL ES 3.0" else "OpenGL ES 2.0",
-                    postProcessingEnabled = glowOn,
-                    toneMapping = if (glowOn) "ACES" else "DIRECT",
-                    bloomEnabled = glowOn && renderDebugFilter.showFilamentBloom,
-                    bloomStrength = if (glowOn) auroraSettings.bloomStrength else 0f,
-                    bloomLevels = if (glowOn) 2 else 0,
-                    bloomHighlightClamp = 1f,
-                    viewFogEnabled = false,
-                    viewFogIblColor = false,
-                    dynamicResolutionEnabled = false,
-                    maxRenderScalePercent = 100,
-                    auroraSkyActive =
-                        renderDebugFilter.showSky && renderDebugFilter.showSkyAurora && auroraSettings.skyAuroraEnabled,
-                    godRaysActive =
-                        renderDebugFilter.showSky && renderDebugFilter.showGodRays && auroraSettings.godRaysEnabled,
-                    godRaysStrength = if (renderDebugFilter.showGodRays) auroraSettings.godRaysIntensity else 0f,
-                    refractionPassActive = false,
-                ),
+            app.linkpoint.core.diagnostics.RenderPipelineTelemetry(
+                backendLabel = if (glContext.isEs3) "OpenGL ES 3.0" else "OpenGL ES 2.0",
+                postProcessingEnabled = glowOn,
+                toneMapping = if (glowOn) "ACES" else "DIRECT",
+                bloomEnabled = glowOn && renderDebugFilter.showFilamentBloom,
+                bloomStrength = if (glowOn) auroraSettings.bloomStrength else 0f,
+                bloomLevels = if (glowOn) 2 else 0,
+                bloomHighlightClamp = 1f,
+                viewFogEnabled = false,
+                viewFogIblColor = false,
+                dynamicResolutionEnabled = false,
+                maxRenderScalePercent = 100,
+                auroraSkyActive =
+                renderDebugFilter.showSky && renderDebugFilter.showSkyAurora && auroraSettings.skyAuroraEnabled,
+                godRaysActive =
+                renderDebugFilter.showSky && renderDebugFilter.showGodRays && auroraSettings.godRaysEnabled,
+                godRaysStrength = if (renderDebugFilter.showGodRays) auroraSettings.godRaysIntensity else 0f,
+                refractionPassActive = false,
+            ),
         )
     }
 
@@ -762,7 +768,7 @@ class GlesWorldRenderer(
                 it.budgetBytes = pendingVramBudgetBytes
                 it.initFallbacks()
             }
-        val lib = GlesShaderLibrary(preferEs3 = glContext.isEs3).also { it.compileAll() }
+        val lib = GlesShaderLibrary(preferEs3 = glContext.isEs3).also { it.compileCore() }
         if (glContext.isEs3) {
             uniformBuffers.init()
         }
@@ -861,7 +867,7 @@ class GlesWorldRenderer(
                     predictivePreloadedMips = tex.previewMipCount,
                     predictiveUpgradedMips = tex.upgradedOnGpuCount,
                     batterySaverActive =
-                        batterySaverEnabled || displayPowerMonitor.telemetry.value.powerState.osPowerSaveMode,
+                    batterySaverEnabled || displayPowerMonitor.telemetry.value.powerState.osPowerSaveMode,
                     maxRenderScalePercent = if (batterySaverEnabled) 72 else 100,
                     vsyncStatus = decision.statusBadge,
                     targetFps = decision.targetFps.roundToInt(),
@@ -1128,8 +1134,7 @@ class GlesWorldRenderer(
 
         var created = 0
         var gpuSkinnedCount = 0
-        val maxBonesSupported =
-            shaders?.get(GlesShaderProgramId.RIGGED_MESH)?.maxBones ?: GlesShaderCatalog.MAX_GPU_BONES_ES2
+        val maxBonesSupported = shaders?.maxBonesForRiggedMesh() ?: GlesShaderCatalog.MAX_GPU_BONES_ES2
         val canGpuSkin = gpuSkinningEnabled && glContext.supportsHardwareSkinning
         val effectiveLodFactor = (lodFactor * budget.lodScaleMultiplier).coerceAtLeast(0.25f)
 
@@ -1202,7 +1207,9 @@ class GlesWorldRenderer(
             }
         }
         avatarTracker.updateJointOverrides(avatarSkins, animeshSkins)
-        avatarTracker.refreshHiddenClassicSlots(session.scene, drawn.keys, pbrResolver = ::resolvePbrNoFetch)
+        if (avatarTracker.refreshHiddenClassicSlots(session.scene, drawn.keys, pbrResolver = ::resolvePbrNoFetch).isNotEmpty()) {
+            retainedDrawCache.invalidate()
+        }
 
         if (budget.predictivePreloadsAllowed) {
             textures?.let { runPredictiveTexturePreload(it, nowNanos) }
@@ -1980,9 +1987,9 @@ class GlesWorldRenderer(
                 candidates = candidates,
                 cameraPos = eye,
                 maxLights =
-                    LocalLightBudgeter.DEFAULT_GLES_MAX_LOCAL_LIGHTS.coerceAtMost(
-                        GlesShaderCatalog.MAX_POINT_LIGHTS,
-                    ),
+                LocalLightBudgeter.DEFAULT_GLES_MAX_LOCAL_LIGHTS.coerceAtMost(
+                    GlesShaderCatalog.MAX_POINT_LIGHTS,
+                ),
                 maxRangeMeters = drawDistanceMeters,
                 idOf = { it.first },
                 posOf = { Vec3(it.second.x, it.second.y, it.second.z) },
@@ -2134,6 +2141,7 @@ class GlesWorldRenderer(
 
     private fun renderFrame() {
         val lib = shaders ?: return
+        lib.beginFrame(GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET)
         val tex = textures ?: return
         val env = envPasses ?: return
         val post = postBloomPass
@@ -2314,6 +2322,9 @@ class GlesWorldRenderer(
             if (hudPass?.syncAndDraw(lib[GlesShaderProgramId.HUD], visibleHudIds, ::hudTransformFor) == true) {
                 attachedSurface?.invalidateVirtualNodes()
             }
+        }
+        if (lib.hasPendingDeferredPrograms) {
+            lib.warmUpNext(GlesShaderLibrary.DEFAULT_WARMUP_PER_FRAME)
         }
     }
 
@@ -3233,8 +3244,13 @@ class GlesWorldRenderer(
         val sv = attachedSurface ?: return false
         return if (node.isHudPrim) {
             hudPass?.activateVirtualPrim(
-                visibleHudIds, ::hudTransformFor,
-                node.localId, node.centerXPx, node.centerYPx, width, height,
+                visibleHudIds,
+                ::hudTransformFor,
+                node.localId,
+                node.centerXPx,
+                node.centerYPx,
+                width,
+                height,
             ) == true
         } else {
             dispatchViewportTap(sv, node.centerXPx, node.centerYPx)
@@ -3433,28 +3449,26 @@ internal fun resolveEffectiveGlesRenderFilter(
     baseFilter: RenderDebugFilter,
     isolateSelfOnly: Boolean,
     ownLocalId: Long?,
-): RenderDebugFilter =
-    if (isolateSelfOnly && ownLocalId != null && baseFilter.isolatedLocalId == null) {
-        baseFilter.copy(
-            isolatedLocalId = ownLocalId,
-            showSky = false,
-            showWater = false,
-            showTerrain = false,
-        )
-    } else {
-        baseFilter
-    }
+): RenderDebugFilter = if (isolateSelfOnly && ownLocalId != null && baseFilter.isolatedLocalId == null) {
+    baseFilter.copy(
+        isolatedLocalId = ownLocalId,
+        showSky = false,
+        showWater = false,
+        showTerrain = false,
+    )
+} else {
+    baseFilter
+}
 
 /** Pure-Kotlin helper resolving `glClearColor` RGB for the active [StudioBackdropMode]. */
 internal fun resolveGlesClearColor(
     backdrop: StudioBackdropMode,
     skyRgb: FloatArray,
-): FloatArray =
-    if (backdrop.overridesWorldSky) {
-        floatArrayOf(backdrop.clearR, backdrop.clearG, backdrop.clearB)
-    } else {
-        skyRgb
-    }
+): FloatArray = if (backdrop.overridesWorldSky) {
+    floatArrayOf(backdrop.clearR, backdrop.clearG, backdrop.clearB)
+} else {
+    skyRgb
+}
 
 /** Pure-Kotlin helper brightening sun directional light during storm lightning flashes. */
 internal fun modulateSunLightForLightning(

@@ -87,7 +87,8 @@ enum class BakedTextureLayer(
         contributingWearables = listOf(WearableType.HAIR, WearableType.ALPHA),
         textureSlots = listOf(AvatarTextureSlots.HAIR, 24),
         baseRgba = intArrayOf(96, 72, 52, 255),
-    );
+    ),
+    ;
 
     companion object {
         fun fromBakeIndex(index: Int): BakedTextureLayer? = entries.firstOrNull { it.bakeIndex == index }
@@ -121,6 +122,7 @@ object WearableAssetParser {
                     typeCode = line.substringAfter("type ").trim().toIntOrNull() ?: -1
                     i++
                 }
+
                 line.startsWith("parameters ") -> {
                     val count = line.substringAfter("parameters ").trim().toIntOrNull() ?: 0
                     i++
@@ -136,6 +138,7 @@ object WearableAssetParser {
                         read++
                     }
                 }
+
                 line.startsWith("textures ") -> {
                     val count = line.substringAfter("textures ").trim().toIntOrNull() ?: 0
                     i++
@@ -153,6 +156,7 @@ object WearableAssetParser {
                         read++
                     }
                 }
+
                 else -> i++
             }
         }
@@ -169,20 +173,22 @@ object LegacyBakeHasher {
      */
     fun computeCacheHash(
         layer: BakedTextureLayer,
-        wearables: Map<WearableType, WornWearable>,
+        wearables: Map<WearableType, List<WornWearable>>,
         visualParams: ByteArray,
     ): UUID {
         val md = MessageDigest.getInstance("MD5")
         md.update("linkpoint-legacy-bake-v1".toByteArray(Charsets.UTF_8))
         md.update(layer.bakeIndex.toByte())
         for (type in layer.contributingWearables) {
-            val worn = wearables[type] ?: continue
-            md.update(type.code.toByte())
-            val effectiveId = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
-            val bb = ByteBuffer.allocate(16)
-            bb.putLong(effectiveId.mostSignificantBits)
-            bb.putLong(effectiveId.leastSignificantBits)
-            md.update(bb.array())
+            val wornList = wearables[type] ?: continue
+            for (worn in wornList) {
+                md.update(type.code.toByte())
+                val effectiveId = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
+                val bb = ByteBuffer.allocate(16)
+                bb.putLong(effectiveId.mostSignificantBits)
+                bb.putLong(effectiveId.leastSignificantBits)
+                md.update(bb.array())
+            }
         }
         if (visualParams.isNotEmpty()) {
             md.update(visualParams)
@@ -194,7 +200,7 @@ object LegacyBakeHasher {
 
     /** Compute `(bakeIndex, cacheHash)` pairs for all active legacy baked layers. */
     fun computeAllHashes(
-        wearables: Map<WearableType, WornWearable>,
+        wearables: Map<WearableType, List<WornWearable>>,
         visualParams: ByteArray,
     ): List<Pair<Int, UUID>> = BakedTextureLayer.entries.map { layer ->
         layer.bakeIndex to computeCacheHash(layer, wearables, visualParams)
@@ -297,18 +303,27 @@ object AvatarLayerCompositor {
                 when (sc) {
                     1 -> {
                         val g = sData[sIdx].toInt() and 0xFF
-                        sr = g; sg = g; sb = g; sa = 255
+                        sr = g
+                        sg = g
+                        sb = g
+                        sa = 255
                     }
+
                     2 -> {
                         val g = sData[sIdx].toInt() and 0xFF
-                        sr = g; sg = g; sb = g; sa = sData[sIdx + 1].toInt() and 0xFF
+                        sr = g
+                        sg = g
+                        sb = g
+                        sa = sData[sIdx + 1].toInt() and 0xFF
                     }
+
                     3 -> {
                         sr = sData[sIdx].toInt() and 0xFF
                         sg = sData[sIdx + 1].toInt() and 0xFF
                         sb = sData[sIdx + 2].toInt() and 0xFF
                         sa = 255
                     }
+
                     else -> {
                         sr = sData[sIdx].toInt() and 0xFF
                         sg = sData[sIdx + 1].toInt() and 0xFF

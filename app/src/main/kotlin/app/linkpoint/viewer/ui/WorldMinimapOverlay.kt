@@ -1,10 +1,8 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,8 +34,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,16 +56,126 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.AltitudeRelation
+import app.linkpoint.core.scene.MiniMapAvatarPip
 import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+internal object MinimapAccessibility {
+    const val REGION_CENTER_COORD = 128f
+
+    fun formatContentDescription(
+        selfPos: Vec3,
+        rlvaCanShowLocation: Boolean,
+        pipCount: Int,
+        zoomLabel: String,
+    ): String {
+        val avatarLabel = when (pipCount) {
+            0 -> "0 nearby avatars"
+            1 -> "1 nearby avatar"
+            else -> "$pipCount nearby avatars"
+        }
+        return if (rlvaCanShowLocation) {
+            "Mini-Map at ${selfPos.x.roundToInt()}, ${selfPos.y.roundToInt()}, zoom $zoomLabel, $avatarLabel"
+        } else {
+            "Mini-Map, zoom $zoomLabel, $avatarLabel"
+        }
+    }
+
+    fun formatStateDescription(
+        rotateWithCamera: Boolean,
+        activeWaypoint: WaypointTarget?,
+        rlvaCanShowLocation: Boolean,
+    ): String {
+        val orientation = if (rotateWithCamera) "Camera-up" else "North-up"
+        val waypointText = activeWaypoint?.let { wp ->
+            if (rlvaCanShowLocation) {
+                val target = wp.label?.takeIf { it.isNotBlank() } ?: "${wp.x.roundToInt()}, ${wp.y.roundToInt()}"
+                ", waypoint $target"
+            } else {
+                ", waypoint active"
+            }
+        } ?: ""
+        return "$orientation$waypointText"
+    }
+
+    fun findNearestPip(pips: List<MiniMapAvatarPip>, selfPos: Vec3): MiniMapAvatarPip? = pips.minByOrNull { pip ->
+        hypot((pip.x - selfPos.x).toDouble(), (pip.y - selfPos.y).toDouble())
+    }
+
+    fun buildMinimapCanvasSemantics(
+        description: String,
+        state: String,
+        nearestPip: MiniMapAvatarPip?,
+        onWalkToCenter: () -> Unit,
+        onTeleportToCenter: () -> Unit,
+        onWalkToNearest: ((MiniMapAvatarPip) -> Unit)? = null,
+        onTeleportToNearest: ((MiniMapAvatarPip) -> Unit)? = null,
+    ): SemanticsPropertyReceiver.() -> Unit = {
+        contentDescription = description
+        stateDescription = state
+        customActions = buildList {
+            add(
+                CustomAccessibilityAction("Walk to region center") {
+                    onWalkToCenter()
+                    true
+                },
+            )
+            add(
+                CustomAccessibilityAction("Teleport to region center") {
+                    onTeleportToCenter()
+                    true
+                },
+            )
+            if (nearestPip != null) {
+                val targetName = nearestPip.name.takeIf { it.isNotBlank() } ?: "nearest avatar"
+                if (onWalkToNearest != null) {
+                    add(
+                        CustomAccessibilityAction("Walk to $targetName") {
+                            onWalkToNearest(nearestPip)
+                            true
+                        },
+                    )
+                }
+                if (onTeleportToNearest != null) {
+                    add(
+                        CustomAccessibilityAction("Teleport to $targetName") {
+                            onTeleportToNearest(nearestPip)
+                            true
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    fun handleMinimapKeyEvent(
+        key: Key,
+        type: KeyEventType,
+        isShiftPressed: Boolean,
+        onWalk: () -> Unit,
+        onTeleport: () -> Unit,
+    ): Boolean {
+        if (type != KeyEventType.KeyDown) return false
+        return when (key) {
+            Key.Enter, Key.Spacebar, Key.DirectionCenter -> {
+                if (isShiftPressed) onTeleport() else onWalk()
+                true
+            }
+
+            else -> false
+        }
+    }
+}
 
 /**
  * Floating 3D Mini-Map HUD overlay modeled on Firestorm & Lumiya:
@@ -126,10 +247,80 @@ fun WorldMinimapOverlay(
                 }
             }
 
+            val nearestPip = remember(pips, selfPos) {
+                MinimapAccessibility.findNearestPip(pips, selfPos)
+            }
+            val minimapDescription = remember(selfPos, rlvaCanShowLocation, pips.size, state.zoom.label) {
+                MinimapAccessibility.formatContentDescription(
+                    selfPos = selfPos,
+                    rlvaCanShowLocation = rlvaCanShowLocation,
+                    pipCount = pips.size,
+                    zoomLabel = state.zoom.label,
+                )
+            }
+            val minimapState = remember(state.rotateWithCamera, state.activeWaypoint, rlvaCanShowLocation) {
+                MinimapAccessibility.formatStateDescription(
+                    rotateWithCamera = state.rotateWithCamera,
+                    activeWaypoint = state.activeWaypoint,
+                    rlvaCanShowLocation = rlvaCanShowLocation,
+                )
+            }
+
             Box(
                 modifier = Modifier
                     .size(160.dp)
                     .align(Alignment.CenterHorizontally)
+                    .focusable()
+                    .onKeyEvent { event ->
+                        MinimapAccessibility.handleMinimapKeyEvent(
+                            key = event.key,
+                            type = event.type,
+                            isShiftPressed = event.isShiftPressed,
+                            onWalk = {
+                                val target = nearestPip
+                                if (target != null) {
+                                    onTapWalk(target.x, target.y)
+                                } else {
+                                    onTapWalk(
+                                        MinimapAccessibility.REGION_CENTER_COORD,
+                                        MinimapAccessibility.REGION_CENTER_COORD,
+                                    )
+                                }
+                            },
+                            onTeleport = {
+                                val target = nearestPip
+                                if (target != null) {
+                                    onLongPressTeleport(target.x, target.y)
+                                } else {
+                                    onLongPressTeleport(
+                                        MinimapAccessibility.REGION_CENTER_COORD,
+                                        MinimapAccessibility.REGION_CENTER_COORD,
+                                    )
+                                }
+                            },
+                        )
+                    }
+                    .semantics(
+                        properties = MinimapAccessibility.buildMinimapCanvasSemantics(
+                            description = minimapDescription,
+                            state = minimapState,
+                            nearestPip = nearestPip,
+                            onWalkToCenter = {
+                                onTapWalk(
+                                    MinimapAccessibility.REGION_CENTER_COORD,
+                                    MinimapAccessibility.REGION_CENTER_COORD,
+                                )
+                            },
+                            onTeleportToCenter = {
+                                onLongPressTeleport(
+                                    MinimapAccessibility.REGION_CENTER_COORD,
+                                    MinimapAccessibility.REGION_CENTER_COORD,
+                                )
+                            },
+                            onWalkToNearest = { pip -> onTapWalk(pip.x, pip.y) },
+                            onTeleportToNearest = { pip -> onLongPressTeleport(pip.x, pip.y) },
+                        ),
+                    )
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onTap = { offset ->
@@ -222,6 +413,7 @@ fun WorldMinimapOverlay(
                         val pt = Offset(u * w, v * h)
                         when (pip.altitude) {
                             AltitudeRelation.LEVEL -> drawCircle(cs.secondary, radius = 4f, center = pt)
+
                             AltitudeRelation.ABOVE -> {
                                 val tri = Path().apply {
                                     moveTo(pt.x, pt.y - 5f)
@@ -231,6 +423,7 @@ fun WorldMinimapOverlay(
                                 }
                                 drawPath(tri, color = cs.secondary)
                             }
+
                             AltitudeRelation.BELOW -> {
                                 val tri = Path().apply {
                                     moveTo(pt.x, pt.y + 5f)

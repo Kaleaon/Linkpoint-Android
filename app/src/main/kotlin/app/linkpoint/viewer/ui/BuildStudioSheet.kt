@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
@@ -69,6 +70,7 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
 import app.linkpoint.core.scene.FaceAppearance
@@ -84,7 +86,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.resolveEditorState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -93,12 +94,15 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -140,6 +144,7 @@ fun BuildStudioSheet(
     val scope = rememberCoroutineScope()
     val propsMap by session.objectProperties.collectAsState()
     val taskInventories by session.taskInventories.collectAsState()
+    val taskInventoryStates by session.taskInventoryStates.collectAsState()
     val scriptStatusMap by session.scriptRunningStates.collectAsState()
     val inventoryState by session.inventory.collectAsState()
     val capabilities by session.capabilities.collectAsState()
@@ -926,6 +931,7 @@ fun BuildStudioSheet(
                 }
 
                 BuildStudioTab.CONTENTS -> if (selectedObject != null) {
+                    val loadState = objId?.let { taskInventoryStates[it] }
                     val items = objId?.let { taskInventories[it] }
                     val boxName = inspectInfo?.name?.ifBlank { null } ?: "Object #${selectedObject.localId}"
                     Row(
@@ -975,58 +981,56 @@ fun BuildStudioSheet(
                             ThemedButton(
                                 enabled = !copyingContents,
                                 onClick = {
-                                    scope.launch {
-                                        copyingContents = true
-                                        runCatching {
-                                            val parentId = session.receivedItemsOrObjectsFolderId()
-                                            val destFolderId = runCatching {
-                                                session.createInventoryFolderAsync(parentId, boxName)
-                                            }.getOrElse { parentId }
-                                            for (entry in items) {
-                                                session.copyTaskInventoryToFolder(selectedObject.localId, destFolderId, entry.itemId)
-                                                delay(40L)
-                                            }
-                                            runCatching { session.fetchInventoryFolder(destFolderId) }
-                                            statusMsg = "Copied ${items.size} item${if (items.size == 1) "" else "s"} to \"$boxName\""
-                                        }.onFailure { err ->
-                                            statusMsg = err.message ?: "Failed to copy contents to inventory"
-                                        }
-                                        copyingContents = false
-                                    }
+                                    host.unpackRezzedObject(selectedObject, boxName, alsoWear = false)
+                                    statusMsg = "Copying ${items.size} item${if (items.size == 1) "" else "s"} to Inventory…"
                                 },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("contents_copy_to_inventory"),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
-                                Text(stringResource(R.string.world_build_studio_copy_to_inventory))
+                                Text(stringResource(R.string.world_build_studio_copy_all_to_inventory))
                             }
                             ThemedButton(
                                 enabled = !copyingContents,
                                 onClick = {
                                     scope.launch {
                                         copyingContents = true
-                                        runCatching {
+                                        try {
                                             val parentId = session.receivedItemsOrObjectsFolderId()
                                             val destFolderId = runCatching {
                                                 session.createInventoryFolderAsync(parentId, boxName)
-                                            }.getOrElse { parentId }
+                                            }.getOrElse { err ->
+                                                if (err is CancellationException) throw err
+                                                parentId
+                                            }
                                             for (entry in items) {
                                                 session.copyTaskInventoryToFolder(selectedObject.localId, destFolderId, entry.itemId)
-                                                delay(40L)
+                                                delay(60L)
                                             }
-                                            delay(350L)
-                                            runCatching { session.fetchInventoryFolder(destFolderId) }
-                                            val worn = runCatching { session.wearFolderOutfitItems(destFolderId) }.getOrDefault(0)
+                                            repeat(4) {
+                                                delay(400L)
+                                                runCatching { session.fetchInventoryFolder(destFolderId) }.onFailure { err ->
+                                                    if (err is CancellationException) throw err
+                                                }
+                                                if (session.inventory.value.items[destFolderId].orEmpty().isNotEmpty()) return@repeat
+                                            }
+                                            val worn = runCatching { session.wearFolderOutfitItems(destFolderId) }.getOrElse { err ->
+                                                if (err is CancellationException) throw err
+                                                0
+                                            }
                                             statusMsg = if (worn > 0) {
                                                 "Copied to \"$boxName\" and wearing $worn item${if (worn == 1) "" else "s"}"
                                             } else {
                                                 "Copied ${items.size} item${if (items.size == 1) "" else "s"} to \"$boxName\""
                                             }
-                                        }.onFailure { err ->
+                                        } catch (err: CancellationException) {
+                                            throw err
+                                        } catch (err: Exception) {
                                             statusMsg = err.message ?: "Failed to copy & wear contents"
+                                        } finally {
+                                            copyingContents = false
                                         }
-                                        copyingContents = false
                                     }
                                 },
                                 modifier = Modifier
@@ -1038,7 +1042,40 @@ fun BuildStudioSheet(
                         }
                     }
                     when {
-                        items == null -> Text(
+                        loadState is TaskInventoryLoadState.Failed -> {
+                            Surface(
+                                color = cs.errorContainer,
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.fillMaxWidth().linkpointPoliteStatus().testTag("contents_error_banner"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = cs.onErrorContainer,
+                                    )
+                                    Text(
+                                        text = loadState.reason,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onErrorContainer,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    ThemedButton(
+                                        onClick = { session.requestTaskInventory(selectedObject.localId) },
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_retry"),
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                    ) {
+                                        Text(stringResource(R.string.action_retry), color = cs.onErrorContainer)
+                                    }
+                                }
+                            }
+                        }
+
+                        loadState is TaskInventoryLoadState.Loading || items == null -> Text(
                             stringResource(R.string.world_build_studio_loading_object_contents_from_simulator),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
@@ -1085,7 +1122,10 @@ fun BuildStudioSheet(
                                                 scope.launch {
                                                     runCatching { session.fetchAssetText(item.assetId!!, assetType = 7) }
                                                         .onSuccess { viewingNotecard = item.name to it }
-                                                        .onFailure { statusMsg = it.message ?: "Could not load notecard" }
+                                                        .onFailure { err ->
+                                                            if (err is CancellationException) throw err
+                                                            statusMsg = err.message ?: "Could not load notecard"
+                                                        }
                                                 }
                                             },
                                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_read_notecard"),
@@ -1094,13 +1134,8 @@ fun BuildStudioSheet(
                                     }
                                     IconButton(
                                         onClick = {
-                                            val destFolderId = session.receivedItemsOrObjectsFolderId()
-                                            runCatching {
-                                                session.copyTaskInventoryToFolder(selectedObject.localId, destFolderId, item.itemId)
-                                                statusMsg = "Copied ${item.name} to Inventory"
-                                            }.onFailure { err ->
-                                                statusMsg = err.message ?: "Failed to copy ${item.name}"
-                                            }
+                                            host.copyTaskItemToInventory(selectedObject, item)
+                                            statusMsg = "Copied ${item.name} to Inventory"
                                         },
                                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("contents_copy_item"),
                                     ) {
@@ -1338,10 +1373,11 @@ private fun ResponsiveAxisTripleRow(
 
 @Composable
 private fun FlagToggle(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        ThemedSwitch(checked = checked, onCheckedChange = onCheckedChange)
-        Text(label, style = MaterialTheme.typography.labelMedium)
-    }
+    ThemedSwitchRow(
+        title = label,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+    )
 }
 
 @Composable
@@ -1351,7 +1387,7 @@ private fun ShapeSlider(label: String, value: Float, range: ClosedFloatingPointR
         value = value.coerceIn(range.start, range.endInclusive),
         onValueChange = onValueChange,
         valueRange = range,
-        valueFormatter = { "%.2f".format(it) },
+        valueFormatter = { String.format(Locale.US, "%.2f", it) },
     )
 }
 

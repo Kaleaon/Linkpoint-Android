@@ -1,8 +1,8 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.env.AuroraAtmosphereFrame
-import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.StarField
 import app.linkpoint.core.env.WaterFog
 import app.linkpoint.core.env.resolveCloudBind
@@ -39,13 +39,24 @@ private fun f3(a: DoubleArray) = floatArrayOf(a[0].toFloat(), a[1].toFloat(), a[
  * four can never disagree.
  */
 internal fun setAtmosphereUniforms(mi: MaterialInstance, s: EnvSample) {
-    val sky = s.sky; val st = s.state
-    fun v(name: String, a: DoubleArray) { val f = f3(a); mi.setParameter(name, f[0], f[1], f[2]) }
-    v("uBlueHorizon", sky.blueHorizon); v("uBlueDensity", sky.blueDensity); v("uAmbient", sky.ambient)
-    v("uSunlight", sky.sunlightColor); v("uGlow", sky.glow); v("uLightNorm", st.lightDirection)
-    mi.setParameter("uHazeHorizon", sky.hazeHorizon.toFloat()); mi.setParameter("uHazeDensity", sky.hazeDensity.toFloat())
-    mi.setParameter("uDensityMultiplier", sky.densityMultiplier.toFloat()); mi.setParameter("uMaxY", sky.maxY.toFloat())
-    mi.setParameter("uCloudShadow", sky.cloudShadow.toFloat()); mi.setParameter("uSunUp", if (st.sunUp) 1f else 0f)
+    val sky = s.sky
+    val st = s.state
+    fun v(name: String, a: DoubleArray) {
+        val f = f3(a)
+        mi.setParameter(name, f[0], f[1], f[2])
+    }
+    v("uBlueHorizon", sky.blueHorizon)
+    v("uBlueDensity", sky.blueDensity)
+    v("uAmbient", sky.ambient)
+    v("uSunlight", sky.sunlightColor)
+    v("uGlow", sky.glow)
+    v("uLightNorm", st.lightDirection)
+    mi.setParameter("uHazeHorizon", sky.hazeHorizon.toFloat())
+    mi.setParameter("uHazeDensity", sky.hazeDensity.toFloat())
+    mi.setParameter("uDensityMultiplier", sky.densityMultiplier.toFloat())
+    mi.setParameter("uMaxY", sky.maxY.toFloat())
+    mi.setParameter("uCloudShadow", sky.cloudShadow.toFloat())
+    mi.setParameter("uSunUp", if (st.sunUp) 1f else 0f)
     mi.setParameter("uSunMoonGlow", st.sunMoonGlowFactor.toFloat())
 }
 
@@ -55,7 +66,9 @@ internal fun setAtmosphereUniforms(mi: MaterialInstance, s: EnvSample) {
  * environment. Parameters are named as in materials/sky.mat, stars.mat, clouds.mat and water.mat.
  */
 class EnvironmentRenderer(
-    private val engine: Engine, private val scene: Scene, private val materials: Materials,
+    private val engine: Engine,
+    private val scene: Scene,
+    private val materials: Materials,
     private val gpuTextures: GpuTextures,
 ) {
     private val skyMi: MaterialInstance = materials.sky.createInstance()
@@ -69,8 +82,8 @@ class EnvironmentRenderer(
     val currentRegionWaterHeight: Float get() = lastRegionWaterHeight
     private val cloudMi: MaterialInstance = materials.clouds.createInstance()
     private val starsMi: MaterialInstance = materials.stars.createInstance()
-    private val auroraSkyMi: MaterialInstance? = materials.auroraSky?.createInstance()
-    private val godRaysMi: MaterialInstance? = materials.godRays?.createInstance()
+    private var auroraSkyMi: MaterialInstance? = materials.auroraSky?.createInstance()
+    private var godRaysMi: MaterialInstance? = materials.godRays?.createInstance()
     private var skyEntity = 0
     private var skyVb: VertexBuffer? = null
     private var skyIb: IndexBuffer? = null
@@ -97,6 +110,7 @@ class EnvironmentRenderer(
     private var waterLayerVisible = true
     private var cloudsAndStarsVisible = true
     private var lastAppliedGodRaysStrength = 0f
+
     /** Whether the star field is currently in the scene: it is added on the
      * first successful bloom-texture bind and removed again if the bound id
      * moves to a map that has not landed yet, or while star_alpha is below
@@ -160,6 +174,7 @@ class EnvironmentRenderer(
             }
         }
     }
+
     /** Bloom-texture ids currently bound to uBloom / uBloomNext, so the bind
      * only re-issues when the bound id moves (same applied-id pattern as
      * WorldRenderer.refreshTextures). Null while the star field is off. */
@@ -167,6 +182,7 @@ class EnvironmentRenderer(
     private var appliedBloomTex: Texture? = null
     private var appliedBloomNext: UUID? = null
     private var appliedBloomNextTex: Texture? = null
+
     /** Sun/moon disc-texture ids currently bound to uSunTexture / uSunTextureNext /
      * uMoonTexture, so the bind only re-issues when the bound id moves (same
      * applied-id pattern as WorldRenderer.refreshTextures). Null while the
@@ -181,6 +197,7 @@ class EnvironmentRenderer(
     private var appliedMoonTex: Texture? = null
     private var sunDiscEnabled = false
     private var moonDiscEnabled = false
+
     /** Rainbow/halo texture ids currently bound to uRainbowTexture /
      * uHaloTexture, so the bind only re-issues when the bound id moves (same
      * applied-id pattern as WorldRenderer.refreshTextures). Null while the
@@ -192,11 +209,13 @@ class EnvironmentRenderer(
     private var appliedHaloTex: Texture? = null
     private var rainbowEnabled = false
     private var haloEnabled = false
+
     /** Whether the cloud renderable is currently in the scene: it is added on the first
      * successful noise-texture bind and removed again if the bound id moves to a map that
      * has not landed yet — the viewer draws nothing with a null noise texture, no
      * placeholder (design §6, clouds). */
     private var cloudInScene = false
+
     /** Noise-texture ids currently bound to uCloudNoise / uCloudNoiseNext, so the bind
      * only re-issues when the bound id moves (same applied-id pattern as
      * WorldRenderer.refreshTextures). Null while the cloud layer is off. */
@@ -205,6 +224,7 @@ class EnvironmentRenderer(
     private var appliedCloudNoiseNext: UUID? = null
     private var appliedCloudNoiseNextTex: Texture? = null
     private var appliedCloudBlend = -1.0
+
     /**
      * Accumulated cloud scroll delta (LLEnvironment::mCloudScrollDelta, design §6):
      * it persists across sky transitions so clouds do not jump when the sky changes,
@@ -214,6 +234,7 @@ class EnvironmentRenderer(
      */
     private var cloudScrollDelta = doubleArrayOf(0.0, 0.0)
     private var lastCloudTimeSeconds: Float? = null
+
     /**
      * Displacer cuts for the region water (Killer Frost water prims, spec §3
      * `d`/`x`/`k`; Phase 5 track, step (c)+(d)): the latest world-space cut
@@ -277,10 +298,16 @@ class EnvironmentRenderer(
         val (verts, idx) = icosphere(2)
         val vb = VertexBuffer.Builder().bufferCount(1).vertexCount(verts.size / 3)
             .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12).build(engine)
-        val vd = ByteBuffer.allocateDirect(verts.size * 4).order(ByteOrder.nativeOrder()).also { b -> verts.forEach { b.putFloat(it) }; b.flip() }
+        val vd = ByteBuffer.allocateDirect(verts.size * 4).order(ByteOrder.nativeOrder()).also { b ->
+            verts.forEach { b.putFloat(it) }
+            b.flip()
+        }
         vb.setBufferAt(engine, 0, vd)
         val ib = IndexBuffer.Builder().indexCount(idx.size).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
-        val id = ByteBuffer.allocateDirect(idx.size * 2).order(ByteOrder.nativeOrder()).also { b -> idx.forEach { b.putShort(it.toShort()) }; b.flip() }
+        val id = ByteBuffer.allocateDirect(idx.size * 2).order(ByteOrder.nativeOrder()).also { b ->
+            idx.forEach { b.putShort(it.toShort()) }
+            b.flip()
+        }
         ib.setBuffer(engine, id)
         val e = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
@@ -290,7 +317,9 @@ class EnvironmentRenderer(
             scene.addEntity(e)
             skyInScene = true
         }
-        skyEntity = e; skyVb = vb; skyIb = ib
+        skyEntity = e
+        skyVb = vb
+        skyIb = ib
     }
 
     /**
@@ -305,16 +334,24 @@ class EnvironmentRenderer(
         val (verts, idx) = icosphere(2)
         val vb = VertexBuffer.Builder().bufferCount(1).vertexCount(verts.size / 3)
             .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12).build(engine)
-        val vd = ByteBuffer.allocateDirect(verts.size * 4).order(ByteOrder.nativeOrder()).also { b -> verts.forEach { b.putFloat(it) }; b.flip() }
+        val vd = ByteBuffer.allocateDirect(verts.size * 4).order(ByteOrder.nativeOrder()).also { b ->
+            verts.forEach { b.putFloat(it) }
+            b.flip()
+        }
         vb.setBufferAt(engine, 0, vd)
         val ib = IndexBuffer.Builder().indexCount(idx.size).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
-        val id = ByteBuffer.allocateDirect(idx.size * 2).order(ByteOrder.nativeOrder()).also { b -> idx.forEach { b.putShort(it.toShort()) }; b.flip() }
+        val id = ByteBuffer.allocateDirect(idx.size * 2).order(ByteOrder.nativeOrder()).also { b ->
+            idx.forEach { b.putShort(it.toShort()) }
+            b.flip()
+        }
         ib.setBuffer(engine, id)
         val e = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, idx.size).material(0, cloudMi)
             .culling(false).priority(FilamentRenderPolicy.PRIORITY_CLOUDS).castShadows(false).receiveShadows(false).build(engine, e)
-        cloudEntity = e; cloudVb = vb; cloudIb = ib
+        cloudEntity = e
+        cloudVb = vb
+        cloudIb = ib
     }
 
     /**
@@ -334,32 +371,43 @@ class EnvironmentRenderer(
             .attribute(VertexBuffer.VertexAttribute.COLOR, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16)
             .attribute(VertexBuffer.VertexAttribute.UV0, 2, VertexBuffer.AttributeType.FLOAT2, 0, 8).build(engine)
         fun floatBuf(a: FloatArray) = ByteBuffer.allocateDirect(a.size * 4).order(ByteOrder.nativeOrder())
-            .also { b -> a.forEach { b.putFloat(it) }; b.flip() }
+            .also { b ->
+                a.forEach { b.putFloat(it) }
+                b.flip()
+            }
         vb.setBufferAt(engine, 0, floatBuf(quads.positions))
         vb.setBufferAt(engine, 1, floatBuf(quads.colors))
         vb.setBufferAt(engine, 2, floatBuf(quads.uvs))
         val ib = IndexBuffer.Builder().indexCount(quads.indices.size).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
         val id = ByteBuffer.allocateDirect(quads.indices.size * 2).order(ByteOrder.nativeOrder())
-            .also { b -> quads.indices.forEach { b.putShort(it.toShort()) }; b.flip() }
+            .also { b ->
+                quads.indices.forEach { b.putShort(it.toShort()) }
+                b.flip()
+            }
         ib.setBuffer(engine, id)
         val e = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, quads.indices.size).material(0, starsMi)
             .culling(false).priority(FilamentRenderPolicy.PRIORITY_STARS_AND_AURORA).castShadows(false).receiveShadows(false).build(engine, e)
-        starEntity = e; starVb = vb; starIb = ib
+        starEntity = e
+        starVb = vb
+        starIb = ib
     }
 
     private fun buildWater() {
-        val lo = 128f - 1536f; val hi = 128f + 1536f
+        val lo = 128f - 1536f
+        val hi = 128f + 1536f
         val vb = VertexBuffer.Builder().bufferCount(1).vertexCount(4)
             .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12).build(engine)
         val vd = ByteBuffer.allocateDirect(48).order(ByteOrder.nativeOrder())
         for ((x, y) in listOf(lo to lo, hi to lo, hi to hi, lo to hi)) vd.putFloat(x).putFloat(y).putFloat(0f)
-        vd.flip(); vb.setBufferAt(engine, 0, vd)
+        vd.flip()
+        vb.setBufferAt(engine, 0, vd)
         val ib = IndexBuffer.Builder().indexCount(6).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
         val id = ByteBuffer.allocateDirect(12).order(ByteOrder.nativeOrder())
         for (i in shortArrayOf(0, 1, 2, 0, 2, 3)) id.putShort(i)
-        id.flip(); ib.setBuffer(engine, id)
+        id.flip()
+        ib.setBuffer(engine, id)
         val e = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(Box(128f, 128f, 0f, 1536f, 1536f, 1f))
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, 6).material(0, waterDriver.waterMi)
@@ -372,7 +420,9 @@ class EnvironmentRenderer(
             scene.addEntity(e)
             waterInScene = true
         }
-        waterEntity = e; waterVb = vb; waterIb = ib
+        waterEntity = e
+        waterVb = vb
+        waterIb = ib
     }
 
     private fun buildAuroraSky() {
@@ -380,16 +430,24 @@ class EnvironmentRenderer(
         val (verts, idx) = icosphere(2)
         val vb = VertexBuffer.Builder().bufferCount(1).vertexCount(verts.size / 3)
             .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12).build(engine)
-        val vd = ByteBuffer.allocateDirect(verts.size * 4).order(ByteOrder.nativeOrder()).also { b -> verts.forEach { b.putFloat(it) }; b.flip() }
+        val vd = ByteBuffer.allocateDirect(verts.size * 4).order(ByteOrder.nativeOrder()).also { b ->
+            verts.forEach { b.putFloat(it) }
+            b.flip()
+        }
         vb.setBufferAt(engine, 0, vd)
         val ib = IndexBuffer.Builder().indexCount(idx.size).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
-        val id = ByteBuffer.allocateDirect(idx.size * 2).order(ByteOrder.nativeOrder()).also { b -> idx.forEach { b.putShort(it.toShort()) }; b.flip() }
+        val id = ByteBuffer.allocateDirect(idx.size * 2).order(ByteOrder.nativeOrder()).also { b ->
+            idx.forEach { b.putShort(it.toShort()) }
+            b.flip()
+        }
         ib.setBuffer(engine, id)
         val e = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, idx.size).material(0, mi)
             .culling(false).priority(FilamentRenderPolicy.PRIORITY_STARS_AND_AURORA).castShadows(false).receiveShadows(false).build(engine, e)
-        auroraSkyEntity = e; auroraSkyVb = vb; auroraSkyIb = ib
+        auroraSkyEntity = e
+        auroraSkyVb = vb
+        auroraSkyIb = ib
     }
 
     private fun buildGodRays() {
@@ -402,14 +460,23 @@ class EnvironmentRenderer(
             .attribute(VertexBuffer.VertexAttribute.UV0, 1, VertexBuffer.AttributeType.FLOAT2, 0, 8)
             .build(engine)
         val pBuf = ByteBuffer.allocateDirect(verts.size * 4).order(ByteOrder.nativeOrder())
-            .also { b -> verts.forEach { b.putFloat(it) }; b.flip() }
+            .also { b ->
+                verts.forEach { b.putFloat(it) }
+                b.flip()
+            }
         val uBuf = ByteBuffer.allocateDirect(uvs.size * 4).order(ByteOrder.nativeOrder())
-            .also { b -> uvs.forEach { b.putFloat(it) }; b.flip() }
+            .also { b ->
+                uvs.forEach { b.putFloat(it) }
+                b.flip()
+            }
         vb.setBufferAt(engine, 0, pBuf)
         vb.setBufferAt(engine, 1, uBuf)
         val ib = IndexBuffer.Builder().indexCount(idx.size).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
         val iBuf = ByteBuffer.allocateDirect(idx.size * 2).order(ByteOrder.nativeOrder())
-            .also { b -> idx.forEach { b.putShort(it.toShort()) }; b.flip() }
+            .also { b ->
+                idx.forEach { b.putShort(it.toShort()) }
+                b.flip()
+            }
         ib.setBuffer(engine, iBuf)
         val e = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
@@ -418,7 +485,27 @@ class EnvironmentRenderer(
             // Keep sky god rays out of the refraction pass.
             .layerMask(WaterRenderLayers.WATER_LAYER_SELECT, WaterRenderLayers.WATER_LAYER_VALUES)
             .build(engine, e)
-        godRaysEntity = e; godRaysVb = vb; godRaysIb = ib
+        godRaysEntity = e
+        godRaysVb = vb
+        godRaysIb = ib
+    }
+
+    private fun ensureAuroraSkyReady(): MaterialInstance? {
+        auroraSkyMi?.let { return it }
+        val mat = materials.auroraSky ?: return null
+        val mi = mat.createInstance()
+        auroraSkyMi = mi
+        buildAuroraSky()
+        return mi
+    }
+
+    private fun ensureGodRaysReady(): MaterialInstance? {
+        godRaysMi?.let { return it }
+        val mat = materials.godRays ?: return null
+        val mi = mat.createInstance()
+        godRaysMi = mi
+        buildGodRays()
+        return mi
     }
 
     /** Update per-frame sky aurora curtains and sun/moon radial god-ray uniforms + visibility. */
@@ -430,8 +517,9 @@ class EnvironmentRenderer(
         effectiveAuroraStrength: Float = aurora.auroraStrength,
         effectiveGodRaysStrength: Float = aurora.godRaysStrength,
     ) {
-        val auroraMi = auroraSkyMi
-        if (showSky && skyLayerVisible && auroraMi != null && auroraSkyEntity != 0 && effectiveAuroraStrength > 0.005f) {
+        val wantAurora = showSky && skyLayerVisible && effectiveAuroraStrength > 0.005f
+        val auroraMi = if (wantAurora) ensureAuroraSkyReady() else auroraSkyMi
+        if (wantAurora && auroraMi != null && auroraSkyEntity != 0) {
             if (!auroraSkyInScene) {
                 scene.addEntity(auroraSkyEntity)
                 auroraSkyInScene = true
@@ -446,8 +534,9 @@ class EnvironmentRenderer(
             auroraSkyInScene = false
         }
 
-        val raysMi = godRaysMi
-        if (showSky && skyLayerVisible && raysMi != null && godRaysEntity != 0 && effectiveGodRaysStrength > 0.005f) {
+        val wantGodRays = showSky && skyLayerVisible && effectiveGodRaysStrength > 0.005f
+        val raysMi = if (wantGodRays) ensureGodRaysReady() else godRaysMi
+        if (wantGodRays && raysMi != null && godRaysEntity != 0) {
             if (!godRaysInScene) {
                 scene.addEntity(godRaysEntity)
                 godRaysInScene = true
@@ -470,19 +559,27 @@ class EnvironmentRenderer(
     /** Apply a new environment sample. [waterHeight] is the region's water level, [camera] the eye position. */
     fun update(s: EnvSample, waterHeight: Float, camera: FloatArray, timeSeconds: Float, pixelAngle: Float, lighting: Lighting) {
         setAtmosphereUniforms(skyMi, s)
-        val sky = s.sky; val st = s.state
-        fun v(name: String, a: DoubleArray) { val f = f3(a); skyMi.setParameter(name, f[0], f[1], f[2]) }
-        v("uSunDir", st.sunDirection); v("uMoonDir", st.moonDirection)
+        val sky = s.sky
+        val st = s.state
+        fun v(name: String, a: DoubleArray) {
+            val f = f3(a)
+            skyMi.setParameter(name, f[0], f[1], f[2])
+        }
+        v("uSunDir", st.sunDirection)
+        v("uMoonDir", st.moonDirection)
         // The disc size is the sun/moon scale (LLSettingsSky sun_scale/moon_scale); the shader
         // turns it into the viewer's angular half-size (0.05 / 0.045 × scale, llvosky.cpp:72-73).
-        skyMi.setParameter("uSunScale", sky.sunScale.toFloat()); skyMi.setParameter("uMoonScale", sky.moonScale.toFloat())
-        skyMi.setParameter("uMoonBrightness", sky.moonBrightness.toFloat()); skyMi.setParameter("uMoonUp", if (st.moonUp) 1f else 0f)
+        skyMi.setParameter("uSunScale", sky.sunScale.toFloat())
+        skyMi.setParameter("uMoonScale", sky.moonScale.toFloat())
+        skyMi.setParameter("uMoonBrightness", sky.moonBrightness.toFloat())
+        skyMi.setParameter("uMoonUp", if (st.moonUp) 1f else 0f)
         bindSunMoonTextures(s)
         bindRainbowHaloTextures(s)
 
         setAtmosphereUniforms(cloudMi, s)
         val c = s.sky
-        val cd = f3(c.cloudColor); cloudMi.setParameter("uCloudColor", cd[0], cd[1], cd[2])
+        val cd = f3(c.cloudColor)
+        cloudMi.setParameter("uCloudColor", cd[0], cd[1], cd[2])
         // Scroll fold (design §6, CLOUD_SCROLL resolved): the accumulated delta is
         // folded into the bound d1.xy with x negated — there is no scroll uniform in
         // the viewer; the shader's `uv1 += d1.xy` is the only consumer. The delta
@@ -597,7 +694,10 @@ class EnvironmentRenderer(
         val nxt = if (s.skyNext.cloudId != s.sky.cloudId) gpuTextures.get(s.skyNext.cloudId) else cur
         val bind = resolveCloudBind(s.sky.cloudId, s.skyNext.cloudId, cur != null, nxt != null, s.sky.cloudScrollRate, s.skyBlend)
         if (bind.bind) {
-            if (!cloudInScene) { scene.addEntity(cloudEntity); cloudInScene = true }
+            if (!cloudInScene) {
+                scene.addEntity(cloudEntity)
+                cloudInScene = true
+            }
             val curTex = cur!!.texture
             val nxtTex = (nxt ?: cur).texture
             if (appliedCloudNoise != bind.currentId || appliedCloudNoiseTex !== curTex) {
@@ -619,8 +719,10 @@ class EnvironmentRenderer(
             cloudMi.setParameter("uCloudNoise", materials.white, materials.sampler)
             cloudMi.setParameter("uCloudNoiseNext", materials.white, materials.sampler)
             cloudInScene = false
-            appliedCloudNoise = null; appliedCloudNoiseTex = null
-            appliedCloudNoiseNext = null; appliedCloudNoiseNextTex = null
+            appliedCloudNoise = null
+            appliedCloudNoiseTex = null
+            appliedCloudNoiseNext = null
+            appliedCloudNoiseNextTex = null
             appliedCloudBlend = -1.0
         }
     }
@@ -658,7 +760,10 @@ class EnvironmentRenderer(
         val nxt = if (s.skyNext.bloomId != s.sky.bloomId) gpuTextures.get(s.skyNext.bloomId) else cur
         val bind = resolveStarBind(s.sky.bloomId, s.skyNext.bloomId, cur != null, nxt != null, alpha)
         if (bind.bind) {
-            if (!starInScene) { scene.addEntity(starEntity); starInScene = true }
+            if (!starInScene) {
+                scene.addEntity(starEntity)
+                starInScene = true
+            }
             val curTex = cur!!.texture
             val nxtTex = (nxt ?: cur).texture
             if (appliedBloom != bind.currentId || appliedBloomTex !== curTex) {
@@ -679,8 +784,10 @@ class EnvironmentRenderer(
             starsMi.setParameter("uBloom", materials.white, materials.sampler)
             starsMi.setParameter("uBloomNext", materials.white, materials.sampler)
             starInScene = false
-            appliedBloom = null; appliedBloomTex = null
-            appliedBloomNext = null; appliedBloomNextTex = null
+            appliedBloom = null
+            appliedBloomTex = null
+            appliedBloomNext = null
+            appliedBloomNextTex = null
         }
     }
 
@@ -705,6 +812,7 @@ class EnvironmentRenderer(
             s.sky.sunId, s.skyNext.sunId, sunCurTex != null, sunNxtTex != null, s.state.sunUp, s.skyBlend,
             s.sky.moonId, moonCurTex != null, s.state.moonUp,
         )
+
         // The resolver's ids name the textures to bind: in the tex_b-only branch the "current"
         // id IS the next sky's id, so the texture is looked up by id, not by slot.
         fun sunTexFor(id: UUID?) = when (id) {
@@ -729,14 +837,19 @@ class EnvironmentRenderer(
                 skyMi.setParameter("uSunBlend", bind.sunBlend.toFloat())
                 appliedSunBlend = bind.sunBlend
             }
-            if (!sunDiscEnabled) { skyMi.setParameter("uUseSunTexture", 1f); sunDiscEnabled = true }
+            if (!sunDiscEnabled) {
+                skyMi.setParameter("uUseSunTexture", 1f)
+                sunDiscEnabled = true
+            }
         } else if (sunDiscEnabled) {
             skyMi.setParameter("uSunTexture", materials.white, materials.sampler)
             skyMi.setParameter("uSunTextureNext", materials.white, materials.sampler)
             skyMi.setParameter("uUseSunTexture", 0f)
             sunDiscEnabled = false
-            appliedSun = null; appliedSunTex = null
-            appliedSunNext = null; appliedSunNextTex = null
+            appliedSun = null
+            appliedSunTex = null
+            appliedSunNext = null
+            appliedSunNextTex = null
             appliedSunBlend = -1.0
         }
         if (bind.bindMoon) {
@@ -746,11 +859,16 @@ class EnvironmentRenderer(
                 appliedMoon = bind.moonCurrentId
                 appliedMoonTex = moonTex
             }
-            if (!moonDiscEnabled) { skyMi.setParameter("uUseMoonTexture", 1f); moonDiscEnabled = true }
+            if (!moonDiscEnabled) {
+                skyMi.setParameter("uUseMoonTexture", 1f)
+                moonDiscEnabled = true
+            }
         } else if (moonDiscEnabled) {
             skyMi.setParameter("uMoonTexture", materials.white, materials.sampler)
             skyMi.setParameter("uUseMoonTexture", 0f)
-            moonDiscEnabled = false; appliedMoon = null; appliedMoonTex = null
+            moonDiscEnabled = false
+            appliedMoon = null
+            appliedMoonTex = null
         }
     }
 
@@ -785,11 +903,16 @@ class EnvironmentRenderer(
                 appliedRainbow = bind.rainbowId
                 appliedRainbowTex = rTex
             }
-            if (!rainbowEnabled) { skyMi.setParameter("uUseRainbowTexture", 1f); rainbowEnabled = true }
+            if (!rainbowEnabled) {
+                skyMi.setParameter("uUseRainbowTexture", 1f)
+                rainbowEnabled = true
+            }
         } else if (rainbowEnabled) {
             skyMi.setParameter("uRainbowTexture", materials.white, materials.sampler)
             skyMi.setParameter("uUseRainbowTexture", 0f)
-            rainbowEnabled = false; appliedRainbow = null; appliedRainbowTex = null
+            rainbowEnabled = false
+            appliedRainbow = null
+            appliedRainbowTex = null
         }
         if (bind.bindHalo) {
             val hTex = haloTex!!.texture
@@ -798,11 +921,16 @@ class EnvironmentRenderer(
                 appliedHalo = bind.haloId
                 appliedHaloTex = hTex
             }
-            if (!haloEnabled) { skyMi.setParameter("uUseHaloTexture", 1f); haloEnabled = true }
+            if (!haloEnabled) {
+                skyMi.setParameter("uUseHaloTexture", 1f)
+                haloEnabled = true
+            }
         } else if (haloEnabled) {
             skyMi.setParameter("uHaloTexture", materials.white, materials.sampler)
             skyMi.setParameter("uUseHaloTexture", 0f)
-            haloEnabled = false; appliedHalo = null; appliedHaloTex = null
+            haloEnabled = false
+            appliedHalo = null
+            appliedHaloTex = null
         }
     }
 
@@ -865,7 +993,10 @@ class EnvironmentRenderer(
             appliedMoonTex = replacement
             if (replacement == null) {
                 appliedMoon = null
-                if (moonDiscEnabled) { skyMi.setParameter("uUseMoonTexture", 0f); moonDiscEnabled = false }
+                if (moonDiscEnabled) {
+                    skyMi.setParameter("uUseMoonTexture", 0f)
+                    moonDiscEnabled = false
+                }
             }
         }
         if (appliedRainbowTex === oldTexture) {
@@ -873,7 +1004,10 @@ class EnvironmentRenderer(
             appliedRainbowTex = replacement
             if (replacement == null) {
                 appliedRainbow = null
-                if (rainbowEnabled) { skyMi.setParameter("uUseRainbowTexture", 0f); rainbowEnabled = false }
+                if (rainbowEnabled) {
+                    skyMi.setParameter("uUseRainbowTexture", 0f)
+                    rainbowEnabled = false
+                }
             }
         }
         if (appliedHaloTex === oldTexture) {
@@ -881,7 +1015,10 @@ class EnvironmentRenderer(
             appliedHaloTex = replacement
             if (replacement == null) {
                 appliedHalo = null
-                if (haloEnabled) { skyMi.setParameter("uUseHaloTexture", 0f); haloEnabled = false }
+                if (haloEnabled) {
+                    skyMi.setParameter("uUseHaloTexture", 0f)
+                    haloEnabled = false
+                }
             }
         }
     }
@@ -889,37 +1026,56 @@ class EnvironmentRenderer(
     fun destroy() {
         if (skyEntity != 0) {
             if (skyInScene) scene.remove(skyEntity)
-            engine.destroyEntity(skyEntity); EntityManager.get().destroy(skyEntity)
+            engine.destroyEntity(skyEntity)
+            EntityManager.get().destroy(skyEntity)
         }
         if (waterEntity != 0) {
             if (waterInScene) scene.remove(waterEntity)
-            engine.destroyEntity(waterEntity); EntityManager.get().destroy(waterEntity)
+            engine.destroyEntity(waterEntity)
+            EntityManager.get().destroy(waterEntity)
         }
         if (cloudEntity != 0) {
             if (cloudInScene) scene.remove(cloudEntity)
-            engine.destroyEntity(cloudEntity); EntityManager.get().destroy(cloudEntity)
+            engine.destroyEntity(cloudEntity)
+            EntityManager.get().destroy(cloudEntity)
         }
         if (starEntity != 0) {
             if (starInScene) scene.remove(starEntity)
-            engine.destroyEntity(starEntity); EntityManager.get().destroy(starEntity)
+            engine.destroyEntity(starEntity)
+            EntityManager.get().destroy(starEntity)
         }
         if (auroraSkyEntity != 0) {
             if (auroraSkyInScene) scene.remove(auroraSkyEntity)
-            engine.destroyEntity(auroraSkyEntity); EntityManager.get().destroy(auroraSkyEntity)
+            engine.destroyEntity(auroraSkyEntity)
+            EntityManager.get().destroy(auroraSkyEntity)
         }
         if (godRaysEntity != 0) {
             if (godRaysInScene) scene.remove(godRaysEntity)
-            engine.destroyEntity(godRaysEntity); EntityManager.get().destroy(godRaysEntity)
+            engine.destroyEntity(godRaysEntity)
+            EntityManager.get().destroy(godRaysEntity)
         }
-        skyInScene = false; waterInScene = false; cloudInScene = false; starInScene = false
-        auroraSkyInScene = false; godRaysInScene = false
-        skyVb?.let { engine.destroyVertexBuffer(it) }; skyIb?.let { engine.destroyIndexBuffer(it) }
-        waterVb?.let { engine.destroyVertexBuffer(it) }; waterIb?.let { engine.destroyIndexBuffer(it) }
-        cloudVb?.let { engine.destroyVertexBuffer(it) }; cloudIb?.let { engine.destroyIndexBuffer(it) }
-        starVb?.let { engine.destroyVertexBuffer(it) }; starIb?.let { engine.destroyIndexBuffer(it) }
-        auroraSkyVb?.let { engine.destroyVertexBuffer(it) }; auroraSkyIb?.let { engine.destroyIndexBuffer(it) }
-        godRaysVb?.let { engine.destroyVertexBuffer(it) }; godRaysIb?.let { engine.destroyIndexBuffer(it) }
-        engine.destroyMaterialInstance(skyMi); waterDriver.destroy(); engine.destroyMaterialInstance(cloudMi); engine.destroyMaterialInstance(starsMi)
+        skyInScene = false
+        waterInScene = false
+        cloudInScene = false
+        starInScene = false
+        auroraSkyInScene = false
+        godRaysInScene = false
+        skyVb?.let { engine.destroyVertexBuffer(it) }
+        skyIb?.let { engine.destroyIndexBuffer(it) }
+        waterVb?.let { engine.destroyVertexBuffer(it) }
+        waterIb?.let { engine.destroyIndexBuffer(it) }
+        cloudVb?.let { engine.destroyVertexBuffer(it) }
+        cloudIb?.let { engine.destroyIndexBuffer(it) }
+        starVb?.let { engine.destroyVertexBuffer(it) }
+        starIb?.let { engine.destroyIndexBuffer(it) }
+        auroraSkyVb?.let { engine.destroyVertexBuffer(it) }
+        auroraSkyIb?.let { engine.destroyIndexBuffer(it) }
+        godRaysVb?.let { engine.destroyVertexBuffer(it) }
+        godRaysIb?.let { engine.destroyIndexBuffer(it) }
+        engine.destroyMaterialInstance(skyMi)
+        waterDriver.destroy()
+        engine.destroyMaterialInstance(cloudMi)
+        engine.destroyMaterialInstance(starsMi)
         auroraSkyMi?.let { engine.destroyMaterialInstance(it) }
         godRaysMi?.let { engine.destroyMaterialInstance(it) }
     }
@@ -932,7 +1088,10 @@ class EnvironmentRenderer(
             doubleArrayOf(0.0, -1.0, t), doubleArrayOf(0.0, 1.0, t), doubleArrayOf(0.0, -1.0, -t), doubleArrayOf(0.0, 1.0, -t),
             doubleArrayOf(t, 0.0, -1.0), doubleArrayOf(t, 0.0, 1.0), doubleArrayOf(-t, 0.0, -1.0), doubleArrayOf(-t, 0.0, 1.0),
         )
-        fun norm(v: DoubleArray): DoubleArray { val l = sqrt(v.sumOf { it * it }); return DoubleArray(3) { v[it] / l } }
+        fun norm(v: DoubleArray): DoubleArray {
+            val l = sqrt(v.sumOf { it * it })
+            return DoubleArray(3) { v[it] / l }
+        }
         val verts = ArrayList(seed.map(::norm))
         var faces = listOf(
             intArrayOf(0, 11, 5), intArrayOf(0, 5, 1), intArrayOf(0, 1, 7), intArrayOf(0, 7, 10), intArrayOf(0, 10, 11),
@@ -944,18 +1103,30 @@ class EnvironmentRenderer(
             val cache = HashMap<Long, Int>()
             fun mid(a: Int, b: Int): Int {
                 val key = if (a < b) a.toLong() * 100000 + b else b.toLong() * 100000 + a
-                return cache.getOrPut(key) { verts.add(norm(DoubleArray(3) { (verts[a][it] + verts[b][it]) / 2 })); verts.size - 1 }
+                return cache.getOrPut(key) {
+                    verts.add(norm(DoubleArray(3) { (verts[a][it] + verts[b][it]) / 2 }))
+                    verts.size - 1
+                }
             }
             val next = ArrayList<IntArray>()
             for ((a, b, c) in faces.map { Triple(it[0], it[1], it[2]) }) {
-                val ab = mid(a, b); val bc = mid(b, c); val ca = mid(c, a)
-                next += intArrayOf(a, ab, ca); next += intArrayOf(b, bc, ab); next += intArrayOf(c, ca, bc); next += intArrayOf(ab, bc, ca)
+                val ab = mid(a, b)
+                val bc = mid(b, c)
+                val ca = mid(c, a)
+                next += intArrayOf(a, ab, ca)
+                next += intArrayOf(b, bc, ab)
+                next += intArrayOf(c, ca, bc)
+                next += intArrayOf(ab, bc, ca)
             }
             faces = next
         }
         val out = FloatArray(verts.size * 3) { verts[it / 3][it % 3].toFloat() }
         val idx = IntArray(faces.size * 3)
-        for ((i, f) in faces.withIndex()) { idx[i * 3] = f[0]; idx[i * 3 + 1] = f[2]; idx[i * 3 + 2] = f[1] }
+        for ((i, f) in faces.withIndex()) {
+            idx[i * 3] = f[0]
+            idx[i * 3 + 1] = f[2]
+            idx[i * 3 + 2] = f[1]
+        }
         return out to idx
     }
 }

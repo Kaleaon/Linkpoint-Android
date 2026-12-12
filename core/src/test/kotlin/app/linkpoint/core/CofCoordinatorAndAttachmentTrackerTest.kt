@@ -452,7 +452,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         wearables = listOf(WornWearable(WearableType.PANTS, pantsItem.id, pantsItem.assetId!!)),
                     ),
                 )
-                waitUntil { session.wornWearables.value[WearableType.PANTS]?.itemId == pantsItem.id }
+                waitUntil { session.wornWearables.value[WearableType.PANTS]?.firstOrNull()?.itemId == pantsItem.id }
                 markFolderUnloaded(session, cofId)
                 sim.events.clear()
                 assertTrue(session.takeOffWearableItem(pantsItem.id))
@@ -580,7 +580,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         wearables = listOf(WornWearable(WearableType.SHIRT, existingShirt.id, existingShirt.assetId!!)),
                     ),
                 )
-                waitUntil { session.wornWearables.value[WearableType.SHIRT]?.itemId == existingShirt.id }
+                waitUntil { session.wornWearables.value[WearableType.SHIRT]?.firstOrNull()?.itemId == existingShirt.id }
                 assertTrue(session.takeOffWearable(WearableType.SHIRT))
                 waitUntil { notices.any { it is ViewerNotice.Error } }
                 val cofAfterFailedDelete = session.inventory.value.items[cofId].orEmpty()
@@ -770,12 +770,12 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 waitUntil { unlockedHandAttachId in sim.detachedAttachments }
 
                 // 1) Locked jacket is preserved (not stripped and not overwritten by incomingJacket).
-                assertEquals(lockedJacketId, session.wornWearables.value[WearableType.JACKET]?.itemId)
+                assertEquals(lockedJacketId, session.wornWearables.value[WearableType.JACKET]?.firstOrNull()?.itemId)
                 // 2) Unlocked shirt is stripped, incoming pants is worn, mandatory body parts preserved.
                 assertNull(session.wornWearables.value[WearableType.SHIRT])
-                assertEquals(incomingPantsId, session.wornWearables.value[WearableType.PANTS]?.itemId)
-                assertEquals(shapeId, session.wornWearables.value[WearableType.SHAPE]?.itemId)
-                assertEquals(skinId, session.wornWearables.value[WearableType.SKIN]?.itemId)
+                assertEquals(incomingPantsId, session.wornWearables.value[WearableType.PANTS]?.singleOrNull()?.itemId)
+                assertEquals(shapeId, session.wornWearables.value[WearableType.SHAPE]?.singleOrNull()?.itemId)
+                assertEquals(skinId, session.wornWearables.value[WearableType.SKIN]?.singleOrNull()?.itemId)
 
                 // 3) Locked neck attachment was NOT detached and its COF link was NOT deleted.
                 assertFalse("Locked neck attachment must not be detached", lockedNeckAttachId in sim.detachedAttachments)

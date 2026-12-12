@@ -1,12 +1,12 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.viewer.UnpackProgressState
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class ShoppingSheetsAndUnpackTest {
 
@@ -170,12 +170,13 @@ class ShoppingSheetsAndUnpackTest {
         assertTrue(buySheetSrc.contains("object_buy_contents_retry"))
         assertTrue(buySheetSrc.contains("ObjectBuySheetLogic.canConfirmPurchase("))
 
-        // InfoScreens: Edit Notecard gates editor on fetchNotecardText success, and no duplicate Add Layer
+        // InfoScreens: Edit Notecard gates editor on fetchNotecardText success, and Add Layer is gated on stackable slots
         assertFalse(infoSrc.contains("getOrDefault(\"\")"))
         assertTrue(infoSrc.contains("inventory_notecard_edit_load_modal"))
         assertTrue(infoSrc.contains("inventory_notecard_edit_retry"))
-        assertFalse(infoSrc.contains("inventory_sheet_add_layer"))
-        assertFalse(infoSrc.contains("\"Add Layer\""))
+        assertTrue(infoSrc.contains("inventory_sheet_add_layer"))
+        assertTrue(infoSrc.contains("wt.isStackable"))
+        assertTrue(infoSrc.contains("wearItem(item, replace = false)"))
 
         // GridSplashPanel: preserves fetchGridLiveInfo errors and handles SlurlWebView browser launch failures
         assertFalse(gridSplashSrc.contains("fetchGridLiveInfo(grid) }.getOrNull()"))

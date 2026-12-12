@@ -160,26 +160,32 @@ import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
-import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.CapturedSnapshot
+import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.RenderBackendProbe
+import app.linkpoint.viewer.world.RenderBackendStatus
+import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderFallbackReason
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
+import app.linkpoint.viewer.world.StagedMaterialPreloader
 import app.linkpoint.viewer.world.WorldRenderEngine
+import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
@@ -194,7 +200,7 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, EEP_EDITOR, POSER, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, LOVENSE_CONTROL, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
+private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, EEP_EDITOR, POSER, BODY_SHAPE, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, LOVENSE_CONTROL, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
 
 @Composable
 internal fun RenderFallbackReason.formatLocalized(): String = when (this) {
@@ -225,44 +231,84 @@ fun WorldScreen(
     val renderEngineBackend by host.renderEngineBackend.collectAsState()
     val renderBackendStatus by host.renderBackendStatus.collectAsState()
     val engineHolder = remember { arrayOfNulls<WorldRenderEngine>(1) }
-    val engineSelection = remember(renderEngineBackend) {
-        val previous = engineHolder[0]
-        RenderBackendProbe.createEngineWithFallback(
-            requested = renderEngineBackend,
-            context = ctx,
-            session = host.session,
-            meshes = host.meshes,
-            textureFetcher = host.textures,
-            sculpts = host.sculpts,
-            materialFetcher = host.materials,
-            legacyMaterialFetcher = host.legacyMaterials,
-            animFetcher = host.animations,
-            predictivePreloader = host.predictivePreloader,
-            sharedResourcePool = host.sharedRenderPool,
-        ).also { (engine, _) ->
-            engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
-                host.soundController.updateCameraPose(eye, center, avatarPos)
-                host.session.updateCameraPose(eye, center)
+    val composedRendererHolder = remember { arrayOfNulls<WorldRenderEngine>(1) }
+    var engineSelection by remember { mutableStateOf<Pair<WorldRenderEngine, RenderBackendStatus>?>(null) }
+
+    LaunchedEffect(renderEngineBackend) {
+        val (glesMajor, glesMinor) = RenderBackendProbe.detectDeviceGlEsVersion(ctx)
+        val preFlight = RenderBackendProbe.evaluatePreFlight(renderEngineBackend, glesMajor, glesMinor)
+        val needsCorePreload = preFlight.activeBackend == RenderEngineBackend.FILAMENT
+        StagedMaterialPreloader.initializeAndStageOptional<Pair<WorldRenderEngine, RenderBackendStatus>>(
+            needsCorePreload = needsCorePreload,
+            preloadCore = { MobileMaterialCompiler.prepareCoreMaterialPayloads(ctx) },
+            createEngine = { corePayloads ->
+                val previous = engineHolder[0]
+                RenderBackendProbe.createEngineWithFallback(
+                    requested = renderEngineBackend,
+                    context = ctx,
+                    session = host.session,
+                    meshes = host.meshes,
+                    textureFetcher = host.textures,
+                    sculpts = host.sculpts,
+                    materialFetcher = host.materials,
+                    legacyMaterialFetcher = host.legacyMaterials,
+                    animFetcher = host.animations,
+                    predictivePreloader = host.predictivePreloader,
+                    sharedResourcePool = host.sharedRenderPool,
+                    preloadedCorePayloads = corePayloads,
+                    deferOptionalMaterials = corePayloads != null,
+                ).also { (engine, _) ->
+                    engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
+                        host.soundController.updateCameraPose(eye, center, avatarPos)
+                        host.session.updateCameraPose(eye, center)
+                    }
+                    if (previous != null) {
+                        engine.cameraRig.copyFrom(previous.cameraRig)
+                        engine.restoreHudLayout(
+                            displayedHudId = previous.displayedHudId,
+                            scaleFactor = previous.hudScaleFactor,
+                            offsetX = previous.hudOffsetX,
+                            offsetY = previous.hudOffsetY,
+                            visibleHudIds = previous.visibleHudIds,
+                            layouts = previous.hudLayoutSnapshots(),
+                            knownWornHudIds = previous.wornHuds.map { it.localId },
+                        )
+                        engine.hudEditLayoutMode = previous.hudEditLayoutMode
+                        engine.renderDebugFilter = previous.renderDebugFilter
+                    }
+                    engineHolder[0] = engine
+                }
+            },
+            onEngineReady = { selection ->
+                engineSelection = selection
+            },
+            shouldStageOptional = { (engine, _) -> engine is WorldRenderer },
+            prepareOptional = { name -> MobileMaterialCompiler.prepareOptionalMaterialPayload(ctx, name) },
+            attachOptional = { (engine, _), name, payload ->
+                (engine as? WorldRenderer)?.attachOptionalMaterial(name, payload) == true
+            },
+        )
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            val latest = engineHolder[0]
+            if (latest != null && latest !== composedRendererHolder[0]) {
+                latest.destroy()
             }
-            if (previous != null) {
-                engine.cameraRig.copyFrom(previous.cameraRig)
-                engine.restoreHudLayout(
-                    displayedHudId = previous.displayedHudId,
-                    scaleFactor = previous.hudScaleFactor,
-                    offsetX = previous.hudOffsetX,
-                    offsetY = previous.hudOffsetY,
-                    visibleHudIds = previous.visibleHudIds,
-                    layouts = previous.hudLayoutSnapshots(),
-                    knownWornHudIds = previous.wornHuds.map { it.localId },
-                )
-                engine.hudEditLayoutMode = previous.hudEditLayoutMode
-                engine.renderDebugFilter = previous.renderDebugFilter
-            }
-            engineHolder[0] = engine
+            engineHolder[0] = null
+            composedRendererHolder[0] = null
         }
     }
-    val renderer: WorldRenderEngine = engineSelection.first
-    val initialBackendStatus = engineSelection.second
+
+    val selection = engineSelection
+    if (selection == null) {
+        Box(Modifier.fillMaxSize())
+        return
+    }
+    val renderer: WorldRenderEngine = selection.first
+    val initialBackendStatus = selection.second
+    composedRendererHolder[0] = renderer
     LaunchedEffect(renderer, initialBackendStatus) {
         host.updateRenderBackendStatus(initialBackendStatus)
     }
@@ -816,6 +862,12 @@ fun WorldScreen(
             renderer.onDiagnosticPick = null
             renderer.onWorldPick = null
             renderer.destroy()
+            if (engineHolder[0] === renderer) {
+                engineHolder[0] = null
+            }
+            if (composedRendererHolder[0] === renderer) {
+                composedRendererHolder[0] = null
+            }
         }
     }
 
@@ -1414,58 +1466,60 @@ fun WorldScreen(
 
     Box(Modifier.fillMaxSize()) {
         key(renderEngineBackend) {
-            AndroidView(
-                factory = { c ->
-                    WorldSurfaceView(c).also { sv ->
-                        sv.visibility = if (isActive) View.VISIBLE else View.GONE
-                        surfaceViewRef = sv
-                        sv.onViewportFocusChanged = { gained ->
-                            surfaceHasViewFocus = gained
-                        }
-                        sv.onWindowFocusStateChanged = { newFocus ->
-                            surfaceHasViewFocus = newFocus == null || newFocus === sv
-                        }
-                        sv.onViewportTouchDown = {
-                            requestViewportFocus(clearComposeFocus = true)
-                        }
-                        renderer.attach(sv)
-                        if (isActive && !anyOverlayOpen) {
-                            sv.post {
-                                if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
-                                    sv.requestFocus()
+            if (selection.second.requestedBackend == renderEngineBackend) {
+                AndroidView(
+                    factory = { c ->
+                        WorldSurfaceView(c).also { sv ->
+                            sv.visibility = if (isActive) View.VISIBLE else View.GONE
+                            surfaceViewRef = sv
+                            sv.onViewportFocusChanged = { gained ->
+                                surfaceHasViewFocus = gained
+                            }
+                            sv.onWindowFocusStateChanged = { newFocus ->
+                                surfaceHasViewFocus = newFocus == null || newFocus === sv
+                            }
+                            sv.onViewportTouchDown = {
+                                requestViewportFocus(clearComposeFocus = true)
+                            }
+                            renderer.attach(sv)
+                            if (isActive && !anyOverlayOpen) {
+                                sv.post {
+                                    if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                        sv.requestFocus()
+                                    }
                                 }
                             }
                         }
-                    }
-                },
-                update = { sv ->
-                    val desiredVisibility = if (isActive) View.VISIBLE else View.GONE
-                    if (sv.visibility != desiredVisibility) {
-                        sv.visibility = desiredVisibility
-                        if (desiredVisibility == View.VISIBLE && !anyOverlayOpen && !composeHudFocused && !host.worldInput.textInputFocused) {
-                            sv.post {
-                                if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
-                                    sv.requestFocus()
+                    },
+                    update = { sv ->
+                        val desiredVisibility = if (isActive) View.VISIBLE else View.GONE
+                        if (sv.visibility != desiredVisibility) {
+                            sv.visibility = desiredVisibility
+                            if (desiredVisibility == View.VISIBLE && !anyOverlayOpen && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                sv.post {
+                                    if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                        sv.requestFocus()
+                                    }
                                 }
                             }
                         }
-                    }
-                    if (isActive) {
-                        val currentFocus = hostWindowView.findFocus()
-                        if (currentFocus == null || currentFocus === sv) {
-                            surfaceHasViewFocus = true
+                        if (isActive) {
+                            val currentFocus = hostWindowView.findFocus()
+                            if (currentFocus == null || currentFocus === sv) {
+                                surfaceHasViewFocus = true
+                            }
                         }
-                    }
-                },
-                onRelease = { sv ->
-                    if (surfaceViewRef === sv) {
-                        surfaceViewRef = null
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("world_surface_view"),
-            )
+                    },
+                    onRelease = { sv ->
+                        if (surfaceViewRef === sv) {
+                            surfaceViewRef = null
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("world_surface_view"),
+                )
+            }
         }
 
         if (isActive) {
@@ -1691,6 +1745,7 @@ fun WorldScreen(
                             ActiveWorldTool.PHOTOTOOLS,
                             ActiveWorldTool.EEP_EDITOR,
                             ActiveWorldTool.POSER,
+                            ActiveWorldTool.BODY_SHAPE,
                             ActiveWorldTool.MCP_CENTER,
                             ActiveWorldTool.AREA_SEARCH,
                             ActiveWorldTool.GESTURES,
@@ -2651,8 +2706,9 @@ fun WorldScreen(
                                                     )
                                                 }
                                             }
-                                            SkinSlider(
-                                                value = localHoverHeight,
+                                            ThemedLabeledSlider(
+                                                label = stringResource(R.string.hover_height_panel_title),
+                                                value = localHoverHeight.coerceIn(-0.5f, 0.5f),
                                                 onValueChange = { next ->
                                                     val prevZero = abs(localHoverHeight) < 0.005f
                                                     val snapped = if (abs(next) < 0.015f) 0f else next
@@ -2662,9 +2718,9 @@ fun WorldScreen(
                                                     host.setLocalHoverHeight(snapped)
                                                 },
                                                 valueRange = -0.5f..0.5f,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .testTag("world_hover_slider"),
+                                                valueFormatter = AccessibleControlsDefaults::formatSignedMeters,
+                                                showHeader = false,
+                                                sliderModifier = Modifier.testTag("world_hover_slider"),
                                             )
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -3125,6 +3181,14 @@ fun WorldScreen(
                                 .fillMaxWidth(),
                         )
 
+                        ActiveWorldTool.BODY_SHAPE -> BodyShapeStudioSheet(
+                            host = host,
+                            onClose = { activeTool = ActiveWorldTool.NONE },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .widthIn(max = 520.dp),
+                        )
+
                         ActiveWorldTool.MCP_CENTER -> ThemedToolPanel(
                             title = "MCP Agent Center",
                             subtitle = "Local AI Bridge · Permissions · Kill Switch",
@@ -3330,6 +3394,19 @@ fun WorldScreen(
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
                                             .testTag("world_poser_chip"),
+                                    )
+                                    ThemedHudChip(
+                                        label = stringResource(R.string.settings_outfits_appearance_body_shape),
+                                        icon = Icons.Filled.Tune,
+                                        checked = activeTool == ActiveWorldTool.BODY_SHAPE,
+                                        accent = cs.primary,
+                                        onClick = {
+                                            selectedPick = null
+                                            activeTool = ActiveWorldTool.BODY_SHAPE
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("world_body_shape_chip"),
                                     )
                                     ThemedHudChip(
                                         label = if (miniMapState.visible) "Mini-Map · ON" else "Mini-Map",

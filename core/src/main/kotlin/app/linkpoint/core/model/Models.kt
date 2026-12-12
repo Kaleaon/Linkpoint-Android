@@ -75,9 +75,14 @@ data class InventoryFolder(
 }
 
 data class InventoryItem(
-    val id: UUID, val parentId: UUID, val name: String,
+    val id: UUID,
+    val parentId: UUID,
+    val name: String,
     /** Asset type: 0 texture, 1 sound, 3 landmark, 5 clothing, 6 object, 7 notecard, 10 script, 13 body part, 20 animation, 21 gesture, 24 link, 25 link_folder, 49 mesh. */
-    val assetType: Int, val invType: Int, val description: String, val assetId: UUID?,
+    val assetType: Int,
+    val invType: Int,
+    val description: String,
+    val assetId: UUID?,
     val flags: Int = 0,
     val creatorId: UUID = UUID(0L, 0L),
     val ownerId: UUID = UUID(0L, 0L),
@@ -227,13 +232,18 @@ enum class WearableType(val code: Int, val label: String, val isBodyPart: Boolea
     ALPHA(13, "Alpha Mask"),
     TATTOO(14, "Tattoo"),
     PHYSICS(15, "Physics"),
-    UNIVERSAL(16, "Universal BoM");
+    UNIVERSAL(16, "Universal BoM"),
+    ;
 
     val isBomLayer: Boolean get() = this == ALPHA || this == TATTOO || this == UNIVERSAL
 
     /** Mandatory base body parts (`SHAPE`, `SKIN`, `HAIR`, `EYES`) cannot be removed without a replacement. */
     val isMandatoryBodyPart: Boolean
         get() = this == SHAPE || this == SKIN || this == HAIR || this == EYES
+
+    /** True when multiple wearables can be stacked in this slot (false for mandatory body parts and Physics). */
+    val isStackable: Boolean
+        get() = !isMandatoryBodyPart && this != PHYSICS
 
     /** Lowercase RLVa wearable slot name for `@addoutfit:<slot>` / `@remoutfit:<slot>`. */
     val rlvaName: String get() = name.lowercase()
@@ -300,8 +310,7 @@ data class InventoryState(
         folders.values.firstOrNull { it.typeDefault == 14 }?.id
     }
 
-    fun children(folder: UUID): List<InventoryFolder> =
-        childrenByParent[folder].orEmpty()
+    fun children(folder: UUID): List<InventoryFolder> = childrenByParent[folder].orEmpty()
 
     /** Find an item anywhere in the currently loaded folders by its [itemId]. */
     fun findItem(itemId: UUID): InventoryItem? = itemById[itemId]
@@ -348,21 +357,34 @@ data class InventoryState(
         if (resolved.assetType != 24) return resolved.assetType
         return when (resolved.invType) {
             0, 15 -> 0
+
             1 -> 1
+
             2 -> 2
+
             3 -> 3
+
             6, 17 -> 6
+
             7 -> 7
+
             10 -> 10
+
             18 -> {
                 val wt = WearableType.fromCode(resolved.flags and 0xFF)
                 if (wt?.isBodyPart == true) 13 else 5
             }
+
             19 -> 20
+
             20 -> 21
+
             22 -> 49
+
             25 -> 56
+
             26 -> 57
+
             else -> resolved.assetType
         }
     }
@@ -547,8 +569,15 @@ data class GroupInfo(
 }
 
 data class ParcelInfo(
-    val localId: Int, val name: String, val description: String, val areaSqm: Int, val ownerId: UUID?,
-    val maxPrims: Int?, val totalPrims: Int?, val musicUrl: String, val mediaUrl: String,
+    val localId: Int,
+    val name: String,
+    val description: String,
+    val areaSqm: Int,
+    val ownerId: UUID?,
+    val maxPrims: Int?,
+    val totalPrims: Int?,
+    val musicUrl: String,
+    val mediaUrl: String,
     /** The parcel's media settings, or null when it has no media. */
     val media: ParcelMedia? = null,
     /** Standard SL ParcelFlags bitmask (fly, scripts, build, push, voice, access/ban lists). */
@@ -610,8 +639,14 @@ enum class TerraformAction(val code: Int, val label: String) {
 
 /** A parcel's media: [url] is a stream or page, [mediaId] is the texture the media replaces on objects that use it. */
 data class ParcelMedia(
-    val url: String, val mediaId: UUID?, val autoScale: Boolean, val type: String, val description: String,
-    val width: Int, val height: Int, val loop: Boolean,
+    val url: String,
+    val mediaId: UUID?,
+    val autoScale: Boolean,
+    val type: String,
+    val description: String,
+    val width: Int,
+    val height: Int,
+    val loop: Boolean,
 ) {
     /** True when the type or address says this is sound only (an Internet radio stream) rather than video or a page. */
     val isAudioOnly: Boolean get() = type.startsWith("audio/", true) || url.substringBefore('?').lowercase().let { u -> listOf(".mp3", ".ogg", ".aac", ".m3u", ".pls").any { u.endsWith(it) } }
@@ -847,6 +882,7 @@ data class ScriptDialog(
     /** Index of the text-box marker button, or -1 for an ordinary button dialog. */
     val textBoxIndex: Int get() = buttons.indexOf(TEXT_BOX_MARKER)
     val isTextBox: Boolean get() = textBoxIndex >= 0
+
     /** Labels offered as buttons; the text-box marker is a prompt for typed text, not a choice. */
     val visibleButtons: List<String> get() =
         if (isTextBox) buttons.filterIndexed { i, _ -> i != textBoxIndex } else buttons
@@ -854,6 +890,7 @@ data class ScriptDialog(
     companion object {
         /** The button label a script uses (llTextBox) to ask for typed text instead of a choice. */
         const val TEXT_BOX_MARKER = "!!llTextBox!!"
+
         /**
          * Longest reply label in UTF-8 bytes: a ScriptDialogReply label is a Variable 1
          * field, and the wire writer adds a NUL terminator inside the same 255-byte budget.
@@ -869,7 +906,8 @@ enum class TeleportPhase {
     ARRIVING,
     COMPLETED,
     FAILED,
-    CANCELLED;
+    CANCELLED,
+    ;
 
     val wireName: String get() = name.lowercase()
 }
@@ -878,6 +916,7 @@ enum class TeleportPhase {
 enum class TeleportPresentationMode {
     /** Same-region jump: zero loading overlay, instant camera/position snap without GPU teardown. */
     SILENT_LOCAL,
+
     /** Cross-region transfer: lightweight non-blocking top status banner instead of a blocking dialog. */
     BANNER_REMOTE,
 }
@@ -1403,8 +1442,7 @@ object ParcelPurchaseValidator {
     private val ZERO_UUID = UUID(0L, 0L)
 
     /** True when the estate covenant UUID is non-zero and requires display + explicit acceptance. */
-    fun requiresCovenantAcceptance(covenantId: UUID?): Boolean =
-        covenantId != null && covenantId != ZERO_UUID
+    fun requiresCovenantAcceptance(covenantId: UUID?): Boolean = covenantId != null && covenantId != ZERO_UUID
 
     /** Determine whether the Buy Land button should be enabled for [parcel] and [selfId]. */
     fun checkAvailability(parcel: ParcelInfo, selfId: UUID?): ParcelBuyAvailability {
@@ -1490,7 +1528,8 @@ enum class MuteType(val code: Int, val label: String) {
     AGENT(1, "Resident"),
     OBJECT(2, "Object"),
     GROUP(3, "Group"),
-    EXTERNAL(4, "External");
+    EXTERNAL(4, "External"),
+    ;
 
     companion object {
         fun fromCode(code: Int): MuteType = entries.firstOrNull { it.code == code } ?: BY_NAME
@@ -1522,8 +1561,7 @@ data class MuteEntry(
      * Returns true when this entry blocks [propertyFlag] (`llmutelist.cpp:L798-L804`).
      * Passing `0L` checks whether the entry is muted as a whole.
      */
-    fun blocksProperty(propertyFlag: Long = 0L): Boolean =
-        if (propertyFlag == 0L) true else (flags and propertyFlag) == 0L
+    fun blocksProperty(propertyFlag: Long = 0L): Boolean = if (propertyFlag == 0L) true else (flags and propertyFlag) == 0L
 }
 
 /** Cached mute list text and its `LLCRC` (CRC-32) for `MuteListRequest` / `UseCachedMuteList`. */
@@ -1600,11 +1638,13 @@ object MuteListCodec {
         for (e in entries) {
             when {
                 e.type == MuteType.EXTERNAL -> Unit
+
                 e.type == MuteType.BY_NAME || e.id == NULL_UUID -> {
                     if (e.name.isNotEmpty()) {
                         sb.append(MuteType.BY_NAME.code).append(' ').append(NULL_UUID).append(' ').append(e.name).append("|\n")
                     }
                 }
+
                 else -> {
                     sb.append(e.type.code).append(' ').append(e.id).append(' ').append(e.name)
                         .append('|').append(e.flags and 0xFFFFFFFFL).append('\n')
@@ -1838,6 +1878,13 @@ data class ScriptCompileResult(
     val newAssetId: UUID? = null,
 )
 
+/** Load lifecycle for an in-world object's task inventory Xfer. */
+sealed class TaskInventoryLoadState {
+    data object Loading : TaskInventoryLoadState()
+    data class Loaded(val items: List<TaskInventoryItem>) : TaskInventoryLoadState()
+    data class Failed(val reason: String) : TaskInventoryLoadState()
+}
+
 /**
  * Parser for Second Life's ASCII `taskinventory` Xfer file (`inv_item\t0 { ... }` blocks)
  * produced by `ReplyTaskInventory`.
@@ -1847,13 +1894,38 @@ object TaskInventoryParser {
         "texture" to 0, "sound" to 1, "callcard" to 2, "landmark" to 3,
         "clothing" to 5, "object" to 6, "notecard" to 7, "lsltext" to 10,
         "lslbyte" to 11, "bodypart" to 13, "animation" to 20, "gesture" to 21,
-        "mesh" to 49, "settings" to 56,
+        "mesh" to 49, "settings" to 56, "material" to 57,
+    )
+
+    private val invTypeMap = mapOf(
+        "texture" to 0,
+        "sound" to 1,
+        "callcard" to 2,
+        "landmark" to 3,
+        "clothing" to 18,
+        "wearable" to 18,
+        "bodypart" to 18,
+        "object" to 6,
+        "notecard" to 7,
+        "category" to 8,
+        "root" to 9,
+        "lsl" to 10,
+        "script" to 10,
+        "snapshot" to 15,
+        "attach" to 17,
+        "attachment" to 17,
+        "animation" to 19,
+        "gesture" to 20,
+        "mesh" to 22,
+        "settings" to 25,
+        "material" to 26,
     )
 
     fun parse(rawText: String): List<TaskInventoryItem> {
         if (rawText.isBlank()) return emptyList()
         val items = ArrayList<TaskInventoryItem>()
         var inItem = false
+        var braceDepth = 0
         var itemId: UUID? = null
         var parentId = UUID(0, 0)
         var assetId: UUID? = null
@@ -1879,8 +1951,16 @@ object TaskInventoryParser {
                 ownerMask = ownerMask,
                 nextOwnerMask = nextMask,
             )
-            itemId = null; assetId = null; name = ""; desc = ""; assetType = -1; invType = -1
-            flags = 0L; ownerMask = 0L; nextMask = 0L
+            itemId = null
+            parentId = UUID(0, 0)
+            assetId = null
+            name = ""
+            desc = ""
+            assetType = -1
+            invType = -1
+            flags = 0L
+            ownerMask = 0L
+            nextMask = 0L
         }
 
         for (raw in rawText.lineSequence()) {
@@ -1888,13 +1968,28 @@ object TaskInventoryParser {
             if (line.isEmpty()) continue
             when {
                 line.startsWith("inv_item") -> {
-                    flush()
+                    if (inItem) flush()
                     inItem = true
+                    braceDepth = if (line.endsWith("{")) 1 else 0
                 }
-                line == "}" && inItem -> {
-                    flush()
-                    inItem = false
+
+                inItem && line == "{" -> {
+                    braceDepth++
                 }
+
+                inItem && line == "}" -> {
+                    braceDepth--
+                    if (braceDepth <= 0) {
+                        flush()
+                        inItem = false
+                        braceDepth = 0
+                    }
+                }
+
+                inItem && line.endsWith("{") -> {
+                    braceDepth++
+                }
+
                 inItem -> {
                     val sep = line.indexOfFirst { it == ' ' || it == '\t' }
                     if (sep <= 0) continue
@@ -1907,7 +2002,7 @@ object TaskInventoryParser {
                         "name" -> name = value.removeSuffix("|")
                         "desc" -> desc = value.removeSuffix("|")
                         "type" -> assetType = value.toIntOrNull() ?: (assetTypeMap[value.lowercase()] ?: -1)
-                        "inv_type" -> invType = value.toIntOrNull() ?: -1
+                        "inv_type" -> invType = value.toIntOrNull() ?: (invTypeMap[value.lowercase()] ?: -1)
                         "flags" -> flags = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "owner_mask" -> ownerMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "next_mask" -> nextMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L

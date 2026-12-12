@@ -30,12 +30,10 @@ class UdpInventoryDataSource(
 ) {
     val operationLog = mutableListOf<String>()
 
-    fun copyFolder(folderId: String, targetFolderId: String): String {
-        throw AisCapabilityUnavailableException(
-            501,
-            "Cannot copy inventory folder $folderId to $targetFolderId over UDP; UDP only supports moving folders.",
-        )
-    }
+    fun copyFolder(folderId: String, targetFolderId: String): String = throw AisCapabilityUnavailableException(
+        501,
+        "Cannot copy inventory folder $folderId to $targetFolderId over UDP; UDP only supports moving folders.",
+    )
 
     fun moveFolder(folderId: String, targetFolderId: String): String {
         operationLog.add("UDP:MoveInventoryFolder(folderId=$folderId, targetFolderId=$targetFolderId, copy=false)")
@@ -136,7 +134,11 @@ class UdpInventoryDataSource(
             invType = invType,
             name = name,
             description = description,
-        )?.takeIf { it.isNotBlank() && !it.equals(targetId, ignoreCase = true) }
+        )?.takeIf {
+            it.isNotBlank() &&
+                !it.equals(targetId, ignoreCase = true) &&
+                !it.equals(folderId, ignoreCase = true)
+        }
     }
 
     private fun parseUuid(raw: String): UUID = try {

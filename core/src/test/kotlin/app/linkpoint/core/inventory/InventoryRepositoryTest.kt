@@ -72,21 +72,11 @@ class InventoryRepositoryTest {
     @Test
     fun testFallbackToUdpWhenAisCapabilityUnavailableExceptionOccurs() = runBlocking {
         val mockAis = object : AisOperations {
-            override suspend fun copyCategory(folderId: String, targetFolderId: String): String {
-                throw AisCapabilityUnavailableException(405, "Method Not Allowed")
-            }
-            override suspend fun moveCategory(folderId: String, targetFolderId: String): String {
-                throw AisCapabilityUnavailableException(501, "Not Implemented")
-            }
-            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String {
-                throw AisCapabilityUnavailableException(405, "Method Not Allowed")
-            }
-            override suspend fun deleteFolder(folderId: String): Boolean {
-                throw AisCapabilityUnavailableException(405, "Method Not Allowed")
-            }
-            override suspend fun deleteItem(itemId: String): Boolean {
-                throw AisCapabilityUnavailableException(405, "Method Not Allowed")
-            }
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = throw AisCapabilityUnavailableException(405, "Method Not Allowed")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = throw AisCapabilityUnavailableException(501, "Not Implemented")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = throw AisCapabilityUnavailableException(405, "Method Not Allowed")
+            override suspend fun deleteFolder(folderId: String): Boolean = throw AisCapabilityUnavailableException(405, "Method Not Allowed")
+            override suspend fun deleteItem(itemId: String): Boolean = throw AisCapabilityUnavailableException(405, "Method Not Allowed")
             override suspend fun postInventory(folderId: String, jsonPayload: String): String = "ais-posted"
         }
 
@@ -157,9 +147,7 @@ class InventoryRepositoryTest {
         val partialAis = object : AisOperations {
             override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
             override suspend fun moveCategory(folderId: String, targetFolderId: String): String = folderId
-            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String {
-                throw AisHttpException(405, "Method Not Allowed")
-            }
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = throw AisHttpException(405, "Method Not Allowed")
             override suspend fun deleteFolder(folderId: String): Boolean = true
             override suspend fun deleteItem(itemId: String): Boolean = true
             override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
@@ -215,18 +203,12 @@ class InventoryRepositoryTest {
         for (status in listOf(400, 415)) {
             val localUdp = UdpInventoryDataSource()
             val rejectingAis = object : AisOperations {
-                override suspend fun copyCategory(folderId: String, targetFolderId: String): String =
-                    throw AisHttpException(status, "HTTP $status")
-                override suspend fun moveCategory(folderId: String, targetFolderId: String): String =
-                    throw AisHttpException(status, "HTTP $status")
-                override suspend fun createFolder(parentId: String, name: String, folderType: Int): String =
-                    throw AisHttpException(status, "HTTP $status")
-                override suspend fun renameFolder(folderId: String, newName: String): String =
-                    throw AisHttpException(status, "HTTP $status")
-                override suspend fun renameItem(itemId: String, newName: String): String =
-                    throw AisHttpException(status, "HTTP $status")
-                override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String =
-                    throw AisHttpException(status, "HTTP $status")
+                override suspend fun copyCategory(folderId: String, targetFolderId: String): String = throw AisHttpException(status, "HTTP $status")
+                override suspend fun moveCategory(folderId: String, targetFolderId: String): String = throw AisHttpException(status, "HTTP $status")
+                override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = throw AisHttpException(status, "HTTP $status")
+                override suspend fun renameFolder(folderId: String, newName: String): String = throw AisHttpException(status, "HTTP $status")
+                override suspend fun renameItem(itemId: String, newName: String): String = throw AisHttpException(status, "HTTP $status")
+                override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String = throw AisHttpException(status, "HTTP $status")
                 override suspend fun createLink(
                     folderId: String,
                     targetId: String,
@@ -235,12 +217,9 @@ class InventoryRepositoryTest {
                     name: String,
                     description: String,
                 ): String = throw AisHttpException(status, "HTTP $status")
-                override suspend fun deleteFolder(folderId: String): Boolean =
-                    throw AisHttpException(status, "HTTP $status")
-                override suspend fun deleteItem(itemId: String): Boolean =
-                    throw AisHttpException(status, "HTTP $status")
-                override suspend fun postInventory(folderId: String, jsonPayload: String): String =
-                    throw AisHttpException(status, "HTTP $status")
+                override suspend fun deleteFolder(folderId: String): Boolean = throw AisHttpException(status, "HTTP $status")
+                override suspend fun deleteItem(itemId: String): Boolean = throw AisHttpException(status, "HTTP $status")
+                override suspend fun postInventory(folderId: String, jsonPayload: String): String = throw AisHttpException(status, "HTTP $status")
             }
 
             val repository = InventoryRepository(rejectingAis, localUdp)
@@ -259,10 +238,8 @@ class InventoryRepositoryTest {
             val localUdp = UdpInventoryDataSource()
             val failingAis = object : AisOperations {
                 override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
-                override suspend fun moveCategory(folderId: String, targetFolderId: String): String =
-                    throw AisHttpException(status, "HTTP $status")
-                override suspend fun createFolder(parentId: String, name: String, folderType: Int): String =
-                    throw AisHttpException(status, "HTTP $status")
+                override suspend fun moveCategory(folderId: String, targetFolderId: String): String = throw AisHttpException(status, "HTTP $status")
+                override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = throw AisHttpException(status, "HTTP $status")
                 override suspend fun deleteFolder(folderId: String): Boolean = true
                 override suspend fun deleteItem(itemId: String): Boolean = true
                 override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
@@ -311,8 +288,8 @@ class InventoryRepositoryTest {
         val noSenderRepo = InventoryRepository(null, UdpInventoryDataSource(packetSender = null))
         assertNull(noSenderRepo.createLink(folderUuid, targetUuid, name = "Jacket"))
 
-        // 2. UDP packetSender returning null or targetUuid is rejected as null; distinct link UUID succeeds.
-        val senderResults = mutableListOf<String?>(null, targetUuid, serverLinkUuid)
+        // 2. UDP packetSender returning null, targetUuid, or folderUuid is rejected as null; distinct link UUID succeeds.
+        val senderResults = mutableListOf<String?>(null, targetUuid, folderUuid, serverLinkUuid)
         val sender = object : UdpInventoryPacketSender {
             override fun createFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) = Unit
             override fun updateFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) = Unit
@@ -333,6 +310,7 @@ class InventoryRepositoryTest {
         val udpRepo = InventoryRepository(null, UdpInventoryDataSource(packetSender = sender))
         assertNull(udpRepo.createLink(folderUuid, targetUuid, name = "Jacket"))
         assertNull(udpRepo.createLink(folderUuid, targetUuid, name = "Jacket"))
+        assertNull(udpRepo.createLink(folderUuid, targetUuid, name = "Jacket"))
         assertEquals(serverLinkUuid, udpRepo.createLink(folderUuid, targetUuid, name = "Jacket"))
 
         // 3. AIS response omitting link ID throws AisHttpException rather than falling back to targetUuid.
@@ -346,6 +324,76 @@ class InventoryRepositoryTest {
             fail("Expected AisHttpException when AIS omits link ID")
         } catch (e: AisHttpException) {
             assertEquals(200, e.statusCode)
+        }
+    }
+
+    @Test
+    fun createLinkReturnsNullForUdpAndRejectsEchoedAisLinkIdsWhileReturningDistinctLinkId() = runBlocking {
+        val cofUuid = "00000000-0000-4000-8000-000000000046"
+        val targetUuid = "10000000-0000-4000-8000-000000000099"
+        val serverLinkUuid = "30000000-0000-4000-8000-000000000099"
+        val sentLinks = mutableListOf<Triple<java.util.UUID, java.util.UUID, String>>()
+
+        val sender = object : UdpInventoryPacketSender {
+            override fun createFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: java.util.UUID, targetFolderId: java.util.UUID) = Unit
+            override fun removeFolder(folderId: java.util.UUID) = Unit
+            override fun purgeFolder(folderId: java.util.UUID) = Unit
+            override fun moveItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String) = Unit
+            override fun removeItem(itemId: java.util.UUID) = Unit
+            override suspend fun linkItem(
+                folderId: java.util.UUID,
+                targetId: java.util.UUID,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ): String? {
+                sentLinks += Triple(folderId, targetId, name)
+                return null
+            }
+        }
+        val liveUdp = UdpInventoryDataSource(packetSender = sender)
+        val udpRepo = InventoryRepository(null, liveUdp)
+
+        val udpLinkId = udpRepo.createLink(
+            folderId = cofUuid,
+            targetId = targetUuid,
+            name = "Leather Jacket",
+        )
+        assertNull("UDP LinkInventoryItem must return null instead of targetId", udpLinkId)
+        assertEquals(1, sentLinks.size)
+        assertEquals(java.util.UUID.fromString(cofUuid), sentLinks[0].first)
+        assertEquals(java.util.UUID.fromString(targetUuid), sentLinks[0].second)
+        assertEquals("Leather Jacket", sentLinks[0].third)
+        assertTrue(liveUdp.operationLog.single().contains("UDP:LinkInventoryItem"))
+
+        val aisResponses = ArrayDeque(
+            listOf(
+                AisHttpResponse(201, """{"_embedded":{"links":[{"item_id":"$serverLinkUuid","target_id":"$targetUuid"}]}}"""),
+                AisHttpResponse(201, ""),
+                AisHttpResponse(201, """{"item_id":"$targetUuid"}"""),
+                AisHttpResponse(201, """{"category_id":"$cofUuid"}"""),
+            ),
+        )
+        val aisClient = AisClient(
+            OkHttpAisTransport { _, _, _, _ -> aisResponses.removeFirst() },
+            "http://grid.example/ais",
+        )
+        val aisRepo = InventoryRepository(aisClient, liveUdp)
+
+        assertEquals(
+            serverLinkUuid,
+            aisRepo.createLink(folderId = cofUuid, targetId = targetUuid, name = "Leather Jacket"),
+        )
+        repeat(3) {
+            try {
+                aisRepo.createLink(folderId = cofUuid, targetId = targetUuid, name = "Leather Jacket")
+                fail("AIS createLink must reject blank, targetId-echo, and folderId-echo responses")
+            } catch (e: AisHttpException) {
+                assertEquals(201, e.statusCode)
+            }
         }
     }
 }

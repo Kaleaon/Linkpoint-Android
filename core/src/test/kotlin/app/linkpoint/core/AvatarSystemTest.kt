@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -52,16 +53,28 @@ class AvatarSystemTest {
         w.uuid(slotId)
         w.u8(0) // end of texture id overrides
         // default RGBA color (4 bytes, inverted alpha) + end
-        w.u8(0); w.u8(0); w.u8(0); w.u8(0); w.u8(0)
+        w.u8(0)
+        w.u8(0)
+        w.u8(0)
+        w.u8(0)
+        w.u8(0)
         // repeatS (float), repeatT (float), offsetS (i16), offsetT (i16), rotation (i16), material (u8), media (u8), glow (u8)
-        w.f32(1f); w.u8(0)
-        w.f32(1f); w.u8(0)
-        w.u16(0); w.u8(0)
-        w.u16(0); w.u8(0)
-        w.u16(0); w.u8(0)
-        w.u8(0); w.u8(0)
-        w.u8(0); w.u8(0)
-        w.u8(0); w.u8(0)
+        w.f32(1f)
+        w.u8(0)
+        w.f32(1f)
+        w.u8(0)
+        w.u16(0)
+        w.u8(0)
+        w.u16(0)
+        w.u8(0)
+        w.u16(0)
+        w.u8(0)
+        w.u8(0)
+        w.u8(0)
+        w.u8(0)
+        w.u8(0)
+        w.u8(0)
+        w.u8(0)
         return w.toByteArray()
     }
 
@@ -76,13 +89,23 @@ class AvatarSystemTest {
         w.uuid(avatarId)
         w.u8(0) // IsTrial
         // ObjectData block (Variable 2)
-        w.u16(teBytes.size); w.bytes(teBytes)
+        w.u16(teBytes.size)
+        w.bytes(teBytes)
         // VisualParam block (Variable: 1-byte count + count * u8)
-        w.u8(3); w.u8(128); w.u8(64); w.u8(200)
+        w.u8(3)
+        w.u8(128)
+        w.u8(64)
+        w.u8(200)
         // AppearanceData block (Variable: 1-byte count + AppearanceVersion, CofVersion, Flags)
-        w.u8(1); w.u8(5); w.s32(42); w.u32(0L)
+        w.u8(1)
+        w.u8(5)
+        w.s32(42)
+        w.u32(0L)
         // AppearanceHover block (Variable: 1-byte count + Vec3)
-        w.u8(1); w.f32(0f); w.f32(0f); w.f32(0.15f)
+        w.u8(1)
+        w.f32(0f)
+        w.f32(0f)
+        w.f32(0.15f)
 
         val parsed = Messages.parse(Msg.AvatarAppearance, w.toByteArray())
         assertTrue("Expected AvatarAppearance, got $parsed", parsed is Incoming.AvatarAppearance)
@@ -110,8 +133,10 @@ class AvatarSystemTest {
         val w = WireWriter()
         w.uuid(avatarId)
         w.u8(2) // AnimationList count
-        w.uuid(walkAnim); w.s32(1)
-        w.uuid(sitAnim); w.s32(2)
+        w.uuid(walkAnim)
+        w.s32(1)
+        w.uuid(sitAnim)
+        w.s32(2)
         w.u8(0) // AnimationSourceList
         w.u8(0) // PhysicalAvatarEventList
 
@@ -262,8 +287,8 @@ class AvatarSystemTest {
             Triple(AvatarTextureSlots.BOM_UPPER, 5, UUID.randomUUID()), // UPPER_BODYPAINT
             Triple(AvatarTextureSlots.BOM_LOWER, 2, UUID.randomUUID()), // LOWER_PANTS
             Triple(AvatarTextureSlots.BOM_LOWER, 6, UUID.randomUUID()), // LOWER_BODYPAINT
-            Triple(AvatarTextureSlots.BOM_EYES, 3, UUID.randomUUID()),  // EYES_IRIS
-            Triple(AvatarTextureSlots.BOM_HAIR, 4, UUID.randomUUID()),  // HAIR
+            Triple(AvatarTextureSlots.BOM_EYES, 3, UUID.randomUUID()), // EYES_IRIS
+            Triple(AvatarTextureSlots.BOM_HAIR, 4, UUID.randomUUID()), // HAIR
             Triple(AvatarTextureSlots.BOM_SKIRT, 18, UUID.randomUUID()), // SKIRT
         )
         for ((bomUuid, rawClassicIdx, texId) in classicFallbacks) {
@@ -442,7 +467,9 @@ class AvatarSystemTest {
             for (u in f.uvs) assertTrue("UV out of range: $u", u in 0f..1f)
             // Normals must be finite and unit-length.
             for (v in 0 until f.vertexCount) {
-                val nx = f.normals[v * 3]; val ny = f.normals[v * 3 + 1]; val nz = f.normals[v * 3 + 2]
+                val nx = f.normals[v * 3]
+                val ny = f.normals[v * 3 + 1]
+                val nz = f.normals[v * 3 + 2]
                 val len = sqrt(nx * nx + ny * ny + nz * nz)
                 assertEquals("face $i vertex $v normal unit length", 1f, len, 1e-3f)
             }
@@ -453,7 +480,8 @@ class AvatarSystemTest {
             val pose = AvatarRig.computePose(1.8f, 0f, motion, 0.4f)
             val skinned = AvatarBodyMesh.skinFor(pose)
             assertEquals(4, skinned.size)
-            var minZ = Float.MAX_VALUE; var maxZ = -Float.MAX_VALUE
+            var minZ = Float.MAX_VALUE
+            var maxZ = -Float.MAX_VALUE
             for (face in skinned) {
                 for (p in face.positions) assertTrue("skinned position finite in $motion", p.isFinite())
                 var k = 2
@@ -492,22 +520,32 @@ class AvatarSystemTest {
 
     @Test
     fun textureOpsFlagsFullyTransparentAlphaMasks() {
-        val allZeroAlpha = J2kImage(2, 2, 4, byteArrayOf(
-            200.toByte(), 150.toByte(), 120.toByte(), 0,
-            200.toByte(), 150.toByte(), 120.toByte(), 0,
-            200.toByte(), 150.toByte(), 120.toByte(), 0,
-            200.toByte(), 150.toByte(), 120.toByte(), 0,
-        ))
+        val allZeroAlpha = J2kImage(
+            2,
+            2,
+            4,
+            byteArrayOf(
+                200.toByte(), 150.toByte(), 120.toByte(), 0,
+                200.toByte(), 150.toByte(), 120.toByte(), 0,
+                200.toByte(), 150.toByte(), 120.toByte(), 0,
+                200.toByte(), 150.toByte(), 120.toByte(), 0,
+            ),
+        )
         val tdTransparent = TextureOps.fromImage(allZeroAlpha)
         assertTrue(tdTransparent.hasAlpha)
         assertTrue(tdTransparent.isFullyTransparent)
 
-        val partialAlpha = J2kImage(2, 2, 4, byteArrayOf(
-            200.toByte(), 150.toByte(), 120.toByte(), 0,
-            200.toByte(), 150.toByte(), 120.toByte(), 255.toByte(),
-            200.toByte(), 150.toByte(), 120.toByte(), 0,
-            200.toByte(), 150.toByte(), 120.toByte(), 128.toByte(),
-        ))
+        val partialAlpha = J2kImage(
+            2,
+            2,
+            4,
+            byteArrayOf(
+                200.toByte(), 150.toByte(), 120.toByte(), 0,
+                200.toByte(), 150.toByte(), 120.toByte(), 255.toByte(),
+                200.toByte(), 150.toByte(), 120.toByte(), 0,
+                200.toByte(), 150.toByte(), 120.toByte(), 128.toByte(),
+            ),
+        )
         val tdPartial = TextureOps.fromImage(partialAlpha)
         assertTrue(tdPartial.hasAlpha)
         assertFalse(tdPartial.isFullyTransparent)
@@ -716,7 +754,10 @@ class AvatarSystemTest {
 
         // 5. Malformed row-3 entries in bindShape/inverseBind are always sanitized to affine (0, 0, 0, 1).
         val badRow3Bind = diagScale4(1f).also {
-            it[3] = 0.25f; it[7] = -0.5f; it[11] = 0.1f; it[15] = 0.1f
+            it[3] = 0.25f
+            it[7] = -0.5f
+            it[11] = 0.1f
+            it[15] = 0.1f
         }
         val badRow3Skin = LlMesh.MeshSkin(
             bindShape = badRow3Bind,
@@ -850,7 +891,10 @@ class AvatarSystemTest {
         store.applyAvatarAppearance(
             avatarId,
             simpleTextureEntryBytes(FaceAppearance.BLANK_ID, AvatarTextureSlots.HEAD_BAKED, headTex),
-            ByteArray(0), 1, 1, Vec3.ZERO,
+            ByteArray(0),
+            1,
+            1,
+            Vec3.ZERO,
         )
         val afterFirstPacket = store.avatarAppearance(avatarId)!!
         assertEquals(headTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.HEAD_BAKED, afterFirstPacket, null))
@@ -858,14 +902,20 @@ class AvatarSystemTest {
         store.applyAvatarAppearance(
             avatarId,
             simpleTextureEntryBytes(FaceAppearance.BLANK_ID, AvatarTextureSlots.UPPER_BAKED, newUpperTex),
-            ByteArray(0), 2, 2, Vec3.ZERO,
+            ByteArray(0),
+            2,
+            2,
+            Vec3.ZERO,
         )
         val afterSecondPacket = store.avatarAppearance(avatarId)!!
         assertNull(AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.HEAD_BAKED, afterSecondPacket, null))
         assertEquals(newUpperTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, afterSecondPacket, null))
 
         // KillObject removes both the avatar object and its cached avatarAppearance entry.
-        val killWriter = WireWriter().apply { u8(1); u32(50L) }
+        val killWriter = WireWriter().apply {
+            u8(1)
+            u32(50L)
+        }
         store.process(app.linkpoint.core.net.Received(Msg.KillObject, killWriter.toByteArray()))
         assertNull(store.get(50L))
         assertNull(store.avatarAppearance(avatarId))
@@ -882,12 +932,12 @@ class AvatarSystemTest {
         val idMat = matWithTrans(0f, 0f, 0f)
         val skin = LlMesh.MeshSkin(
             jointNames = listOf(
-                "mPelvis",        // root: must be ignored
-                "PELVIS",         // collision volume: must be ignored
-                "mFaceJaw",       // valid Bento facial bone override
-                "mHead",          // unset (0,0,0) on non-zero default bone: must be ignored
-                "mChest",         // out-of-range (>3m): must be ignored
-                "mTorso",         // NaN: must be ignored
+                "mPelvis", // root: must be ignored
+                "PELVIS", // collision volume: must be ignored
+                "mFaceJaw", // valid Bento facial bone override
+                "mHead", // unset (0,0,0) on non-zero default bone: must be ignored
+                "mChest", // out-of-range (>3m): must be ignored
+                "mTorso", // NaN: must be ignored
             ),
             bindShape = idMat,
             inverseBind = List(6) { idMat },
@@ -928,7 +978,12 @@ class AvatarSystemTest {
         val jointNames = List(totalJoints) { idx ->
             AvatarRig.JOINTS[idx % AvatarRig.JOINTS.size].name
         }
-        val idMat = FloatArray(16).apply { this[0] = 1f; this[5] = 1f; this[10] = 1f; this[15] = 1f }
+        val idMat = FloatArray(16).apply {
+            this[0] = 1f
+            this[5] = 1f
+            this[10] = 1f
+            this[15] = 1f
+        }
         val skin = LlMesh.MeshSkin(
             jointNames = jointNames,
             bindShape = idMat,
@@ -969,8 +1024,12 @@ class AvatarSystemTest {
         val remappedJoints = comp.face.skinJoints!!
         val remappedWeights = comp.face.skinWeights!!
         for (v in 0 until vCount) {
-            val px = pos[v * 3]; val py = pos[v * 3 + 1]; val pz = pos[v * 3 + 2]
-            var sx = 0f; var sy = 0f; var sz = 0f
+            val px = pos[v * 3]
+            val py = pos[v * 3 + 1]
+            val pz = pos[v * 3 + 2]
+            var sx = 0f
+            var sy = 0f
+            var sz = 0f
             for (k in 0 until 4) {
                 val w = remappedWeights[v * 4 + k]
                 if (w <= 0f) continue
@@ -1021,8 +1080,12 @@ class AvatarSystemTest {
                 val remappedWeights = comp.face.skinWeights!!
                 val cpu = cpuFaces[fIdx]
                 for (v in 0 until raw.vertexCount) {
-                    val px = raw.positions[v * 3]; val py = raw.positions[v * 3 + 1]; val pz = raw.positions[v * 3 + 2]
-                    var sx = 0f; var sy = 0f; var sz = 0f
+                    val px = raw.positions[v * 3]
+                    val py = raw.positions[v * 3 + 1]
+                    val pz = raw.positions[v * 3 + 2]
+                    var sx = 0f
+                    var sy = 0f
+                    var sz = 0f
                     for (k in 0 until 4) {
                         val w = remappedWeights[v * 4 + k]
                         if (w <= 0f) continue
@@ -1042,7 +1105,12 @@ class AvatarSystemTest {
     @Test
     fun fiveAvatarSixtyBoneCompactedPaletteUpdateReusesScratchBuffers() {
         val jointNames = List(60) { idx -> AvatarRig.JOINTS[idx % AvatarRig.JOINTS.size].name }
-        val idMat = FloatArray(16).apply { this[0] = 1f; this[5] = 1f; this[10] = 1f; this[15] = 1f }
+        val idMat = FloatArray(16).apply {
+            this[0] = 1f
+            this[5] = 1f
+            this[10] = 1f
+            this[15] = 1f
+        }
         val skin = LlMesh.MeshSkin(jointNames, idMat, List(60) { idMat }, emptyList(), 0f)
         val activeJoints = IntArray(32) { it * 2 % 60 }
         val scratchPerAvatar = Array(5) { FloatArray(activeJoints.size * 16) }
@@ -1056,6 +1124,97 @@ class AvatarSystemTest {
                 assertSame("flattenCompactedPalette must reuse provided scratch array", scratchPerAvatar[a], out)
             }
         }
+    }
+
+    @Test
+    fun hiddenClassicSlotsExcludesHudAttachmentsAndIncludesLinkedChildPrims() {
+        val store = SceneStore()
+        val avatarId = UUID.fromString("aaaaaaaa-1111-2222-3333-444444444444")
+        val avatar = SimObject(localId = 100L, fullId = avatarId, pcode = PCode.AVATAR)
+        fun faceOf(texId: UUID) = FaceAppearance(
+            textureId = texId,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+        val hudPreview = SimObject(
+            localId = 101L,
+            parentId = 100L,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            textures = TextureEntry(
+                default = faceOf(AvatarTextureSlots.BOM_HEAD),
+                faces = emptyMap(),
+            ),
+        )
+        val bodyRoot = SimObject(
+            localId = 102L,
+            parentId = 100L,
+            attachmentPoint = 1, // Chest
+            textures = TextureEntry(
+                default = faceOf(FaceAppearance.BLANK_ID),
+                faces = emptyMap(),
+            ),
+        )
+        val bodyChildPrim = SimObject(
+            localId = 103L,
+            parentId = 102L,
+            attachmentPoint = 0,
+            textures = TextureEntry(
+                default = faceOf(AvatarTextureSlots.BOM_UPPER),
+                faces = emptyMap(),
+            ),
+        )
+        store.putForTest(avatar)
+        store.putForTest(hudPreview)
+        store.putForTest(bodyRoot)
+        store.putForTest(bodyChildPrim)
+
+        // Direct call to hiddenClassicSlots must ignore HUD attachments even if passed directly.
+        val directHidden = AvatarAppearanceResolver.hiddenClassicSlots(listOf(hudPreview, bodyRoot, bodyChildPrim))
+        assertEquals(setOf(AvatarTextureSlots.UPPER_BAKED), directHidden)
+
+        // SceneStore.bodyAttachmentsOf excludes HUDs and traverses linked child prims.
+        val bodyAttachments = store.bodyAttachmentsOf(100L)
+        assertEquals(setOf(102L, 103L), bodyAttachments.map { it.localId }.toSet())
+        assertEquals(setOf(AvatarTextureSlots.UPPER_BAKED), AvatarAppearanceResolver.hiddenClassicSlots(bodyAttachments))
+    }
+
+    @Test
+    fun sceneStoreAppearanceRevisionAndObserveFlowEmitOnMutations() = kotlinx.coroutines.test.runTest {
+        val store = SceneStore()
+        val avatarId = UUID.fromString("bbbbbbbb-1111-2222-3333-444444444444")
+        val initialRev = store.appearanceRevision.value
+        assertNull(store.avatarAppearance(avatarId))
+
+        val params = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 200.toByte() }
+        store.applyAvatarAppearance(
+            avatarId = avatarId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = params,
+            appearanceVersion = 3,
+            cofVersion = 7,
+            hoverHeight = Vec3(0f, 0f, 0.1f),
+        )
+        val revAfterAppearance = store.appearanceRevision.value
+        assertTrue("appearanceRevision must advance on applyAvatarAppearance", revAfterAppearance > initialRev)
+
+        val observed = store.observeAvatarAppearance(avatarId).first()
+        assertNotNull(observed)
+        assertEquals(200.toByte(), observed!!.visualParams[VisualParams.IDX_HEIGHT])
+        assertEquals(0.1f, observed.hoverHeight.z, 1e-4f)
+
+        store.setAvatarHoverHeight(avatarId, 0.25f)
+        val revAfterHover = store.appearanceRevision.value
+        assertTrue("appearanceRevision must advance on hover height change", revAfterHover > revAfterAppearance)
+
+        store.applyAvatarAnimation(avatarId, listOf(UUID.fromString("6ed24bd8-91aa-4b12-ccc7-c97c857ab4e0")))
+        val revAfterAnim = store.appearanceRevision.value
+        assertTrue("appearanceRevision must advance on animation change", revAfterAnim > revAfterHover)
+
+        store.clear()
+        assertTrue("appearanceRevision must advance on clear", store.appearanceRevision.value > revAfterAnim)
+        assertNull(store.avatarAppearance(avatarId))
     }
 
     private fun matrixColumnNorms(m: FloatArray): Vec3 {
@@ -1463,10 +1622,14 @@ class AvatarSystemTest {
         )!!
         val replacedState = AvatarAppearanceState(avatarId, textures = replaced)
         assertEquals(headTex, AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.HEAD_BAKED, replacedState, null))
-        assertNull("Omitted alpha-masked slot must be cleared on authoritative update",
-            AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, replacedState, null))
-        assertNull("Slot reset to NULL_ID must be cleared on authoritative update",
-            AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.LOWER_BAKED, replacedState, null))
+        assertNull(
+            "Omitted alpha-masked slot must be cleared on authoritative update",
+            AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.UPPER_BAKED, replacedState, null),
+        )
+        assertNull(
+            "Slot reset to NULL_ID must be cleared on authoritative update",
+            AvatarAppearanceResolver.bakedTextureFor(AvatarTextureSlots.LOWER_BAKED, replacedState, null),
+        )
 
         // Non-authoritative update with unset placeholders must preserve all concrete slots.
         val nonAuth = AvatarAppearanceResolver.mergeTextureEntries(
@@ -1603,8 +1766,12 @@ class AvatarSystemTest {
         )
 
         fun scaledFittedIbm(world: FloatArray, scale: Vec3, unit: Float): FloatArray {
-            val tx = world[12]; val ty = world[13]; val tz = world[14]
-            val ix = unit / scale.x; val iy = unit / scale.y; val iz = unit / scale.z
+            val tx = world[12]
+            val ty = world[13]
+            val tz = world[14]
+            val ix = unit / scale.x
+            val iy = unit / scale.y
+            val iz = unit / scale.z
             return floatArrayOf(
                 ix, 0f, 0f, 0f,
                 0f, iy, 0f, 0f,
@@ -1614,7 +1781,9 @@ class AvatarSystemTest {
         }
 
         fun scaledUnitIbm(world: FloatArray, unit: Float): FloatArray {
-            val tx = world[12]; val ty = world[13]; val tz = world[14]
+            val tx = world[12]
+            val ty = world[13]
+            val tz = world[14]
             return floatArrayOf(
                 unit, 0f, 0f, 0f,
                 0f, unit, 0f, 0f,
@@ -1672,15 +1841,24 @@ class AvatarSystemTest {
         )
 
         val malformedRow3Bind = diagScale4(1f).also {
-            it[3] = 0.25f; it[7] = -0.5f; it[11] = 0.1f; it[15] = 0.2f
+            it[3] = 0.25f
+            it[7] = -0.5f
+            it[11] = 0.1f
+            it[15] = 0.2f
         }
         val malformedSkin = LlMesh.MeshSkin(
             jointNames = listOf("mChest", "CHEST", "CustomBone"),
             bindShape = malformedRow3Bind,
             inverseBind = listOf(
-                scaledUnitIbm(mChestWorld, 1f).also { it[3] = 0.3f; it[15] = 2f },
+                scaledUnitIbm(mChestWorld, 1f).also {
+                    it[3] = 0.3f
+                    it[15] = 2f
+                },
                 scaledFittedIbm(chestWorld, chestDef.scale, 1f).also { it[7] = -0.4f },
-                scaledUnitIbm(mPelvisWorld, 1f).also { it[11] = 0.7f; it[15] = 0f },
+                scaledUnitIbm(mPelvisWorld, 1f).also {
+                    it[11] = 0.7f
+                    it[15] = 0f
+                },
             ),
             altInverseBind = null,
             pelvisOffset = Float.POSITIVE_INFINITY,
@@ -1726,7 +1904,12 @@ class AvatarSystemTest {
     @Test
     fun paletteIntoReusesScratchBufferAndCachesPreparedSkinOnce() {
         val jointNames = listOf("mPelvis", "mTorso", "CHEST", "BACK", "UnknownCustomJoint")
-        val idMat = FloatArray(16).apply { this[0] = 1f; this[5] = 1f; this[10] = 1f; this[15] = 1f }
+        val idMat = FloatArray(16).apply {
+            this[0] = 1f
+            this[5] = 1f
+            this[10] = 1f
+            this[15] = 1f
+        }
         val skin = LlMesh.MeshSkin(jointNames, idMat, List(jointNames.size) { idMat }, null, 0.02f)
         val poseA = AvatarRig.computePose(1.75f, 0f, AvatarMotionPose.STAND, 0f)
         val poseB = AvatarRig.computePose(1.90f, 0f, AvatarMotionPose.WALK, 0.5f)
@@ -1777,8 +1960,7 @@ class AvatarSystemTest {
         val tallPose = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f, shapeMorph = VisualParams.decode(tallBytes))
         val shortPose = AvatarRig.computePose(avatarScaleZ = 1.80f, hoverZ = 0f, shapeMorph = VisualParams.decode(shortBytes))
 
-        fun headToAnkle(pose: AvatarPose): Float =
-            pose.jointPosition("mHead").z - pose.jointPosition("mAnkleLeft").z
+        fun headToAnkle(pose: AvatarPose): Float = pose.jointPosition("mHead").z - pose.jointPosition("mAnkleLeft").z
 
         assertEquals(1.0f, neutralMorph.heightScale, 1e-5f)
         assertEquals(headToAnkle(basePose), headToAnkle(neutralHeightPose), 1e-4f)
@@ -1839,8 +2021,7 @@ class AvatarSystemTest {
     fun setLocalHoverHeightEncodesFullTwoMeterRangeAndPreservesShortVisualParams(): Unit = runBlocking {
         FakeSim().use { sim ->
             val fakeHttp = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                    HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
 
                 override suspend fun post(
                     url: String,
@@ -1898,7 +2079,10 @@ class AvatarSystemTest {
                     r.u32() // serialNum
                     r.vec3() // size
                     val wearableCount = r.u8()
-                    repeat(wearableCount) { r.uuid(); r.u8() }
+                    repeat(wearableCount) {
+                        r.uuid()
+                        r.u8()
+                    }
                     val teLen = r.u16()
                     r.bytes(teLen)
                     val vpCount = r.u8()

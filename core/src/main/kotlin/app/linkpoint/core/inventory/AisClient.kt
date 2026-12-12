@@ -107,7 +107,7 @@ interface AisOperations {
         invType: Int = 18,
         name: String,
         description: String = "",
-    ): String = throw AisCapabilityUnavailableException(501, "createLink not implemented by ${this::class.simpleName}")
+    ): String? = throw AisCapabilityUnavailableException(501, "createLink not implemented by ${this::class.simpleName}")
 
     suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> = AisMutationResult(value = deleteItem(itemId), categoryVersions = emptyMap(), usedAis = true)
 
@@ -120,7 +120,7 @@ interface AisOperations {
         invType: Int = 18,
         name: String,
         description: String = "",
-    ): AisMutationResult<String> = AisMutationResult(
+    ): AisMutationResult<String?> = AisMutationResult(
         value = createLink(folderId, targetId, assetType, invType, name, description),
         categoryVersions = emptyMap(),
         usedAis = true,
@@ -381,7 +381,7 @@ class AisClient(
         invType: Int,
         name: String,
         description: String,
-    ): String = createLinkWithVersions(folderId, targetId, assetType, invType, name, description).value
+    ): String? = createLinkWithVersions(folderId, targetId, assetType, invType, name, description).value
 
     override suspend fun createLinkWithVersions(
         folderId: String,
@@ -390,7 +390,7 @@ class AisClient(
         invType: Int,
         name: String,
         description: String,
-    ): AisMutationResult<String> {
+    ): AisMutationResult<String?> {
         val tid = UUID.randomUUID().toString()
         val bodyPayload = Llsd.toXml(
             mapOf(
@@ -416,7 +416,10 @@ class AisClient(
             onFolderVersionsUpdated?.invoke(versions)
         }
         val linkId = extractLinkIdFromResponse(response.body, folderId, "")
-        if (linkId.isBlank() || linkId.equals(targetId, ignoreCase = true)) {
+        if (linkId.isBlank() ||
+            linkId.equals(targetId, ignoreCase = true) ||
+            linkId.equals(folderId, ignoreCase = true)
+        ) {
             throw AisHttpException(response.statusCode, "AIS link creation response did not include a new link ID")
         }
         return AisMutationResult(value = linkId, categoryVersions = versions, usedAis = true)

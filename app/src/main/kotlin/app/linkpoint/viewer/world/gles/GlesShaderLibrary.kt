@@ -58,17 +58,16 @@ object GlesShaderCatalog {
     const val UBO_BONE_BINDING: Int = 1
     const val FRAME_UBO_FLOATS: Int = 108 // 27 * 4 floats (432 bytes, std140 mat4/vec4 aligned)
 
-    fun canonicalAttribLocation(name: String): Int =
-        when (name) {
-            "aPosition" -> ATTR_POSITION
-            "aNormal" -> ATTR_NORMAL
-            "aColor" -> ATTR_COLOR
-            "aSeed" -> ATTR_SEED
-            "aUv" -> ATTR_UV
-            "aJoints" -> ATTR_JOINTS
-            "aWeights" -> ATTR_WEIGHTS
-            else -> -1
-        }
+    fun canonicalAttribLocation(name: String): Int = when (name) {
+        "aPosition" -> ATTR_POSITION
+        "aNormal" -> ATTR_NORMAL
+        "aColor" -> ATTR_COLOR
+        "aSeed" -> ATTR_SEED
+        "aUv" -> ATTR_UV
+        "aJoints" -> ATTR_JOINTS
+        "aWeights" -> ATTR_WEIGHTS
+        else -> -1
+    }
 
     private fun frameUniformsBlock(indent: String): String =
         """
@@ -103,290 +102,286 @@ object GlesShaderCatalog {
         useEs3: Boolean,
     ): GlesShaderPair = if (useEs3) es3Source(id) else es2Source(id)
 
-    fun requiredUniforms(id: GlesShaderProgramId): List<String> =
-        when (id) {
-            GlesShaderProgramId.SKY -> {
-                listOf(
-                    "uViewProj",
-                    "uHorizonColor",
-                    "uZenithColor",
-                    "uSunDir",
-                    "uSunColor",
-                    "uMoonDir",
-                    "uCloudTint",
-                    "uStarIntensity",
-                    "uTime",
-                    "uAuroraStrength",
-                    "uAuroraPhase",
-                    "uAuroraPrimary",
-                    "uAuroraSecondary",
-                )
-            }
-
-            GlesShaderProgramId.TERRAIN -> {
-                listOf(
-                    "uViewProj",
-                    "uComposition",
-                    "uDetail0",
-                    "uDetail1",
-                    "uDetail2",
-                    "uDetail3",
-                    "uDetailUse",
-                    "uTileScale",
-                    "uLightDir",
-                    "uLightColor",
-                    "uAmbientColor",
-                    "uFogColor",
-                    "uFogDensity",
-                    "uFogHeightFalloff",
-                    "uFogInscatterColor",
-                    "uWaterHeight",
-                    "uCameraPos",
-                )
-            }
-
-            GlesShaderProgramId.PRIM_LIT -> {
-                listOf(
-                    "uViewProj",
-                    "uModel",
-                    "uTex",
-                    "uColor",
-                    "uUvTransform",
-                    "uUvRot",
-                    "uAlphaCutoff",
-                    "uGlow",
-                    "uFullbright",
-                    "uEmissiveFactor",
-                    "uLightDir",
-                    "uLightColor",
-                    "uAmbientColor",
-                    "uLightCount",
-                    "uFogColor",
-                    "uFogDensity",
-                    "uFogHeightFalloff",
-                    "uFogInscatterColor",
-                    "uBloomStrength",
-                    "uToneMapEnabled",
-                    "uWaterHeight",
-                    "uCameraPos",
-                )
-            }
-
-            GlesShaderProgramId.PRIM_UNLIT -> {
-                listOf(
-                    "uViewProj",
-                    "uModel",
-                    "uTex",
-                    "uColor",
-                    "uUvTransform",
-                    "uUvRot",
-                    "uAlphaCutoff",
-                    "uGlow",
-                    "uFogColor",
-                    "uFogDensity",
-                    "uFogHeightFalloff",
-                    "uBloomStrength",
-                    "uToneMapEnabled",
-                    "uWaterHeight",
-                    "uCameraPos",
-                )
-            }
-
-            GlesShaderProgramId.RIGGED_MESH -> {
-                listOf(
-                    "uViewProj",
-                    "uModel",
-                    "uBones",
-                    "uTex",
-                    "uColor",
-                    "uUvTransform",
-                    "uUvRot",
-                    "uAlphaCutoff",
-                    "uGlow",
-                    "uFullbright",
-                    "uEmissiveFactor",
-                    "uLightDir",
-                    "uLightColor",
-                    "uAmbientColor",
-                    "uLightCount",
-                    "uFogColor",
-                    "uFogDensity",
-                    "uFogHeightFalloff",
-                    "uFogInscatterColor",
-                    "uBloomStrength",
-                    "uToneMapEnabled",
-                    "uWaterHeight",
-                    "uCameraPos",
-                )
-            }
-
-            GlesShaderProgramId.WATER -> {
-                listOf(
-                    "uViewProj",
-                    "uModel",
-                    "uNormalMap",
-                    "uUseNormalMap",
-                    "uTime",
-                    "uCameraPos",
-                    "uWaterHeight",
-                    "uFogColor",
-                    "uFogDensity",
-                    "uSkyColor",
-                    "uLightDir",
-                    "uLightColor",
-                    "uFresnelParams",
-                    "uWaveDirs",
-                )
-            }
-
-            GlesShaderProgramId.PARTICLE -> {
-                listOf("uViewProj", "uTex")
-            }
-
-            GlesShaderProgramId.HUD -> {
-                listOf("uOrthoProj", "uModel", "uTex", "uColor", "uUvTransform", "uUvRot", "uAlphaCutoff")
-            }
-
-            GlesShaderProgramId.GOD_RAYS -> {
-                listOf("uSunScreenPos", "uRayColor", "uRayStrength", "uTime", "uAspect")
-            }
-
-            GlesShaderProgramId.POST_BLOOM -> {
-                listOf(
-                    "uSceneTex",
-                    "uBloomTex",
-                    "uDepthTex",
-                    "uDofTex",
-                    "uTexelSize",
-                    "uPassMode",
-                    "uBloomThreshold",
-                    "uBloomStrength",
-                    "uExposure",
-                    "uToneMapper",
-                    "uGradeExposureEv",
-                    "uContrast",
-                    "uSaturation",
-                    "uWhiteBalance",
-                    "uShadowsBalance",
-                    "uMidtonesBalance",
-                    "uHighlightsBalance",
-                    "uThreeWayRanges",
-                    "uDofEnabled",
-                    "uDofFocusDistance",
-                    "uDofCocScale",
-                    "uCameraNearFar",
-                )
-            }
-
-            GlesShaderProgramId.SHADOW_DEPTH -> {
-                listOf("uLightViewProj", "uModel")
-            }
-
-            GlesShaderProgramId.SHADOW_RIGGED -> {
-                listOf("uLightViewProj", "uModel", "uBones")
-            }
-
-            GlesShaderProgramId.WEATHER_PRECIP -> {
-                listOf(
-                    "uViewProj",
-                    "uCameraPos",
-                    "uVolumeSize",
-                    "uTime",
-                    "uDensity",
-                    "uKind",
-                    "uFallSpeed",
-                    "uWindDrift",
-                    "uDropSize",
-                    "uSwayAmp",
-                    "uTint",
-                    "uLightningBoost",
-                )
-            }
+    fun requiredUniforms(id: GlesShaderProgramId): List<String> = when (id) {
+        GlesShaderProgramId.SKY -> {
+            listOf(
+                "uViewProj",
+                "uHorizonColor",
+                "uZenithColor",
+                "uSunDir",
+                "uSunColor",
+                "uMoonDir",
+                "uCloudTint",
+                "uStarIntensity",
+                "uTime",
+                "uAuroraStrength",
+                "uAuroraPhase",
+                "uAuroraPrimary",
+                "uAuroraSecondary",
+            )
         }
+
+        GlesShaderProgramId.TERRAIN -> {
+            listOf(
+                "uViewProj",
+                "uComposition",
+                "uDetail0",
+                "uDetail1",
+                "uDetail2",
+                "uDetail3",
+                "uDetailUse",
+                "uTileScale",
+                "uLightDir",
+                "uLightColor",
+                "uAmbientColor",
+                "uFogColor",
+                "uFogDensity",
+                "uFogHeightFalloff",
+                "uFogInscatterColor",
+                "uWaterHeight",
+                "uCameraPos",
+            )
+        }
+
+        GlesShaderProgramId.PRIM_LIT -> {
+            listOf(
+                "uViewProj",
+                "uModel",
+                "uTex",
+                "uColor",
+                "uUvTransform",
+                "uUvRot",
+                "uAlphaCutoff",
+                "uGlow",
+                "uFullbright",
+                "uEmissiveFactor",
+                "uLightDir",
+                "uLightColor",
+                "uAmbientColor",
+                "uLightCount",
+                "uFogColor",
+                "uFogDensity",
+                "uFogHeightFalloff",
+                "uFogInscatterColor",
+                "uBloomStrength",
+                "uToneMapEnabled",
+                "uWaterHeight",
+                "uCameraPos",
+            )
+        }
+
+        GlesShaderProgramId.PRIM_UNLIT -> {
+            listOf(
+                "uViewProj",
+                "uModel",
+                "uTex",
+                "uColor",
+                "uUvTransform",
+                "uUvRot",
+                "uAlphaCutoff",
+                "uGlow",
+                "uFogColor",
+                "uFogDensity",
+                "uFogHeightFalloff",
+                "uBloomStrength",
+                "uToneMapEnabled",
+                "uWaterHeight",
+                "uCameraPos",
+            )
+        }
+
+        GlesShaderProgramId.RIGGED_MESH -> {
+            listOf(
+                "uViewProj",
+                "uModel",
+                "uBones",
+                "uTex",
+                "uColor",
+                "uUvTransform",
+                "uUvRot",
+                "uAlphaCutoff",
+                "uGlow",
+                "uFullbright",
+                "uEmissiveFactor",
+                "uLightDir",
+                "uLightColor",
+                "uAmbientColor",
+                "uLightCount",
+                "uFogColor",
+                "uFogDensity",
+                "uFogHeightFalloff",
+                "uFogInscatterColor",
+                "uBloomStrength",
+                "uToneMapEnabled",
+                "uWaterHeight",
+                "uCameraPos",
+            )
+        }
+
+        GlesShaderProgramId.WATER -> {
+            listOf(
+                "uViewProj",
+                "uModel",
+                "uNormalMap",
+                "uUseNormalMap",
+                "uTime",
+                "uCameraPos",
+                "uWaterHeight",
+                "uFogColor",
+                "uFogDensity",
+                "uSkyColor",
+                "uLightDir",
+                "uLightColor",
+                "uFresnelParams",
+                "uWaveDirs",
+            )
+        }
+
+        GlesShaderProgramId.PARTICLE -> {
+            listOf("uViewProj", "uTex")
+        }
+
+        GlesShaderProgramId.HUD -> {
+            listOf("uOrthoProj", "uModel", "uTex", "uColor", "uUvTransform", "uUvRot", "uAlphaCutoff")
+        }
+
+        GlesShaderProgramId.GOD_RAYS -> {
+            listOf("uSunScreenPos", "uRayColor", "uRayStrength", "uTime", "uAspect")
+        }
+
+        GlesShaderProgramId.POST_BLOOM -> {
+            listOf(
+                "uSceneTex",
+                "uBloomTex",
+                "uDepthTex",
+                "uDofTex",
+                "uTexelSize",
+                "uPassMode",
+                "uBloomThreshold",
+                "uBloomStrength",
+                "uExposure",
+                "uToneMapper",
+                "uGradeExposureEv",
+                "uContrast",
+                "uSaturation",
+                "uWhiteBalance",
+                "uShadowsBalance",
+                "uMidtonesBalance",
+                "uHighlightsBalance",
+                "uThreeWayRanges",
+                "uDofEnabled",
+                "uDofFocusDistance",
+                "uDofCocScale",
+                "uCameraNearFar",
+            )
+        }
+
+        GlesShaderProgramId.SHADOW_DEPTH -> {
+            listOf("uLightViewProj", "uModel")
+        }
+
+        GlesShaderProgramId.SHADOW_RIGGED -> {
+            listOf("uLightViewProj", "uModel", "uBones")
+        }
+
+        GlesShaderProgramId.WEATHER_PRECIP -> {
+            listOf(
+                "uViewProj",
+                "uCameraPos",
+                "uVolumeSize",
+                "uTime",
+                "uDensity",
+                "uKind",
+                "uFallSpeed",
+                "uWindDrift",
+                "uDropSize",
+                "uSwayAmp",
+                "uTint",
+                "uLightningBoost",
+            )
+        }
+    }
 
     /** Additional uniforms required only on OpenGL ES 3.0 (PBR maps, KHR transforms, and shadow PCF). */
-    fun requiredEs3Uniforms(id: GlesShaderProgramId): List<String> =
-        when (id) {
-            GlesShaderProgramId.TERRAIN -> {
-                listOf("uLightViewProj", "uShadowMap", "uShadowParams")
-            }
-
-            GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH -> {
-                listOf(
-                    "uNormalMap",
-                    "uMetallicRoughnessMap",
-                    "uEmissiveMap",
-                    "uPbrParams",
-                    "uPbrMapFlags",
-                    "uKhrBaseXform",
-                    "uKhrBaseRot",
-                    "uKhrNormalXform",
-                    "uKhrNormalRot",
-                    "uKhrMrXform",
-                    "uKhrMrRot",
-                    "uKhrEmissiveXform",
-                    "uKhrEmissiveRot",
-                    "uLightViewProj",
-                    "uShadowMap",
-                    "uShadowParams",
-                )
-            }
-
-            else -> {
-                emptyList()
-            }
+    fun requiredEs3Uniforms(id: GlesShaderProgramId): List<String> = when (id) {
+        GlesShaderProgramId.TERRAIN -> {
+            listOf("uLightViewProj", "uShadowMap", "uShadowParams")
         }
 
-    fun requiredAttributes(id: GlesShaderProgramId): List<String> =
-        when (id) {
-            GlesShaderProgramId.SKY -> {
-                listOf("aPosition")
-            }
-
-            GlesShaderProgramId.TERRAIN -> {
-                listOf("aPosition", "aNormal", "aUv")
-            }
-
-            GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.PRIM_UNLIT, GlesShaderProgramId.HUD -> {
-                listOf("aPosition", "aNormal", "aUv")
-            }
-
-            GlesShaderProgramId.RIGGED_MESH -> {
-                listOf("aPosition", "aNormal", "aUv", "aJoints", "aWeights")
-            }
-
-            GlesShaderProgramId.WATER -> {
-                listOf("aPosition", "aUv")
-            }
-
-            GlesShaderProgramId.PARTICLE -> {
-                listOf("aPosition", "aColor", "aUv")
-            }
-
-            GlesShaderProgramId.GOD_RAYS, GlesShaderProgramId.POST_BLOOM -> {
-                listOf("aPosition", "aUv")
-            }
-
-            GlesShaderProgramId.SHADOW_DEPTH -> {
-                listOf("aPosition")
-            }
-
-            GlesShaderProgramId.SHADOW_RIGGED -> {
-                listOf("aPosition", "aJoints", "aWeights")
-            }
-
-            GlesShaderProgramId.WEATHER_PRECIP -> {
-                listOf("aPosition", "aUv", "aSeed")
-            }
+        GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH -> {
+            listOf(
+                "uNormalMap",
+                "uMetallicRoughnessMap",
+                "uEmissiveMap",
+                "uPbrParams",
+                "uPbrMapFlags",
+                "uKhrBaseXform",
+                "uKhrBaseRot",
+                "uKhrNormalXform",
+                "uKhrNormalRot",
+                "uKhrMrXform",
+                "uKhrMrRot",
+                "uKhrEmissiveXform",
+                "uKhrEmissiveRot",
+                "uLightViewProj",
+                "uShadowMap",
+                "uShadowParams",
+            )
         }
 
-    private fun es3Source(id: GlesShaderProgramId): GlesShaderPair =
-        when (id) {
-            GlesShaderProgramId.SKY -> {
-                GlesShaderPair(
-                    glslVersionLabel = "gles30",
-                    vertexSource =
-                        """
+        else -> {
+            emptyList()
+        }
+    }
+
+    fun requiredAttributes(id: GlesShaderProgramId): List<String> = when (id) {
+        GlesShaderProgramId.SKY -> {
+            listOf("aPosition")
+        }
+
+        GlesShaderProgramId.TERRAIN -> {
+            listOf("aPosition", "aNormal", "aUv")
+        }
+
+        GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.PRIM_UNLIT, GlesShaderProgramId.HUD -> {
+            listOf("aPosition", "aNormal", "aUv")
+        }
+
+        GlesShaderProgramId.RIGGED_MESH -> {
+            listOf("aPosition", "aNormal", "aUv", "aJoints", "aWeights")
+        }
+
+        GlesShaderProgramId.WATER -> {
+            listOf("aPosition", "aUv")
+        }
+
+        GlesShaderProgramId.PARTICLE -> {
+            listOf("aPosition", "aColor", "aUv")
+        }
+
+        GlesShaderProgramId.GOD_RAYS, GlesShaderProgramId.POST_BLOOM -> {
+            listOf("aPosition", "aUv")
+        }
+
+        GlesShaderProgramId.SHADOW_DEPTH -> {
+            listOf("aPosition")
+        }
+
+        GlesShaderProgramId.SHADOW_RIGGED -> {
+            listOf("aPosition", "aJoints", "aWeights")
+        }
+
+        GlesShaderProgramId.WEATHER_PRECIP -> {
+            listOf("aPosition", "aUv", "aSeed")
+        }
+    }
+
+    private fun es3Source(id: GlesShaderProgramId): GlesShaderPair = when (id) {
+        GlesShaderProgramId.SKY -> {
+            GlesShaderPair(
+                glslVersionLabel = "gles30",
+                vertexSource =
+                """
                         #version 300 es
                         precision highp float;
                         in vec3 aPosition;
@@ -397,9 +392,9 @@ object GlesShaderCatalog {
                             vec4 clip = uViewProj * vec4(aPosition, 1.0);
                             gl_Position = clip.xyww;
                         }
-                        """.trimIndent(),
-                    fragmentSource =
-                        """
+                """.trimIndent(),
+                fragmentSource =
+                """
                         #version 300 es
                         precision mediump float;
                         in vec3 vDir;
@@ -467,15 +462,15 @@ object GlesShaderCatalog {
                             }
                             fragColor = vec4(col, 1.0);
                         }
-                        """.trimIndent(),
-                )
-            }
+                """.trimIndent(),
+            )
+        }
 
-            GlesShaderProgramId.TERRAIN -> {
-                GlesShaderPair(
-                    glslVersionLabel = "gles30",
-                    vertexSource =
-                        """
+        GlesShaderProgramId.TERRAIN -> {
+            GlesShaderPair(
+                glslVersionLabel = "gles30",
+                vertexSource =
+                """
                         #version 300 es
                         precision highp float;
                         in vec3 aPosition;
@@ -491,9 +486,9 @@ object GlesShaderCatalog {
                             vUv = aUv;
                             gl_Position = uViewProj * vec4(aPosition, 1.0);
                         }
-                        """.trimIndent(),
-                    fragmentSource =
-                        """
+                """.trimIndent(),
+                fragmentSource =
+                """
                         #version 300 es
                         precision mediump float;
                         in vec3 vWorldPos;
@@ -578,15 +573,15 @@ object GlesShaderCatalog {
                             vec3 finalCol = mix(lit, fogTint, clamp(fogFactor, 0.0, 1.0));
                             fragColor = vec4(finalCol, 1.0);
                         }
-                        """.trimIndent(),
-                )
-            }
+                """.trimIndent(),
+            )
+        }
 
-            GlesShaderProgramId.PRIM_LIT -> {
-                GlesShaderPair(
-                    glslVersionLabel = "gles30",
-                    vertexSource =
-                        """
+        GlesShaderProgramId.PRIM_LIT -> {
+            GlesShaderPair(
+                glslVersionLabel = "gles30",
+                vertexSource =
+                """
                         #version 300 es
                         precision highp float;
                         in vec3 aPosition;
@@ -619,16 +614,16 @@ object GlesShaderCatalog {
                             vUv = rotated * uUvTransform.xy + vec2(0.5) + uUvTransform.zw;
                             gl_Position = uViewProj * wp;
                         }
-                        """.trimIndent(),
-                    fragmentSource = litFragmentShader(isEs3 = true),
-                )
-            }
+                """.trimIndent(),
+                fragmentSource = litFragmentShader(isEs3 = true),
+            )
+        }
 
-            GlesShaderProgramId.PRIM_UNLIT -> {
-                GlesShaderPair(
-                    glslVersionLabel = "gles30",
-                    vertexSource =
-                        """
+        GlesShaderProgramId.PRIM_UNLIT -> {
+            GlesShaderPair(
+                glslVersionLabel = "gles30",
+                vertexSource =
+                """
                         #version 300 es
                         precision highp float;
                         in vec3 aPosition;
@@ -651,9 +646,9 @@ object GlesShaderCatalog {
                             vUv = rotated * uUvTransform.xy + vec2(0.5) + uUvTransform.zw;
                             gl_Position = uViewProj * wp;
                         }
-                        """.trimIndent(),
-                    fragmentSource =
-                        """
+                """.trimIndent(),
+                fragmentSource =
+                """
                         #version 300 es
                         precision mediump float;
                         in vec3 vWorldPos;
@@ -682,15 +677,15 @@ object GlesShaderCatalog {
                             if (uToneMapEnabled > 0.5) col = acesFilm(col);
                             fragColor = vec4(col, base.a);
                         }
-                        """.trimIndent(),
-                )
-            }
+                """.trimIndent(),
+            )
+        }
 
-            GlesShaderProgramId.RIGGED_MESH -> {
-                GlesShaderPair(
-                    glslVersionLabel = "gles30",
-                    vertexSource =
-                        """
+        GlesShaderProgramId.RIGGED_MESH -> {
+            GlesShaderPair(
+                glslVersionLabel = "gles30",
+                vertexSource =
+                """
                         #version 300 es
                         precision highp float;
                         in vec3 aPosition;
@@ -741,16 +736,16 @@ object GlesShaderCatalog {
                             vUv = rotated * uUvTransform.xy + vec2(0.5) + uUvTransform.zw;
                             gl_Position = uViewProj * wp;
                         }
-                        """.trimIndent(),
-                    fragmentSource = litFragmentShader(isEs3 = true),
-                )
-            }
+                """.trimIndent(),
+                fragmentSource = litFragmentShader(isEs3 = true),
+            )
+        }
 
-            GlesShaderProgramId.WATER -> {
-                GlesShaderPair(
-                    glslVersionLabel = "gles30",
-                    vertexSource =
-                        """
+        GlesShaderProgramId.WATER -> {
+            GlesShaderPair(
+                glslVersionLabel = "gles30",
+                vertexSource =
+                """
                         #version 300 es
                         precision highp float;
                         in vec3 aPosition;
@@ -765,9 +760,9 @@ object GlesShaderCatalog {
                             vUv = aUv;
                             gl_Position = uViewProj * wp;
                         }
-                        """.trimIndent(),
-                    fragmentSource =
-                        """
+                """.trimIndent(),
+                fragmentSource =
+                """
                         #version 300 es
                         precision mediump float;
                         in vec3 vWorldPos;
@@ -812,15 +807,15 @@ object GlesShaderCatalog {
                             float alpha = clamp(0.62 + fresnel * 0.34, 0.55, 0.94);
                             fragColor = vec4(waterCol, alpha);
                         }
-                        """.trimIndent(),
-                )
-            }
+                """.trimIndent(),
+            )
+        }
 
-            GlesShaderProgramId.PARTICLE -> {
-                GlesShaderPair(
-                    glslVersionLabel = "gles30",
-                    vertexSource =
-                        """
+        GlesShaderProgramId.PARTICLE -> {
+            GlesShaderPair(
+                glslVersionLabel = "gles30",
+                vertexSource =
+                """
                         #version 300 es
                         precision highp float;
                         in vec3 aPosition;
@@ -834,9 +829,9 @@ object GlesShaderCatalog {
                             vUv = aUv;
                             gl_Position = uViewProj * vec4(aPosition, 1.0);
                         }
-                        """.trimIndent(),
-                    fragmentSource =
-                        """
+                """.trimIndent(),
+                fragmentSource =
+                """
                         #version 300 es
                         precision mediump float;
                         in vec4 vColor;
@@ -849,15 +844,15 @@ object GlesShaderCatalog {
                             if (outCol.a < 0.02) discard;
                             fragColor = outCol;
                         }
-                        """.trimIndent(),
-                )
-            }
+                """.trimIndent(),
+            )
+        }
 
-            GlesShaderProgramId.HUD -> {
-                GlesShaderPair(
-                    glslVersionLabel = "gles30",
-                    vertexSource =
-                        """
+        GlesShaderProgramId.HUD -> {
+            GlesShaderPair(
+                glslVersionLabel = "gles30",
+                vertexSource =
+                """
                         #version 300 es
                         precision highp float;
                         in vec3 aPosition;
@@ -877,9 +872,9 @@ object GlesShaderCatalog {
                             vUv = rotated * uUvTransform.xy + vec2(0.5) + uUvTransform.zw;
                             gl_Position = uOrthoProj * uModel * vec4(aPosition, 1.0);
                         }
-                        """.trimIndent(),
-                    fragmentSource =
-                        """
+                """.trimIndent(),
+                fragmentSource =
+                """
                         #version 300 es
                         precision mediump float;
                         in vec2 vUv;
@@ -893,38 +888,37 @@ object GlesShaderCatalog {
                             if (base.a < 0.01) discard;
                             fragColor = base;
                         }
-                        """.trimIndent(),
-                )
-            }
-
-            GlesShaderProgramId.GOD_RAYS -> {
-                godRaysShader(isEs3 = true)
-            }
-
-            GlesShaderProgramId.POST_BLOOM -> {
-                postBloomShader(isEs3 = true)
-            }
-
-            GlesShaderProgramId.SHADOW_DEPTH -> {
-                shadowDepthShader(isEs3 = true)
-            }
-
-            GlesShaderProgramId.SHADOW_RIGGED -> {
-                shadowRiggedShader(isEs3 = true)
-            }
-
-            GlesShaderProgramId.WEATHER_PRECIP -> {
-                weatherPrecipShader(isEs3 = true)
-            }
+                """.trimIndent(),
+            )
         }
 
-    private fun es2Source(id: GlesShaderProgramId): GlesShaderPair =
-        when (id) {
-            GlesShaderProgramId.SKY -> {
-                GlesShaderPair(
-                    glslVersionLabel = "gles20",
-                    vertexSource =
-                        """
+        GlesShaderProgramId.GOD_RAYS -> {
+            godRaysShader(isEs3 = true)
+        }
+
+        GlesShaderProgramId.POST_BLOOM -> {
+            postBloomShader(isEs3 = true)
+        }
+
+        GlesShaderProgramId.SHADOW_DEPTH -> {
+            shadowDepthShader(isEs3 = true)
+        }
+
+        GlesShaderProgramId.SHADOW_RIGGED -> {
+            shadowRiggedShader(isEs3 = true)
+        }
+
+        GlesShaderProgramId.WEATHER_PRECIP -> {
+            weatherPrecipShader(isEs3 = true)
+        }
+    }
+
+    private fun es2Source(id: GlesShaderProgramId): GlesShaderPair = when (id) {
+        GlesShaderProgramId.SKY -> {
+            GlesShaderPair(
+                glslVersionLabel = "gles20",
+                vertexSource =
+                """
                         #version 100
                         precision highp float;
                         attribute vec3 aPosition;
@@ -935,9 +929,9 @@ object GlesShaderCatalog {
                             vec4 clip = uViewProj * vec4(aPosition, 1.0);
                             gl_Position = clip.xyww;
                         }
-                        """.trimIndent(),
-                    fragmentSource =
-                        """
+                """.trimIndent(),
+                fragmentSource =
+                """
                         #version 100
                         precision mediump float;
                         varying vec3 vDir;
@@ -977,15 +971,15 @@ object GlesShaderCatalog {
                             }
                             gl_FragColor = vec4(col + vec3(uStarIntensity * 0.02 * elev), 1.0);
                         }
-                        """.trimIndent(),
-                )
-            }
+                """.trimIndent(),
+            )
+        }
 
-            GlesShaderProgramId.TERRAIN -> {
-                GlesShaderPair(
-                    glslVersionLabel = "gles20",
-                    vertexSource =
-                        """
+        GlesShaderProgramId.TERRAIN -> {
+            GlesShaderPair(
+                glslVersionLabel = "gles20",
+                vertexSource =
+                """
                         #version 100
                         precision highp float;
                         attribute vec3 aPosition;
@@ -1001,9 +995,9 @@ object GlesShaderCatalog {
                             vUv = aUv;
                             gl_Position = uViewProj * vec4(aPosition, 1.0);
                         }
-                        """.trimIndent(),
-                    fragmentSource =
-                        """
+                """.trimIndent(),
+                fragmentSource =
+                """
                         #version 100
                         precision mediump float;
                         varying vec3 vWorldPos;
@@ -1059,15 +1053,15 @@ object GlesShaderCatalog {
                             vec3 fogTint = mix(uFogColor, uFogInscatterColor, sunScatter);
                             gl_FragColor = vec4(mix(lit, fogTint, clamp(fog, 0.0, 1.0)), 1.0);
                         }
-                        """.trimIndent(),
-                )
-            }
+                """.trimIndent(),
+            )
+        }
 
-            GlesShaderProgramId.PRIM_LIT -> {
-                GlesShaderPair(
-                    glslVersionLabel = "gles20",
-                    vertexSource =
-                        """
+        GlesShaderProgramId.PRIM_LIT -> {
+            GlesShaderPair(
+                glslVersionLabel = "gles20",
+                vertexSource =
+                """
                         #version 100
                         precision highp float;
                         attribute vec3 aPosition;
@@ -1100,16 +1094,16 @@ object GlesShaderCatalog {
                             vUv = rotated * uUvTransform.xy + vec2(0.5) + uUvTransform.zw;
                             gl_Position = uViewProj * wp;
                         }
-                        """.trimIndent(),
-                    fragmentSource = litFragmentShader(isEs3 = false),
-                )
-            }
+                """.trimIndent(),
+                fragmentSource = litFragmentShader(isEs3 = false),
+            )
+        }
 
-            GlesShaderProgramId.PRIM_UNLIT -> {
-                GlesShaderPair(
-                    glslVersionLabel = "gles20",
-                    vertexSource =
-                        """
+        GlesShaderProgramId.PRIM_UNLIT -> {
+            GlesShaderPair(
+                glslVersionLabel = "gles20",
+                vertexSource =
+                """
                         #version 100
                         precision highp float;
                         attribute vec3 aPosition;
@@ -1132,9 +1126,9 @@ object GlesShaderCatalog {
                             vUv = rotated * uUvTransform.xy + vec2(0.5) + uUvTransform.zw;
                             gl_Position = uViewProj * wp;
                         }
-                        """.trimIndent(),
-                    fragmentSource =
-                        """
+                """.trimIndent(),
+                fragmentSource =
+                """
                         #version 100
                         precision mediump float;
                         varying vec3 vWorldPos;
@@ -1167,15 +1161,15 @@ object GlesShaderCatalog {
                             if (uToneMapEnabled > 0.5) col = acesFilm(col);
                             gl_FragColor = vec4(col, base.a);
                         }
-                        """.trimIndent(),
-                )
-            }
+                """.trimIndent(),
+            )
+        }
 
-            GlesShaderProgramId.RIGGED_MESH -> {
-                GlesShaderPair(
-                    glslVersionLabel = "gles20",
-                    vertexSource =
-                        """
+        GlesShaderProgramId.RIGGED_MESH -> {
+            GlesShaderPair(
+                glslVersionLabel = "gles20",
+                vertexSource =
+                """
                         #version 100
                         precision highp float;
                         attribute vec3 aPosition;
@@ -1224,16 +1218,16 @@ object GlesShaderCatalog {
                             vUv = rotated * uUvTransform.xy + vec2(0.5) + uUvTransform.zw;
                             gl_Position = uViewProj * wp;
                         }
-                        """.trimIndent(),
-                    fragmentSource = litFragmentShader(isEs3 = false),
-                )
-            }
+                """.trimIndent(),
+                fragmentSource = litFragmentShader(isEs3 = false),
+            )
+        }
 
-            GlesShaderProgramId.WATER -> {
-                GlesShaderPair(
-                    glslVersionLabel = "gles20",
-                    vertexSource =
-                        """
+        GlesShaderProgramId.WATER -> {
+            GlesShaderPair(
+                glslVersionLabel = "gles20",
+                vertexSource =
+                """
                         #version 100
                         precision highp float;
                         attribute vec3 aPosition;
@@ -1248,9 +1242,9 @@ object GlesShaderCatalog {
                             vUv = aUv;
                             gl_Position = uViewProj * wp;
                         }
-                        """.trimIndent(),
-                    fragmentSource =
-                        """
+                """.trimIndent(),
+                fragmentSource =
+                """
                         #version 100
                         precision mediump float;
                         varying vec3 vWorldPos;
@@ -1290,15 +1284,15 @@ object GlesShaderCatalog {
                             float fog = clamp(1.0 - exp(-dist * max(uFogDensity * 0.004, 0.0015)), 0.0, 0.85);
                             gl_FragColor = vec4(mix(waterCol, uSkyColor, fog), clamp(0.62 + fresnel * 0.34, 0.55, 0.94));
                         }
-                        """.trimIndent(),
-                )
-            }
+                """.trimIndent(),
+            )
+        }
 
-            GlesShaderProgramId.PARTICLE -> {
-                GlesShaderPair(
-                    glslVersionLabel = "gles20",
-                    vertexSource =
-                        """
+        GlesShaderProgramId.PARTICLE -> {
+            GlesShaderPair(
+                glslVersionLabel = "gles20",
+                vertexSource =
+                """
                         #version 100
                         precision highp float;
                         attribute vec3 aPosition;
@@ -1312,9 +1306,9 @@ object GlesShaderCatalog {
                             vUv = aUv;
                             gl_Position = uViewProj * vec4(aPosition, 1.0);
                         }
-                        """.trimIndent(),
-                    fragmentSource =
-                        """
+                """.trimIndent(),
+                fragmentSource =
+                """
                         #version 100
                         precision mediump float;
                         varying vec4 vColor;
@@ -1325,15 +1319,15 @@ object GlesShaderCatalog {
                             if (outCol.a < 0.02) discard;
                             gl_FragColor = outCol;
                         }
-                        """.trimIndent(),
-                )
-            }
+                """.trimIndent(),
+            )
+        }
 
-            GlesShaderProgramId.HUD -> {
-                GlesShaderPair(
-                    glslVersionLabel = "gles20",
-                    vertexSource =
-                        """
+        GlesShaderProgramId.HUD -> {
+            GlesShaderPair(
+                glslVersionLabel = "gles20",
+                vertexSource =
+                """
                         #version 100
                         precision highp float;
                         attribute vec3 aPosition;
@@ -1353,9 +1347,9 @@ object GlesShaderCatalog {
                             vUv = rotated * uUvTransform.xy + vec2(0.5) + uUvTransform.zw;
                             gl_Position = uOrthoProj * uModel * vec4(aPosition, 1.0);
                         }
-                        """.trimIndent(),
-                    fragmentSource =
-                        """
+                """.trimIndent(),
+                fragmentSource =
+                """
                         #version 100
                         precision mediump float;
                         varying vec2 vUv;
@@ -1368,30 +1362,30 @@ object GlesShaderCatalog {
                             if (base.a < 0.01) discard;
                             gl_FragColor = base;
                         }
-                        """.trimIndent(),
-                )
-            }
-
-            GlesShaderProgramId.GOD_RAYS -> {
-                godRaysShader(isEs3 = false)
-            }
-
-            GlesShaderProgramId.POST_BLOOM -> {
-                postBloomShader(isEs3 = false)
-            }
-
-            GlesShaderProgramId.SHADOW_DEPTH -> {
-                shadowDepthShader(isEs3 = false)
-            }
-
-            GlesShaderProgramId.SHADOW_RIGGED -> {
-                shadowRiggedShader(isEs3 = false)
-            }
-
-            GlesShaderProgramId.WEATHER_PRECIP -> {
-                weatherPrecipShader(isEs3 = false)
-            }
+                """.trimIndent(),
+            )
         }
+
+        GlesShaderProgramId.GOD_RAYS -> {
+            godRaysShader(isEs3 = false)
+        }
+
+        GlesShaderProgramId.POST_BLOOM -> {
+            postBloomShader(isEs3 = false)
+        }
+
+        GlesShaderProgramId.SHADOW_DEPTH -> {
+            shadowDepthShader(isEs3 = false)
+        }
+
+        GlesShaderProgramId.SHADOW_RIGGED -> {
+            shadowRiggedShader(isEs3 = false)
+        }
+
+        GlesShaderProgramId.WEATHER_PRECIP -> {
+            weatherPrecipShader(isEs3 = false)
+        }
+    }
 
     private fun shadowDepthShader(isEs3: Boolean): GlesShaderPair {
         val header = if (isEs3) "#version 300 es" else "#version 100"
@@ -1401,7 +1395,7 @@ object GlesShaderCatalog {
         return GlesShaderPair(
             glslVersionLabel = if (isEs3) "gles30" else "gles20",
             vertexSource =
-                """
+            """
                 $header
                 precision highp float;
                 $attr vec3 aPosition;
@@ -1410,16 +1404,16 @@ object GlesShaderCatalog {
                 void main() {
                     gl_Position = uLightViewProj * (uModel * vec4(aPosition, 1.0));
                 }
-                """.trimIndent(),
+            """.trimIndent(),
             fragmentSource =
-                """
+            """
                 $header
                 precision mediump float;
                 $outDecl
                 void main() {
                     $outAssign = vec4(1.0);
                 }
-                """.trimIndent(),
+            """.trimIndent(),
         )
     }
 
@@ -1438,7 +1432,7 @@ object GlesShaderCatalog {
         return GlesShaderPair(
             glslVersionLabel = if (isEs3) "gles30" else "gles20",
             vertexSource =
-                """
+            """
                 $header
                 precision highp float;
                 $attr vec3 aPosition;
@@ -1462,16 +1456,16 @@ object GlesShaderCatalog {
                     vec3 skinnedPos = (skinMat * vec4(aPosition, 1.0)).xyz;
                     gl_Position = uLightViewProj * (uModel * vec4(skinnedPos, 1.0));
                 }
-                """.trimIndent(),
+            """.trimIndent(),
             fragmentSource =
-                """
+            """
                 $header
                 precision mediump float;
                 $outDecl
                 void main() {
                     $outAssign = vec4(1.0);
                 }
-                """.trimIndent(),
+            """.trimIndent(),
         )
     }
 
@@ -1485,7 +1479,7 @@ object GlesShaderCatalog {
         return GlesShaderPair(
             glslVersionLabel = if (isEs3) "gles30" else "gles20",
             vertexSource =
-                """
+            """
                 $header
                 precision highp float;
                 $attr vec2 aPosition;
@@ -1495,9 +1489,9 @@ object GlesShaderCatalog {
                     vUv = aUv;
                     gl_Position = vec4(aPosition, 0.0, 1.0);
                 }
-                """.trimIndent(),
+            """.trimIndent(),
             fragmentSource =
-                """
+            """
                 $header
                 precision mediump float;
                 $vIn vec2 vUv;
@@ -1523,7 +1517,7 @@ object GlesShaderCatalog {
                     float intensity = clamp((radialDecay + coreGlow) * verticalMask * uRayStrength * 0.52, 0.0, 0.85);
                     $outAssign = vec4(uRayColor * intensity, intensity);
                 }
-                """.trimIndent(),
+            """.trimIndent(),
         )
     }
 
@@ -1538,7 +1532,7 @@ object GlesShaderCatalog {
         return GlesShaderPair(
             glslVersionLabel = if (isEs3) "gles30" else "gles20",
             vertexSource =
-                """
+            """
                 $header
                 precision highp float;
                 $attr vec2 aPosition;
@@ -1548,9 +1542,9 @@ object GlesShaderCatalog {
                     vUv = aUv;
                     gl_Position = vec4(aPosition, 0.0, 1.0);
                 }
-                """.trimIndent(),
+            """.trimIndent(),
             fragmentSource =
-                """
+            """
                 $header
                 precision mediump float;
                 $vIn vec2 vUv;
@@ -1675,7 +1669,7 @@ object GlesShaderCatalog {
                         $outAssign = vec4(applyCinematicGrade(hdr), 1.0);
                     }
                 }
-                """.trimIndent(),
+            """.trimIndent(),
         )
     }
 
@@ -1689,7 +1683,7 @@ object GlesShaderCatalog {
         return GlesShaderPair(
             glslVersionLabel = if (isEs3) "gles30" else "gles20",
             vertexSource =
-                """
+            """
                 $header
                 precision highp float;
                 $attr vec3 aPosition;
@@ -1740,9 +1734,9 @@ object GlesShaderCatalog {
                     vWorldPos = finalWorld;
                     gl_Position = uViewProj * vec4(finalWorld, 1.0);
                 }
-                """.trimIndent(),
+            """.trimIndent(),
             fragmentSource =
-                """
+            """
                 $header
                 precision mediump float;
                 $vIn vec2 vUv;
@@ -1777,7 +1771,7 @@ object GlesShaderCatalog {
                     vec3 litTint = uTint * (1.0 + uLightningBoost * 0.65);
                     $outAssign = vec4(litTint * finalAlpha, finalAlpha);
                 }
-                """.trimIndent(),
+            """.trimIndent(),
         )
     }
 
@@ -1852,7 +1846,7 @@ object GlesShaderCatalog {
                     if (uToneMapEnabled > 0.5) outCol = acesFilm(outCol);
                     gl_FragColor = vec4(outCol, base.a);
                 }
-                """.trimIndent()
+            """.trimIndent()
         }
         return """
             #version 300 es
@@ -2047,7 +2041,7 @@ object GlesShaderCatalog {
                 if (uToneMapEnabled > 0.5) outCol = acesFilm(outCol);
                 fragColor = vec4(outCol, base.a);
             }
-            """.trimIndent()
+        """.trimIndent()
     }
 }
 
@@ -2067,11 +2061,10 @@ internal class GlesProgram(
         GLES20.glUseProgram(handle)
     }
 
-    fun uniform(name: String): Int =
-        uniformCache.getOrPut(name) {
-            val direct = GLES20.glGetUniformLocation(handle, name)
-            if (direct >= 0) direct else GLES20.glGetUniformLocation(handle, "$name[0]")
-        }
+    fun uniform(name: String): Int = uniformCache.getOrPut(name) {
+        val direct = GLES20.glGetUniformLocation(handle, name)
+        if (direct >= 0) direct else GLES20.glGetUniformLocation(handle, "$name[0]")
+    }
 
     fun attrib(name: String): Int = attribCache.getOrPut(name) { GLES20.glGetAttribLocation(handle, name) }
 
@@ -2219,32 +2212,117 @@ internal class GlesUniformBuffers {
 
 /**
  * Compiles, links, and caches all OpenGL ES shader programs with automatic ES 3.0 -> ES 2.0
- * per-program fallback, canonical attribute slot binding, ES 3.0 UBO binding, and
- * [MaterialCompileRecord] diagnostics tracking.
+ * per-program fallback, canonical attribute slot binding, ES 3.0 UBO binding, staged core vs.
+ * deferred compilation, and [MaterialCompileRecord] diagnostics tracking.
  */
 internal class GlesShaderLibrary(
     private val preferEs3: Boolean,
+    private val compilerDelegate: ((GlesShaderProgramId) -> Pair<GlesProgram?, MaterialCompileRecord>)? = null,
 ) {
     private val programs = HashMap<GlesShaderProgramId, GlesProgram>()
-    private val records = ArrayList<MaterialCompileRecord>()
+    private val attempted = HashSet<GlesShaderProgramId>()
+    private val records = LinkedHashMap<GlesShaderProgramId, MaterialCompileRecord>()
+    private var frameCompileBudget: Int = Int.MAX_VALUE
+    private var compilesThisFrame: Int = 0
 
-    fun compileAll() {
-        records.clear()
-        for (id in GlesShaderProgramId.entries) {
-            compileProgram(id)
+    /** True while any deferred shader program has not yet been compiled or attempted. */
+    val hasPendingDeferredPrograms: Boolean
+        get() = DEFERRED_PROGRAMS.any { it !in attempted }
+
+    /**
+     * Compile only the 4 core first-frame shaders (`SKY`, `TERRAIN`, `PRIM_LIT`, `PRIM_UNLIT`)
+     * during `surfaceCreated` so GL initialization completes without multi-shader frame stalls.
+     */
+    fun compileCore() {
+        for (id in CORE_PROGRAMS) {
+            if (id !in attempted) {
+                compileProgram(id)
+            }
         }
     }
 
-    operator fun get(id: GlesShaderProgramId): GlesProgram? = programs[id]
+    /** Eagerly compile any remaining unattempted shader programs. */
+    fun compileAll() {
+        for (id in GlesShaderProgramId.entries) {
+            if (id !in attempted) {
+                compileProgram(id)
+            }
+        }
+    }
 
-    fun compileRecords(): List<MaterialCompileRecord> = records.toList()
+    /**
+     * Reset the per-frame lazy compilation budget at the start of a GL frame.
+     * Limits on-demand + warmup compiles to [maxCompilesPerFrame] (default 2) so deferred
+     * shaders stream in smoothly without dropping frames.
+     */
+    fun beginFrame(maxCompilesPerFrame: Int = DEFAULT_FRAME_COMPILE_BUDGET) {
+        frameCompileBudget = maxCompilesPerFrame.coerceAtLeast(0)
+        compilesThisFrame = 0
+    }
+
+    /**
+     * Compile up to [maxPrograms] unattempted deferred shaders within the current frame's
+     * compile budget. Returns the number of programs compiled in this call.
+     */
+    fun warmUpNext(maxPrograms: Int = DEFAULT_WARMUP_PER_FRAME): Int {
+        if (!hasPendingDeferredPrograms || maxPrograms <= 0) return 0
+        val remainingBudget = (frameCompileBudget - compilesThisFrame).coerceAtLeast(0)
+        val limit = minOf(maxPrograms, remainingBudget)
+        if (limit <= 0) return 0
+        var compiled = 0
+        for (id in DEFERRED_PROGRAMS) {
+            if (compiled >= limit) break
+            if (id !in attempted) {
+                compileProgram(id)
+                compilesThisFrame++
+                compiled++
+            }
+        }
+        return compiled
+    }
+
+    /** Non-compiling lookup for capability checks or diagnostics. */
+    fun peek(id: GlesShaderProgramId): GlesProgram? = programs[id]
+
+    /** Expected max bone count for GPU skinning without forcing premature shader compilation. */
+    fun maxBonesForRiggedMesh(): Int = programs[GlesShaderProgramId.RIGGED_MESH]?.maxBones
+        ?: if (preferEs3) GlesShaderCatalog.MAX_GPU_BONES_ES3 else GlesShaderCatalog.MAX_GPU_BONES_ES2
+
+    /**
+     * Return the compiled program for [id], compiling it lazily on demand if it has not yet
+     * been attempted and the current frame's compile budget allows.
+     */
+    operator fun get(id: GlesShaderProgramId): GlesProgram? {
+        programs[id]?.let { return it }
+        if (id in attempted) return null
+        if (compilesThisFrame < frameCompileBudget) {
+            compileProgram(id)
+            compilesThisFrame++
+        }
+        return programs[id]
+    }
+
+    fun compileRecords(): List<MaterialCompileRecord> = records.values.toList()
 
     fun destroy() {
         for (p in programs.values) p.destroy()
         programs.clear()
+        attempted.clear()
+        records.clear()
     }
 
     private fun compileProgram(id: GlesShaderProgramId) {
+        attempted += id
+        val delegate = compilerDelegate
+        if (delegate != null) {
+            val (program, record) = delegate(id)
+            if (program != null) {
+                programs[id] = program
+            }
+            records[id] = record
+            return
+        }
+
         val t0 = SystemClock.elapsedRealtime()
         if (preferEs3) {
             val es3 = GlesShaderCatalog.shaderPair(id, useEs3 = true)
@@ -2271,7 +2349,7 @@ internal class GlesShaderLibrary(
                         usesFrameUbo = usesFrameUbo,
                         usesBoneUbo = usesBoneUbo,
                     )
-                records +=
+                records[id] =
                     MaterialCompileRecord(
                         name = id.programName,
                         source = es3.glslVersionLabel,
@@ -2292,7 +2370,7 @@ internal class GlesShaderLibrary(
                         "${es2.glslVersionLabel}_fallback",
                         GlesShaderCatalog.MAX_GPU_BONES_ES2,
                     )
-                records +=
+                records[id] =
                     MaterialCompileRecord(
                         name = id.programName,
                         source = "${es2.glslVersionLabel}_fallback",
@@ -2302,7 +2380,7 @@ internal class GlesShaderLibrary(
                     )
                 return
             }
-            records +=
+            records[id] =
                 MaterialCompileRecord(
                     name = id.programName,
                     source = es2.glslVersionLabel,
@@ -2318,13 +2396,41 @@ internal class GlesShaderLibrary(
         if (handle != 0) {
             programs[id] = GlesProgram(id, handle, es2.glslVersionLabel, GlesShaderCatalog.MAX_GPU_BONES_ES2)
         }
-        records +=
+        records[id] =
             MaterialCompileRecord(
                 name = id.programName,
                 source = es2.glslVersionLabel,
                 sizeBytes = es2.vertexSource.length + es2.fragmentSource.length,
                 compileMs = (SystemClock.elapsedRealtime() - t0).coerceAtLeast(0L),
                 error = err,
+            )
+    }
+
+    companion object {
+        const val DEFAULT_FRAME_COMPILE_BUDGET: Int = 2
+        const val DEFAULT_WARMUP_PER_FRAME: Int = 1
+
+        /** Core shaders compiled synchronously in `surfaceCreated` for immediate first-frame geometry. */
+        val CORE_PROGRAMS: List<GlesShaderProgramId> =
+            listOf(
+                GlesShaderProgramId.SKY,
+                GlesShaderProgramId.TERRAIN,
+                GlesShaderProgramId.PRIM_LIT,
+                GlesShaderProgramId.PRIM_UNLIT,
+            )
+
+        /** Remaining deferred shaders compiled lazily on demand or budgeted across early frames. */
+        val DEFERRED_PROGRAMS: List<GlesShaderProgramId> =
+            listOf(
+                GlesShaderProgramId.WATER,
+                GlesShaderProgramId.RIGGED_MESH,
+                GlesShaderProgramId.HUD,
+                GlesShaderProgramId.PARTICLE,
+                GlesShaderProgramId.SHADOW_DEPTH,
+                GlesShaderProgramId.SHADOW_RIGGED,
+                GlesShaderProgramId.POST_BLOOM,
+                GlesShaderProgramId.GOD_RAYS,
+                GlesShaderProgramId.WEATHER_PRECIP,
             )
     }
 
