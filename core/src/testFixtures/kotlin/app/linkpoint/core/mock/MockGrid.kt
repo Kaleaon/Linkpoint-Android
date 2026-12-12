@@ -86,6 +86,9 @@ class MockGrid(
 
     @Volatile var holdGroundSitOnStandUp: Boolean = false
 
+    /** When true, ignore incoming `SIT_ON_GROUND` flags (simulating unconfirmed ground-sit). */
+    @Volatile var ignoreSitOnGround: Boolean = false
+
     /** Optional hook to customize the `AvatarSitResponse` sent for `AgentRequestSit` (return null to suppress response). */
     @Volatile var sitResponseProvider: ((UUID, Vec3) -> Incoming.AvatarSitResponse?)? = null
 
@@ -912,7 +915,7 @@ class MockGrid(
                         r.f32() // Far
                         val flags = r.u32()
                         if (flags != 0L) controlFlagsReceived += flags
-                        if ((flags and AgentControl.SIT_ON_GROUND) != 0L && seatedOnLocalId == 0L && !groundSeated) {
+                        if ((flags and AgentControl.SIT_ON_GROUND) != 0L && !ignoreSitOnGround && seatedOnLocalId == 0L && !groundSeated) {
                             groundSeated = true
                             sitOnGroundCount.incrementAndGet()
                             sendAvatarAnimations(listOf(AvatarAnimations.SIT_GROUND_IDS.first()))

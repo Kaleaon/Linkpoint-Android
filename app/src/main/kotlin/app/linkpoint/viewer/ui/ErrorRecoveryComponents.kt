@@ -218,7 +218,6 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                 ) {
                     ThemedButton(
                         onClick = { host.retryActiveRecovery() },
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = cs.primary,
@@ -237,7 +236,6 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                                 onNavigateFallback(Tab.CHAT)
                             }
                         },
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = extra.ok,
@@ -253,7 +251,6 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                         host.errorRecoveryManager.clearActiveError()
                         onNavigateFallback(Tab.CHAT)
                     },
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
@@ -284,7 +281,6 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                                 }
                             }
                         },
-                        shape = MaterialTheme.shapes.small,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = cs.secondary,
                             contentColor = cs.onSecondary,
@@ -320,7 +316,6 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                             host.bugReporter.shareReport(ctx, captured)
                         }
                     },
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
@@ -332,7 +327,6 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                         host.errorRecoveryManager.clearActiveError()
                         host.logout()
                     },
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {

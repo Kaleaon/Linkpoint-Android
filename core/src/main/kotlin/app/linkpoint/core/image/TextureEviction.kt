@@ -62,8 +62,9 @@ object TextureEviction {
     }
 
     /**
-     * Exact GPU bytes of an uploaded texture: sum of its mip levels when provided on CPU,
-     * or the computed RGBA8 hardware mipmap pyramid down to 1x1 when generated on GPU.
+     * Exact GPU bytes of an uploaded texture: sum of its mip levels when provided on CPU
+     * (including pre-generated compressed ASTC/ETC2 mip chains), or the computed full mipmap
+     * pyramid down to 1x1 in [TextureData.pixelFormat] when generated on GPU.
      */
     fun gpuBytes(data: TextureData): Long {
         if (data.levels.size > 1 || (data.width <= 1 && data.height <= 1)) {
@@ -71,11 +72,26 @@ object TextureEviction {
             for (level in data.levels) sum += level.size.toLong()
             return sum
         }
+        return gpuBytes(data.width, data.height, data.pixelFormat)
+    }
+
+    /**
+     * Exact GPU bytes of a full mipmap pyramid from [width] x [height] down to 1x1 in [format]:
+     * - [TexturePixelFormat.RGBA8]: 4.0 B/px
+     * - [TexturePixelFormat.ASTC_4X4]: 1.0 B/px (16 bytes per 4x4 block)
+     * - [TexturePixelFormat.ETC2_EAC_RGBA8]: 1.0 B/px (16 bytes per 4x4 block)
+     * - [TexturePixelFormat.ETC2_RGB8]: 0.5 B/px (8 bytes per 4x4 block)
+     */
+    fun gpuBytes(
+        width: Int,
+        height: Int,
+        format: TexturePixelFormat = TexturePixelFormat.RGBA8,
+    ): Long {
         var sum = 0L
-        var w = data.width.coerceAtLeast(1)
-        var h = data.height.coerceAtLeast(1)
+        var w = width.coerceAtLeast(1)
+        var h = height.coerceAtLeast(1)
         while (true) {
-            sum += w.toLong() * h.toLong() * 4L
+            sum += format.mipLevelBytes(w, h)
             if (w <= 1 && h <= 1) break
             w = (w / 2).coerceAtLeast(1)
             h = (h / 2).coerceAtLeast(1)

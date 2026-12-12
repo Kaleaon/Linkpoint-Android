@@ -556,7 +556,7 @@ fun BuyLandModal(
                                             covenantRetryNonce++
                                         },
                                         variant = ThemedButtonVariant.OUTLINED,
-                                        modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Refresh,
@@ -705,7 +705,7 @@ private fun OwnershipTogglePill(
     val cs = MaterialTheme.colorScheme
     Box(
         modifier = modifier
-            .defaultMinSize(minHeight = 44.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(CircleShape)
             .background(if (selected) cs.primaryContainer else cs.surfaceContainerLow)
             .selectable(

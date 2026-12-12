@@ -15,6 +15,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
@@ -49,7 +50,7 @@ enum class BackgroundNotificationChannel(
     GROUP_CHAT(
         channelId = "group_chat",
         displayName = "Group Chat",
-        description = "Incoming group chat messages while Linkpoint is in the background",
+        description = "Incoming group chat messages and group notices while Linkpoint is in the background",
         importance = NotificationManager.IMPORTANCE_DEFAULT,
     ),
     LOCAL_CHAT(
@@ -87,11 +88,13 @@ data class NotificationDeepLink(
     val destination: NotificationDestination,
     val targetId: UUID? = null,
     val displayName: String? = null,
+    val showNotices: Boolean = false,
 ) {
     fun toExtrasMap(): Map<String, String> = buildMap {
         put(EXTRA_DESTINATION, destination.wireValue)
         targetId?.let { put(EXTRA_TARGET_ID, it.toString()) }
         displayName?.takeIf { it.isNotBlank() }?.let { put(EXTRA_DISPLAY_NAME, it) }
+        if (showNotices) put(EXTRA_SHOW_NOTICES, "true")
     }
 
     fun applyToIntent(intent: Intent): Intent = intent.apply {
@@ -104,11 +107,13 @@ data class NotificationDeepLink(
         const val EXTRA_DESTINATION = "app.linkpoint.extra.NOTIFICATION_DESTINATION"
         const val EXTRA_TARGET_ID = "app.linkpoint.extra.NOTIFICATION_TARGET_ID"
         const val EXTRA_DISPLAY_NAME = "app.linkpoint.extra.NOTIFICATION_DISPLAY_NAME"
+        const val EXTRA_SHOW_NOTICES = "app.linkpoint.extra.NOTIFICATION_SHOW_NOTICES"
 
         fun parseFromExtras(
             destination: String?,
             targetId: String?,
             displayName: String?,
+            showNotices: String? = null,
         ): NotificationDeepLink? {
             val dest = NotificationDestination.fromWireValue(destination) ?: return null
             val parsedUuid = targetId?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
@@ -119,6 +124,7 @@ data class NotificationDeepLink(
                 destination = dest,
                 targetId = parsedUuid,
                 displayName = cleanName,
+                showNotices = showNotices.equals("true", ignoreCase = true),
             )
         }
 
@@ -128,6 +134,7 @@ data class NotificationDeepLink(
                 destination = intent.getStringExtra(EXTRA_DESTINATION),
                 targetId = intent.getStringExtra(EXTRA_TARGET_ID),
                 displayName = intent.getStringExtra(EXTRA_DISPLAY_NAME),
+                showNotices = intent.getStringExtra(EXTRA_SHOW_NOTICES),
             )
         }
 
@@ -136,6 +143,7 @@ data class NotificationDeepLink(
             intent.removeExtra(EXTRA_DESTINATION)
             intent.removeExtra(EXTRA_TARGET_ID)
             intent.removeExtra(EXTRA_DISPLAY_NAME)
+            intent.removeExtra(EXTRA_SHOW_NOTICES)
         }
     }
 }
@@ -389,13 +397,16 @@ private class AndroidBackgroundNotificationPoster(
     override fun ensureChannelsRegistered() {
         if (channelsRegistered) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        for (ch in BackgroundNotificationChannel.entries) {
-            val channel = NotificationChannel(ch.channelId, ch.displayName, ch.importance).apply {
-                description = ch.description
-                setShowBadge(ch.showBadge)
-            }
-            nm.createNotificationChannel(channel)
-        }
+        registerChannelsAndDeleteLegacy(
+            deleteChannel = { legacyId -> nm.deleteNotificationChannel(legacyId) },
+            createChannel = { ch ->
+                val channel = NotificationChannel(ch.channelId, ch.displayName, ch.importance).apply {
+                    description = ch.description
+                    setShowBadge(ch.showBadge)
+                }
+                nm.createNotificationChannel(channel)
+            },
+        )
         channelsRegistered = true
     }
 
@@ -723,6 +734,31 @@ class BackgroundNotificationManager internal constructor(
         syncSummary()
     }
 
+    fun onIncomingGroupNotice(notice: GroupNotice) {
+        if (appInForeground.value || session.doNotDisturb.value || !notifyGroupChat.value) return
+        val cleanGroup = notice.groupName.trim().takeIf { it.isNotEmpty() && it != "—" }
+            ?: session.groups.value.firstOrNull { it.id == notice.groupId }?.name?.trim()?.takeIf { it.isNotEmpty() }
+            ?: "Group"
+        val sender = notice.senderName.trim().ifBlank { cleanGroup }
+        val noticeBody = formatGroupNoticeLine(notice)
+        val snapshot = store.appendMessage(
+            conversationKey = groupChatKey(notice.groupId),
+            channel = BackgroundNotificationChannel.GROUP_CHAT,
+            title = cleanGroup,
+            lineText = "$sender: $noticeBody",
+            timestampMs = notice.timestampMs.takeIf { it > 0L } ?: clock(),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.GROUP_CHAT,
+                targetId = notice.groupId,
+                displayName = cleanGroup,
+                showNotices = true,
+            ),
+            entryKey = groupNoticeKey(notice),
+        ) ?: return
+        poster.postConversation(snapshot)
+        syncSummary()
+    }
+
     internal fun onNewWorldAlert(alertKey: String, summaryLine: String, timestampMs: Long = clock()) {
         val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
         if (!newlySeen) return
@@ -914,9 +950,22 @@ class BackgroundNotificationManager internal constructor(
 
     companion object {
         const val GROUP_KEY_MESSAGES = "linkpoint_messages"
+        val LEGACY_CHANNEL_IDS: List<String> = listOf("localChat", "groupChat", "privateIM")
 
         fun privateImKey(targetId: UUID): String = "im:$targetId"
         fun groupChatKey(groupId: UUID): String = "group:$groupId"
+        internal fun groupNoticeKey(notice: GroupNotice): String = "notice:${notice.id}"
+
+        internal fun formatGroupNoticeLine(notice: GroupNotice): String = buildString {
+            val subject = notice.subject.trim()
+            val body = notice.body.trim().replace('\n', ' ')
+            if (subject.isNotEmpty()) append("[Notice] ").append(subject)
+            if (body.isNotEmpty()) {
+                if (isNotEmpty()) append(" — ")
+                append(body)
+            }
+            if (isEmpty()) append("[Group Notice]")
+        }
 
         internal fun offerAlertKey(offer: PendingOffer): String = "offer:${offer.id}"
 
@@ -985,5 +1034,21 @@ class BackgroundNotificationManager internal constructor(
             putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
             putExtra(Settings.EXTRA_CHANNEL_ID, channel.channelId)
         }
+    }
+}
+
+internal fun registerChannelsAndDeleteLegacy(
+    deleteChannel: (String) -> Unit,
+    createChannel: (BackgroundNotificationChannel) -> Unit,
+) {
+    for (legacyId in BackgroundNotificationManager.LEGACY_CHANNEL_IDS) {
+        try {
+            deleteChannel(legacyId)
+        } catch (_: Exception) {
+            // Ignore OEM NotificationManager failures when cleaning up orphaned legacy channels.
+        }
+    }
+    for (ch in BackgroundNotificationChannel.entries) {
+        createChannel(ch)
     }
 }

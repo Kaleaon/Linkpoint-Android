@@ -217,4 +217,71 @@ class WorldHudSlotArchitectureTest {
             rootSrc.contains("onOpenMoreDestination ="),
         )
     }
+
+    @Test
+    fun worldScreenExposesThumbZoneAlwaysRunAndJoystickHorizontalModeTogglesWithGuards() {
+        val src = appSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val padSection = src
+            .substringAfter("Accessible >= 48dp Movement Pad")
+            .substringBefore("bottomSlots.camFlyAlignment")
+
+        // D-pad center slot replaces empty 48dp Spacer with Always Run toggle wired to session.
+        assertTrue(
+            "WorldScreen must collect host.session.alwaysRun",
+            src.contains("host.session.alwaysRun.collectAsState()"),
+        )
+        assertTrue(
+            "WorldScreen must wire AlwaysRunToggleButton to host.session.setAlwaysRun",
+            padSection.contains("AlwaysRunToggleButton(") &&
+                padSection.contains("host.session.setAlwaysRun("),
+        )
+        assertTrue(
+            "AlwaysRunToggleButton must expose world_always_run_toggle testTag",
+            src.contains(".testTag(\"world_always_run_toggle\")"),
+        )
+        assertFalse(
+            "D-pad center must replace empty 48dp Spacer with AlwaysRunToggleButton",
+            padSection.contains("Spacer(Modifier.size(48.dp))"),
+        )
+
+        // Joystick header row exposes Turn/Strafe toggle wired to host.setJoystickHorizontalMode.
+        assertTrue(
+            "Joystick header row must expose world_joystick_horizontal_mode_toggle wired to host.setJoystickHorizontalMode",
+            padSection.contains(".testTag(\"world_joystick_horizontal_mode_toggle\")") &&
+                padSection.contains("host.setJoystickHorizontalMode("),
+        )
+
+        // D-pad directional Row is locked to LTR so Turn Left stays physically left of Turn Right in RTL locales.
+        val dpadSection = padSection.substringAfter("world_dpad")
+        val ltrIdx = dpadSection.indexOf("CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr)")
+        val turnLeftIdx = dpadSection.indexOf("world_turn_left")
+        val turnRightIdx = dpadSection.indexOf("world_turn_right")
+        assertTrue(
+            "D-pad directional Row must be wrapped in CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr)",
+            ltrIdx >= 0 && turnLeftIdx > ltrIdx && turnRightIdx > turnLeftIdx,
+        )
+
+        // Fly chip is hidden whenever isSeated is true.
+        val flySection = src
+            .substringAfter("world_sit_ground_chip")
+            .substringBefore("world_hud_button")
+        assertTrue(
+            "world_fly_chip must be guarded by if (!isSeated)",
+            flySection.contains("if (!isSeated) {") && flySection.contains(".testTag(\"world_fly_chip\")"),
+        )
+    }
+
+    @Test
+    fun quickPrefsDrawerMirrorsJoystickHorizontalModeWithoutDuplicatingAlwaysRun() {
+        val src = appSource("app/linkpoint/viewer/ui/QuickPrefsDrawer.kt")
+        assertTrue(
+            "QuickPrefsDrawer must expose Joystick Horizontal Mode chips",
+            src.contains("quick_prefs_joystick_horizontal_") &&
+                src.contains("host.setJoystickHorizontalMode("),
+        )
+        assertFalse(
+            "QuickPrefsDrawer must not duplicate Always Run toggle",
+            src.contains("setAlwaysRun") || src.contains("world_always_run_toggle"),
+        )
+    }
 }

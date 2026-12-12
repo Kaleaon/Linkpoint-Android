@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
@@ -793,6 +794,7 @@ fun LoadUrlCautionModal(
 fun NotificationCenterDrawer(
     host: ViewerHost,
     onDismiss: () -> Unit,
+    onOpenNotificationSettings: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val notifications by host.session.notifications.collectAsState()
@@ -865,13 +867,28 @@ fun NotificationCenterDrawer(
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
                     )
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("notification_drawer_close"),
-                    ) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close notifications")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (onOpenNotificationSettings != null) {
+                            IconButton(
+                                onClick = onOpenNotificationSettings,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("notification_drawer_settings"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Settings,
+                                    contentDescription = stringResource(R.string.settings_notification_drawer_settings_cd),
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("notification_drawer_close"),
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = "Close notifications")
+                        }
                     }
                 }
 
