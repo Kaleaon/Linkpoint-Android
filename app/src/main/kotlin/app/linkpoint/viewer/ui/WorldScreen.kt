@@ -3955,7 +3955,6 @@ private fun VerticalMovementButton(
             }
         },
         interactionSource = interactionSource,
-        shape = MaterialTheme.shapes.small,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

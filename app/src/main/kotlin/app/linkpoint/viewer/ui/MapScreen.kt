@@ -78,6 +78,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -1066,14 +1067,12 @@ fun MapScreen(host: ViewerHost) {
                     )
                     ThemedButton(
                         enabled = destination.isNotBlank() && !isSearching,
-                        shape = MaterialTheme.shapes.small,
                         variant = ThemedButtonVariant.TONAL,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("map_find_button"),
                         onClick = { triggerRegionSearch(destination, false) },
                     ) { Text(stringResource(R.string.world_map_find)) }
                     ThemedButton(
                         enabled = destination.isNotBlank(),
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("map_teleport_button"),
                         onClick = triggerTeleport,
                     ) { Text(stringResource(R.string.world_map_go)) }
@@ -1187,7 +1186,6 @@ fun MapScreen(host: ViewerHost) {
                             )
                             scope.launch { snack.showSnackbar("Teleporting to $label") }
                         },
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -1208,7 +1206,6 @@ fun MapScreen(host: ViewerHost) {
                     ThemedButton(
                         enabled = teleportHistory.canGoBack,
                         onClick = { host.session.teleportBack() },
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_teleport_back_button"),
@@ -1221,7 +1218,6 @@ fun MapScreen(host: ViewerHost) {
                     ThemedButton(
                         enabled = teleportHistory.canGoForward,
                         onClick = { host.session.teleportForward() },
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_teleport_forward_button"),
@@ -1233,7 +1229,6 @@ fun MapScreen(host: ViewerHost) {
                     }
                     ThemedButton(
                         onClick = { host.session.teleportHome() },
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_teleport_home_button"),
@@ -1258,7 +1253,6 @@ fun MapScreen(host: ViewerHost) {
                                 snack.showSnackbar(if (ok) "Home location set to current position" else "Could not set Home location")
                             }
                         },
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_set_home_button"),
@@ -1284,7 +1278,6 @@ fun MapScreen(host: ViewerHost) {
                             bookmarkPinToFavorites = true
                             showBookmarkDialog = true
                         },
-                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("map_create_landmark_button"),
@@ -1488,6 +1481,7 @@ fun MapScreen(host: ViewerHost) {
     if (showBookmarkDialog) {
         AlertDialog(
             onDismissRequest = { showBookmarkDialog = false },
+            shape = LocalLinkpointLook.current.panelShape,
             modifier = Modifier.testTag("map_bookmark_dialog"),
             icon = { Icon(Icons.Filled.BookmarkAdd, contentDescription = null) },
             title = { Text(stringResource(R.string.world_map_bookmark_dialog_title)) },
