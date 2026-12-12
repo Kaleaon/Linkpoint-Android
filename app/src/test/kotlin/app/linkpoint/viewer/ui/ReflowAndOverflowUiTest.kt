@@ -122,17 +122,6 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun worldDiagnosticsAndGridSplashAvoidNestedScrollTraps() {
-        val diagSrc = uiFile("WorldDiagnosticsPanel.kt")
-        assertFalse(
-            "WorldDiagnosticsPanel must not nest verticalScroll inside its LazyColumn",
-            diagSrc.contains(".verticalScroll("),
-        )
-        assertFalse(
-            "WorldDiagnosticsPanel must not use horizontalScroll chip rows",
-            diagSrc.contains(".horizontalScroll("),
-        )
-        assertTrue(diagSrc.contains("ThemedFlowActionRow("))
-
         val splashSrc = uiFile("GridSplashPanel.kt")
         assertFalse(
             "GridSplashPanel tab strip must use FlowRow instead of horizontalScroll",

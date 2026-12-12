@@ -24,14 +24,13 @@ import java.util.logging.Logger
  * and mark COF stale for re-fetch when any server write fails.
  */
 internal class CofSyncCoordinator(
-    private val mutex: Mutex,
+    private val mutex: Mutex? = null,
     private val currentCofId: () -> UUID?,
     private val inventoryFlow: MutableStateFlow<InventoryState>,
     private val fetchFolder: suspend (UUID) -> Unit,
     private val repositoryProvider: () -> InventoryRepository,
     private val onSyncFailure: (message: String, cause: Throwable?) -> Unit,
     private val onUpdatedCategoryVersions: (Map<String, Int>) -> Unit = {},
-    private val onRequestServerSideBakeLocked: suspend () -> Boolean = { false },
     private val canFetchCof: () -> Boolean = { false },
     private val onLocalInventoryIdsCreated: (Collection<UUID>) -> Unit = {},
     private val updateInventory: (((InventoryState) -> InventoryState) -> Unit) = { transform ->
@@ -40,8 +39,10 @@ internal class CofSyncCoordinator(
     private val onItemsAddedToFolder: (folderId: UUID, itemIds: Collection<UUID>) -> Unit = { _, _ -> },
     private val onItemsRemovedFromFolder: (folderId: UUID, itemIds: Collection<UUID>) -> Unit = { _, _ -> },
 ) {
-    /** Ensure [cofId] is loaded in [inventoryFlow] while holding [mutex]. */
-    suspend fun ensureCofLoaded(cofId: UUID): Boolean = mutex.withLock {
+    private suspend inline fun <T> withOptionalLock(block: suspend () -> T): T = if (mutex != null) mutex.withLock { block() } else block()
+
+    /** Ensure [cofId] is loaded in [inventoryFlow]. */
+    suspend fun ensureCofLoaded(cofId: UUID): Boolean = withOptionalLock {
         ensureCofLoadedLocked(cofId)
     }
 
@@ -53,15 +54,10 @@ internal class CofSyncCoordinator(
     suspend fun removeLinksByIds(
         cofId: UUID,
         linkItemIds: List<UUID>,
-        requestBake: Boolean = true,
-    ): Boolean = mutex.withLock {
-        if (linkItemIds.isEmpty()) return@withLock true
+    ): Boolean = withOptionalLock {
+        if (linkItemIds.isEmpty()) return@withOptionalLock true
         ensureCofLoadedLocked(cofId)
-        val result = removeLinksByIdsLocked(cofId, linkItemIds)
-        if (requestBake) {
-            val _ = onRequestServerSideBakeLocked()
-        }
-        result
+        removeLinksByIdsLocked(cofId, linkItemIds)
     }
 
     /**
@@ -71,9 +67,8 @@ internal class CofSyncCoordinator(
     suspend fun removeLinksMatching(
         cofId: UUID,
         targetOrLinkIds: Set<UUID>,
-        requestBake: Boolean = true,
-    ): Boolean = mutex.withLock {
-        if (targetOrLinkIds.isEmpty()) return@withLock true
+    ): Boolean = withOptionalLock {
+        if (targetOrLinkIds.isEmpty()) return@withOptionalLock true
         ensureCofLoadedLocked(cofId)
         val matchingIds =
             inventoryFlow.value.items[cofId]
@@ -82,15 +77,11 @@ internal class CofSyncCoordinator(
                     entry.id in targetOrLinkIds ||
                         (entry.assetType == ViewerSession.AT_LINK && entry.assetId in targetOrLinkIds)
                 }.map { it.id }
-        val result = removeLinksByIdsLocked(cofId, matchingIds)
-        if (requestBake) {
-            val _ = onRequestServerSideBakeLocked()
-        }
-        result
+        removeLinksByIdsLocked(cofId, matchingIds)
     }
 
     /**
-     * Atomically (under [mutex]) load an unloaded COF, delete links for [replacedItemIds],
+     * Atomically load an unloaded COF, delete links for [replacedItemIds],
      * create new `AT_LINK` entries for [itemsToLink], and optionally replace the
      * `AT_LINK_FOLDER` base-outfit marker.
      *
@@ -101,9 +92,8 @@ internal class CofSyncCoordinator(
         itemsToLink: List<InventoryItem>,
         replacedItemIds: Set<UUID> = emptySet(),
         baseOutfitFolder: InventoryFolder? = null,
-        requestBake: Boolean = true,
-    ): Boolean = mutex.withLock {
-        val cofId = currentCofId() ?: return@withLock false
+    ): Boolean = withOptionalLock {
+        val cofId = currentCofId() ?: return@withOptionalLock false
         ensureCofLoadedLocked(cofId)
 
         var allSucceeded = true
@@ -266,10 +256,6 @@ internal class CofSyncCoordinator(
             logger.warning("$msg: ${firstCreateError?.message ?: "unknown error"}")
             onSyncFailure(msg, firstCreateError)
             allSucceeded = false
-        }
-
-        if (requestBake) {
-            val _ = onRequestServerSideBakeLocked()
         }
 
         allSucceeded

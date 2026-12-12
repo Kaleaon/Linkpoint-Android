@@ -15,7 +15,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
 import java.io.IOException
-import java.util.Date
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -235,7 +235,7 @@ class SnapshotPreviewFlowTest {
 
     @Test
     fun snapshotNameAndDescriptionEnforceSecondLifeLengthLimitsAndTimestampDefault() {
-        val defaultName = SnapshotCapture.defaultSnapshotName(Date(0L))
+        val defaultName = SnapshotCapture.defaultSnapshotName(Instant.EPOCH)
         assertTrue(
             "Default snapshot name must match Linkpoint Snapshot yyyyMMdd_HHmmss, got: $defaultName",
             Regex("""^Linkpoint Snapshot \d{8}_\d{6}$""").matches(defaultName),
@@ -275,6 +275,27 @@ class SnapshotPreviewFlowTest {
         assertTrue(
             "triggerUploadSnapshotToSl must open SnapshotPreviewSheet",
             triggerUploadBody.contains("showSnapshotPreview = true"),
+        )
+        assertTrue(
+            "triggerUploadSnapshotToSl must dismiss activeTool when opening SnapshotPreviewSheet",
+            triggerUploadBody.contains("activeTool = ActiveWorldTool.NONE"),
+        )
+        val modalGate =
+            "if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET)"
+        assertTrue(
+            "WorldScreen must gate tool ModalBottomSheet on !showSnapshotPreview",
+            worldSrc.contains(modalGate),
+        )
+        val dockedGate = worldSrc
+            .substringAfter("val dockedToolActive =")
+            .substringBefore("if (!zenMode")
+        assertTrue(
+            "WorldScreen must gate docked tool host on !showSnapshotPreview",
+            dockedGate.contains("!showSnapshotPreview"),
+        )
+        assertTrue(
+            "WorldScreen must not restore tool trigger focus while SnapshotPreviewSheet is open",
+            worldSrc.contains("else if (prevActiveTool != ActiveWorldTool.NONE && !showSnapshotPreview)"),
         )
         assertTrue("WorldScreen must render SnapshotPreviewSheet", worldSrc.contains("SnapshotPreviewSheet("))
         assertTrue("WorldScreen must include showSnapshotPreview in anyOverlayOpen", worldSrc.contains("showSnapshotPreview ||"))

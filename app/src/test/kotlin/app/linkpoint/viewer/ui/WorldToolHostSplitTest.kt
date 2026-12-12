@@ -104,8 +104,10 @@ class WorldToolHostSplitTest {
             assertTrue("Docked host must route ActiveWorldTool.$tool", dockedBlock.contains("ActiveWorldTool.$tool"))
         }
 
+        val modalGate =
+            "if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET)"
         val modalBlock = worldSrc
-            .substringAfter("if (activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET)")
+            .substringAfter(modalGate)
             .substringBefore("// Persistent 3D local chat bar")
         assertTrue("Modal tool host must apply navigationBarsPadding()", modalBlock.contains(".navigationBarsPadding()"))
         assertTrue("Modal tool host must apply imePadding()", modalBlock.contains(".imePadding()"))
