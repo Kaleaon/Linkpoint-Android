@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -57,6 +59,8 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.BuildConfig
+import app.linkpoint.viewer.LocalGridRuntime
+import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -134,13 +138,38 @@ internal object LoginMfaUiLogic {
         customStartMode: Boolean,
         hasSelectedDestination: Boolean,
         mfaInput: String,
+        passwordOptional: Boolean = false,
     ): Boolean {
         if (ui is LoginUi.Working) return false
-        if (name.isBlank() || password.isEmpty() || !tosAccepted) return false
+        if (name.isBlank() || (!passwordOptional && password.isEmpty()) || !tosAccepted) return false
         if (customStartMode && !hasSelectedDestination) return false
         if (ui is LoginUi.NeedsMfa && LoginClient.sanitizeMfaToken(mfaInput).isEmpty()) return false
         return true
     }
+}
+
+/**
+ * Pure decision helper for login recovery and account-management links on [LoginScreen].
+ */
+internal object LoginRecoveryUiLogic {
+    private val RESET_PASSWORD_FAILURE_CODES = setOf("bad_credentials", "login_failed")
+
+    fun sanitizedUrl(raw: String): String? =
+        LoginClient.sanitizeOptionalHttpUrl(raw).takeIf { it.isNotEmpty() }
+
+    fun registerUrl(grid: Grid): String? = sanitizedUrl(grid.registerUrl)
+
+    fun passwordUrl(grid: Grid): String? = sanitizedUrl(grid.passwordUrl)
+
+    fun helpUrl(grid: Grid): String? = sanitizedUrl(grid.helpUrl)
+
+    fun shouldShowResetPassword(ui: LoginUi, grid: Grid): Boolean =
+        ui is LoginUi.Failed &&
+            ui.code in RESET_PASSWORD_FAILURE_CODES &&
+            passwordUrl(grid) != null
+
+    fun shouldShowHelpInError(ui: LoginUi, grid: Grid): Boolean =
+        ui is LoginUi.Failed && helpUrl(grid) != null
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -148,6 +177,7 @@ internal object LoginMfaUiLogic {
 fun LoginScreen(host: ViewerHost) {
     val prefs = host.prefs
     val ui by host.loginUi.collectAsState()
+    val localGridStatus by LocalGridRuntime.status.collectAsState()
     val disconnectNotice by host.lastDisconnectNotice.collectAsState()
     val paletteKey by host.palette.collectAsState()
     val layoutKey by host.layout.collectAsState()
@@ -162,6 +192,7 @@ fun LoginScreen(host: ViewerHost) {
     val presetGrids = remember { Grid.ALL }
     var gridKey by rememberSaveable { mutableStateOf(prefs.gridKey) }
     val grid = remember(gridKey, customGrids) { Grid.byKey(gridKey, customGrids) }
+    val localHostingPasswordOptional = grid.key == Grid.LOCAL.key && localGridStatus is LocalGridStatus.Hosting
     var name by rememberSaveable { mutableStateOf(prefs.rememberedName) }
     var rememberMe by rememberSaveable { mutableStateOf(prefs.remember) }
     var savePassword by rememberSaveable { mutableStateOf(prefs.savePasswordEnabled) }
@@ -636,7 +667,7 @@ fun LoginScreen(host: ViewerHost) {
             Spacer(Modifier.height(4.dp))
 
             disconnectNotice?.let { notice ->
-                val canReconnect = !working && name.isNotBlank() && password.isNotEmpty() && tosAccepted
+                val canReconnect = !working && name.isNotBlank() && (password.isNotEmpty() || localHostingPasswordOptional) && tosAccepted
                 val reconnectLabel = if (!notice.regionName.isNullOrBlank()) {
                     stringResource(R.string.login_reconnect_region, notice.regionName)
                 } else {
@@ -739,7 +770,8 @@ fun LoginScreen(host: ViewerHost) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                            .horizontalScroll(rememberScrollState())
+                            .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         for (account in savedAccounts) {
@@ -749,7 +781,8 @@ fun LoginScreen(host: ViewerHost) {
                             ThemedHudChip(
                                 label = "${account.residentName} · $accGridLabel",
                                 icon = Icons.Filled.SwitchAccount,
-                                active = selected,
+                                selected = selected,
+                                role = Role.Tab,
                                 onClick = {
                                     if (!working) {
                                         gridKey = account.gridKey
@@ -898,6 +931,7 @@ fun LoginScreen(host: ViewerHost) {
                 customStartMode = customStartMode,
                 hasSelectedDestination = selectedDest != null,
                 mfaInput = mfa,
+                passwordOptional = localHostingPasswordOptional,
             )
             val submitLogin = {
                 host.login(grid, name, password, rememberMe, start, mfa, savePassword, tosAccepted)
@@ -1088,7 +1122,7 @@ fun LoginScreen(host: ViewerHost) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (grid.termsUrl.isNotBlank()) {
                     ThemedButton(
-                        onClick = { uriHandler.openUri(grid.termsUrl) },
+                        onClick = { runCatching { uriHandler.openUri(grid.termsUrl) } },
                         enabled = !working,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -1115,12 +1149,82 @@ fun LoginScreen(host: ViewerHost) {
                     modifier = Modifier.testTag("login_tos_checkbox"),
                 )
             }
+            val registerUrl = remember(grid) { LoginRecoveryUiLogic.registerUrl(grid) }
+            val passwordUrl = remember(grid) { LoginRecoveryUiLogic.passwordUrl(grid) }
+            val helpUrl = remember(grid) { LoginRecoveryUiLogic.helpUrl(grid) }
             when (val u = ui) {
-                is LoginUi.Failed -> Text(
-                    text = u.message,
-                    color = cs.error,
-                    modifier = Modifier.linkpointAssertiveAlert(),
-                )
+                is LoginUi.Failed -> {
+                    val showResetInError = LoginRecoveryUiLogic.shouldShowResetPassword(u, grid)
+                    val showHelpInError = LoginRecoveryUiLogic.shouldShowHelpInError(u, grid)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = cs.errorContainer.copy(alpha = 0.35f),
+                        contentColor = cs.onErrorContainer,
+                        border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .linkpointAssertiveAlert()
+                            .testTag("login_error_alert"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Warning,
+                                    contentDescription = null,
+                                    tint = cs.error,
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .size(20.dp),
+                                )
+                                Text(
+                                    text = u.message,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onErrorContainer,
+                                )
+                            }
+                            if (showResetInError || showHelpInError) {
+                                FlowRow(
+                                    modifier = Modifier.padding(start = 26.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    if (showResetInError && passwordUrl != null) {
+                                        ThemedButton(
+                                            onClick = { runCatching { uriHandler.openUri(passwordUrl) } },
+                                            enabled = !working,
+                                            colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("login_reset_password_button"),
+                                            variant = ThemedButtonVariant.TEXT,
+                                        ) {
+                                            Text(stringResource(R.string.shell_login_reset_password))
+                                        }
+                                    }
+                                    if (showHelpInError && helpUrl != null) {
+                                        ThemedButton(
+                                            onClick = { runCatching { uriHandler.openUri(helpUrl) } },
+                                            enabled = !working,
+                                            colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("login_error_help_button"),
+                                            variant = ThemedButtonVariant.TEXT,
+                                        ) {
+                                            Text(stringResource(R.string.shell_login_need_help_logging_in))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 else -> Unit
             }
             if (working) {
@@ -1139,7 +1243,8 @@ fun LoginScreen(host: ViewerHost) {
                     ) {
                         CrystalLoader(modifier = Modifier.size(18.dp), variant = CrystalLoaderVariant.Inline)
                         Spacer(Modifier.width(8.dp))
-                        Text(if (layout.uppercaseHeaders) "CONNECTING…" else "Connecting…")
+                        val connectingLabel = stringResource(R.string.shell_login_connecting)
+                        Text(if (layout.uppercaseHeaders) connectingLabel.uppercase() else connectingLabel)
                     }
                     ThemedButton(
                         onClick = { host.cancelLogin() },
@@ -1171,6 +1276,49 @@ fun LoginScreen(host: ViewerHost) {
                         else -> "Log in"
                     }
                     Text(submitLabel)
+                }
+            }
+            if (registerUrl != null || helpUrl != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (registerUrl != null) {
+                        ThemedButton(
+                            onClick = { runCatching { uriHandler.openUri(registerUrl) } },
+                            enabled = !working,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("login_create_account_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.shell_login_create_account),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (helpUrl != null) {
+                        ThemedButton(
+                            onClick = { runCatching { uriHandler.openUri(helpUrl) } },
+                            enabled = !working,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("login_help_button"),
+                            variant = ThemedButtonVariant.TEXT,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.shell_login_need_help_logging_in),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
             Text(
@@ -1288,8 +1436,9 @@ fun LoginScreen(host: ViewerHost) {
                 )
             }
             val soundButton: @Composable () -> Unit = {
-                OutlinedButton(
+                ThemedButton(
                     onClick = { startupOverlay = StartupOverlay.SOUND },
+                    variant = ThemedButtonVariant.OUTLINED,
                     shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
@@ -1432,20 +1581,25 @@ fun LoginScreen(host: ViewerHost) {
             } else {
                 // Compact phones: clean switch between Sign In and live Grid Splash / Destinations
                 Row(
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 520.dp)
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ThemedHudChip(
                         label = "Sign In",
                         icon = Icons.AutoMirrored.Filled.Login,
-                        active = compactPane == CompactLoginPane.SIGN_IN,
+                        selected = compactPane == CompactLoginPane.SIGN_IN,
+                        role = Role.Tab,
                         onClick = { compactPane = CompactLoginPane.SIGN_IN },
                         modifier = Modifier.weight(1f).testTag("login_pane_signin"),
                     )
                     ThemedHudChip(
                         label = "Splash & Destinations",
                         icon = Icons.Filled.Explore,
-                        active = compactPane == CompactLoginPane.SPLASH,
+                        selected = compactPane == CompactLoginPane.SPLASH,
+                        role = Role.Tab,
                         accent = cs.secondary,
                         onClick = { compactPane = CompactLoginPane.SPLASH },
                         modifier = Modifier.weight(1f).testTag("login_pane_splash"),

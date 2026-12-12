@@ -1,9 +1,15 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Typography
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.activeAccentForeground
+import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
+import app.linkpoint.viewer.ui.components.hudChipActiveCueThickness
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.panelChromeStyle
@@ -259,6 +265,7 @@ class ThemeAndLayoutTest {
                 assertContrast("$tag onOk vs ok", extra.onOk, extra.ok, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag onWarn vs warn", extra.onWarn, extra.warn, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag onInfo vs info", extra.onInfo, extra.info, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onOverlayScrim vs overlayScrim", extra.onOverlayScrim, extra.overlayScrim, ColorContrast.WCAG_AA_TEXT)
 
                 // Active ThemedHudChip & ThemedToolPanel foregrounds (>= 4.5:1) across all semantic accents
                 val chipAccents = listOf(
@@ -277,6 +284,19 @@ class ThemeAndLayoutTest {
                         activeChipFg,
                         accentColor,
                         ColorContrast.WCAG_AA_TEXT,
+                    )
+                    val activeCueColor = hudChipActiveBorderColor(accentColor, layout.navChrome, scheme, extra)
+                    assertContrast(
+                        "$tag active ThemedHudChip check glyph & border/bar ($accentName)",
+                        activeCueColor,
+                        accentColor,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    val expectedCueThickness = if (layout.navChrome == NavChrome.TOP_PIVOT) 3.dp else 2.dp
+                    assertEquals(
+                        "$tag active ThemedHudChip cue thickness",
+                        expectedCueThickness,
+                        hudChipActiveCueThickness(layout.navChrome),
                     )
                     val (inactiveChipFg, inactiveChipBg) = hudChipColors(
                         active = false,
@@ -432,6 +452,45 @@ class ThemeAndLayoutTest {
 
         val nonDaylight = Palettes.ALL.filter { it.family() != PaletteFamily.DAYLIGHT }
         assertTrue(nonDaylight.all { !it.light })
+    }
+
+    @Test
+    fun sharpLayoutPacksCollapseAllSemanticAndHelperShapesToZeroDp() {
+        val sampleSize = Size(200f, 100f)
+        val density = Density(1f)
+
+        fun assertAllZeroCorners(label: String, shape: RoundedCornerShape) {
+            assertEquals("$label topStart", 0f, shape.topStart.toPx(sampleSize, density), 0.001f)
+            assertEquals("$label topEnd", 0f, shape.topEnd.toPx(sampleSize, density), 0.001f)
+            assertEquals("$label bottomStart", 0f, shape.bottomStart.toPx(sampleSize, density), 0.001f)
+            assertEquals("$label bottomEnd", 0f, shape.bottomEnd.toPx(sampleSize, density), 0.001f)
+        }
+
+        for (pack in listOf(LayoutPacks.METRO, LayoutPacks.WIN95)) {
+            assertTrue("${pack.key} must report isSharpCorners", pack.isSharpCorners)
+            val shapes = LayoutPacks.shapesFor(pack)
+            assertAllZeroCorners("${pack.key}.extraSmall", shapes.extraSmall as RoundedCornerShape)
+            assertAllZeroCorners("${pack.key}.small", shapes.small as RoundedCornerShape)
+            assertAllZeroCorners("${pack.key}.medium", shapes.medium as RoundedCornerShape)
+            assertAllZeroCorners("${pack.key}.large", shapes.large as RoundedCornerShape)
+            assertAllZeroCorners("${pack.key}.extraLarge", shapes.extraLarge as RoundedCornerShape)
+            assertAllZeroCorners("${pack.key}.topSheetShape", pack.topSheetShape())
+            assertAllZeroCorners("${pack.key}.startDockedDrawerShape", pack.startDockedDrawerShape())
+            assertAllZeroCorners("${pack.key}.dragHandleShape", pack.dragHandleShape())
+        }
+
+        // Rounded packs preserve asymmetric sheet/drawer radii and capsule drag handles
+        val polished = LayoutPacks.POLISHED
+        assertFalse(polished.isSharpCorners)
+        val sheet = polished.topSheetShape()
+        assertTrue(sheet.topStart.toPx(sampleSize, density) > 0f)
+        assertTrue(sheet.topEnd.toPx(sampleSize, density) > 0f)
+        val drawer = polished.startDockedDrawerShape()
+        assertTrue(drawer.topStart.toPx(sampleSize, density) > 0f)
+        assertEquals(0f, drawer.topEnd.toPx(sampleSize, density), 0.001f)
+        assertTrue(drawer.bottomStart.toPx(sampleSize, density) > 0f)
+        assertEquals(0f, drawer.bottomEnd.toPx(sampleSize, density), 0.001f)
+        assertTrue(polished.dragHandleShape().topStart.toPx(sampleSize, density) > 0f)
     }
 
     private fun hueDegrees(color: Color): Float? {

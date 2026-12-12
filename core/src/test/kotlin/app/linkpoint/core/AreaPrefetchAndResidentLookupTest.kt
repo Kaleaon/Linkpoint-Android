@@ -37,14 +37,14 @@ class AreaPrefetchAndResidentLookupTest {
     @Test
     fun prefetchMissingObjectNamesBatchesRequestsCachesLocalIdsAndPopulatesKnownNames() = runBlocking<Unit> {
         MockGrid().start().use { grid ->
-            val http = UrlConnectionHttp()
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val login = LoginClient.login(
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "prefetch-test"),
                 )
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
 
@@ -67,7 +67,10 @@ class AreaPrefetchAndResidentLookupTest {
                     session.knownName(benchId)?.takeIf { it.isNotBlank() }
                 }
                 assertNotNull(resolvedBenchName)
-                assertEquals(resolvedBenchName, session.knownNames.value[benchId])
+                val publishedBenchName = eventually(what = "coalesced knownNames snapshot for Mock Bench") {
+                    session.knownNames.value[benchId]?.takeIf { it.isNotBlank() }
+                }
+                assertEquals(resolvedBenchName, publishedBenchName)
 
                 // Re-running prefetch (simulating reopening AreaSearchPanel) must not resend duplicate packets.
                 val sentSecond = session.prefetchMissingObjectNames(batchSize = 4, batchDelayMs = 15L)
@@ -83,14 +86,14 @@ class AreaPrefetchAndResidentLookupTest {
     @Test
     fun searchPeopleAndRequestAvatarNamesWorkAgainstMockGrid() = runBlocking<Unit> {
         MockGrid().start().use { grid ->
-            val http = UrlConnectionHttp()
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val login = LoginClient.login(
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "resident-picker-test"),
                 )
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
 

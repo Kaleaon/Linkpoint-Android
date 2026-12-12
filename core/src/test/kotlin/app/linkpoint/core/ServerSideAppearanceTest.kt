@@ -192,7 +192,7 @@ class ServerSideAppearanceTest {
 
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(fakeHttp, scope)
+            val session = ViewerSession(fakeHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, cofInitialVersion = 3))
                 eventually { session.capabilities.value["FetchInventoryDescendents2"] }
@@ -426,7 +426,7 @@ class ServerSideAppearanceTest {
 
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(fakeHttp, scope)
+            val session = ViewerSession(fakeHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(
                     buildLogin(
@@ -509,7 +509,7 @@ class ServerSideAppearanceTest {
 
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(fakeHttp, scope)
+            val session = ViewerSession(fakeHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
                 val shirt = InventoryItem(UUID.randomUUID(), rootId, "T-Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
@@ -556,7 +556,7 @@ class ServerSideAppearanceTest {
 
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(fakeHttp, scope)
+            val session = ViewerSession(fakeHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
                 assertFalse(session.capabilities.value.containsKey("UpdateAvatarAppearance"))

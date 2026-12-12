@@ -277,14 +277,14 @@ fun QuickPrefsDrawer(
                     .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                for (preset in listOf("Region", "Midday", "Portrait", "Sunset", "Midnight")) {
+                for (preset in listOf("Region", "Midday", "Golden Hour", "Portrait", "Sunset", "Midnight")) {
                     ThemedChip(
                         selected = phototoolsSky.activePreset == preset,
                         onClick = {
                             applyQuickSkyPreset(host, preset)
                         },
                         label = { Text(preset) },
-                        modifier = Modifier.testTag("quick_prefs_sky_${preset.lowercase()}"),
+                        modifier = Modifier.testTag("quick_prefs_sky_${preset.lowercase().replace(' ', '_')}"),
                     )
                 }
             }
@@ -336,8 +336,7 @@ private fun applyQuickCameraPreset(rig: CameraRig, preset: String, avatarYaw: Fl
         "Overhead" -> rig.snapToPreset(CameraSnapPreset.OVERHEAD, avatarYaw)
         "Mouselook" -> {
             if (rig.mode != CameraMode.MOUSELOOK) {
-                rig.yaw = CameraRig.wrapAngle(avatarYaw)
-                rig.toggleMouselook()
+                rig.toggleMouselook(avatarYaw)
             }
         }
     }
@@ -362,6 +361,23 @@ private fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
                     blueDensity = doubleArrayOf(0.22, 0.48, 0.84),
                     hazeHorizon = 0.14,
                     starBrightness = 0.0,
+                ),
+                Env.DEFAULT_WATER,
+            )
+        }
+        "Golden Hour" -> {
+            host.setPhototoolsSkyPreset("Golden Hour", azimuthDeg = 245f, elevationDeg = 18f)
+            host.session.setFixedEnvironment(
+                buildPhototoolsSky(
+                    base = Env.DEFAULT_SKY,
+                    azimuthDeg = 245.0,
+                    elevationDeg = 18.0,
+                    sunlight = doubleArrayOf(1.0, 0.72, 0.42),
+                    ambient = doubleArrayOf(0.28, 0.22, 0.20),
+                    blueHorizon = doubleArrayOf(0.88, 0.55, 0.34),
+                    blueDensity = doubleArrayOf(0.32, 0.42, 0.64),
+                    hazeHorizon = 0.34,
+                    starBrightness = 20.0,
                 ),
                 Env.DEFAULT_WATER,
             )
