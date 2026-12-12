@@ -137,6 +137,10 @@ class VoiceController(
     /** Whether the local microphone is muted; updated by user toggles, PTT, listen-only capture, and inbound moderator mutes. */
     val microphoneMuted: StateFlow<Boolean> = _microphoneMuted
 
+    private val _hasMicrophoneCapture = MutableStateFlow(false)
+    /** Whether the active session has an attached microphone capture track; false when idle or listen-only. */
+    val hasMicrophoneCapture: StateFlow<Boolean> = _hasMicrophoneCapture
+
     private val _listenOnly = MutableStateFlow(false)
     /** Whether the active voice session joined without a microphone capture track (listen-only). */
     val listenOnly: StateFlow<Boolean> = _listenOnly
@@ -144,6 +148,9 @@ class VoiceController(
     private val _moderatorMuted = MutableStateFlow(false)
     /** Whether a moderator currently has the local user muted on a spatial voice channel. */
     val moderatorMuted: StateFlow<Boolean> = _moderatorMuted
+
+    /** Alias for [moderatorMuted] reflecting whether a spatial-channel moderator currently has the local user muted. */
+    val selfModeratorMuted: StateFlow<Boolean> = _moderatorMuted
 
     private val _pttEnabled = MutableStateFlow(false)
     /** Whether Push-to-Talk mode is enabled (`mUsePTT` in official viewer `llvoiceclient.cpp`). */
@@ -520,6 +527,14 @@ class VoiceController(
             }
         }
         mirrorJobs += scope.launch {
+            s.hasMicrophoneCapture.collect { hasCapture ->
+                _hasMicrophoneCapture.value = hasCapture
+                if (!hasCapture && s.state.value == VoiceSessionState.CONNECTED) {
+                    _microphoneMuted.value = true
+                }
+            }
+        }
+        mirrorJobs += scope.launch {
             s.listenOnly.collect { isListenOnly ->
                 _listenOnly.value = isListenOnly
                 if (isListenOnly) _microphoneMuted.value = true
@@ -536,11 +551,14 @@ class VoiceController(
         }
         mirrorJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
             s.events.collect { event ->
-                if (event is VoiceEvent.SelfModeratorMuted && event.muted) {
-                    _pttActive.value = false
-                    openMicMuted = true
-                    _microphoneMuted.value = true
-                    s.setMicrophoneEnabled(false)
+                if (event is VoiceEvent.SelfModeratorMuted) {
+                    _moderatorMuted.value = event.muted
+                    if (event.muted) {
+                        _pttActive.value = false
+                        openMicMuted = true
+                        _microphoneMuted.value = true
+                        s.setMicrophoneEnabled(false)
+                    }
                 }
                 _events.tryEmit(event)
                 if (event is VoiceEvent.IceConnectionFailed &&
@@ -578,8 +596,10 @@ class VoiceController(
         try {
             s.join(spec, primary, _availability.value)
             _state.value = s.state.value
+            val hasCapture = s.hasMicrophoneCapture.value
+            _hasMicrophoneCapture.value = hasCapture
             _listenOnly.value = s.listenOnly.value
-            if (s.listenOnly.value) {
+            if (!hasCapture || s.listenOnly.value) {
                 _microphoneMuted.value = true
             }
             _moderatorMuted.value = s.moderatorMuted.value
@@ -619,6 +639,7 @@ class VoiceController(
         if (clearSpatialIntent) {
             _activeCallLabel.value = null
         }
+        _hasMicrophoneCapture.value = false
         _pttActive.value = false
         _microphoneMuted.value = if (_pttEnabled.value) true else openMicMuted
         _listenOnly.value = false
@@ -642,20 +663,21 @@ class VoiceController(
     }
 
     fun setMicrophoneMuted(muted: Boolean) {
-        if (!muted && _listenOnly.value) {
+        val currentSession = session
+        if (!muted && (_listenOnly.value || _moderatorMuted.value || (currentSession != null && !_hasMicrophoneCapture.value))) {
             _pttActive.value = false
             _microphoneMuted.value = true
-            session?.setMicrophoneEnabled(false)
+            currentSession?.setMicrophoneEnabled(false)
             return
         }
         if (_pttEnabled.value) {
             _pttActive.value = !muted
             _microphoneMuted.value = muted
-            session?.setMicrophoneEnabled(!muted)
+            currentSession?.setMicrophoneEnabled(!muted)
         } else {
             openMicMuted = muted
             _microphoneMuted.value = muted
-            session?.setMicrophoneEnabled(!muted)
+            currentSession?.setMicrophoneEnabled(!muted)
         }
     }
 
@@ -663,9 +685,19 @@ class VoiceController(
     fun setPttEnabled(enabled: Boolean) {
         _pttEnabled.value = enabled
         _pttActive.value = false
-        val effectiveMuted = if (enabled || _listenOnly.value) true else openMicMuted
+        val currentSession = session
+        val effectiveMuted = if (
+            enabled ||
+            _listenOnly.value ||
+            _moderatorMuted.value ||
+            (currentSession != null && !_hasMicrophoneCapture.value)
+        ) {
+            true
+        } else {
+            openMicMuted
+        }
         _microphoneMuted.value = effectiveMuted
-        session?.setMicrophoneEnabled(!effectiveMuted)
+        currentSession?.setMicrophoneEnabled(!effectiveMuted)
     }
 
     /** Select Hold-to-Talk (`false`) vs Toggle Push-to-Talk (`true`) (`setPTTIsToggle`). */
@@ -683,17 +715,18 @@ class VoiceController(
      * In Hold-to-Talk mode, press passes `true` and release passes `false`.
      */
     fun setUserPttState(active: Boolean) {
-        if (active && _listenOnly.value) {
+        val currentSession = session
+        if (active && (_listenOnly.value || _moderatorMuted.value || (currentSession != null && !_hasMicrophoneCapture.value))) {
             _pttActive.value = false
             _microphoneMuted.value = true
-            session?.setMicrophoneEnabled(false)
+            currentSession?.setMicrophoneEnabled(false)
             return
         }
         _pttActive.value = active
         if (_pttEnabled.value) {
             val muted = !active
             _microphoneMuted.value = muted
-            session?.setMicrophoneEnabled(active)
+            currentSession?.setMicrophoneEnabled(active)
         }
     }
 
@@ -728,9 +761,13 @@ class VoiceController(
         val spec = activeSpec ?: return false
         val primary = session?.isPrimary ?: true
         _listenOnly.value = false
+        _hasMicrophoneCapture.value = false
+        if (!_pttEnabled.value) {
+            openMicMuted = false
+        }
         _microphoneMuted.value = if (_pttEnabled.value) !_pttActive.value else false
         joinInternal(spec, primary, iceRetryAttempt = 0)
-        return !_listenOnly.value
+        return _hasMicrophoneCapture.value && !_listenOnly.value
     }
 
     fun setPeerMuted(agentId: UUID, muted: Boolean) {
