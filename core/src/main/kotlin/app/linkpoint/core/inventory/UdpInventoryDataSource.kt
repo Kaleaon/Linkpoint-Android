@@ -136,7 +136,11 @@ class UdpInventoryDataSource(
             invType = invType,
             name = name,
             description = description,
-        )?.takeIf { it.isNotBlank() && !it.equals(targetId, ignoreCase = true) }
+        )?.takeIf {
+            it.isNotBlank() &&
+                !it.equals(targetId, ignoreCase = true) &&
+                !it.equals(folderId, ignoreCase = true)
+        }
     }
 
     private fun parseUuid(raw: String): UUID = try {

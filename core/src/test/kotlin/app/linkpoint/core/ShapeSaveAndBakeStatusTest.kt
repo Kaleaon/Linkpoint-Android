@@ -51,7 +51,7 @@ class ShapeSaveAndBakeStatusTest {
         val w = WireWriter().uuid(sim.agent).uuid(UUID.randomUUID()).u32(1L).u8(1)
             .uuid(marker.itemId).uuid(marker.assetId).u8(marker.wearableType.code and 0xFF)
         sim.inject(Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true))
-        eventually { session.wornWearables.value[WearableType.SHAPE]?.takeIf { it.itemId == marker.itemId } }
+        eventually { session.wornWearables.value[WearableType.SHAPE]?.firstOrNull { it.itemId == marker.itemId } }
     }
 
     private fun buildLogin(
@@ -311,7 +311,7 @@ class ShapeSaveAndBakeStatusTest {
                 session.fetchInventoryFolder(bodyPartsId)
                 val shapeItem = session.inventory.value.findItem(shapeItemId)!!
                 assertTrue("wearItem must succeed after initial wearables sync", session.wearItem(shapeItem))
-                eventually { session.wornWearables.value[WearableType.SHAPE]?.takeIf { it.itemId == shapeItemId } }
+                eventually { session.wornWearables.value[WearableType.SHAPE]?.firstOrNull { it.itemId == shapeItemId } }
                 eventually { callOrder.firstOrNull { it == "ssa_bake" } }
                 callOrder.clear()
                 observedStates.clear()
@@ -328,7 +328,7 @@ class ShapeSaveAndBakeStatusTest {
                 assertNotNull(parsedUploaded)
                 assertEquals(0.90f, parsedUploaded!!.parameters[33]!!, 0.01f)
                 assertEquals(0.42f, parsedUploaded.parameters[777]!!, 0.001f)
-                assertEquals(newAssetId, session.wornWearables.value[WearableType.SHAPE]?.assetId)
+                assertEquals(newAssetId, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId)
             } finally {
                 collector.cancel()
                 session.logout()
@@ -442,7 +442,7 @@ class ShapeSaveAndBakeStatusTest {
                 val noModItem = session.inventory.value.findItem(noModShapeId)!!
                 assertFalse("Purchased shape should report canModify == false", noModItem.canModify)
                 assertTrue("wearItem must succeed after initial wearables sync", session.wearItem(noModItem))
-                eventually { session.wornWearables.value[WearableType.SHAPE]?.takeIf { it.itemId == noModShapeId } }
+                eventually { session.wornWearables.value[WearableType.SHAPE]?.firstOrNull { it.itemId == noModShapeId } }
                 delay(100)
                 bakeCount = 0
 
@@ -456,8 +456,8 @@ class ShapeSaveAndBakeStatusTest {
 
                 val saveAsNewOk = session.saveAndSyncShape(params, saveAsNew = true, newShapeName = "Custom Tall Copy")
                 assertTrue("saveAsNew must create, wear, and bake new shape", saveAsNewOk)
-                assertEquals(newShapeItemId, session.wornWearables.value[WearableType.SHAPE]?.itemId)
-                assertEquals(newShapeAssetId, session.wornWearables.value[WearableType.SHAPE]?.assetId)
+                assertEquals(newShapeItemId, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.itemId)
+                assertEquals(newShapeAssetId, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId)
                 assertTrue("SSA bake must have been requested after wearing new shape", bakeCount >= 1)
                 assertTrue(session.appearanceSyncState.value is AppearanceSyncState.Succeeded)
             } finally {

@@ -304,20 +304,22 @@ object LegacyBakeHasher {
      */
     fun computeCacheHash(
         layer: BakedTextureLayer,
-        wearables: Map<WearableType, WornWearable>,
+        wearables: Map<WearableType, List<WornWearable>>,
         visualParams: ByteArray,
     ): UUID {
         val md = MessageDigest.getInstance("MD5")
         md.update("linkpoint-legacy-bake-v1".toByteArray(Charsets.UTF_8))
         md.update(layer.bakeIndex.toByte())
         for (type in layer.contributingWearables) {
-            val worn = wearables[type] ?: continue
-            md.update(type.code.toByte())
-            val effectiveId = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
-            val bb = ByteBuffer.allocate(16)
-            bb.putLong(effectiveId.mostSignificantBits)
-            bb.putLong(effectiveId.leastSignificantBits)
-            md.update(bb.array())
+            val wornList = wearables[type] ?: continue
+            for (worn in wornList) {
+                md.update(type.code.toByte())
+                val effectiveId = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
+                val bb = ByteBuffer.allocate(16)
+                bb.putLong(effectiveId.mostSignificantBits)
+                bb.putLong(effectiveId.leastSignificantBits)
+                md.update(bb.array())
+            }
         }
         if (visualParams.isNotEmpty()) {
             md.update(visualParams)
@@ -329,7 +331,7 @@ object LegacyBakeHasher {
 
     /** Compute `(bakeIndex, cacheHash)` pairs for all active legacy baked layers. */
     fun computeAllHashes(
-        wearables: Map<WearableType, WornWearable>,
+        wearables: Map<WearableType, List<WornWearable>>,
         visualParams: ByteArray,
     ): List<Pair<Int, UUID>> = BakedTextureLayer.entries.map { layer ->
         layer.bakeIndex to computeCacheHash(layer, wearables, visualParams)

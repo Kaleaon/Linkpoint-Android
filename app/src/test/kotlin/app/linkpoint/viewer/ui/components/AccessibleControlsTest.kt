@@ -2,8 +2,12 @@ package app.linkpoint.viewer.ui.components
 
 import android.view.KeyEvent
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsModifier
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -17,6 +21,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.TexturePreviewAccessibility
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -44,6 +49,9 @@ class AccessibleControlsTest {
         assertEquals("256 MB", AccessibleControlsDefaults.formatSliderValue(256f, SliderValueUnit.MEGABYTES))
         assertEquals("64.0 mm", AccessibleControlsDefaults.formatSliderValue(64f, SliderValueUnit.MILLIMETERS))
         assertEquals("4.5 m", AccessibleControlsDefaults.formatSliderValue(4.5f, SliderValueUnit.METERS))
+        assertEquals("+0.25 m", AccessibleControlsDefaults.formatSignedMeters(0.25f))
+        assertEquals("-0.10 m", AccessibleControlsDefaults.formatSignedMeters(-0.10f))
+        assertEquals("+0.00 m", AccessibleControlsDefaults.formatSignedMeters(0f))
         assertEquals("1.25x", AccessibleControlsDefaults.formatSliderValue(1.25f, SliderValueUnit.MULTIPLIER))
         assertEquals("120000", AccessibleControlsDefaults.formatSliderValue(120_000f, SliderValueUnit.INTEGER))
 
@@ -258,6 +266,10 @@ class AccessibleControlsTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
         )
         val rawWidgetPattern = Regex("""(?<![A-Za-z0-9_])(Switch|Checkbox|RadioButton|Slider)\s*\(""")
 
@@ -271,6 +283,113 @@ class AccessibleControlsTest {
                 match,
             )
         }
+
+        // Verify CacheSettingsSection keeps external switch enabled gate and Clear button outside ThemedSwitchRow
+        val cacheSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt").readText()
+        assertTrue(cacheSource.contains("enabled = host.hasExternalCacheDir"))
+        assertTrue(cacheSource.contains("onValueChangeFinished = { host.setCacheTotalLimitMb(sliderMb) }"))
+        assertTrue(cacheSource.contains("settings_cache_clear_\${bucket.dirName}"))
+
+        // Verify GroupsScreen clickable Surface rows in InfoScreens.kt carry Role.Button and 48.dp minimum height
+        val infoSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText()
+        assertTrue(infoSource.contains(".clickable(role = Role.Button) { host.session.requestGroupNoticeBody(n.noticeId) }"))
+        assertTrue(infoSource.contains(".clickable(role = Role.Button) { selectedGroup = g }"))
+    }
+
+    @Test
+    fun texturePreviewAccessibilityZoomPanSemanticsAndKeyboardControls() {
+        // Zoom & pan clamping
+        assertEquals(1f, TexturePreviewAccessibility.clampZoom(0.25f), 0.0001f)
+        assertEquals(4f, TexturePreviewAccessibility.clampZoom(8f), 0.0001f)
+        assertEquals(Offset.Zero, TexturePreviewAccessibility.clampPan(Offset(100f, -50f), zoom = 1f))
+        assertEquals(
+            Offset(360f, -360f),
+            TexturePreviewAccessibility.clampPan(Offset(999f, -999f), zoom = 2f),
+        )
+        assertEquals("Zoom 1.00x", TexturePreviewAccessibility.formatZoomState(1f, Offset.Zero))
+        assertEquals("Zoom 2.00x, panned", TexturePreviewAccessibility.formatZoomState(2f, Offset(48f, 0f)))
+
+        // At 1x zoom: Zoom in is available, pan/reset actions are omitted
+        val actionsAt1x = SemanticsConfiguration().apply(
+            TexturePreviewAccessibility.buildPreviewSemantics(
+                itemName = "Brick Wall",
+                zoom = 1f,
+                pan = Offset.Zero,
+                onZoomIn = {},
+                onZoomOut = {},
+                onPan = { _, _ -> },
+                onReset = {},
+            ),
+        )
+        assertEquals(listOf("Texture preview of Brick Wall"), actionsAt1x[SemanticsProperties.ContentDescription])
+        assertEquals("Zoom 1.00x", actionsAt1x[SemanticsProperties.StateDescription])
+        val labelsAt1x = actionsAt1x[SemanticsActions.CustomActions].map { it.label }
+        assertEquals(listOf("Zoom in"), labelsAt1x)
+
+        // At 2x zoom: Zoom in, Zoom out, 4 pan actions, and Reset view are registered
+        var zoomedIn = 0
+        var zoomedOut = 0
+        var lastPan = Offset.Zero
+        var resets = 0
+        val actionsAt2x = SemanticsConfiguration().apply(
+            TexturePreviewAccessibility.buildPreviewSemantics(
+                itemName = "Brick Wall",
+                zoom = 2f,
+                pan = Offset(48f, 0f),
+                onZoomIn = { zoomedIn++ },
+                onZoomOut = { zoomedOut++ },
+                onPan = { dx, dy -> lastPan = Offset(dx, dy) },
+                onReset = { resets++ },
+            ),
+        )
+        val custom2x = actionsAt2x[SemanticsActions.CustomActions]
+        assertEquals(
+            listOf("Zoom in", "Zoom out", "Pan left", "Pan right", "Pan up", "Pan down", "Reset view"),
+            custom2x.map { it.label },
+        )
+        custom2x.first { it.label == "Zoom in" }.action()
+        custom2x.first { it.label == "Pan left" }.action()
+        custom2x.first { it.label == "Reset view" }.action()
+        assertEquals(1, zoomedIn)
+        assertEquals(Offset(TexturePreviewAccessibility.PAN_STEP, 0f), lastPan)
+        assertEquals(1, resets)
+
+        // Keyboard shortcuts: pan ignored at 1x, handled at 2x; +/-/R handled
+        assertFalse(
+            TexturePreviewAccessibility.handlePreviewKeyEvent(
+                key = Key.DirectionLeft,
+                type = KeyEventType.KeyDown,
+                zoom = 1f,
+                onZoomIn = {},
+                onZoomOut = {},
+                onPan = { _, _ -> },
+                onReset = {},
+            ),
+        )
+        assertTrue(
+            TexturePreviewAccessibility.handlePreviewKeyEvent(
+                key = Key.DirectionRight,
+                type = KeyEventType.KeyDown,
+                zoom = 2f,
+                onZoomIn = {},
+                onZoomOut = {},
+                onPan = { dx, dy -> lastPan = Offset(dx, dy) },
+                onReset = {},
+            ),
+        )
+        assertEquals(Offset(-TexturePreviewAccessibility.PAN_STEP, 0f), lastPan)
+        assertTrue(
+            TexturePreviewAccessibility.handlePreviewKeyEvent(
+                key = Key.Minus,
+                type = KeyEventType.KeyDown,
+                zoom = 2f,
+                onZoomIn = {},
+                onZoomOut = { zoomedOut++ },
+                onPan = { _, _ -> },
+                onReset = {},
+            ),
+        )
+        assertEquals(1, zoomedOut)
     }
 
     @Test
