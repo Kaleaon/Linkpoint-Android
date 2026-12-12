@@ -115,6 +115,7 @@ object Msg {
     val ObjectDescription = low(108)
     val ObjectSelect = low(110)
     val ObjectDeselect = low(111)
+    val ObjectDetach = low(113)
     val ObjectLink = low(115)
     val ObjectDelink = low(116)
     val ObjectGrab = low(117)
@@ -141,6 +142,8 @@ object Msg {
     val KickUser = low(163)
     val AvatarPropertiesRequest = low(169)
     val AvatarPropertiesReply = low(171)
+    /** AvatarGroupsReply: Low 173, Trusted, Zerocoded (message_template.msg). Public groups shown on a resident profile. */
+    val AvatarGroupsReply = low(173)
     val AvatarPropertiesUpdate = low(174)
     val AvatarNotesReply = low(176)
     val AvatarNotesUpdate = low(177)

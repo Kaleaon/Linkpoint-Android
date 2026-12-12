@@ -147,6 +147,30 @@ internal object LoginMfaUiLogic {
     }
 }
 
+/**
+ * Pure decision helper for login recovery and account-management links on [LoginScreen].
+ */
+internal object LoginRecoveryUiLogic {
+    private val RESET_PASSWORD_FAILURE_CODES = setOf("bad_credentials", "login_failed")
+
+    fun sanitizedUrl(raw: String): String? =
+        LoginClient.sanitizeOptionalHttpUrl(raw).takeIf { it.isNotEmpty() }
+
+    fun registerUrl(grid: Grid): String? = sanitizedUrl(grid.registerUrl)
+
+    fun passwordUrl(grid: Grid): String? = sanitizedUrl(grid.passwordUrl)
+
+    fun helpUrl(grid: Grid): String? = sanitizedUrl(grid.helpUrl)
+
+    fun shouldShowResetPassword(ui: LoginUi, grid: Grid): Boolean =
+        ui is LoginUi.Failed &&
+            ui.code in RESET_PASSWORD_FAILURE_CODES &&
+            passwordUrl(grid) != null
+
+    fun shouldShowHelpInError(ui: LoginUi, grid: Grid): Boolean =
+        ui is LoginUi.Failed && helpUrl(grid) != null
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LoginScreen(host: ViewerHost) {
@@ -1149,7 +1173,7 @@ fun LoginScreen(host: ViewerHost) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (grid.termsUrl.isNotBlank()) {
                     ThemedButton(
-                        onClick = { uriHandler.openUri(grid.termsUrl) },
+                        onClick = { runCatching { uriHandler.openUri(grid.termsUrl) } },
                         enabled = !working,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -1176,12 +1200,82 @@ fun LoginScreen(host: ViewerHost) {
                     modifier = Modifier.testTag("login_tos_checkbox"),
                 )
             }
+            val registerUrl = remember(grid) { LoginRecoveryUiLogic.registerUrl(grid) }
+            val passwordUrl = remember(grid) { LoginRecoveryUiLogic.passwordUrl(grid) }
+            val helpUrl = remember(grid) { LoginRecoveryUiLogic.helpUrl(grid) }
             when (val u = ui) {
-                is LoginUi.Failed -> Text(
-                    text = u.message,
-                    color = cs.error,
-                    modifier = Modifier.linkpointAssertiveAlert(),
-                )
+                is LoginUi.Failed -> {
+                    val showResetInError = LoginRecoveryUiLogic.shouldShowResetPassword(u, grid)
+                    val showHelpInError = LoginRecoveryUiLogic.shouldShowHelpInError(u, grid)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = cs.errorContainer.copy(alpha = 0.35f),
+                        contentColor = cs.onErrorContainer,
+                        border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .linkpointAssertiveAlert()
+                            .testTag("login_error_alert"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Warning,
+                                    contentDescription = null,
+                                    tint = cs.error,
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .size(20.dp),
+                                )
+                                Text(
+                                    text = u.message,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onErrorContainer,
+                                )
+                            }
+                            if (showResetInError || showHelpInError) {
+                                FlowRow(
+                                    modifier = Modifier.padding(start = 26.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    if (showResetInError && passwordUrl != null) {
+                                        ThemedButton(
+                                            onClick = { runCatching { uriHandler.openUri(passwordUrl) } },
+                                            enabled = !working,
+                                            colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("login_reset_password_button"),
+                                            variant = ThemedButtonVariant.TEXT,
+                                        ) {
+                                            Text(stringResource(R.string.shell_login_reset_password))
+                                        }
+                                    }
+                                    if (showHelpInError && helpUrl != null) {
+                                        ThemedButton(
+                                            onClick = { runCatching { uriHandler.openUri(helpUrl) } },
+                                            enabled = !working,
+                                            colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("login_error_help_button"),
+                                            variant = ThemedButtonVariant.TEXT,
+                                        ) {
+                                            Text(stringResource(R.string.shell_login_need_help_logging_in))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 else -> Unit
             }
             if (working) {
@@ -1200,7 +1294,8 @@ fun LoginScreen(host: ViewerHost) {
                     ) {
                         CrystalLoader(modifier = Modifier.size(18.dp), variant = CrystalLoaderVariant.Inline)
                         Spacer(Modifier.width(8.dp))
-                        Text(if (layout.uppercaseHeaders) "CONNECTING…" else "Connecting…")
+                        val connectingLabel = stringResource(R.string.shell_login_connecting)
+                        Text(if (layout.uppercaseHeaders) connectingLabel.uppercase() else connectingLabel)
                     }
                     ThemedButton(
                         onClick = { host.cancelLogin() },
@@ -1232,6 +1327,49 @@ fun LoginScreen(host: ViewerHost) {
                         else -> "Log in"
                     }
                     Text(submitLabel)
+                }
+            }
+            if (registerUrl != null || helpUrl != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (registerUrl != null) {
+                        ThemedButton(
+                            onClick = { runCatching { uriHandler.openUri(registerUrl) } },
+                            enabled = !working,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("login_create_account_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.shell_login_create_account),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (helpUrl != null) {
+                        ThemedButton(
+                            onClick = { runCatching { uriHandler.openUri(helpUrl) } },
+                            enabled = !working,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("login_help_button"),
+                            variant = ThemedButtonVariant.TEXT,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.shell_login_need_help_logging_in),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
             Text(

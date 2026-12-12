@@ -24,6 +24,7 @@ enum class InventoryPrimaryTapDecision {
     OPEN_LANDMARK_TELEPORT_CONFIRM,
     OPEN_NOTECARD_READER,
     OPEN_TEXTURE_PREVIEW,
+    OPEN_LINKED_FOLDER,
     OPEN_SCRIPT_EDITOR,
     OPEN_ACTION_SHEET,
 }
@@ -114,7 +115,7 @@ object InventoryActionLogic {
     /** Returns true when [item] (or its resolved `AT_LINK` target) can be worn or attached. */
     fun isWearableOrAttachable(state: InventoryState, item: InventoryItem): Boolean {
         val eff = state.effectiveAssetType(item)
-        return eff == ASSET_CLOTHING || eff == ASSET_BODY_PART || eff == ASSET_OBJECT
+        return eff == ASSET_CLOTHING || eff == ASSET_BODY_PART || eff == ASSET_OBJECT || eff == ASSET_MESH
     }
 
     /**
@@ -193,9 +194,13 @@ object InventoryActionLogic {
     fun primaryTapDecision(item: InventoryItem): InventoryPrimaryTapDecision =
         primaryTapDecisionForType(item.assetType)
 
-    /** Primary single-tap behavior on an [InventoryItem], following loaded `AT_LINK` targets. */
-    fun primaryTapDecision(state: InventoryState, item: InventoryItem): InventoryPrimaryTapDecision =
-        primaryTapDecisionForType(state.resolveItem(item).assetType)
+    /** Primary single-tap behavior on an [InventoryItem], following loaded `AT_LINK` and `AT_LINK_FOLDER` targets. */
+    fun primaryTapDecision(state: InventoryState, item: InventoryItem): InventoryPrimaryTapDecision {
+        if (state.resolveLinkedFolderId(item) != null) {
+            return InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER
+        }
+        return primaryTapDecisionForType(state.resolveItem(item).assetType)
+    }
 
     private fun primaryTapDecisionForType(assetType: Int): InventoryPrimaryTapDecision = when (assetType) {
         ASSET_LANDMARK -> InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM

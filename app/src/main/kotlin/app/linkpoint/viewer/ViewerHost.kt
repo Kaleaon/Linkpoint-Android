@@ -161,7 +161,7 @@ sealed class LoginUi {
     data object Idle : LoginUi()
     data object Working : LoginUi()
     data class NeedsMfa(val message: String, val rejectedCode: Boolean = false) : LoginUi()
-    data class Failed(val message: String) : LoginUi()
+    data class Failed(val message: String, val code: String = "login_failed") : LoginUi()
 }
 
 /** Persistent post-disconnect alert shown on [app.linkpoint.viewer.ui.LoginScreen] after an unexpected drop. */
@@ -303,6 +303,7 @@ class ViewerHost(
         assetDiskCache = caches.meshesAssets,
         networkMonitor = networkMonitor,
         errorRecoveryManager = errorRecoveryManager,
+        initialDisplayNameFormat = prefs.displayNameFormat,
     )
     /** Controls the top-level slide-over Notification Center drawer across all shells and Zen mode. */
     val notificationDrawerOpen = MutableStateFlow(false)
@@ -503,11 +504,11 @@ class ViewerHost(
     /** Called from Activity.onStop() to start the ~10s AgentPause debounce once no UI is visible. */
     fun onActivityStopped() = lifecycleTracker.onActivityStopped()
 
-    private fun onAppForegroundChanged(visible: Boolean) {
-        session.setAppForeground(visible)
-        chatNotifications.setAppInForeground(visible)
-        bugReporter.recordBreadcrumb("lifecycle", if (visible) "App entered foreground" else "App moved to background")
-        if (visible && session.state.value != ConnectionState.DISCONNECTED) {
+    private fun onAppForegroundChanged(inForeground: Boolean) {
+        session.setAppForeground(inForeground)
+        chatNotifications.setAppInForeground(inForeground)
+        bugReporter.recordBreadcrumb("lifecycle", if (inForeground) "App entered foreground" else "App moved to background")
+        if (inForeground && session.state.value != ConnectionState.DISCONNECTED) {
             connectivityObserver.refreshNow()
         }
     }
@@ -793,11 +794,20 @@ class ViewerHost(
                 if (gen > lastGeneration && networkMonitor.isOnline.value) {
                     lastGeneration = gen
                     val st = session.state.value
-                    if (st == ConnectionState.CONNECTED || st == ConnectionState.RECONNECTING) {
-                        bugReporter.recordBreadcrumb("network", "Network handover (gen=$gen); probing active transport")
+                    if (st == ConnectionState.CONNECTED) {
+                        bugReporter.recordBreadcrumb(
+                            "network",
+                            "Network handover (gen=$gen); probing active transport, voice, and parcel audio",
+                        )
                         scope.launch {
                             powerAndWifiLocks.withWakeLock("network_handover") {
                                 session.probeOrReconnectAfterHandover()
+                            }
+                        }
+                        session.voice.onNetworkHandover()
+                        scope.launch {
+                            withContext(Dispatchers.Main) {
+                                parcelAudio.reconnectActiveStreams()
                             }
                         }
                     } else if (st == ConnectionState.RECONNECTING) {
@@ -805,6 +815,12 @@ class ViewerHost(
                         scope.launch {
                             powerAndWifiLocks.withWakeLock("network_rebind") {
                                 session.rebindActiveTransport()
+                            }
+                        }
+                        session.voice.onNetworkHandover()
+                        scope.launch {
+                            withContext(Dispatchers.Main) {
+                                parcelAudio.reconnectActiveStreams()
                             }
                         }
                     }
@@ -1235,7 +1251,8 @@ class ViewerHost(
         // presents the grid's Terms of Service and collects explicit acceptance first.
         if (!tosAccepted) {
             loginUi.value = LoginUi.Failed(
-                "Please read and accept ${grid.label}'s Terms of Service on the login screen before logging in.",
+                message = "Please read and accept ${grid.label}'s Terms of Service on the login screen before logging in.",
+                code = "terms",
             )
             return
         }
@@ -1330,7 +1347,7 @@ class ViewerHost(
                         rejectedCode = e.code == "mfa_failed" || e.reason == "mfa_failure" || cleanToken.isNotEmpty(),
                     )
                 } else {
-                    loginUi.value = LoginUi.Failed(e.message)
+                    loginUi.value = LoginUi.Failed(e.message, code = e.code)
                 }
                 if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
                     stopSessionForegroundService()
@@ -1994,6 +2011,12 @@ class ViewerHost(
 
     fun dismissProfile() {
         profileTarget.value = null
+    }
+
+    /** Persist and apply the resident display name format preference immediately across the active session. */
+    fun setDisplayNameFormat(format: app.linkpoint.core.model.DisplayNameFormat) {
+        prefs.displayNameFormat = format
+        session.setDisplayNameFormat(format)
     }
 
     /** Launch a teleport on [scope] so dismissing a modal (e.g. Picks / Classifieds) does not cancel it. */
