@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
@@ -102,7 +103,7 @@ class ChatReadCursorTest {
     fun readCursorsTrackLocalImAndGroupIndependentlyAndExcludeOutgoingAndMuted() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
 
             eventually { s.chat.value.firstOrNull { it.text == "welcome" } }
