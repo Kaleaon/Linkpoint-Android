@@ -1,7 +1,20 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.sim.LocalGridServer
 import java.io.File
+import java.nio.file.Files
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -219,6 +232,60 @@ class WorldChatBarTest {
             SlashCommandAction.SendChat("activate", LocalChatRange.SAY.chatType, 42),
             parseViewerSlashCommand("/42 activate", LocalChatRange.SAY),
         )
+    }
+
+    @Test
+    fun dispatchChatOrSlashCommandResultReturnsStructuredStatusAndErrorWithoutClearingUnmatchedQuery() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-slash-result-test").toFile()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+
+            // Disconnected session ignores commands cleanly
+            val disconnected = dispatchChatOrSlashCommandResult(session, "/stop")
+            assertTrue(disconnected is SlashCommandDispatchResult.Ignored)
+            assertFalse(disconnected.clearInput)
+
+            LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).use { server ->
+                server.start()
+                val grid = Grid("local", "Linkpoint Local", server.endpoint.loginUrl)
+                val login = LoginClient.login(http, LoginRequest(grid, "Slash Tester", "local", deviceId = "dev-slash-res"))
+                session.connect(login)
+
+                // Blank input is ignored
+                val blank = dispatchChatOrSlashCommandResult(session, "   ")
+                assertTrue(blank is SlashCommandDispatchResult.Ignored)
+                assertFalse(blank.clearInput)
+
+                // Valid /stop returns Status and clears input
+                val stopped = dispatchChatOrSlashCommandResult(session, "/stop")
+                assertTrue("Expected Status for /stop, got $stopped", stopped is SlashCommandDispatchResult.Status)
+                assertTrue(stopped.clearInput)
+                assertTrue((stopped as SlashCommandDispatchResult.Status).message.contains("Auto-Pilot", ignoreCase = true))
+
+                // Unmatched /follow returns Error and preserves input text (clearInput == false)
+                val missingFollow = dispatchChatOrSlashCommandResult(session, "/follow NobodyHere")
+                assertTrue("Expected Error for unmatched /follow, got $missingFollow", missingFollow is SlashCommandDispatchResult.Error)
+                assertFalse("Unmatched /follow must not clear input", missingFollow.clearInput)
+                assertTrue((missingFollow as SlashCommandDispatchResult.Error).message.contains("NobodyHere"))
+
+                // Unmatched /lookat returns Error and preserves input text (clearInput == false)
+                val missingLookAt = dispatchChatOrSlashCommandResult(session, "/lookat GhostResident")
+                assertTrue("Expected Error for unmatched /lookat, got $missingLookAt", missingLookAt is SlashCommandDispatchResult.Error)
+                assertFalse("Unmatched /lookat must not clear input", missingLookAt.clearInput)
+                assertTrue((missingLookAt as SlashCommandDispatchResult.Error).message.contains("GhostResident"))
+
+                session.logout()
+            }
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
     }
 
     @Test
