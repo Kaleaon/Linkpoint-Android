@@ -103,6 +103,16 @@ class HudRenderer(
         hudCamera.setProjection(Camera.Projection.ORTHO, -aspect.toDouble(), aspect.toDouble(), -1.0, 1.0, 0.1, 10.0)
     }
 
+    /** Record all live [GpuFace] buffers currently referenced by displayed HUD prims. */
+    fun collectActiveFaces(out: MutableSet<GpuFace>) {
+        if (destroyed) return
+        for (slot in slots.values) {
+            for (d in slot.members.values) {
+                out.addAll(d.faces)
+            }
+        }
+    }
+
     /** Record all live [MaterialInstance] native handles held by displayed HUD prims. */
     fun collectActiveMaterialInstances(out: MutableSet<Long>, rm: RenderableManager) {
         if (destroyed) return

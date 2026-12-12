@@ -44,7 +44,8 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
     }
 
     override fun onStop() {
-        // Session stays alive in ViewerService; IMs/groups/local chat/alerts notify from there.
+        // Session stays alive in ViewerService; IMs/groups/local chat/alerts notify from there and
+        // AgentPause throttles background simulator traffic after ~10s with no visible activities.
         if (::host.isInitialized) host.onActivityStopped()
         super.onStop()
     }
