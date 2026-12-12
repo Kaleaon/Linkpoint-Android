@@ -15,11 +15,12 @@ Pull requests are verified by `.github/workflows/ci.yml` (`pull_request` and `wo
   - Unified repository guardrails (verifies existence, on-disk execute bits, and Git index mode `100755` for `gradlew`, `.githooks/pre-commit`, `.githooks/pre-push`, `tools/compile_materials.sh`, `tools/ci/setup_filament_matc.sh`, `tools/ci/check_pinned_actions.sh`, `tools/ci/check_repo_guardrails.sh`, and `tools/ci/apply_main_ruleset.sh`, runs the action-pinning check, and validates `.github/dependabot.yml` and `.github/rulesets/main-protection.json`): `./tools/ci/check_repo_guardrails.sh`
   - GitHub Actions SHA-pinning check (verifies all external `uses:` references in `.github/workflows/*.yml` are pinned to 40-character commit SHAs): `./tools/ci/check_pinned_actions.sh`
   - Filament material compiler (compiles `materials/*.mat` into `app/src/main/assets/materials/*.filamat` using Filament `matc`): `MATC=/path/to/matc ./tools/compile_materials.sh` (or `./tools/compile_materials.sh` when `matc` is on `PATH`)
-- Full CI check suite (all modules + AAR metadata + lint + debug & release APKs) with strict dependency verification:
-  `./gradlew :core:test :app:testDebugUnitTest :mockgrid:classes :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --dependency-verification=strict --build-cache`
+- Full CI check suite (Kotlin style + all modules + AAR metadata + lint + debug & release APKs) with strict dependency verification:
+  `./gradlew spotlessCheck :core:test :app:testDebugUnitTest :mockgrid:classes :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --dependency-verification=strict --build-cache`
 - Pure-JVM check suite (no Android SDK required; matches `core-and-mockgrid` in CI):
   `./gradlew :core:test :mockgrid:classes -Plinkpoint.jvmOnly=true --dependency-verification=strict --build-cache`
 - Individual checks:
+  - Kotlin style check on modified `.kt`/`.kts` files (Spotless + ktlint + `.editorconfig`, ratcheted from `origin/main` or `-PspotlessRatchetFrom=<ref>`): `./gradlew spotlessCheck --dependency-verification=strict` (auto-format modified files with `./gradlew spotlessApply`)
   - Core JVM protocol & decoder unit tests (includes a fake grid over real sockets): `./gradlew :core:test --dependency-verification=strict`
   - App JVM unit tests: `./gradlew :app:testDebugUnitTest --dependency-verification=strict`
   - MockGrid compilation: `./gradlew :mockgrid:classes --dependency-verification=strict`
@@ -42,13 +43,13 @@ Pull requests are verified by `.github/workflows/ci.yml` (`pull_request` and `wo
 
 ## Git hooks
 
-Enable the tracked Git hooks once per clone (configures `core.hooksPath = .githooks` and ensures `gradlew`, `.githooks/pre-commit`, and `.githooks/pre-push` are executable):
+The `:installGitHooks` task runs automatically on local Gradle builds (`:core:compileKotlin`, `:mockgrid:compileKotlin`, `:app:preBuild`) whenever `.git` is present and `CI` is unset. It configures `core.hooksPath = .githooks` and ensures `gradlew`, `.githooks/pre-commit`, and `.githooks/pre-push` are executable. You can also run it manually:
 
 ```sh
 ./gradlew installGitHooks   # or: git config core.hooksPath .githooks
 ```
 
-- `.githooks/pre-commit` runs `./tools/ci/check_repo_guardrails.sh`, checks staged J2K PNM fixtures for UTF-8 replacement corruption, and runs the Gradle unit test, AAR metadata, and Android Lint guardrails. Run it directly at any time: `./.githooks/pre-commit`
+- `.githooks/pre-commit` runs `./tools/ci/check_repo_guardrails.sh`, checks staged J2K PNM fixtures for UTF-8 replacement corruption, and runs `spotlessCheck` alongside the Gradle unit test, compilation, AAR metadata, and Android Lint guardrails. Run it directly at any time: `./.githooks/pre-commit`
 - `.githooks/pre-push` blocks direct pushes targeting `refs/heads/main` so changes go through pull requests.
 
 ## Conventions

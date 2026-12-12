@@ -570,9 +570,13 @@ abstract class VerifyDesignTokensParityTask : org.gradle.api.DefaultTask() {
 
 val canonicalTokensSnapshot = layout.projectDirectory.file("src/main/design-tokens/canonical-tokens.json")
 val generatedLayoutPacksKt =
-    layout.projectDirectory.file("src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt")
+    layout.projectDirectory.file(
+        "src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt",
+    )
 val generatedPalettesKt =
-    layout.projectDirectory.file("src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt")
+    layout.projectDirectory.file(
+        "src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt",
+    )
 
 val generateDesignTokens =
     tasks.register<GenerateDesignTokensTask>("generateDesignTokens") {
