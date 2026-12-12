@@ -26,7 +26,7 @@ import java.util.UUID
  */
 class ObjectPropertiesFamilyCoalescingTest {
 
-    private val noopHttp = UrlConnectionHttp()
+    private val noopHttp = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
 
     private suspend fun <T> eventually(timeoutMs: Long = 5_000, what: String, f: () -> T?): T {
         val end = System.currentTimeMillis() + timeoutMs
@@ -93,6 +93,7 @@ class ObjectPropertiesFamilyCoalescingTest {
                     http = noopHttp,
                     scope = scope,
                     objectMetadataFlushWindowMs = 5_000L,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
                 session.connect(fakeLogin(sim))
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
@@ -197,7 +198,7 @@ class ObjectPropertiesFamilyCoalescingTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val session = ViewerSession(http = noopHttp, scope = scope)
+                val session = ViewerSession(http = noopHttp, scope = scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(fakeLogin(sim))
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
 
@@ -243,6 +244,7 @@ class ObjectPropertiesFamilyCoalescingTest {
                     http = noopHttp,
                     scope = scope,
                     objectMetadataFlushWindowMs = 150L,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
                 session.connect(fakeLogin(sim))
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
@@ -285,6 +287,7 @@ class ObjectPropertiesFamilyCoalescingTest {
                     http = noopHttp,
                     scope = scope,
                     objectMetadataFlushWindowMs = 75L,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
                 val startNs = System.nanoTime()
                 for (reply in replies) {

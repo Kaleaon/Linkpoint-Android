@@ -88,14 +88,14 @@ class AvatarSitHandshakeTest {
     @Test
     fun sitOnWaitsForAvatarSitResponseAndRejectsNullUuid() = runBlocking {
         MockGrid().start().use { grid ->
-            val http = UrlConnectionHttp()
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val login = LoginClient.login(
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Sit Reject", "pw", deviceId = "sit-reject"),
                 )
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
                 val noticeJob = scope.launch { session.notices.collect { notices += it } }
                 try {
@@ -150,14 +150,14 @@ class AvatarSitHandshakeTest {
     @Test
     fun sitOnApprovedAppliesCameraOffsetsAndCancelsAutoPilotAndBlocksRlvaSeatSwitch() = runBlocking {
         MockGrid().start().use { grid ->
-            val http = UrlConnectionHttp()
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val login = LoginClient.login(
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Sit Approve", "pw", deviceId = "sit-approve"),
                 )
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
                 eventually(what = "own avatar in scene") { session.scene.get(40L) }
 
@@ -226,14 +226,14 @@ class AvatarSitHandshakeTest {
     @Test
     fun sitOnWithAutoPilotWalksBeforeConfirmingSitAndCancelsOnManualMovement() = runBlocking {
         MockGrid().start().use { grid ->
-            val http = UrlConnectionHttp()
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val login = LoginClient.login(
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Sit Walk", "pw", deviceId = "sit-walk"),
                 )
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
                 eventually(what = "own avatar in scene") { session.scene.get(40L) }
                 eventually(what = "agent position initialized") { session.agentPosition.value }
@@ -300,14 +300,14 @@ class AvatarSitHandshakeTest {
     @Test
     fun standUpLatchDelays100msAndRetransmitsAcrossPacketLossUntilUnparented() = runBlocking {
         MockGrid().start().use { grid ->
-            val http = UrlConnectionHttp()
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val login = LoginClient.login(
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Stand Retry", "pw", deviceId = "stand-retry"),
                 )
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
                 eventually(what = "own avatar in scene") { session.scene.get(40L) }
 
@@ -342,14 +342,14 @@ class AvatarSitHandshakeTest {
     @Test
     fun rlvaForceSitAndForceUnsitUseUnifiedController() = runBlocking {
         MockGrid().start().use { grid ->
-            val http = UrlConnectionHttp()
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val login = LoginClient.login(
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "RLVa Force", "pw", deviceId = "rlva-force"),
                 )
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
                 eventually(what = "own avatar in scene") { session.scene.get(40L) }
 

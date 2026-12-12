@@ -343,7 +343,8 @@ fun WorldActionSheet(
                 ThemedHudChip(
                     label = touchLabel,
                     icon = Icons.Filled.TouchApp,
-                    active = !touchBlockedByRlva,
+                    enabled = !touchBlockedByRlva,
+                    stateDescription = if (touchBlockedByRlva) "Blocked by RLVa" else null,
                     onClick = {
                         if (touchBlockedByRlva) {
                             statusMsg = "Touch blocked by RLVa (max %.1f m)".format(maxTouchDist)
@@ -383,7 +384,7 @@ fun WorldActionSheet(
                         label = "Buy L$${props.salePrice}",
                         icon = Icons.Filled.ShoppingCart,
                         accent = cs.secondary,
-                        active = showBuyConfirm,
+                        checked = showBuyConfirm,
                         onClick = {
                             showBuyConfirm = !showBuyConfirm
                             showDetails = false
@@ -395,7 +396,7 @@ fun WorldActionSheet(
                 ThemedHudChip(
                     label = "Details",
                     icon = Icons.Filled.Info,
-                    active = showDetails,
+                    checked = showDetails,
                     onClick = {
                         showDetails = !showDetails
                         if (showDetails) {
@@ -409,7 +410,7 @@ fun WorldActionSheet(
                 ThemedHudChip(
                     label = if (quickTouch) "Quick-Touch: On" else "Quick-Touch",
                     icon = Icons.Filled.Bolt,
-                    active = quickTouch,
+                    checked = quickTouch,
                     accent = cs.tertiary,
                     onClick = {
                         val next = !quickTouch
@@ -456,7 +457,7 @@ fun WorldActionSheet(
                 ThemedHudChip(
                     label = "Edit",
                     icon = Icons.Filled.Edit,
-                    active = showEdit,
+                    checked = showEdit,
                     onClick = {
                         showEdit = !showEdit
                         showDetails = false
