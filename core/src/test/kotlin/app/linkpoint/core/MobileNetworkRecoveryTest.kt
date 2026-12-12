@@ -385,6 +385,11 @@ class MobileNetworkRecoveryTest {
                 notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
             }
             assertTrue("Expected RECONNECTING state before teardown", sawReconnecting.get() >= 1)
+            // The notice is emitted before teardown flips the state, so its delivery does
+            // not imply DISCONNECTED is visible yet; poll for the terminal state.
+            eventually(timeoutMs = 5_000) {
+                s.state.value.takeIf { it == ConnectionState.DISCONNECTED }
+            }
             assertEquals(ConnectionState.DISCONNECTED, s.state.value)
             assertTrue(disconnected.reason, disconnected.reason.contains("stopped responding"))
         } finally {
@@ -851,8 +856,17 @@ class MobileNetworkRecoveryTest {
 
             s.probeOrReconnectAfterHandover()
 
+            // The Disconnected notice is collected on Dispatchers.Default, so poll for its
+            // delivery (and the terminal state) with a generous deadline instead of
+            // asserting in the same instant the probe returns — under a loaded CI runner
+            // the collector can lag the escalation it is reporting.
+            eventually(timeoutMs = 5_000) {
+                notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+            }
+            eventually(timeoutMs = 5_000) {
+                s.state.value.takeIf { it == ConnectionState.DISCONNECTED }
+            }
             assertEquals(ConnectionState.DISCONNECTED, s.state.value)
-            eventually { notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
             assertEquals("Handover probe must not re-POST consumed seed_capability", 1, seedFetches.get())
             assertNull("Handover escalation must not set activeError", recovery.activeError.value)
             assertTrue(
