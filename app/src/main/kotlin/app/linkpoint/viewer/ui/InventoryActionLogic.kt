@@ -267,7 +267,7 @@ object InventoryActionLogic {
         currentFolderId: UUID,
         query: String,
         filter: InventoryFilterState,
-        wornWearables: Map<WearableType, WornWearable> = emptyMap(),
+        wornWearables: Map<WearableType, List<WornWearable>> = emptyMap(),
     ): InventoryVisibleEntries {
         val trimmed = query.trim()
         return when (filter.tab) {
@@ -327,10 +327,12 @@ object InventoryActionLogic {
                 val seen = LinkedHashSet<UUID>()
                 val wornList = ArrayList<InventoryItem>()
                 // 1. Active wearables from ViewerSession.wornWearables
-                for (entry in wornWearables.values) {
-                    val found = state.findItem(entry.itemId)?.let { state.resolveItem(it) }
-                    if (found != null && seen.add(found.id)) {
-                        wornList.add(found)
+                for (entries in wornWearables.values) {
+                    for (entry in entries) {
+                        val found = state.findItem(entry.itemId)?.let { state.resolveItem(it) }
+                        if (found != null && seen.add(found.id)) {
+                            wornList.add(found)
+                        }
                     }
                 }
                 // 2. Current Outfit Folder (FT_CURRENT_OUTFIT = 46) items & resolved links

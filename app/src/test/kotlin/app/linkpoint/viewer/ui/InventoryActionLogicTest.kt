@@ -410,10 +410,12 @@ class InventoryActionLogicTest {
 
         // 2. Worn tab merges wornWearables + COF and deduplicates resolved links
         val wornMap = mapOf(
-            WearableType.JACKET to WornWearable(
-                wearableType = WearableType.JACKET,
-                itemId = olderJacket.id,
-                assetId = olderJacket.assetId!!,
+            WearableType.JACKET to listOf(
+                WornWearable(
+                    wearableType = WearableType.JACKET,
+                    itemId = olderJacket.id,
+                    assetId = olderJacket.assetId!!,
+                ),
             ),
         )
         val wornView = InventoryActionLogic.resolveVisibleEntries(
