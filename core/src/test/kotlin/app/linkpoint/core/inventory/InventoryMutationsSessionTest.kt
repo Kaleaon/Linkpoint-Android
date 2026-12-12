@@ -929,8 +929,6 @@ class InventoryMutationsSessionTest {
 
         val foldersWithOutfit = skeletonFolders() + InventoryFolder(outfitFolderId, myOutfitsId, "Cyberpunk 35", -1, 1)
 
-        val activeFetches = java.util.concurrent.atomic.AtomicInteger(0)
-        val peakFetches = java.util.concurrent.atomic.AtomicInteger(0)
         val activeDeletes = java.util.concurrent.atomic.AtomicInteger(0)
         val peakDeletes = java.util.concurrent.atomic.AtomicInteger(0)
         val calls = CopyOnWriteArrayList<RecordedHttpCall>()
@@ -962,79 +960,75 @@ class InventoryMutationsSessionTest {
                     )
 
                     url == "http://sim.test/inv" -> {
-                        val now = activeFetches.incrementAndGet()
-                        peakFetches.accumulateAndGet(now) { prev, next -> maxOf(prev, next) }
-                        delay(40)
-                        activeFetches.decrementAndGet()
-
                         val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
-                        val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
-                        val items = when (folderId) {
-                            currentOutfitId -> buildList {
-                                add(
-                                    mapOf(
-                                        "item_id" to oldFolderLinkId,
-                                        "parent_id" to currentOutfitId,
-                                        "name" to "Old Outfit",
-                                        "type" to 25,
-                                        "inv_type" to 8,
-                                        "asset_id" to oldBaseOutfitId,
-                                    ),
-                                )
-                                for (i in 0 until staleAttachmentCount) {
-                                    add(
-                                        mapOf(
-                                            "item_id" to staleAttachmentLinkIds[i],
-                                            "parent_id" to currentOutfitId,
-                                            "name" to "Old Attachment $i",
-                                            "type" to 24,
-                                            "inv_type" to 6,
-                                            "flags" to 0,
-                                            "asset_id" to staleAttachmentTargetIds[i],
-                                        ),
-                                    )
-                                }
-                                for (i in 0 until staleClothingCount) {
-                                    add(
-                                        mapOf(
-                                            "item_id" to staleClothingLinkIds[i],
-                                            "parent_id" to currentOutfitId,
-                                            "name" to "Old Clothing $i",
-                                            "type" to 24,
-                                            "inv_type" to 18,
-                                            "flags" to (4 + i), // Shirt, Pants, Shoes, Socks, Jacket, Gloves
-                                            "asset_id" to staleClothingTargetIds[i],
-                                        ),
-                                    )
-                                }
-                            }
-
-                            outfitFolderId -> (0 until newItemCount).map { i ->
-                                mapOf(
-                                    "item_id" to newItemIds[i],
-                                    "parent_id" to outfitFolderId,
-                                    "name" to "New Attachment $i",
-                                    "type" to 24,
-                                    "inv_type" to 6,
-                                    "flags" to 0,
-                                    "asset_id" to newTargetIds[i],
-                                )
-                            }
-
-                            else -> emptyList()
+                        val requestedIds = (req["folders"] as List<*>).map { entry ->
+                            (entry as Map<*, *>)["folder_id"] as UUID
                         }
-                        val resp = mapOf(
-                            "folders" to listOf(
-                                mapOf(
-                                    "folder_id" to folderId,
-                                    "owner_id" to UUID(0, 1),
-                                    "version" to 1,
-                                    "descendents" to items.size,
-                                    "categories" to emptyList<Any>(),
-                                    "items" to items,
-                                ),
-                            ),
-                        )
+                        val folderResponses = requestedIds.map { folderId ->
+                            val items = when (folderId) {
+                                currentOutfitId -> buildList {
+                                    add(
+                                        mapOf(
+                                            "item_id" to oldFolderLinkId,
+                                            "parent_id" to currentOutfitId,
+                                            "name" to "Old Outfit",
+                                            "type" to 25,
+                                            "inv_type" to 8,
+                                            "asset_id" to oldBaseOutfitId,
+                                        ),
+                                    )
+                                    for (i in 0 until staleAttachmentCount) {
+                                        add(
+                                            mapOf(
+                                                "item_id" to staleAttachmentLinkIds[i],
+                                                "parent_id" to currentOutfitId,
+                                                "name" to "Old Attachment $i",
+                                                "type" to 24,
+                                                "inv_type" to 6,
+                                                "flags" to 0,
+                                                "asset_id" to staleAttachmentTargetIds[i],
+                                            ),
+                                        )
+                                    }
+                                    for (i in 0 until staleClothingCount) {
+                                        add(
+                                            mapOf(
+                                                "item_id" to staleClothingLinkIds[i],
+                                                "parent_id" to currentOutfitId,
+                                                "name" to "Old Clothing $i",
+                                                "type" to 24,
+                                                "inv_type" to 18,
+                                                "flags" to (4 + i), // Shirt, Pants, Shoes, Socks, Jacket, Gloves
+                                                "asset_id" to staleClothingTargetIds[i],
+                                            ),
+                                        )
+                                    }
+                                }
+
+                                outfitFolderId -> (0 until newItemCount).map { i ->
+                                    mapOf(
+                                        "item_id" to newItemIds[i],
+                                        "parent_id" to outfitFolderId,
+                                        "name" to "New Attachment $i",
+                                        "type" to 24,
+                                        "inv_type" to 6,
+                                        "flags" to 0,
+                                        "asset_id" to newTargetIds[i],
+                                    )
+                                }
+
+                                else -> emptyList()
+                            }
+                            mapOf(
+                                "folder_id" to folderId,
+                                "owner_id" to UUID(0, 1),
+                                "version" to 1,
+                                "descendents" to items.size,
+                                "categories" to emptyList<Any>(),
+                                "items" to items,
+                            )
+                        }
+                        val resp = mapOf("folders" to folderResponses)
                         HttpResponse(200, Llsd.toXml(resp).toByteArray())
                     }
 
@@ -1078,12 +1072,13 @@ class InventoryMutationsSessionTest {
                 session.connect(buildLogin(sim, "http://sim.test/seed").copy(inventorySkeleton = foldersWithOutfit))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
 
-                // Neither outfitFolderId nor currentOutfitId is loaded yet -> must fetch concurrently
+                // Neither outfitFolderId nor currentOutfitId is loaded yet -> must batch into 1 POST
                 assertTrue(session.wearOutfitFolder(outfitFolderId, replace = true))
                 // Give any stray background coroutines (if any existed) time to run so duplicate deletes would be caught
                 delay(100)
 
-                assertEquals("Unloaded outfit and COF folders must fetch concurrently", 2, peakFetches.get())
+                val invCalls = calls.filter { it.url == "http://sim.test/inv" }
+                assertEquals("Unloaded outfit and COF folders must batch into 1 POST", 1, invCalls.size)
 
                 val deleteCalls = calls.filter { it.method == "DELETE" && it.url.startsWith("http://sim.test/ais/item/") }
                 val expectedDeleteCount = 1 + staleAttachmentCount + staleClothingCount // 15

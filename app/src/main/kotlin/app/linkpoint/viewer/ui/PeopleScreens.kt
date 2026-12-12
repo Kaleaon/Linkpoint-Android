@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -90,6 +89,7 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
@@ -388,7 +388,7 @@ fun AutoPilotStatusBanner(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -811,7 +811,7 @@ fun FriendsScreen(host: ViewerHost) {
                                     Text(
                                         text = f.name ?: "—",
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 },
@@ -1027,10 +1027,10 @@ fun RadarScreen(host: ViewerHost) {
             }
         }
         Column(mod.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 6.dp,
             ) {
                 ThemedChip(
                     selected = showMapBackdrop,
@@ -1545,12 +1545,10 @@ fun RadarScreen(host: ViewerHost) {
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                         .testTag("radar_selected_action_bar"),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    ThemedFlowActionRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = 6.dp,
+                        verticalSpacing = 6.dp,
                     ) {
                         val selectedDisplayName = if (hideNames) "A resident" else target.name
                         val teleportLabel = stringResource(R.string.social_info_teleport)
@@ -1782,7 +1780,7 @@ fun RadarScreen(host: ViewerHost) {
                             Text(
                                 text = residentDisplayName ?: "—",
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },

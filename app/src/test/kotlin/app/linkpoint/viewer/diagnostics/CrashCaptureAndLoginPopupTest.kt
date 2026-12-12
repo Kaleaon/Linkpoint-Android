@@ -8,13 +8,6 @@ import app.linkpoint.core.diagnostics.GitHubBugReportBuilder
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.ui.LoginCrashPromptLogic
 import com.sun.net.httpserver.HttpServer
-import java.io.File
-import java.net.InetSocketAddress
-import java.nio.file.Files
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,6 +15,13 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.net.InetSocketAddress
+import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * SharedPreferences test double that distinguishes synchronous [Editor.commit] from
@@ -34,18 +34,15 @@ private class CrashTestSharedPreferences(
     var commitCount = 0
 
     override fun getAll(): MutableMap<String, *> = LinkedHashMap(committedData)
-    override fun getString(key: String?, defValue: String?): String? =
-        (committedData[key] as? String) ?: defValue
+    override fun getString(key: String?, defValue: String?): String? = (committedData[key] as? String) ?: defValue
 
     @Suppress("UNCHECKED_CAST")
-    override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? =
-        (committedData[key] as? Set<String>)?.toMutableSet() ?: defValues
+    override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = (committedData[key] as? Set<String>)?.toMutableSet() ?: defValues
 
     override fun getInt(key: String?, defValue: Int): Int = (committedData[key] as? Int) ?: defValue
     override fun getLong(key: String?, defValue: Long): Long = (committedData[key] as? Long) ?: defValue
     override fun getFloat(key: String?, defValue: Float): Float = (committedData[key] as? Float) ?: defValue
-    override fun getBoolean(key: String?, defValue: Boolean): Boolean =
-        (committedData[key] as? Boolean) ?: defValue
+    override fun getBoolean(key: String?, defValue: Boolean): Boolean = (committedData[key] as? Boolean) ?: defValue
 
     override fun contains(key: String?): Boolean = committedData.containsKey(key)
 
@@ -55,35 +52,52 @@ private class CrashTestSharedPreferences(
         private var clearAll = false
 
         override fun putString(key: String, value: String?): SharedPreferences.Editor = apply {
-            if (value == null) removals += key else { removals -= key; staged[key] = value }
+            if (value == null) {
+                removals += key
+            } else {
+                removals -= key
+                staged[key] = value
+            }
         }
 
         override fun putStringSet(key: String, values: MutableSet<String>?): SharedPreferences.Editor = apply {
-            if (values == null) removals += key else { removals -= key; staged[key] = values.toSet() }
+            if (values == null) {
+                removals += key
+            } else {
+                removals -= key
+                staged[key] = values.toSet()
+            }
         }
 
         override fun putInt(key: String, value: Int): SharedPreferences.Editor = apply {
-            removals -= key; staged[key] = value
+            removals -= key
+            staged[key] = value
         }
 
         override fun putLong(key: String, value: Long): SharedPreferences.Editor = apply {
-            removals -= key; staged[key] = value
+            removals -= key
+            staged[key] = value
         }
 
         override fun putFloat(key: String, value: Float): SharedPreferences.Editor = apply {
-            removals -= key; staged[key] = value
+            removals -= key
+            staged[key] = value
         }
 
         override fun putBoolean(key: String, value: Boolean): SharedPreferences.Editor = apply {
-            removals -= key; staged[key] = value
+            removals -= key
+            staged[key] = value
         }
 
         override fun remove(key: String): SharedPreferences.Editor = apply {
-            staged.remove(key); removals += key
+            staged.remove(key)
+            removals += key
         }
 
         override fun clear(): SharedPreferences.Editor = apply {
-            clearAll = true; staged.clear(); removals.clear()
+            clearAll = true
+            staged.clear()
+            removals.clear()
         }
 
         override fun commit(): Boolean {
@@ -246,7 +260,10 @@ class CrashCaptureAndLoginPopupTest {
                 prefs = prefs,
                 reportsDir = reportsDir,
                 installDefaultHandler = false,
-                urlLauncher = { _, url -> launchedUrls.add(url); true },
+                urlLauncher = { _, url ->
+                    launchedUrls.add(url)
+                    true
+                },
                 reportUploader = forbidNetworkUpload,
             )
             assertNull(initialReporter.pendingCrashPrompt.value)
@@ -270,7 +287,10 @@ class CrashCaptureAndLoginPopupTest {
                 prefs = Prefs(sp),
                 reportsDir = reportsDir,
                 installDefaultHandler = false,
-                urlLauncher = { _, url -> launchedUrls.add(url); true },
+                urlLauncher = { _, url ->
+                    launchedUrls.add(url)
+                    true
+                },
                 reportUploader = forbidNetworkUpload,
             )
             val crash1 = relaunchedAfterCrash1.pendingCrashPrompt.value
@@ -316,7 +336,10 @@ class CrashCaptureAndLoginPopupTest {
                 prefs = Prefs(sp),
                 reportsDir = reportsDir,
                 installDefaultHandler = false,
-                urlLauncher = { _, url -> launchedUrls.add(url); true },
+                urlLauncher = { _, url ->
+                    launchedUrls.add(url)
+                    true
+                },
                 reportUploader = forbidNetworkUpload,
             )
             val crash2 = relaunchedAfterCrash2.pendingCrashPrompt.value
@@ -380,7 +403,10 @@ class CrashCaptureAndLoginPopupTest {
                 prefs = Prefs(sp),
                 reportsDir = reportsDir,
                 installDefaultHandler = false,
-                urlLauncher = { _, url -> launchedUrls.add(url); true },
+                urlLauncher = { _, url ->
+                    launchedUrls.add(url)
+                    true
+                },
                 reportUploader = forbidNetworkUpload,
             )
 
@@ -522,11 +548,14 @@ class CrashCaptureAndLoginPopupTest {
         assertTrue("MeshAssetIntegrityScannerPanel must expose mesh_diag_send_endpoint_button", bugUiSrc.contains("mesh_diag_send_endpoint_button"))
         assertTrue("ErrorRecoveryModal must expose error_recovery_send_endpoint_button", errorRecoverySrc.contains("error_recovery_send_endpoint_button"))
         assertTrue("Every bug report surface must expose Send to Reporting Endpoint CTA", bugUiSrc.contains("Send to Reporting Endpoint") && errorRecoverySrc.contains("Send to Reporting Endpoint"))
-        // D280: the bug-report card footer must scroll at flip width. Pin the
-        // footer region (Send button to the end of BugReportCard) so the
-        // assertion cannot pass on the chip rows above it.
+        // D280: the bug-report card footer must reflow cleanly at flip width
+        // (via ThemedFlowActionRow). Pin the footer region (Send button to the
+        // end of BugReportCard) so the assertion cannot pass on rows above it.
         val footerRegion = bugUiSrc.substringAfter("bug_card_send_github_").substringBefore("private enum class MeshScanFilter")
-        assertTrue("Bug report card footer must scroll horizontally at flip width", footerRegion.contains("horizontalScroll(rememberScrollState())"))
+        assertTrue(
+            "Bug report card footer must reflow via ThemedFlowActionRow at flip width",
+            footerRegion.contains("ThemedFlowActionRow("),
+        )
         assertFalse("Bug report card footer must not keep a weighted spacer inside a scrolling Row", footerRegion.contains("Spacer(Modifier.weight(1f))"))
         assertFalse("BugReportCard must not hide endpoint upload when already sent to GitHub", footerRegion.contains("report.status != BugReportStatus.SENT"))
         assertTrue("BugReportUi must enforce 48.dp touch targets", bugUiSrc.contains("48.dp"))

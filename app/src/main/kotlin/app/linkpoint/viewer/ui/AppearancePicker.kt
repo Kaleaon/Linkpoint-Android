@@ -1218,11 +1218,11 @@ private fun PaletteRow(
                 .padding(horizontal = 4.dp, vertical = 2.dp)
                 .testTag("palette_${palette.key}"),
             leadingPreview = {
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     for (k in listOf("bg", "surf", "pri", "sec", "sec2")) {
                         Box(
                             modifier = Modifier
-                                .size(18.dp)
+                                .size(15.dp)
                                 .clip(MaterialTheme.shapes.extraSmall)
                                 .background(Color(palette.c.getValue(k)))
                                 .border(0.75.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
