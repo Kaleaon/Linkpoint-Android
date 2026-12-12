@@ -372,7 +372,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         }
                     }
 
-                    method == "POST" && url.substringBefore('?') == "http://sim.test/ais/category/$cofId" -> {
+                    method == "POST" && url.startsWith("http://sim.test/ais/category/$cofId?tid=") -> {
                         val reqText = body?.toString(Charsets.UTF_8).orEmpty()
                         delay(40)
                         val assignedId = when {
