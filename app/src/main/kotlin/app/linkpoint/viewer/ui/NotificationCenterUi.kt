@@ -3,6 +3,10 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
 import androidx.activity.compose.BackHandler
@@ -33,9 +37,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.GppMaybe
@@ -85,6 +91,7 @@ import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationOfferSubtype
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.ViewerHost
@@ -336,6 +343,8 @@ fun LoadUrlCautionModal(
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val validation = remember(item.url) { LoadUrlValidator.validate(item.url) }
+    var launchError by remember(item.id, item.url) { mutableStateOf<String?>(null) }
+    var linkCopied by remember(item.id, item.url) { mutableStateOf(false) }
 
     Dialog(onDismissRequest = host::dismissWebLinkCaution) {
         Surface(
@@ -438,6 +447,49 @@ fun LoadUrlCautionModal(
                     }
                 }
 
+                launchError?.let { errMsg ->
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = cs.errorContainer,
+                        contentColor = cs.onErrorContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .linkpointPoliteStatus()
+                            .testTag("load_url_launch_error"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = errMsg,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            val validUrl = (validation as? LoadUrlValidationResult.Valid)?.url ?: item.url
+                            ThemedButton(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    cm?.setPrimaryClip(ClipData.newPlainText("Web Link", validUrl))
+                                    linkCopied = true
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("load_url_copy_link"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ContentCopy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (linkCopied) "Link Copied" else "Copy Link")
+                            }
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -456,6 +508,8 @@ fun LoadUrlCautionModal(
                         enabled = validation is LoadUrlValidationResult.Valid,
                         onClick = {
                             val valid = validation as? LoadUrlValidationResult.Valid ?: return@ThemedButton
+                            launchError = null
+                            linkCopied = false
                             runCatching {
                                 val intent = Intent(Intent.ACTION_VIEW, valid.url.toUri()).apply {
                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -463,8 +517,14 @@ fun LoadUrlCautionModal(
                                 context.startActivity(intent)
                             }.onSuccess {
                                 host.session.markWebLinkOpened(item.id)
+                                host.dismissWebLinkCaution()
+                            }.onFailure { err ->
+                                launchError = when (err) {
+                                    is ActivityNotFoundException -> "No browser app is available to open this link."
+                                    else -> err.message?.takeIf { it.isNotBlank() }
+                                        ?: "Could not open link in an external browser."
+                                }
                             }
-                            host.dismissWebLinkCaution()
                         },
                         modifier = Modifier
                             .weight(1f)
@@ -493,6 +553,7 @@ fun NotificationCenterDrawer(
 ) {
     val cs = MaterialTheme.colorScheme
     val notifications by host.session.notifications.collectAsState()
+    val unreadCount by host.session.unreadNotificationCount.collectAsState()
     val doNotDisturb by host.session.doNotDisturb.collectAsState()
     val livePermissions by host.session.scriptPermissions.collectAsState()
     val liveOffers by host.session.offers.collectAsState()
@@ -556,24 +617,57 @@ fun NotificationCenterDrawer(
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ThemedButton(
-                            onClick = { host.session.clearReadNotifications() },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("notification_clear_read"),
-                            variant = ThemedButtonVariant.TEXT,
-                        ) {
-                            Text(stringResource(R.string.shell_notification_center_clear_read), color = cs.primary, fontWeight = FontWeight.SemiBold)
-                        }
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("notification_drawer_close"),
-                        ) {
-                            Icon(Icons.Filled.Close, contentDescription = "Close notifications")
-                        }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("notification_drawer_close"),
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close notifications")
+                    }
+                }
+
+                // Utility action row: Mark All Read & Clear Read
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    ThemedButton(
+                        onClick = { host.session.markAllNotificationsRead() },
+                        enabled = unreadCount > 0,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = cs.primaryContainer.copy(alpha = 0.18f),
+                            contentColor = cs.primary,
+                        ),
+                        border = BorderStroke(
+                            1.dp,
+                            if (unreadCount > 0) cs.primary.copy(alpha = 0.4f) else cs.outlineVariant,
+                        ),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("notification_mark_all_read"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.shell_notification_center_mark_all_read),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    ThemedButton(
+                        onClick = { host.session.clearReadNotifications() },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("notification_clear_read"),
+                        variant = ThemedButtonVariant.TEXT,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.shell_notification_center_clear_read),
+                            color = cs.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium,
+                        )
                     }
                 }
 
@@ -736,6 +830,7 @@ private fun NotificationCard(
         } else null
     }
 
+    val isUnread = item.status == NotificationStatus.UNREAD
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = cardBg,
@@ -743,6 +838,14 @@ private fun NotificationCard(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (item.isActive) 1f else 0.65f)
+            .clip(RoundedCornerShape(12.dp))
+            .then(
+                if (isUnread) {
+                    Modifier.clickable { host.session.markNotificationRead(item.id) }
+                } else {
+                    Modifier
+                },
+            )
             .testTag("notification_card_${item.kind.name.lowercase()}"),
     ) {
         Row(
@@ -897,7 +1000,10 @@ private fun NotificationCard(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 ThemedButton(
-                                    onClick = { host.openWebLinkCaution(item) },
+                                    onClick = {
+                                        host.session.markNotificationRead(item.id)
+                                        host.openWebLinkCaution(item)
+                                    },
                                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                 ) {
                                     Text(stringResource(R.string.shell_notification_center_open_link))

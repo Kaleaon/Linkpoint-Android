@@ -97,6 +97,9 @@ data class InventoryItem(
     /** True when this entry is an inventory link (`AT_LINK = 24` or `AT_LINK_FOLDER = 25`). */
     val isLink: Boolean get() = assetType == 24 || assetType == 25
 
+    /** True when the current owner has modify permission (`PERM_MODIFY = 0x4000`) on this item. */
+    val canModify: Boolean get() = (ownerMask and PERM_MODIFY) != 0L
+
     /** Classic/BoM wearable slot index (`flags and 0xFF`) when [assetType] is Clothing (5) or Bodypart (13). */
     val wearableType: WearableType?
         get() = if (assetType == 5 || assetType == 13) WearableType.fromCode(flags and 0xFF) else null
@@ -128,6 +131,11 @@ data class InventoryItem(
     )
 
     companion object {
+        const val PERM_TRANSFER = 0x00002000L
+        const val PERM_MODIFY = 0x00004000L
+        const val PERM_COPY = 0x00008000L
+        const val PERM_MOVE = 0x00080000L
+        const val PERM_ALL = 0x7FFFFFFFL
         private const val SALE_TYPE_CRC_MULTIPLIER = 0x07073096L
 
         private fun uuidCrc32(id: UUID): Long {
@@ -257,18 +265,46 @@ data class InventoryState(
     /** Folders whose contents have been fetched. */
     val loaded: Set<UUID> = emptySet(),
 ) {
-    fun children(folder: UUID): List<InventoryFolder> =
-        folders.values.filter { it.parentId == folder }.sortedBy { it.name.lowercase() }
-
-    /** Find an item anywhere in the currently loaded folders by its [itemId]. */
-    fun findItem(itemId: UUID): InventoryItem? {
+    private val itemById: Map<UUID, InventoryItem> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (items.isEmpty()) return@lazy emptyMap()
+        var total = 0
         for (list in items.values) {
-            for (it in list) {
-                if (it.id == itemId) return it
+            total += list.size
+        }
+        if (total == 0) return@lazy emptyMap()
+        val index = HashMap<UUID, InventoryItem>((total * 4) / 3 + 1)
+        for (list in items.values) {
+            for (item in list) {
+                index.putIfAbsent(item.id, item)
             }
         }
-        return null
+        index
     }
+
+    private val childrenByParent: Map<UUID, List<InventoryFolder>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (folders.isEmpty()) return@lazy emptyMap()
+        val grouped = HashMap<UUID, ArrayList<InventoryFolder>>()
+        for (folder in folders.values) {
+            val parentId = folder.parentId ?: continue
+            grouped.getOrPut(parentId) { ArrayList() }.add(folder)
+        }
+        for (list in grouped.values) {
+            if (list.size > 1) {
+                list.sortBy { it.name.lowercase() }
+            }
+        }
+        grouped
+    }
+
+    private val trashFolderIdCached: UUID? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        folders.values.firstOrNull { it.typeDefault == 14 }?.id
+    }
+
+    fun children(folder: UUID): List<InventoryFolder> =
+        childrenByParent[folder].orEmpty()
+
+    /** Find an item anywhere in the currently loaded folders by its [itemId]. */
+    fun findItem(itemId: UUID): InventoryItem? = itemById[itemId]
 
     /**
      * Follow `AT_LINK` (`assetType == 24`) targets when the linked target item is loaded in
@@ -296,6 +332,13 @@ data class InventoryState(
         return cur.id
     }
 
+    /** Return the target folder UUID for an `AT_LINK_FOLDER` (`assetType == 25`) item when present in [folders]. */
+    fun resolveLinkedFolderId(item: InventoryItem): UUID? {
+        if (item.assetType != 25) return null
+        val targetId = item.assetId ?: return null
+        return targetId.takeIf { it in folders }
+    }
+
     /**
      * Determine the effective asset type of [item], resolving `AT_LINK` targets when loaded
      * and falling back to [InventoryItem.invType] when the target folder has not been fetched.
@@ -313,7 +356,7 @@ data class InventoryState(
             10 -> 10
             18 -> {
                 val wt = WearableType.fromCode(resolved.flags and 0xFF)
-                if (wt?.isBodyPart == true && (resolved.flags and 0xFF) != 0) 13 else 5
+                if (wt?.isBodyPart == true) 13 else 5
             }
             19 -> 20
             20 -> 21
@@ -329,14 +372,13 @@ data class InventoryState(
         val resolved = resolveItem(item)
         resolved.wearableType?.let { return it }
         if (resolved.assetType == 24 && resolved.invType == 18) {
-            val code = resolved.flags and 0xFF
-            if (code in 1..16) return WearableType.fromCode(code)
+            return WearableType.fromCode(resolved.flags and 0xFF)
         }
         return null
     }
 
     /** Returns the Trash system folder (`FT_TRASH = 14`), if present in the folder skeleton. */
-    fun trashFolderId(): UUID? = folders.values.firstOrNull { it.typeDefault == 14 }?.id
+    fun trashFolderId(): UUID? = trashFolderIdCached
 
     /** True when [folderId] is the root folder or carries a protected system `typeDefault != -1` (excluding `FT_OUTFIT = 47`). */
     fun isProtectedFolder(folderId: UUID): Boolean {
@@ -379,9 +421,9 @@ data class InventoryState(
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
             if (!result.add(current)) continue
-            for (f in folders.values) {
-                if (f.parentId == current && f.id !in result) {
-                    queue.add(f.id)
+            for (child in childrenByParent[current].orEmpty()) {
+                if (child.id !in result) {
+                    queue.add(child.id)
                 }
             }
         }
@@ -590,6 +632,16 @@ data class AvatarProfile(
     val imageId: UUID? = null,
     val flAbout: String = "",
     val flImageId: UUID? = null,
+)
+
+/** A public group entry returned on a resident's profile via `AvatarGroupsReply` (Low 173). */
+data class AvatarGroupEntry(
+    val groupId: UUID,
+    val groupName: String,
+    val groupTitle: String = "",
+    val insigniaId: UUID? = null,
+    val groupPowers: Long = 0L,
+    val acceptNotices: Boolean = false,
 )
 
 data class AvatarPickSummary(
