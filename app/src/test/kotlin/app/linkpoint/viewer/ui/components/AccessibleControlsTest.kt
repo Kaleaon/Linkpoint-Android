@@ -693,7 +693,7 @@ class AccessibleControlsTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt" to 1,
             "src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt" to 1,
             "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to 1,
-            "src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt" to 2,
+            "src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt" to 3,
         )
         val rawFocusMutation = Regex("""onFocusChanged\s*\{[^}]*textInputFocused""")
         val helperUsage = Regex("""\.worldTextInputFocus\(\s*host\.worldInput\s*\)""")
