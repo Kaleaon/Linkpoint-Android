@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -385,14 +387,17 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     }
                 }
                 FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for ((presetMb, label) in CACHE_PRESETS_MB) {
                         ThemedHudChip(
                             label = label,
-                            active = sliderMb == presetMb,
+                            selected = sliderMb == presetMb,
+                            role = Role.RadioButton,
                             onClick = {
                                 sliderMb = presetMb
                                 limitInput = CacheLimitInputCodec.formatForInput(presetMb, inputInGb)
@@ -499,14 +504,17 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     style = MaterialTheme.typography.labelMedium,
                 )
                 FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for ((presetMb, label) in MIN_FREE_DISK_PRESETS_MB) {
                         ThemedHudChip(
                             label = label,
-                            active = minFreeMb == presetMb,
+                            selected = minFreeMb == presetMb,
+                            role = Role.RadioButton,
                             onClick = { host.setCacheMinFreeDiskMb(presetMb) },
                             modifier = Modifier.testTag("settings_cache_min_free_${presetMb}"),
                         )
