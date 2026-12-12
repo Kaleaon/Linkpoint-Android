@@ -27,11 +27,9 @@ class ViewerServiceLifecycleTest {
         private val booleans: Map<String, Boolean> = emptyMap(),
         private val strings: Map<String, String?> = emptyMap(),
     ) : Intent() {
-        override fun getBooleanExtra(name: String?, defaultValue: Boolean): Boolean =
-            booleans[name] ?: defaultValue
+        override fun getBooleanExtra(name: String?, defaultValue: Boolean): Boolean = booleans[name] ?: defaultValue
 
-        override fun getStringExtra(name: String?): String? =
-            strings[name]
+        override fun getStringExtra(name: String?): String? = strings[name]
     }
 
     private class FakeViewerService(
@@ -372,6 +370,57 @@ class ViewerServiceLifecycleTest {
         assertTrue(updated)
         assertEquals(1, service.startedForegroundTypes.size)
         assertEquals(listOf("Reconnecting…"), service.inPlaceNotifications)
+    }
+
+    @Test
+    fun `in-place updateNotification explicitly clears stale statusText, nowPlaying, and voiceCallLabel`() {
+        val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM)
+        val startIntent = FakeIntent(
+            booleans = mapOf(ViewerService.EXTRA_ACTIVE_SESSION to true),
+            strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+        )
+        service.onStartCommand(startIntent, 0, 32)
+
+        assertTrue(
+            ViewerService.updateNotification(
+                context = service,
+                statusText = "Reconnecting…",
+                mediaActive = true,
+                nowPlaying = "SomaFM Groove Salad",
+                voiceActive = true,
+                voiceCallLabel = "Parcel Voice",
+            ),
+        )
+        assertEquals("Reconnecting…", service.lastStatusText)
+        assertEquals("SomaFM Groove Salad", service.lastNowPlaying)
+        assertEquals("Parcel Voice", service.lastVoiceCallLabel)
+
+        // Omitting optional parameters preserves cached values.
+        assertTrue(
+            ViewerService.updateNotification(
+                context = service,
+                masterMuted = true,
+            ),
+        )
+        assertEquals("Reconnecting…", service.lastStatusText)
+        assertEquals("SomaFM Groove Salad", service.lastNowPlaying)
+        assertEquals("Parcel Voice", service.lastVoiceCallLabel)
+
+        // Explicitly clearing resets statusText to DEFAULT_STATUS and clears nowPlaying and voiceCallLabel.
+        assertTrue(
+            ViewerService.updateNotification(
+                context = service,
+                clearStatusText = true,
+                mediaActive = false,
+                clearNowPlaying = true,
+                voiceActive = false,
+                clearVoiceCallLabel = true,
+            ),
+        )
+        assertEquals(ViewerService.DEFAULT_STATUS, service.lastStatusText)
+        assertEquals(null, service.lastNowPlaying)
+        assertEquals(null, service.lastVoiceCallLabel)
+        assertEquals("Connected", service.inPlaceNotifications.last())
     }
 
     @Test
