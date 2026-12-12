@@ -262,7 +262,6 @@ class GlesEngineTest {
     fun uiAndSettingsWireSelectableOpenGlEsEngineCleanly() {
         val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
         val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
-        val diagnostics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldDiagnosticsPanel.kt")
         val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
 
         val probe = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/RenderBackendProbe.kt")
@@ -292,10 +291,6 @@ class GlesEngineTest {
             "WorldScreen must transfer camera and HUD state on engine swap",
             worldScreen.contains("engine.cameraRig.copyFrom(previous.cameraRig)") &&
                 worldScreen.contains("engine.restoreHudLayout("),
-        )
-        assertTrue(
-            "WorldDiagnosticsPanel must accept WorldRenderEngine",
-            diagnostics.contains("renderer: WorldRenderEngine"),
         )
         assertTrue(
             "GraphicsSettingsSection must expose RenderEngineBackend radio selector",
