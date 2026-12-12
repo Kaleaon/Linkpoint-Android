@@ -150,4 +150,63 @@ class PrefsCustomGridTest {
         assertFalse(sp.contains(agniPwd))
         assertTrue(sp.contains(agniMfa))
     }
+
+    @Test
+    fun legacyCustomGridJsonDecodesWithEmptyRecoveryDefaultsAndSanitizesUnsafeUrls() {
+        // Legacy serialized JSON from before registerUrl/passwordUrl/helpUrl existed.
+        val legacyJson = """
+            [
+              {
+                "key": "custom-legacy-12345678",
+                "label": "Legacy Grid",
+                "loginUrl": "http://legacy.example.org:8002/",
+                "splashUrl": "http://legacy.example.org/welcome",
+                "destinationsUrl": "",
+                "gridInfoUrl": "http://legacy.example.org:8002/get_grid_info",
+                "statusApiUrl": "",
+                "termsUrl": ""
+              }
+            ]
+        """.trimIndent()
+        val decodedLegacy = Grid.decodeCustomList(legacyJson)
+        assertEquals(1, decodedLegacy.size)
+        assertEquals("Legacy Grid", decodedLegacy[0].label)
+        assertEquals("", decodedLegacy[0].registerUrl)
+        assertEquals("", decodedLegacy[0].passwordUrl)
+        assertEquals("", decodedLegacy[0].helpUrl)
+
+        // New custom grid with account URLs round-trips cleanly through Prefs.
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+        val withRecovery = Grid(
+            key = LoginClient.customGridKey("https://modern.example.org:8002/", "modern"),
+            label = "Modern Grid",
+            loginUrl = "https://modern.example.org:8002/",
+            registerUrl = "https://modern.example.org/signup",
+            passwordUrl = "https://modern.example.org/reset",
+            helpUrl = "https://modern.example.org/help",
+        )
+        prefs.addCustomGrid(withRecovery)
+        val reloaded = Prefs(sp).loadCustomGrids()
+        assertEquals(listOf(withRecovery), reloaded)
+
+        // Stored JSON with invalid schemes for recovery URLs is stripped on decode.
+        val unsafeJson = """
+            [
+              {
+                "key": "custom-unsafe-abcdef01",
+                "label": "Unsafe Grid",
+                "loginUrl": "https://unsafe.example.org:8002/",
+                "registerUrl": "javascript:alert(1)",
+                "passwordUrl": "file:///etc/passwd",
+                "helpUrl": "ftp://unsafe.example.org/help"
+              }
+            ]
+        """.trimIndent()
+        val decodedUnsafe = Grid.decodeCustomList(unsafeJson)
+        assertEquals(1, decodedUnsafe.size)
+        assertEquals("", decodedUnsafe[0].registerUrl)
+        assertEquals("", decodedUnsafe[0].passwordUrl)
+        assertEquals("", decodedUnsafe[0].helpUrl)
+    }
 }

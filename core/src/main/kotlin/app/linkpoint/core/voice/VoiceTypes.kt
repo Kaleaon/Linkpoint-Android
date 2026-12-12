@@ -1,5 +1,6 @@
 package app.linkpoint.core.voice
 
+import app.linkpoint.core.llsd.asLlsdMap
 import java.util.UUID
 
 /**
@@ -26,14 +27,14 @@ data class IceServerConfig(
 ) {
     companion object {
         /**
-         * Grid-default STUN servers when provisioning returns no
-         * `ice_servers`: Agni has three hosts, every other Second Life
-         * grid two. [gridKey] is the grid's x-grid-info name ("agni",
-         * "aditi", …); null or blank yields no defaults (the platform
-         * engine's own defaults, if any, then apply).
+         * Grid-default STUN servers when provisioning returns no `ice_servers`:
+         * Second Life's Agni has three hosts and Aditi has two. Non-Second Life
+         * grids (OpenSim, LocalGrid, custom grids) and blank/null keys yield no
+         * SL-specific STUN defaults so SL infrastructure never bleeds into other grids.
          */
         fun defaultStunServers(gridKey: String?): List<IceServerConfig> {
             val grid = gridKey?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return emptyList()
+            if (!app.linkpoint.core.net.GridPlatform.isSecondLifeKey(grid)) return emptyList()
             val hosts = if (grid == "agni") 3 else 2
             return (1..hosts).map { IceServerConfig(listOf("stun:stun$it.$grid.secondlife.io:3478")) }
         }
@@ -134,14 +135,60 @@ data class VoiceParticipant(
 data class IncomingVoiceCall(
     val callId: String,
     val sessionId: UUID,
-    val callerId: UUID?,
-    val callerName: String,
-    val sessionName: String,
-    val channelUri: String,
-    val channelCredentials: String,
+    val callerId: UUID? = null,
+    val callerName: String = "",
+    val sessionName: String = "",
+    val channelUri: String = "",
+    val channelCredentials: String = "",
     val isGroupCall: Boolean = false,
     val receivedAtMs: Long = System.currentTimeMillis(),
-)
+) {
+    /** Secondary constructor compatible with [VoiceChannelInfo]-based callers. */
+    constructor(
+        sessionId: UUID,
+        label: String,
+        fromAgentId: UUID? = null,
+        fromName: String = "",
+        channelInfo: VoiceChannelInfo,
+        isGroupCall: Boolean = false,
+        receivedAtMs: Long = System.currentTimeMillis(),
+    ) : this(
+        callId = sessionId.toString(),
+        sessionId = sessionId,
+        callerId = fromAgentId,
+        callerName = fromName,
+        sessionName = label,
+        channelUri = channelInfo.channel,
+        channelCredentials = channelInfo.credentials,
+        isGroupCall = isGroupCall,
+        receivedAtMs = receivedAtMs,
+    )
+
+    /** Display label for UI banners and notifications. */
+    val label: String
+        get() = when {
+            isGroupCall && sessionName.isNotBlank() -> sessionName
+            sessionName.isNotBlank() -> sessionName
+            callerName.isNotBlank() && callerName != "—" -> callerName
+            else -> "Voice Call"
+        }
+
+    /** Alias for [callerId] used by chat/voice invite banners. */
+    val fromAgentId: UUID?
+        get() = callerId
+
+    /** Alias for [callerName] used by chat/voice invite banners. */
+    val fromName: String
+        get() = callerName
+
+    /** Parsed [VoiceChannelInfo] when both [channelUri] and [channelCredentials] are present. */
+    val channelInfo: VoiceChannelInfo?
+        get() = if (channelUri.isNotBlank() && channelCredentials.isNotBlank()) {
+            VoiceChannelInfo(channel = channelUri, credentials = channelCredentials)
+        } else {
+            null
+        }
+}
 
 /** Notable voice happenings an app may want to surface; state flows carry the rest. */
 sealed interface VoiceEvent {
@@ -168,5 +215,29 @@ sealed interface VoiceEvent {
     /** An incoming call invite was explicitly rejected by the local user. */
     data class IncomingCallRejected(val call: IncomingVoiceCall) : VoiceEvent
 }
+
+/** Parsed `voice_channel_info` payload from `ChatSessionRequest` or `ChatterBox*` events. */
+data class VoiceChannelInfo(
+    val channel: String,
+    val credentials: String,
+) {
+    companion object {
+        fun parse(raw: Any?): VoiceChannelInfo? {
+            val map = raw.asLlsdMap() ?: return null
+            val channel = (map["channel"] ?: map["channel_uri"])?.toString()?.trim().orEmpty()
+            val credentials = (map["credentials"] ?: map["channel_credentials"])?.toString()?.trim().orEmpty()
+            if (channel.isEmpty() || credentials.isEmpty()) return null
+            return VoiceChannelInfo(channel = channel, credentials = credentials)
+        }
+    }
+}
+
+/** Metadata for an active or recently joined multiagent voice call so residents can switch channels. */
+data class ActiveVoiceCall(
+    val sessionId: UUID,
+    val label: String,
+    val channelInfo: VoiceChannelInfo,
+    val isGroupCall: Boolean = false,
+)
 
 class VoiceException(message: String) : Exception(message)
