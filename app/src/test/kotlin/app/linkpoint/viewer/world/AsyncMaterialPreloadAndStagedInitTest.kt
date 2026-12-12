@@ -437,16 +437,16 @@ class AsyncMaterialPreloadAndStagedInitTest {
             worldScreen.contains("val engineSelection = remember(renderEngineBackend)"),
         )
         assertTrue(
-            "WorldScreen must initialize engines asynchronously in LaunchedEffect(renderEngineBackend)",
-            worldScreen.contains("LaunchedEffect(renderEngineBackend)"),
+            "WorldScreen must initialize engines asynchronously in LaunchedEffect(renderEngineBackend, filamentGraphicsApi)",
+            worldScreen.contains("LaunchedEffect(renderEngineBackend, filamentGraphicsApi)"),
         )
         assertTrue(
-            "WorldScreen must preload core material payloads off main thread",
-            worldScreen.contains("MobileMaterialCompiler.prepareCoreMaterialPayloads(ctx)"),
+            "WorldScreen must preload core material payloads off main thread with targetApi",
+            worldScreen.contains("MobileMaterialCompiler.prepareCoreMaterialPayloads(ctx, targetApi = preFlightTargetApi)"),
         )
         assertTrue(
-            "WorldScreen must prepare optional materials asynchronously",
-            worldScreen.contains("MobileMaterialCompiler.prepareOptionalMaterialPayload(ctx, name)"),
+            "WorldScreen must prepare optional materials asynchronously with targetApi",
+            worldScreen.contains("MobileMaterialCompiler.prepareOptionalMaterialPayload(ctx, name, targetApi = activeTargetApi)"),
         )
 
         // WeatherRenderer defers GPU buffer allocation out of init into ensureInitialized().

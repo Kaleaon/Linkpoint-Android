@@ -103,8 +103,8 @@ data class WorldStats(
     val predictiveUpgradedMips: Int = 0,
     /** Average measured frame interval in milliseconds across the latest FPS window. */
     val frameTimeMs: Float = 0f,
-    /** Human-readable active 3D backend badge (e.g., `Filament`, `GLES 3.0`, `GLES 2.0`). */
-    val engineLabel: String = "Filament",
+    /** Human-readable active 3D backend badge (e.g., `Filament (Vulkan)`, `Filament (OpenGL ES)`, `GLES 3.0`, `GLES 2.0`). */
+    val engineLabel: String = FilamentBackendApi.OPENGL_ES.engineLabel,
 )
 
 /**
@@ -136,6 +136,50 @@ internal object CameraInsideAlphaPolicy {
 }
 
 /**
+ * Result of initializing Filament's native [Engine] with automatic Vulkan -> OpenGL ES fallback.
+ */
+internal data class FilamentEngineInitResult<E>(
+    val engine: E,
+    val activeApi: FilamentBackendApi,
+    val fallbackReason: RenderFallbackReason? = null,
+)
+
+/**
+ * Pure-Kotlin guarded factory that attempts [FilamentBackendApi.VULKAN] when requested and falls
+ * back cleanly to [FilamentBackendApi.OPENGL_ES] with a structured [RenderFallbackReason.VulkanInitFailed]
+ * if native Vulkan initialization throws.
+ */
+internal fun <E> createFilamentEngineWithFallback(
+    requestedApi: FilamentBackendApi,
+    createEngine: (FilamentBackendApi) -> E,
+    onVulkanInitFailed: (Throwable) -> Unit = {},
+): FilamentEngineInitResult<E> {
+    if (requestedApi == FilamentBackendApi.VULKAN) {
+        return try {
+            FilamentEngineInitResult(
+                engine = createEngine(FilamentBackendApi.VULKAN),
+                activeApi = FilamentBackendApi.VULKAN,
+                fallbackReason = null,
+            )
+        } catch (t: Throwable) {
+            onVulkanInitFailed(t)
+            val detail = t.message?.trim()?.takeIf { it.isNotEmpty() }?.take(120)
+                ?: t::class.java.simpleName
+            FilamentEngineInitResult(
+                engine = createEngine(FilamentBackendApi.OPENGL_ES),
+                activeApi = FilamentBackendApi.OPENGL_ES,
+                fallbackReason = RenderFallbackReason.VulkanInitFailed(detail),
+            )
+        }
+    }
+    return FilamentEngineInitResult(
+        engine = createEngine(FilamentBackendApi.OPENGL_ES),
+        activeApi = FilamentBackendApi.OPENGL_ES,
+        fallbackReason = null,
+    )
+}
+
+/**
  * Draws the region with Filament: prims and meshes from the scene store, full avatars
  * (skinned system bodies, Bakes on Mesh, `.anim` keyframe blending, VisualParams morphs,
  * Animesh, and rigged/rigid body attachments), particles, 3D beacons, terrain and water.
@@ -153,13 +197,28 @@ class WorldRenderer(
     private val legacyMaterialFetcher: LegacyMaterialFetcher? = null,
     preloadedCorePayloads: Map<String, PreparedMaterialPayload>? = null,
     deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
+    requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
 ) : WorldRenderEngine,
     SurfaceHolder.Callback,
     Choreographer.FrameCallback {
 
     override val backend: RenderEngineBackend = RenderEngineBackend.FILAMENT
 
-    private val engine: Engine = Engine.create(Engine.Backend.OPENGL)
+    private val engineInitResult: FilamentEngineInitResult<Engine> = createFilamentEngineWithFallback(
+        requestedApi = requestedFilamentApi,
+        createEngine = { api ->
+            when (api) {
+                FilamentBackendApi.VULKAN -> Engine.create(Engine.Backend.VULKAN)
+                FilamentBackendApi.OPENGL_ES -> Engine.create(Engine.Backend.OPENGL)
+            }
+        },
+        onVulkanInitFailed = { t ->
+            android.util.Log.w("WorldRenderer", "Filament Vulkan init failed; falling back to OpenGL ES", t)
+        },
+    )
+    private val engine: Engine = engineInitResult.engine
+    val activeFilamentApi: FilamentBackendApi = engineInitResult.activeApi
+    val vulkanFallbackReason: RenderFallbackReason? = engineInitResult.fallbackReason
     private val renderer: Renderer = engine.createRenderer()
     private val scene: Scene = engine.createScene()
     private val view: View = engine.createView()
@@ -189,6 +248,7 @@ class WorldRenderer(
         context = context,
         preloadedCorePayloads = preloadedCorePayloads,
         deferOptionalMaterials = deferOptionalMaterials,
+        targetApi = activeFilamentApi.toMaterialTargetApi(),
     )
     private val gpuTextures = GpuTextures(engine, textureFetcher, sharedPool)
     private val textureFetcherRef = textureFetcher
@@ -922,7 +982,7 @@ class WorldRenderer(
     private var frames = 0
     private var fpsClock = 0L
 
-    @Volatile override var stats = WorldStats()
+    @Volatile override var stats = WorldStats(engineLabel = activeFilamentApi.engineLabel)
         private set
     private var started = false
     private var aspect = 1.0

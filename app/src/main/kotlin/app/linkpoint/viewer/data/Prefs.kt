@@ -831,6 +831,14 @@ class Prefs(private val sp: SharedPreferences) {
             putString("render_engine_backend", app.linkpoint.viewer.world.RenderEngineBackend.byKey(v).key)
         }
 
+    /** Selected Filament graphics API preference (`auto`, `vulkan`, or `opengl_es`; default `auto`). */
+    var filamentGraphicsApiKey: String
+        get() = sp.getString("filament_graphics_api", app.linkpoint.viewer.world.FilamentGraphicsApi.DEFAULT.key)
+            ?: app.linkpoint.viewer.world.FilamentGraphicsApi.DEFAULT.key
+        set(v) = sp.edit {
+            putString("filament_graphics_api", app.linkpoint.viewer.world.FilamentGraphicsApi.byKey(v).key)
+        }
+
     /** Sun/moon radial god rays shader pass toggle. */
     var auroraGodRaysEnabled: Boolean
         get() = sp.getBoolean("aurora_god_rays_enabled", true)

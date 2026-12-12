@@ -142,6 +142,7 @@ import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.CapturedSnapshot
+import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
@@ -926,10 +927,21 @@ class ViewerHost(
         RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
     )
 
+    /** Selected Filament graphics API preference (Auto, Vulkan, or OpenGL ES). */
+    val filamentGraphicsApi = MutableStateFlow(
+        FilamentGraphicsApi.byKey(prefs.filamentGraphicsApiKey),
+    )
+
     /** Live 3D render engine capability probe & Filament -> OpenGL ES auto-fallback state. */
     val renderBackendStatus = MutableStateFlow(
         RenderBackendProbe.detectDeviceGlEsVersion(app).let { (major, minor) ->
-            RenderBackendProbe.evaluatePreFlight(renderEngineBackend.value, major, minor)
+            RenderBackendProbe.evaluatePreFlight(
+                requested = renderEngineBackend.value,
+                glesMajor = major,
+                glesMinor = minor,
+                filamentApiPreference = filamentGraphicsApi.value,
+                vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(app),
+            )
         },
     )
 
@@ -3416,6 +3428,21 @@ class ViewerHost(
             requested = backend,
             glesMajor = cur.detectedGlesMajor,
             glesMinor = cur.detectedGlesMinor,
+            filamentApiPreference = filamentGraphicsApi.value,
+            vulkanCapability = cur.vulkanCapability,
+        )
+    }
+
+    fun setFilamentGraphicsApi(api: FilamentGraphicsApi) {
+        prefs.filamentGraphicsApiKey = api.key
+        filamentGraphicsApi.value = api
+        val cur = renderBackendStatus.value
+        renderBackendStatus.value = RenderBackendProbe.evaluatePreFlight(
+            requested = renderEngineBackend.value,
+            glesMajor = cur.detectedGlesMajor,
+            glesMinor = cur.detectedGlesMinor,
+            filamentApiPreference = api,
+            vulkanCapability = cur.vulkanCapability,
         )
     }
 
