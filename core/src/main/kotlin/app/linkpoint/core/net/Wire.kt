@@ -248,6 +248,8 @@ object Msg {
     val OnlineNotification = low(322)
     val OfflineNotification = low(323)
     val SetStartLocationRequest = low(324)
+    val AssetUploadRequest = low(333)
+    val AssetUploadComplete = low(334)
     val JoinGroupRequest = low(343)
     val JoinGroupReply = low(344)
     val EjectGroupMemberRequest = low(345)
