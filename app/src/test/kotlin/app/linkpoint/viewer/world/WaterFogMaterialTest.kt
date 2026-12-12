@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -62,7 +63,8 @@ class WaterFogMaterialTest {
             assertTrue("$name: density", src.contains("{ type : float,  name : uWaterFogDensity }"))
             assertTrue("$name: KS", src.contains("{ type : float,  name : uWaterFogKS }"))
             assertTrue("$name: height", src.contains("{ type : float,  name : uWaterHeight }"))
-            assertTrue("$name: eye", src.contains("{ type : float3, name : uEyePos }"))
+            assertFalse("$name: must not declare uEyePos", src.contains("uEyePos"))
+            assertTrue("$name: reads built-in world camera position", src.contains("vec3 eyePos = getWorldCameraPosition();"))
         }
     }
 
@@ -146,5 +148,102 @@ class WaterFogMaterialTest {
             assertFalse("$name: no NoClip core", src.contains("float t1 = -kd * pow(0.98, ks * e0);"))
         }
         assertFalse("prim_lit.mat: no postLighting fog hook", opaqueLit.contains("void postLighting(inout vec4 color, vec2 uv) {"))
+    }
+
+    private fun worldSource(name: String): String {
+        val candidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/world/$name"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/world/$name"),
+        )
+        val f = candidates.firstOrNull { it.isFile }
+            ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
+        return f.readText()
+    }
+
+    @Test fun fogDirtyCheckSkipsBroadcastsAcrossCameraMovement() {
+        val cache = WaterFogStateCache()
+        val lighting = Lighting(
+            fogColor = floatArrayOf(0.02f, 0.15f, 0.25f),
+            fogDensity = 2.0f,
+            fogKS = 1.2f,
+            waterHeight = 20.0f,
+        )
+        val instanceCount = 128
+        var setParameterCalls = 0
+        fun simulateRefog(l: Lighting) {
+            if (!cache.updateIfChanged(l)) return
+            // Four uniforms per instance: uWaterFogColor, uWaterFogDensity, uWaterFogKS, uWaterHeight.
+            setParameterCalls += instanceCount * 4
+        }
+
+        // First frame initializes all instances (4 uniforms per instance).
+        simulateRefog(lighting)
+        assertTrue("Cache should be ready after first refog", cache.ready)
+        assertEquals(instanceCount * 4, setParameterCalls)
+
+        // Simulate 60 frames of continuous camera movement while environment fog stays constant.
+        val callsBeforeMovement = setParameterCalls
+        repeat(60) {
+            simulateRefog(lighting)
+        }
+        assertEquals(
+            "Camera movement with constant environment fog must push 0 fog uniforms",
+            0,
+            setParameterCalls - callsBeforeMovement,
+        )
+
+        // Crossing the water plane changes modified fogDensity and must trigger a broadcast.
+        lighting.fogDensity = 0.5f
+        simulateRefog(lighting)
+        assertEquals(instanceCount * 4, setParameterCalls - callsBeforeMovement)
+
+        // Subsequent frames at the new underwater fog state skip broadcasts again.
+        val callsAfterUnderwater = setParameterCalls
+        repeat(10) { simulateRefog(lighting) }
+        assertEquals(0, setParameterCalls - callsAfterUnderwater)
+
+        // Changing fogColor, fogKS, or waterHeight each invalidate the cache.
+        lighting.fogColor = floatArrayOf(0.05f, 0.20f, 0.30f)
+        assertTrue("fogColor change invalidates cache", cache.updateIfChanged(lighting))
+        assertFalse("unchanged fogColor skips broadcast", cache.updateIfChanged(lighting))
+
+        lighting.fogKS = 2.5f
+        assertTrue("fogKS change invalidates cache", cache.updateIfChanged(lighting))
+        assertFalse("unchanged fogKS skips broadcast", cache.updateIfChanged(lighting))
+
+        lighting.waterHeight = 25.0f
+        assertTrue("waterHeight change invalidates cache", cache.updateIfChanged(lighting))
+        assertFalse("unchanged waterHeight skips broadcast", cache.updateIfChanged(lighting))
+    }
+
+    @Test fun materialsAndWorldRendererAvoidPerFrameEyeFogBroadcasts() {
+        val materialsSrc = worldSource("Materials.kt")
+        assertFalse("Materials.kt must not track lastFogEye", materialsSrc.contains("lastFogEye"))
+        assertFalse("Materials.kt must not set uEyePos", materialsSrc.contains("\"uEyePos\""))
+        assertTrue("Materials.kt refog takes only Lighting", materialsSrc.contains("fun refog(l: Lighting)"))
+
+        val applyStart = materialsSrc.indexOf("fun applyPrimWaterFog(")
+        val applyEnd = materialsSrc.indexOf("}", applyStart)
+        assertTrue("applyPrimWaterFog located", applyStart in 0 until applyEnd)
+        val applyBody = materialsSrc.substring(applyStart, applyEnd)
+        val setParamCount = Regex("""mi\.setParameter\(""").findAll(applyBody).count()
+        assertEquals("applyPrimWaterFog must push exactly 4 uniforms", 4, setParamCount)
+
+        val worldRendererSrc = worldSource("WorldRenderer.kt")
+        assertFalse("WorldRenderer.kt must not pass camPos to materials.refog", worldRendererSrc.contains("materials.refog(lighting, camPos)"))
+        val syncLightsStart = worldRendererSrc.indexOf("private fun syncLights(")
+        val syncLightsEnd = worldRendererSrc.indexOf("private fun createLightEntity(", syncLightsStart)
+        assertTrue("syncLights located", syncLightsStart in 0 until syncLightsEnd)
+        assertFalse(
+            "WorldRenderer.syncLights must not call materials.refog",
+            worldRendererSrc.substring(syncLightsStart, syncLightsEnd).contains("materials.refog("),
+        )
+        val syncEnvStart = worldRendererSrc.indexOf("private fun syncEnvironment(")
+        val syncEnvEnd = worldRendererSrc.indexOf("private fun syncSunShadows(", syncEnvStart)
+        assertTrue("syncEnvironment located", syncEnvStart in 0 until syncEnvEnd)
+        assertTrue(
+            "WorldRenderer.syncEnvironment must call materials.refog(lighting)",
+            worldRendererSrc.substring(syncEnvStart, syncEnvEnd).contains("materials.refog(lighting)"),
+        )
     }
 }
