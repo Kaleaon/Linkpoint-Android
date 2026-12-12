@@ -62,6 +62,7 @@ fun SkinSwitchIndicator(
 ) {
     val navChrome = LocalLinkpointLayout.current.navChrome
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val disabledAlpha = if (enabled) 1f else 0.45f
 
     when (navChrome) {
@@ -276,12 +277,12 @@ fun SkinSwitchIndicator(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color.White,
+                                    lp.specularHighlight,
                                     cs.surfaceContainerHigh,
                                 ),
                             ),
                         )
-                        .border(0.75.dp, Color.White.copy(alpha = 0.7f), CircleShape),
+                        .border(0.75.dp, lp.specularHighlight.copy(alpha = 0.7f), CircleShape),
                 )
             }
         }
@@ -306,7 +307,7 @@ fun SkinSwitchIndicator(
                         .size(14.dp)
                         .clip(CircleShape)
                         .background(if (checked) cs.primary else cs.surfaceContainerHighest)
-                        .border(1.5.dp, Color.White.copy(alpha = if (checked) 0.9f else 0.45f), CircleShape),
+                        .border(1.5.dp, lp.specularHighlight.copy(alpha = if (checked) 0.9f else 0.45f), CircleShape),
                 )
             }
         }
@@ -391,7 +392,7 @@ fun SkinSwitchIndicator(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color.White,
+                                    lp.specularHighlight,
                                     cs.surfaceContainerHigh,
                                 ),
                             ),
@@ -507,7 +508,7 @@ fun SkinCheckboxIndicator(
                     .alpha(disabledAlpha)
                     .size(width = 24.dp, height = 18.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (checked) cs.primary else Color.Black)
+                    .background(if (checked) cs.primary else cs.background)
                     .border(1.5.dp, cs.primary, RoundedCornerShape(999.dp))
                     .testTag("skin_checkbox_lcars"),
                 contentAlignment = Alignment.Center,
@@ -797,7 +798,7 @@ fun SkinRadioIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(Color.White))
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(cs.onPrimary))
                 }
             }
         }
@@ -934,7 +935,7 @@ fun SkinSlider(
                             .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                             .clip(shape)
                             .background(cs.primary)
-                            .border(1.5.dp, Color.Black, shape),
+                            .border(1.5.dp, cs.background, shape),
                     )
                 }
 
@@ -987,7 +988,7 @@ fun SkinSlider(
                             .clip(CircleShape)
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(Color.White, cs.primaryContainer),
+                                    listOf(lp.specularHighlight, cs.primaryContainer),
                                 ),
                             )
                             .border(1.dp, cs.primary.copy(alpha = 0.85f), CircleShape),
@@ -1001,7 +1002,7 @@ fun SkinSlider(
                             .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
                             .clip(CircleShape)
                             .background(cs.primary)
-                            .border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape),
+                            .border(1.5.dp, lp.specularHighlight.copy(alpha = 0.9f), CircleShape),
                     )
                 }
 
@@ -1070,7 +1071,7 @@ fun SkinSlider(
                             .clip(resolved.controlThumbShape)
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(Color.White, cs.surfaceContainerHigh),
+                                    listOf(lp.specularHighlight, cs.surfaceContainerHigh),
                                 ),
                             )
                             .border(1.25.dp, resolved.controlTrackOn, resolved.controlThumbShape),
@@ -1231,7 +1232,7 @@ fun SkinSlider(
                         )
                         // Soft top inner highlight rim for tactile depth
                         drawLine(
-                            color = Color.White.copy(alpha = 0.25f),
+                            color = lp.specularHighlight.copy(alpha = 0.25f),
                             start = Offset(h / 2f, centerY - h / 2f + strokePx),
                             end = Offset((size.width - h / 2f).coerceAtLeast(h / 2f), centerY - h / 2f + strokePx),
                             strokeWidth = strokePx,

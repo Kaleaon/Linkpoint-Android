@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
@@ -47,8 +48,8 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import java.util.UUID
 
 /**
  * Reusable modal bottom sheet backed by `session.inventory` for picking a Texture
@@ -245,7 +246,7 @@ internal fun InventoryAssetPickerSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clickable { currentFolderId = folder.id }
+                                .clickable(role = Role.Button) { currentFolderId = folder.id }
                                 .testTag("inventory_picker_folder_${folder.id}"),
                         ) {
                             Row(
@@ -282,7 +283,7 @@ internal fun InventoryAssetPickerSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .clickable {
+                                    .clickable(role = Role.Button) {
                                         onSelect(resolvedAssetId, item.name)
                                         onDismiss()
                                     }
