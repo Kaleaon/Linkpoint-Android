@@ -2024,4 +2024,150 @@ class AvatarSystemTest {
             }
         }
     }
+
+    @Test
+    fun resolveBaseColorTextureMatchesResolvedPbrAcrossBaseOverridesAndMissingSlots() {
+        val baseTex = UUID.randomUUID()
+        val normalTex = UUID.randomUUID()
+        val overrideBaseTex = UUID.randomUUID()
+        val overrideNormalTex = UUID.randomUUID()
+        val faceTex = UUID.randomUUID()
+
+        val bases: List<GltfMaterial?> = listOf(
+            null,
+            GltfMaterial(),
+            GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to baseTex)),
+            GltfMaterial(textures = mapOf(TextureSlot.NORMAL to normalTex)),
+            GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to baseTex, TextureSlot.NORMAL to normalTex)),
+        )
+        val overrides: List<MaterialOverride?> = listOf(
+            null,
+            MaterialOverride(),
+            MaterialOverride(textures = listOf(overrideBaseTex)),
+            MaterialOverride(textures = listOf(null, overrideNormalTex)),
+            MaterialOverride(textures = listOf(overrideBaseTex, overrideNormalTex)),
+        )
+        val faceTexIds: List<UUID?> = listOf(null, faceTex)
+
+        for (base in bases) {
+            for (override in overrides) {
+                val resolved = ResolvedPbr.resolve(base, override)
+                val fastBase = resolveBaseColorTexture(base, override)
+                for (faceTexId in faceTexIds) {
+                    val expected = effectiveBaseColorTexture(resolved, faceTexId)
+                    val actual = fastBase ?: faceTexId
+                    assertEquals(
+                        "Mismatch for base=$base override=$override faceTexId=$faceTexId",
+                        expected,
+                        actual,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun hiddenClassicSlotsWithBaseColorResolverSkipsFaceLoopForNonPbrAttachments() {
+        val legacyBomUpper = SimObject(
+            localId = 501L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(
+                face(FaceAppearance.BLANK_ID),
+                mapOf(1 to face(AvatarTextureSlots.BOM_UPPER)),
+            ),
+            materialIds = emptyList(),
+            attachmentPoint = 1,
+        )
+        val pbrBomHead = SimObject(
+            localId = 502L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(face(FaceAppearance.BLANK_ID), emptyMap()),
+            materialIds = listOf(UUID.randomUUID()),
+            attachmentPoint = 2,
+        )
+        val overrideOnlyLower = SimObject(
+            localId = 503L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            textures = null,
+            materialIds = emptyList(),
+            attachmentPoint = 3,
+        )
+
+        var resolverCallsForLegacy = 0
+        var resolverCallsForPbr = 0
+        var resolverCallsForOverride = 0
+        val hidden = AvatarAppearanceResolver.hiddenClassicSlots(
+            attachments = listOf(legacyBomUpper, pbrBomHead, overrideOnlyLower),
+            readyAttachmentIds = setOf(501L, 502L, 503L),
+            baseColorResolver = { obj, faceIdx ->
+                when (obj.localId) {
+                    501L -> { resolverCallsForLegacy++; null }
+                    502L -> { resolverCallsForPbr++; if (faceIdx == 0) AvatarTextureSlots.BOM_HEAD else null }
+                    503L -> { resolverCallsForOverride++; if (faceIdx == 2) AvatarTextureSlots.BOM_LOWER else null }
+                    else -> null
+                }
+            },
+            hasPbrOverrides = { obj -> obj.localId == 503L },
+        )
+
+        assertEquals(0, resolverCallsForLegacy)
+        assertTrue(resolverCallsForPbr >= 8)
+        assertTrue(resolverCallsForOverride >= 8)
+        assertEquals(
+            setOf(
+                AvatarTextureSlots.UPPER_BAKED,
+                AvatarTextureSlots.HEAD_BAKED,
+                AvatarTextureSlots.LOWER_BAKED,
+            ),
+            hidden,
+        )
+    }
+
+    @Test
+    fun materialFetcherCompletionVersionIncrementsAfterSuccessfulFetch() = runBlocking {
+        val baseUuid = AvatarTextureSlots.BOM_HEAD
+        val gltfJson = """{"asset":{"version":"2.0"},"materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}],"textures":[{"source":0}],"images":[{"uri":"$baseUuid"}]}"""
+        val envelope = "{'version':'1.1','type':'GLTF 2.0','data':'$gltfJson'}".toByteArray(Charsets.UTF_8)
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
+                HttpResponse(200, envelope)
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
+                HttpResponse(404, ByteArray(0))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val fetcher = MaterialFetcher(
+                http = fakeHttp,
+                scope = scope,
+                capability = { "https://example.invalid/cap" },
+            )
+            assertEquals(0L, fetcher.completionVersion)
+
+            val matId1 = UUID.randomUUID()
+            val matId2 = UUID.randomUUID()
+            val d1 = fetcher.request(matId1)!!
+            d1.await().getOrThrow()
+            // Wait briefly for invokeOnCompletion callback to run if dispatched concurrently.
+            val v1 = eventually { fetcher.completionVersion.takeIf { it >= 1L } }
+            assertNotNull(fetcher.peek(matId1))
+            assertEquals(baseUuid, fetcher.peek(matId1)?.textures?.get(TextureSlot.BASE_COLOR))
+
+            val d2 = fetcher.request(matId2)!!
+            d2.await().getOrThrow()
+            val v2 = eventually { fetcher.completionVersion.takeIf { it > v1 } }
+            assertTrue("completionVersion must increase monotonically", v2 > v1)
+            assertNotNull(fetcher.peek(matId2))
+
+            fetcher.clear()
+            assertTrue("clear() must advance completionVersion", fetcher.completionVersion > v2)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

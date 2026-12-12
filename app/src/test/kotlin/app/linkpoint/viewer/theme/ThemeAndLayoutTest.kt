@@ -5,6 +5,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.activeAccentForeground
@@ -17,13 +18,16 @@ import app.linkpoint.viewer.ui.components.panelHeaderColors
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * Exhaustive JVM verification of Linkpoint's orthogonal theming & layout pack matrix:
- * 56 Ktheme palettes × 17 layout packs = 952 combinations (all 24 original palettes and
- * all 6 original layout packs preserved plus D219/D220 linkpoint-design and classic app skin additions).
+ * 62 Ktheme palettes × 21 layout packs = 1,302 combinations (43 build-time generated
+ * canonical linkpoint-design palettes + 19 Android extension palettes; 13 canonical
+ * layout packs + 8 Android extension layout packs).
  */
 class ThemeAndLayoutTest {
 
@@ -49,12 +53,18 @@ class ThemeAndLayoutTest {
 
     @Test
     fun allPalettesHaveUniqueKeysPreserveOriginalsAndCompleteTokens() {
-        assertEquals(56, Palettes.ALL.size)
+        assertEquals(43, CanonicalPalettes.ALL.size)
+        assertEquals(19, AndroidExtensionPalettes.ALL.size)
+        assertEquals(62, Palettes.ALL.size)
         val keys = Palettes.ALL.map { it.key }
         assertEquals(keys.size, keys.toSet().size)
         assertTrue(
             "All 24 original palettes must remain preserved",
             keys.toSet().containsAll(originalPaletteKeys),
+        )
+        assertTrue(
+            "All 6 newly added canonical palettes must be registered",
+            keys.toSet().containsAll(setOf("vaporwave", "retro_os", "cassette", "bauhaus", "midcentury", "vaulttec")),
         )
 
         for (palette in Palettes.ALL) {
@@ -66,6 +76,7 @@ class ThemeAndLayoutTest {
             }
             assertEquals(palette.key, Palettes.byKey(palette.key).key)
         }
+        assertEquals("pipboy_green", Palettes.byKey("pipboy").key)
         assertEquals(Palettes.ALL.first().key, Palettes.byKey("nonexistent").key)
         assertEquals(Palettes.ALL.first().key, Palettes.byKey(null).key)
     }
@@ -124,17 +135,24 @@ class ThemeAndLayoutTest {
 
     @Test
     fun allLayoutPacksHaveUniqueKeysPreserveOriginalsDistinctChromeAndValidLookup() {
-        assertEquals(17, LayoutPacks.ALL.size)
+        assertEquals(13, CanonicalLayoutPacks.ALL.size)
+        assertEquals(8, AndroidExtensionLayoutPacks.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
         val layoutKeys = LayoutPacks.ALL.map { it.key }.toSet()
-        assertEquals(17, layoutKeys.size)
-        assertEquals(17, LayoutPacks.ALL.map { it.navChrome }.toSet().size)
+        assertEquals(21, layoutKeys.size)
+        assertEquals(21, LayoutPacks.ALL.map { it.navChrome }.toSet().size)
         assertTrue(
             "All 6 original layout packs must remain preserved",
             layoutKeys.containsAll(originalLayoutKeys),
         )
         assertTrue(
-            "All 4 linkpoint-design layout packs must be present",
-            layoutKeys.containsAll(setOf("pipboy", "stargate", "liquid_glass", "m3_expressive")),
+            "All 8 linkpoint-design canonical non-original layout packs must be present",
+            layoutKeys.containsAll(
+                setOf(
+                    "pipboy", "stargate", "liquid_glass", "m3_expressive",
+                    "swiss", "brutalist", "skeuomorph", "cyberpunk",
+                ),
+            ),
         )
         assertTrue(
             "All 5 classic app skin layout packs must be present",
@@ -149,8 +167,100 @@ class ThemeAndLayoutTest {
             assertEquals(pack.bodyFontFamily, typography.bodyMedium.fontFamily)
             assertEquals(shapes.small, shapes.extraSmall)
         }
+        assertEquals(LayoutPacks.RULE_RAIL, LayoutPacks.byKey("art_deco"))
+        assertEquals(LayoutPacks.LIQUID_GLASS, LayoutPacks.byKey("modern_glass"))
+        assertEquals(LayoutPacks.M3_EXPRESSIVE, LayoutPacks.byKey("material3"))
         assertEquals(LayoutPacks.DEFAULT, LayoutPacks.byKey("unknown"))
         assertEquals(LayoutPacks.DEFAULT, LayoutPacks.byKey(null))
+    }
+
+    @Test
+    fun canonicalLayoutTokenFixesAndPaletteHexReconciliation() {
+        // Canonical layout token fixes
+        assertEquals(0.dp, LayoutPacks.RULE_RAIL.cornerSmall)
+        assertEquals(0.dp, LayoutPacks.RULE_RAIL.cornerMedium)
+        assertEquals(0.dp, LayoutPacks.RULE_RAIL.cornerLarge)
+        assertEquals(FontFamily.Serif, LayoutPacks.PRESS.bodyFontFamily)
+
+        // Canonical display names for newly registered packs
+        assertEquals("Swiss Grid", LayoutPacks.SWISS.name)
+        assertEquals("Brutalist", LayoutPacks.BRUTALIST.name)
+        assertEquals("Skeuomorph", LayoutPacks.SKEUOMORPH.name)
+        assertEquals("Cyberpunk", LayoutPacks.CYBERPUNK.name)
+
+        // Reconciled canonical hex values for previously drifted palettes
+        val lcars = Palettes.byKey("lcars")
+        assertEquals(0xFF000000L, lcars.c.getValue("bg"))
+        assertEquals(0xFF1C132AL, lcars.c.getValue("surf"))
+        assertEquals(0xFFFF9900L, lcars.c.getValue("pri"))
+        assertEquals(0xFFCC6699L, lcars.c.getValue("sec"))
+
+        val metro = Palettes.byKey("metro")
+        assertEquals(0xFF000000L, metro.c.getValue("bg"))
+        assertEquals(0xFF0F0F0FL, metro.c.getValue("surf"))
+        assertEquals(0xFF00AEEFL, metro.c.getValue("pri"))
+        assertEquals(0xFF9DB2C4L, metro.c.getValue("sec"))
+
+        val pipboy = Palettes.byKey("pipboy_green")
+        assertEquals(0xFF021207L, pipboy.c.getValue("bg"))
+        assertEquals(0xFF062613L, pipboy.c.getValue("surf"))
+        assertEquals(0xFF2BFF6AL, pipboy.c.getValue("pri"))
+        assertEquals(0xFFA8FFBEL, pipboy.c.getValue("ink"))
+
+        val paper = Palettes.byKey("paper")
+        assertEquals(0xFFF0F0EBL, paper.c.getValue("bg"))
+        assertEquals(0xFFFAF9F6L, paper.c.getValue("surf"))
+        assertEquals(0xFF2C2C2CL, paper.c.getValue("pri"))
+        assertEquals(0xFF2C2C2CL, paper.c.getValue("ink"))
+
+        // Canonical family assignments for newly added palettes
+        assertEquals(PaletteFamily.TERMINAL_NEON, Palettes.byKey("vaporwave").family())
+        assertEquals(PaletteFamily.TERMINAL_NEON, Palettes.byKey("retro_os").family())
+        assertEquals(PaletteFamily.CONSOLE_AMBER, Palettes.byKey("cassette").family())
+        assertEquals(PaletteFamily.DAYLIGHT, Palettes.byKey("bauhaus").family())
+        assertEquals(PaletteFamily.DAYLIGHT, Palettes.byKey("midcentury").family())
+        assertEquals(PaletteFamily.CONSOLE_AMBER, Palettes.byKey("vaulttec").family())
+    }
+
+    @Test
+    fun explicitM3SurfaceTokensResolveWhenDefinedAndFallbackWhenAbsent() {
+        for (palette in CanonicalPalettes.ALL) {
+            assertNotNull("${palette.key} missing surfaceDim", palette.surfaceDim)
+            assertNotNull("${palette.key} missing surfaceContainerLowest", palette.surfaceContainerLowest)
+            assertNotNull("${palette.key} missing surfaceContainerLow", palette.surfaceContainerLow)
+            assertNotNull("${palette.key} missing surfaceContainer", palette.surfaceContainer)
+            assertNotNull("${palette.key} missing surfaceContainerHigh", palette.surfaceContainerHigh)
+            assertNotNull("${palette.key} missing surfaceContainerHighest", palette.surfaceContainerHighest)
+            assertNotNull("${palette.key} missing surfaceBright", palette.surfaceBright)
+        }
+
+        val vaporwave = Palettes.byKey("vaporwave")
+        val vaporwaveScheme = buildLinkpointColorScheme(vaporwave, LayoutPacks.CYBERPUNK)
+        assertEquals(Color(vaporwave.surfaceDim!!), vaporwaveScheme.surfaceDim)
+        assertEquals(Color(vaporwave.surfaceContainerLowest!!), vaporwaveScheme.surfaceContainerLowest)
+        assertEquals(Color(vaporwave.surfaceContainerLow!!), vaporwaveScheme.surfaceContainerLow)
+        assertEquals(Color(vaporwave.surfaceContainer!!), vaporwaveScheme.surfaceContainer)
+        assertEquals(Color(vaporwave.surfaceContainerHigh!!), vaporwaveScheme.surfaceContainerHigh)
+        assertEquals(Color(vaporwave.surfaceContainerHighest!!), vaporwaveScheme.surfaceContainerHighest)
+        assertEquals(Color(vaporwave.surfaceBright!!), vaporwaveScheme.surfaceBright)
+
+        // Android-only extension palette without explicit surface tokens falls back to ColorContrast.blend
+        val cyberv = Palettes.byKey("cyberv")
+        assertNull(cyberv.surfaceDim)
+        val cybervScheme = buildLinkpointColorScheme(cyberv, LayoutPacks.POLISHED)
+        val cybervBg = Color(cyberv.c.getValue("bg"))
+        val cybervSurf = Color(cyberv.c.getValue("surf"))
+        val cybervSurf2 = Color(cyberv.c.getValue("surf2"))
+        val cybervInk = Color(cyberv.c.getValue("ink"))
+        assertEquals(ColorContrast.blend(cybervBg, cybervSurf, 0.55f), cybervScheme.surfaceContainerLow)
+        assertEquals(cybervSurf, cybervScheme.surfaceContainer)
+        assertEquals(cybervSurf2, cybervScheme.surfaceContainerHigh)
+        assertEquals(ColorContrast.blend(cybervSurf2, cybervInk, 0.10f), cybervScheme.surfaceContainerHighest)
+
+        // LCARS useVoidBackground overrides explicit light surface tokens to dark void surfaces
+        val paperLcars = buildLinkpointColorScheme(Palettes.byKey("paper"), LayoutPacks.LCARS)
+        assertEquals(Color.Black, paperLcars.background)
+        assertEquals(Color.Black, paperLcars.surfaceContainerLowest)
     }
 
     /**
@@ -443,15 +553,20 @@ class ThemeAndLayoutTest {
         val metalJewel = Palettes.ALL.filter { it.family() == PaletteFamily.METAL_JEWEL }
         val daylight = Palettes.ALL.filter { it.family() == PaletteFamily.DAYLIGHT }
 
-        // Exact 56-palette family partition: 17 / 13 / 13 / 13
-        assertEquals(17, terminalNeon.size)
-        assertEquals(13, consoleAmber.size)
+        // Exact 62-palette family partition: 20 / 14 / 13 / 15
+        assertEquals(20, terminalNeon.size)
+        assertEquals(14, consoleAmber.size)
         assertEquals(13, metalJewel.size)
-        assertEquals(13, daylight.size)
+        assertEquals(15, daylight.size)
         assertTrue(daylight.all { it.light })
 
-        val nonDaylight = Palettes.ALL.filter { it.family() != PaletteFamily.DAYLIGHT }
-        assertTrue(nonDaylight.all { !it.light })
+        // In canonical linkpoint-design, retro_os (TERMINAL_NEON) and cassette (CONSOLE_AMBER)
+        // are light-mode palettes grouped by aesthetic family rather than polarity.
+        val lightNonDaylight = Palettes.ALL
+            .filter { it.family() != PaletteFamily.DAYLIGHT && it.light }
+            .map { it.key }
+            .toSet()
+        assertEquals(setOf("retro_os", "cassette"), lightNonDaylight)
     }
 
     @Test
