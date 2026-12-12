@@ -48,8 +48,8 @@ jobs:
       - name: Fetch origin/main for Spotless ratchet
         run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
 
-      # Filament 1.81+ AAR classes target Java 21 bytecode (class file version 65),
-      # so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
+      # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
+      # (class file version 65), so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
       - name: Set up JDK 21
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
@@ -117,11 +117,13 @@ jobs:
           echo "Publishing Linkpoint ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}"
 
       - name: Verify executable permissions on gradlew, git hooks, and material compiler
+        # AI Studio imports have stripped +x before; keep gradlew, git hooks, and material tooling scripts executable.
         run: |
           test -x gradlew
           test -x .githooks/pre-commit
           test -x .githooks/pre-push
           test -x tools/compile_materials.sh
+          test -x tools/ci/setup_filament_matc.sh
 
       - name: Verify workflow actions are SHA-pinned
         run: ./tools/ci/check_pinned_actions.sh

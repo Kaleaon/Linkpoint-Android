@@ -251,14 +251,14 @@ class RlvaSharedFolderAndVisionTest {
     @Test
     fun `viewer session enforces fartouch tplure teleportHome and setenv gates end to end`(): Unit = runBlocking {
         MockGrid().start().use { grid ->
-            val http = UrlConnectionHttp()
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val login = LoginClient.login(
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlva-test"),
                 )
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
 
@@ -407,14 +407,14 @@ class RlvaSharedFolderAndVisionTest {
         }
 
         grid.start().use {
-            val http = UrlConnectionHttp()
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val login = LoginClient.login(
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-hydrate-test"),
                 )
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
 
@@ -509,14 +509,14 @@ class RlvaSharedFolderAndVisionTest {
         }
 
         grid.start().use {
-            val http = UrlConnectionHttp()
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val login = LoginClient.login(
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-fail-test"),
                 )
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
                 session.setRlvaEnabled(true)
 
@@ -583,14 +583,14 @@ class RlvaSharedFolderAndVisionTest {
         }
 
         grid.start().use {
-            val http = UrlConnectionHttp()
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val login = LoginClient.login(
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-drop-link-test"),
                 )
-                val session = ViewerSession(http, scope)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
                 session.setRlvaEnabled(true)
