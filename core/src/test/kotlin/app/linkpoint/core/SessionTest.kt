@@ -33,6 +33,8 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
     @Volatile var greetsOnUseCircuitCode = false
     /** When true, LogoutRequest is not answered with LogoutReply, simulating a slow/unresponsive simulator during logout. */
     @Volatile var suppressLogoutReply = false
+    /** When true, UUIDNameRequest is not automatically answered with a canned "Pal Friendly" reply. */
+    @Volatile var suppressUuidNameReply = false
     /** The first N distinct viewer endpoints are ignored completely, like OpenSim dropping a first connection into a region with a stale presence. */
     @Volatile var ignoreFirstClients = 0
     private val ignoredClients = java.util.concurrent.CopyOnWriteArrayList<java.net.SocketAddress>()
@@ -110,7 +112,7 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
                     send(Outgoing(Msg.MapBlockReply, w.toByteArray(), true))
                 }
                 Msg.LogoutRequest -> if (!suppressLogoutReply) send(Outgoing(Msg.LogoutReply, WireWriter().uuid(agent).uuid(agent).u8(1).uuid(UUID(0, 0)).toByteArray(), true))
-                Msg.UUIDNameRequest -> {
+                Msg.UUIDNameRequest -> if (!suppressUuidNameReply) {
                     val r = WireReader(p.body); val n = r.u8(); val ids = List(n) { r.uuid() }
                     val w = WireWriter().u8(n); ids.forEach { w.uuid(it).str1("Pal").str1("Friendly") }
                     send(Outgoing(Msg.UUIDNameReply, w.toByteArray(), true))

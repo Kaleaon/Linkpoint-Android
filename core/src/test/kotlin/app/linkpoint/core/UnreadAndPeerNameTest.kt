@@ -239,6 +239,7 @@ class UnreadAndPeerNameTest {
             val explicitEntry = s.chat.value.last { it.kind == ChatKind.IM && it.fromId == recipient }
             assertEquals("Elena Vance", explicitEntry.peerName)
 
+            sim.suppressUuidNameReply = true
             val unknownPeer = UUID.randomUUID()
             s.sendInstantMessage(unknownPeer, "hi before name lookup")
             val beforeBackfill = s.chat.value.last { it.kind == ChatKind.IM && it.fromId == unknownPeer }
