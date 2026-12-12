@@ -36,8 +36,12 @@ check_exec_file "gradlew"
 check_exec_file ".githooks/pre-commit"
 check_exec_file ".githooks/pre-push"
 check_exec_file "tools/compile_materials.sh"
+check_exec_file "tools/ci/check_pinned_actions.sh"
+check_exec_file "tools/ci/check_repo_guardrails.sh"
+check_exec_file "tools/ci/apply_main_ruleset.sh"
 check_exec_file "tools/ci/setup_filament_matc.sh"
 ./tools/ci/check_pinned_actions.sh
+./tools/ci/check_repo_guardrails.sh
 
 # 2. Verify Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 before invoking ./gradlew.
 EXPECTED_DIST_SHA256="4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b"

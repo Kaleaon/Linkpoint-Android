@@ -127,13 +127,16 @@ jobs:
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
           echo "Publishing Linkpoint ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}"
 
-      - name: Verify executable permissions on gradlew, git hooks, and material compiler
-        # AI Studio imports have stripped +x before; keep gradlew, git hooks, and material tooling scripts executable.
+      - name: Verify executable permissions on gradlew, hooks, material compiler, and CI scripts
+        # AI Studio imports have stripped +x before; keep gradlew, git hooks, material tooling, and CI scripts executable.
         run: |
           test -x gradlew
           test -x .githooks/pre-commit
           test -x .githooks/pre-push
           test -x tools/compile_materials.sh
+          test -x tools/ci/check_pinned_actions.sh
+          test -x tools/ci/check_repo_guardrails.sh
+          test -x tools/ci/apply_main_ruleset.sh
           test -x tools/ci/setup_filament_matc.sh
 
       - name: Set up Gradle
