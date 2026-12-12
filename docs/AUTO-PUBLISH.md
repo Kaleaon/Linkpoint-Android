@@ -79,9 +79,10 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
    Pushes that only touch Markdown (`**.md`) or `docs/**` do not trigger either workflow.
    The workflow can also be run by hand from the Actions tab
    ("Publish Android release" → "Run workflow").
-2. **`verify` job (`contents: read`)** — calls `./.github/workflows/reusable-verify.yml` (`assemble_apks: false`, `verify_mockgrid_oar: true`) in parallel with `build`, running repository guardrails, Filament `.filamat` freshness, ratcheted `spotlessCheck`, `:core:test`, `:mockgrid:classes`, `:mockgrid:runOar`, `:app:verifyDesignTokensParity`, `:app:testDebugUnitTest`, `:app:checkDebugAarMetadata`, and `:app:lintDebug`.
-3. **`build` job (`contents: read`)** —
-   - Verifies repository guardrails (`tools/ci/check_repo_guardrails.sh`) and runs in parallel with `verify`.
+2. **`verify` job (`contents: read`)** — calls `./.github/workflows/reusable-verify.yml` (`assemble_apks: false`, `verify_mockgrid_oar: true`) before `build`, running repository guardrails, Filament `.filamat` freshness, ratcheted `spotlessCheck`, `:core:test`, `:mockgrid:classes`, `:mockgrid:runOar`, `:app:verifyDesignTokensParity`, `:app:testDebugUnitTest`, `:app:checkDebugAarMetadata`, and `:app:lintDebug`.
+3. **`build` job (`needs: [verify]`, `if: github.ref == 'refs/heads/main'`, `environment: production-release`, `contents: read`)** —
+   - Runs only after `verify` succeeds on `refs/heads/main`, inside the `production-release` GitHub Environment (whose deployment branch policy allows only `main`) so unreviewed branches cannot access production signing secrets.
+   - Verifies repository guardrails (`tools/ci/check_repo_guardrails.sh`).
    - Stamps the release APK manifest with `versionName = 2.0.<run-102>` (tag `v2.0.0.<run number>`) and
      `versionCode = 1000 + <run number>` (passed to Gradle via `env:` as
      `LINKPOINT_VERSION_CODE` / `LINKPOINT_VERSION_NAME` — with optional
@@ -201,9 +202,10 @@ matching release's mapping archive:
 ## Signing key
 
 Published releases are signed exclusively with a private release keystore held
-in GitHub Actions secrets — no `.keystore` or `.jks` file is committed to the
-repository. Configure the following repository secrets for
-`.github/workflows/publish.yml`:
+in the `production-release` GitHub Environment secrets — no `.keystore` or
+`.jks` file is committed to the repository. Configure the `production-release`
+GitHub Environment with a deployment branch policy allowing only `main`, and
+store the following environment secrets for `.github/workflows/publish.yml`:
 
 - `RELEASE_KEYSTORE_BASE64`: Base64-encoded release keystore file (decoded into
   `$RUNNER_TEMP` with mode `600` before `:app:assembleRelease` and shredded in
