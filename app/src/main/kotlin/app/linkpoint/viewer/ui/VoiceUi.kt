@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -59,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -77,18 +77,19 @@ import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
-import app.linkpoint.viewer.ui.components.StatusBadgeTone
-import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
-import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -259,7 +260,7 @@ fun IncomingVoiceCallBanner(
     }
     Surface(
         color = cs.surfaceContainerHigh,
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.small,
         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.5f)),
         modifier = modifier
             .fillMaxWidth()
@@ -460,11 +461,11 @@ fun VoiceControlsSheet(
             append(
                 when {
                     !isSpatialChannel && activeMultiagentCall?.isGroupCall == true ->
-                        stringResource(R.string.social_voice_status_group_connected, participants.size)
+                        pluralStringResource(R.plurals.social_voice_status_group_connected, participants.size, participants.size)
                     !isSpatialChannel ->
-                        stringResource(R.string.social_voice_status_call_connected, participants.size)
+                        pluralStringResource(R.plurals.social_voice_status_call_connected, participants.size, participants.size)
                     else ->
-                        stringResource(R.string.social_voice_status_spatial_connected, participants.size)
+                        pluralStringResource(R.plurals.social_voice_status_spatial_connected, participants.size, participants.size)
                 },
             )
             if (listenOnly) append(listenOnlySuffix)
@@ -620,7 +621,7 @@ fun VoiceControlsSheet(
                     stringResource(R.string.social_voice_ptt_hold_to_talk)
                 }
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
+                    shape = LocalLinkpointLook.current.chipShape,
                     color = if (pttActive) cs.primary else cs.primaryContainer,
                     contentColor = if (pttActive) cs.onPrimary else cs.onPrimaryContainer,
                     border = if (pttActive) BorderStroke(2.dp, cs.onPrimary.copy(alpha = 0.35f)) else null,
@@ -677,7 +678,6 @@ fun VoiceControlsSheet(
                 ThemedButton(
                     onClick = { voice.toggleUserPttState() },
                     variant = ThemedButtonVariant.PRIMARY,
-                    shape = RoundedCornerShape(999.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (pttActive) cs.primary else cs.primaryContainer,
                         contentColor = if (pttActive) cs.onPrimary else cs.onPrimaryContainer,
@@ -720,7 +720,6 @@ fun VoiceControlsSheet(
                         }
                     },
                     variant = ThemedButtonVariant.PRIMARY,
-                    shape = RoundedCornerShape(999.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (micMuted || listenOnly || moderatorMuted) cs.surfaceContainerHighest else cs.primaryContainer,
                         contentColor = if (micMuted || listenOnly || moderatorMuted) cs.onSurface else cs.onPrimaryContainer,
@@ -997,7 +996,7 @@ private fun ParticipantMixerRow(
 
     Surface(
         color = cs.surfaceContainerLow,
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.small,
         border = BorderStroke(
             width = 1.dp,
             color = if (participant.speaking) cs.primary.copy(alpha = 0.5f) else cs.outlineVariant.copy(alpha = 0.4f),
