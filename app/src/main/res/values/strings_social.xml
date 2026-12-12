@@ -46,13 +46,14 @@
     <string name="social_info_teleport">Teleport</string>
     <string name="social_info_edit">Edit</string>
     <string name="social_info_close">Close</string>
-    <string name="social_info_wear_add_outfit_items">Wear / Add Outfit Items</string>
-    <string name="social_info_attach_wear_clothing_body_parts">Attach &amp; wear clothing, body parts, and objects in this folder</string>
+    <string name="social_info_wear_add_outfit_items">Wear Outfit (Replace)</string>
+    <string name="social_info_attach_wear_clothing_body_parts">Replaces current clothing &amp; attachments with this folder</string>
     <string name="social_info_new_notecard_here">New Notecard Here</string>
     <string name="social_info_preview_texture">Preview Texture</string>
     <string name="social_info_teleport_to_landmark_2">Teleport to Landmark…</string>
     <string name="social_info_read_notecard">Read Notecard</string>
     <string name="social_info_edit_notecard">Edit Notecard</string>
+    <string name="social_info_wear_attach">Attach to Point (Add / Replace)…</string>
     <string name="social_info_add_stack">Add (Stack)</string>
     <string name="social_info_add_stack_desc">Attach without replacing existing items on the same point</string>
     <string name="social_info_wear_replace">Wear (Replace)</string>
@@ -313,7 +314,6 @@
     <string name="social_info_open_theme_layout_studio">Open Theme &amp; Layout Studio</string>
     <string name="social_chat_lure_from">From %1$s</string>
     <string name="social_info_search_loaded_folders_items">Search loaded folders &amp; items…</string>
-    <string name="social_info_outfit_items_in_folder">Outfit items in folder</string>
     <string name="social_info_inside_folder">Inside: %1$s</string>
     <string name="social_info_move_named">Move \"%1$s\"</string>
     <string name="social_info_copy_named">Copy \"%1$s\"</string>
@@ -335,6 +335,11 @@
     <string name="social_info_from_sender_label">From: %1$s</string>
     <string name="social_info_invited_by">Invited by %1$s</string>
     <string name="social_people_pay_linden">Pay L$</string>
+    <string name="social_info_add_to_outfit">Add to Outfit</string>
+    <string name="social_info_add_to_outfit_desc">Adds wearables and attachments without removing current outfit</string>
+    <string name="social_info_choose_attachment_point_mode">Choose an attachment point and Add or Replace mode</string>
+    <string name="social_info_detach_desc">Detach from avatar back into inventory</string>
+    <string name="social_outfit_attach_item_title">Attach %1$s</string>
     <string name="social_people_radar_legend_friend">Friend</string>
     <string name="social_people_radar_legend_resident">Resident</string>
     <string name="social_people_radar_legend_blocked">Blocked</string>
