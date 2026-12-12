@@ -120,6 +120,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -132,6 +133,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.isVisible
@@ -142,6 +144,8 @@ import app.linkpoint.core.diagnostics.DiagnosticPickHit
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
+import app.linkpoint.core.mcp.McpApprovalChoice
+import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NearbyAvatar
@@ -152,6 +156,7 @@ import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.ViewerHost
@@ -164,6 +169,7 @@ import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -200,7 +206,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 
-private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, EEP_EDITOR, POSER, BODY_SHAPE, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, LOVENSE_CONTROL, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
+internal enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, EEP_EDITOR, POSER, BODY_SHAPE, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, LOVENSE_CONTROL, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
 
 @Composable
 internal fun RenderFallbackReason.formatLocalized(): String = when (this) {
@@ -485,13 +491,6 @@ fun WorldScreen(
         }
     }
     val mcpWorldToolReq by host.pendingWorldToolNavigation.collectAsState()
-    LaunchedEffect(mcpWorldToolReq) {
-        val req = mcpWorldToolReq ?: return@LaunchedEffect
-        ActiveWorldTool.entries.firstOrNull { it.name.equals(req.second, ignoreCase = true) }?.let { target ->
-            activeTool = target
-        }
-        host.consumeWorldToolNavigation(req.first)
-    }
     var camMode by remember { mutableStateOf(renderer.cameraRig.mode) }
     var camModeLabel by remember { mutableStateOf(renderer.cameraRig.mode.label) }
     val sitCamera by host.session.sitCamera.collectAsState()
@@ -524,6 +523,56 @@ fun WorldScreen(
     var showHoverPopover by remember { mutableStateOf(false) }
     var camControlsExpanded by remember { mutableStateOf(false) }
     var diagnosticPickMode by remember { mutableStateOf(false) }
+    var topHudHeightPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val hudTopClearance = computeHudTopClearance(
+        measuredTopHudHeight = with(density) { topHudHeightPx.toDp() },
+    )
+
+    fun currentOverlayState(): WorldHudOverlayState = WorldHudOverlayState(
+        activeTool = activeTool,
+        hasSelectedPick = selectedPick != null,
+        camControlsExpanded = camControlsExpanded,
+        showHoverPopover = showHoverPopover,
+        hudMenuOpen = hudMenuOpen,
+        hudEditLayoutMode = hudEditLayoutMode,
+        diagnosticPickMode = diagnosticPickMode,
+    )
+
+    fun applyOverlayState(next: WorldHudOverlayState, nextPick: PickHit? = selectedPick) {
+        activeTool = next.activeTool
+        selectedPick = if (next.hasSelectedPick) nextPick else null
+        camControlsExpanded = next.camControlsExpanded
+        showHoverPopover = next.showHoverPopover
+        hudMenuOpen = next.hudMenuOpen
+        hudEditLayoutMode = next.hudEditLayoutMode
+        diagnosticPickMode = next.diagnosticPickMode
+    }
+
+    fun openTool(tool: ActiveWorldTool) {
+        applyOverlayState(currentOverlayState().openTool(tool), nextPick = null)
+    }
+
+    fun toggleTool(tool: ActiveWorldTool) {
+        applyOverlayState(currentOverlayState().toggleTool(tool), nextPick = null)
+    }
+
+    fun openPick(hit: PickHit) {
+        applyOverlayState(currentOverlayState().openPick(), nextPick = hit)
+    }
+
+    fun setCameraControlsExpanded(expanded: Boolean) {
+        applyOverlayState(currentOverlayState().setCameraControlsExpanded(expanded))
+    }
+
+    LaunchedEffect(mcpWorldToolReq) {
+        val req = mcpWorldToolReq ?: return@LaunchedEffect
+        ActiveWorldTool.entries.firstOrNull { it.name.equals(req.second, ignoreCase = true) }?.let { target ->
+            openTool(target)
+        }
+        host.consumeWorldToolNavigation(req.first)
+    }
+
     LaunchedEffect(zenMode) {
         if (zenMode) {
             showHoverPopover = false
@@ -587,6 +636,7 @@ fun WorldScreen(
     val anyOverlayOpen = selectedPick != null ||
         sharedMediaTarget != null ||
         activeTool != ActiveWorldTool.NONE ||
+        camControlsExpanded ||
         hudMenuOpen ||
         hudEditLayoutMode ||
         showHoverPopover ||
@@ -719,8 +769,7 @@ fun WorldScreen(
                     enabled = host.hapticFeedbackEnabled.value,
                 )
                 quickTouchBanner = null
-                selectedPick = hit
-                activeTool = ActiveWorldTool.NONE
+                openPick(hit)
             }
         }
         renderer.onDiagnosticPick = { hits ->
@@ -730,14 +779,13 @@ fun WorldScreen(
                 enabled = host.hapticFeedbackEnabled.value,
             )
             diagnosticPickMode = false
-            selectedPick = null
             quickTouchBanner = null
             diagnosticHits = hits
             selectedDiagnosticHitIndex = 0
             inspectedDiagnosticObj = hits.firstOrNull()?.obj
             diagnosticsTab = DiagnosticsTab.INSPECT
             diagnosticsSnapshot = renderer.captureSceneDiagnostics(includeMeshIntegrityCheck = true)
-            activeTool = ActiveWorldTool.DIAGNOSTICS
+            openTool(ActiveWorldTool.DIAGNOSTICS)
             scope.launch {
                 surfaceViewRef?.let { SnapshotCapture.captureBugReportSnapshot(it)?.let(host::updateCachedViewportSnapshot) }
             }
@@ -797,13 +845,14 @@ fun WorldScreen(
         }
     }
 
-    // Back button closes diagnostic pick mode, HUD Adjust mode, hover popover, HUD menu, shared media sheet, pick sheet, or floating tool drawer first.
-    BackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showHoverPopover || sharedMediaTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || hudMenuOpen)) {
+    // Back button closes diagnostic pick mode, HUD Adjust mode, hover popover, HUD menu, camera controls, shared media sheet, pick sheet, or floating tool drawer first.
+    BackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showHoverPopover || hudMenuOpen || camControlsExpanded || sharedMediaTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE)) {
         when {
             diagnosticPickMode -> diagnosticPickMode = false
             hudEditLayoutMode -> hudEditLayoutMode = false
             showHoverPopover -> showHoverPopover = false
             hudMenuOpen -> hudMenuOpen = false
+            camControlsExpanded -> camControlsExpanded = false
             sharedMediaTarget != null -> sharedMediaTarget = null
             selectedPick != null -> selectedPick = null
             else -> activeTool = ActiveWorldTool.NONE
@@ -1021,8 +1070,7 @@ fun WorldScreen(
                         renderer.pickCenter()?.let { hit ->
                             val targetId = hit.fullId ?: hit.obj.fullId
                             if (!hit.isAvatar) host.session.requestObjectProperties(hit.obj.localId, targetId)
-                            selectedPick = hit
-                            activeTool = ActiveWorldTool.NONE
+                            openPick(hit)
                         }
                     }
                 }
@@ -1057,7 +1105,7 @@ fun WorldScreen(
                             android.Manifest.permission.RECORD_AUDIO,
                         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                         if (hasMic) {
-                            launch { runCatching { voice.rejoinActiveWithMicrophone() } }
+                            launch { val _ = runCatching { voice.rejoinActiveWithMicrophone() } }
                         } else {
                             activeTool = ActiveWorldTool.VOICE_MIXER
                         }
@@ -1085,7 +1133,7 @@ fun WorldScreen(
                         if (activeTool == ActiveWorldTool.AREA_SEARCH) activeTool = ActiveWorldTool.NONE
                         openDocked(SplitCockpitPane.SEARCH)
                     } else {
-                        activeTool = if (activeTool == ActiveWorldTool.AREA_SEARCH) ActiveWorldTool.NONE else ActiveWorldTool.AREA_SEARCH
+                        toggleTool(ActiveWorldTool.AREA_SEARCH)
                     }
                 }
                 else -> Unit
@@ -1558,6 +1606,7 @@ fun WorldScreen(
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopStart)
+                        .onSizeChanged { topHudHeightPx = it.height }
                         .padding(start = 8.dp, top = 8.dp, end = 64.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -1737,7 +1786,7 @@ fun WorldScreen(
                                     if (activeTool == ActiveWorldTool.VOICE_MIXER) activeTool = ActiveWorldTool.NONE
                                     onOpenDockedPane(SplitCockpitPane.VOICE)
                                 } else {
-                                    activeTool = if (activeTool == ActiveWorldTool.VOICE_MIXER) ActiveWorldTool.NONE else ActiveWorldTool.VOICE_MIXER
+                                    toggleTool(ActiveWorldTool.VOICE_MIXER)
                                 }
                             },
                         )
@@ -1746,10 +1795,7 @@ fun WorldScreen(
                             icon = Icons.Filled.Tune,
                             checked = activeTool == ActiveWorldTool.QUICK_PREFS,
                             accent = cs.primary,
-                            onClick = {
-                                selectedPick = null
-                                activeTool = if (activeTool == ActiveWorldTool.QUICK_PREFS) ActiveWorldTool.NONE else ActiveWorldTool.QUICK_PREFS
-                            },
+                            onClick = { toggleTool(ActiveWorldTool.QUICK_PREFS) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("world_quick_prefs_chip"),
@@ -1759,10 +1805,7 @@ fun WorldScreen(
                             icon = Icons.AutoMirrored.Filled.DirectionsRun,
                             checked = aoRuntime.enabled || activeTool == ActiveWorldTool.AO,
                             accent = cs.secondary,
-                            onClick = {
-                                selectedPick = null
-                                activeTool = if (activeTool == ActiveWorldTool.AO) ActiveWorldTool.NONE else ActiveWorldTool.AO
-                            },
+                            onClick = { toggleTool(ActiveWorldTool.AO) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("world_ao_chip"),
@@ -1772,10 +1815,7 @@ fun WorldScreen(
                             icon = Icons.Filled.Apps,
                             checked = secondaryToolActive,
                             accent = cs.tertiary,
-                            onClick = {
-                                selectedPick = null
-                                activeTool = if (activeTool == ActiveWorldTool.TOOLS_MENU) ActiveWorldTool.NONE else ActiveWorldTool.TOOLS_MENU
-                            },
+                            onClick = { toggleTool(ActiveWorldTool.TOOLS_MENU) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("world_tools_menu_chip"),
@@ -2399,11 +2439,9 @@ fun WorldScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             // Camera mode selector (Follow behind head vs Camera-Only Free Orbit / Pan) + Angle Snap & Reset
-                            Surface(
-                                shape = MaterialTheme.shapes.medium,
-                                color = cs.surface.copy(alpha = 0.92f),
-                                contentColor = cs.onSurface,
-                                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.78f)),
+                            ThemedHudSurface(
+                                accentColor = cs.primary,
+                                showTopStrip = true,
                                 modifier = Modifier
                                     .widthIn(min = 248.dp, max = 336.dp)
                                     .testTag("world_camera_controls_panel"),
@@ -2675,11 +2713,8 @@ fun WorldScreen(
                             }
 
                             if (showHoverPopover) {
-                                Surface(
-                                    shape = MaterialTheme.shapes.medium,
-                                    color = cs.surface.copy(alpha = 0.94f),
-                                    contentColor = cs.onSurface,
-                                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.8f)),
+                                ThemedHudSurface(
+                                    accentColor = cs.primary,
                                     modifier = Modifier
                                         .widthIn(min = 240.dp, max = 300.dp)
                                         .testTag("world_hover_popover"),
@@ -2817,9 +2852,7 @@ fun WorldScreen(
                             selected = camControlsExpanded || abs(localHoverHeight) > 0.004f,
                             onClick = {
                                 performHaptic(HapticEffect.CHIP_TAP)
-                                val next = !camControlsExpanded
-                                camControlsExpanded = next
-                                if (!next) showHoverPopover = false
+                                setCameraControlsExpanded(!camControlsExpanded)
                             },
                             shape = MaterialTheme.shapes.small,
                             leadingIcon = {
@@ -3045,11 +3078,10 @@ fun WorldScreen(
                                 )
                                 ThemedButton(
                                     onClick = {
-                                        selectedPick = banner.first
                                         quickTouchBanner = null
-                                        activeTool = ActiveWorldTool.NONE
+                                        openPick(banner.first)
                                     },
-                                    modifier = Modifier.defaultMinSize(minHeight = 40.dp).testTag("world_quick_touch_open_sheet"),
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_quick_touch_open_sheet"),
                                     variant = ThemedButtonVariant.TEXT,
                                 ) { Text(stringResource(R.string.world_world_menu)) }
                             }
@@ -3067,10 +3099,9 @@ fun WorldScreen(
                                 camModeLabel = renderer.cameraRig.mode.label
                             },
                             onOpenBuildStudio = { targetHit, tab ->
-                                selectedPick = null
                                 buildStudioTarget = targetHit to tab
                                 buildMultiSelectedIds = listOf(targetHit.obj.localId)
-                                activeTool = ActiveWorldTool.BUILD_STUDIO
+                                openTool(ActiveWorldTool.BUILD_STUDIO)
                             },
                             onOpenSharedMedia = { targetHit, faceIndex ->
                                 selectedPick = null
@@ -3105,7 +3136,7 @@ fun WorldScreen(
                         onClose = { activeTool = ActiveWorldTool.NONE },
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
+                            .padding(top = hudTopClearance, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
                             .widthIn(max = 420.dp)
                             .fillMaxWidth(),
                     )
@@ -3114,7 +3145,7 @@ fun WorldScreen(
                         onClose = { activeTool = ActiveWorldTool.NONE },
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
+                            .padding(top = hudTopClearance, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
                             .widthIn(max = 420.dp)
                             .fillMaxWidth(),
                     )
@@ -3128,7 +3159,7 @@ fun WorldScreen(
                             onClose = { activeTool = ActiveWorldTool.NONE },
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
+                                .padding(top = hudTopClearance, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
                                 .widthIn(max = 420.dp)
                                 .fillMaxWidth(),
                         )
@@ -3158,7 +3189,7 @@ fun WorldScreen(
                         onClose = { activeTool = ActiveWorldTool.NONE },
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
+                            .padding(top = hudTopClearance, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
                             .widthIn(max = 400.dp)
                             .fillMaxWidth(),
                     )
@@ -3167,7 +3198,7 @@ fun WorldScreen(
                         onDismiss = { activeTool = ActiveWorldTool.NONE },
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
+                            .padding(top = hudTopClearance, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
                             .widthIn(max = 400.dp)
                             .fillMaxWidth(),
                     )
@@ -3176,7 +3207,7 @@ fun WorldScreen(
                         onClose = { activeTool = ActiveWorldTool.NONE },
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
+                            .padding(top = hudTopClearance, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
                             .widthIn(max = 400.dp)
                             .fillMaxWidth(),
                     )
@@ -3194,7 +3225,7 @@ fun WorldScreen(
                         onClose = { activeTool = ActiveWorldTool.NONE },
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
+                            .padding(top = hudTopClearance, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
                             .widthIn(max = 440.dp)
                             .fillMaxWidth()
                             .testTag("world_mcp_center_panel"),
@@ -3213,7 +3244,7 @@ fun WorldScreen(
                             onClose = { activeTool = ActiveWorldTool.NONE },
                             modifier = Modifier
                                 .align(Alignment.TopStart)
-                                .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
+                                .padding(top = hudTopClearance, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
                                 .widthIn(max = 400.dp)
                                 .fillMaxWidth(),
                         )
@@ -3223,7 +3254,7 @@ fun WorldScreen(
                         onClose = { activeTool = ActiveWorldTool.NONE },
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
+                            .padding(top = hudTopClearance, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
                             .widthIn(max = 400.dp)
                             .fillMaxWidth(),
                     )
@@ -3232,7 +3263,7 @@ fun WorldScreen(
                         onClose = { activeTool = ActiveWorldTool.NONE },
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
+                            .padding(top = hudTopClearance, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
                             .widthIn(max = 400.dp)
                             .fillMaxWidth(),
                     )
@@ -3241,7 +3272,7 @@ fun WorldScreen(
                         onClose = { activeTool = ActiveWorldTool.NONE },
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
+                            .padding(top = hudTopClearance, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
                             .widthIn(max = 400.dp)
                             .fillMaxWidth(),
                     )
@@ -3281,7 +3312,7 @@ fun WorldScreen(
                             },
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
+                                .padding(top = hudTopClearance, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
                                 .widthIn(max = 440.dp)
                                 .fillMaxWidth(),
                         )
@@ -3333,7 +3364,7 @@ fun WorldScreen(
                         onClose = { activeTool = ActiveWorldTool.NONE },
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(top = 60.dp, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
+                            .padding(top = hudTopClearance, end = 10.dp, start = 10.dp, bottom = hudBottomClearance)
                             .widthIn(max = 440.dp)
                             .fillMaxWidth(),
                     )
@@ -3343,7 +3374,7 @@ fun WorldScreen(
                         onClose = { activeTool = ActiveWorldTool.NONE },
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(top = 112.dp, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
+                            .padding(top = hudTopClearance, start = 10.dp, end = 10.dp, bottom = hudBottomClearance)
                             .widthIn(max = 380.dp)
                             .fillMaxWidth()
                             .testTag("world_tools_drawer"),
@@ -3365,10 +3396,7 @@ fun WorldScreen(
                                 icon = Icons.Filled.CameraAlt,
                                 checked = activeTool == ActiveWorldTool.PHOTOTOOLS,
                                 accent = cs.secondary,
-                                onClick = {
-                                    selectedPick = null
-                                    activeTool = ActiveWorldTool.PHOTOTOOLS
-                                },
+                                onClick = { openTool(ActiveWorldTool.PHOTOTOOLS) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("world_phototools_chip"),
@@ -3378,10 +3406,7 @@ fun WorldScreen(
                                 icon = Icons.Filled.AccessibilityNew,
                                 checked = avatarPoseState.enabled || activeTool == ActiveWorldTool.POSER,
                                 accent = cs.secondary,
-                                onClick = {
-                                    selectedPick = null
-                                    activeTool = ActiveWorldTool.POSER
-                                },
+                                onClick = { openTool(ActiveWorldTool.POSER) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("world_poser_chip"),
@@ -3391,10 +3416,7 @@ fun WorldScreen(
                                 icon = Icons.Filled.Tune,
                                 checked = activeTool == ActiveWorldTool.BODY_SHAPE,
                                 accent = cs.primary,
-                                onClick = {
-                                    selectedPick = null
-                                    activeTool = ActiveWorldTool.BODY_SHAPE
-                                },
+                                onClick = { openTool(ActiveWorldTool.BODY_SHAPE) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("world_body_shape_chip"),
@@ -3421,10 +3443,7 @@ fun WorldScreen(
                                 icon = Icons.Filled.SmartToy,
                                 checked = mcpStatus is McpRuntimeStatus.Running || activeTool == ActiveWorldTool.MCP_CENTER,
                                 accent = if (mcpKillSwitchEngaged) cs.error else cs.primary,
-                                onClick = {
-                                    selectedPick = null
-                                    activeTool = ActiveWorldTool.MCP_CENTER
-                                },
+                                onClick = { openTool(ActiveWorldTool.MCP_CENTER) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("world_mcp_agent_chip"),
@@ -3434,10 +3453,7 @@ fun WorldScreen(
                                 icon = Icons.Filled.WavingHand,
                                 checked = activeTool == ActiveWorldTool.GESTURES,
                                 accent = cs.secondary,
-                                onClick = {
-                                    selectedPick = null
-                                    activeTool = ActiveWorldTool.GESTURES
-                                },
+                                onClick = { openTool(ActiveWorldTool.GESTURES) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("world_gestures_chip"),
@@ -3452,7 +3468,7 @@ fun WorldScreen(
                                         activeTool = ActiveWorldTool.NONE
                                         onOpenDockedPane(SplitCockpitPane.SEARCH)
                                     } else {
-                                        activeTool = ActiveWorldTool.AREA_SEARCH
+                                        openTool(ActiveWorldTool.AREA_SEARCH)
                                     }
                                 },
                                 modifier = Modifier
@@ -3517,10 +3533,7 @@ fun WorldScreen(
                                         "${rlvaRestrictions.size} active restrictions"
                                     },
                                     accent = cs.tertiary,
-                                    onClick = {
-                                        selectedPick = null
-                                        activeTool = ActiveWorldTool.RLVA_AUDIT
-                                    },
+                                    onClick = { openTool(ActiveWorldTool.RLVA_AUDIT) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("world_rlva_badge"),
@@ -3537,10 +3550,7 @@ fun WorldScreen(
                                         else -> "Idle"
                                     },
                                     accent = if (lovenseStatus.panicStopped || lovenseStatus.isActiveOutput) cs.error else cs.tertiary,
-                                    onClick = {
-                                        selectedPick = null
-                                        activeTool = ActiveWorldTool.LOVENSE_CONTROL
-                                    },
+                                    onClick = { openTool(ActiveWorldTool.LOVENSE_CONTROL) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("world_tools_lovense_chip"),
@@ -3564,10 +3574,9 @@ fun WorldScreen(
                                     checked = renderFilterState.hasActiveOverrides,
                                     accent = cs.tertiary,
                                     onClick = {
-                                        selectedPick = null
                                         diagnosticsSnapshot = renderer.captureSceneDiagnostics(includeMeshIntegrityCheck = true)
                                         renderFilterState = renderer.renderDebugFilter
-                                        activeTool = ActiveWorldTool.DIAGNOSTICS
+                                        openTool(ActiveWorldTool.DIAGNOSTICS)
                                         scope.launch {
                                             surfaceViewRef?.let { SnapshotCapture.captureBugReportSnapshot(it)?.let(host::updateCachedViewportSnapshot) }
                                         }
@@ -3597,7 +3606,8 @@ fun WorldScreen(
                 }
             }
 
-            // Floating 3D Mini-Map HUD & Compass Waypoint Autopilot Strip (scoped so WorldScreen skips 10 Hz position recompositions)
+            // Floating 3D Mini-Map HUD & Compass Waypoint Autopilot Strip
+            // (agentPosition collection stays strictly scoped so WorldScreen skips 10 Hz recompositions)
             if (!zenMode) {
                 WorldMinimapAndAutopilotHud(
                     host = host,
@@ -3607,6 +3617,7 @@ fun WorldScreen(
                     cameraYawFlow = renderer.cameraRig.yawFlow,
                     rlvaEnabled = rlvaEnabled,
                     showMinimap = activeTool == ActiveWorldTool.NONE && pick == null,
+                    topClearance = hudTopClearance,
                 )
             }
 
@@ -3620,7 +3631,11 @@ fun WorldScreen(
                         onKillSwitch = { host.triggerMcpKillSwitch("Approval Card") },
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = if (zenMode) 68.dp else 112.dp, start = 12.dp, end = 12.dp),
+                            .padding(
+                                top = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance,
+                                start = 12.dp,
+                                end = 12.dp,
+                            ),
                     )
                 }
             }
@@ -3835,6 +3850,7 @@ private fun BoxScope.WorldMinimapAndAutopilotHud(
     cameraYawFlow: StateFlow<Float>,
     rlvaEnabled: Boolean,
     showMinimap: Boolean,
+    topClearance: Dp,
 ) {
     val rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap()
     val rlvaCanShowLocation = !rlvaEnabled || host.session.rlva.canShowLocation()
@@ -3846,7 +3862,7 @@ private fun BoxScope.WorldMinimapAndAutopilotHud(
     Column(
         modifier = Modifier
             .align(Alignment.TopEnd)
-            .padding(top = 64.dp, end = 10.dp),
+            .padding(top = topClearance, end = 10.dp),
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -3877,7 +3893,7 @@ private fun BoxScope.WorldMinimapAndAutopilotHud(
                 waypoint = miniMapState.activeWaypoint,
                 autoPilotState = autoPilotState,
                 onStop = { host.stopWalkToWaypoint("Cancelled by user") },
-                modifier = if (needsMinimap) Modifier.widthIn(max = 176.dp) else Modifier,
+                modifier = if (needsMinimap) Modifier.widthIn(max = 196.dp) else Modifier,
             )
         }
     }

@@ -65,6 +65,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.model.DisplayNameFormat
 import app.linkpoint.core.model.MuteEntry
@@ -80,6 +81,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
+import kotlinx.coroutines.launch
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -99,6 +101,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
+import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -767,6 +770,48 @@ private fun ContactEditor(c: Contact, onSave: (Contact) -> Unit, onCancel: () ->
     }
 }
 
+internal data class CalendarFormValidation(
+    val titleError: String? = null,
+    val startError: String? = null,
+    val minutesError: String? = null,
+    val startAt: java.time.Instant? = null,
+    val durationMinutes: Long? = null,
+) {
+    val isValid: Boolean
+        get() = titleError == null && startError == null && minutesError == null &&
+            startAt != null && durationMinutes != null
+}
+
+internal fun validateCalendarForm(
+    title: String,
+    start: String,
+    minutes: String,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): CalendarFormValidation {
+    val titleError = if (title.isBlank()) "Enter an event title." else null
+    var startError: String? = null
+    val startAt = if (start.isBlank()) {
+        startError = "Use the form 2026-11-05 19:30."
+        null
+    } else {
+        try {
+            LocalDateTime.parse(start.trim().replace(' ', 'T')).atZone(zoneId).toInstant()
+        } catch (_: DateTimeParseException) {
+            startError = "Use the form 2026-11-05 19:30."
+            null
+        }
+    }
+    val duration = minutes.toLongOrNull()?.takeIf { it > 0 }
+    val minutesError = if (duration == null) "Enter a length in minutes." else null
+    return CalendarFormValidation(
+        titleError = titleError,
+        startError = startError,
+        minutesError = minutesError,
+        startAt = startAt,
+        durationMinutes = duration,
+    )
+}
+
 @Composable
 private fun CalendarScreen() {
     val ctx = LocalContext.current
@@ -775,29 +820,79 @@ private fun CalendarScreen() {
     var details by remember { mutableStateOf("") }
     var start by remember { mutableStateOf("") }
     var minutes by remember { mutableStateOf("60") }
-    var error by remember { mutableStateOf<String?>(null) }
+    var titleError by remember { mutableStateOf<String?>(null) }
+    var startError by remember { mutableStateOf<String?>(null) }
+    var minutesError by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(stringResource(R.string.shell_more_turn_an_event_you_read), style = MaterialTheme.typography.bodyMedium)
-        ThemedTextField(title, { title = it }, label = { Text(stringResource(R.string.shell_more_title)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        ThemedTextField(start, { start = it; error = null }, label = { Text(stringResource(R.string.shell_more_start_local_e_g_2026)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        ThemedTextField(minutes, { minutes = it.filter(Char::isDigit).take(4) }, label = { Text(stringResource(R.string.shell_more_length_in_minutes)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        ThemedTextField(
+            value = title,
+            onValueChange = {
+                title = it
+                titleError = null
+            },
+            label = { Text(stringResource(R.string.shell_more_title)) },
+            isError = titleError != null,
+            supportingText = titleError?.let { err -> { Text(err) } },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .linkpointFieldError(titleError)
+                .testTag("calendar_title_input"),
+        )
+        ThemedTextField(
+            value = start,
+            onValueChange = {
+                start = it
+                startError = null
+            },
+            label = { Text(stringResource(R.string.shell_more_start_local_e_g_2026)) },
+            isError = startError != null,
+            supportingText = startError?.let { err -> { Text(err) } },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .linkpointFieldError(startError)
+                .testTag("calendar_start_input"),
+        )
+        ThemedTextField(
+            value = minutes,
+            onValueChange = {
+                minutes = it.filter(Char::isDigit).take(4)
+                minutesError = null
+            },
+            label = { Text(stringResource(R.string.shell_more_length_in_minutes)) },
+            isError = minutesError != null,
+            supportingText = minutesError?.let { err -> { Text(err) } },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .linkpointFieldError(minutesError)
+                .testTag("calendar_minutes_input"),
+        )
         ThemedTextField(where, { where = it }, label = { Text(stringResource(R.string.shell_more_where_region_slurl)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         ThemedTextField(details, { details = it }, label = { Text(stringResource(R.string.shell_bug_report_details)) }, modifier = Modifier.fillMaxWidth())
-        error?.let {
-            Text(
-                text = it,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.linkpointPoliteStatus(),
-            )
-        }
-        ThemedButton(enabled = title.isNotBlank() && start.isNotBlank(), onClick = {
-            try {
-                val startAt = LocalDateTime.parse(start.trim().replace(' ', 'T')).atZone(ZoneId.systemDefault()).toInstant()
-                val len = minutes.toLongOrNull()?.takeIf { it > 0 } ?: throw IllegalArgumentException("Enter a length in minutes.")
-                val ics = Ics.build(IcsEvent(java.util.UUID.randomUUID().toString() + "@linkpoint", title.trim(), startAt, startAt.plusSeconds(len * 60), details.ifBlank { null }, where.ifBlank { null }, reminders = listOf(15)))
+        ThemedButton(onClick = {
+            val validation = validateCalendarForm(title = title, start = start, minutes = minutes)
+            titleError = validation.titleError
+            startError = validation.startError
+            minutesError = validation.minutesError
+            val startAt = validation.startAt
+            val len = validation.durationMinutes
+            if (validation.isValid && startAt != null && len != null) {
+                val ics = Ics.build(
+                    IcsEvent(
+                        java.util.UUID.randomUUID().toString() + "@linkpoint",
+                        title.trim(),
+                        startAt,
+                        startAt.plusSeconds(len * 60),
+                        details.ifBlank { null },
+                        where.ifBlank { null },
+                        reminders = listOf(15),
+                    ),
+                )
                 shareCalendarIcs(ctx, Ics.fileName(title), ics)
-            } catch (e: DateTimeParseException) { error = "Use the form 2026-11-05 19:30."
-            } catch (e: IllegalArgumentException) { error = e.message }
+            }
         }) { Text(stringResource(R.string.shell_more_create_and_share_ics)) }
     }
 }
@@ -850,6 +945,7 @@ internal fun SettingsScreen(
     var lovenseBusy by remember { mutableStateOf(false) }
     var showLovenseControl by remember { mutableStateOf(false) }
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
+    val reduceMotionEnabled by host.reduceMotionEnabled.collectAsState()
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsState()
     val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsState()
     val developerMode by host.developerModeEnabled.collectAsState()
@@ -1000,6 +1096,19 @@ internal fun SettingsScreen(
                             }
                         },
                         modifier = Modifier.testTag("settings_haptics_toggle"),
+                    )
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.settings_reduce_motion),
+                        summary = stringResource(
+                            if (reduceMotionEnabled) {
+                                R.string.settings_reduce_motion_enabled_summary
+                            } else {
+                                R.string.settings_reduce_motion_disabled_summary
+                            },
+                        ),
+                        checked = reduceMotionEnabled,
+                        onCheckedChange = { enabled -> host.setReduceMotionEnabled(enabled) },
+                        modifier = Modifier.testTag("settings_reduce_motion_toggle"),
                     )
                     Surface(
                         shape = MaterialTheme.shapes.small,
@@ -1748,7 +1857,8 @@ private fun AddBlockDialog(
     var selectedType by remember { mutableStateOf(MuteType.AGENT) }
     var name by remember { mutableStateOf("") }
     var uuidInput by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+    var nameError by remember { mutableStateOf<String?>(null) }
+    var uuidError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1765,33 +1875,45 @@ private fun AddBlockDialog(
                     for (t in listOf(MuteType.AGENT, MuteType.OBJECT, MuteType.BY_NAME)) {
                         ThemedChip(
                             selected = selectedType == t,
-                            onClick = { selectedType = t; error = null },
+                            onClick = {
+                                selectedType = t
+                                nameError = null
+                                uuidError = null
+                            },
                             label = { Text(t.label) },
                         )
                     }
                 }
                 ThemedTextField(
                     value = name,
-                    onValueChange = { name = it; error = null },
+                    onValueChange = {
+                        name = it
+                        nameError = null
+                    },
                     label = { Text(if (selectedType == MuteType.BY_NAME) "Exact object/resident name" else "Display name (optional)") },
+                    isError = nameError != null,
+                    supportingText = nameError?.let { err -> { Text(err) } },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointFieldError(nameError)
+                        .testTag("block_name_input"),
                 )
                 if (selectedType != MuteType.BY_NAME) {
                     ThemedTextField(
                         value = uuidInput,
-                        onValueChange = { uuidInput = it; error = null },
+                        onValueChange = {
+                            uuidInput = it
+                            uuidError = null
+                        },
                         label = { Text("UUID") },
+                        isError = uuidError != null,
+                        supportingText = uuidError?.let { err -> { Text(err) } },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                error?.let {
-                    Text(
-                        text = it,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.linkpointPoliteStatus(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .linkpointFieldError(uuidError)
+                            .testTag("block_uuid_input"),
                     )
                 }
             }
@@ -1801,14 +1923,14 @@ private fun AddBlockDialog(
                 onClick = {
                     if (selectedType == MuteType.BY_NAME) {
                         if (name.isBlank()) {
-                            error = "Enter a name to block."
+                            nameError = "Enter a name to block."
                         } else {
                             onAdd(null, name.trim(), MuteType.BY_NAME)
                         }
                     } else {
                         val parsed = runCatching { java.util.UUID.fromString(uuidInput.trim()) }.getOrNull()
                         if (parsed == null || parsed == MuteListCodec.NULL_UUID) {
-                            error = "Enter a valid non-null UUID."
+                            uuidError = "Enter a valid non-null UUID."
                         } else {
                             onAdd(parsed, name.trim(), selectedType)
                         }

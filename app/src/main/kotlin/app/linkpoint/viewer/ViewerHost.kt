@@ -391,12 +391,19 @@ class ViewerHost(
             }
         },
         freeSpaceProvider = { dir ->
+            var target: File? = dir
+            while (target != null && !target.exists()) target = target.parentFile
+            val resolved = target ?: app.cacheDir
             runCatching {
-                var target: File? = dir
-                while (target != null && !target.exists()) target = target.parentFile
-                val path = (target ?: app.cacheDir).absolutePath
-                StatFs(path).availableBytes
-            }.getOrElse { dir.usableSpace }
+                val sm = app.getSystemService(android.os.storage.StorageManager::class.java)
+                if (sm != null) {
+                    sm.getAllocatableBytes(sm.getUuidForPath(resolved))
+                } else {
+                    StatFs(resolved.absolutePath).availableBytes
+                }
+            }.getOrElse {
+                runCatching { StatFs(resolved.absolutePath).availableBytes }.getOrDefault(0L)
+            }
         },
         initialGridKey = initialGridCacheKey,
         initialBucketEnabled = CacheBucket.entries.associateWith { prefs.isCacheBucketEnabled(it) },
@@ -792,6 +799,8 @@ class ViewerHost(
     val quickTouchEnabled = MutableStateFlow(prefs.quickTouchEnabled)
     /** Tactile haptic feedback for 3D viewport interactions, HUD controls, and settings toggles. */
     val hapticFeedbackEnabled = MutableStateFlow(prefs.hapticFeedbackEnabled)
+    /** In-app reduced motion preference that suppresses non-essential animations alongside system settings. */
+    val reduceMotionEnabled = MutableStateFlow(prefs.reduceMotionEnabled)
     /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
     val crtEffectsEnabled = MutableStateFlow(prefs.crtEffectsEnabled)
     /** Optional Liquid Glass AGSL refractive shaders, frosted backdrop blur, and silk wave atmosphere. */
@@ -1861,7 +1870,7 @@ class ViewerHost(
     private fun stopViewerService() {
         connectivityObserver.stop()
         powerAndWifiLocks.releaseAll()
-        runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
+        val _ = runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
     }
 
     private fun startOrUpdateViewerService(statusText: String = "Connected") {
@@ -2211,7 +2220,7 @@ class ViewerHost(
         val target = regionName.trim()
         if (target.isEmpty()) return
         scope.launch {
-            runCatching { session.teleport(target, x, y, z) }
+            val _ = runCatching { session.teleport(target, x, y, z) }
         }
     }
 
@@ -2219,7 +2228,7 @@ class ViewerHost(
     fun teleportToHistoryLocation(entry: TeleportHistoryEntry) {
         if (session.state.value != ConnectionState.CONNECTED) return
         scope.launch {
-            runCatching {
+            val _ = runCatching {
                 if (!session.teleportToHistoryEntry(entry)) {
                     session.teleport(entry.regionName, entry.x, entry.y, entry.z)
                 }
@@ -2413,7 +2422,7 @@ class ViewerHost(
         val dest = pendingTeleportPrompt.value ?: return
         pendingTeleportPrompt.value = null
         scope.launch {
-            runCatching {
+            val _ = runCatching {
                 session.teleport(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
             }
         }
@@ -3218,6 +3227,11 @@ class ViewerHost(
         hapticFeedbackEnabled.value = enabled
     }
 
+    fun setReduceMotionEnabled(enabled: Boolean) {
+        prefs.reduceMotionEnabled = enabled
+        reduceMotionEnabled.value = enabled
+    }
+
     fun setDeveloperModeEnabled(enabled: Boolean) {
         prefs.developerModeEnabled = enabled
         developerModeEnabled.value = enabled
@@ -3411,7 +3425,7 @@ class ViewerHost(
                 .take(300)
                 .toList()
             if (missing.isNotEmpty()) {
-                runCatching { resolveNamesForObjects(missing, maxRequests = 300, timeoutMs = 1200L) }
+                val _ = runCatching { resolveNamesForObjects(missing, maxRequests = 300, timeoutMs = 1200L) }
             }
         }
 
@@ -3850,7 +3864,7 @@ class ViewerHost(
     /** Manual cleanup invoked only when the resident explicitly taps the banner button. */
     fun deleteUnpackedBox(localId: Long) {
         if (session.state.value == ConnectionState.CONNECTED) {
-            runCatching { session.deleteObject(localId) }
+            val _ = runCatching { session.deleteObject(localId) }
         }
         unpackProgress.value = UnpackProgressState.Idle
     }
@@ -3884,7 +3898,7 @@ class ViewerHost(
                     if (selfId != null) {
                         for (obj in candidates) {
                             if (obj.ownerId == selfId && obj.fullId != null && !session.objectProperties.value.containsKey(obj.fullId)) {
-                                runCatching { session.inspectObject(obj.localId) }
+                                val _ = runCatching { session.inspectObject(obj.localId) }
                             }
                         }
                     }
@@ -3938,7 +3952,7 @@ class ViewerHost(
                 }
 
                 if (loadFailure != null) {
-                    runCatching { session.takeObject(targetObj.localId) }
+                    val _ = runCatching { session.takeObject(targetObj.localId) }
                     unpackProgress.value = UnpackProgressState.Error(
                         boxName,
                         "$loadFailure Box returned to Inventory.",
@@ -3948,7 +3962,7 @@ class ViewerHost(
 
                 val resolvedContents = contents
                 if (resolvedContents == null) {
-                    runCatching { session.takeObject(targetObj.localId) }
+                    val _ = runCatching { session.takeObject(targetObj.localId) }
                     unpackProgress.value = UnpackProgressState.Error(
                         boxName,
                         "Timed out reading contents of \"$boxName\". Box returned to Inventory.",
@@ -3957,7 +3971,7 @@ class ViewerHost(
                 }
 
                 if (resolvedContents.isEmpty()) {
-                    runCatching { session.takeObject(targetObj.localId) }
+                    val _ = runCatching { session.takeObject(targetObj.localId) }
                     unpackProgress.value = UnpackProgressState.Error(
                         boxName,
                         "No copyable items were found inside \"$boxName\" (it may use a touch-to-unpack script — try wearing or touching it in-world). Box returned to Inventory.",
@@ -4006,10 +4020,9 @@ class ViewerHost(
                             return@repeat
                         }
                     }
-
                     if (verified) {
                         unpackProgress.value = UnpackProgressState.Working(boxName, "Returning box to Inventory…")
-                        runCatching { session.takeObject(targetObj.localId) }
+                        val _ = runCatching { session.takeObject(targetObj.localId) }
                         unpackProgress.value = UnpackProgressState.Done(
                             boxName,
                             "Copied $copied item${if (copied == 1) "" else "s"} into \"$boxName\" and returned the box to Inventory.",

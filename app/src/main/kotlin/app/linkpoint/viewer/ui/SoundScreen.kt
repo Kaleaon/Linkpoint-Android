@@ -435,7 +435,7 @@ fun SoundScreen(host: ViewerHost) {
                                 }
                                 ThemedButton(
                                     onClick = {
-                                        runCatching {
+                                        val _ = runCatching {
                                             ctx.startActivity(Intent(Intent.ACTION_VIEW, media.url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                         }
                                     },

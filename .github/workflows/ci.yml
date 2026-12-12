@@ -79,13 +79,13 @@ jobs:
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
 
       - name: Run core unit tests and compile mockgrid
-        run: ./gradlew :core:test :mockgrid:classes --continue --build-cache --no-daemon --stacktrace
+        run: ./gradlew :core:test :mockgrid:classes --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace
 
       - name: Verify MockGrid OAR archive generation
         run: |
           OAR_OUT="${RUNNER_TEMP:-/tmp}/linkpoint-test.oar"
           rm -f "$OAR_OUT"
-          ./gradlew :mockgrid:runOar "--args=${OAR_OUT}" --build-cache --no-daemon --stacktrace
+          ./gradlew :mockgrid:runOar "--args=${OAR_OUT}" --dependency-verification=strict --build-cache --no-daemon --stacktrace
           test -s "$OAR_OUT"
           ls -lh "$OAR_OUT"
 
@@ -181,6 +181,7 @@ jobs:
           :app:lintDebug
           :app:assembleDebug
           :app:assembleRelease
+          --dependency-verification=strict
           --continue
           --build-cache
           --no-daemon

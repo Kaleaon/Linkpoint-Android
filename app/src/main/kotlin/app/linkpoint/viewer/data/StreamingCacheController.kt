@@ -136,7 +136,7 @@ class StreamingCacheController(
 
     /** Clear Coil's in-memory image cache (e.g. map tiles & web images) on grid switch or cache clear. */
     fun clearMemoryCache() {
-        runCatching {
+        val _ = runCatching {
             SingletonImageLoader.get(context.applicationContext).memoryCache?.clear()
         }
     }
@@ -158,11 +158,11 @@ class StreamingCacheController(
     @kotlin.OptIn(coil3.annotation.DelicateCoilApi::class)
     private fun refreshCoilImageLoaderLocked() {
         val appCtx = context.applicationContext
-        runCatching {
+        val _ = runCatching {
             SingletonImageLoader.get(appCtx).memoryCache?.clear()
         }
         val nextLoader = buildCoilImageLoaderLocked(appCtx)
-        runCatching {
+        val _ = runCatching {
             SingletonImageLoader.setUnsafe(nextLoader)
         }
     }
@@ -188,8 +188,8 @@ class StreamingCacheController(
 
     fun clearDownloadsExtraCache() {
         synchronized(lock) {
-            runCatching { okHttpCache?.evictAll() }
-            runCatching { coilDiskCache?.clear() }
+            val _ = runCatching { okHttpCache?.evictAll() }
+            val _ = runCatching { coilDiskCache?.clear() }
             DiskByteCache.deleteDirectoryContents(File(rootDir, HTTP_CACHE_DIR))
             DiskByteCache.deleteDirectoryContents(File(rootDir, COIL_CACHE_DIR))
             rebuildDownloadClientsLocked()
@@ -202,7 +202,7 @@ class StreamingCacheController(
     fun release() {
         synchronized(lock) {
             releaseSimpleCacheLocked(deleteDir = false)
-            runCatching { okHttpCache?.close() }
+            val _ = runCatching { okHttpCache?.close() }
             okHttpCache = null
         }
     }
@@ -229,7 +229,7 @@ class StreamingCacheController(
     private fun releaseSimpleCacheLocked(deleteDir: Boolean) {
         val dir = simpleCacheDir ?: File(rootDir, STREAMING_DIR)
         simpleCache?.let { cache ->
-            runCatching { cache.release() }
+            val _ = runCatching { cache.release() }
         }
         simpleCache = null
         simpleCacheDir = null
@@ -240,7 +240,7 @@ class StreamingCacheController(
     }
 
     private fun rebuildDownloadClientsLocked() {
-        runCatching { okHttpCache?.close() }
+        val _ = runCatching { okHttpCache?.close() }
         okHttpCache = null
 
         val httpBytes = if (downloadsEnabled) (downloadsLimitBytes / 3L).coerceAtLeast(0L) else 0L

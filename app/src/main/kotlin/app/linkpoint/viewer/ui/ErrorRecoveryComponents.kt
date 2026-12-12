@@ -80,6 +80,7 @@ fun ErrorRecoveryBanner(host: ViewerHost, modifier: Modifier = Modifier) {
                 color = bannerFg,
                 fontWeight = FontWeight.Medium,
             ),
+            boundedAnimation = true,
             action = if (isOnline) {
                 {
                     ThemedButton(
@@ -227,7 +228,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                         onClick = {
                             host.errorRecoveryManager.clearActiveError()
                             if (host.session.state.value == ConnectionState.CONNECTED) {
-                                runCatching { host.session.teleportHome() }
+                                val _ = runCatching { host.session.teleportHome() }
                             } else {
                                 onNavigateFallback(Tab.CHAT)
                             }

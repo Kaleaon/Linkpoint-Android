@@ -88,10 +88,10 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
             packets += p.messageId to p.body
             for (a in p.acks) unackedReliable.remove(a)
             if (p.messageId == Msg.PacketAck) {
-                runCatching {
+                val _ = runCatching {
                     val r = WireReader(p.body)
                     repeat(r.u8()) { unackedReliable.remove(r.u32().toInt()) }
-                }.getOrNull()
+                }
             }
             if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
             resendUnacked()
@@ -213,7 +213,7 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
             }
             u.lastSentAt = now
             val resent = u.bytes.copyOf().also { it[0] = (it[0].toInt() or PacketFlags.RESENT).toByte() }
-            runCatching { socket.send(DatagramPacket(resent, resent.size, c)) }.getOrNull()
+            val _ = runCatching { socket.send(DatagramPacket(resent, resent.size, c)) }
         }
     }
     override fun close() { running = false; socket.close() }

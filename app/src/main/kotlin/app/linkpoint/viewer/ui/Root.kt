@@ -69,6 +69,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.update.UpdateGate
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -100,9 +101,13 @@ fun LinkpointApp(host: ViewerHost) {
     val paletteKey by host.palette.collectAsState()
     val layoutKey by host.layout.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
+    val reduceMotionEnabled by host.reduceMotionEnabled.collectAsState()
     val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
     val glassEffectsEnabled by host.glassEffectsEnabled.collectAsState()
-    CompositionLocalProvider(LocalHapticsEnabled provides hapticsEnabled) {
+    CompositionLocalProvider(
+        LocalHapticsEnabled provides hapticsEnabled,
+        LocalReduceMotionPreference provides reduceMotionEnabled,
+    ) {
         LinkpointTheme(
             palette = Palettes.byKey(paletteKey),
             layout = LayoutPacks.byKey(layoutKey),
@@ -165,7 +170,11 @@ private fun ConnectingScreen(host: ViewerHost, state: ConnectionState) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        LinkpointLogo(Modifier.widthIn(max = 260.dp).fillMaxWidth(0.62f), variant = LinkpointLogoVariant.Full)
+        LinkpointLogo(
+            modifier = Modifier.widthIn(max = 260.dp).fillMaxWidth(0.62f),
+            variant = LinkpointLogoVariant.Full,
+            bounded = false,
+        )
         Spacer(Modifier.height(16.dp))
         Text(
             stringResource(
