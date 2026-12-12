@@ -9,8 +9,10 @@ import app.linkpoint.core.inventory.UdpInventoryDataSource
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.ShapeSaveResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.EndpointPolicy
@@ -20,11 +22,15 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualParams
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -1045,6 +1051,581 @@ class AppearanceBakeCoordinatorTest {
                 session.logout()
                 scope.cancel()
             }
+        }
+    }
+
+    @Test
+    fun singleBakeForSaveWornShapeAsSaveWearableAsCopyDetachAndRlvaSharedAttachDetach() = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val cofVersionCounter = AtomicInteger(30)
+            val bakePosts = CopyOnWriteArrayList<Int>()
+            val bodyPartsFolderId = UUID.fromString("00000000-0000-4000-8000-000000000013")
+            val rlvRootId = UUID.fromString("00000000-0000-4000-8000-000000000199")
+            val rlvSubFolderId = UUID.fromString("00000000-0000-4000-8000-000000000200")
+            val rlvShirtItemId = UUID.fromString("11111111-0000-4000-8000-000000000201")
+            val rlvShirtAssetId = UUID.fromString("22222222-0000-4000-8000-000000000201")
+            val attachItemId = UUID.fromString("11111111-0000-4000-8000-000000000202")
+            val attachCofLinkId = UUID.fromString("33333333-0000-4000-8000-000000000202")
+            val createdShapeItemId = UUID.fromString("11111111-0000-4000-8000-000000000203")
+            val createdShapeAssetId = UUID.fromString("22222222-0000-4000-8000-000000000203")
+            val copyShirtItemId = UUID.fromString("11111111-0000-4000-8000-000000000204")
+            val copyShirtAssetId = UUID.fromString("22222222-0000-4000-8000-000000000204")
+
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    url == "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "FetchInventoryDescendents2" to "http://sim.test/inv",
+                                "InventoryAPIv3" to "http://sim.test/ais",
+                                "UpdateAgentInventory" to "http://sim.test/update-agent-inv",
+                                "NewFileAgentInventory" to "http://sim.test/new-file-agent-inv",
+                                "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance",
+                                "SimulatorFeatures" to mapOf("CentralBakeVersion" to 1),
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    url == "http://sim.test/inv" -> {
+                        val req = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap()!!
+                        val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                        val items = when (folderId) {
+                            cofId -> listOf(
+                                mapOf(
+                                    "item_id" to attachCofLinkId,
+                                    "parent_id" to cofId,
+                                    "name" to "Mesh Ring",
+                                    "type" to 24,
+                                    "inv_type" to 6,
+                                    "flags" to 0,
+                                    "desc" to "",
+                                    "linked_id" to attachItemId,
+                                ),
+                            )
+
+                            bodyPartsFolderId -> listOf(
+                                mapOf(
+                                    "item_id" to createdShapeItemId,
+                                    "parent_id" to bodyPartsFolderId,
+                                    "name" to "Unified Shape",
+                                    "type" to 13,
+                                    "inv_type" to 18,
+                                    "flags" to WearableType.SHAPE.code,
+                                    "desc" to "",
+                                    "asset_id" to createdShapeAssetId,
+                                ),
+                            )
+
+                            rlvSubFolderId -> listOf(
+                                mapOf(
+                                    "item_id" to rlvShirtItemId,
+                                    "parent_id" to rlvSubFolderId,
+                                    "name" to "RLV Shirt",
+                                    "type" to 5,
+                                    "inv_type" to 18,
+                                    "flags" to WearableType.SHIRT.code,
+                                    "desc" to "",
+                                    "asset_id" to rlvShirtAssetId,
+                                ),
+                            )
+
+                            else -> emptyList()
+                        }
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(
+                                mapOf(
+                                    "folders" to listOf(
+                                        mapOf(
+                                            "folder_id" to folderId,
+                                            "version" to if (folderId == cofId) cofVersionCounter.get() else 1,
+                                            "categories" to emptyList<Any>(),
+                                            "items" to items,
+                                        ),
+                                    ),
+                                ),
+                            ).toByteArray(),
+                        )
+                    }
+
+                    url == "http://sim.test/update-agent-inv" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("state" to "upload", "uploader" to "http://sim.test/upload-shape")).toByteArray(),
+                    )
+
+                    url == "http://sim.test/upload-shape" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("state" to "complete", "new_asset" to createdShapeAssetId)).toByteArray(),
+                    )
+
+                    url == "http://sim.test/new-file-agent-inv" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "state" to "upload",
+                                "uploader" to "http://sim.test/upload-copy",
+                                "upload_price" to 0,
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    url == "http://sim.test/upload-copy" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "state" to "complete",
+                                "new_asset" to copyShirtAssetId,
+                                "new_inventory_item" to copyShirtItemId,
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    url.startsWith("http://sim.test/ais/category/") && method == "POST" -> {
+                        val nextVer = cofVersionCounter.incrementAndGet()
+                        HttpResponse(
+                            200,
+                            """{"_embedded":{"links":[{"item_id":"${UUID.randomUUID()}"}]},"_categories_versions":{"$cofId":$nextVer}}""".toByteArray(),
+                        )
+                    }
+
+                    url.startsWith("http://sim.test/ais/item/") && method == "DELETE" -> {
+                        val nextVer = cofVersionCounter.incrementAndGet()
+                        HttpResponse(200, """{"_categories_versions":{"$cofId":$nextVer}}""".toByteArray())
+                    }
+
+                    url == "http://sim.test/caps/update-appearance" && method == "POST" -> {
+                        val parsed = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap()!!
+                        val ver = (parsed["cof_version"] as Number).toInt()
+                        bakePosts += ver
+                        HttpResponse(200, Llsd.toXml(mapOf("success" to true, "cof_version" to ver)).toByteArray())
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val login = buildLogin(sim, initialCofVersion = 30).copy(
+                inventorySkeleton = skeleton(30) + listOf(
+                    InventoryFolder(bodyPartsFolderId, rootId, "Body Parts", 13, 1),
+                    InventoryFolder(rlvRootId, rootId, "#RLV", -1, 1),
+                    InventoryFolder(rlvSubFolderId, rlvRootId, "outfit", -1, 1),
+                ),
+            )
+            val session = ViewerSession(
+                http,
+                scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                appearanceBakeDebounceMs = 20L,
+                appearanceBakeRetryBaseDelayMs = 10L,
+            )
+            try {
+                session.connect(login)
+                eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                syncInitialWearables(sim, session)
+                session.fetchInventoryFolder(cofId)
+                session.setRlvaEnabled(true)
+
+                // 1. saveWornShapeAs -> 1 bake
+                bakePosts.clear()
+                val shapeResult = session.saveWornShapeAs(
+                    name = "Unified Shape",
+                    visualParams = VisualParams.defaultParams(),
+                )
+                assertTrue("saveWornShapeAs must succeed: $shapeResult", shapeResult is ShapeSaveResult.Success)
+                eventually { bakePosts.takeIf { it.isNotEmpty() } }
+                delay(80)
+                assertEquals("saveWornShapeAs must emit exactly 1 SSA bake", 1, bakePosts.size)
+
+                // 2. saveWearableAsCopy -> 1 bake
+                bakePosts.clear()
+                val shirtWearable = LLWearable(
+                    version = 22,
+                    name = "Copied Shirt",
+                    typeCode = WearableType.SHIRT.code,
+                )
+                val savedCopy = session.saveWearableAsCopy(
+                    wearableType = WearableType.SHIRT,
+                    wearable = shirtWearable,
+                    newName = "Copied Shirt",
+                    targetFolderId = clothingFolderId,
+                )
+                assertEquals(copyShirtItemId, savedCopy.itemId)
+                delay(80)
+                assertEquals("saveWearableAsCopy must emit exactly 1 SSA bake", 1, bakePosts.size)
+
+                // 3. detachInventoryItem -> 1 bake
+                bakePosts.clear()
+                assertTrue(session.detachInventoryItem(attachItemId))
+                eventually { bakePosts.takeIf { it.isNotEmpty() } }
+                delay(80)
+                assertEquals("detachInventoryItemInternal must emit exactly 1 SSA bake", 1, bakePosts.size)
+
+                // 4. RLVa shared attach (dispatchRlvaSharedAttach) -> 1 bake
+                bakePosts.clear()
+                val rlvSenderId = UUID.randomUUID()
+                val attachCmd = "@attachover:outfit=force"
+                sim.inject(
+                    Outgoing(
+                        Msg.ChatFromSimulator,
+                        WireWriter()
+                            .str1("RLV Object")
+                            .uuid(rlvSenderId)
+                            .uuid(sim.agent)
+                            .u8(2) // ChatSourceType.Object
+                            .u8(8) // ChatType.OwnerSay
+                            .u8(1) // audible
+                            .vec3(128f, 128f, 25f)
+                            .str2(attachCmd)
+                            .toByteArray(),
+                        true,
+                    ),
+                )
+                eventually { bakePosts.takeIf { it.isNotEmpty() } }
+                delay(100)
+                assertEquals("dispatchRlvaSharedAttach must emit exactly 1 SSA bake", 1, bakePosts.size)
+
+                // 5. RLVa shared detach (dispatchRlvaSharedDetach) -> 1 bake
+                bakePosts.clear()
+                val detachCmd = "@detach:outfit=force"
+                sim.inject(
+                    Outgoing(
+                        Msg.ChatFromSimulator,
+                        WireWriter()
+                            .str1("RLV Object")
+                            .uuid(rlvSenderId)
+                            .uuid(sim.agent)
+                            .u8(2)
+                            .u8(8)
+                            .u8(1)
+                            .vec3(128f, 128f, 25f)
+                            .str2(detachCmd)
+                            .toByteArray(),
+                        true,
+                    ),
+                )
+                eventually { bakePosts.takeIf { it.isNotEmpty() } }
+                delay(100)
+                assertEquals("dispatchRlvaSharedDetach must emit exactly 1 SSA bake", 1, bakePosts.size)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun centralBakeVersionZeroDisablesSsaAcrossAllViewerSessionDecisionPoints() = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val ssaPosts = AtomicInteger(0)
+            val copyShirtItemId = UUID.randomUUID()
+            val copyShirtAssetId = UUID.randomUUID()
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance",
+                                "NewFileAgentInventory" to "http://sim.test/new-file-agent-inv",
+                                "SimulatorFeatures" to mapOf("CentralBakeVersion" to 0),
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    "http://sim.test/new-file-agent-inv" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "state" to "upload",
+                                "uploader" to "http://sim.test/upload-copy",
+                                "upload_price" to 0,
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    "http://sim.test/upload-copy" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "state" to "complete",
+                                "new_asset" to copyShirtAssetId,
+                                "new_inventory_item" to copyShirtItemId,
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    "http://sim.test/caps/update-appearance" -> {
+                        ssaPosts.incrementAndGet()
+                        HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val session = ViewerSession(
+                http,
+                scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                appearanceBakeDebounceMs = 15L,
+                appearanceBakeRetryBaseDelayMs = 10L,
+            ).apply {
+                udpFolderFetchTimeoutMs = 10L
+            }
+            try {
+                session.connect(buildLogin(sim))
+                eventually { session.capabilities.value["UpdateAvatarAppearance"] }
+                assertFalse(session.appearanceBakeCoordinator.isSsaEnabled)
+
+                // 1. AgentWearablesUpdate handler falls back to legacy UDP AgentSetAppearance
+                sim.received.clear()
+                syncInitialWearables(sim, session)
+                eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
+                assertEquals(0, ssaPosts.get())
+
+                // 2. requestServerSideBake() returns false with zero SSA HTTP requests
+                assertFalse(session.requestServerSideBake())
+                assertEquals(0, ssaPosts.get())
+
+                // 3. saveAndSyncShape() falls back to legacy UDP AgentSetAppearance
+                sim.received.clear()
+                val shapeOk = session.saveAndSyncShape(VisualParams.defaultParams())
+                assertTrue(shapeOk)
+                eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
+                assertTrue(session.appearanceSyncState.value is AppearanceSyncState.Succeeded)
+                assertEquals(0, ssaPosts.get())
+
+                // 4. syncAvatarAppearance() falls back to legacy UDP AgentSetAppearance
+                sim.received.clear()
+                session.syncAvatarAppearance(VisualParams.defaultParams())
+                eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
+                assertEquals(0, ssaPosts.get())
+
+                // 5. saveWearableAsCopy() -> syncWearableAppearanceToGrid() falls back to legacy UDP AgentSetAppearance
+                sim.received.clear()
+                val saved = session.saveWearableAsCopy(
+                    wearableType = WearableType.SHIRT,
+                    wearable = LLWearable(version = 22, name = "OpenSim Shirt", typeCode = WearableType.SHIRT.code),
+                    newName = "OpenSim Shirt",
+                    targetFolderId = clothingFolderId,
+                )
+                assertEquals(copyShirtItemId, saved.itemId)
+                eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
+                assertTrue(session.appearanceSyncState.value is AppearanceSyncState.Succeeded)
+                assertEquals(0, ssaPosts.get())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun eventQueueMaxFailuresRecoveryRefreshesAppearanceBakeCoordinatorRegionConfig() = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val seedCall = AtomicInteger(0)
+            val bakeUrls = CopyOnWriteArrayList<String>()
+            val failFirstEq = java.util.concurrent.atomic.AtomicBoolean(false)
+
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "http://sim.test/seed" -> {
+                        val n = seedCall.incrementAndGet()
+                        val capsMap = if (n == 1) {
+                            mapOf(
+                                "EventQueueGet" to "http://sim.test/eq-v1",
+                                "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance-v1",
+                                "SimulatorFeatures" to mapOf("CentralBakeVersion" to 1),
+                            )
+                        } else {
+                            mapOf(
+                                "EventQueueGet" to "http://sim.test/eq-v2",
+                                "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance-v2",
+                                "SimulatorFeatures" to mapOf("CentralBakeVersion" to 1),
+                            )
+                        }
+                        HttpResponse(200, Llsd.toXml(capsMap).toByteArray())
+                    }
+
+                    "http://sim.test/eq-v1" -> {
+                        if (failFirstEq.get()) {
+                            HttpResponse(500, ByteArray(0))
+                        } else {
+                            delay(25)
+                            HttpResponse(499, ByteArray(0))
+                        }
+                    }
+
+                    "http://sim.test/eq-v2" -> {
+                        delay(50)
+                        HttpResponse(499, ByteArray(0))
+                    }
+
+                    "http://sim.test/caps/update-appearance-v1",
+                    "http://sim.test/caps/update-appearance-v2",
+                    -> {
+                        bakeUrls += url
+                        HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val session = ViewerSession(
+                http,
+                scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                eventQueueBaseBackoffMs = 0L,
+                appearanceBakeDebounceMs = 10L,
+                appearanceBakeRetryBaseDelayMs = 10L,
+            )
+            try {
+                session.connect(buildLogin(sim, initialCofVersion = 4))
+                eventually {
+                    session.appearanceBakeCoordinator.regionConfig.value.takeIf {
+                        it.updateAvatarAppearanceUrl == "http://sim.test/caps/update-appearance-v1"
+                    }
+                }
+
+                // Allow MAX_FAILURES recovery to re-fetch fresh capabilities from the seed.
+                ViewerSession::class.java.getDeclaredField("seedCapabilityConsumed").apply {
+                    isAccessible = true
+                    setBoolean(session, false)
+                }
+                failFirstEq.set(true)
+
+                val refreshedConfig = eventually(timeoutMs = 5_000L) {
+                    session.appearanceBakeCoordinator.regionConfig.value.takeIf {
+                        it.updateAvatarAppearanceUrl == "http://sim.test/caps/update-appearance-v2"
+                    }
+                }
+                assertEquals("http://sim.test/caps/update-appearance-v2", refreshedConfig.updateAvatarAppearanceUrl)
+                assertEquals(1, refreshedConfig.centralBakeVersion)
+                assertTrue(session.appearanceBakeCoordinator.isSsaEnabled)
+
+                assertTrue(session.requestServerSideBake())
+                assertEquals(listOf("http://sim.test/caps/update-appearance-v2"), bakeUrls.toList())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun requestBakeAndAwaitSerializesWithCofMutationAndRefreshesCofWithoutDeadlock() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val cofVersion = AtomicInteger(10)
+        val events = CopyOnWriteArrayList<String>()
+        val mutationStarted = CompletableDeferred<Unit>()
+        val allowMutationFinish = CompletableDeferred<Unit>()
+        val attempts = AtomicInteger(0)
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val ver = (Llsd.parseXml(body).asLlsdMap()!!["cof_version"] as Number).toInt()
+                events += "BAKE:$ver"
+                return if (attempts.incrementAndGet() == 1) {
+                    HttpResponse(200, Llsd.toXml(mapOf("success" to false, "expected" to 12, "error" to "cof_version mismatch")).toByteArray())
+                } else {
+                    HttpResponse(200, Llsd.toXml(mapOf("success" to true, "cof_version" to ver)).toByteArray())
+                }
+            }
+        }
+
+        val coordinator = AppearanceBakeCoordinator(
+            http = http,
+            scope = scope,
+            cofVersionProvider = { cofVersion.get() },
+            refreshCof = {
+                events += "REFRESH_COF"
+                cofVersion.set(12)
+                12
+            },
+            sendLegacyAppearance = {},
+            isConnected = { true },
+            debounceMs = 20L,
+            retryBaseDelayMs = 5L,
+            maxRetries = 2,
+        )
+        try {
+            coordinator.configureRegion("http://sim.test/caps/update-appearance", centralBakeVersion = 1)
+            coordinator.enqueueCofMutationAndSync(triggerSync = false) {
+                events += "MUTATION_START"
+                mutationStarted.complete(Unit)
+                allowMutationFinish.await()
+                cofVersion.set(11)
+                events += "MUTATION_END"
+            }
+            mutationStarted.await()
+
+            val bakeTask = async {
+                coordinator.requestBakeAndAwait(emitBakeState = false)
+            }
+            delay(30)
+            assertEquals("Bake must wait for in-flight COF mutation lock", listOf("MUTATION_START"), events.toList())
+            allowMutationFinish.complete(Unit)
+
+            assertTrue("requestBakeAndAwait must succeed after mismatch refresh", bakeTask.await())
+            assertEquals(listOf("MUTATION_START", "MUTATION_END", "BAKE:11", "REFRESH_COF", "BAKE:12"), events.toList())
+
+            // CentralBakeVersion == 0 disables requestBakeAndAwait immediately
+            coordinator.configureRegion("http://sim.test/caps/update-appearance", centralBakeVersion = 0)
+            assertFalse(coordinator.requestBakeAndAwait(emitBakeState = false))
+        } finally {
+            coordinator.onDisconnected()
+            scope.cancel()
         }
     }
 }
