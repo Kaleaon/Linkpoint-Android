@@ -21,6 +21,7 @@ import app.linkpoint.core.env.Water
 import app.linkpoint.core.inventory.AisCapabilityUnavailableException
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpException
+import app.linkpoint.core.inventory.AisLinkRequest
 import app.linkpoint.core.inventory.AisOperations
 import app.linkpoint.core.inventory.HttpAisTransport
 import app.linkpoint.core.inventory.InventoryRepository
@@ -7604,18 +7605,25 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
             return WearOutfitResult.BlockedByRlva()
         }
-        if (folderId !in _inventory.value.loaded) {
-            try {
-                fetchInventoryFolder(folderId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                return WearOutfitResult.Failed(e.message ?: "Could not load outfit folder")
-            }
-        }
         val cofId = currentOutfitFolderId()
-        if (cofId != null) {
-            cofCoordinator.ensureCofLoaded(cofId)
+        val loaded = _inventory.value.loaded
+        val needOutfit = folderId !in loaded
+        val needCof = cofId != null && cofId != folderId && cofId !in loaded
+        try {
+            when {
+                needOutfit && needCof -> coroutineScope {
+                    val outfitDeferred = async { fetchInventoryFolder(folderId) }
+                    val cofDeferred = async { cofCoordinator.ensureCofLoaded(cofId) }
+                    outfitDeferred.await()
+                    cofDeferred.await()
+                }
+                needOutfit -> fetchInventoryFolder(folderId)
+                needCof -> cofCoordinator.ensureCofLoaded(cofId)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return WearOutfitResult.Failed(e.message ?: "Could not load outfit folder")
         }
 
         val initialInv = _inventory.value
