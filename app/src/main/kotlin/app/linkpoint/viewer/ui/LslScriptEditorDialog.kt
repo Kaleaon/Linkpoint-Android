@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.viewer.R
@@ -172,6 +173,9 @@ private fun LslScriptEditorDialogContent(
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val sessionState by host.session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val runningMap by host.session.scriptRunningStates.collectAsState()
     val runState = if (objectId != null) runningMap[objectId to itemId] else null
 
@@ -218,7 +222,9 @@ private fun LslScriptEditorDialogContent(
 
     LaunchedEffect(itemId, assetId, objectId, loadAttempt) {
         if (objectId != null) {
-            host.session.queryScriptRunning(objectId, itemId)
+            val _ = runConnectedSessionAction(host.session) {
+                host.session.queryScriptRunning(objectId, itemId)
+            }
         }
         if (!LslScriptEditorLogic.shouldFetchSource(hasLoadedSource = hasLoadedSource, loadAttempt = loadAttempt)) {
             loading = false
@@ -347,10 +353,22 @@ private fun LslScriptEditorDialogContent(
                         if (objectId != null) {
                             ThemedChip(
                                 selected = running,
+                                enabled = isConnected,
                                 onClick = {
                                     val next = !running
-                                    running = next
-                                    host.session.setScriptRunning(objectId, itemId, next)
+                                    if (runConnectedSessionAction(
+                                            session = host.session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = {
+                                                statusText = it
+                                                statusIsError = true
+                                            },
+                                        ) {
+                                            host.session.setScriptRunning(objectId, itemId, next)
+                                        }
+                                    ) {
+                                        running = next
+                                    }
                                 },
                                 leadingIcon = {
                                     Icon(
@@ -398,6 +416,13 @@ private fun LslScriptEditorDialogContent(
                     }
 
                     HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+
+                    if (!isConnected) {
+                        SimulatorReconnectingBanner(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            testTag = "lsl_reconnecting_banner",
+                        )
+                    }
 
                     // Persistent label for the LSL source editor (WCAG 2.2 SC 3.3.2)
                     Text(
@@ -603,10 +628,22 @@ private fun LslScriptEditorDialogContent(
                     ) {
                         if (objectId != null) {
                             ThemedButton(
+                                enabled = isConnected,
                                 onClick = {
-                                    host.session.resetScript(objectId, itemId)
-                                    statusText = context.getString(R.string.world_lsl_script_editor_status_reset_sent)
-                                    statusIsError = false
+                                    if (runConnectedSessionAction(
+                                            session = host.session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = {
+                                                statusText = it
+                                                statusIsError = true
+                                            },
+                                        ) {
+                                            host.session.resetScript(objectId, itemId)
+                                        }
+                                    ) {
+                                        statusText = context.getString(R.string.world_lsl_script_editor_status_reset_sent)
+                                        statusIsError = false
+                                    }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lsl_reset_button"),
                                 variant = ThemedButtonVariant.OUTLINED,
@@ -616,8 +653,13 @@ private fun LslScriptEditorDialogContent(
                             }
                         }
                         ThemedButton(
-                            enabled = canSave,
+                            enabled = isConnected && canSave,
                             onClick = {
+                                if (!host.session.isConnected()) {
+                                    statusText = disconnectedMsg
+                                    statusIsError = true
+                                    return@ThemedButton
+                                }
                                 saving = true
                                 compileErrors = emptyList()
                                 statusText = context.getString(R.string.world_lsl_script_editor_status_compiling)
@@ -665,8 +707,12 @@ private fun LslScriptEditorDialogContent(
                                         throw ce
                                     } catch (err: Exception) {
                                         statusIsError = true
-                                        statusText = err.message?.takeIf { it.isNotBlank() }
-                                            ?: context.getString(R.string.world_lsl_script_editor_status_save_failed)
+                                        statusText = if (err is IllegalStateException) {
+                                            disconnectedMsg
+                                        } else {
+                                            err.message?.takeIf { it.isNotBlank() }
+                                                ?: context.getString(R.string.world_lsl_script_editor_status_save_failed)
+                                        }
                                     } finally {
                                         saving = false
                                     }
