@@ -21,6 +21,8 @@ import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.viewer.notifications.ChatDirectReply
+import app.linkpoint.viewer.notifications.DirectReplyTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -427,7 +429,7 @@ private class AndroidBackgroundNotificationPoster(
             else -> NotificationCompat.CATEGORY_MESSAGE
         }
 
-        val notification = NotificationCompat.Builder(context, snapshot.channel.channelId)
+        val builder = NotificationCompat.Builder(context, snapshot.channel.channelId)
             .setSmallIcon(icon)
             .setContentTitle(snapshot.title)
             .setContentText(snapshot.latestLine)
@@ -440,9 +442,35 @@ private class AndroidBackgroundNotificationPoster(
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
-            .build()
 
-        safeNotify(nm, snapshot.notificationId, notification)
+        val replyTarget = when {
+            snapshot.channel == BackgroundNotificationChannel.PRIVATE_IM &&
+                snapshot.deepLink.destination == NotificationDestination.PRIVATE_IM &&
+                snapshot.deepLink.targetId != null -> DirectReplyTarget.PrivateIm(
+                peerId = snapshot.deepLink.targetId,
+                sessionId = null,
+                peerName = snapshot.title,
+            )
+
+            snapshot.channel == BackgroundNotificationChannel.GROUP_CHAT &&
+                snapshot.deepLink.targetId != null -> DirectReplyTarget.GroupChat(
+                groupId = snapshot.deepLink.targetId,
+                groupName = snapshot.title,
+            )
+
+            else -> null
+        }
+        if (replyTarget != null) {
+            ChatDirectReply.buildReplyAction(
+                context = context,
+                target = replyTarget,
+                notificationId = snapshot.notificationId,
+                channelId = snapshot.channel.channelId,
+                groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+            )?.let { builder.addAction(it) }
+        }
+
+        safeNotify(nm, snapshot.notificationId, builder.build())
     }
 
     override fun postSummary(snapshot: UnreadSummarySnapshot) {

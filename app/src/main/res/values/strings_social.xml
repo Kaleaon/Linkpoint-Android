@@ -401,4 +401,8 @@
         <item quantity="one">%1$d conversation</item>
         <item quantity="other">%1$d conversations</item>
     </plurals>
+    <string name="notif_action_reply">Reply</string>
+    <string name="notif_direct_reply_you">You</string>
+    <string name="notif_direct_reply_disconnected_text">Reply not sent — disconnected. Tap to reconnect.</string>
+    <string name="notif_direct_reply_disconnected_action">Reconnect</string>
 </resources>

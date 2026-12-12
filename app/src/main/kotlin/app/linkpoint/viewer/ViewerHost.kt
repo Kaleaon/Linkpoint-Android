@@ -2341,7 +2341,10 @@ class ViewerHost(
         chatNotifications.setActiveChatView(view)
     }
 
-    fun handleChatNotificationDeepLink(target: ChatDeepLinkTarget) {
+    fun handleChatNotificationDeepLink(
+        target: ChatDeepLinkTarget,
+        reconnect: Boolean = false,
+    ) {
         when (target) {
             ChatDeepLinkTarget.LocalChat -> {
                 chatTabTarget.value = (++chatNavSeq) to 0
@@ -2387,6 +2390,19 @@ class ViewerHost(
                     groupNoticeTarget.value = target.groupId
                 }
                 groupTarget.value = target.groupId to resolvedName
+            }
+        }
+        if (reconnect) {
+            when (session.state.value) {
+                ConnectionState.RECONNECTING -> retryActiveRecovery()
+
+                ConnectionState.DISCONNECTED -> {
+                    userWantsConnected = true
+                    autoReconnectController.resetIfExhausted()
+                    scheduleAutoReconnect()
+                }
+
+                else -> Unit
             }
         }
     }

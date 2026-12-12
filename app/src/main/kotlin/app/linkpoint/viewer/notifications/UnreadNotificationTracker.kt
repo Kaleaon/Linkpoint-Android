@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.notifications
 
-import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.UUID
 
 /** Identifies a distinct chat conversation or channel for unread tracking and notification IDs. */
 sealed class ConversationKey(
@@ -48,11 +48,14 @@ sealed interface ActiveChatView {
 
     fun matches(key: ConversationKey): Boolean = when (this) {
         None -> false
+
         LocalChat -> key is ConversationKey.LocalChat
+
         is PrivateIm -> key is ConversationKey.PrivateIm && (
             (sessionId != null && sessionId == key.sessionId) ||
                 (peerId != null && peerId == key.peerId)
             )
+
         is GroupChat -> key is ConversationKey.GroupChat && groupId == key.groupId
     }
 }
@@ -63,10 +66,11 @@ data class UnreadMessageItem(
     val text: String,
     val timestampMs: Long,
     val isGroupNotice: Boolean = false,
+    val outgoing: Boolean = false,
 ) {
     fun formattedLine(includeSender: Boolean): String {
         val cleanText = text.trim()
-        if (!includeSender) return cleanText
+        if (!includeSender && !outgoing) return cleanText
         val sender = senderName.trim()
         return if (sender.isEmpty()) cleanText else "$sender: $cleanText"
     }
@@ -94,6 +98,7 @@ data class ConversationNotificationSpec(
     val timestampMs: Long,
     val deepLinkTarget: ChatDeepLinkTarget,
     val requestCode: Int,
+    val messages: List<UnreadMessageItem> = emptyList(),
 )
 
 /** Render-ready specification for the channel's grouped summary notification. */
@@ -219,6 +224,44 @@ class UnreadNotificationTracker(
         true
     }
 
+    /**
+     * Appends an outgoing inline direct-reply to [key]'s recent message list without incrementing
+     * unread counts, returning a render-ready [ConversationNotificationSpec] to update the
+     * notification in place and clear Android's inline reply progress spinner.
+     */
+    fun recordOutgoingReply(
+        key: ConversationKey,
+        conversationTitle: String,
+        senderName: String,
+        text: String,
+        timestampMs: Long,
+    ): ConversationNotificationSpec = synchronized(lock) {
+        val cleanText = text.trim()
+        val existing = conversations[key]
+        val cleanTitle = existing?.title?.takeIf { it.isNotBlank() }
+            ?: conversationTitle.trim().ifEmpty { defaultTitleFor(key) }
+        val cleanSender = senderName.trim().ifEmpty { "You" }
+        val item = UnreadMessageItem(
+            senderName = cleanSender,
+            text = cleanText,
+            timestampMs = timestampMs,
+            isGroupNotice = false,
+            outgoing = true,
+        )
+        val updatedMessages = ((existing?.recentMessages.orEmpty()) + item)
+            .takeLast(maxRecentMessagesPerConversation)
+        val updatedState = ConversationUnreadState(
+            key = key,
+            title = cleanTitle,
+            totalUnreadCount = existing?.totalUnreadCount ?: 0,
+            recentMessages = updatedMessages,
+            lastTimestampMs = maxOf(existing?.lastTimestampMs ?: 0L, timestampMs),
+            hasGroupNotice = existing?.hasGroupNotice == true,
+        )
+        conversations[key] = updatedState
+        buildConversationSpecLocked(updatedState)
+    }
+
     /** Clears unread state for a single [key] and returns the updated plan for its channel. */
     fun markConversationRead(key: ConversationKey): ChannelNotificationPlan? = synchronized(lock) {
         val removed = conversations.remove(key) ?: return null
@@ -294,24 +337,7 @@ class UnreadNotificationTracker(
             )
         }
 
-        val conversationSpecs = states.map { state ->
-            val includeSender = state.key !is ConversationKey.PrivateIm
-            val lines = state.recentMessages.map { it.formattedLine(includeSender = includeSender) }
-            val latestPreview = lines.lastOrNull().orEmpty()
-            val deepLink = deepLinkFor(state)
-            ConversationNotificationSpec(
-                key = state.key,
-                channel = channel,
-                notificationId = state.key.notificationId,
-                title = state.title,
-                previewText = latestPreview.take(MAX_PREVIEW_CHARS),
-                inboxLines = lines.map { it.take(MAX_LINE_CHARS) },
-                unreadCount = state.totalUnreadCount,
-                timestampMs = state.lastTimestampMs,
-                deepLinkTarget = deepLink,
-                requestCode = ChatNotificationDeepLink.requestCodeFor(deepLink),
-            )
-        }
+        val conversationSpecs = states.map { state -> buildConversationSpecLocked(state) }
 
         val totalUnread = states.sumOf { it.totalUnreadCount }
         val summaryTarget = summaryDeepLinkFor(channel, conversationSpecs)
@@ -350,13 +376,35 @@ class UnreadNotificationTracker(
         )
     }
 
+    private fun buildConversationSpecLocked(state: ConversationUnreadState): ConversationNotificationSpec {
+        val includeSender = state.key !is ConversationKey.PrivateIm
+        val lines = state.recentMessages.map { it.formattedLine(includeSender = includeSender) }
+        val latestPreview = lines.lastOrNull().orEmpty()
+        val deepLink = deepLinkFor(state)
+        return ConversationNotificationSpec(
+            key = state.key,
+            channel = state.key.channel,
+            notificationId = state.key.notificationId,
+            title = state.title,
+            previewText = latestPreview.take(MAX_PREVIEW_CHARS),
+            inboxLines = lines.map { it.take(MAX_LINE_CHARS) },
+            unreadCount = state.totalUnreadCount,
+            timestampMs = state.lastTimestampMs,
+            deepLinkTarget = deepLink,
+            requestCode = ChatNotificationDeepLink.requestCodeFor(deepLink),
+            messages = state.recentMessages,
+        )
+    }
+
     private fun deepLinkFor(state: ConversationUnreadState): ChatDeepLinkTarget = when (val key = state.key) {
         ConversationKey.LocalChat -> ChatDeepLinkTarget.LocalChat
+
         is ConversationKey.PrivateIm -> ChatDeepLinkTarget.PrivateIm(
             peerId = key.peerId,
             sessionId = key.sessionId,
             peerName = state.title,
         )
+
         is ConversationKey.GroupChat -> ChatDeepLinkTarget.GroupChat(
             groupId = key.groupId,
             groupName = state.title,
@@ -379,8 +427,10 @@ class UnreadNotificationTracker(
     private fun summaryTitleFor(channel: ChatNotificationChannel, totalUnread: Int): String = when (channel) {
         ChatNotificationChannel.LOCAL_CHAT ->
             if (totalUnread == 1) "1 new local chat message" else "$totalUnread new local chat messages"
+
         ChatNotificationChannel.GROUP_CHAT ->
             if (totalUnread == 1) "1 new group message" else "$totalUnread new group messages"
+
         ChatNotificationChannel.PRIVATE_IM ->
             if (totalUnread == 1) "1 new instant message" else "$totalUnread new instant messages"
     }

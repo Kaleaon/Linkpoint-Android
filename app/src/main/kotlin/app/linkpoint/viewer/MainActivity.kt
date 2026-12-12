@@ -112,7 +112,9 @@ class MainActivity :
             NotificationDeepLink.clearFromIntent(intent)
             host.handleNotificationDeepLink(deepLink)
         }
-        ChatNotificationDeepLink.parseIntent(intent)?.let { host.handleChatNotificationDeepLink(it) }
+        ChatNotificationDeepLink.parseIntent(intent)?.let {
+            host.handleChatNotificationDeepLink(it, reconnect = ChatNotificationDeepLink.shouldReconnect(intent))
+        }
         if (intent.action == android.content.Intent.ACTION_VIEW) {
             intent.dataString?.let { host.handleExternalSlurl(it) }
         }

@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -14,8 +15,8 @@ import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
-import java.util.UUID
 import kotlinx.coroutines.flow.StateFlow
+import java.util.UUID
 
 /** Abstraction for posting/cancelling grouped Android chat notifications, enabling deterministic unit tests. */
 interface NotificationPoster {
@@ -24,6 +25,8 @@ interface NotificationPoster {
     fun postConversation(spec: ConversationNotificationSpec)
     fun postSummary(spec: SummaryNotificationSpec)
     fun cancel(notificationId: Int)
+    fun postDirectReplySent(request: DirectReplyRequest, senderName: String, timestampMs: Long) {}
+    fun postDirectReplyDisconnected(request: DirectReplyRequest) {}
 }
 
 /**
@@ -70,6 +73,32 @@ class AndroidNotificationPoster(
         val _ = runCatching { nm.cancel(notificationId) }
     }
 
+    override fun postDirectReplySent(
+        request: DirectReplyRequest,
+        senderName: String,
+        timestampMs: Long,
+    ) {
+        if (!canPostNotifications()) return
+        val nm = notificationManager ?: return
+        val _ = runCatching {
+            nm.notify(
+                request.notificationId,
+                buildDirectReplySentNotification(request, senderName, timestampMs),
+            )
+        }
+    }
+
+    override fun postDirectReplyDisconnected(request: DirectReplyRequest) {
+        if (!canPostNotifications()) return
+        val nm = notificationManager ?: return
+        val _ = runCatching {
+            nm.notify(
+                request.notificationId,
+                buildDirectReplyDisconnectedNotification(request),
+            )
+        }
+    }
+
     private fun buildConversationNotification(spec: ConversationNotificationSpec): Notification {
         val contentIntent = ChatNotificationDeepLink.createPendingIntent(
             context = context,
@@ -90,7 +119,17 @@ class AndroidNotificationPoster(
             builder.setContentIntent(contentIntent)
         }
 
-        if (spec.inboxLines.size <= 1) {
+        val replyTarget = directReplyTargetFor(spec)
+        if (replyTarget != null) {
+            builder.setStyle(buildMessagingStyle(spec))
+            ChatDirectReply.buildReplyAction(
+                context = context,
+                target = replyTarget,
+                notificationId = spec.notificationId,
+                channelId = spec.channel.channelId,
+                groupKey = spec.channel.groupKey,
+            )?.let { builder.addAction(it) }
+        } else if (spec.inboxLines.size <= 1) {
             val fullText = spec.inboxLines.firstOrNull() ?: spec.previewText
             builder.setStyle(NotificationCompat.BigTextStyle().bigText(fullText.take(1000)))
         } else {
@@ -104,6 +143,138 @@ class AndroidNotificationPoster(
         }
         return builder.build()
     }
+
+    private fun buildDirectReplySentNotification(
+        request: DirectReplyRequest,
+        senderName: String,
+        timestampMs: Long,
+    ): Notification {
+        val deepLink = request.target.toDeepLinkTarget()
+        val contentIntent = ChatNotificationDeepLink.createPendingIntent(
+            context = context,
+            target = deepLink,
+            requestCode = ChatNotificationDeepLink.requestCodeFor(deepLink),
+        )
+        val selfPerson = Person.Builder()
+            .setName(senderName.ifBlank { resolveSelfReplyLabel() })
+            .build()
+        val isGroup = request.target is DirectReplyTarget.GroupChat
+        val style = NotificationCompat.MessagingStyle(selfPerson)
+            .setConversationTitle(request.target.conversationTitle)
+            .setGroupConversation(isGroup)
+            .addMessage(request.replyText, timestampMs, selfPerson)
+
+        val builder = NotificationCompat.Builder(context, request.channelId)
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(request.target.conversationTitle)
+            .setContentText(request.replyText)
+            .setStyle(style)
+            .setWhen(timestampMs)
+            .setShowWhen(true)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setGroup(request.groupKey)
+        if (contentIntent != null) {
+            builder.setContentIntent(contentIntent)
+        }
+        ChatDirectReply.buildReplyAction(
+            context = context,
+            target = request.target,
+            notificationId = request.notificationId,
+            channelId = request.channelId,
+            groupKey = request.groupKey,
+        )?.let { builder.addAction(it) }
+        return builder.build()
+    }
+
+    private fun buildDirectReplyDisconnectedNotification(request: DirectReplyRequest): Notification {
+        val deepLink = request.target.toDeepLinkTarget()
+        val reconnectIntent = ChatNotificationDeepLink.createPendingIntent(
+            context = context,
+            target = deepLink,
+            requestCode = ChatNotificationDeepLink.requestCodeFor(deepLink) + 1,
+            reconnect = true,
+        )
+        val failureText = runCatching { context.getString(R.string.notif_direct_reply_disconnected_text) }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?: "Reply not sent — disconnected. Tap to reconnect."
+        val reconnectLabel = runCatching { context.getString(R.string.notif_direct_reply_disconnected_action) }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?: "Reconnect"
+        val builder = NotificationCompat.Builder(context, request.channelId)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle(request.target.conversationTitle)
+            .setContentText(failureText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(failureText))
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
+            .setGroup(request.groupKey)
+        if (reconnectIntent != null) {
+            builder.setContentIntent(reconnectIntent)
+            builder.addAction(
+                android.R.drawable.ic_popup_sync,
+                reconnectLabel,
+                reconnectIntent,
+            )
+        }
+        return builder.build()
+    }
+
+    private fun directReplyTargetFor(spec: ConversationNotificationSpec): DirectReplyTarget? = when (val key = spec.key) {
+        ConversationKey.LocalChat -> null
+
+        is ConversationKey.PrivateIm -> DirectReplyTarget.PrivateIm(
+            peerId = key.peerId,
+            sessionId = key.sessionId,
+            peerName = spec.title,
+        )
+
+        is ConversationKey.GroupChat -> DirectReplyTarget.GroupChat(
+            groupId = key.groupId,
+            groupName = spec.title,
+        )
+    }
+
+    private fun buildMessagingStyle(spec: ConversationNotificationSpec): NotificationCompat.MessagingStyle {
+        val selfPerson = Person.Builder()
+            .setName(resolveSelfReplyLabel())
+            .build()
+        val isGroup = spec.key is ConversationKey.GroupChat
+        val style = NotificationCompat.MessagingStyle(selfPerson)
+            .setConversationTitle(spec.title)
+            .setGroupConversation(isGroup)
+
+        if (spec.messages.isNotEmpty()) {
+            for (msg in spec.messages) {
+                val sender = if (msg.outgoing) {
+                    selfPerson
+                } else {
+                    Person.Builder()
+                        .setName(msg.senderName.ifBlank { spec.title })
+                        .build()
+                }
+                style.addMessage(msg.text, msg.timestampMs, sender)
+            }
+        } else {
+            val fallbackSender = Person.Builder().setName(spec.title).build()
+            val lines = spec.inboxLines.ifEmpty { listOf(spec.previewText) }
+            for (line in lines) {
+                style.addMessage(line, spec.timestampMs, fallbackSender)
+            }
+        }
+        return style
+    }
+
+    private fun resolveSelfReplyLabel(): String = runCatching { context.getString(R.string.notif_direct_reply_you) }
+        .getOrNull()
+        ?.takeIf { it.isNotBlank() }
+        ?: "You"
 
     private fun buildSummaryNotification(summary: SummaryNotificationSpec): Notification {
         val contentIntent = ChatNotificationDeepLink.createPendingIntent(
@@ -149,17 +320,15 @@ class AndroidNotificationPoster(
             ?: "$count unread messages"
     }
 
-    private fun formatUnreadMessagesLabel(count: Int): String =
-        runCatching { context.resources.getQuantityString(R.plurals.notif_unread_messages, count, count) }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() }
-            ?: if (count == 1) "1 unread message" else "$count unread messages"
+    private fun formatUnreadMessagesLabel(count: Int): String = runCatching { context.resources.getQuantityString(R.plurals.notif_unread_messages, count, count) }
+        .getOrNull()
+        ?.takeIf { it.isNotBlank() }
+        ?: if (count == 1) "1 unread message" else "$count unread messages"
 
-    private fun formatConversationCountLabel(count: Int): String =
-        runCatching { context.resources.getQuantityString(R.plurals.notif_conversation_count, count, count) }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() }
-            ?: if (count == 1) "1 conversation" else "$count conversations"
+    private fun formatConversationCountLabel(count: Int): String = runCatching { context.resources.getQuantityString(R.plurals.notif_conversation_count, count, count) }
+        .getOrNull()
+        ?.takeIf { it.isNotBlank() }
+        ?: if (count == 1) "1 conversation" else "$count conversations"
 }
 
 /**
@@ -207,8 +376,12 @@ class BackgroundChatNotificationManager(
             ChatKind.IM -> {
                 val peerId = entry.fromId
                 val sessionId = entry.sessionId
-                    ?: if (selfId != null && peerId != null) Messages.imSessionId(selfId, peerId) else peerId
-                    ?: return
+                    ?: if (selfId != null && peerId != null) {
+                        Messages.imSessionId(selfId, peerId)
+                    } else {
+                        peerId
+                            ?: return
+                    }
                 val key = ConversationKey.PrivateIm(peerId = peerId, sessionId = sessionId)
                 val title = entry.fromName.ifBlank { "Resident" }
                 val updated = tracker.recordIncomingMessage(
@@ -222,6 +395,7 @@ class BackgroundChatNotificationManager(
                     applyPlan(tracker.buildChannelPlan(ChatNotificationChannel.PRIVATE_IM), allowPost = true)
                 }
             }
+
             ChatKind.OBJECT_IM -> {
                 val updated = tracker.recordIncomingMessage(
                     key = ConversationKey.LocalChat,
@@ -234,6 +408,7 @@ class BackgroundChatNotificationManager(
                     applyPlan(tracker.buildChannelPlan(ChatNotificationChannel.LOCAL_CHAT), allowPost = true)
                 }
             }
+
             ChatKind.LOCAL -> {
                 val updated = tracker.recordIncomingMessage(
                     key = ConversationKey.LocalChat,
@@ -246,6 +421,7 @@ class BackgroundChatNotificationManager(
                     applyPlan(tracker.buildChannelPlan(ChatNotificationChannel.LOCAL_CHAT), allowPost = true)
                 }
             }
+
             ChatKind.SYSTEM -> Unit
         }
     }
@@ -305,6 +481,43 @@ class BackgroundChatNotificationManager(
         applyPlan(plan, allowPost = !tracker.isAppInForeground())
     }
 
+    /**
+     * Records a sent inline direct-reply and immediately updates the conversation notification
+     * so Android clears the inline reply progress indicator. Returns `true` if updated via the
+     * tracker's matching notification ID, or `false` if the notification originated elsewhere.
+     */
+    fun onDirectReplySent(
+        request: DirectReplyRequest,
+        senderName: String,
+        timestampMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        val key = request.target.toConversationKey() ?: return false
+        val hasTrackedConversation = tracker.unreadCountFor(key) > 0 || key.notificationId == request.notificationId
+        if (!hasTrackedConversation) return false
+        val updatedSpec = tracker.recordOutgoingReply(
+            key = key,
+            conversationTitle = request.target.conversationTitle,
+            senderName = senderName,
+            text = request.replyText,
+            timestampMs = timestampMs,
+        )
+        if (!poster.canPostNotifications()) return true
+        poster.ensureChannels()
+        if (updatedSpec.notificationId == request.notificationId) {
+            poster.postConversation(updatedSpec)
+        } else {
+            poster.postDirectReplySent(request, senderName, timestampMs)
+        }
+        return true
+    }
+
+    /** Updates the notification with a concise disconnected failure state and tap-to-reconnect deep link. */
+    fun onDirectReplyDisconnected(request: DirectReplyRequest) {
+        if (!poster.canPostNotifications()) return
+        poster.ensureChannels()
+        poster.postDirectReplyDisconnected(request)
+    }
+
     fun clearAll() {
         val cancelledIds = tracker.clearAll()
         for (id in cancelledIds) {
@@ -328,9 +541,8 @@ class BackgroundChatNotificationManager(
         }
     }
 
-    private fun localChatTitle(): String =
-        runCatching { context.getString(R.string.notif_channel_local_chat_name) }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() }
-            ?: ChatNotificationChannel.LOCAL_CHAT.fallbackName
+    private fun localChatTitle(): String = runCatching { context.getString(R.string.notif_channel_local_chat_name) }
+        .getOrNull()
+        ?.takeIf { it.isNotBlank() }
+        ?: ChatNotificationChannel.LOCAL_CHAT.fallbackName
 }

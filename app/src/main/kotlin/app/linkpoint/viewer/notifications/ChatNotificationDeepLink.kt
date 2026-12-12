@@ -40,6 +40,7 @@ object ChatNotificationDeepLink {
     const val EXTRA_SESSION_ID = "linkpoint_notif_session_id"
     const val EXTRA_TARGET_NAME = "linkpoint_notif_target_name"
     const val EXTRA_SHOW_GROUP_NOTICES = "linkpoint_notif_show_group_notices"
+    const val EXTRA_RECONNECT = "linkpoint_notif_reconnect"
 
     const val TYPE_LOCAL = "local"
     const val TYPE_MESSAGES_LIST = "messages_list"
@@ -54,18 +55,22 @@ object ChatNotificationDeepLink {
         ChatDeepLinkTarget.LocalChat -> mapOf(
             EXTRA_CHAT_TYPE to TYPE_LOCAL,
         )
+
         ChatDeepLinkTarget.MessagesList -> mapOf(
             EXTRA_CHAT_TYPE to TYPE_MESSAGES_LIST,
         )
+
         ChatDeepLinkTarget.GroupsList -> mapOf(
             EXTRA_CHAT_TYPE to TYPE_GROUPS_LIST,
         )
+
         is ChatDeepLinkTarget.PrivateIm -> buildMap {
             put(EXTRA_CHAT_TYPE, TYPE_PRIVATE_IM)
             target.peerId?.let { put(EXTRA_TARGET_ID, it.toString()) }
             target.sessionId?.let { put(EXTRA_SESSION_ID, it.toString()) }
             if (target.peerName.isNotBlank()) put(EXTRA_TARGET_NAME, target.peerName)
         }
+
         is ChatDeepLinkTarget.GroupChat -> buildMap {
             put(EXTRA_CHAT_TYPE, TYPE_GROUP_CHAT)
             put(EXTRA_TARGET_ID, target.groupId.toString())
@@ -83,8 +88,11 @@ object ChatNotificationDeepLink {
         showNotices: Boolean = false,
     ): ChatDeepLinkTarget? = when (type) {
         TYPE_LOCAL -> ChatDeepLinkTarget.LocalChat
+
         TYPE_MESSAGES_LIST -> ChatDeepLinkTarget.MessagesList
+
         TYPE_GROUPS_LIST -> ChatDeepLinkTarget.GroupsList
+
         TYPE_PRIVATE_IM -> {
             val peerUuid = parseUuidOrNull(targetId)
             val sessionUuid = parseUuidOrNull(sessionId)
@@ -98,6 +106,7 @@ object ChatNotificationDeepLink {
                 )
             }
         }
+
         TYPE_GROUP_CHAT -> {
             val groupUuid = parseUuidOrNull(targetId)
             if (groupUuid == null) {
@@ -110,6 +119,7 @@ object ChatNotificationDeepLink {
                 )
             }
         }
+
         else -> null
     }
 
@@ -125,7 +135,11 @@ object ChatNotificationDeepLink {
         return 10_000 + ((key.hashCode() and 0x7FFFFFFF) % 100_000)
     }
 
-    fun createIntent(context: Context, target: ChatDeepLinkTarget): Intent {
+    fun createIntent(
+        context: Context,
+        target: ChatDeepLinkTarget,
+        reconnect: Boolean = false,
+    ): Intent {
         val intent = Intent(context, MainActivity::class.java).apply {
             action = ACTION_OPEN_CHAT_NOTIFICATION
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -136,8 +150,13 @@ object ChatNotificationDeepLink {
                 is Boolean -> intent.putExtra(key, value)
             }
         }
+        if (reconnect) {
+            intent.putExtra(EXTRA_RECONNECT, true)
+        }
         return intent
     }
+
+    fun shouldReconnect(intent: Intent?): Boolean = intent?.getBooleanExtra(EXTRA_RECONNECT, false) == true
 
     fun parseIntent(intent: Intent?): ChatDeepLinkTarget? {
         if (intent == null) return null
@@ -155,10 +174,11 @@ object ChatNotificationDeepLink {
         context: Context,
         target: ChatDeepLinkTarget,
         requestCode: Int = requestCodeFor(target),
+        reconnect: Boolean = false,
     ): PendingIntent? = PendingIntent.getActivity(
         context,
         requestCode,
-        createIntent(context, target),
+        createIntent(context, target, reconnect = reconnect),
         PENDING_INTENT_FLAGS,
     )
 
