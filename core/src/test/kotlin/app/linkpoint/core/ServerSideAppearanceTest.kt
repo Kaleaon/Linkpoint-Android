@@ -15,7 +15,9 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +35,19 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 class ServerSideAppearanceTest {
+
+    private fun simAgentWearablesUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        serialNum: Long,
+        wearables: List<WornWearable>,
+    ): Outgoing {
+        val w = WireWriter().uuid(agentId).uuid(sessionId).u32(serialNum).u8(wearables.size)
+        for (entry in wearables) {
+            w.uuid(entry.itemId).uuid(entry.assetId).u8(entry.wearableType.code and 0xFF)
+        }
+        return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true)
+    }
 
     private suspend fun <T> eventually(timeoutMs: Long = 3_000L, check: () -> T?): T {
         val deadline = System.currentTimeMillis() + timeoutMs
@@ -441,7 +456,7 @@ class ServerSideAppearanceTest {
 
                 // Seed base shape so mandatory bodypart exists
                 sim.inject(
-                    Messages.agentWearablesUpdate(
+                    simAgentWearablesUpdate(
                         agentId = sim.agent,
                         sessionId = UUID.randomUUID(),
                         serialNum = 1L,
@@ -512,8 +527,17 @@ class ServerSideAppearanceTest {
             val session = ViewerSession(fakeHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
+                eventually { sim.received.firstOrNull { it == Msg.AgentWearablesRequest } }
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = emptyList(),
+                    ),
+                )
                 val shirt = InventoryItem(UUID.randomUUID(), rootId, "T-Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
-                assertTrue(session.wearItem(shirt))
+                assertTrue(eventually { session.wearItem(shirt).takeIf { it } })
 
                 val wearingPkt = eventually { sim.receivedPackets.lastOrNull { it.first == Msg.AgentIsNowWearing } }
                 assertEquals(
