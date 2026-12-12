@@ -67,6 +67,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
 internal enum class PlacesTab {
@@ -289,6 +290,8 @@ fun PlacesDrawer(
         PlacesUiLogic.filterLandmarks(allLandmarks, landmarkFilter)
     }
 
+    val placesTitle = stringResource(R.string.world_map_places)
+
     Box(modifier = modifier.fillMaxSize().testTag("places_drawer_overlay")) {
         Box(
             modifier = Modifier
@@ -315,6 +318,7 @@ fun PlacesDrawer(
                 .widthIn(max = 420.dp)
                 .systemBarsPadding()
                 .imePadding()
+                .accessibleOverlayPane(placesTitle)
                 .testTag("places_drawer"),
         ) {
             Column(
@@ -339,7 +343,7 @@ fun PlacesDrawer(
                             modifier = Modifier.size(22.dp),
                         )
                         Text(
-                            text = stringResource(R.string.world_map_places),
+                            text = placesTitle,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = cs.onSurface,
