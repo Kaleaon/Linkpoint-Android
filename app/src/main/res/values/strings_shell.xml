@@ -60,6 +60,9 @@
     <string name="shell_root_reconnecting">Reconnecting…</string>
     <string name="shell_root_location_hidden">Location Hidden</string>
     <string name="shell_root_open_split_cockpit">Open split-screen cockpit</string>
+    <string name="shell_root_split_cockpit_label">Cockpit</string>
+    <string name="shell_root_voice_status_cd">Voice controls</string>
+    <string name="shell_root_voice_menu_item">Voice (%1$s)</string>
     <string name="shell_root_teleport_to_slurl">Teleport to SLurl?</string>
     <string name="shell_root_external_link_host">External link · %1$s</string>
     <string name="shell_root_external_link">External link</string>

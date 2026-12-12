@@ -3658,7 +3658,7 @@ fun WorldScreen(
                                                             onClick = {
                                                                 activeTool = ActiveWorldTool.NONE
                                                                 if (isSplitCockpitDocked && onOpenDockedPane != null) {
-                                                                    onOpenDockedPane(SplitCockpitPane.SEARCH)
+                                                                    onOpenDockedPane(SplitCockpitPane.OBJECTS)
                                                                 } else {
                                                                     onOpenMoreDestination("AREA_SEARCH")
                                                                 }
