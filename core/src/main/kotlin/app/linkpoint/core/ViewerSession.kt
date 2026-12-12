@@ -184,7 +184,7 @@ data class ViewerTime(
 class ViewerSession(
     private val http: Http,
     private val scope: CoroutineScope,
-    private val circuitFactory: (CoroutineScope, String, Int) -> Circuit = { s, h, p -> Circuit.to(s, h, p) },
+    circuitFactory: ((CoroutineScope, String, Int) -> Circuit)? = null,
     private val clock: () -> Long = System::currentTimeMillis,
     private val handshakeTimeoutMs: Long = 30_000,
     private val silenceTimeoutMs: Long = 60_000,
@@ -206,9 +206,12 @@ class ViewerSession(
     private val reconnectProbeMs: Long = 3_000L,
     private val eventQueueBaseBackoffMs: Long = 1_000L,
     private val meanCollisionCooldownMs: Long = DEFAULT_MEAN_COLLISION_COOLDOWN_MS,
+    private val endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     initialDisplayNameFormat: DisplayNameFormat = DisplayNameFormat.DEFAULT,
     private val objectMetadataFlushWindowMs: Long = OBJECT_METADATA_FLUSH_WINDOW_MS,
 ) {
+    private val circuitFactory: (CoroutineScope, String, Int) -> Circuit =
+        circuitFactory ?: { s, h, p -> Circuit.to(s, h, p, endpointPolicy) }
     private val ids = AtomicLong(1)
     private val pingSeq = java.util.concurrent.atomic.AtomicInteger(0)
     @Volatile private var currentSeedCapability: String = ""
@@ -1687,6 +1690,7 @@ class ViewerSession(
 
     private fun enableChild(ip: String, port: Int, circuitCode: Int = login!!.circuitCode) {
         if (_state.value == ConnectionState.DISCONNECTED) return
+        endpointPolicy.resolveAndValidate(ip)
         // Opening a child circuit while a teleport is under way makes OpenSim race our UseCircuitCode against the
         // teleport's agent update (it throws and the teleport fails); we will be told about the neighbours again on arrival.
         if (teleportInFlight) {
@@ -1762,6 +1766,7 @@ class ViewerSession(
         clearFlight: Boolean = true,
     ) = switchLock.withLock {
         val code = circuitCode
+        endpointPolicy.resolveAndValidate(ip)
         val previous = circuit
         val previousJobs = circuitJobs
         // Stop listening to the old simulator and forget its region *before* the new circuit starts: the new
@@ -1995,7 +2000,7 @@ class ViewerSession(
                     val seedResult = if (reusedCaps != null) {
                         Caps.SeedResult(reusedCaps, null)
                     } else {
-                        Caps.fetchWithFeatures(http, seed, wantedCaps).also {
+                        Caps.fetchWithFeatures(http, seed, wantedCaps, endpointPolicy = endpointPolicy).also {
                             seedCapabilityConsumed = true
                             seedGoneProbes = 0
                         }
@@ -2129,7 +2134,7 @@ class ViewerSession(
                                         startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
                                     } else {
                                         try {
-                                            val fetched = Caps.fetch(http, seed, wantedCaps).also { seedCapabilityConsumed = true }
+                                            val fetched = Caps.fetch(http, seed, wantedCaps, endpointPolicy = endpointPolicy).also { seedCapabilityConsumed = true }
                                             val updated = capabilitySeparator.updateActiveCapabilities(
                                                 expectedGridKey = capGridKey,
                                                 expectedGeneration = capGen,
@@ -2250,7 +2255,7 @@ class ViewerSession(
                         ) {
                             if (currentSeedCapability == seed && !seedCapabilityConsumed && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
                                 try {
-                                    val refreshedResult = Caps.fetchWithFeatures(http, seed, wantedCaps).also { seedCapabilityConsumed = true }
+                                    val refreshedResult = Caps.fetchWithFeatures(http, seed, wantedCaps, endpointPolicy = endpointPolicy).also { seedCapabilityConsumed = true }
                                     val refreshed = refreshedResult.caps
                                     val updated = capabilitySeparator.updateActiveCapabilities(
                                         expectedGridKey = capGridKey,
@@ -2864,23 +2869,7 @@ class ViewerSession(
                 knownNamesDirty.set(false)
                 _knownNames.value = names.toMap()
                 _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
-                _chat.update { list ->
-                    var changed = false
-                    val updated = list.map { e ->
-                        if (e.kind == ChatKind.IM && e.outgoing && e.peerName.isNullOrBlank()) {
-                            val resolved = e.fromId?.let { names[it] }
-                            if (!resolved.isNullOrBlank()) {
-                                changed = true
-                                e.copy(peerName = resolved)
-                            } else {
-                                e
-                            }
-                        } else {
-                            e
-                        }
-                    }
-                    if (changed) updated else list
-                }
+                backfillOutgoingImPeerNames()
                 _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
                 _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
                 _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
@@ -3911,6 +3900,32 @@ class ViewerSession(
         rebuildFormattedKnownNames()
     }
 
+    /**
+     * Fill blank [ChatEntry.peerName] on outgoing IMs from the learned [names].
+     * Entries recorded with an explicit peer name keep it. Called from both name
+     * resolution paths (legacy `UUIDNameReply` and `GetDisplayNames` updates) so
+     * backfill does not depend on which transport resolved the name.
+     */
+    private fun backfillOutgoingImPeerNames() {
+        _chat.update { list ->
+            var changed = false
+            val updated = list.map { e ->
+                if (e.kind == ChatKind.IM && e.outgoing && e.peerName.isNullOrBlank()) {
+                    val resolved = e.fromId?.let { names[it] }
+                    if (!resolved.isNullOrBlank()) {
+                        changed = true
+                        e.copy(peerName = resolved)
+                    } else {
+                        e
+                    }
+                } else {
+                    e
+                }
+            }
+            if (changed) updated else list
+        }
+    }
+
     private fun applyAvatarNameUpdates(updated: Map<UUID, AvatarName>) {
         if (updated.isEmpty()) return
         val format = _displayNameFormat.value
@@ -3920,6 +3935,7 @@ class ViewerSession(
         _avatarNames.value = displayNameCache.snapshot()
         _knownNames.value = names.toMap()
         _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
+        backfillOutgoingImPeerNames()
         _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
         _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
         _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
@@ -9964,13 +9980,11 @@ class ViewerSession(
         val resolvedPeer = peerName?.takeIf { it.isNotBlank() }
             ?: names[toId]?.takeIf { it.isNotBlank() }
             ?: _friends.value.firstOrNull { it.id == toId }?.name?.takeIf { it.isNotBlank() }
-        if (resolvedPeer == null && toId != Messages.NULL_UUID) {
-            requestNames(listOf(toId))
-        }
         circuit!!.send(Messages.instantMessage(agentId, sessionId, login!!.fullName, toId, t))
+        val entryId = nextId()
         addChat(
             ChatEntry(
-                id = nextId(),
+                id = entryId,
                 kind = ChatKind.IM,
                 fromId = toId,
                 fromName = login!!.fullName,
@@ -9982,6 +9996,24 @@ class ViewerSession(
                 peerName = resolvedPeer,
             ),
         )
+        if (resolvedPeer == null && toId != Messages.NULL_UUID) {
+            // Request only after the entry exists: a reply processed before
+            // addChat would backfill nothing and leave peerName blank for good
+            // (requestedNames also suppresses any re-request). The re-check
+            // covers a reply to an earlier in-flight request landing between
+            // the resolvedPeer lookup and addChat; a reply landing after the
+            // re-check finds the entry already in _chat and backfills it.
+            val learned = names[toId]?.takeIf { it.isNotBlank() }
+            if (learned != null) {
+                _chat.update { list ->
+                    list.map { e ->
+                        if (e.id == entryId && e.peerName.isNullOrBlank()) e.copy(peerName = learned) else e
+                    }
+                }
+            } else {
+                requestNames(listOf(toId))
+            }
+        }
     }
 
     /** Clears unread count for Local Chat / Object IMs. */

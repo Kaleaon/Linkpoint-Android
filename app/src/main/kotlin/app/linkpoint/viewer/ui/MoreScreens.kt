@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.core.net.toUri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -644,6 +645,7 @@ fun MoreScreen(
             MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
                 host = host,
                 onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
+                onOpenMcpAgent = { openRoute(MoreScreen.MCP_AGENT, pushCurrent = true) },
             )
             MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
             MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
@@ -726,7 +728,7 @@ internal fun ContactsScreen(host: ViewerHost) {
                     Row(Modifier.padding(start = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (l in c.links.filter { it.url != null }) ThemedChip(onClick = {
                             // Only validated http(s) links are ever stored, so this cannot open anything else.
-                            ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(l.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            ctx.startActivity(Intent(Intent.ACTION_VIEW, checkNotNull(l.url).toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         }, label = { Text(l.label) })
                     }
                 }

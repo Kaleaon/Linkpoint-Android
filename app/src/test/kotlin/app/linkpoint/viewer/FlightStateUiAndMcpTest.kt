@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
@@ -119,7 +120,7 @@ class FlightStateUiAndMcpTest {
                 ) = HttpResponse(404, ByteArray(0))
             }
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noHttp, scope)
+            val session = ViewerSession(noHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(
                     LoginResult(

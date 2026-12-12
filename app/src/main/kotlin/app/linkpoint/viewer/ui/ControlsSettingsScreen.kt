@@ -678,9 +678,12 @@ private fun BindingRow(
     onEditGamepad: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val primaryBoundLabel = primaryKey?.displayLabel() ?: "Unbound"
-    val secondaryBoundLabel = secondaryKey?.displayLabel() ?: "Unbound"
-    val gamepadBoundLabel = if (gamepadCode != 0) KeyChord.gamepadButtonLabel(gamepadCode) else "Unbound"
+    val primaryVisibleLabel = primaryKey?.displayLabel() ?: "Unbound"
+    val secondaryVisibleLabel = secondaryKey?.displayLabel() ?: "+ Alt"
+    val gamepadVisibleLabel = if (gamepadCode != 0) KeyChord.gamepadButtonLabel(gamepadCode) else "Pad —"
+    val primaryState = if (primaryKey != null) "Bound" else "Unbound"
+    val secondaryState = if (secondaryKey != null) "Bound" else "Unbound"
+    val gamepadState = if (gamepadCode != 0) "Bound" else "Unbound"
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -706,15 +709,17 @@ private fun BindingRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedHudChip(
-                    label = primaryKey?.displayLabel() ?: "Unbound",
+                    label = primaryVisibleLabel,
                     onClick = onEditPrimary,
                     icon = Icons.Filled.Keyboard,
                     active = primaryKey != null,
+                    stateDescription = primaryState,
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .clearAndSetSemantics {
-                            contentDescription = "${action.label}, Primary Key: $primaryBoundLabel"
+                            contentDescription = "$primaryVisibleLabel, ${action.label} Primary Key"
+                            stateDescription = primaryState
                             role = Role.Button
                             onClick(label = "Rebind ${action.label} Primary Key") {
                                 onEditPrimary()
@@ -724,14 +729,16 @@ private fun BindingRow(
                         .testTag("bind_key_primary_${action.name.lowercase()}"),
                 )
                 ThemedHudChip(
-                    label = secondaryKey?.displayLabel() ?: "+ Alt",
+                    label = secondaryVisibleLabel,
                     onClick = onEditSecondary,
                     active = secondaryKey != null,
+                    stateDescription = secondaryState,
                     modifier = Modifier
                         .weight(0.85f)
                         .defaultMinSize(minHeight = 48.dp)
                         .clearAndSetSemantics {
-                            contentDescription = "${action.label}, Alternate Key: $secondaryBoundLabel"
+                            contentDescription = "$secondaryVisibleLabel, ${action.label} Alternate Key"
+                            stateDescription = secondaryState
                             role = Role.Button
                             onClick(label = "Rebind ${action.label} Alternate Key") {
                                 onEditSecondary()
@@ -741,16 +748,18 @@ private fun BindingRow(
                         .testTag("bind_key_secondary_${action.name.lowercase()}"),
                 )
                 ThemedHudChip(
-                    label = if (gamepadCode != 0) KeyChord.gamepadButtonLabel(gamepadCode) else "Pad —",
+                    label = gamepadVisibleLabel,
                     onClick = onEditGamepad,
                     icon = Icons.Filled.Gamepad,
                     active = gamepadCode != 0,
+                    stateDescription = gamepadState,
                     accent = cs.secondary,
                     modifier = Modifier
                         .weight(0.95f)
                         .defaultMinSize(minHeight = 48.dp)
                         .clearAndSetSemantics {
-                            contentDescription = "${action.label}, Controller Button: $gamepadBoundLabel"
+                            contentDescription = "$gamepadVisibleLabel, ${action.label} Controller Button"
+                            stateDescription = gamepadState
                             role = Role.Button
                             onClick(label = "Rebind ${action.label} Controller Button") {
                                 onEditGamepad()

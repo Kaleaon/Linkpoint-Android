@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
@@ -28,13 +30,16 @@ import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,10 +54,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SculptKind
@@ -124,6 +131,7 @@ fun WorldActionSheet(
     onFocusCamera: (Vec3) -> Unit,
     modifier: Modifier = Modifier,
     onOpenBuildStudio: (PickHit, BuildStudioTab) -> Unit = { _, _ -> },
+    onOpenSharedMedia: (PickHit, Int) -> Unit = { _, _ -> },
     onDismiss: () -> Unit,
 ) {
     val session = host.session
@@ -146,6 +154,17 @@ fun WorldActionSheet(
 
     val obj = hit.obj
     val targetId = hit.fullId ?: obj.fullId
+    val liveObj = if (!hit.isAvatar && targetId != null) {
+        session.scene.findByFullId(targetId) ?: obj
+    } else {
+        obj
+    }
+    val mediaFace = if (!hit.isAvatar) SharedMediaLogic.resolveMediaFace(liveObj, hit.faceIndex) else null
+    val mediaImpl = if (!hit.isAvatar && targetId != null && mediaFace != null) {
+        session.mediaImplFor(targetId, mediaFace.faceIndex)
+    } else {
+        null
+    }
     val props = if (!hit.isAvatar) {
         (targetId?.let { propsMap[it] }) ?: session.objectPropertiesFor(obj.localId, targetId)
     } else {
@@ -338,14 +357,68 @@ fun WorldActionSheet(
             val touchLabel = props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch"
             val sitLabel = props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit"
 
+            if (mediaFace != null) {
+                val activeMediaUrl = SharedMediaLogic.activeUrlFor(mediaFace.entry, mediaImpl)
+                val stateLabel = SharedMediaLogic.formatPlaybackState(mediaImpl?.state)
+                Surface(
+                    onClick = { onOpenSharedMedia(hit, mediaFace.faceIndex) },
+                    color = cs.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.small,
+                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("world_action_media_url_badge"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Public,
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = SharedMediaLogic.formatDisplayUrl(activeMediaUrl),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = stringResource(R.string.world_shared_media_badge_status, mediaFace.faceIndex, stateLabel),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.primary,
+                        )
+                    }
+                }
+            }
+
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (mediaFace != null) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.world_shared_media_chip_label),
+                        icon = Icons.Filled.OndemandVideo,
+                        active = true,
+                        accent = cs.primary,
+                        onClick = { onOpenSharedMedia(hit, mediaFace.faceIndex) },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_media"),
+                    )
+                }
                 ThemedHudChip(
                     label = touchLabel,
                     icon = Icons.Filled.TouchApp,
-                    active = !touchBlockedByRlva,
+                    enabled = !touchBlockedByRlva,
+                    stateDescription = if (touchBlockedByRlva) "Blocked by RLVa" else null,
                     onClick = {
                         if (touchBlockedByRlva) {
                             statusMsg = "Touch blocked by RLVa (max %.1f m)".format(maxTouchDist)
@@ -385,7 +458,7 @@ fun WorldActionSheet(
                         label = "Buy L$${props.salePrice}",
                         icon = Icons.Filled.ShoppingCart,
                         accent = cs.secondary,
-                        active = showBuyConfirm,
+                        checked = showBuyConfirm,
                         onClick = {
                             showBuyConfirm = !showBuyConfirm
                             showDetails = false
@@ -397,7 +470,7 @@ fun WorldActionSheet(
                 ThemedHudChip(
                     label = "Details",
                     icon = Icons.Filled.Info,
-                    active = showDetails,
+                    checked = showDetails,
                     onClick = {
                         showDetails = !showDetails
                         if (showDetails) {
@@ -411,7 +484,7 @@ fun WorldActionSheet(
                 ThemedHudChip(
                     label = if (quickTouch) "Quick-Touch: On" else "Quick-Touch",
                     icon = Icons.Filled.Bolt,
-                    active = quickTouch,
+                    checked = quickTouch,
                     accent = cs.tertiary,
                     onClick = {
                         val next = !quickTouch
@@ -458,7 +531,7 @@ fun WorldActionSheet(
                 ThemedHudChip(
                     label = "Edit",
                     icon = Icons.Filled.Edit,
-                    active = showEdit,
+                    checked = showEdit,
                     onClick = {
                         showEdit = !showEdit
                         showDetails = false
@@ -543,6 +616,8 @@ fun WorldActionSheet(
                 props = props,
                 ownerName = ownerName,
                 creatorName = creatorName,
+                mediaFace = mediaFace,
+                mediaImpl = mediaImpl,
                 onEditPermissions = { onOpenBuildStudio(hit, BuildStudioTab.PERMISSIONS) },
             )
             val validOwnerId = ownerId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
@@ -656,11 +731,14 @@ internal fun ObjectDetailsSummary(
     props: ObjectPropertiesInfo?,
     ownerName: String,
     creatorName: String = "—",
+    mediaFace: SharedMediaLogic.ResolvedMediaFace? = null,
+    mediaImpl: ObjectMediaPlayback.MediaImplState? = null,
     onEditPermissions: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val obj = hit.obj
     val targetId = hit.fullId ?: obj.fullId
+    val resolvedMedia = mediaFace ?: SharedMediaLogic.resolveMediaFace(obj, hit.faceIndex)
     val description = props?.description?.takeIf { it.isNotBlank() } ?: "—"
     val kind = objectGeometryKindLabel(obj)
     val traits = buildList {
@@ -668,6 +746,7 @@ internal fun ObjectDetailsSummary(
         if (obj.particles != null) add("Particles")
         if (obj.light != null) add("Light")
         if (obj.isAnimesh) add("Animesh")
+        if (resolvedMedia != null) add("Shared Media")
         if (props?.isForSale == true) add("For Sale L$${props.salePrice} (${props.saleTypeLabel})")
     }.joinToString(" · ")
 
@@ -704,6 +783,13 @@ internal fun ObjectDetailsSummary(
                 hit.uv.x, hit.uv.y, hit.st.x, hit.st.y,
             ),
         )
+        if (resolvedMedia != null) {
+            val currentMediaUrl = SharedMediaLogic.activeUrlFor(resolvedMedia.entry, mediaImpl)
+            DetailRow("Media Face", "Face ${resolvedMedia.faceIndex}")
+            DetailRow("Media URL", currentMediaUrl.ifBlank { "—" })
+            DetailRow("Home URL", resolvedMedia.entry.homeUrl.ifBlank { "—" })
+            DetailRow("Media State", SharedMediaLogic.formatPlaybackState(mediaImpl?.state))
+        }
         DetailRow("Geometry", "$kind · %.2f × %.2f × %.2f m".format(obj.scale.x, obj.scale.y, obj.scale.z))
         DetailRow("Position", "(%.1f, %.1f, %.1f)".format(hit.worldPoint.x, hit.worldPoint.y, hit.worldPoint.z))
         DetailRow("Traits", traits)
@@ -754,6 +840,13 @@ fun ObjectDetailsDialog(
     val knownNames by session.knownNames.collectAsState()
     val obj = hit.obj
     val targetId = hit.fullId ?: obj.fullId
+    val liveObj = targetId?.let { session.scene.findByFullId(it) } ?: obj
+    val dialogMediaFace = SharedMediaLogic.resolveMediaFace(liveObj, hit.faceIndex)
+    val dialogMediaImpl = if (targetId != null && dialogMediaFace != null) {
+        session.mediaImplFor(targetId, dialogMediaFace.faceIndex)
+    } else {
+        null
+    }
     val props = (targetId?.let { propsMap[it] }) ?: session.objectPropertiesFor(obj.localId, targetId)
     val ownerId = props?.ownerId ?: obj.ownerId
     val creatorId = props?.creatorId
@@ -792,6 +885,8 @@ fun ObjectDetailsDialog(
                     props = props,
                     ownerName = ownerName,
                     creatorName = creatorName,
+                    mediaFace = dialogMediaFace,
+                    mediaImpl = dialogMediaImpl,
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
