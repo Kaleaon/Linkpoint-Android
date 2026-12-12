@@ -173,4 +173,54 @@ class LoginMfaFlowTest {
         assertFalse(sp.contains(targetKey))
         assertTrue(sp.contains(otherKey))
     }
+
+    @Test
+    fun loginRecoveryActionsRespectGridUrlsAndFailureCode() {
+        // Official SL grids expose register, password, and help URLs; LOCAL hides all recovery links.
+        assertEquals(Grid.AGNI.registerUrl, LoginRecoveryUiLogic.registerUrl(Grid.AGNI))
+        assertEquals(Grid.AGNI.passwordUrl, LoginRecoveryUiLogic.passwordUrl(Grid.AGNI))
+        assertEquals(Grid.AGNI.helpUrl, LoginRecoveryUiLogic.helpUrl(Grid.AGNI))
+        assertEquals(null, LoginRecoveryUiLogic.registerUrl(Grid.LOCAL))
+        assertEquals(null, LoginRecoveryUiLogic.passwordUrl(Grid.LOCAL))
+        assertEquals(null, LoginRecoveryUiLogic.helpUrl(Grid.LOCAL))
+
+        // Idle and Working states never show error-alert recovery actions.
+        assertFalse(LoginRecoveryUiLogic.shouldShowResetPassword(LoginUi.Idle, Grid.AGNI))
+        assertFalse(LoginRecoveryUiLogic.shouldShowHelpInError(LoginUi.Idle, Grid.AGNI))
+        assertFalse(LoginRecoveryUiLogic.shouldShowResetPassword(LoginUi.Working, Grid.AGNI))
+
+        // Credential failures show both Reset password and Need help logging in? on Agni.
+        val badCreds = LoginUi.Failed("The name or password is incorrect.", code = "bad_credentials")
+        assertTrue(LoginRecoveryUiLogic.shouldShowResetPassword(badCreds, Grid.AGNI))
+        assertTrue(LoginRecoveryUiLogic.shouldShowHelpInError(badCreds, Grid.AGNI))
+        assertFalse(LoginRecoveryUiLogic.shouldShowResetPassword(badCreds, Grid.LOCAL))
+        assertFalse(LoginRecoveryUiLogic.shouldShowHelpInError(badCreds, Grid.LOCAL))
+
+        // Generic OpenSim login_failed also allows Reset password when the grid provides a passwordUrl.
+        val genericFail = LoginUi.Failed("Login failed", code = "login_failed")
+        assertTrue(LoginRecoveryUiLogic.shouldShowResetPassword(genericFail, Grid.AGNI))
+        assertTrue(LoginRecoveryUiLogic.shouldShowHelpInError(genericFail, Grid.AGNI))
+
+        // Non-credential failures hide Reset password while keeping Need help logging in? available.
+        for (code in listOf("already_logged_in", "terms", "account_disabled", "update_required", "critical_message")) {
+            val nonCredFailure = LoginUi.Failed("Refused", code = code)
+            assertFalse("Expected Reset password hidden for $code", LoginRecoveryUiLogic.shouldShowResetPassword(nonCredFailure, Grid.AGNI))
+            assertTrue("Expected Help shown for $code", LoginRecoveryUiLogic.shouldShowHelpInError(nonCredFailure, Grid.AGNI))
+        }
+
+        // Unsafe URL schemes on a custom grid are ignored by recovery helpers.
+        val unsafeGrid = Grid(
+            key = "custom-unsafe-12345678",
+            label = "Unsafe",
+            loginUrl = "https://unsafe.example:8002/",
+            registerUrl = "javascript:alert(1)",
+            passwordUrl = "file:///etc/passwd",
+            helpUrl = "ftp://unsafe.example/help",
+        )
+        assertEquals(null, LoginRecoveryUiLogic.registerUrl(unsafeGrid))
+        assertEquals(null, LoginRecoveryUiLogic.passwordUrl(unsafeGrid))
+        assertEquals(null, LoginRecoveryUiLogic.helpUrl(unsafeGrid))
+        assertFalse(LoginRecoveryUiLogic.shouldShowResetPassword(badCreds, unsafeGrid))
+        assertFalse(LoginRecoveryUiLogic.shouldShowHelpInError(badCreds, unsafeGrid))
+    }
 }

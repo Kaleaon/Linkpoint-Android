@@ -44,6 +44,7 @@ import app.linkpoint.core.mcp.McpRelayProtocol
 import kotlinx.coroutines.delay
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 
 /**
  * Compact persistent HUD chip displayed whenever the Local MCP Server is running, offering
@@ -114,12 +115,21 @@ fun McpApprovalOverlayCard(
         }
     }
 
+    val alertTitle = stringResource(R.string.settings_mcp_hud_agent_action_request)
+    val alertBody = stringResource(
+        R.string.settings_mcp_hud_wants_to_run,
+        pending.clientName,
+        pending.toolTitle,
+        pending.category.label,
+    )
+
     Card(
         colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerHigh),
         border = BorderStroke(1.5.dp, cs.primary),
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 460.dp)
+            .linkpointAssertiveAlert(announcement = "$alertTitle. $alertBody")
             .testTag("mcp_approval_card"),
     ) {
         Column(
