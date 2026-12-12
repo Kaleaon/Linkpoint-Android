@@ -26,12 +26,12 @@ class MockGridTest {
 
     @Test fun fullSessionAgainstTheMockGrid() = runBlocking {
         MockGrid().start().use { grid ->
-            val http = UrlConnectionHttp()
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val result = LoginClient.login(http, LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "t"))
             assertEquals(grid.agent.toString(), result.agentId)
 
-            val s = ViewerSession(http, scope)
+            val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(result)
             assertEquals(ConnectionState.CONNECTED, s.state.value)
 

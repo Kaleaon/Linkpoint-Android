@@ -118,7 +118,8 @@ class MeanCollisionAlertTest {
                 scope = s,
                 clock = fakeClock::get,
                 meanCollisionCooldownMs = 5_000L,
-            )
+            
+    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,)
             try {
                 session.connect(login(sim))
                 val perpA = UUID.randomUUID()
