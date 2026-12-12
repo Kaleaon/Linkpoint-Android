@@ -82,6 +82,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -109,6 +110,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.SkinSlider
@@ -961,6 +963,17 @@ fun SharedMediaSheet(
                                 } else {
                                     0f
                                 }
+                                val shownPosMs = if (isScrubbing && durationMs > 0L) {
+                                    (scrubPositionFraction * durationMs).toLong()
+                                } else {
+                                    exoPositionMs
+                                }
+                                val scrubberLabel = stringResource(R.string.world_shared_media_scrubber_cd)
+                                val scrubberState = stringResource(
+                                    R.string.world_shared_media_scrubber_state,
+                                    SharedMediaLogic.formatMediaTimestamp(shownPosMs),
+                                    SharedMediaLogic.formatMediaTimestamp(durationMs),
+                                )
                                 SkinSlider(
                                     value = displayFraction,
                                     onValueChange = { frac ->
@@ -983,17 +996,18 @@ fun SharedMediaSheet(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(28.dp)
+                                        .semantics(
+                                            properties = AccessibleControlsDefaults.buildSliderSemantics(
+                                                label = scrubberLabel,
+                                                formattedState = scrubberState,
+                                            ),
+                                        )
                                         .testTag("shared_media_scrubber"),
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    val shownPosMs = if (isScrubbing && durationMs > 0L) {
-                                        (scrubPositionFraction * durationMs).toLong()
-                                    } else {
-                                        exoPositionMs
-                                    }
                                     Text(
                                         text = SharedMediaLogic.formatMediaTimestamp(shownPosMs),
                                         style = MaterialTheme.typography.labelSmall,
