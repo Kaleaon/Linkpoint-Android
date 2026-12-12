@@ -42,6 +42,7 @@ while IFS= read -r script_file; do
     check_exec_file "$script_file"
 done < <(find tools -type f -name '*.sh' | sort)
 ./tools/ci/check_pinned_actions.sh
+./tools/ci/check_repo_guardrails.sh
 
 # 2. Verify Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 before invoking ./gradlew.
 EXPECTED_DIST_SHA256="4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b"

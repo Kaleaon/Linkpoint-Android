@@ -46,6 +46,9 @@ jobs:
       - name: Verify workflow actions are SHA-pinned
         run: ./tools/ci/check_pinned_actions.sh
 
+      - name: Verify Dependabot and branch ruleset guardrails
+        run: ./tools/ci/check_repo_guardrails.sh
+
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
       # (class file version 65), so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
       - name: Set up JDK 21
@@ -142,6 +145,9 @@ jobs:
 
       - name: Verify workflow actions are SHA-pinned
         run: ./tools/ci/check_pinned_actions.sh
+
+      - name: Verify Dependabot and branch ruleset guardrails
+        run: ./tools/ci/check_repo_guardrails.sh
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
       # (class file version 65), so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
