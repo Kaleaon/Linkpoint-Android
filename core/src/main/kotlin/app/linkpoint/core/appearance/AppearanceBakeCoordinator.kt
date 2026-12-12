@@ -2,6 +2,7 @@ package app.linkpoint.core.appearance
 
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
+import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.net.Http
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -62,6 +63,7 @@ class AppearanceBakeCoordinator(
     private val onBakeEvent: (String) -> Unit = {},
     private val fallbackSsaCapUrl: () -> String? = { null },
     private val onLegacyAppearanceWithIndices: ((isRebake: Boolean, forcedRebakeIndices: Set<Int>) -> Unit)? = null,
+    private val onBakeState: (AppearanceSyncState) -> Unit = {},
 ) {
     private val _regionConfig = MutableStateFlow(RegionSsaConfig())
     val regionConfig: StateFlow<RegionSsaConfig> = _regionConfig
@@ -200,7 +202,7 @@ class AppearanceBakeCoordinator(
         if (!isSsaEnabled) {
             scope.launch {
                 mutationMutex.withLock {
-                    runCatching { mutation() }
+                    val _ = runCatching { mutation() }
                 }
             }
             if (triggerSync) {
@@ -364,6 +366,7 @@ class AppearanceBakeCoordinator(
             return
         }
 
+        onBakeState(AppearanceSyncState.Baking("Requesting grid bake…"))
         var cofVersion = resolveInitialCofVersion(generation)
         if (!isConnected() || regionGeneration.get() != generation) return
 
@@ -384,7 +387,15 @@ class AppearanceBakeCoordinator(
                     throw e
                 } catch (e: IOException) {
                     onBakeEvent("UpdateAvatarAppearance network error (attempt ${attempt + 1}): ${e.message}")
-                    if (attempt >= maxRetries) return
+                    if (attempt >= maxRetries) {
+                        onBakeState(
+                            AppearanceSyncState.Failed(
+                                message = e.message?.takeIf { it.isNotBlank() } ?: "Grid bake request failed. Please try again.",
+                                retryable = true,
+                            ),
+                        )
+                        return
+                    }
                     cofVersion = refreshCofAndReconcile(generation, cofVersion, expectedVersion = null)
                     delayBackoff(attempt)
                     attempt++
@@ -395,7 +406,15 @@ class AppearanceBakeCoordinator(
 
             if (response.status in 500..599) {
                 onBakeEvent("UpdateAvatarAppearance HTTP ${response.status} (attempt ${attempt + 1})")
-                if (attempt >= maxRetries) return
+                if (attempt >= maxRetries) {
+                    onBakeState(
+                        AppearanceSyncState.Failed(
+                            message = "Grid bake request failed (HTTP ${response.status}). Please try again.",
+                            retryable = true,
+                        ),
+                    )
+                    return
+                }
                 cofVersion = refreshCofAndReconcile(generation, cofVersion, expectedVersion = null)
                 delayBackoff(attempt)
                 attempt++
@@ -404,6 +423,12 @@ class AppearanceBakeCoordinator(
 
             if (response.status !in 200..299) {
                 onBakeEvent("UpdateAvatarAppearance non-retryable HTTP ${response.status}")
+                onBakeState(
+                    AppearanceSyncState.Failed(
+                        message = "Grid bake request failed (HTTP ${response.status}). Please try again.",
+                        retryable = true,
+                    ),
+                )
                 return
             }
 
@@ -426,6 +451,7 @@ class AppearanceBakeCoordinator(
 
             if (!versionMismatch && success != false) {
                 onBakeEvent("UpdateAvatarAppearance succeeded for cof_version=$cofVersion")
+                onBakeState(AppearanceSyncState.Succeeded("Appearance baked on grid"))
                 return
             }
 
@@ -433,7 +459,15 @@ class AppearanceBakeCoordinator(
                 "UpdateAvatarAppearance mismatch/retry (attempt ${attempt + 1}, sent=$cofVersion, " +
                     "expected=$expectedVersion, cof_version=$reportedCofVersion, error=$errorText)",
             )
-            if (attempt >= maxRetries) return
+            if (attempt >= maxRetries) {
+                onBakeState(
+                    AppearanceSyncState.Failed(
+                        message = errorText.takeIf { it.isNotBlank() } ?: "Grid bake request failed. Please try again.",
+                        retryable = true,
+                    ),
+                )
+                return
+            }
             val serverHint = expectedVersion ?: reportedCofVersion
             cofVersion = refreshCofAndReconcile(generation, cofVersion, expectedVersion = serverHint)
             delayBackoff(attempt)

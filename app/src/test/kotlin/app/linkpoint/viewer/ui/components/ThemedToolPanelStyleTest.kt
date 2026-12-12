@@ -39,6 +39,9 @@ class ThemedToolPanelStyleTest {
             NavChrome.COMPACT_DOCK,
             NavChrome.STARGATE_COMMAND,
             NavChrome.MAC_AQUA,
+            NavChrome.SWISS_GRID,
+            NavChrome.BRUTALIST,
+            NavChrome.CYBERPUNK,
         )
 
         for (layout in LayoutPacks.ALL) {
@@ -109,7 +112,7 @@ class ThemedToolPanelStyleTest {
 
                 val expectedSpine = when (layout.navChrome) {
                     NavChrome.LCARS_SPLIT_FRAME -> PanelSpineStyle.LCARS_ELBOW
-                    NavChrome.LEFT_RAIL -> PanelSpineStyle.ART_DECO_RULE
+                    NavChrome.LEFT_RAIL, NavChrome.SWISS_GRID -> PanelSpineStyle.ART_DECO_RULE
                     else -> PanelSpineStyle.NONE
                 }
                 assertEquals("${palette.key}×${layout.key} spine", expectedSpine, style.spine)
@@ -147,6 +150,7 @@ class ThemedToolPanelStyleTest {
                     NavChrome.BOTTOM_TERMINAL,
                     NavChrome.PIP_BOY,
                     NavChrome.WINAMP_CLASSIC,
+                    NavChrome.BRUTALIST,
                     -> PanelSubtitlePlacement.BELOW_HEADER
                     else -> PanelSubtitlePlacement.IN_HEADER
                 }
@@ -179,8 +183,8 @@ class ThemedToolPanelStyleTest {
     }
 
     @Test
-    fun themedToolPanelAppliesPaneTitleAndOptionalHeaderFocusAcrossAll17Packs() {
-        assertEquals(17, LayoutPacks.ALL.size)
+    fun themedToolPanelAppliesPaneTitleAndOptionalHeaderFocusAcrossAllPacks() {
+        assertEquals(21, LayoutPacks.ALL.size)
         val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
         val panelBody = src
             .substringAfter("fun ThemedToolPanel(")
@@ -195,7 +199,7 @@ class ThemedToolPanelStyleTest {
             panelBody.contains("headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current"),
         )
         assertTrue(
-            "ThemedToolPanel shared Surface must set paneTitle = title for all 17 NavChrome packs",
+            "ThemedToolPanel shared Surface must set paneTitle = title for all 21 NavChrome packs",
             panelBody.contains("semantics { paneTitle = title }"),
         )
         assertTrue(

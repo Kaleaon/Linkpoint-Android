@@ -539,10 +539,10 @@ fun WorldScreen(
     var prevActiveTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
     LaunchedEffect(activeTool) {
         if (activeTool != ActiveWorldTool.NONE) {
-            runCatching { activeDrawerFocusRequester.requestFocus() }
+            val _ = runCatching { activeDrawerFocusRequester.requestFocus() }
         } else if (prevActiveTool != ActiveWorldTool.NONE) {
             val restoreTarget = lastToolTriggerFocus ?: toolsMenuTriggerFocusRequester
-            runCatching { restoreTarget.requestFocus() }
+            val _ = runCatching { restoreTarget.requestFocus() }
         }
         prevActiveTool = activeTool
     }
@@ -1130,7 +1130,7 @@ fun WorldScreen(
                             android.Manifest.permission.RECORD_AUDIO,
                         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                         if (hasMic) {
-                            launch { runCatching { voice.rejoinActiveWithMicrophone() } }
+                            launch { val _ = runCatching { voice.rejoinActiveWithMicrophone() } }
                         } else {
                             activeTool = ActiveWorldTool.VOICE_MIXER
                         }

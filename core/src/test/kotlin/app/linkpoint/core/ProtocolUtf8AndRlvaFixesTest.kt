@@ -205,7 +205,7 @@ class ProtocolUtf8AndRlvaFixesTest {
 
         MiniFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
                 waitUntil { Msg.AgentWearablesRequest in sim.receivedIds }
@@ -275,7 +275,7 @@ class ProtocolUtf8AndRlvaFixesTest {
 
         MiniFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
                 // Mark empty outfit folder as loaded
@@ -336,7 +336,7 @@ class ProtocolUtf8AndRlvaFixesTest {
         val outfitId = UUID.randomUUID()
         MiniFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
                 session.setRlvaEnabled(true)

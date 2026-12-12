@@ -123,6 +123,7 @@ fun ChatScreen(host: ViewerHost) {
     }
     LaunchedEffect(activeSubView) {
         if (activeSubView == "local") {
+            host.backgroundNotifications.clearLocalChat()
             host.setActiveChatView(ActiveChatView.LocalChat)
         }
     }
@@ -458,6 +459,7 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
     }
     LaunchedEffect(openId, openSessionId) {
         val currentOpenId = openId
+        currentOpenId?.let { host.backgroundNotifications.clearPrivateIm(it) }
         host.setActiveChatView(
             if (currentOpenId != null) {
                 ActiveChatView.PrivateIm(peerId = currentOpenId, sessionId = openSessionId)
@@ -800,6 +802,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
     }
     LaunchedEffect(openGroupId) {
         val currentGroupId = openGroupId
+        currentGroupId?.let { host.backgroundNotifications.clearGroupChat(it) }
         host.setActiveChatView(
             if (currentGroupId != null) ActiveChatView.GroupChat(currentGroupId) else ActiveChatView.None,
         )

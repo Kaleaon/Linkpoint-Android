@@ -581,6 +581,10 @@ private fun Main(host: ViewerHost, state: ConnectionState) {
                 NavChrome.FRUTIGER_AERO -> FrutigerAeroShell(state = chromeState, content = shellBody)
                 NavChrome.PSP_XMB -> PspXmbShell(state = chromeState, content = shellBody)
                 NavChrome.MAC_AQUA -> MacAquaShell(state = chromeState, content = shellBody)
+                NavChrome.SWISS_GRID -> SwissGridShell(state = chromeState, content = shellBody)
+                NavChrome.BRUTALIST -> BrutalistShell(state = chromeState, content = shellBody)
+                NavChrome.SKEUOMORPH -> SkeuomorphShell(state = chromeState, content = shellBody)
+                NavChrome.CYBERPUNK -> CyberpunkShell(state = chromeState, content = shellBody)
             }
             }
         }
@@ -2816,7 +2820,7 @@ fun ScriptDialogCard(host: ViewerHost) {
         }
     }
     LaunchedEffect(dialog) {
-        runCatching { headerFocusRequester.requestFocus() }
+        val _ = runCatching { headerFocusRequester.requestFocus() }
     }
 
     val objectMuted = dialog.objectId in mutedIds ||

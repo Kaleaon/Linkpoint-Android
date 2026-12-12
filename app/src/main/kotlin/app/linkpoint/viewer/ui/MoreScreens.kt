@@ -65,6 +65,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.model.DisplayNameFormat
 import app.linkpoint.core.model.MuteEntry
@@ -80,6 +81,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
+import kotlinx.coroutines.launch
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -92,8 +94,10 @@ import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -1694,7 +1698,10 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
         if (loginUrl != null && status is LocalGridStatus.Hosting) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(loginUrl, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                ThemedButton(
+                ThemedEntityActionButton(
+                    actionLabel = stringResource(R.string.shell_more_copy),
+                    entityName = "Login URL",
+                    style = EntityActionButtonStyle.TEXT,
                     onClick = {
                         scope.launch {
                             clipboard.setClipEntry(
@@ -1703,15 +1710,15 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
                             clipboardNotice = "Copied local region login URL to clipboard"
                         }
                     },
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.shell_more_copy))
-                }
+                )
             }
             if (shareable && inviteCode != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.shell_more_invite_code, inviteCode), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    ThemedButton(
+                    ThemedEntityActionButton(
+                        actionLabel = stringResource(R.string.shell_more_copy),
+                        entityName = "Invite code",
+                        style = EntityActionButtonStyle.TEXT,
                         onClick = {
                             scope.launch {
                                 clipboard.setClipEntry(
@@ -1720,10 +1727,7 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
                                 clipboardNotice = "Copied local region invite code to clipboard"
                             }
                         },
-                        variant = ThemedButtonVariant.TEXT,
-                    ) {
-                        Text(stringResource(R.string.shell_more_copy))
-                    }
+                    )
                 }
                 Text(
                     stringResource(R.string.shell_more_add_this_login_url_as),

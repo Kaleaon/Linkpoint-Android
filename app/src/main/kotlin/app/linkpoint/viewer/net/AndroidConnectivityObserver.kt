@@ -106,7 +106,7 @@ class AndroidConnectivityObserver internal constructor(
             networkMonitor.setOnlineStatus(true)
         }
         if (switchedInterface || !wasOnline) {
-            runCatching {
+            val _ = runCatching {
                 Log.i(TAG, "Network ready (handover=$switchedInterface, gen=${networkMonitor.networkGeneration.value})")
             }
         }
@@ -122,7 +122,7 @@ class AndroidConnectivityObserver internal constructor(
                     reg.register(callback)
                     _isRegistered = true
                 }.onFailure { t ->
-                    runCatching { Log.w(TAG, "Unable to register default network callback", t) }
+                    val _ = runCatching { Log.w(TAG, "Unable to register default network callback", t) }
                 }
                 return
             }
@@ -132,7 +132,7 @@ class AndroidConnectivityObserver internal constructor(
                 manager.registerDefaultNetworkCallback(callback)
                 _isRegistered = true
             }.onFailure { t ->
-                runCatching { Log.w(TAG, "Unable to register default network callback", t) }
+                val _ = runCatching { Log.w(TAG, "Unable to register default network callback", t) }
             }
         }
     }
@@ -144,14 +144,14 @@ class AndroidConnectivityObserver internal constructor(
             _isRegistered = false
             val reg = registrar
             if (reg != null) {
-                runCatching { reg.unregister(callback) }
+                val _ = runCatching { reg.unregister(callback) }
                 return
             }
             val manager = cm ?: return
             runCatching {
                 manager.unregisterNetworkCallback(callback)
             }.onFailure { t ->
-                runCatching { Log.w(TAG, "Unable to unregister default network callback", t) }
+                val _ = runCatching { Log.w(TAG, "Unable to unregister default network callback", t) }
             }
         }
     }

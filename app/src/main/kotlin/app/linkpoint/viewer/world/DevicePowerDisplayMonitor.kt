@@ -88,7 +88,7 @@ class DevicePowerDisplayMonitor(
             addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(Intent.ACTION_BATTERY_CHANGED)
         }
-        runCatching {
+        val _ = runCatching {
             ContextCompat.registerReceiver(
                 appContext,
                 powerReceiver,
@@ -99,7 +99,7 @@ class DevicePowerDisplayMonitor(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val listener = thermalListener
             if (listener != null) {
-                runCatching {
+                val _ = runCatching {
                     powerManager?.addThermalStatusListener(appContext.mainExecutor, listener)
                 }
             }
@@ -110,12 +110,12 @@ class DevicePowerDisplayMonitor(
     fun stop() {
         if (!started) return
         started = false
-        runCatching { displayManager?.unregisterDisplayListener(displayListener) }
-        runCatching { appContext.unregisterReceiver(powerReceiver) }
+        val _ = runCatching { displayManager?.unregisterDisplayListener(displayListener) }
+        val _ = runCatching { appContext.unregisterReceiver(powerReceiver) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val listener = thermalListener
             if (listener != null) {
-                runCatching { powerManager?.removeThermalStatusListener(listener) }
+                val _ = runCatching { powerManager?.removeThermalStatusListener(listener) }
             }
         }
     }
