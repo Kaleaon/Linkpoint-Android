@@ -449,7 +449,7 @@ fun LoadUrlCautionModal(
 
                 launchError?.let { errMsg ->
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = MaterialTheme.shapes.small,
                         color = cs.errorContainer,
                         contentColor = cs.onErrorContainer,
                         modifier = Modifier
@@ -838,7 +838,7 @@ private fun NotificationCard(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (item.isActive) 1f else 0.65f)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .then(
                 if (isUnread) {
                     Modifier.clickable { host.session.markNotificationRead(item.id) }
