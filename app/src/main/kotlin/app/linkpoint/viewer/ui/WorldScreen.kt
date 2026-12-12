@@ -173,6 +173,7 @@ import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -1290,7 +1291,13 @@ fun WorldScreen(
                 dt = dt,
                 decoupledTurnActive = abs(activeTurnRate) > ANALOG_TURN_THRESHOLD || stepTurn != 0,
             )
-            val activeZoomRate = if (abs(curAxes.zoomDelta) > 0.01f) curAxes.zoomDelta else uiZoom
+            val currentScriptControls = host.session.scriptControls.value
+            val activeZoomRate = resolveActiveZoomRate(
+                axes = curAxes,
+                uiZoom = uiZoom,
+                isMouselook = activeCamMode == CameraMode.MOUSELOOK,
+                scriptControls = currentScriptControls,
+            )
             if (abs(activeZoomRate) > 0.01f) {
                 renderer.cameraRig.zoom(-activeZoomRate * 12f * dt)
             }
@@ -1357,7 +1364,7 @@ fun WorldScreen(
                 hardwarePrimaryFire = curAxes.primaryFire,
                 rightTriggerPressed = curAxes.rightTriggerPressed,
                 isMouselook = isMouselook,
-                scriptControls = host.session.scriptControls.value,
+                scriptControls = currentScriptControls,
             )
             val hasInput = fwd != 0 || strafe != 0 || vertical != 0 || explicitTurn != 0 || primaryFireActive
             val stateChanged = fwd != lastFwd ||
@@ -4251,6 +4258,20 @@ internal fun resolvePrimaryFireActive(
     hardwarePrimaryFire ||
     ((isMouselook || scriptControls.hasButtonCapture) && rightTriggerPressed)
 
+internal fun resolveActiveZoomRate(
+    axes: InputAxesState,
+    uiZoom: Float,
+    isMouselook: Boolean,
+    scriptControls: ScriptControlState,
+): Float {
+    val hardwareZoomDelta = if (isMouselook || scriptControls.hasButtonCapture) {
+        axes.zoomDeltaWithoutRightTrigger
+    } else {
+        axes.zoomDelta
+    }
+    return if (abs(hardwareZoomDelta) > 0.01f) hardwareZoomDelta else uiZoom
+}
+
 @Composable
 private fun ContextualFireButton(
     pressed: Boolean,
@@ -4280,10 +4301,18 @@ private fun ContextualFireButton(
             .testTag("world_fire_button")
             .pointerInput(Unit) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
                     latestOnPressedChanged(true)
                     try {
-                        waitForUpOrCancellation()
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            change.consume()
+                            if (!change.pressed) {
+                                break
+                            }
+                        }
                     } finally {
                         latestOnPressedChanged(false)
                     }
