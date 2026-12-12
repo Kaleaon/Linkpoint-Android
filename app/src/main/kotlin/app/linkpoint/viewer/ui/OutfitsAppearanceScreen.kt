@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.WearOutfitResult
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
@@ -114,13 +115,15 @@ internal fun resolveWornAttachmentLabel(
 internal suspend fun executeOutfitWearAction(
     folderName: String,
     replace: Boolean,
-    action: suspend () -> Boolean,
+    action: suspend () -> Any,
 ): String = try {
-    val ok = action()
-    if (ok) {
-        if (replace) "Wearing $folderName" else "Added $folderName"
-    } else {
-        "Blocked by RLVa"
+    when (val res = action()) {
+        is WearOutfitResult.Applied -> if (replace) "Wearing $folderName" else "Added $folderName"
+        is WearOutfitResult.BlockedByRlva -> res.message
+        is WearOutfitResult.Failed -> res.message
+        true -> if (replace) "Wearing $folderName" else "Added $folderName"
+        false -> "Blocked by RLVa"
+        else -> if (replace) "Could not wear $folderName" else "Could not add $folderName"
     }
 } catch (e: CancellationException) {
     throw e
@@ -370,7 +373,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                             onClick = {
                                 scope.launch {
                                     status = executeOutfitWearAction(folder.name, replace = true) {
-                                        host.session.wearOutfitFolder(folder.id, replace = true)
+                                        host.session.wearOutfitFolderResult(folder.id, replace = true)
                                     }
                                 }
                             },
@@ -381,7 +384,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                             onClick = {
                                 scope.launch {
                                     status = executeOutfitWearAction(folder.name, replace = false) {
-                                        host.session.wearOutfitFolder(folder.id, replace = false)
+                                        host.session.wearOutfitFolderResult(folder.id, replace = false)
                                     }
                                 }
                             },
@@ -532,13 +535,18 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             initialName = pendingRename.name,
             onDismiss = { renameTarget = null },
             onRename = { newName ->
-                try {
-                    host.session.renameInventoryFolder(pendingRename.id, newName)
-                    status = "Renamed outfit to \"$newName\""
-                } catch (e: Exception) {
-                    status = e.message?.takeIf { it.isNotBlank() } ?: "Rename failed"
-                }
+                val target = pendingRename
                 renameTarget = null
+                scope.launch {
+                    try {
+                        host.session.renameInventoryFolderAsync(target.id, newName)
+                        status = "Renamed outfit to \"$newName\""
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        status = e.message?.takeIf { it.isNotBlank() } ?: "Could not rename outfit"
+                    }
+                }
             },
         )
     }
@@ -552,14 +560,19 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             confirmButton = {
                 ThemedButton(
                     onClick = {
-                        try {
-                            host.session.purgeInventoryFolder(pendingDelete.id)
-                            host.session.removeInventoryFolder(pendingDelete.id)
-                            status = "Deleted outfit \"${pendingDelete.name}\""
-                        } catch (e: Exception) {
-                            status = e.message?.takeIf { it.isNotBlank() } ?: "Delete failed"
-                        }
+                        val target = pendingDelete
                         deleteTarget = null
+                        scope.launch {
+                            try {
+                                host.session.purgeInventoryFolderAsync(target.id)
+                                host.session.removeInventoryFolderAsync(target.id)
+                                status = "Deleted outfit \"${target.name}\""
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                status = e.message?.takeIf { it.isNotBlank() } ?: "Could not delete outfit \"${target.name}\""
+                            }
+                        }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("delete_outfit_confirm"),
                 ) { Text(stringResource(R.string.settings_outfits_appearance_delete_2)) }
