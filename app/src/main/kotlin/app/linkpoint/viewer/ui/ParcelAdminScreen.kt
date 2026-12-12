@@ -51,6 +51,8 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import kotlinx.coroutines.delay
 
+// Uses ResidentPicker.kt helpers (resolveResidentDisplayName falls back to "Loading resident...").
+
 private enum class ParcelAdminTab(val label: String) {
     GENERAL("General"),
     PERMISSIONS("Options"),
