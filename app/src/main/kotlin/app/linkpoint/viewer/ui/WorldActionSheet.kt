@@ -18,12 +18,14 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventSeat
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -199,6 +202,7 @@ fun WorldActionSheet(
     var showDetails by remember(hit) { mutableStateOf(false) }
     var showBuyConfirm by remember(hit) { mutableStateOf(false) }
     var showDeleteConfirm by remember(hit) { mutableStateOf(false) }
+    var showPermanentDeleteDialog by remember(hit) { mutableStateOf(false) }
     var showEdit by remember(hit) { mutableStateOf(false) }
     var editName by remember(hit, props?.name) { mutableStateOf(props?.name?.ifBlank { displayName } ?: displayName) }
     var editDesc by remember(hit, props?.description) { mutableStateOf(props?.description.orEmpty()) }
@@ -475,6 +479,7 @@ fun WorldActionSheet(
                         showDetails = !showDetails
                         if (showDetails) {
                             showBuyConfirm = false
+                            showDeleteConfirm = false
                             showEdit = false
                             session.requestObjectProperties(obj.localId, targetId, force = props == null)
                         }
@@ -515,6 +520,7 @@ fun WorldActionSheet(
                         onClick = {
                             showDetails = false
                             showBuyConfirm = false
+                            showDeleteConfirm = false
                             showEdit = false
                             host.openPaymentModal(
                                 PaymentTarget.InWorldObject(
@@ -536,6 +542,7 @@ fun WorldActionSheet(
                         showEdit = !showEdit
                         showDetails = false
                         showBuyConfirm = false
+                        showDeleteConfirm = false
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_edit"),
                 )
@@ -561,10 +568,36 @@ fun WorldActionSheet(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take"),
                 )
                 ThemedHudChip(
+                    label = "Take Copy",
+                    icon = Icons.Filled.ContentCopy,
+                    onClick = {
+                        session.takeCopyObject(obj.localId)
+                        statusMsg = "Take Copy request sent"
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take_copy"),
+                )
+                ThemedHudChip(
+                    label = "Return",
+                    icon = Icons.AutoMirrored.Filled.Undo,
+                    onClick = {
+                        session.returnObject(obj.localId)
+                        statusMsg = "Return request sent"
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_return"),
+                )
+                ThemedHudChip(
                     label = "Delete",
                     icon = Icons.Filled.Delete,
+                    checked = showDeleteConfirm,
                     accent = cs.error,
-                    onClick = { showDeleteConfirm = true },
+                    onClick = {
+                        showDeleteConfirm = !showDeleteConfirm
+                        if (showDeleteConfirm) {
+                            showDetails = false
+                            showBuyConfirm = false
+                            showEdit = false
+                        }
+                    },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_delete"),
                 )
                 if (targetId != null) {
@@ -601,6 +634,62 @@ fun WorldActionSheet(
                     showBuyConfirm = false
                 },
             )
+        }
+
+        // Inline Delete confirmation drawer
+        if (showDeleteConfirm && !hit.isAvatar) {
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            Surface(
+                color = cs.errorContainer.copy(alpha = 0.6f),
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth().testTag("world_delete_confirm_drawer"),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.world_world_action_delete_title, displayName),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = cs.onErrorContainer,
+                    )
+                    Text(
+                        stringResource(R.string.world_world_action_delete_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onErrorContainer,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ThemedButton(
+                            onClick = {
+                                showDeleteConfirm = false
+                                session.trashObject(obj.localId)
+                                statusMsg = "Move to Trash request sent"
+                                onDismiss()
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_delete_move_to_trash"),
+                        ) { Text(stringResource(R.string.world_world_action_move_to_trash)) }
+                        ThemedButton(
+                            onClick = {
+                                showDeleteConfirm = false
+                                showPermanentDeleteDialog = true
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = cs.error,
+                                contentColor = cs.onError,
+                            ),
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_delete_permanently"),
+                        ) { Text(stringResource(R.string.world_world_action_delete_permanently)) }
+                        ThemedButton(
+                            onClick = { showDeleteConfirm = false },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_delete_cancel"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) { Text(stringResource(R.string.world_world_action_cancel)) }
+                    }
+                }
+            }
         }
 
         // Inline Object Details inspection section
@@ -705,17 +794,17 @@ fun WorldActionSheet(
         }
     }
 
-    if (showDeleteConfirm && !hit.isAvatar) {
+    if (showPermanentDeleteDialog && !hit.isAvatar) {
         ConfirmDestructiveDialog(
             title = stringResource(R.string.world_confirm_delete_object_title),
             message = stringResource(R.string.world_confirm_delete_object_message, displayName),
             confirmLabel = stringResource(R.string.world_confirm_delete_action),
             onConfirm = {
-                showDeleteConfirm = false
+                showPermanentDeleteDialog = false
                 session.deleteObject(obj.localId)
                 onDismiss()
             },
-            onDismiss = { showDeleteConfirm = false },
+            onDismiss = { showPermanentDeleteDialog = false },
             confirmTestTag = "world_action_delete_confirm",
         )
     }
