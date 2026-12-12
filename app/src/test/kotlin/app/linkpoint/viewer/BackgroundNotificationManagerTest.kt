@@ -5,6 +5,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
@@ -26,6 +27,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.util.UUID
 
 class BackgroundNotificationManagerTest {
@@ -400,6 +402,7 @@ class BackgroundNotificationManagerTest {
         val cases = listOf(
             NotificationDeepLink(NotificationDestination.PRIVATE_IM, peerId, "Alice Resident"),
             NotificationDeepLink(NotificationDestination.GROUP_CHAT, groupId, "Builders Guild"),
+            NotificationDeepLink(NotificationDestination.GROUP_CHAT, groupId, "Builders Guild", showNotices = true),
             NotificationDeepLink(NotificationDestination.LOCAL_CHAT, null, "Local Chat"),
             NotificationDeepLink(NotificationDestination.WORLD_ALERTS, null, "World Alerts"),
         )
@@ -410,6 +413,7 @@ class BackgroundNotificationManagerTest {
                 destination = extras[NotificationDeepLink.EXTRA_DESTINATION],
                 targetId = extras[NotificationDeepLink.EXTRA_TARGET_ID],
                 displayName = extras[NotificationDeepLink.EXTRA_DISPLAY_NAME],
+                showNotices = extras[NotificationDeepLink.EXTRA_SHOW_NOTICES],
             )
             assertEquals(original, parsed)
         }
@@ -424,5 +428,160 @@ class BackgroundNotificationManagerTest {
         assertEquals(NotificationDestination.PRIVATE_IM, malformed!!.destination)
         assertNull(malformed.targetId)
         assertEquals("Alice", malformed.displayName)
+    }
+
+    @Test
+    fun `group notices post under GROUP_CHAT with notice deep link, deduplicate, and respect foreground, DND, and toggle`() {
+        val foreground = MutableStateFlow(false)
+        val notifyGroup = MutableStateFlow(true)
+        val (manager, poster, session) = createTestFixture(
+            appInForeground = foreground,
+            notifyGroupChat = notifyGroup,
+        )
+        val groupId = UUID.randomUUID()
+        val notice1 = GroupNotice(
+            id = UUID.randomUUID(),
+            groupId = groupId,
+            groupName = "Builders Brewery",
+            senderName = "Host",
+            subject = "Class Starting",
+            body = "Join us in the sandbox now",
+            timestampMs = 10_000L,
+        )
+
+        manager.onIncomingGroupNotice(notice1)
+        // Duplicate notice with same ID must be ignored
+        manager.onIncomingGroupNotice(notice1)
+
+        val card = poster.postedConversations.values.single()
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, card.channel)
+        assertEquals("Builders Brewery", card.title)
+        assertEquals(1, card.totalUnreadCount)
+        assertEquals(listOf("Host: [Notice] Class Starting — Join us in the sandbox now"), card.inboxLines)
+        assertEquals(
+            NotificationDeepLink(
+                destination = NotificationDestination.GROUP_CHAT,
+                targetId = groupId,
+                displayName = "Builders Brewery",
+                showNotices = true,
+            ),
+            card.deepLink,
+        )
+        assertNotNull(poster.latestSummary)
+        assertEquals(1, poster.latestSummary!!.totalUnreadCount)
+        assertEquals(card.deepLink, poster.latestSummary!!.deepLink)
+
+        // Do Not Disturb suppresses incoming group notices
+        session.setDoNotDisturb(true)
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders Brewery",
+                senderName = "Host",
+                subject = "DND Notice",
+                body = "Should be suppressed",
+                timestampMs = 11_000L,
+            ),
+        )
+        assertEquals(1, poster.postedConversations.values.single().totalUnreadCount)
+
+        // notifyGroupChat = false suppresses incoming group notices
+        session.setDoNotDisturb(false)
+        notifyGroup.value = false
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders Brewery",
+                senderName = "Host",
+                subject = "Muted Notice",
+                body = "Should also be suppressed",
+                timestampMs = 12_000L,
+            ),
+        )
+        assertEquals(1, poster.postedConversations.values.single().totalUnreadCount)
+
+        // Foreground suppresses incoming group notices
+        notifyGroup.value = true
+        foreground.value = true
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders Brewery",
+                senderName = "Host",
+                subject = "Foreground Notice",
+                body = "Suppressed in foreground",
+                timestampMs = 13_000L,
+            ),
+        )
+        assertEquals(1, poster.postedConversations.values.single().totalUnreadCount)
+
+        // Backgrounded again with placeholder group name "—" falls back cleanly to "Group"
+        foreground.value = false
+        val secondGroupId = UUID.randomUUID()
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = secondGroupId,
+                groupName = "—",
+                senderName = "",
+                subject = "",
+                body = "",
+                timestampMs = 0L,
+            ),
+        )
+        val fallbackCard = poster.postedConversations.values.first { it.deepLink.targetId == secondGroupId }
+        assertEquals("Group", fallbackCard.title)
+        assertEquals(listOf("Group: [Group Notice]"), fallbackCard.inboxLines)
+        assertEquals(1_700_000_000_000L, fallbackCard.latestTimestampMs)
+    }
+
+    @Test
+    fun `channel registration deletes legacy duplicate channels before creating the four canonical channels`() {
+        val events = mutableListOf<String>()
+        registerChannelsAndDeleteLegacy(
+            deleteChannel = { id ->
+                events += "delete:$id"
+                if (id == "groupChat") throw IllegalStateException("Simulated OEM failure")
+            },
+            createChannel = { ch -> events += "create:${ch.channelId}" },
+        )
+
+        assertEquals(
+            listOf(
+                "delete:localChat",
+                "delete:groupChat",
+                "delete:privateIM",
+                "create:private_im",
+                "create:group_chat",
+                "create:local_chat",
+                "create:world_alerts",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun `app wiring uses BackgroundNotificationManager exclusively with no legacy notification stack references`() {
+        fun resolveAppFile(relativePath: String): File {
+            val direct = File(relativePath)
+            return if (direct.exists()) direct else File("app/$relativePath")
+        }
+
+        val manifest = resolveAppFile("src/main/AndroidManifest.xml").readText()
+        assertTrue(manifest.contains("android.permission.POST_NOTIFICATIONS"))
+
+        val mainActivity = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/MainActivity.kt").readText()
+        assertTrue(mainActivity.contains("NotificationDeepLink.parseFromIntent"))
+        assertTrue(mainActivity.contains("host.handleNotificationDeepLink"))
+        assertFalse(mainActivity.contains("viewer.notifications"))
+
+        val viewerHost = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        assertTrue(viewerHost.contains("backgroundNotifications.start()"))
+        assertTrue(viewerHost.contains("backgroundNotifications.onIncomingGroupNotice(notice)"))
+        assertTrue(viewerHost.contains("backgroundNotifications.cancelAllBackgroundNotifications()"))
+        assertFalse(viewerHost.contains("viewer.notifications"))
     }
 }

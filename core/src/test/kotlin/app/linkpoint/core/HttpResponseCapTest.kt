@@ -9,15 +9,6 @@ import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.effectiveResponseCap
 import app.linkpoint.core.net.readBoundedBytes
 import com.sun.net.httpserver.HttpServer
-import java.io.ByteArrayInputStream
-import java.io.FilterInputStream
-import java.io.IOException
-import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.ServerSocket
-import java.nio.file.Files
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,6 +23,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.FilterInputStream
+import java.io.IOException
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.nio.file.Files
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 class HttpResponseCapTest {
 
@@ -257,8 +257,7 @@ class HttpResponseCapTest {
                 lastCap = maxResponseBytes
                 return HttpResponse(200, ByteArray(1024) { 1 })
             }
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(200, ByteArray(0))
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(200, ByteArray(0))
         }
         val tmpDir = Files.createTempDirectory("caching-http-cap-test").toFile()
         try {
@@ -319,6 +318,62 @@ class HttpResponseCapTest {
                 assertTrue("Expected IOException, got $failure", failure is IOException)
             } finally {
                 scope.cancel()
+            }
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun oversizedRepliesThrowHttpResponseTooLargeExceptionAndCapsAllowsLargeLlsd(): Unit = runBlocking {
+        // Verify readBoundedBytes throws HttpResponseTooLargeException with metadata
+        val declaredErr = assertThrowsSuspend<app.linkpoint.core.net.HttpResponseTooLargeException>("declaredLength > maxBytes") {
+            readBoundedBytes(ByteArrayInputStream(ByteArray(32)), declaredLength = 200_000L, maxBytes = 64 * 1024)
+        }
+        assertEquals(64 * 1024, declaredErr.maxBytes)
+        assertEquals(200_000L, declaredErr.declaredLength)
+
+        val streamErr = assertThrowsSuspend<app.linkpoint.core.net.HttpResponseTooLargeException>("streaming overflow") {
+            readBoundedBytes(ByteArrayInputStream(ByteArray(80 * 1024)), declaredLength = -1L, maxBytes = 64 * 1024)
+        }
+        assertEquals(64 * 1024, streamErr.maxBytes)
+
+        // Verify Caps.fetchWithFeatures succeeds on a > 1 MiB LLSD capability reply and rejects over cap
+        val bigValue = "x".repeat(1_200_000)
+        val llsdPayload = (
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><llsd><map>" +
+                "<key>EventQueueGet</key><string>http://127.0.0.1/eq</string>" +
+                "<key>SimulatorFeatures</key><map><key>LargeBlob</key><string>$bigValue</string></map>" +
+                "</map></llsd>"
+            ).toByteArray(Charsets.UTF_8)
+        assertTrue(llsdPayload.size > 1 * 1024 * 1024)
+
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        try {
+            server.createContext("/seed") { ex ->
+                ex.responseHeaders.add("Content-Type", "application/llsd+xml")
+                ex.sendResponseHeaders(200, llsdPayload.size.toLong())
+                ex.responseBody.use { it.write(llsdPayload) }
+            }
+            server.start()
+            val seedUrl = "http://127.0.0.1:${server.address.port}/seed"
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+
+            val seedResult = app.linkpoint.core.net.Caps.fetchWithFeatures(
+                http = http,
+                seedUrl = seedUrl,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            assertEquals("http://127.0.0.1/eq", seedResult.caps["EventQueueGet"])
+            assertEquals(bigValue.length, (seedResult.simulatorFeatures?.get("LargeBlob") as? String)?.length)
+
+            assertThrowsSuspend<app.linkpoint.core.net.HttpResponseTooLargeException>("seed > custom cap") {
+                app.linkpoint.core.net.Caps.fetchWithFeatures(
+                    http = http,
+                    seedUrl = seedUrl,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                    maxResponseBytes = 512 * 1024,
+                )
             }
         } finally {
             server.stop(0)

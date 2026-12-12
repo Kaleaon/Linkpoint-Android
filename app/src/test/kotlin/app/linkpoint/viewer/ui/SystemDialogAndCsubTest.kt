@@ -234,6 +234,16 @@ class SystemDialogAndCsubTest {
             assertEquals(before, registry.activeSubView(screen))
         }
 
+        // Removed redundant shape/studio sub-views must be rejected.
+        registry.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "appearance")
+        registry.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "shape")
+        registry.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "studio")
+        assertEquals("appearance", registry.activeSubView(ScreenSubViewRegistry.SCREEN_OUTFITS))
+        assertEquals(
+            listOf("outfits", "appearance"),
+            registry.entriesFor(ScreenSubViewRegistry.SCREEN_OUTFITS).map { it.id },
+        )
+
         registry.reset()
         assertEquals("local", registry.activeSubView(ScreenSubViewRegistry.SCREEN_CHAT))
         assertEquals("avatar", registry.activeSubView(ScreenSubViewRegistry.SCREEN_RADAR))

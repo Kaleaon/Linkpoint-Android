@@ -202,7 +202,7 @@ class ReconnectBackoffAndBatteryControlsTest {
 
         val settingsSrc = File(
             rootDir,
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationsAndConnectionSettingsSection.kt",
         ).readText()
         assertTrue(settingsSrc.contains("host.keepWifiOn"))
         assertTrue(settingsSrc.contains("host.setKeepWifiOn"))
@@ -214,6 +214,19 @@ class ReconnectBackoffAndBatteryControlsTest {
         assertFalse(
             "Must not launch ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS (Google Play policy)",
             settingsSrc.contains("ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"),
+        )
+
+        val graphicsSrc = File(
+            rootDir,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
+        ).readText()
+        assertFalse(
+            "GraphicsSettingsSection must not contain Wi-Fi keep-awake toggle",
+            graphicsSrc.contains("settings_keep_wifi_on_toggle"),
+        )
+        assertFalse(
+            "GraphicsSettingsSection must not contain battery optimization row",
+            graphicsSrc.contains("settings_battery_optimization_row"),
         )
     }
 
