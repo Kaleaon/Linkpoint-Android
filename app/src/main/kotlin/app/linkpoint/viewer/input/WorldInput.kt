@@ -610,6 +610,7 @@ data class InputAxesState(
     val lookYaw: Float = 0f,
     val lookPitch: Float = 0f,
     val zoomDelta: Float = 0f,
+    val zoomDeltaWithoutRightTrigger: Float = 0f,
     val primaryFire: Boolean = false,
     val rightTriggerPressed: Boolean = false,
     val hardwareActive: Boolean = false,
@@ -1289,8 +1290,12 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         val l2Action = cfg.actionForGamepadButton(KeyEvent.KEYCODE_BUTTON_L2)
         val r2Action = cfg.actionForGamepadButton(KeyEvent.KEYCODE_BUTTON_R2)
         var zoom = 0f
+        var zoomWithoutRightTrigger = 0f
         if (r2Action == WorldAction.ZOOM_IN) zoom += rightTrigger
-        if (l2Action == WorldAction.ZOOM_OUT) zoom -= leftTrigger
+        if (l2Action == WorldAction.ZOOM_OUT) {
+            zoom -= leftTrigger
+            zoomWithoutRightTrigger -= leftTrigger
+        }
 
         if (WorldAction.STRAFE_LEFT in heldActions) strafe += 1f
         if (WorldAction.STRAFE_RIGHT in heldActions) strafe -= 1f
@@ -1303,7 +1308,15 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         if (WorldAction.ORBIT_UP in heldActions) lookPitch += 1f * cfg.lookSensitivity
         if (WorldAction.ORBIT_DOWN in heldActions) lookPitch -= 1f * cfg.lookSensitivity
         if (WorldAction.ZOOM_IN in heldActions && (r2Action != WorldAction.ZOOM_IN || rightTrigger <= 0.1f)) zoom += 1f
-        if (WorldAction.ZOOM_OUT in heldActions && (l2Action != WorldAction.ZOOM_OUT || leftTrigger <= 0.1f)) zoom -= 1f
+        val nonRightTriggerZoomInHeld = WorldAction.ZOOM_IN in heldActions &&
+            (r2Action != WorldAction.ZOOM_IN || WorldAction.ZOOM_IN in heldKeyboardChords)
+        if (nonRightTriggerZoomInHeld) {
+            zoomWithoutRightTrigger += 1f
+        }
+        if (WorldAction.ZOOM_OUT in heldActions && (l2Action != WorldAction.ZOOM_OUT || leftTrigger <= 0.1f)) {
+            zoom -= 1f
+            zoomWithoutRightTrigger -= 1f
+        }
 
         val recentHw = (System.currentTimeMillis() - lastHardwareMs) < 10_000L
         val isHardwareActive = recentHw || _connectedGamepads.value.isNotEmpty()
@@ -1316,6 +1329,7 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
             lookYaw = lookYaw.coerceIn(-3f, 3f),
             lookPitch = lookPitch.coerceIn(-3f, 3f),
             zoomDelta = zoom.coerceIn(-1f, 1f),
+            zoomDeltaWithoutRightTrigger = zoomWithoutRightTrigger.coerceIn(-1f, 1f),
             primaryFire = WorldAction.PRIMARY_FIRE in heldActions,
             rightTriggerPressed = r2AxisHeld || KeyEvent.KEYCODE_BUTTON_R2 in digitalHeldPadButtons || rightTrigger >= 0.55f,
             hardwareActive = isHardwareActive,

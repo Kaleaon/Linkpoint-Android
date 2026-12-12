@@ -50,6 +50,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
@@ -78,6 +79,7 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.StopCircle
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Vibration
@@ -135,6 +137,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -150,6 +153,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.isVisible
@@ -172,7 +176,9 @@ import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -185,6 +191,7 @@ import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -452,6 +459,7 @@ fun WorldScreen(
     val scriptControls by host.session.scriptControls.collectAsState()
     var touchFirePressed by remember { mutableStateOf(false) }
     val isFlying by host.session.isFlying.collectAsState()
+    val alwaysRun by host.session.alwaysRun.collectAsState()
     val parcelAllowsFly by host.session.parcelAllowsFly.collectAsState()
     val quickTouch by host.quickTouchEnabled.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
@@ -555,7 +563,7 @@ fun WorldScreen(
     LaunchedEffect(activeTool) {
         if (activeTool != ActiveWorldTool.NONE) {
             val _ = runCatching { activeDrawerFocusRequester.requestFocus() }
-        } else if (prevActiveTool != ActiveWorldTool.NONE) {
+        } else if (prevActiveTool != ActiveWorldTool.NONE && !showSnapshotPreview) {
             val restoreTarget = lastToolTriggerFocus ?: toolsMenuTriggerFocusRequester
             val _ = runCatching { restoreTarget.requestFocus() }
         }
@@ -912,9 +920,42 @@ fun WorldScreen(
         }
     }
 
+    var stepFwd by remember { mutableIntStateOf(0) }
+    var stepStrafe by remember { mutableIntStateOf(0) }
+    var stepTurn by remember { mutableIntStateOf(0) }
+    var stepUp by remember { mutableIntStateOf(0) }
+    var fwdStepJob by remember { mutableStateOf<Job?>(null) }
+    var strafeStepJob by remember { mutableStateOf<Job?>(null) }
+    var turnStepJob by remember { mutableStateOf<Job?>(null) }
+    var upStepJob by remember { mutableStateOf<Job?>(null) }
+
+    fun haltWorldInputs() {
+        fwdStepJob?.cancel()
+        fwdStepJob = null
+        strafeStepJob?.cancel()
+        strafeStepJob = null
+        turnStepJob?.cancel()
+        turnStepJob = null
+        upStepJob?.cancel()
+        upStepJob = null
+        stepFwd = 0
+        stepStrafe = 0
+        stepTurn = 0
+        stepUp = 0
+        touchFirePressed = false
+        touchJoystickState = TouchJoystickState.NEUTRAL
+        host.worldInput.clearHeld()
+        host.session.haltMovement()
+    }
+
     val owner = LocalLifecycleOwner.current
+    var isLifecycleResumed by remember(owner) {
+        mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    val isWorldResumed = isActive && isLifecycleResumed
     DisposableEffect(owner, isActive, renderer, keepWorldInBackground, batterySaver) {
         fun syncActiveState(resumed: Boolean) {
+            isLifecycleResumed = resumed
             val shouldRenderVisible = isActive && resumed
             val shouldWarmInBackground = !isActive && resumed && keepWorldInBackground && !batterySaver
             host.worldInput.worldActive = shouldRenderVisible
@@ -922,8 +963,7 @@ fun WorldScreen(
                 host.worldInput.viewportFocused = viewportHoldsFocus
                 renderer.start()
             } else {
-                host.worldInput.clearHeld()
-                host.session.haltMovement()
+                haltWorldInputs()
                 diagnosticPickMode = false
                 renderer.diagnosticPickMode = false
                 if (shouldWarmInBackground) {
@@ -944,8 +984,7 @@ fun WorldScreen(
         onDispose {
             owner.lifecycle.removeObserver(obs)
             host.worldInput.worldActive = false
-            host.worldInput.clearHeld()
-            host.session.haltMovement()
+            haltWorldInputs()
             renderer.stop()
         }
     }
@@ -956,8 +995,7 @@ fun WorldScreen(
             host.worldInput.worldActive = false
             host.worldInput.overlayOpen = false
             host.worldInput.viewportFocused = true
-            host.worldInput.clearHeld()
-            host.session.haltMovement()
+            haltWorldInputs()
             renderer.diagnosticPickMode = false
             renderer.onDiagnosticPick = null
             renderer.onWorldPick = null
@@ -1010,14 +1048,6 @@ fun WorldScreen(
     LaunchedEffect(pitchUpPressed) { if (pitchUpPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
     LaunchedEffect(pitchDownPressed) { if (pitchDownPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
 
-    var stepFwd by remember { mutableIntStateOf(0) }
-    var stepStrafe by remember { mutableIntStateOf(0) }
-    var stepTurn by remember { mutableIntStateOf(0) }
-    var stepUp by remember { mutableIntStateOf(0) }
-    var fwdStepJob by remember { mutableStateOf<Job?>(null) }
-    var strafeStepJob by remember { mutableStateOf<Job?>(null) }
-    var turnStepJob by remember { mutableStateOf<Job?>(null) }
-    var upStepJob by remember { mutableStateOf<Job?>(null) }
     val decoupledYawState = remember(host.session) { DecoupledYawAccumulator(host.session.bodyYawRadians) }
     LaunchedEffect(isSeated, isFlying) {
         if (isSeated || !isFlying) {
@@ -1073,10 +1103,10 @@ fun WorldScreen(
     }
 
     // Ensure rapid hardware nav-key taps (ACTION_DOWN + ACTION_UP between ticks) always produce a crisp step/turn.
-    LaunchedEffect(host.worldInput, isActive, renderer) {
-        if (!isActive) return@LaunchedEffect
+    LaunchedEffect(host.worldInput, isWorldResumed, renderer) {
+        if (!isWorldResumed) return@LaunchedEffect
         host.worldInput.movementPulses.collect { action ->
-            when (action) {
+            when (remapHardwareMovementPulseForCameraMode(renderer.cameraRig.mode, action)) {
                 WorldAction.MOVE_FORWARD -> pulseForwardStep(1, durationMs = KEY_TAP_PULSE_MS)
                 WorldAction.MOVE_BACKWARD -> pulseForwardStep(-1, durationMs = KEY_TAP_PULSE_MS)
                 WorldAction.STRAFE_LEFT -> pulseStrafeStep(1, durationMs = KEY_TAP_PULSE_MS)
@@ -1091,8 +1121,8 @@ fun WorldScreen(
     }
 
     // Discrete one-shot hardware keyboard & gamepad actions (Standard SL defaults, editable in Settings).
-    LaunchedEffect(host.worldInput, isActive, renderer) {
-        if (!isActive) return@LaunchedEffect
+    LaunchedEffect(host.worldInput, isWorldResumed, renderer) {
+        if (!isWorldResumed) return@LaunchedEffect
         host.worldInput.actions.collect { action ->
             when (action) {
                 WorldAction.TOGGLE_FLY -> {
@@ -1210,19 +1240,9 @@ fun WorldScreen(
     }
 
     // Smooth ~60 Hz (or 30 Hz when power/adaptive capped) look/turn/zoom + immediate-edge & 10 Hz simulator AgentUpdate movement dispatch.
-    LaunchedEffect(isActive, renderer) {
-        if (!isActive) {
-            fwdStepJob?.cancel()
-            strafeStepJob?.cancel()
-            turnStepJob?.cancel()
-            upStepJob?.cancel()
-            stepFwd = 0
-            stepStrafe = 0
-            stepTurn = 0
-            stepUp = 0
-            touchFirePressed = false
-            host.worldInput.clearHeld()
-            host.session.haltMovement()
+    LaunchedEffect(isWorldResumed, renderer) {
+        if (!isWorldResumed) {
+            haltWorldInputs()
             return@LaunchedEffect
         }
         var statsAccumMs = 0L
@@ -1290,7 +1310,13 @@ fun WorldScreen(
                 dt = dt,
                 decoupledTurnActive = abs(activeTurnRate) > ANALOG_TURN_THRESHOLD || stepTurn != 0,
             )
-            val activeZoomRate = if (abs(curAxes.zoomDelta) > 0.01f) curAxes.zoomDelta else uiZoom
+            val currentScriptControls = host.session.scriptControls.value
+            val activeZoomRate = resolveActiveZoomRate(
+                axes = curAxes,
+                uiZoom = uiZoom,
+                isMouselook = activeCamMode == CameraMode.MOUSELOOK,
+                scriptControls = currentScriptControls,
+            )
             if (abs(activeZoomRate) > 0.01f) {
                 renderer.cameraRig.zoom(-activeZoomRate * 12f * dt)
             }
@@ -1357,7 +1383,7 @@ fun WorldScreen(
                 hardwarePrimaryFire = curAxes.primaryFire,
                 rightTriggerPressed = curAxes.rightTriggerPressed,
                 isMouselook = isMouselook,
-                scriptControls = host.session.scriptControls.value,
+                scriptControls = currentScriptControls,
             )
             val hasInput = fwd != 0 || strafe != 0 || vertical != 0 || explicitTurn != 0 || primaryFireActive
             val stateChanged = fwd != lastFwd ||
@@ -1467,6 +1493,7 @@ fun WorldScreen(
                 if (bmp != null) {
                     snapshotPreviewBitmap = bmp
                     showSnapshotPreview = true
+                    activeTool = ActiveWorldTool.NONE
                 } else {
                     performHaptic(HapticEffect.REJECT)
                     captureStatus = ctx.getString(R.string.phototools_status_snapshot_failed)
@@ -2327,6 +2354,76 @@ fun WorldScreen(
                                             modifier = Modifier.size(22.dp),
                                         )
                                     }
+                                    if (movementControlStyle == MovementControlStyle.JOYSTICK) {
+                                        AlwaysRunToggleButton(
+                                            alwaysRun = alwaysRun,
+                                            onToggle = {
+                                                val nextRun = !alwaysRun
+                                                LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
+                                                host.session.setAlwaysRun(nextRun)
+                                            },
+                                        )
+                                        val isStrafe = joystickHorizontalMode == JoystickHorizontalMode.STRAFE
+                                        val modeStateText = stringResource(
+                                            if (isStrafe) {
+                                                R.string.world_joystick_mode_strafe
+                                            } else {
+                                                R.string.world_joystick_mode_turn
+                                            },
+                                        )
+                                        FilledTonalIconButton(
+                                            onClick = {
+                                                val nextMode = if (isStrafe) {
+                                                    JoystickHorizontalMode.TURN
+                                                } else {
+                                                    JoystickHorizontalMode.STRAFE
+                                                }
+                                                LinkpointHaptics.performToggle(
+                                                    hostWindowView,
+                                                    nextMode == JoystickHorizontalMode.STRAFE,
+                                                    hapticsEnabled,
+                                                )
+                                                host.setJoystickHorizontalMode(nextMode)
+                                            },
+                                            shape = CircleShape,
+                                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                                containerColor = if (isStrafe) {
+                                                    cs.primaryContainer
+                                                } else {
+                                                    cs.surfaceContainerLow.copy(alpha = 0.78f)
+                                                },
+                                                contentColor = if (isStrafe) cs.onPrimaryContainer else cs.onSurface,
+                                            ),
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .border(
+                                                    width = layout.borderWidth.coerceAtLeast(1.dp),
+                                                    color = if (isStrafe) {
+                                                        cs.primary.copy(alpha = 0.7f)
+                                                    } else {
+                                                        cs.outlineVariant.copy(alpha = 0.7f)
+                                                    },
+                                                    shape = CircleShape,
+                                                )
+                                                .semantics {
+                                                    stateDescription = modeStateText
+                                                }
+                                                .testTag("world_joystick_horizontal_mode_toggle"),
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isStrafe) Icons.Filled.SwapHoriz else Icons.AutoMirrored.Filled.RotateRight,
+                                                contentDescription = stringResource(
+                                                    if (isStrafe) {
+                                                        R.string.world_joystick_mode_strafe_cd
+                                                    } else {
+                                                        R.string.world_joystick_mode_turn_cd
+                                                    },
+                                                ),
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        }
+                                    }
                                     if (bottomSlots.autoHideWhenIdle) {
                                         FilledTonalIconButton(
                                             onClick = {
@@ -2369,25 +2466,34 @@ fun WorldScreen(
                                             onStepClick = { pulseForwardStep(1) },
                                             testTag = "world_move_forward",
                                         )
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            DirectionalPadButton(
-                                                icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                                label = "Turn Left",
-                                                interactionSource = leftInteraction,
-                                                onStepClick = { pulseTurnStep(1) },
-                                                testTag = "world_turn_left",
-                                            )
-                                            Spacer(Modifier.size(48.dp))
-                                            DirectionalPadButton(
-                                                icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                label = "Turn Right",
-                                                interactionSource = rightInteraction,
-                                                onStepClick = { pulseTurnStep(-1) },
-                                                testTag = "world_turn_right",
-                                            )
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                DirectionalPadButton(
+                                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                                    label = "Turn Left",
+                                                    interactionSource = leftInteraction,
+                                                    onStepClick = { pulseTurnStep(1) },
+                                                    testTag = "world_turn_left",
+                                                )
+                                                AlwaysRunToggleButton(
+                                                    alwaysRun = alwaysRun,
+                                                    onToggle = {
+                                                        val nextRun = !alwaysRun
+                                                        LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
+                                                        host.session.setAlwaysRun(nextRun)
+                                                    },
+                                                )
+                                                DirectionalPadButton(
+                                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                    label = "Turn Right",
+                                                    interactionSource = rightInteraction,
+                                                    onStepClick = { pulseTurnStep(-1) },
+                                                    testTag = "world_turn_right",
+                                                )
+                                            }
                                         }
                                         DirectionalPadButton(
                                             icon = Icons.Filled.KeyboardArrowDown,
@@ -2650,8 +2756,10 @@ fun WorldScreen(
                                 ThemedChip(
                                     selected = false,
                                     onClick = {
-                                        performHaptic(HapticEffect.CHIP_TAP)
-                                        host.session.sitOnGround()
+                                        if (host.session.state.value == ConnectionState.CONNECTED) {
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            host.session.sitOnGround()
+                                        }
                                     },
                                     shape = MaterialTheme.shapes.small,
                                     label = { Text(stringResource(R.string.world_world_sit)) },
@@ -2660,30 +2768,32 @@ fun WorldScreen(
                                         .testTag("world_sit_ground_chip"),
                                 )
                             }
-                            ThemedChip(
-                                selected = isFlying,
-                                onClick = {
-                                    val nextFly = !host.session.isFlying.value
-                                    LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled)
-                                    host.session.setFlying(nextFly)
-                                    if (!nextFly) {
-                                        upStepJob?.cancel()
-                                        stepUp = 0
-                                    }
-                                },
-                                shape = MaterialTheme.shapes.small,
-                                label = { Text(stringResource(R.string.world_world_fly)) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .semantics {
-                                        contentDescription = if (!parcelAllowsFly) {
-                                            "Fly (parcel restricts flying)"
-                                        } else {
-                                            "Fly"
+                            if (!isSeated) {
+                                ThemedChip(
+                                    selected = isFlying,
+                                    onClick = {
+                                        val nextFly = !host.session.isFlying.value
+                                        LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled)
+                                        host.session.setFlying(nextFly)
+                                        if (!nextFly) {
+                                            upStepJob?.cancel()
+                                            stepUp = 0
                                         }
-                                    }
-                                    .testTag("world_fly_chip"),
-                            )
+                                    },
+                                    shape = MaterialTheme.shapes.small,
+                                    label = { Text(stringResource(R.string.world_world_fly)) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics {
+                                            contentDescription = if (!parcelAllowsFly) {
+                                                "Fly (parcel restricts flying)"
+                                            } else {
+                                                "Fly"
+                                            }
+                                        }
+                                        .testTag("world_fly_chip"),
+                                )
+                            }
                             if (wornHuds.isNotEmpty()) {
                                 Box {
                                     ThemedChip(
@@ -3326,7 +3436,7 @@ fun WorldScreen(
 
                 // Bottom Sheet Hub: Categorized World Tools & In-World Tool Sheets (never top-anchored)
                 if (!zenMode && pick == null) {
-                    if (activeTool != ActiveWorldTool.NONE) {
+                    if (!showSnapshotPreview && activeTool != ActiveWorldTool.NONE) {
                         val toolSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                         ModalBottomSheet(
                             onDismissRequest = { activeTool = ActiveWorldTool.NONE },
@@ -3658,7 +3768,7 @@ fun WorldScreen(
                                                             onClick = {
                                                                 activeTool = ActiveWorldTool.NONE
                                                                 if (isSplitCockpitDocked && onOpenDockedPane != null) {
-                                                                    onOpenDockedPane(SplitCockpitPane.SEARCH)
+                                                                    onOpenDockedPane(SplitCockpitPane.OBJECTS)
                                                                 } else {
                                                                     onOpenMoreDestination("AREA_SEARCH")
                                                                 }
@@ -3790,8 +3900,12 @@ fun WorldScreen(
                                                         // Last selected prim is root; ObjectLink expects root prim first.
                                                         val rootId = buildMultiSelectedIds.last()
                                                         val ordered = listOf(rootId) + buildMultiSelectedIds.dropLast(1)
-                                                        host.session.linkObjects(ordered)
-                                                        buildMultiSelectedIds = listOf(rootId)
+                                                        if (runConnectedSessionAction(host.session) {
+                                                                host.session.linkObjects(ordered)
+                                                            }
+                                                        ) {
+                                                            buildMultiSelectedIds = listOf(rootId)
+                                                        }
                                                     }
                                                 },
                                                 onClearMultiSelect = {
@@ -3940,7 +4054,6 @@ private fun VerticalMovementButton(
             }
         },
         interactionSource = interactionSource,
-        shape = MaterialTheme.shapes.small,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -3949,6 +4062,47 @@ private fun VerticalMovementButton(
         variant = ThemedButtonVariant.TONAL,
     ) {
         Text(label)
+    }
+}
+
+@Composable
+private fun AlwaysRunToggleButton(
+    alwaysRun: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+    val runStateText = stringResource(
+        if (alwaysRun) R.string.world_always_run_state_on else R.string.world_always_run_state_off,
+    )
+    FilledTonalIconButton(
+        onClick = onToggle,
+        shape = CircleShape,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = if (alwaysRun) cs.primaryContainer else cs.surfaceContainerLow.copy(alpha = 0.78f),
+            contentColor = if (alwaysRun) cs.onPrimaryContainer else cs.onSurface,
+        ),
+        modifier = modifier
+            .size(48.dp)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .border(
+                width = layout.borderWidth.coerceAtLeast(1.dp),
+                color = if (alwaysRun) cs.primary.copy(alpha = 0.7f) else cs.outlineVariant.copy(alpha = 0.7f),
+                shape = CircleShape,
+            )
+            .semantics {
+                stateDescription = runStateText
+            }
+            .testTag("world_always_run_toggle"),
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.DirectionsRun,
+            contentDescription = stringResource(
+                if (alwaysRun) R.string.world_always_run_on_cd else R.string.world_always_run_off_cd,
+            ),
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
@@ -4018,10 +4172,14 @@ private fun BoxScope.WorldMinimapHud(
         rlvaCanShowMinimap = rlvaCanShowMinimap,
         rlvaCanShowLocation = rlvaCanShowLocation,
         onTapWalk = { x, y ->
-            host.startWalkToWaypoint(x, y, z = null, label = "Mini-Map")
+            if (host.session.state.value == ConnectionState.CONNECTED) {
+                host.startWalkToWaypoint(x, y, z = null, label = "Mini-Map")
+            }
         },
         onLongPressTeleport = { x, y ->
-            host.session.teleportLocal(x, y, selfPosVec.z)
+            if (host.session.state.value == ConnectionState.CONNECTED) {
+                host.session.teleportLocal(x, y, selfPosVec.z)
+            }
         },
         onCycleZoom = host::cycleMiniMapZoom,
         onToggleRotate = host::toggleMiniMapRotation,
@@ -4058,19 +4216,18 @@ private fun WorldToolGridChip(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val containerColor = if (selected) cs.primaryContainer else cs.surfaceContainer
-    val contentColor = if (selected) cs.onPrimaryContainer else cs.onSurface
-    val borderColor = if (selected) cs.primary.copy(alpha = 0.55f) else cs.outlineVariant.copy(alpha = 0.45f)
-    Surface(
+    val containerColor = if (selected) cs.primaryContainer else null
+    val contentColor = if (selected) cs.onPrimaryContainer else null
+    val border = if (selected) BorderStroke(1.dp, cs.primary.copy(alpha = 0.55f)) else null
+    ThemedCard(
         onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        color = containerColor,
+        containerColor = containerColor,
         contentColor = contentColor,
-        border = BorderStroke(1.dp, borderColor),
+        border = border,
         modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 56.dp),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -4138,12 +4295,8 @@ private fun WorldToolMoreLinkPill(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedCard(
         onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        color = cs.surfaceContainer,
-        contentColor = cs.onSurface,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
         modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
     ) {
         Row(
@@ -4234,6 +4387,19 @@ internal fun remapHardwareMoveAxesForCameraMode(
     )
 }
 
+internal fun remapHardwareMovementPulseForCameraMode(
+    mode: CameraMode,
+    action: WorldAction,
+): WorldAction = if (mode == CameraMode.MOUSELOOK) {
+    when (action) {
+        WorldAction.TURN_LEFT -> WorldAction.STRAFE_LEFT
+        WorldAction.TURN_RIGHT -> WorldAction.STRAFE_RIGHT
+        else -> action
+    }
+} else {
+    action
+}
+
 internal fun shouldShowReleaseKeysChip(scriptControls: ScriptControlState): Boolean = scriptControls.hasCapturedControls
 
 internal fun shouldShowFireButton(
@@ -4250,6 +4416,20 @@ internal fun resolvePrimaryFireActive(
 ): Boolean = touchFirePressed ||
     hardwarePrimaryFire ||
     ((isMouselook || scriptControls.hasButtonCapture) && rightTriggerPressed)
+
+internal fun resolveActiveZoomRate(
+    axes: InputAxesState,
+    uiZoom: Float,
+    isMouselook: Boolean,
+    scriptControls: ScriptControlState,
+): Float {
+    val hardwareZoomDelta = if (isMouselook || scriptControls.hasButtonCapture) {
+        axes.zoomDeltaWithoutRightTrigger
+    } else {
+        axes.zoomDelta
+    }
+    return if (abs(hardwareZoomDelta) > 0.01f) hardwareZoomDelta else uiZoom
+}
 
 @Composable
 private fun ContextualFireButton(
@@ -4280,10 +4460,18 @@ private fun ContextualFireButton(
             .testTag("world_fire_button")
             .pointerInput(Unit) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
                     latestOnPressedChanged(true)
                     try {
-                        waitForUpOrCancellation()
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            change.consume()
+                            if (!change.pressed) {
+                                break
+                            }
+                        }
                     } finally {
                         latestOnPressedChanged(false)
                     }

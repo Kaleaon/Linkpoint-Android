@@ -128,6 +128,63 @@ data class InventoryVisibleEntries(
 )
 
 /**
+ * Pure immutable multi-select state for `InventoryScreen`.
+ */
+data class InventorySelectionState(
+    val isMultiSelectMode: Boolean = false,
+    val selectedIds: Set<UUID> = emptySet(),
+) {
+    val selectedCount: Int get() = selectedIds.size
+    val hasSelection: Boolean get() = selectedIds.isNotEmpty()
+
+    fun enterMultiSelect(initialId: UUID? = null): InventorySelectionState = copy(
+        isMultiSelectMode = true,
+        selectedIds = if (initialId != null) selectedIds + initialId else selectedIds,
+    )
+
+    fun exitMultiSelect(): InventorySelectionState = InventorySelectionState(
+        isMultiSelectMode = false,
+        selectedIds = emptySet(),
+    )
+
+    fun toggle(id: UUID): InventorySelectionState = copy(
+        isMultiSelectMode = true,
+        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id,
+    )
+
+    fun selectAll(visibleIds: Collection<UUID>): InventorySelectionState = copy(
+        isMultiSelectMode = true,
+        selectedIds = selectedIds + visibleIds,
+    )
+
+    fun clearSelection(): InventorySelectionState = copy(
+        selectedIds = emptySet(),
+    )
+
+    fun retainValid(validIds: Set<UUID>): InventorySelectionState {
+        val pruned = selectedIds.intersect(validIds)
+        return if (pruned.size == selectedIds.size) this else copy(selectedIds = pruned)
+    }
+}
+
+/**
+ * Intersection of allowed bulk actions for a set of selected inventory targets.
+ */
+data class InventoryBulkCapabilities(
+    val selectedCount: Int = 0,
+    val canMove: Boolean = false,
+    val canMoveToTrash: Boolean = false,
+    val canWearOrAdd: Boolean = false,
+    val canDetach: Boolean = false,
+    val canShare: Boolean = false,
+    val requiresNoCopyTransferConfirm: Boolean = false,
+    val hasProtectedSelection: Boolean = false,
+) {
+    val hasAnyAction: Boolean
+        get() = canMove || canMoveToTrash || canWearOrAdd || canDetach || canShare
+}
+
+/**
  * Pure, testable UI rules for `InventoryScreen` search, tabs, recent/type/permission filter chips,
  * primary item taps, sharing/giving guards, and long-press organization actions.
  */
@@ -711,6 +768,157 @@ object InventoryActionLogic {
                     canViewProperties = true,
                 )
             }
+        }
+    }
+
+    /** Folder type constants for Trash (`FT_TRASH`) and Lost And Found (`FT_LOST_AND_FOUND`). */
+    const val FOLDER_TYPE_TRASH = 14
+    const val FOLDER_TYPE_LOST_AND_FOUND = 16
+
+    /**
+     * Returns true when [folder] is a protected system folder, root folder, Trash root,
+     * or Lost and Found root that must never be bulk-deleted or moved.
+     */
+    fun isProtectedForBulkDelete(state: InventoryState, folder: InventoryFolder): Boolean {
+        val trashId = state.trashFolderId()
+        return state.isProtectedFolder(folder.id) ||
+            folder.id == state.rootId ||
+            folder.id == trashId ||
+            folder.typeDefault == FOLDER_TYPE_TRASH ||
+            folder.typeDefault == FOLDER_TYPE_LOST_AND_FOUND
+    }
+
+    /**
+     * Resolves [selectedIds] to concrete [InventoryTarget]s present in [state], preserving order.
+     */
+    fun resolveSelectedTargets(
+        state: InventoryState,
+        selectedIds: Set<UUID>,
+    ): List<InventoryTarget> {
+        if (selectedIds.isEmpty()) return emptyList()
+        val targets = ArrayList<InventoryTarget>(selectedIds.size)
+        for (id in selectedIds) {
+            val folder = state.folders[id]
+            if (folder != null) {
+                targets.add(InventoryTarget.Folder(folder))
+                continue
+            }
+            val item = state.findItem(id)
+            if (item != null) {
+                targets.add(InventoryTarget.Item(item))
+            }
+        }
+        return targets
+    }
+
+    /**
+     * Computes the intersection of allowed bulk actions for [targets]:
+     * - [InventoryBulkCapabilities.canMove]: every selected target can be moved (excludes protected system folders).
+     * - [InventoryBulkCapabilities.canMoveToTrash]: every selected target can move to Trash (excludes protected
+     *   system folders, Trash/Lost and Found roots, and entries already in Trash).
+     * - [InventoryBulkCapabilities.canWearOrAdd]: every selected target is a non-trashed wearable or attachable item.
+     * - [InventoryBulkCapabilities.canDetach]: every selected target is a currently worn (non-mandatory body part)
+     *   or attached item.
+     * - [InventoryBulkCapabilities.canShare]: every selected target can be shared (transferable non-link items
+     *   or non-protected folders outside Trash).
+     */
+    fun bulkCapabilitiesFor(
+        state: InventoryState,
+        targets: List<InventoryTarget>,
+        wornWearables: Map<WearableType, List<WornWearable>> = emptyMap(),
+        wornAttachmentIds: Set<UUID> = emptySet(),
+    ): InventoryBulkCapabilities {
+        if (targets.isEmpty()) return InventoryBulkCapabilities()
+
+        var canMove = true
+        var canMoveToTrash = true
+        var canWearOrAdd = true
+        var canDetach = true
+        var canShare = true
+        var requiresNoCopy = false
+        var hasProtected = false
+
+        for (target in targets) {
+            val caps = capabilitiesFor(state, target)
+            if (caps.isProtectedSystemFolder || caps.isTrashRootFolder) {
+                hasProtected = true
+            }
+            if (target is InventoryTarget.Folder && isProtectedForBulkDelete(state, target.folder)) {
+                hasProtected = true
+                canMove = false
+                canMoveToTrash = false
+                canShare = false
+            }
+            if (!caps.canMove) canMove = false
+            if (!caps.canMoveToTrash) canMoveToTrash = false
+            if (!caps.canShare) canShare = false
+            if (caps.requiresNoCopyTransferConfirm) requiresNoCopy = true
+
+            when (target) {
+                is InventoryTarget.Folder -> {
+                    canWearOrAdd = false
+                    canDetach = false
+                }
+
+                is InventoryTarget.Item -> {
+                    val item = target.item
+                    val inTrash = state.isItemInTrash(item)
+                    if (inTrash || !isWearableOrAttachable(state, item)) {
+                        canWearOrAdd = false
+                    }
+                    val worn = findWornWearable(state, item, wornWearables)
+                    val attached = isItemAttached(item, state, wornAttachmentIds)
+                    val detachableWearable = worn != null && !worn.wearableType.isBodyPart
+                    if (!detachableWearable && !attached) {
+                        canDetach = false
+                    }
+                }
+            }
+        }
+
+        return InventoryBulkCapabilities(
+            selectedCount = targets.size,
+            canMove = canMove,
+            canMoveToTrash = canMoveToTrash,
+            canWearOrAdd = canWearOrAdd,
+            canDetach = canDetach,
+            canShare = canShare,
+            requiresNoCopyTransferConfirm = canShare && requiresNoCopy,
+            hasProtectedSelection = hasProtected,
+        )
+    }
+
+    /**
+     * Eligible destination folders when bulk-moving [targets]: excludes Trash and its descendants,
+     * and excludes every selected folder and its descendants to prevent cycles.
+     */
+    fun eligibleBulkMoveTargets(
+        state: InventoryState,
+        targets: List<InventoryTarget>,
+    ): List<InventoryFolder> {
+        val movingFolderIds = targets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
+        val base = state.eligibleMoveTargets(movingFolderId = null)
+        if (movingFolderIds.isEmpty()) return base
+        return base.filter { candidate ->
+            movingFolderIds.none { movingId -> state.isInSubtree(candidate.id, movingId) }
+        }
+    }
+
+    /**
+     * Formats a concise completion summary for bulk operations, reporting both succeeded and failed
+     * counts when partial failures occur.
+     */
+    fun formatBulkActionSummary(
+        actionPastTense: String,
+        succeeded: Int,
+        failed: Int,
+    ): String {
+        val noun = if (succeeded == 1) "item" else "items"
+        return when {
+            failed == 0 && succeeded > 0 -> "$actionPastTense $succeeded $noun."
+            succeeded > 0 && failed > 0 -> "$actionPastTense $succeeded $noun ($failed failed)."
+            failed > 0 -> "Failed for $failed ${if (failed == 1) "item" else "items"}."
+            else -> "No items were changed."
         }
     }
 }

@@ -348,7 +348,13 @@ object LoginClient {
         )
     }
 
-    private const val MAX_XMLRPC_RESPONSE_BYTES: Int = 1 * 1024 * 1024
+    // The login response carries account-scaled payloads (inventory skeleton,
+    // buddy list, gestures), so a large-inventory Agni account legitimately
+    // exceeds 1 MiB; capping it there blocks login outright (Erin, 2.0.247).
+    // 16 MiB matches Http.DEFAULT_MAX_RESPONSE_BYTES and stays bounded.
+    internal const val MAX_XMLRPC_RESPONSE_BYTES: Int = 16 * 1024 * 1024
+
+    // /get_grid_info is a small fixed-shape document; keep it tightly capped.
     private const val MAX_GRID_INFO_RESPONSE_BYTES: Int = 1 * 1024 * 1024
 
     private val MULTI_LABEL_PUBLIC_SUFFIXES = setOf(

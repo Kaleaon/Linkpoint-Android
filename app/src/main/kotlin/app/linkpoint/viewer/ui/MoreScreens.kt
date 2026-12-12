@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -129,6 +130,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -139,6 +141,7 @@ import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -421,8 +424,8 @@ fun MoreScreen(
                         host.activeAccountLabel()
                     }
                 val profileDecor =
-                    when (navChrome) {
-                        NavChrome.LIQUID_GLASS -> {
+                    when (look.previewCardChrome) {
+                        PreviewCardChrome.LIQUID_GLASS -> {
                             Modifier.themedLiquidGlass(
                                 cornerRadius = 26.dp,
                                 alpha = 0.80f,
@@ -430,28 +433,49 @@ fun MoreScreen(
                             )
                         }
 
-                        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> {
+                        PreviewCardChrome.BEVEL_3D -> {
                             Modifier.bevel3DFrame(
                                 raised = true,
                                 thickness = 2.dp,
                             )
                         }
 
-                        NavChrome.FRUTIGER_AERO -> {
+                        PreviewCardChrome.FRUTIGER_AERO_GLOSS -> {
                             Modifier.frutigerAeroGloss(
                                 cornerRadius = 14.dp,
                                 tint = cs.surfaceContainerHigh,
                             )
                         }
 
-                        else -> {
+                        PreviewCardChrome.SWISS_HAIRLINE,
+                        PreviewCardChrome.BRUTALIST_FRAME,
+                        PreviewCardChrome.SKEUOMORPH_TACTILE,
+                        PreviewCardChrome.CYBERPUNK_CHAMFER,
+                        PreviewCardChrome.STANDARD,
+                        -> {
                             Modifier
                         }
                     }
+                val profileElevation = if (look.previewCardChrome == PreviewCardChrome.SKEUOMORPH_TACTILE) {
+                    look.cardElevation
+                } else {
+                    0.dp
+                }
+                val avatarBorder = when (look.previewCardChrome) {
+                    PreviewCardChrome.BRUTALIST_FRAME,
+                    PreviewCardChrome.SWISS_HAIRLINE,
+                    PreviewCardChrome.CYBERPUNK_CHAMFER,
+                    -> BorderStroke(look.controlBorderWidth, look.controlBorder)
+
+                    PreviewCardChrome.SKEUOMORPH_TACTILE -> BorderStroke(1.dp, cs.outlineVariant)
+
+                    else -> null
+                }
                 Surface(
                     shape = profileShape,
                     color = profileSurfaceColor,
                     border = cardBorder,
+                    tonalElevation = profileElevation,
                     modifier =
                     Modifier
                         .fillMaxWidth()
@@ -472,15 +496,15 @@ fun MoreScreen(
                             modifier =
                             Modifier
                                 .size(44.dp)
-                                .clip(
-                                    if (navChrome == NavChrome.PIP_BOY || navChrome == NavChrome.STARGATE_COMMAND ||
-                                        navChrome == NavChrome.TOP_PIVOT
-                                    ) {
-                                        RoundedCornerShape(0.dp)
+                                .clip(look.avatarClipShape)
+                                .then(
+                                    if (avatarBorder != null) {
+                                        Modifier.border(avatarBorder, look.avatarClipShape)
                                     } else {
-                                        CircleShape
+                                        Modifier
                                     },
-                                ).background(cs.primaryContainer),
+                                )
+                                .background(cs.primaryContainer),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -654,7 +678,7 @@ fun MoreScreen(
                                                     .size(36.dp)
                                                     .clip(
                                                         when (navChrome) {
-                                                            NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(12.dp)
+                                                            NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE -> MaterialTheme.shapes.medium
                                                             NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
                                                             else -> MaterialTheme.shapes.small
                                                         },
@@ -857,7 +881,7 @@ fun MoreScreen(
 
             MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
 
-            MoreScreen.OFFLINE_GRID -> OfflineGridScreen()
+            MoreScreen.OFFLINE_GRID -> OfflineGridScreen(host = host)
 
             MoreScreen.GRID_CONSOLE -> GridConsoleScreen(host)
         }
@@ -1461,9 +1485,7 @@ internal fun SettingsScreen(
                         onCheckedChange = { enabled -> host.setReduceMotionEnabled(enabled) },
                         modifier = Modifier.testTag("settings_reduce_motion_toggle"),
                     )
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = cs.surfaceContainerLow,
+                    ThemedCard(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
@@ -2387,6 +2409,7 @@ private fun AddBlockDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = LocalLinkpointLook.current.panelShape,
         title = { Text(stringResource(R.string.shell_more_add_to_block_list)) },
         text = {
             Column(

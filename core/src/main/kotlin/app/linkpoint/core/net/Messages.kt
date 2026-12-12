@@ -194,6 +194,14 @@ sealed class Incoming {
     ) : Incoming()
     data class AgentMovementComplete(val position: FloatArray, val lookAt: FloatArray, val regionHandle: Long) : Incoming()
     data class OnlineStatus(val ids: List<UUID>, val online: Boolean) : Incoming()
+
+    /** FindAgent (Low 256): simulator reply with a tracked friend's global X/Y coordinates (or 0.0, 0.0 when unavailable). */
+    data class FindAgent(
+        val hunterId: UUID,
+        val preyId: UUID,
+        val globalX: Double,
+        val globalY: Double,
+    ) : Incoming()
     data class UuidNames(val names: List<Triple<UUID, String, String>>) : Incoming()
     data class UuidGroupNames(val names: List<Pair<UUID, String>>) : Incoming()
     data class AgentGroupData(val agentId: UUID, val groups: List<GroupInfo>) : Incoming()
@@ -1467,6 +1475,21 @@ object Messages {
         Msg.GrantUserRights,
         agentData(agentId, sessionId).u8(1).uuid(friendId).s32(rightsMask).toByteArray(),
         true,
+    )
+
+    /** Query a friend's global map coordinates (`FindAgent`, Low 256, NotTrusted, Unencoded). */
+    fun findAgent(hunterId: UUID, preyId: UUID): Outgoing = Outgoing(
+        Msg.FindAgent,
+        WireWriter()
+            .uuid(hunterId)
+            .uuid(preyId)
+            .u32(0L) // SpaceIP (IPADDR, filled in by simulator)
+            .u8(1) // LocationBlock count
+            .f64(0.0) // GlobalX
+            .f64(0.0) // GlobalY
+            .toByteArray(),
+        reliable = true,
+        zeroCoded = false,
     )
 
     /** Set the resident's Home start location (`SetStartLocationRequest`, Low 324). */
@@ -2964,6 +2987,20 @@ object Messages {
             Msg.OnlineNotification, Msg.OfflineNotification -> {
                 val n = r.u8()
                 Incoming.OnlineStatus(List(n) { r.uuid() }, id == Msg.OnlineNotification)
+            }
+
+            Msg.FindAgent -> {
+                val hunterId = r.uuid()
+                val preyId = r.uuid()
+                r.bytes(4) // SpaceIP (IPADDR)
+                val count = if (r.remaining > 0) r.u8() else 0
+                var globalX = 0.0
+                var globalY = 0.0
+                if (count > 0) {
+                    globalX = r.f64()
+                    globalY = r.f64()
+                }
+                Incoming.FindAgent(hunterId, preyId, globalX, globalY)
             }
 
             Msg.UUIDNameReply -> {
