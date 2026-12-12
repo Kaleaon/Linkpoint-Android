@@ -65,9 +65,11 @@ import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyOff
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.PowerSettingsNew
@@ -136,10 +138,12 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -151,6 +155,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
@@ -445,6 +450,8 @@ fun WorldScreen(
     }
 
     val isSeated by host.session.isSeated.collectAsState()
+    val scriptControls by host.session.scriptControls.collectAsState()
+    var touchFirePressed by remember { mutableStateOf(false) }
     val isFlying by host.session.isFlying.collectAsState()
     val parcelAllowsFly by host.session.parcelAllowsFly.collectAsState()
     val quickTouch by host.quickTouchEnabled.collectAsState()
@@ -614,6 +621,7 @@ fun WorldScreen(
             quickTouchBanner = null
             movementPadRevealed = false
             showToolsTeleports = false
+            touchFirePressed = false
         }
     }
     LaunchedEffect(connectionState) {
@@ -1085,6 +1093,9 @@ fun WorldScreen(
                         }
                     }
                 }
+                WorldAction.RELEASE_CONTROLS -> {
+                    host.session.releaseScriptControls()
+                }
                 WorldAction.SIT_OR_STAND -> {
                     if (host.session.state.value == ConnectionState.CONNECTED) {
                         if (host.session.isSeated.value) {
@@ -1162,6 +1173,7 @@ fun WorldScreen(
             stepStrafe = 0
             stepTurn = 0
             stepUp = 0
+            touchFirePressed = false
             host.worldInput.clearHeld()
             host.session.haltMovement()
             return@LaunchedEffect
@@ -1175,6 +1187,7 @@ fun WorldScreen(
         var lastFly = host.session.isFlying.value
         var lastFast = false
         var lastMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK
+        var lastPrimaryFire = false
         var lastAvatarYaw = host.session.bodyYawRadians
         var cameraTurnPulseActive = false
         decoupledYawState.reset(lastAvatarYaw)
@@ -1274,14 +1287,22 @@ fun WorldScreen(
             val explicitTurn = if (hwTurn != 0) hwTurn else touchTurn
             val transientFast = stick.active && stick.runDetent
             val fastMove = transientFast || host.session.alwaysRun.value
-            val hasInput = fwd != 0 || strafe != 0 || vertical != 0 || explicitTurn != 0
+            val primaryFireActive = resolvePrimaryFireActive(
+                touchFirePressed = touchFirePressed,
+                hardwarePrimaryFire = curAxes.primaryFire,
+                rightTriggerPressed = curAxes.rightTriggerPressed,
+                isMouselook = isMouselook,
+                scriptControls = host.session.scriptControls.value,
+            )
+            val hasInput = fwd != 0 || strafe != 0 || vertical != 0 || explicitTurn != 0 || primaryFireActive
             val stateChanged = fwd != lastFwd ||
                 strafe != lastStrafe ||
                 vertical != lastUp ||
                 explicitTurn != lastTurn ||
                 currentFly != lastFly ||
                 fastMove != lastFast ||
-                isMouselook != lastMouselook
+                isMouselook != lastMouselook ||
+                primaryFireActive != lastPrimaryFire
 
             moveRefreshAccumMs += stepMs
             val step = CameraRig.resolveMovementStep(
@@ -1307,6 +1328,7 @@ fun WorldScreen(
                 lastFly = currentFly
                 lastFast = fastMove
                 lastMouselook = isMouselook
+                lastPrimaryFire = primaryFireActive
                 lastAvatarYaw = step.avatarYaw
                 cameraTurnPulseActive = explicitTurn == 0 && step.effectiveTurn != 0
                 host.session.setMovement(
@@ -1318,6 +1340,7 @@ fun WorldScreen(
                     fast = transientFast,
                     turn = step.effectiveTurn,
                     mouselook = isMouselook,
+                    primaryFire = primaryFireActive,
                 )
                 decoupledYawState.onDispatched(step.avatarYaw)
             }
@@ -1727,6 +1750,23 @@ fun WorldScreen(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("world_xr_exit_chip"),
+                            )
+                        }
+                        if (shouldShowReleaseKeysChip(scriptControls)) {
+                            val releaseKeysCd = stringResource(R.string.world_release_keys_cd)
+                            ThemedHudChip(
+                                label = stringResource(R.string.world_release_keys_chip),
+                                icon = Icons.Filled.KeyOff,
+                                active = true,
+                                accent = cs.primary,
+                                onClick = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    host.session.releaseScriptControls()
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .semantics { contentDescription = releaseKeysCd }
+                                    .testTag("world_release_keys_chip"),
                             )
                         }
                         if (activeBeacon != null) {
@@ -2512,6 +2552,18 @@ fun WorldScreen(
                                 testTag = "world_fly_down",
                             )
                         }
+                    }
+
+                    if (shouldShowFireButton(camMode == CameraMode.MOUSELOOK, scriptControls)) {
+                        ContextualFireButton(
+                            pressed = touchFirePressed,
+                            onPressedChanged = { pressed ->
+                                if (pressed && !touchFirePressed) {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                }
+                                touchFirePressed = pressed
+                            },
+                        )
                     }
 
                     Row(
@@ -4080,6 +4132,84 @@ internal fun remapHardwareMoveAxesForCameraMode(
         strafeAxis = moveStrafe,
         turnAxis = turnYaw,
     )
+}
+
+internal fun shouldShowReleaseKeysChip(scriptControls: ScriptControlState): Boolean =
+    scriptControls.hasCapturedControls
+
+internal fun shouldShowFireButton(
+    isMouselook: Boolean,
+    scriptControls: ScriptControlState,
+): Boolean = isMouselook || scriptControls.hasButtonCapture
+
+internal fun resolvePrimaryFireActive(
+    touchFirePressed: Boolean,
+    hardwarePrimaryFire: Boolean,
+    rightTriggerPressed: Boolean,
+    isMouselook: Boolean,
+    scriptControls: ScriptControlState,
+): Boolean = touchFirePressed ||
+    hardwarePrimaryFire ||
+    ((isMouselook || scriptControls.hasButtonCapture) && rightTriggerPressed)
+
+@Composable
+private fun ContextualFireButton(
+    pressed: Boolean,
+    onPressedChanged: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val fireCd = stringResource(R.string.world_fire_button_cd)
+    val latestOnPressedChanged by rememberUpdatedState(onPressedChanged)
+    DisposableEffect(Unit) {
+        onDispose { latestOnPressedChanged(false) }
+    }
+    Surface(
+        shape = CircleShape,
+        color = if (pressed) cs.primary else cs.surface.copy(alpha = 0.84f),
+        contentColor = if (pressed) cs.onPrimary else cs.primary,
+        border = BorderStroke(2.dp, cs.primary),
+        tonalElevation = 4.dp,
+        shadowElevation = 6.dp,
+        modifier = modifier
+            .defaultMinSize(minWidth = 64.dp, minHeight = 64.dp)
+            .size(64.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = fireCd
+                role = Role.Button
+            }
+            .testTag("world_fire_button")
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    latestOnPressedChanged(true)
+                    try {
+                        waitForUpOrCancellation()
+                    } finally {
+                        latestOnPressedChanged(false)
+                    }
+                }
+            },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.MyLocation,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+            )
+            Text(
+                text = stringResource(R.string.world_fire_button),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Clip,
+            )
+        }
+    }
 }
 
 internal fun resolveSitTargetId(hit: PickHit?): java.util.UUID? {
