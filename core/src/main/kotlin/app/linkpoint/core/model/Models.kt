@@ -55,6 +55,10 @@ data class RegionInfo(
     /** Region water level in metres, from the region handshake. */
     val waterHeight: Float? = null,
     val terrain: TerrainInfo? = null,
+    /** Region owner UUID from RegionHandshake `SimOwner`, when provided. */
+    val simOwner: UUID? = null,
+    /** Whether the local agent is an estate manager in this region (`RegionHandshake.IsEstateManager`). */
+    val isEstateManager: Boolean = false,
 ) {
     /** Region grid coordinates (region index, not metres) from the region handle. */
     val gridX: Int get() = ((handle ushr 32) / 256).toInt()
@@ -166,6 +170,9 @@ data class InventoryItem(
     val canOwnerModify: Boolean get() = (ownerMask and InventoryPermissions.PERM_MODIFY) != 0L
     val canOwnerTransfer: Boolean get() = (ownerMask and InventoryPermissions.PERM_TRANSFER) != 0L
 
+    /** True when the current owner has modify permission (`PERM_MODIFY = 0x4000`) on this item. */
+    val canModify: Boolean get() = (ownerMask and PERM_MODIFY) != 0L
+
     val canBaseCopy: Boolean get() = (baseMask and InventoryPermissions.PERM_COPY) != 0L
     val canBaseModify: Boolean get() = (baseMask and InventoryPermissions.PERM_MODIFY) != 0L
     val canBaseTransfer: Boolean get() = (baseMask and InventoryPermissions.PERM_TRANSFER) != 0L
@@ -227,6 +234,11 @@ data class InventoryItem(
         )
 
     companion object {
+        const val PERM_TRANSFER = 0x00002000L
+        const val PERM_MODIFY = 0x00004000L
+        const val PERM_COPY = 0x00008000L
+        const val PERM_MOVE = 0x00080000L
+        const val PERM_ALL = 0x7FFFFFFFL
         private const val SALE_TYPE_CRC_MULTIPLIER = 0x07073096L
 
         private fun uuidCrc32(id: UUID): Long {
@@ -372,18 +384,46 @@ data class InventoryState(
     /** Folders whose contents have been fetched. */
     val loaded: Set<UUID> = emptySet(),
 ) {
-    fun children(folder: UUID): List<InventoryFolder> =
-        folders.values.filter { it.parentId == folder }.sortedBy { it.name.lowercase() }
-
-    /** Find an item anywhere in the currently loaded folders by its [itemId]. */
-    fun findItem(itemId: UUID): InventoryItem? {
+    private val itemById: Map<UUID, InventoryItem> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (items.isEmpty()) return@lazy emptyMap()
+        var total = 0
         for (list in items.values) {
-            for (it in list) {
-                if (it.id == itemId) return it
+            total += list.size
+        }
+        if (total == 0) return@lazy emptyMap()
+        val index = HashMap<UUID, InventoryItem>((total * 4) / 3 + 1)
+        for (list in items.values) {
+            for (item in list) {
+                index.putIfAbsent(item.id, item)
             }
         }
-        return null
+        index
     }
+
+    private val childrenByParent: Map<UUID, List<InventoryFolder>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (folders.isEmpty()) return@lazy emptyMap()
+        val grouped = HashMap<UUID, ArrayList<InventoryFolder>>()
+        for (folder in folders.values) {
+            val parentId = folder.parentId ?: continue
+            grouped.getOrPut(parentId) { ArrayList() }.add(folder)
+        }
+        for (list in grouped.values) {
+            if (list.size > 1) {
+                list.sortBy { it.name.lowercase() }
+            }
+        }
+        grouped
+    }
+
+    private val trashFolderIdCached: UUID? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        folders.values.firstOrNull { it.typeDefault == 14 }?.id
+    }
+
+    fun children(folder: UUID): List<InventoryFolder> =
+        childrenByParent[folder].orEmpty()
+
+    /** Find an item anywhere in the currently loaded folders by its [itemId]. */
+    fun findItem(itemId: UUID): InventoryItem? = itemById[itemId]
 
     /**
      * Follow `AT_LINK` (`assetType == 24`) targets when the linked target item is loaded in
@@ -409,6 +449,13 @@ data class InventoryState(
             cur = next
         }
         return cur.id
+    }
+
+    /** Return the target folder UUID for an `AT_LINK_FOLDER` (`assetType == 25`) item when present in [folders]. */
+    fun resolveLinkedFolderId(item: InventoryItem): UUID? {
+        if (item.assetType != 25) return null
+        val targetId = item.assetId ?: return null
+        return targetId.takeIf { it in folders }
     }
 
     /**
@@ -449,7 +496,7 @@ data class InventoryState(
 
             18 -> {
                 val wt = WearableType.fromCode(resolved.flags and 0xFF)
-                if (wt?.isBodyPart == true && (resolved.flags and 0xFF) != 0) 13 else 5
+                if (wt?.isBodyPart == true) 13 else 5
             }
 
             19 -> {
@@ -483,14 +530,13 @@ data class InventoryState(
         val resolved = resolveItem(item)
         resolved.wearableType?.let { return it }
         if (resolved.assetType == 24 && resolved.invType == 18) {
-            val code = resolved.flags and 0xFF
-            if (code in 1..16) return WearableType.fromCode(code)
+            return WearableType.fromCode(resolved.flags and 0xFF)
         }
         return null
     }
 
     /** Returns the Trash system folder (`FT_TRASH = 14`), if present in the folder skeleton. */
-    fun trashFolderId(): UUID? = folders.values.firstOrNull { it.typeDefault == 14 }?.id
+    fun trashFolderId(): UUID? = trashFolderIdCached
 
     /** Returns the Received Items / Marketplace inbox folder (`FT_INBOX = 50`), if present. */
     fun receivedItemsFolderId(): UUID? = folders.values.firstOrNull { it.typeDefault == 50 }?.id
@@ -568,28 +614,34 @@ data class InventoryState(
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
             if (!result.add(current)) continue
-            for (f in folders.values) {
-                if (f.parentId == current && f.id !in result) {
-                    queue.add(f.id)
+            for (child in childrenByParent[current].orEmpty()) {
+                if (child.id !in result) {
+                    queue.add(child.id)
                 }
             }
         }
         return result
     }
 
-    /** Human-readable `/` path for [folderId] (e.g. `My Inventory / Notecards`). */
-    fun folderBreadcrumb(folderId: UUID): String {
-        val segments = ArrayList<String>()
+    /** Ordered ancestor folders from [rootId] down to [folderId] for clickable breadcrumb navigation. */
+    fun folderBreadcrumbFolders(folderId: UUID): List<InventoryFolder> {
+        val chain = ArrayList<InventoryFolder>()
         var cur: UUID? = folderId
         val visited = HashSet<UUID>()
         while (cur != null && visited.add(cur)) {
             val f = folders[cur] ?: break
-            segments.add(f.name.ifBlank { "Folder" })
+            chain.add(f)
             if (cur == rootId) break
             cur = f.parentId
         }
+        return chain.asReversed()
+    }
+
+    /** Human-readable `/` path for [folderId] (e.g. `My Inventory / Notecards`). */
+    fun folderBreadcrumb(folderId: UUID): String {
+        val segments = folderBreadcrumbFolders(folderId)
         if (segments.isEmpty()) return "—"
-        return segments.asReversed().joinToString(" / ")
+        return segments.joinToString(" / ") { it.name.ifBlank { "Folder" } }
     }
 
     /** Navigation path from immediately below [rootId] down to [folderId], suitable for UI `path` state. */
@@ -606,26 +658,43 @@ data class InventoryState(
         return chain.asReversed()
     }
 
-    /** Searches across all known folders (excluding [rootId] itself) matching [query] case-insensitively. */
-    fun searchFolders(query: String): List<InventoryFolder> {
+    /**
+     * Searches across all known folders (excluding [rootId] itself) matching [query] case-insensitively.
+     * Excludes Trash and its descendants unless [includeTrash] is true.
+     */
+    fun searchFolders(query: String, includeTrash: Boolean = false): List<InventoryFolder> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
+        val trashId = if (includeTrash) null else trashFolderId()
         return folders.values
-            .filter { it.id != rootId && it.name.contains(q, ignoreCase = true) }
+            .filter { folder ->
+                folder.id != rootId &&
+                    (trashId == null || !isInSubtree(folder.id, trashId)) &&
+                    folder.name.contains(q, ignoreCase = true)
+            }
             .sortedBy { it.name.lowercase() }
     }
 
-    /** Searches across all loaded items in all loaded folders matching [query] by name or description. */
-    fun searchItems(query: String): List<InventoryItem> {
+    /**
+     * Searches across all loaded items in all loaded folders matching [query] by name or description.
+     * Excludes items inside Trash unless [includeTrash] is true, and optionally filters by [assetTypes]
+     * using [effectiveAssetType] so `AT_LINK` items match their target type.
+     */
+    fun searchItems(
+        query: String,
+        assetTypes: Set<Int>? = null,
+        includeTrash: Boolean = false,
+    ): List<InventoryItem> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
+        val trashId = if (includeTrash) null else trashFolderId()
         val seen = HashSet<UUID>()
         val matches = ArrayList<InventoryItem>()
         for (folderItems in items.values) {
             for (item in folderItems) {
-                if ((item.name.contains(q, ignoreCase = true) || item.description.contains(q, ignoreCase = true)) &&
-                    seen.add(item.id)
-                ) {
+                if (trashId != null && isInSubtree(item.parentId, trashId)) continue
+                if (!assetTypes.isNullOrEmpty() && effectiveAssetType(item) !in assetTypes) continue
+                if ((item.name.contains(q, ignoreCase = true) || item.description.contains(q, ignoreCase = true)) && seen.add(item.id)) {
                     matches.add(item)
                 }
             }
@@ -657,11 +726,11 @@ object GroupPowers {
     /** Deed land and buy land for group (`GP_LAND_DEED = 0x1 << 11`). */
     const val GP_LAND_DEED: Long = 1L shl 11
 }
-
 data class GroupInfo(
     val id: UUID,
     val name: String,
     val acceptNotices: Boolean,
+    /** Group ability bitmask (`GroupPowers` U64 from `AgentGroupDataUpdate`). */
     val powers: Long = 0L,
     val contribution: Int = 0,
 ) {
@@ -692,6 +761,8 @@ data class ParcelInfo(
     val authBuyerId: UUID? = null,
     /** True when the parcel is currently owned by a group rather than an individual resident. */
     val ownerIsGroup: Boolean = false,
+    /** Whether this parcel is deeded to a group (`ParcelProperties.IsGroupOwned` / `OwnerIsGroup`). */
+    val isGroupOwned: Boolean = ownerIsGroup,
 )
 
 /** Official Second Life ParcelFlags bits (llparcel.h). */
@@ -777,6 +848,16 @@ data class AvatarProfile(
     val imageId: UUID? = null,
     val flAbout: String = "",
     val flImageId: UUID? = null,
+)
+
+/** A public group entry returned on a resident's profile via `AvatarGroupsReply` (Low 173). */
+data class AvatarGroupEntry(
+    val groupId: UUID,
+    val groupName: String,
+    val groupTitle: String = "",
+    val insigniaId: UUID? = null,
+    val groupPowers: Long = 0L,
+    val acceptNotices: Boolean = false,
 )
 
 data class AvatarPickSummary(
@@ -1146,7 +1227,7 @@ sealed class AutoPilotState {
         val label: String,
         val targetX: Float,
         val targetY: Float,
-        val targetZ: Float,
+        val targetZ: Float?,
         val distanceMeters: Float,
     ) : AutoPilotState()
 
@@ -1534,6 +1615,9 @@ sealed class PaymentSubmissionResult {
 
     data object Disconnected : PaymentSubmissionResult()
 }
+
+/** Raised when a one-time simulator `uploader` capability URL has expired and a fresh quote is required. */
+class UploadQuoteExpiredException(message: String) : java.io.IOException(message)
 
 /** Quick pre-modal availability check for enabling/disabling the Buy Land entry button. */
 sealed class ParcelBuyAvailability {

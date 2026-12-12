@@ -23,7 +23,6 @@
     <string name="inventory_section_received_items">Received Items</string>
     <string name="inventory_section_recent">Recent Acquisitions</string>
     <string name="inventory_section_worn">Currently Worn</string>
-    <string name="inventory_filter_all_types">All Types</string>
     <string name="inventory_filter_clothing">Clothing</string>
     <string name="inventory_filter_objects">Objects</string>
     <string name="inventory_filter_landmarks">Landmarks</string>
@@ -108,6 +107,13 @@
     <string name="camera_snap_set_angle">Set Angle</string>
     <string name="camera_snap_my_angle">My Angle</string>
     <string name="camera_snap_reset_default">Reset Default</string>
+    <string name="phototools_backend_filament_full">Filament · Full Parity</string>
+    <string name="phototools_backend_gles_full">%1$s · Full Parity</string>
+    <string name="phototools_backend_gles2_direct">%1$s · Direct Mode</string>
+    <string name="phototools_backend_battery_saver">%1$s · Battery Saver</string>
+    <string name="phototools_offscreen_disabled_es2">Color grading and bokeh require OpenGL ES 3.0+. Studio backdrops, avatar isolation, and dynamic weather remain active.</string>
+    <string name="phototools_offscreen_disabled_battery_saver">Color grading and bokeh are paused while Battery Saver is enabled. Studio backdrops, avatar isolation, and dynamic weather remain active.</string>
+    <string name="phototools_dof_summary">Real-time lens blur for portraits</string>
     <string name="phototools_status_capturing_2d">Capturing 2D snapshot…</string>
     <string name="phototools_status_saved_2d">Saved %1$s to Pictures/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Snapshot failed</string>
@@ -124,5 +130,34 @@
     <string name="phototools_action_hide_hud">Hide HUD</string>
     <string name="phototools_action_full_eep_studio">Full EEP Studio</string>
     <string name="phototools_action_locked_rlva">Locked (RLVa)</string>
+    <string name="uri_label_resident_profile">Resident profile</string>
+    <string name="uri_label_message_resident">Message resident</string>
+    <string name="uri_label_group_info">Group info</string>
+    <string name="uri_label_group_chat">Group chat</string>
+    <string name="uri_label_parcel_info">Parcel info</string>
+    <string name="uri_label_profile_suffix">Profile</string>
+    <string name="uri_label_group_suffix">Group</string>
+    <string name="chat_link_open_copy_menu_a11y">Open copy options</string>
+    <string name="chat_link_copy_link">Copy link</string>
+    <string name="chat_link_copy_specific_link">Copy link: %1$s</string>
+    <string name="chat_link_copy_message">Copy message</string>
+    <string name="chat_link_clipboard_message_label">Chat message</string>
+    <string name="chat_link_clipboard_link_label">Link</string>
+    <string name="uri_chat_confirm_title">Send chat command?</string>
+    <string name="uri_chat_confirm_subtitle">Channel %1$d</string>
+    <string name="uri_chat_confirm_body">This link wants to send the following message on channel %1$d:</string>
+    <string name="uri_chat_confirm_send">Send</string>
+    <string name="uri_group_inspector_title">Group Info</string>
+    <string name="uri_group_inspector_loading">Loading group profile…</string>
+    <string name="uri_group_inspector_unavailable">Group profile could not be loaded.</string>
+    <string name="uri_group_inspector_no_charter">No group charter provided.</string>
+    <string name="uri_group_inspector_invite_only">Invite Only</string>
+    <string name="uri_group_inspector_join">Join Group</string>
+    <string name="uri_group_inspector_join_fee">Join (L$%1$d)</string>
+    <string name="uri_parcel_inspector_title">Parcel Info</string>
+    <string name="uri_parcel_inspector_loading">Loading parcel details…</string>
+    <string name="uri_parcel_inspector_unavailable">Parcel details could not be loaded.</string>
+    <string name="uri_parcel_inspector_no_description">No description.</string>
+    <string name="uri_dialog_close">Close</string>
 </resources>
 
