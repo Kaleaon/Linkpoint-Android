@@ -608,6 +608,7 @@ class LocalGridServer(
                 peerByAgent.values.forEach { send(it, message) }
             }
             Msg.AgentUpdate -> latchAgentUpdate(peer, body)
+            Msg.StartPingCheck -> if (body.isNotEmpty()) send(peer, Messages.completePingCheck(body[0].toInt() and 0xFF))
             Msg.SetAlwaysRun -> {
                 val r = WireReader(body)
                 r.uuid(); r.uuid()

@@ -1,19 +1,51 @@
 package app.linkpoint.core.inventory
 
+import app.linkpoint.core.model.InventoryItem
 import java.util.UUID
 
 /**
  * Low-level sender that transmits real Second Life / OpenSim UDP inventory packets over an active circuit.
  */
 interface UdpInventoryPacketSender {
-    fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int)
-    fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int)
-    fun moveFolder(folderId: UUID, targetFolderId: UUID)
+    fun createFolder(
+        folderId: UUID,
+        parentId: UUID,
+        name: String,
+        folderType: Int,
+    )
+
+    fun updateFolder(
+        folderId: UUID,
+        parentId: UUID,
+        name: String,
+        folderType: Int,
+    )
+
+    fun moveFolder(
+        folderId: UUID,
+        targetFolderId: UUID,
+    )
+
     fun removeFolder(folderId: UUID)
+
     fun purgeFolder(folderId: UUID)
-    fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String = "")
-    fun copyItem(itemId: UUID, targetFolderId: UUID, newName: String = "") {}
+
+    fun moveItem(
+        itemId: UUID,
+        targetFolderId: UUID,
+        newName: String = "",
+    )
+
+    fun copyItem(
+        itemId: UUID,
+        targetFolderId: UUID,
+        newName: String = "",
+    ) {}
+
+    fun updateItem(item: InventoryItem) {}
+
     fun removeItem(itemId: UUID)
+
     suspend fun linkItem(
         folderId: UUID,
         targetId: UUID,
@@ -30,14 +62,19 @@ class UdpInventoryDataSource(
 ) {
     val operationLog = mutableListOf<String>()
 
-    fun copyFolder(folderId: String, targetFolderId: String): String {
+    fun copyFolder(
+        folderId: String,
+        targetFolderId: String,
+    ): String =
         throw AisCapabilityUnavailableException(
             501,
             "Cannot copy inventory folder $folderId to $targetFolderId over UDP; UDP only supports moving folders.",
         )
-    }
 
-    fun moveFolder(folderId: String, targetFolderId: String): String {
+    fun moveFolder(
+        folderId: String,
+        targetFolderId: String,
+    ): String {
         operationLog.add("UDP:MoveInventoryFolder(folderId=$folderId, targetFolderId=$targetFolderId, copy=false)")
         if (packetSender != null) {
             packetSender.moveFolder(parseUuid(folderId), parseUuid(targetFolderId))
@@ -45,15 +82,26 @@ class UdpInventoryDataSource(
         return folderId
     }
 
-    fun renameFolder(folderId: String, parentId: String, newName: String, folderType: Int = -1): String {
-        operationLog.add("UDP:UpdateInventoryFolder(folderId=$folderId, parentId=$parentId, name=$newName, type=$folderType)")
+    fun renameFolder(
+        folderId: String,
+        parentId: String,
+        newName: String,
+        folderType: Int = -1,
+    ): String {
+        operationLog.add(
+            "UDP:UpdateInventoryFolder(folderId=$folderId, parentId=$parentId, name=$newName, type=$folderType)",
+        )
         if (packetSender != null) {
             packetSender.updateFolder(parseUuid(folderId), parseUuid(parentId), newName, folderType)
         }
         return folderId
     }
 
-    fun moveItem(itemId: String, targetFolderId: String, newName: String = ""): String {
+    fun moveItem(
+        itemId: String,
+        targetFolderId: String,
+        newName: String = "",
+    ): String {
         val suffix = if (newName.isNotEmpty()) ", newName=$newName" else ""
         operationLog.add("UDP:MoveInventoryItem(itemId=$itemId, targetFolderId=$targetFolderId$suffix)")
         if (packetSender != null) {
@@ -62,7 +110,11 @@ class UdpInventoryDataSource(
         return itemId
     }
 
-    fun copyItem(itemId: String, targetFolderId: String, newName: String = ""): String {
+    fun copyItem(
+        itemId: String,
+        targetFolderId: String,
+        newName: String = "",
+    ): String {
         val suffix = if (newName.isNotEmpty()) ", newName=$newName" else ""
         operationLog.add("UDP:CopyInventoryItem(itemId=$itemId, targetFolderId=$targetFolderId$suffix)")
         if (packetSender != null) {
@@ -73,7 +125,11 @@ class UdpInventoryDataSource(
         return "udp-copy-$itemId-$targetFolderId"
     }
 
-    fun renameItem(itemId: String, currentFolderId: String, newName: String): String {
+    fun renameItem(
+        itemId: String,
+        currentFolderId: String,
+        newName: String,
+    ): String {
         operationLog.add("UDP:MoveInventoryItem(itemId=$itemId, targetFolderId=$currentFolderId, newName=$newName)")
         if (packetSender != null) {
             packetSender.moveItem(parseUuid(itemId), parseUuid(currentFolderId), newName)
@@ -81,7 +137,20 @@ class UdpInventoryDataSource(
         return itemId
     }
 
-    fun createFolder(parentId: String, name: String, folderType: Int = -1, preferredFolderId: UUID? = null): String {
+    fun updateItemProperties(item: InventoryItem): String {
+        operationLog.add(
+            "UDP:UpdateInventoryItem(itemId=${item.id}, name=${item.name}, nextOwnerMask=${item.nextOwnerMask}, saleType=${item.saleType}, salePrice=${item.salePrice})",
+        )
+        packetSender?.updateItem(item)
+        return item.id.toString()
+    }
+
+    fun createFolder(
+        parentId: String,
+        name: String,
+        folderType: Int = -1,
+        preferredFolderId: UUID? = null,
+    ): String {
         operationLog.add("UDP:CreateInventoryFolder(parentId=$parentId, name=$name, type=$folderType)")
         if (packetSender != null) {
             val createdId = preferredFolderId ?: folderIdGenerator()
@@ -136,12 +205,17 @@ class UdpInventoryDataSource(
             invType = invType,
             name = name,
             description = description,
-        )?.takeIf { it.isNotBlank() && !it.equals(targetId, ignoreCase = true) }
+        )?.takeIf {
+            it.isNotBlank() &&
+                !it.equals(targetId, ignoreCase = true) &&
+                !it.equals(folderId, ignoreCase = true)
+        }
     }
 
-    private fun parseUuid(raw: String): UUID = try {
-        UUID.fromString(raw)
-    } catch (e: IllegalArgumentException) {
-        throw IllegalArgumentException("Invalid inventory UUID: $raw", e)
-    }
+    private fun parseUuid(raw: String): UUID =
+        try {
+            UUID.fromString(raw)
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException("Invalid inventory UUID: $raw", e)
+        }
 }
