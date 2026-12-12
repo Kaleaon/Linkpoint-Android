@@ -72,8 +72,10 @@ import app.linkpoint.core.scene.WearableTextureSlotSpec
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -367,6 +369,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                             modifier = Modifier.weight(1f),
                         )
                     }
+                    @OptIn(ExperimentalLayoutApi::class)
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -377,6 +380,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                             label = "Wear",
                             icon = Icons.Filled.Checkroom,
                             active = true,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Wear", folder.name),
                             onClick = {
                                 scope.launch {
                                     status = executeOutfitWearAction(folder.name, replace = true) {
@@ -388,6 +392,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         )
                         ThemedHudChip(
                             label = "Add",
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Add", folder.name),
                             onClick = {
                                 scope.launch {
                                     status = executeOutfitWearAction(folder.name, replace = false) {
@@ -397,18 +402,23 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfit_add_${folder.id}"),
                         )
-                        IconButton(
+                        ThemedEntityIconButton(
+                            icon = Icons.Filled.Edit,
+                            actionLabel = "Rename outfit",
+                            entityName = folder.name,
+                            iconSize = 18.dp,
                             onClick = { renameTarget = folder },
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("outfit_rename_${folder.id}"),
-                        ) {
-                            Icon(Icons.Filled.Edit, contentDescription = "Rename outfit", modifier = Modifier.size(18.dp))
-                        }
-                        IconButton(
+                        )
+                        ThemedEntityIconButton(
+                            icon = Icons.Filled.Delete,
+                            actionLabel = "Delete outfit",
+                            entityName = folder.name,
+                            tint = cs.error,
+                            iconSize = 18.dp,
                             onClick = { deleteTarget = folder },
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("outfit_delete_${folder.id}"),
-                        ) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Delete outfit", tint = cs.error, modifier = Modifier.size(18.dp))
-                        }
+                        )
                     }
                 }
             }
@@ -465,6 +475,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         label = "Take Off",
                         icon = Icons.Filled.RemoveCircleOutline,
                         enabled = !isRequiredBodyPart,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Take Off", label),
                         onClick = {
                             val ok = host.session.takeOffWearableItem(worn.itemId)
                             status = if (ok) "Took off $label" else "Cannot remove ${worn.wearableType.label}"
@@ -507,6 +518,7 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                     ThemedHudChip(
                         label = "Take Off",
                         icon = Icons.Filled.RemoveCircleOutline,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Take Off", item.name),
                         onClick = {
                             val targetId = item.assetId ?: item.id
                             val pointName = resolvedPointName.ifEmpty {

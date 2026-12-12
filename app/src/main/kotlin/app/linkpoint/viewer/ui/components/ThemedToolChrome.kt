@@ -869,6 +869,7 @@ fun ThemedHudChip(
     enabled: Boolean = true,
     contentDescription: String? = null,
     stateDescription: String? = null,
+    accessibilityLabel: String? = null,
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
@@ -965,9 +966,10 @@ fun ThemedHudChip(
             role = role,
         )
     }
-    val semanticsModifier = if (contentDescription != null || stateDescription != null) {
+    val effectiveContentDescription = contentDescription ?: accessibilityLabel?.takeIf { it.isNotBlank() }
+    val semanticsModifier = if (effectiveContentDescription != null || stateDescription != null) {
         Modifier.semantics(mergeDescendants = true) {
-            if (contentDescription != null) this.contentDescription = contentDescription
+            if (effectiveContentDescription != null) this.contentDescription = effectiveContentDescription
             if (stateDescription != null) this.stateDescription = stateDescription
         }
     } else {
@@ -991,8 +993,8 @@ fun ThemedHudChip(
 
     Row(
         modifier = modifier
-            .then(interactionModifier)
             .then(semanticsModifier)
+            .then(interactionModifier)
             .minimumInteractiveComponentSize()
             .defaultMinSize(minHeight = 36.dp)
             .then(skinSurfaceModifier)
@@ -1031,6 +1033,7 @@ fun ThemedHudChip(
             color = effectiveFg,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = if (!accessibilityLabel.isNullOrBlank()) Modifier.clearAndSetSemantics {} else Modifier,
         )
     }
 }
