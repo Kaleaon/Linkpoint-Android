@@ -21,8 +21,10 @@ import kotlinx.coroutines.launch
 enum class MediaUserOverride {
     /** Follow the simulator's `ParcelMediaCommandMessage` state (`PLAY`/`LOOP`/`PAUSE`/`STOP`). */
     FOLLOW_SIMULATOR,
+
     /** Resident explicitly requested playback even while the simulator state is stopped/paused. */
     FORCE_PLAY,
+
     /** Resident explicitly stopped playback, overriding simulator `PLAY`/`LOOP` until reset or resumed. */
     FORCE_STOP,
 }
@@ -123,6 +125,7 @@ class ParcelAudioPlayer(
     scope: CoroutineScope,
     settings: StateFlow<AudioSettings>,
     cacheController: StreamingCacheController? = null,
+    private val audioFocusCoordinator: AppAudioFocusCoordinator? = null,
 ) {
     private val _state = MutableStateFlow(ParcelAudioState(customMusicUrl = prefs.customMusicUrl))
     val state: StateFlow<ParcelAudioState> = _state
@@ -139,16 +142,25 @@ class ParcelAudioPlayer(
     private var lastMediaUrl: String? = null
 
     init {
+        val focusFlow: StateFlow<MediaFocusState> =
+            audioFocusCoordinator?.mediaFocusState ?: MutableStateFlow(MediaFocusState.GAINED)
         scope.launch(Dispatchers.Main) {
             combine(session.state, session.parcel, session.parcelMedia, session.mediaPlayback, settings) { st, parcel, pm, pb, cfg ->
                 Inputs(st == ConnectionState.CONNECTED, parcel?.musicUrl?.takeIf { it.isNotBlank() }, pm, pb, cfg)
-            }.combine(combine(mediaOverride, customUrl) { ov, c -> ov to c }) { inp, (ov, custom) ->
-                Triple(inp, ov, custom)
-            }.collect { (inp, ov, custom) ->
-                apply(inp, ov, custom)
+            }.combine(combine(mediaOverride, customUrl, focusFlow) { ov, c, f -> Triple(ov, c, f) }) { inp, (ov, custom, focus) ->
+                ApplySnapshot(inp, ov, custom, focus)
+            }.collect { snap ->
+                apply(snap.inputs, snap.override, snap.custom, snap.focusState)
             }
         }
     }
+
+    private class ApplySnapshot(
+        val inputs: Inputs,
+        val override: MediaUserOverride,
+        val custom: String,
+        val focusState: MediaFocusState,
+    )
 
     private class Inputs(
         val connected: Boolean,
@@ -165,10 +177,14 @@ class ParcelAudioPlayer(
 
     /** Toggle parcel audio media playback based on current live playback and simulator state. */
     fun toggleMediaPlayback() {
-        mediaOverride.value = ParcelMediaOverrideLogic.nextOverrideForToggle(
+        val next = ParcelMediaOverrideLogic.nextOverrideForToggle(
             currentlyPlaying = _state.value.isMediaPlaying,
             simulatorState = session.mediaPlayback.value.state,
         )
+        mediaOverride.value = next
+        if (next != MediaUserOverride.FORCE_STOP) {
+            audioFocusCoordinator?.requestMediaFocusRecovery()
+        }
     }
 
     /** Set or clear a custom radio/stream URL override (takes precedence over parcel music URL when non-blank). */
@@ -176,16 +192,21 @@ class ParcelAudioPlayer(
         val clean = url.trim()
         prefs.customMusicUrl = clean
         customUrl.value = clean
+        if (clean.isNotBlank()) {
+            audioFocusCoordinator?.requestMediaFocusRecovery()
+        }
     }
 
     /** Force reconnect the currently active music stream. */
     fun reconnectMusic() {
+        audioFocusCoordinator?.requestMediaFocusRecovery()
         music.reconnect()
     }
 
     fun releaseActivePlayersForCacheReset() {
         music.release()
         media.release()
+        audioFocusCoordinator?.setMediaPlaybackWanted(false)
     }
 
     fun reconnectActiveStreams() {
@@ -193,17 +214,16 @@ class ParcelAudioPlayer(
         media.reconnect()
     }
 
-    private fun apply(i: Inputs, override: MediaUserOverride, custom: String) {
+    private fun apply(
+        i: Inputs,
+        override: MediaUserOverride,
+        custom: String,
+        observedFocusState: MediaFocusState,
+    ) {
         val effectiveMusicUrl = custom.takeIf { it.isNotBlank() } ?: i.musicUrl
         // Allow custom radio stream even when not on a music-enabled parcel; parcel streams require connection.
         val allowMusicHere = if (custom.isNotBlank()) true else i.connected
         val musicWanted = allowMusicHere && i.cfg.effectiveMusicOn && effectiveMusicUrl != null
-        music.update(
-            url = if (musicWanted) effectiveMusicUrl else null,
-            play = musicWanted,
-            loop = true,
-            volume = i.cfg.effectiveMusicVolume,
-        )
 
         val audio = i.media?.takeIf { it.isAudioOnly && it.url.isNotBlank() }
         val currentMediaUrl = audio?.url
@@ -225,11 +245,28 @@ class ParcelAudioPlayer(
             simulatorState = i.playback.state,
             override = reconciledOverride,
         )
+
+        val focusState = audioFocusCoordinator?.setMediaPlaybackWanted(musicWanted || mediaWanted)
+            ?: observedFocusState
+        val allowAudioOutput = focusState != MediaFocusState.PAUSED
+        val volumeScale = if (focusState == MediaFocusState.DUCKED) {
+            AppAudioFocusCoordinator.DUCK_VOLUME_MULTIPLIER
+        } else {
+            1f
+        }
+
+        music.update(
+            url = if (musicWanted) effectiveMusicUrl else null,
+            play = musicWanted && allowAudioOutput,
+            loop = true,
+            volume = i.cfg.effectiveMusicVolume * volumeScale,
+        )
+
         media.update(
             url = if (mediaWanted) audio?.url else null,
-            play = mediaWanted,
+            play = mediaWanted && allowAudioOutput,
             loop = i.playback.loop || (audio?.loop == true),
-            volume = i.cfg.effectiveMediaVolume,
+            volume = i.cfg.effectiveMediaVolume * volumeScale,
         )
         if (!mediaWanted) {
             lastSeek = Float.NaN
@@ -250,5 +287,6 @@ class ParcelAudioPlayer(
     fun release() {
         music.release()
         media.release()
+        audioFocusCoordinator?.setMediaPlaybackWanted(false)
     }
 }

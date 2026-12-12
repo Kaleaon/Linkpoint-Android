@@ -13,11 +13,7 @@ import app.linkpoint.core.voice.VoiceException
 import app.linkpoint.core.voice.VoicePeerConnection
 import app.linkpoint.core.voice.VoicePeerListener
 import app.linkpoint.core.voice.VoiceProcessingSettings
-import java.nio.ByteBuffer
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
+import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
@@ -32,6 +28,11 @@ import org.webrtc.RtpSender
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.audio.JavaAudioDeviceModule
+import java.nio.ByteBuffer
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Pure-Kotlin Android WebRTC implementation of `:core`'s [VoiceEngine] contract backed by
@@ -46,10 +47,13 @@ import org.webrtc.audio.JavaAudioDeviceModule
  */
 class AndroidWebRtcVoiceEngine(
     private val context: Context,
+    private val audioFocusCoordinator: AppAudioFocusCoordinator? = null,
 ) : VoiceEngine {
 
     private val appContext = context.applicationContext
+
     @Volatile private var initialized = false
+
     @Volatile private var processing = VoiceProcessingSettings.DEFAULT
     private var factory: PeerConnectionFactory? = null
     private var audioDeviceModule: JavaAudioDeviceModule? = null
@@ -109,6 +113,7 @@ class AndroidWebRtcVoiceEngine(
             factory = f,
             rtcConfig = rtcConfig,
             processingProvider = { processing },
+            audioFocusCoordinator = audioFocusCoordinator,
             onClosed = { activePeers.remove(peer) },
         )
         activePeers.add(peer)
@@ -159,13 +164,23 @@ private class AndroidPeerConnection(
     private val factory: PeerConnectionFactory,
     rtcConfig: PeerConnection.RTCConfiguration,
     private val processingProvider: () -> VoiceProcessingSettings,
+    private val audioFocusCoordinator: AppAudioFocusCoordinator?,
     private val onClosed: () -> Unit,
 ) : VoicePeerConnection {
 
-    @Volatile override var listener: VoicePeerListener? = null
+    @Volatile
+    override var listener: VoicePeerListener? = null
+        set(value) {
+            field = value
+            if (value != null && focusSuspended) {
+                value.onAudioFocusSuspendedChanged(true)
+            }
+        }
     private val closed = AtomicBoolean(false)
     private val trackLock = Any()
+
     @Volatile private var userMicrophoneEnabled: Boolean = true
+
     @Volatile private var focusSuspended: Boolean = false
     private var audioSource: AudioSource? = null
     private var audioTrack: AudioTrack? = null
@@ -176,14 +191,19 @@ private class AndroidPeerConnection(
         onFocusSuspended = { setFocusSuspended(true) },
         onFocusRestored = { setFocusSuspended(false) },
         onFocusLostPermanently = { setFocusSuspended(true) },
+        coordinator = audioFocusCoordinator,
     )
 
     private fun effectiveMicrophoneEnabled(): Boolean = userMicrophoneEnabled && !focusSuspended
 
     private fun setFocusSuspended(suspended: Boolean) {
+        val changed = focusSuspended != suspended
         focusSuspended = suspended
         synchronized(trackLock) {
             audioTrack?.setEnabled(effectiveMicrophoneEnabled())
+        }
+        if (changed) {
+            listener?.onAudioFocusSuspendedChanged(suspended)
         }
     }
 
@@ -192,9 +212,13 @@ private class AndroidPeerConnection(
         override fun onIceConnectionChange(newState: PeerConnection.IceConnectionState?) {
             when (newState) {
                 PeerConnection.IceConnectionState.DISCONNECTED -> listener?.onIceConnectionDisconnected()
+
                 PeerConnection.IceConnectionState.CONNECTED,
-                PeerConnection.IceConnectionState.COMPLETED -> listener?.onIceConnectionConnected()
+                PeerConnection.IceConnectionState.COMPLETED,
+                -> listener?.onIceConnectionConnected()
+
                 PeerConnection.IceConnectionState.FAILED -> listener?.onIceConnectionFailed()
+
                 else -> Unit
             }
         }
@@ -226,7 +250,9 @@ private class AndroidPeerConnection(
         ?: throw VoiceException("WebRTC failed to create PeerConnection")
 
     init {
-        audioFocusController.acquire()
+        if (!audioFocusController.acquire()) {
+            setFocusSuspended(true)
+        }
     }
 
     override fun createDataChannel(label: String): VoiceDataChannel {
@@ -255,8 +281,13 @@ private class AndroidPeerConnection(
             track.setEnabled(effectiveMicrophoneEnabled())
             val sender = pc.addTrack(track, listOf("ARDAMS"))
             if (sender == null) {
-                try { track.setEnabled(false); track.dispose() } catch (_: Exception) {}
-                try { src.dispose() } catch (_: Exception) {}
+                try {
+                    track.setEnabled(false)
+                    track.dispose()
+                } catch (_: Exception) {}
+                try {
+                    src.dispose()
+                } catch (_: Exception) {}
                 return false
             }
             audioSource = src
@@ -277,18 +308,29 @@ private class AndroidPeerConnection(
             val newTrack = factory.createAudioTrack("ARDAMSa0", newSource)
             newTrack.setEnabled(effectiveMicrophoneEnabled())
             val swapped = try {
-                sender.setTrack(newTrack, /* takeOwnership = */ false)
+                // takeOwnership = false
+                sender.setTrack(newTrack, false)
             } catch (_: Exception) {
                 false
             }
             if (swapped) {
                 audioSource = newSource
                 audioTrack = newTrack
-                try { oldTrack?.setEnabled(false); oldTrack?.dispose() } catch (_: Exception) {}
-                try { oldSource?.dispose() } catch (_: Exception) {}
+                try {
+                    oldTrack?.setEnabled(false)
+                    oldTrack?.dispose()
+                } catch (_: Exception) {}
+                try {
+                    oldSource?.dispose()
+                } catch (_: Exception) {}
             } else {
-                try { newTrack.setEnabled(false); newTrack.dispose() } catch (_: Exception) {}
-                try { newSource.dispose() } catch (_: Exception) {}
+                try {
+                    newTrack.setEnabled(false)
+                    newTrack.dispose()
+                } catch (_: Exception) {}
+                try {
+                    newSource.dispose()
+                } catch (_: Exception) {}
             }
         }
     }
@@ -307,8 +349,11 @@ private class AndroidPeerConnection(
             object : SdpObserver {
                 override fun onCreateSuccess(desc: SessionDescription?) {
                     val sdp = desc?.description
-                    if (sdp != null) cont.resume(sdp)
-                    else cont.resumeWithException(VoiceException("Empty SDP offer"))
+                    if (sdp != null) {
+                        cont.resume(sdp)
+                    } else {
+                        cont.resumeWithException(VoiceException("Empty SDP offer"))
+                    }
                 }
                 override fun onSetSuccess() = Unit
                 override fun onCreateFailure(error: String?) {
@@ -349,7 +394,19 @@ private class AndroidPeerConnection(
     }
 
     override fun setMicrophoneEnabled(enabled: Boolean) {
+        if (closed.get()) return
         userMicrophoneEnabled = enabled
+        if (enabled && (focusSuspended || !audioFocusController.isAcquired)) {
+            val granted = audioFocusController.reacquire()
+            if (granted) {
+                setFocusSuspended(false)
+                return
+            } else {
+                setFocusSuspended(true)
+                listener?.onAudioFocusSuspendedChanged(true)
+                return
+            }
+        }
         synchronized(trackLock) {
             audioTrack?.setEnabled(effectiveMicrophoneEnabled())
         }
@@ -368,17 +425,29 @@ private class AndroidPeerConnection(
         if (!closed.compareAndSet(false, true)) return
         onClosed()
         listener = null
-        try { dataChannel?.close() } catch (_: Exception) {}
+        try {
+            dataChannel?.close()
+        } catch (_: Exception) {}
         dataChannel = null
         synchronized(trackLock) {
             audioSender = null
-            try { audioTrack?.setEnabled(false); audioTrack?.dispose() } catch (_: Exception) {}
+            try {
+                audioTrack?.setEnabled(false)
+                audioTrack?.dispose()
+            } catch (_: Exception) {}
             audioTrack = null
-            try { audioSource?.dispose() } catch (_: Exception) {}
+            try {
+                audioSource?.dispose()
+            } catch (_: Exception) {}
             audioSource = null
         }
-        try { pc.close(); pc.dispose() } catch (_: Exception) {}
-        try { audioFocusController.release() } catch (_: Exception) {}
+        try {
+            pc.close()
+            pc.dispose()
+        } catch (_: Exception) {}
+        try {
+            audioFocusController.release()
+        } catch (_: Exception) {}
     }
 }
 
@@ -420,6 +489,10 @@ private class AndroidDataChannel(
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         listener = null
-        try { nativeDc.unregisterObserver(); nativeDc.close(); nativeDc.dispose() } catch (_: Exception) {}
+        try {
+            nativeDc.unregisterObserver()
+            nativeDc.close()
+            nativeDc.dispose()
+        } catch (_: Exception) {}
     }
 }

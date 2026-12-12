@@ -1,9 +1,10 @@
+@file:Suppress("ktlint:standard:filename")
+
 package app.linkpoint.core.voice
 
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -13,9 +14,10 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * One WebRTC voice channel session: one engine peer connection, one
@@ -76,6 +78,7 @@ class VoiceChannelSession(
     val state: StateFlow<VoiceSessionState> = _state
 
     private val _failure = MutableStateFlow<String?>(null)
+
     /** Why the session reached FAILED, when it did. */
     val failure: StateFlow<String?> = _failure
 
@@ -83,6 +86,7 @@ class VoiceChannelSession(
     val participants: StateFlow<Map<UUID, VoiceParticipant>> = _participants
 
     private val _parcelVoice = MutableStateFlow<ParcelVoiceInfo?>(null)
+
     /** The parcel voice info this session's join negotiated from, when it asked. */
     val parcelVoice: StateFlow<ParcelVoiceInfo?> = _parcelVoice
 
@@ -90,19 +94,27 @@ class VoiceChannelSession(
     val events: SharedFlow<VoiceEvent> = _events
 
     private val _hasMicrophoneCapture = MutableStateFlow(false)
+
     /** True when the active peer connection attached a microphone capture track; false when listen-only or idle. */
     val hasMicrophoneCapture: StateFlow<Boolean> = _hasMicrophoneCapture
 
     private val _listenOnly = MutableStateFlow(false)
+
     /** True when the peer joined without a microphone capture track (e.g. `RECORD_AUDIO` denied). */
     val listenOnly: StateFlow<Boolean> = _listenOnly
 
     private val _moderatorMuted = MutableStateFlow(false)
+
     /** True while a parcel/estate moderator has muted the local user on a spatial channel. */
     val moderatorMuted: StateFlow<Boolean> = _moderatorMuted
 
     /** Alias for [moderatorMuted] reflecting whether a moderator currently has the local user muted. */
     val selfModeratorMuted: StateFlow<Boolean> = _moderatorMuted
+
+    private val _audioFocusSuspended = MutableStateFlow(false)
+
+    /** True while platform audio focus has suspended local microphone capture. */
+    val audioFocusSuspended: StateFlow<Boolean> = _audioFocusSuspended
 
     @Volatile
     var isPrimary: Boolean = true
@@ -114,8 +126,11 @@ class VoiceChannelSession(
     private var peer: VoicePeerConnection? = null
     private var dataChannel: VoiceDataChannel? = null
     private var viewerSession: String? = null
+
     @Volatile private var remoteDescriptionSet = false
+
     @Volatile private var iceGatheringComplete = false
+
     @Volatile private var joinSent = false
     private val iceGraceLock = Any()
     private var iceDisconnectGraceJob: Job? = null
@@ -145,8 +160,10 @@ class VoiceChannelSession(
     private val pendingModeratorMuteLock = Any()
 
     private data class SpatialUpdate(
-        val sp: SlData.GlobalPos, val sh: SlData.Heading,
-        val lp: SlData.GlobalPos, val lh: SlData.Heading,
+        val sp: SlData.GlobalPos,
+        val sh: SlData.Heading,
+        val lp: SlData.GlobalPos,
+        val lh: SlData.Heading,
     )
 
     /** Latest spatial update awaiting the ticker; single slot, latest wins. */
@@ -205,6 +222,7 @@ class VoiceChannelSession(
                         channelFields["parcel_local_id"] = parcelId
                     }
                 }
+
                 is VoiceChannelSpec.Multiagent -> {
                     channelFields["channel_type"] = "multiagent"
                     channelFields["channel"] = spec.channel
@@ -318,6 +336,7 @@ class VoiceChannelSession(
         _hasMicrophoneCapture.value = false
         _listenOnly.value = false
         _moderatorMuted.value = false
+        _audioFocusSuspended.value = false
     }
 
     // ------------------------------------------------------------------
@@ -404,8 +423,10 @@ class VoiceChannelSession(
      * drops intermediate values by design (the viewer does the same).
      */
     fun updateSpatial(
-        sp: SlData.GlobalPos, sh: SlData.Heading,
-        lp: SlData.GlobalPos, lh: SlData.Heading,
+        sp: SlData.GlobalPos,
+        sh: SlData.Heading,
+        lp: SlData.GlobalPos,
+        lh: SlData.Heading,
     ) {
         if (!isSpatial) return
         pendingSpatial.set(SpatialUpdate(sp, sh, lp, lh))
@@ -496,15 +517,18 @@ class VoiceChannelSession(
                     // apply it now that the participant exists.
                     if (pending != null) applyModeratorMute(e.agentId, pending)
                 }
+
                 is SlData.Inbound.PeerLeft -> {
                     _participants.update { it - e.agentId }
                     synchronized(pendingModeratorMuteLock) { pendingModeratorMute.remove(e.agentId) }
                 }
+
                 is SlData.Inbound.PeerLevel ->
                     _participants.update {
                         val p = it[e.agentId] ?: VoiceParticipant(e.agentId)
                         it + (e.agentId to p.copy(level = e.level, speaking = e.speaking))
                     }
+
                 is SlData.Inbound.ModeratorMute -> {
                     if (_participants.value.containsKey(e.agentId)) {
                         applyModeratorMute(e.agentId, e.muted)
@@ -513,6 +537,7 @@ class VoiceChannelSession(
                         synchronized(pendingModeratorMuteLock) { pendingModeratorMute[e.agentId] = e.muted }
                     }
                 }
+
                 is SlData.Inbound.ModeratorGain ->
                     _participants.update {
                         val p = it[e.agentId] ?: VoiceParticipant(e.agentId)
@@ -623,6 +648,10 @@ class VoiceChannelSession(
                 handleIceFailure("ICE connection failed")
             }
         }
+
+        override fun onAudioFocusSuspendedChanged(suspended: Boolean) {
+            _audioFocusSuspended.value = suspended
+        }
     }
 
     private val channelListener = object : VoiceDataChannelListener {
@@ -639,6 +668,7 @@ class VoiceChannelSession(
     companion object {
         /** ICE batching window: candidates trickle in small batches. */
         const val TRICKLE_FLUSH_INTERVAL_MS: Long = 150L
+
         /** Grace window after ICE enters DISCONNECTED before escalating to re-provision. */
         const val ICE_DISCONNECT_GRACE_MS: Long = 5_000L
     }

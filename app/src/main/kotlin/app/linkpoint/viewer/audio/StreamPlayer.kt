@@ -365,7 +365,7 @@ internal class StreamPlayer(
         val dsFactory = currentDataSourceFactory()
         val exo = ExoPlayer.Builder(context)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dsFactory))
-            .setAudioAttributes(audioAttrs, true) // automatic AudioFocus handling
+            .setAudioAttributes(audioAttrs, false) // AudioFocus coordinated by AppAudioFocusCoordinator
             .setHandleAudioBecomingNoisy(true) // pause when headphones unplug
             .build()
 
