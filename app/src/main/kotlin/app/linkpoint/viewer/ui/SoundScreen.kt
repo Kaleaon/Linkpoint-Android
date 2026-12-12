@@ -1,11 +1,7 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import android.content.Intent
 import androidx.annotation.OptIn
-import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,12 +42,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
-import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -63,19 +60,22 @@ import app.linkpoint.core.audio.StreamUrlResolver
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.model.MediaState
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /**
  * Full Second Life-grade Audio, Streaming, Media & Local Sounds mixer styled natively for all
@@ -93,13 +93,15 @@ fun SoundScreen(host: ViewerHost) {
 
     var customUrlDraft by remember(audio.customMusicUrl) { mutableStateOf(audio.customMusicUrl) }
     var videoPlayerUrl by remember { mutableStateOf<String?>(null) }
+    var pendingClearBucket by remember { mutableStateOf<CacheBucket?>(null) }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp)
-                .testTag("sound_mixer_list"),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 760.dp)
+                    .testTag("sound_mixer_list"),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -110,15 +112,30 @@ fun SoundScreen(host: ViewerHost) {
             item(key = "master_mixer") {
                 ThemedToolPanel(
                     title = "Master Audio Mixer",
-                    subtitle = if (cfg.masterMuted) "ALL AUDIO MUTED" else "Master ${(cfg.masterVolume * 100).roundToInt()}%",
-                    accentColor = if (cfg.masterMuted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    subtitle =
+                        if (cfg.masterMuted) {
+                            "ALL AUDIO MUTED"
+                        } else {
+                            "Master ${(cfg.masterVolume * 100).roundToInt()}%"
+                        },
+                    accentColor =
+                        if (cfg.masterMuted) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
                     headerActions = {
                         IconButton(
                             onClick = { host.setAudio { it.copy(masterMuted = !it.masterMuted) } },
                             modifier = Modifier.defaultMinSize(48.dp, 48.dp).testTag("sound_master_mute"),
                         ) {
                             Icon(
-                                imageVector = if (cfg.masterMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                imageVector =
+                                    if (cfg.masterMuted) {
+                                        Icons.AutoMirrored.Filled.VolumeOff
+                                    } else {
+                                        Icons.AutoMirrored.Filled.VolumeUp
+                                    },
                                 contentDescription = if (cfg.masterMuted) "Unmute all audio" else "Mute all audio",
                             )
                         }
@@ -141,10 +158,11 @@ fun SoundScreen(host: ViewerHost) {
                 val meta = audio.musicMeta
                 ThemedToolPanel(
                     title = "Parcel Music & Live Radio",
-                    subtitle = buildString {
-                        append(statusText(audio.music, audio.musicMessage, cfg.effectiveMusicOn))
-                        meta.bitrateKbps?.let { append(" · ${it} kbps") }
-                    },
+                    subtitle =
+                        buildString {
+                            append(statusText(audio.music, audio.musicMessage, cfg.effectiveMusicOn))
+                            meta.bitrateKbps?.let { append(" · $it kbps") }
+                        },
                     accentColor = MaterialTheme.colorScheme.secondary,
                 ) {
                     val musicStatusLabel = statusText(audio.music, audio.musicMessage, cfg.effectiveMusicOn)
@@ -157,9 +175,10 @@ fun SoundScreen(host: ViewerHost) {
                             summary = "Media3 engine · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS & .pls/.m3u",
                             checked = cfg.musicOn,
                             onCheckedChange = { on -> host.setAudio { it.copy(musicOn = on) } },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("sound_music_switch"),
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .testTag("sound_music_switch"),
                         )
                         if (activeUrl != null) {
                             IconButton(
@@ -181,7 +200,14 @@ fun SoundScreen(host: ViewerHost) {
                     Text(
                         text = stringResource(R.string.world_sound_stream_status, musicStatusLabel),
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (audio.music == StreamStatus.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color =
+                            if (audio.music ==
+                                StreamStatus.ERROR
+                            ) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         modifier = Modifier.linkpointPoliteStatus(),
                     )
                     if (!meta.nowPlaying.isNullOrBlank() || !meta.station.isNullOrBlank()) {
@@ -189,23 +215,51 @@ fun SoundScreen(host: ViewerHost) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(Icons.Filled.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(
+                                Icons.Filled.MusicNote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
                             Column {
                                 meta.nowPlaying?.let {
-                                    Text(it, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        it,
+                                        style =
+                                            MaterialTheme.typography.titleSmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                                 meta.station?.let {
-                                    Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        it,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
                         }
                     }
                     Text(
-                        text = when {
-                            audio.customMusicUrl.isNotBlank() -> "Custom override: ${audio.customMusicUrl}"
-                            parcelMusic != null -> "Parcel stream: $parcelMusic"
-                            else -> "This parcel has no music stream URL. Enter a custom stream below to listen anytime."
-                        },
+                        text =
+                            when {
+                                audio.customMusicUrl.isNotBlank() -> {
+                                    "Custom override: ${audio.customMusicUrl}"
+                                }
+
+                                parcelMusic != null -> {
+                                    "Parcel stream: $parcelMusic"
+                                }
+
+                                else -> {
+                                    "This parcel has no music stream URL. " +
+                                        "Enter a custom stream below to listen anytime."
+                                }
+                            },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -229,7 +283,11 @@ fun SoundScreen(host: ViewerHost) {
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemedButton(
-                            enabled = customUrlDraft.isNotBlank() && StreamUrlResolver.isPlayableHttpUrl(customUrlDraft),
+                            enabled =
+                                customUrlDraft.isNotBlank() &&
+                                    StreamUrlResolver.isPlayableHttpUrl(
+                                        customUrlDraft,
+                                    ),
                             onClick = { host.parcelAudio.setCustomMusicUrl(customUrlDraft) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_custom_stream_play"),
                         ) {
@@ -243,7 +301,11 @@ fun SoundScreen(host: ViewerHost) {
                                     customUrlDraft = ""
                                     host.parcelAudio.setCustomMusicUrl("")
                                 },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_custom_stream_clear"),
+                                modifier =
+                                    Modifier
+                                        .defaultMinSize(
+                                            minHeight = 48.dp,
+                                        ).testTag("sound_custom_stream_clear"),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.world_sound_use_parcel_stream))
@@ -260,7 +322,9 @@ fun SoundScreen(host: ViewerHost) {
                 ) {
                     ThemedSwitchRow(
                         title = "3D object & ambient sounds",
-                        summary = "Distance rolloff + constant-power stereo panning; hybrid engine plays both short effects and 10–30s ambient loops.",
+                        summary =
+                            "Distance rolloff + constant-power stereo panning; " +
+                                "hybrid engine plays both short effects and 10–30s ambient loops.",
                         checked = cfg.soundOn,
                         onCheckedChange = { on -> host.setAudio { it.copy(soundOn = on) } },
                         modifier = Modifier.testTag("sound_3d_switch"),
@@ -275,26 +339,44 @@ fun SoundScreen(host: ViewerHost) {
                     )
                     ThemedSwitchRow(
                         title = "Spatialize from Camera (Ears at Camera)",
-                        summary = if (cfg.earsAtCamera) "3D panning follows your camera position & look direction"
-                        else "3D panning follows your avatar body position & facing",
+                        summary =
+                            if (cfg.earsAtCamera) {
+                                "3D panning follows your camera position & look direction"
+                            } else {
+                                "3D panning follows your avatar body position & facing"
+                            },
                         checked = cfg.earsAtCamera,
                         onCheckedChange = { on -> host.setAudio { it.copy(earsAtCamera = on) } },
                         modifier = Modifier.testTag("sound_ears_camera_switch"),
                     )
                     if (activeSources.isNotEmpty()) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Text(stringResource(R.string.world_sound_active_nearby_sound_sources), style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            stringResource(R.string.world_sound_active_nearby_sound_sources),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
                         for (src in activeSources.take(8)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Icon(
+                                    Icons.Filled.GraphicEq,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
                                 Spacer(Modifier.width(8.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(src.label, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
-                                        "${"%.1f".format(src.distanceMeters)} m · ${if (src.looping) "looping" else "one-shot"} · ${(src.loudness * 100).roundToInt()}%",
+                                        src.label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        "${"%.1f".format(
+                                            src.distanceMeters,
+                                        )} m · ${if (src.looping) "looping" else "one-shot"} · ${(src.loudness * 100).roundToInt()}%",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -368,7 +450,14 @@ fun SoundScreen(host: ViewerHost) {
                 val media = audio.media
                 ThemedToolPanel(
                     title = "Parcel Media (Audio & Video)",
-                    subtitle = if (media == null) "None on parcel" else statusText(audio.mediaStatus, audio.mediaMessage, cfg.effectiveMediaOn),
+                    subtitle =
+                        if (media ==
+                            null
+                        ) {
+                            "None on parcel"
+                        } else {
+                            statusText(audio.mediaStatus, audio.mediaMessage, cfg.effectiveMediaOn)
+                        },
                 ) {
                     ThemedSwitchRow(
                         title = "Parcel media audio & video",
@@ -385,17 +474,36 @@ fun SoundScreen(host: ViewerHost) {
                         sliderModifier = Modifier.testTag("sound_media_slider"),
                     )
                     if (media == null) {
-                        Text(stringResource(R.string.world_sound_this_parcel_has_no_media), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            stringResource(R.string.world_sound_this_parcel_has_no_media),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     } else {
-                        if (media.description.isNotBlank()) Text(media.description, style = MaterialTheme.typography.titleSmall)
-                        Text(media.url.ifBlank { "(texture only, no URL)" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        val kind = when {
-                            media.isAudioOnly -> "Audio"
-                            media.type.isNotBlank() -> media.type
-                            else -> "Video or web page"
+                        if (media.description.isNotBlank()) {
+                            Text(
+                                media.description,
+                                style = MaterialTheme.typography.titleSmall,
+                            )
                         }
+                        Text(
+                            media.url.ifBlank {
+                                "(texture only, no URL)"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        val kind =
+                            when {
+                                media.isAudioOnly -> "Audio"
+                                media.type.isNotBlank() -> media.type
+                                else -> "Video or web page"
+                            }
                         val size = if (media.width > 0 && media.height > 0) " · ${media.width}×${media.height}" else ""
-                        Text("$kind$size" + if (media.loop) " · loops" else "", style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            "$kind$size" + if (media.loop) " · loops" else "",
+                            style = MaterialTheme.typography.labelSmall,
+                        )
                         Text(
                             stringResource(
                                 R.string.world_sound_region_command,
@@ -404,11 +512,12 @@ fun SoundScreen(host: ViewerHost) {
                                     MediaState.PAUSED -> stringResource(R.string.world_sound_state_paused)
                                     MediaState.STOPPED -> stringResource(R.string.world_sound_state_stopped)
                                 },
-                            ) + if (playback.timeSeconds > 0f) {
-                                stringResource(R.string.world_sound_region_command_at_seconds, playback.timeSeconds)
-                            } else {
-                                ""
-                            },
+                            ) +
+                                if (playback.timeSeconds > 0f) {
+                                    stringResource(R.string.world_sound_region_command_at_seconds, playback.timeSeconds)
+                                } else {
+                                    ""
+                                },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.linkpointPoliteStatus(),
@@ -417,9 +526,16 @@ fun SoundScreen(host: ViewerHost) {
                             val isMediaPlaying = audio.isMediaPlaying
                             ThemedButton(
                                 onClick = { host.parcelAudio.toggleMediaPlayback() },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_media_toggle_play"),
+                                modifier =
+                                    Modifier
+                                        .defaultMinSize(
+                                            minHeight = 48.dp,
+                                        ).testTag("sound_media_toggle_play"),
                             ) {
-                                Icon(if (isMediaPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow, contentDescription = null)
+                                Icon(
+                                    if (isMediaPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                                    contentDescription = null,
+                                )
                                 Spacer(Modifier.width(4.dp))
                                 Text(if (isMediaPlaying) "Stop Media" else "Play Media")
                             }
@@ -428,7 +544,11 @@ fun SoundScreen(host: ViewerHost) {
                                 if (isLikelyVideoUrl(media.url, media.type)) {
                                     ThemedButton(
                                         onClick = { videoPlayerUrl = media.url },
-                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_media_play_video"),
+                                        modifier =
+                                            Modifier
+                                                .defaultMinSize(
+                                                    minHeight = 48.dp,
+                                                ).testTag("sound_media_play_video"),
                                     ) {
                                         Icon(Icons.Filled.PlayArrow, contentDescription = null)
                                         Spacer(Modifier.width(4.dp))
@@ -437,9 +557,15 @@ fun SoundScreen(host: ViewerHost) {
                                 }
                                 ThemedButton(
                                     onClick = {
-                                        val _ = runCatching {
-                                            ctx.startActivity(Intent(Intent.ACTION_VIEW, media.url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                        }
+                                        val _ =
+                                            runCatching {
+                                                ctx.startActivity(
+                                                    Intent(
+                                                        Intent.ACTION_VIEW,
+                                                        media.url.toUri(),
+                                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                                )
+                                            }
                                     },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                     variant = ThemedButtonVariant.OUTLINED,
@@ -459,25 +585,39 @@ fun SoundScreen(host: ViewerHost) {
                 androidx.compose.runtime.LaunchedEffect(Unit) { host.refreshCacheOverview() }
                 ThemedToolPanel(
                     title = "Sound & Streaming Disk Caches",
-                    subtitle = "Total budget: ${AssetCacheManager.formatBytes(overview.totalLimitBytes)} (up to 100 GB in Settings)",
+                    subtitle = "Total budget: ${AssetCacheManager.formatBytes(
+                        overview.totalLimitBytes,
+                    )} (up to 100 GB in Settings)",
                 ) {
                     Text(
-                        stringResource(R.string.world_sound_local_sounds, AssetCacheManager.formatBytes(soundStats?.bytesUsed ?: 0L), AssetCacheManager.formatBytes(soundStats?.limitBytes ?: 0L)),
+                        stringResource(
+                            R.string.world_sound_local_sounds,
+                            AssetCacheManager.formatBytes(soundStats?.bytesUsed ?: 0L),
+                            AssetCacheManager.formatBytes(soundStats?.limitBytes ?: 0L),
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
-                        stringResource(R.string.world_sound_streaming_media, AssetCacheManager.formatBytes(streamStats?.bytesUsed ?: 0L), AssetCacheManager.formatBytes(streamStats?.limitBytes ?: 0L)),
+                        stringResource(
+                            R.string.world_sound_streaming_media,
+                            AssetCacheManager.formatBytes(streamStats?.bytesUsed ?: 0L),
+                            AssetCacheManager.formatBytes(streamStats?.limitBytes ?: 0L),
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemedButton(
-                            onClick = { host.clearCacheBucket(CacheBucket.SOUNDS) },
+                            onClick = { pendingClearBucket = CacheBucket.SOUNDS },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_clear_sounds_cache"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) { Text(stringResource(R.string.world_sound_clear_sounds)) }
                         ThemedButton(
-                            onClick = { host.clearCacheBucket(CacheBucket.STREAMING) },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_clear_streaming_cache"),
+                            onClick = { pendingClearBucket = CacheBucket.STREAMING },
+                            modifier =
+                                Modifier
+                                    .defaultMinSize(
+                                        minHeight = 48.dp,
+                                    ).testTag("sound_clear_streaming_cache"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) { Text(stringResource(R.string.world_sound_clear_streams)) }
                     }
@@ -486,46 +626,78 @@ fun SoundScreen(host: ViewerHost) {
         }
     }
 
+    pendingClearBucket?.let { bucket ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.settings_cache_confirm_clear_bucket_title, bucket.label),
+            message = stringResource(R.string.settings_cache_confirm_clear_bucket_message, bucket.label),
+            confirmLabel = stringResource(R.string.settings_cache_settings_clear),
+            onConfirm = {
+                pendingClearBucket = null
+                host.clearCacheBucket(bucket)
+            },
+            onDismiss = { pendingClearBucket = null },
+            confirmTestTag = "sound_clear_cache_confirm",
+        )
+    }
+
     videoPlayerUrl?.let { url ->
-        ParcelVideoPlayerDialog(host = host, url = url, volume = cfg.effectiveMediaVolume, onDismiss = { videoPlayerUrl = null })
+        ParcelVideoPlayerDialog(host = host, url = url, volume = cfg.effectiveMediaVolume, onDismiss = {
+            videoPlayerUrl =
+                null
+        })
     }
 }
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun ParcelVideoPlayerDialog(host: ViewerHost, url: String, volume: Float, onDismiss: () -> Unit) {
+private fun ParcelVideoPlayerDialog(
+    host: ViewerHost,
+    url: String,
+    volume: Float,
+    onDismiss: () -> Unit,
+) {
     val ctx = LocalContext.current
     var errorMessage by remember(url) { mutableStateOf<String?>(null) }
-    val exo = remember(url) {
-        val dsFactory = host.streamingCache.buildMediaDataSourceFactory("Linkpoint-Android/2.0 (SecondLife; ExoPlayer/Media3)")
-        ExoPlayer.Builder(ctx)
-            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dsFactory))
-            .build()
-            .apply {
-                this.volume = volume.coerceIn(0f, 1f)
-                addListener(object : Player.Listener {
-                    override fun onPlayerError(error: PlaybackException) {
-                        var cur: Throwable? = error
-                        var code: Int? = null
-                        while (cur != null) {
-                            if (cur is HttpDataSource.InvalidResponseCodeException) {
-                                code = cur.responseCode
-                                break
+    val exo =
+        remember(url) {
+            val dsFactory =
+                host.streamingCache.buildMediaDataSourceFactory(
+                    "Linkpoint-Android/2.0 (SecondLife; ExoPlayer/Media3)",
+                )
+            ExoPlayer
+                .Builder(ctx)
+                .setMediaSourceFactory(
+                    androidx.media3.exoplayer.source
+                        .DefaultMediaSourceFactory(dsFactory),
+                ).build()
+                .apply {
+                    this.volume = volume.coerceIn(0f, 1f)
+                    addListener(
+                        object : Player.Listener {
+                            override fun onPlayerError(error: PlaybackException) {
+                                var cur: Throwable? = error
+                                var code: Int? = null
+                                while (cur != null) {
+                                    if (cur is HttpDataSource.InvalidResponseCodeException) {
+                                        code = cur.responseCode
+                                        break
+                                    }
+                                    cur = cur.cause
+                                }
+                                errorMessage =
+                                    if (code != null) {
+                                        "Video stream unavailable (HTTP $code)"
+                                    } else {
+                                        "Video playback error: ${error.errorCodeName}"
+                                    }
                             }
-                            cur = cur.cause
-                        }
-                        errorMessage = if (code != null) {
-                            "Video stream unavailable (HTTP $code)"
-                        } else {
-                            "Video playback error: ${error.errorCodeName}"
-                        }
-                    }
-                })
-                setMediaItem(MediaItem.fromUri(url.toUri()))
-                playWhenReady = true
-                prepare()
-            }
-    }
+                        },
+                    )
+                    setMediaItem(MediaItem.fromUri(url.toUri()))
+                    playWhenReady = true
+                    prepare()
+                }
+        }
     DisposableEffect(exo) {
         onDispose { exo.release() }
     }
@@ -541,9 +713,10 @@ private fun ParcelVideoPlayerDialog(host: ViewerHost, url: String, volume: Float
                     text = err,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier
-                        .padding(bottom = 8.dp)
-                        .linkpointPoliteStatus(),
+                    modifier =
+                        Modifier
+                            .padding(bottom = 8.dp)
+                            .linkpointPoliteStatus(),
                 )
             }
             AndroidView(
@@ -553,26 +726,38 @@ private fun ParcelVideoPlayerDialog(host: ViewerHost, url: String, volume: Float
                         useController = true
                     }
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f),
             )
             Spacer(Modifier.height(4.dp))
-            ThemedButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End), variant = ThemedButtonVariant.TEXT) {
+            ThemedButton(
+                onClick = onDismiss,
+                modifier = Modifier.align(Alignment.End),
+                variant = ThemedButtonVariant.TEXT,
+            ) {
                 Text(stringResource(R.string.world_sound_close_player))
             }
         }
     }
 }
 
-private fun isLikelyVideoUrl(url: String, mime: String): Boolean {
+private fun isLikelyVideoUrl(
+    url: String,
+    mime: String,
+): Boolean {
     val m = mime.lowercase()
     val u = url.lowercase()
     return m.startsWith("video/") ||
         u.endsWith(".mp4") || u.endsWith(".webm") || u.endsWith(".m3u8") || u.endsWith(".mov") || u.endsWith(".mkv")
 }
 
-private fun statusText(s: StreamStatus, message: String?, enabled: Boolean) = when {
+private fun statusText(
+    s: StreamStatus,
+    message: String?,
+    enabled: Boolean,
+) = when {
     !enabled -> "Off / Muted"
     s == StreamStatus.ERROR -> message ?: "Could not play"
     s == StreamStatus.PREPARING -> message ?: "Connecting…"
