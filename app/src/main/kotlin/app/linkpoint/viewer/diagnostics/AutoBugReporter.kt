@@ -570,7 +570,11 @@ class AutoBugReporter(
         synchronized(storeLock) {
             if (!reportsDir.exists()) reportsDir.mkdirs()
             for ((fileName, bytes) in snapshot.fileContents) {
-                runCatching { File(reportsDir, fileName).writeBytes(bytes) }
+                try {
+                    File(reportsDir, fileName).writeBytes(bytes)
+                } catch (_: Exception) {
+                    // Best-effort restore of persisted snapshot files
+                }
             }
             val merged = (snapshot.reports + _reports.value)
                 .distinctBy { it.id }
