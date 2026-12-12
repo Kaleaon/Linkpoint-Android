@@ -56,7 +56,7 @@ class SessionRobustnessTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val s = ViewerSession(http, sc, handshakeTimeoutMs = 600)
+            val s = ViewerSession(http, sc, handshakeTimeoutMs = 600, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val notices = collectNotices(s, sc)
             s.connect(login(origin.socket.localPort, origin.agent, "http://caps.test/seed"))
             eventually { s.region.value?.takeIf { it.name == "Testville" } }
@@ -82,7 +82,7 @@ class SessionRobustnessTest {
     @Test fun connectFailsWhenTheSimulatorNeverAnswersAndCanBeRetried() = runBlocking {
         val silent = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
         val sc = scope()
-        val s = ViewerSession(noHttp, sc, handshakeTimeoutMs = 400)
+        val s = ViewerSession(noHttp, sc, handshakeTimeoutMs = 400, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         assertThrows(java.io.IOException::class.java) { runBlocking { s.connect(login(silent.localPort, UUID.randomUUID())) } }
         assertEquals(ConnectionState.DISCONNECTED, s.state.value)
         assertNull(s.currentCircuit)
@@ -99,7 +99,7 @@ class SessionRobustnessTest {
     @Test fun connectingTwiceIsRejected() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim.socket.localPort, sim.agent))
             assertThrows(IllegalStateException::class.java) { runBlocking { s.connect(login(sim.socket.localPort, sim.agent)) } }
             assertEquals(ConnectionState.CONNECTED, s.state.value)
@@ -112,7 +112,7 @@ class SessionRobustnessTest {
     @Test fun kickUserDisconnectsWithTheReason() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val notices = collectNotices(s, sc)
             s.connect(login(sim.socket.localPort, sim.agent))
             sim.inject(Outgoing(Msg.KickUser, WireWriter().bytes(ByteArray(6)).uuid(sim.agent).uuid(UUID.randomUUID()).str2("Logged in elsewhere").toByteArray(), true))
@@ -127,7 +127,7 @@ class SessionRobustnessTest {
     @Test fun watchdogDisconnectsWhenTheSimulatorGoesSilent() = runBlocking {
         val sim = FakeSim()
         val sc = scope()
-        val s = ViewerSession(noHttp, sc, silenceTimeoutMs = 500, watchdogIntervalMs = 100)
+        val s = ViewerSession(noHttp, sc, silenceTimeoutMs = 500, watchdogIntervalMs = 100, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val notices = collectNotices(s, sc)
         s.connect(login(sim.socket.localPort, sim.agent))
         sim.close() // the simulator vanishes without a goodbye
@@ -140,7 +140,7 @@ class SessionRobustnessTest {
     }
 
     @Test fun logoutWhileDisconnectedDoesNothing() = runBlocking {
-        val s = ViewerSession(noHttp, scope())
+        val s = ViewerSession(noHttp, scope(), endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         s.logout()
         assertEquals(ConnectionState.DISCONNECTED, s.state.value)
     }
@@ -150,7 +150,7 @@ class SessionRobustnessTest {
     @Test fun aBrokenSeedCapabilityIsReportedButChatKeepsWorking() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(500, ByteArray(0)) }, sc)
+            val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(500, ByteArray(0)) }, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val notices = collectNotices(s, sc)
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
             val err = eventually { notices.filterIsInstance<ViewerNotice.Error>().firstOrNull() }
@@ -208,7 +208,7 @@ class SessionRobustnessTest {
                 }
             }
             val recovery = ErrorRecoveryManager(BasicNetworkMonitor(initialOnline = true), sc)
-            val s = ViewerSession(http, sc, errorRecoveryManager = recovery)
+            val s = ViewerSession(http, sc, errorRecoveryManager = recovery, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
             eventually { s.capabilities.value["FetchInventoryDescendents2"] }
             s.fetchInventoryFolder(rootId) // must not throw
@@ -283,7 +283,7 @@ class SessionRobustnessTest {
                 }
             }
             val recovery = ErrorRecoveryManager(BasicNetworkMonitor(initialOnline = true), sc)
-            val s = ViewerSession(http, sc, errorRecoveryManager = recovery)
+            val s = ViewerSession(http, sc, errorRecoveryManager = recovery, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
             eventually { s.capabilities.value["FetchInventoryDescendents2"] }
             s.fetchInventoryFolder(rootId)
@@ -312,7 +312,7 @@ class SessionRobustnessTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val s = ViewerSession(http, sc)
+            val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
             eventually { s.capabilities.value["FetchInventoryDescendents2"] }
             var caught: Throwable? = null
@@ -336,7 +336,7 @@ class SessionRobustnessTest {
             val http = FakeHttp { url, _ ->
                 if (url.endsWith("/seed")) HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray()) else HttpResponse(404, ByteArray(0))
             }
-            val s = ViewerSession(http, sc)
+            val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val notices = collectNotices(s, sc)
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
             val err = eventually { notices.filterIsInstance<ViewerNotice.Error>().firstOrNull() }
@@ -360,7 +360,8 @@ class SessionRobustnessTest {
                 networkMonitor = monitor,
                 errorRecoveryManager = recovery,
                 eventQueueBaseBackoffMs = 5L,
-            )
+            
+    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,)
             val notices = collectNotices(s, sc)
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
             val d = eventually { notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
@@ -404,7 +405,8 @@ class SessionRobustnessTest {
                 networkMonitor = monitor,
                 errorRecoveryManager = recovery,
                 eventQueueBaseBackoffMs = 5L,
-            )
+            
+    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,)
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
             eventually { recovery.telemetryLogs.value.firstOrNull { it.code == "ENV_FETCH_GONE" } }
             delay(300)
@@ -418,7 +420,7 @@ class SessionRobustnessTest {
     @Test fun malformedGenericStreamingMessageDoesNotBreakSubsequentPacketDelivery() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim.socket.localPort, sim.agent))
             sim.inject(Outgoing(
                 Msg.GenericStreamingMessage,
@@ -466,7 +468,7 @@ class SessionRobustnessTest {
     @Test fun movementShowsUpInAgentUpdateControlFlags() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim.socket.localPort, sim.agent))
             fun flags(b: ByteArray) = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).getInt(109).toLong() and 0xFFFFFFFFL
             s.setMovement(forward = 1, strafe = 0)
@@ -512,7 +514,7 @@ class SessionRobustnessTest {
     @Test fun instantMessagesAreFilteredByDialogType() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim.socket.localPort, sim.agent))
             im(sim, 0, "group spam", fromGroup = true) // group IMs are not shown as person-to-person chat
             im(sim, 38, "friend?") // friendship offer (ImDialog.FRIENDSHIP_OFFERED = 38)
@@ -534,7 +536,7 @@ class SessionRobustnessTest {
     @Test fun duplicateReliablePacketsAreDeliveredOnceButAckedEachTime() = runBlocking {
         val sim = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 2000 }
         val sc = scope()
-        val c = Circuit(sc, InetSocketAddress("127.0.0.1", sim.localPort), ackIntervalMs = 50)
+        val c = Circuit(sc, InetSocketAddress("127.0.0.1", sim.localPort), ackIntervalMs = 50, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         c.start()
         val got = java.util.concurrent.CopyOnWriteArrayList<Int>()
         sc.launch(start = CoroutineStart.UNDISPATCHED) { c.messages.collect { got += it.id } }
@@ -564,7 +566,7 @@ class SessionRobustnessTest {
     @Test fun unackedReliableMessagesAreReportedLostAfterTheLastResend() = runBlocking {
         val sim = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
         val sc = scope()
-        val c = Circuit(sc, InetSocketAddress("127.0.0.1", sim.localPort), resendIntervalMs = 60, maxResends = 2, ackIntervalMs = 30)
+        val c = Circuit(sc, InetSocketAddress("127.0.0.1", sim.localPort), resendIntervalMs = 60, maxResends = 2, ackIntervalMs = 30, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         c.start()
         val lost = sc.async(start = CoroutineStart.UNDISPATCHED) { withTimeoutOrNull(3000) { c.lost.first() } }
         c.send(Messages.useCircuitCode(1, UUID.randomUUID(), UUID.randomUUID()))
@@ -575,7 +577,7 @@ class SessionRobustnessTest {
     @Test fun anAckStopsResends() = runBlocking {
         val sim = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 400 }
         val sc = scope()
-        val c = Circuit(sc, InetSocketAddress("127.0.0.1", sim.localPort), resendIntervalMs = 100, maxResends = 5, ackIntervalMs = 30)
+        val c = Circuit(sc, InetSocketAddress("127.0.0.1", sim.localPort), resendIntervalMs = 100, maxResends = 5, ackIntervalMs = 30, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         c.start()
         c.send(Messages.useCircuitCode(1, UUID.randomUUID(), UUID.randomUUID()))
         val first = DatagramPacket(ByteArray(2048), 2048); sim.receive(first)
@@ -599,7 +601,7 @@ class SessionRobustnessTest {
     @Test fun aLocalTeleportMovesOurPositionAndTheCameraWeReport() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim.socket.localPort, sim.agent))
             assertEquals(10f, s.agentPosition.value!!.x, 0f) // from AgentMovementComplete
             sim.inject(Outgoing(Msg.TeleportLocal, WireWriter().uuid(sim.agent).u32(0).vec3(100f, 90f, 40f).vec3(1f, 0f, 0f).u32(0).toByteArray(), true))
@@ -615,7 +617,7 @@ class SessionRobustnessTest {
     @Test fun ourPositionFollowsOurOwnAvatarInObjectUpdates() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim.socket.localPort, sim.agent))
             val me = app.linkpoint.core.mock.ObjectSpec(77, fullId = sim.agent, pcode = app.linkpoint.core.scene.PCode.AVATAR, position = app.linkpoint.core.scene.Vec3(200f, 55f, 33f))
             sim.inject(Outgoing(Msg.ObjectUpdate, app.linkpoint.core.mock.ObjectPackets.full(me), false))
@@ -630,7 +632,7 @@ class SessionRobustnessTest {
     @Test fun walkingUpdatesAgentPositionWithoutEmittingRegionMetadata() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim.socket.localPort, sim.agent))
             eventually { s.region.value?.takeIf { it.name == "Testville" && it.handle != 0L } }
             val regionEmissions = java.util.concurrent.CopyOnWriteArrayList<app.linkpoint.core.model.RegionInfo?>()
@@ -644,7 +646,7 @@ class SessionRobustnessTest {
                 // Step >= 0.01 m updates agentPosition
                 val step1 = app.linkpoint.core.mock.ObjectSpec(77, fullId = sim.agent, pcode = app.linkpoint.core.scene.PCode.AVATAR, position = app.linkpoint.core.scene.Vec3(120f, 80f, 25f))
                 sim.inject(Outgoing(Msg.ObjectUpdate, app.linkpoint.core.mock.ObjectPackets.full(step1), false))
-                eventually { s.agentPosition.value?.takeIf { it == app.linkpoint.core.scene.Vec3(120f, 80f, 25f) } }
+                eventually { posEmissions.lastOrNull()?.takeIf { it == app.linkpoint.core.scene.Vec3(120f, 80f, 25f) } }
 
                 val countAfterStep1 = posEmissions.size
                 // Sub-threshold jitter (< 0.01 m) is ignored
@@ -656,7 +658,7 @@ class SessionRobustnessTest {
                 // Another >= 0.01 m step emits agentPosition
                 val step2 = app.linkpoint.core.mock.ObjectSpec(77, fullId = sim.agent, pcode = app.linkpoint.core.scene.PCode.AVATAR, position = app.linkpoint.core.scene.Vec3(121.5f, 80f, 25f))
                 sim.inject(Outgoing(Msg.ObjectUpdate, app.linkpoint.core.mock.ObjectPackets.full(step2), false))
-                eventually { s.agentPosition.value?.takeIf { it == app.linkpoint.core.scene.Vec3(121.5f, 80f, 25f) } }
+                eventually { posEmissions.lastOrNull()?.takeIf { it == app.linkpoint.core.scene.Vec3(121.5f, 80f, 25f) } }
 
                 assertEquals("region StateFlow must emit 0 updates while walking inside one region", initialRegCount, regionEmissions.size)
             } finally {

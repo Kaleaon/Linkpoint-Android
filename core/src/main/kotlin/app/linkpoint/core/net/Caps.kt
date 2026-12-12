@@ -99,7 +99,13 @@ object Caps {
 
     const val MAX_CAPABILITY_RESPONSE_BYTES: Int = 1 * 1024 * 1024
 
-    suspend fun fetchWithFeatures(http: Http, seedUrl: String, names: List<String> = WANTED): SeedResult {
+    suspend fun fetchWithFeatures(
+        http: Http,
+        seedUrl: String,
+        names: List<String> = WANTED,
+        endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+    ): SeedResult {
+        endpointPolicy.validateUrl(seedUrl, allowUnresolvedHost = true)
         val r = http.post(
             seedUrl,
             Llsd.toXml(names).toByteArray(),
@@ -111,13 +117,20 @@ object Caps {
         if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "Seed capability")
         if (!r.ok) throw HttpStatusException(r.status, "Seed capability answered HTTP ${r.status}")
         val map = Llsd.parseXml(r.body).asLlsdMap() ?: return SeedResult(emptyMap(), null)
-        val caps = map.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
+        val caps = map.mapNotNull { (k, v) ->
+            (v as? String)?.takeIf { endpointPolicy.isUrlAllowed(it) }?.let { k to it }
+        }.toMap()
         val inlineFeatures = map["SimulatorFeatures"].asLlsdMap()
         return SeedResult(caps, inlineFeatures)
     }
 
-    suspend fun fetch(http: Http, seedUrl: String, names: List<String> = WANTED): Map<String, String> =
-        fetchWithFeatures(http, seedUrl, names).caps
+    suspend fun fetch(
+        http: Http,
+        seedUrl: String,
+        names: List<String> = WANTED,
+        endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+    ): Map<String, String> =
+        fetchWithFeatures(http, seedUrl, names, endpointPolicy).caps
 }
 
 class SimEvent(val message: String, val body: Map<String, Any?>)
@@ -135,6 +148,7 @@ class EventQueue(
     private val maxTransientFailures: Int = 15,
     private val baseBackoffMs: Long = 1_000L,
     private val initialAck: Int? = null,
+    private val onAckUpdated: (Int) -> Unit = {},
     private val pollTimeoutMs: Int = 45_000,
 ) {
     suspend fun run(
@@ -153,6 +167,7 @@ class EventQueue(
             if (isOnline != null && !isOnline.value) {
                 isOnline.first { it }
                 if (!scope.isActive) return EventQueueExit.CANCELLED
+                failures = 0
             }
             try {
                 val req = Llsd.toXml(mapOf("ack" to ack, "done" to false))
@@ -183,6 +198,7 @@ class EventQueue(
                 val root = Llsd.parseXml(r.body).asLlsdMap() ?: continue
                 (root["id"] as? Number)?.toInt()?.let {
                     ack = it
+                    onAckUpdated(it)
                     onAck(it)
                 }
                 for (e in root["events"].asLlsdList().orEmpty()) {
@@ -198,9 +214,34 @@ class EventQueue(
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (e: java.net.SocketTimeoutException) {
+                if (isOnline != null && !isOnline.value) {
+                    isOnline.first { it }
+                    if (!scope.isActive) return EventQueueExit.CANCELLED
+                    failures = 0
+                    continue
+                }
+                val isConnectTimeout = e.message?.contains("connect", ignoreCase = true) == true
+                if (!isConnectTimeout) {
+                    // Normal long-poll read timeout with no events: keep ack and re-poll.
+                    failures = 0
+                    onPollSuccess()
+                    if (baseBackoffMs > 0L) delay(minOf(baseBackoffMs, 250L))
+                    continue
+                }
+                failures++
+                onTransientFailure(failures, e.message)
+                if (failures >= maxTransientFailures) {
+                    onError("The event queue keeps failing: ${e.message}")
+                    return EventQueueExit.MAX_FAILURES
+                }
+                val backoff = minOf(baseBackoffMs * failures, baseBackoffMs * 15)
+                if (backoff > 0L) delay(backoff)
             } catch (e: Exception) {
                 if (isOnline != null && !isOnline.value) {
                     isOnline.first { it }
+                    if (!scope.isActive) return EventQueueExit.CANCELLED
+                    failures = 0
                     continue
                 }
                 failures++

@@ -92,6 +92,10 @@ object Msg {
     val TeleportCancel = low(72)
     val TeleportStart = low(73)
     val TeleportFailed = low(74)
+    /** AgentPause: Low 78, NotTrusted, Unencoded (message_template.msg). Pauses simulator world updates while backgrounded. */
+    val AgentPause = low(78)
+    /** AgentResume: Low 79, NotTrusted, Unencoded (message_template.msg). Resumes simulator world updates on returning to foreground. */
+    val AgentResume = low(79)
     val ChatFromViewer = low(80)
     val AgentThrottle = low(81)
     val AgentSetAppearance = low(84)
@@ -222,9 +226,21 @@ object Msg {
     val SetStartLocationRequest = low(324)
     val JoinGroupRequest = low(343)
     val JoinGroupReply = low(344)
+    val EjectGroupMemberRequest = low(345)
+    val EjectGroupMemberReply = low(346)
+    /** InviteGroupRequest (Low 349, NotTrusted, Unencoded): invite one or more agents to a group role. */
+    val InviteGroupRequest = low(349)
     val GroupProfileRequest = low(351)
     val GroupProfileReply = low(352)
+    val GroupMembersRequest = low(366)
+    val GroupMembersReply = low(367)
     val ActivateGroup = low(368)
+    val SetGroupAcceptNotices = low(370)
+    val GroupRoleDataRequest = low(371)
+    val GroupRoleDataReply = low(372)
+    val GroupTitlesRequest = low(375)
+    val GroupTitlesReply = low(376)
+    val GroupTitleUpdate = low(377)
     val AgentWearablesRequest = low(381)
     val AgentWearablesUpdate = low(382)
     val AgentIsNowWearing = low(383)
@@ -405,6 +421,30 @@ class WireWriter {
     fun bin1(b: ByteArray) = apply { require(b.size <= 255); u8(b.size); out.write(b) }
     fun bin2(b: ByteArray) = apply { require(b.size <= 65535); u16(b.size); out.write(b) }
     fun toByteArray(): ByteArray = out.toByteArray()
+}
+
+/**
+ * Truncate [s] so its UTF-8 encoding is at most [maxBytes] bytes without splitting
+ * any multi-byte UTF-8 code point or UTF-16 surrogate pair.
+ */
+fun truncateUtf8Bytes(s: String, maxBytes: Int = 254): String {
+    require(maxBytes >= 0) { "maxBytes must be non-negative" }
+    if (s.isEmpty() || maxBytes == 0) return ""
+    var bytes = 0
+    var i = 0
+    while (i < s.length) {
+        val cp = s.codePointAt(i)
+        val cpBytes = when {
+            cp <= 0x7F -> 1
+            cp <= 0x7FF -> 2
+            cp <= 0xFFFF -> 3
+            else -> 4
+        }
+        if (bytes + cpBytes > maxBytes) break
+        bytes += cpBytes
+        i += Character.charCount(cp)
+    }
+    return if (i == s.length) s else s.substring(0, i)
 }
 
 /** Little-endian field reader for message bodies. Throws [IllegalArgumentException] on truncated data. */

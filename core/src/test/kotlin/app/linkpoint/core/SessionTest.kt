@@ -33,6 +33,15 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
     @Volatile var greetsOnUseCircuitCode = false
     /** When true, LogoutRequest is not answered with LogoutReply, simulating a slow/unresponsive simulator during logout. */
     @Volatile var suppressLogoutReply = false
+    /** When true, StartPingCheck is not answered with CompletePingCheck, simulating a silent UDP drop for ping timeout tests. */
+    @Volatile var suppressPingReply = false
+    /** Serial numbers received in AgentPause and AgentResume packets. */
+    val agentPauses = java.util.concurrent.CopyOnWriteArrayList<Int>()
+    val agentResumes = java.util.concurrent.CopyOnWriteArrayList<Int>()
+    /** Ping IDs received in StartPingCheck packets. */
+    val pingChecksSeen = java.util.concurrent.CopyOnWriteArrayList<Int>()
+    /** When true, UUIDNameRequest is not auto-answered with "Pal Friendly", for tests that inject their own UUIDNameReply. */
+    @Volatile var suppressUuidNameReply = false
     /** The first N distinct viewer endpoints are ignored completely, like OpenSim dropping a first connection into a region with a stale presence. */
     @Volatile var ignoreFirstClients = 0
     private val ignoredClients = java.util.concurrent.CopyOnWriteArrayList<java.net.SocketAddress>()
@@ -51,7 +60,11 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
     /** Regions this sim answers map-name lookups with: name, grid x, grid y. */
     val knownRegions = java.util.concurrent.CopyOnWriteArrayList<Triple<String, Int, Int>>()
     @Volatile var running = true
-    private var seq = 0
+    // Atomic: send() runs on both the sim thread (auto-replies, acks) and the
+    // test thread (inject). A plain ++seq can hand both callers the same
+    // sequence, and the viewer's Circuit then drops the second reliable
+    // packet as a duplicate.
+    private val seq = java.util.concurrent.atomic.AtomicInteger(0)
     private var client: java.net.SocketAddress? = null
     /** Reliable datagrams awaiting the viewer's PacketAck, by sequence: a real simulator resends
      * these until acked, so `inject(..., reliable = true)` must too — otherwise one lost loopback
@@ -96,6 +109,17 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
                 }
                 Msg.TeleportLocationRequest -> { val r = WireReader(p.body); r.uuid(); r.uuid(); teleportRequests += r.u64() }
                 Msg.AgentUpdate -> agentUpdates += p.body
+                Msg.StartPingCheck -> if (p.body.isNotEmpty()) {
+                    val pingId = p.body[0].toInt() and 0xFF
+                    pingChecksSeen += pingId
+                    if (!suppressPingReply) send(Messages.completePingCheck(pingId))
+                }
+                Msg.AgentPause -> {
+                    val r = WireReader(p.body); r.uuid(); r.uuid(); agentPauses += r.u32().toInt()
+                }
+                Msg.AgentResume -> {
+                    val r = WireReader(p.body); r.uuid(); r.uuid(); agentResumes += r.u32().toInt()
+                }
                 Msg.ImprovedInstantMessage -> { val r = WireReader(p.body); r.uuid(); r.uuid(); r.u8(); val to = r.uuid(); r.u32(); r.uuid(); r.vec3(); r.u8(); val dialog = r.u8(); r.uuid(); r.u32(); r.str1(); imsSent += Triple(dialog, to, r.str2()) }
                 Msg.StartLure -> { val r = WireReader(p.body); r.uuid(); r.uuid(); r.u8(); val text = r.str1(); r.u8(); lureOffers += r.uuid() to text }
                 Msg.UseCircuitCode -> if (greetsOnUseCircuitCode) send(Outgoing(Msg.ChatFromSimulator, WireWriter().str1("Neighbour").uuid(UUID.randomUUID()).uuid(UUID.randomUUID()).u8(1).u8(1).u8(1).vec3(0f, 0f, 0f).str2("hi neighbour").toByteArray(), true), zero = false)
@@ -110,7 +134,7 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
                     send(Outgoing(Msg.MapBlockReply, w.toByteArray(), true))
                 }
                 Msg.LogoutRequest -> if (!suppressLogoutReply) send(Outgoing(Msg.LogoutReply, WireWriter().uuid(agent).uuid(agent).u8(1).uuid(UUID(0, 0)).toByteArray(), true))
-                Msg.UUIDNameRequest -> {
+                Msg.UUIDNameRequest -> if (!suppressUuidNameReply) {
                     val r = WireReader(p.body); val n = r.u8(); val ids = List(n) { r.uuid() }
                     val w = WireWriter().u8(n); ids.forEach { w.uuid(it).str1("Pal").str1("Friendly") }
                     send(Outgoing(Msg.UUIDNameReply, w.toByteArray(), true))
@@ -171,7 +195,7 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
 
     private fun send(m: Outgoing, zero: Boolean = false) {
         val c = client ?: return
-        val s = ++seq
+        val s = seq.incrementAndGet()
         val flags = if (m.reliable) PacketFlags.RELIABLE else 0
         val b = if (zero) PacketCodec.encodeZeroCoded(s, flags, m.id, m.body) else PacketCodec.encode(s, flags, m.id, m.body)
         if (m.reliable) unackedReliable[s] = Unacked(b, System.currentTimeMillis())
@@ -213,7 +237,7 @@ class SessionTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
-            val s = ViewerSession(http, scope)
+            val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             assertEquals(ConnectionState.CONNECTED, s.state.value)
             assertEquals(Msg.UseCircuitCode, sim.received.first())
@@ -247,7 +271,7 @@ class SessionTest {
     @Test fun reliableMessagesAreResentUntilAcked() = runBlocking {
         val sock = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 3000 }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val c = Circuit(scope, java.net.InetSocketAddress("127.0.0.1", sock.localPort), resendIntervalMs = 100, maxResends = 3)
+        val c = Circuit(scope, java.net.InetSocketAddress("127.0.0.1", sock.localPort), resendIntervalMs = 100, maxResends = 3, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         c.start()
         c.send(Messages.useCircuitCode(1, UUID.randomUUID(), UUID.randomUUID()))
         val buf = ByteArray(2048)
@@ -265,7 +289,7 @@ class SessionTest {
         val sim = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
         val intruder = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val c = Circuit(scope, java.net.InetSocketAddress("127.0.0.1", sim.localPort))
+        val c = Circuit(scope, java.net.InetSocketAddress("127.0.0.1", sim.localPort), endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         c.start()
         val got = scope.async { withTimeoutOrNull(700) { c.messages.first() } }
         delay(100)
