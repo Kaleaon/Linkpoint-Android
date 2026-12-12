@@ -44,16 +44,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,6 +62,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.WearOutfitResult
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
@@ -74,6 +72,7 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearableTextureSlotSpec
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -81,6 +80,7 @@ import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -101,13 +101,15 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 internal suspend fun executeOutfitWearAction(
     folderName: String,
     replace: Boolean,
-    action: suspend () -> Boolean,
+    action: suspend () -> Any,
 ): String = try {
-    val ok = action()
-    if (ok) {
-        if (replace) "Wearing $folderName" else "Added $folderName"
-    } else {
-        "Blocked by RLVa"
+    when (val res = action()) {
+        is WearOutfitResult.Applied -> if (replace) "Wearing $folderName" else "Added $folderName"
+        is WearOutfitResult.BlockedByRlva -> res.message
+        is WearOutfitResult.Failed -> res.message
+        true -> if (replace) "Wearing $folderName" else "Added $folderName"
+        false -> "Blocked by RLVa"
+        else -> if (replace) "Could not wear $folderName" else "Could not add $folderName"
     }
 } catch (e: CancellationException) {
     throw e
@@ -183,25 +185,32 @@ fun OutfitsAppearanceScreen(
     host: ViewerHost,
     modifier: Modifier = Modifier,
 ) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    val activeTab = tab.coerceIn(0, 1)
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val outfitEntries = remember { host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_OUTFITS) }
+    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_OUTFITS] ?: "outfits"
     Column(modifier = modifier.fillMaxSize()) {
-        SecondaryScrollableTabRow(selectedTabIndex = activeTab, edgePadding = 8.dp) {
-            Tab(
-                selected = activeTab == 0,
-                onClick = { tab = 0 },
-                text = { Text(stringResource(R.string.settings_outfits_appearance_outfits)) },
-                modifier = Modifier.testTag("outfits_tab_outfits"),
+        ThemedSegmentedSubViewBar(
+            entries = outfitEntries,
+            selectedId = activeSubView,
+            onSelect = { host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, it) },
+            labelProvider = { entry ->
+                when (entry.id) {
+                    "outfits" -> stringResource(R.string.settings_outfits_appearance_outfits)
+                    else -> stringResource(R.string.settings_outfits_appearance_body_shape)
+                }
+            },
+            testTagProvider = { entry ->
+                when (entry.id) {
+                    "outfits" -> "outfits_tab_outfits"
+                    else -> "outfits_tab_shape"
+                }
+            },
+        )
+        when (activeSubView) {
+            "outfits" -> OutfitsAndWornTab(
+                host = host,
+                onOpenBodyShape = { host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "shape") },
             )
-            Tab(
-                selected = activeTab == 1,
-                onClick = { tab = 1 },
-                text = { Text(stringResource(R.string.settings_outfits_appearance_body_shape)) },
-                modifier = Modifier.testTag("outfits_tab_shape"),
-            )
-        }
-        when (activeTab) {
-            0 -> OutfitsAndWornTab(host = host, onOpenBodyShape = { tab = 1 })
             else -> AppearanceEditorTab(host = host)
         }
     }
@@ -404,7 +413,7 @@ private fun OutfitsAndWornTab(
                             onClick = {
                                 scope.launch {
                                     status = executeOutfitWearAction(folder.name, replace = true) {
-                                        host.session.wearOutfitFolder(folder.id, replace = true)
+                                        host.session.wearOutfitFolderResult(folder.id, replace = true)
                                     }
                                 }
                             },
@@ -415,7 +424,7 @@ private fun OutfitsAndWornTab(
                             onClick = {
                                 scope.launch {
                                     status = executeOutfitWearAction(folder.name, replace = false) {
-                                        host.session.wearOutfitFolder(folder.id, replace = false)
+                                        host.session.wearOutfitFolderResult(folder.id, replace = false)
                                     }
                                 }
                             },
@@ -560,13 +569,18 @@ private fun OutfitsAndWornTab(
             initialName = pendingRename.name,
             onDismiss = { renameTarget = null },
             onRename = { newName ->
-                try {
-                    host.session.renameInventoryFolder(pendingRename.id, newName)
-                    status = "Renamed outfit to \"$newName\""
-                } catch (e: Exception) {
-                    status = e.message?.takeIf { it.isNotBlank() } ?: "Rename failed"
-                }
+                val target = pendingRename
                 renameTarget = null
+                scope.launch {
+                    try {
+                        host.session.renameInventoryFolderAsync(target.id, newName)
+                        status = "Renamed outfit to \"$newName\""
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        status = e.message?.takeIf { it.isNotBlank() } ?: "Could not rename outfit"
+                    }
+                }
             },
         )
     }
@@ -580,14 +594,19 @@ private fun OutfitsAndWornTab(
             confirmButton = {
                 ThemedButton(
                     onClick = {
-                        try {
-                            host.session.purgeInventoryFolder(pendingDelete.id)
-                            host.session.removeInventoryFolder(pendingDelete.id)
-                            status = "Deleted outfit \"${pendingDelete.name}\""
-                        } catch (e: Exception) {
-                            status = e.message?.takeIf { it.isNotBlank() } ?: "Delete failed"
-                        }
+                        val target = pendingDelete
                         deleteTarget = null
+                        scope.launch {
+                            try {
+                                host.session.purgeInventoryFolderAsync(target.id)
+                                host.session.removeInventoryFolderAsync(target.id)
+                                status = "Deleted outfit \"${target.name}\""
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                status = e.message?.takeIf { it.isNotBlank() } ?: "Could not delete outfit \"${target.name}\""
+                            }
+                        }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("delete_outfit_confirm"),
                 ) { Text(stringResource(R.string.settings_outfits_appearance_delete_2)) }

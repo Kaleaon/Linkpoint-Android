@@ -9,11 +9,15 @@ import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.VisualParams
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +44,14 @@ class ShapeSaveAndBakeStatusTest {
             delay(15)
         }
         throw AssertionError("Timed out waiting for condition")
+    }
+
+    private suspend fun syncInitialWearables(sim: FakeSim, session: ViewerSession) {
+        val marker = WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID())
+        val w = WireWriter().uuid(sim.agent).uuid(UUID.randomUUID()).u32(1L).u8(1)
+            .uuid(marker.itemId).uuid(marker.assetId).u8(marker.wearableType.code and 0xFF)
+        sim.inject(Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true))
+        eventually { session.wornWearables.value[WearableType.SHAPE]?.takeIf { it.itemId == marker.itemId } }
     }
 
     private fun buildLogin(
@@ -282,7 +294,12 @@ class ShapeSaveAndBakeStatusTest {
 
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(fakeHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = ViewerSession(
+                fakeHttp,
+                scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                appearanceBakeDebounceMs = 10L,
+            )
             val observedStates = CopyOnWriteArrayList<AppearanceSyncState>()
             val collector = scope.launch {
                 session.appearanceSyncState.collect { observedStates += it }
@@ -290,11 +307,12 @@ class ShapeSaveAndBakeStatusTest {
             try {
                 session.connect(buildLogin(sim, rootId, cofId, bodyPartsId))
                 eventually { session.capabilities.value["UpdateAgentInventory"] }
+                syncInitialWearables(sim, session)
                 session.fetchInventoryFolder(bodyPartsId)
                 val shapeItem = session.inventory.value.findItem(shapeItemId)!!
-                session.wearItem(shapeItem)
-                eventually { session.wornWearables.value[WearableType.SHAPE] }
-                delay(100) // let initial wearItem bake settle
+                assertTrue("wearItem must succeed after initial wearables sync", session.wearItem(shapeItem))
+                eventually { session.wornWearables.value[WearableType.SHAPE]?.takeIf { it.itemId == shapeItemId } }
+                eventually { callOrder.firstOrNull { it == "ssa_bake" } }
                 callOrder.clear()
                 observedStates.clear()
 
@@ -419,11 +437,12 @@ class ShapeSaveAndBakeStatusTest {
             try {
                 session.connect(buildLogin(sim, rootId, cofId, bodyPartsId))
                 eventually { session.capabilities.value["NewFileAgentInventory"] }
+                syncInitialWearables(sim, session)
                 session.fetchInventoryFolder(bodyPartsId)
                 val noModItem = session.inventory.value.findItem(noModShapeId)!!
                 assertFalse("Purchased shape should report canModify == false", noModItem.canModify)
-                session.wearItem(noModItem)
-                eventually { session.wornWearables.value[WearableType.SHAPE] }
+                assertTrue("wearItem must succeed after initial wearables sync", session.wearItem(noModItem))
+                eventually { session.wornWearables.value[WearableType.SHAPE]?.takeIf { it.itemId == noModShapeId } }
                 delay(100)
                 bakeCount = 0
 
