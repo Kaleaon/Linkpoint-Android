@@ -170,12 +170,17 @@ import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.world.CapturedSnapshot
+import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.RenderBackendProbe
+import app.linkpoint.viewer.world.RenderBackendStatus
+import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderFallbackReason
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
+import app.linkpoint.viewer.world.StagedMaterialPreloader
 import app.linkpoint.viewer.world.WorldRenderEngine
+import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import java.text.SimpleDateFormat
@@ -224,44 +229,84 @@ fun WorldScreen(
     val renderEngineBackend by host.renderEngineBackend.collectAsState()
     val renderBackendStatus by host.renderBackendStatus.collectAsState()
     val engineHolder = remember { arrayOfNulls<WorldRenderEngine>(1) }
-    val engineSelection = remember(renderEngineBackend) {
-        val previous = engineHolder[0]
-        RenderBackendProbe.createEngineWithFallback(
-            requested = renderEngineBackend,
-            context = ctx,
-            session = host.session,
-            meshes = host.meshes,
-            textureFetcher = host.textures,
-            sculpts = host.sculpts,
-            materialFetcher = host.materials,
-            legacyMaterialFetcher = host.legacyMaterials,
-            animFetcher = host.animations,
-            predictivePreloader = host.predictivePreloader,
-            sharedResourcePool = host.sharedRenderPool,
-        ).also { (engine, _) ->
-            engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
-                host.soundController.updateCameraPose(eye, center, avatarPos)
-                host.session.updateCameraPose(eye, center)
+    val composedRendererHolder = remember { arrayOfNulls<WorldRenderEngine>(1) }
+    var engineSelection by remember { mutableStateOf<Pair<WorldRenderEngine, RenderBackendStatus>?>(null) }
+
+    LaunchedEffect(renderEngineBackend) {
+        val (glesMajor, glesMinor) = RenderBackendProbe.detectDeviceGlEsVersion(ctx)
+        val preFlight = RenderBackendProbe.evaluatePreFlight(renderEngineBackend, glesMajor, glesMinor)
+        val needsCorePreload = preFlight.activeBackend == RenderEngineBackend.FILAMENT
+        StagedMaterialPreloader.initializeAndStageOptional<Pair<WorldRenderEngine, RenderBackendStatus>>(
+            needsCorePreload = needsCorePreload,
+            preloadCore = { MobileMaterialCompiler.prepareCoreMaterialPayloads(ctx) },
+            createEngine = { corePayloads ->
+                val previous = engineHolder[0]
+                RenderBackendProbe.createEngineWithFallback(
+                    requested = renderEngineBackend,
+                    context = ctx,
+                    session = host.session,
+                    meshes = host.meshes,
+                    textureFetcher = host.textures,
+                    sculpts = host.sculpts,
+                    materialFetcher = host.materials,
+                    legacyMaterialFetcher = host.legacyMaterials,
+                    animFetcher = host.animations,
+                    predictivePreloader = host.predictivePreloader,
+                    sharedResourcePool = host.sharedRenderPool,
+                    preloadedCorePayloads = corePayloads,
+                    deferOptionalMaterials = corePayloads != null,
+                ).also { (engine, _) ->
+                    engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
+                        host.soundController.updateCameraPose(eye, center, avatarPos)
+                        host.session.updateCameraPose(eye, center)
+                    }
+                    if (previous != null) {
+                        engine.cameraRig.copyFrom(previous.cameraRig)
+                        engine.restoreHudLayout(
+                            displayedHudId = previous.displayedHudId,
+                            scaleFactor = previous.hudScaleFactor,
+                            offsetX = previous.hudOffsetX,
+                            offsetY = previous.hudOffsetY,
+                            visibleHudIds = previous.visibleHudIds,
+                            layouts = previous.hudLayoutSnapshots(),
+                            knownWornHudIds = previous.wornHuds.map { it.localId },
+                        )
+                        engine.hudEditLayoutMode = previous.hudEditLayoutMode
+                        engine.renderDebugFilter = previous.renderDebugFilter
+                    }
+                    engineHolder[0] = engine
+                }
+            },
+            onEngineReady = { selection ->
+                engineSelection = selection
+            },
+            shouldStageOptional = { (engine, _) -> engine is WorldRenderer },
+            prepareOptional = { name -> MobileMaterialCompiler.prepareOptionalMaterialPayload(ctx, name) },
+            attachOptional = { (engine, _), name, payload ->
+                (engine as? WorldRenderer)?.attachOptionalMaterial(name, payload) == true
+            },
+        )
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            val latest = engineHolder[0]
+            if (latest != null && latest !== composedRendererHolder[0]) {
+                latest.destroy()
             }
-            if (previous != null) {
-                engine.cameraRig.copyFrom(previous.cameraRig)
-                engine.restoreHudLayout(
-                    displayedHudId = previous.displayedHudId,
-                    scaleFactor = previous.hudScaleFactor,
-                    offsetX = previous.hudOffsetX,
-                    offsetY = previous.hudOffsetY,
-                    visibleHudIds = previous.visibleHudIds,
-                    layouts = previous.hudLayoutSnapshots(),
-                    knownWornHudIds = previous.wornHuds.map { it.localId },
-                )
-                engine.hudEditLayoutMode = previous.hudEditLayoutMode
-                engine.renderDebugFilter = previous.renderDebugFilter
-            }
-            engineHolder[0] = engine
+            engineHolder[0] = null
+            composedRendererHolder[0] = null
         }
     }
-    val renderer: WorldRenderEngine = engineSelection.first
-    val initialBackendStatus = engineSelection.second
+
+    val selection = engineSelection
+    if (selection == null) {
+        Box(Modifier.fillMaxSize())
+        return
+    }
+    val renderer: WorldRenderEngine = selection.first
+    val initialBackendStatus = selection.second
+    composedRendererHolder[0] = renderer
     LaunchedEffect(renderer, initialBackendStatus) {
         host.updateRenderBackendStatus(initialBackendStatus)
     }
@@ -812,6 +857,12 @@ fun WorldScreen(
             renderer.onDiagnosticPick = null
             renderer.onWorldPick = null
             renderer.destroy()
+            if (engineHolder[0] === renderer) {
+                engineHolder[0] = null
+            }
+            if (composedRendererHolder[0] === renderer) {
+                composedRendererHolder[0] = null
+            }
         }
     }
 
@@ -849,8 +900,6 @@ fun WorldScreen(
     val pitchUpPressed by pitchUpInteraction.collectIsPressedAsState()
     val pitchDownPressed by pitchDownInteraction.collectIsPressedAsState()
 
-    LaunchedEffect(upPressed) { if (upPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
-    LaunchedEffect(downPressed) { if (downPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
     LaunchedEffect(zoomInPressed) { if (zoomInPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
     LaunchedEffect(zoomOutPressed) { if (zoomOutPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
     LaunchedEffect(pitchUpPressed) { if (pitchUpPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
@@ -865,8 +914,8 @@ fun WorldScreen(
     var turnStepJob by remember { mutableStateOf<Job?>(null) }
     var upStepJob by remember { mutableStateOf<Job?>(null) }
     val decoupledYawState = remember(host.session) { DecoupledYawAccumulator(host.session.bodyYawRadians) }
-    LaunchedEffect(isFlying) {
-        if (!isFlying) {
+    LaunchedEffect(isSeated, isFlying) {
+        if (isSeated || !isFlying) {
             upStepJob?.cancel()
             stepUp = 0
         }
@@ -984,8 +1033,17 @@ fun WorldScreen(
                             if (hit != null && targetId != null) {
                                 val sitOffset = WorldPicker.localSitOffset(hit, host.session.scene)
                                 host.session.sitOn(targetId, sitOffset)
+                            } else if (host.session.sitOnGround()) {
+                                upStepJob?.cancel()
+                                stepUp = 0
                             }
                         }
+                    }
+                }
+                WorldAction.SIT_ON_GROUND -> {
+                    if (host.session.state.value == ConnectionState.CONNECTED && !host.session.isSeated.value && host.session.sitOnGround()) {
+                        upStepJob?.cancel()
+                        stepUp = 0
                     }
                 }
                 WorldAction.TOGGLE_VOICE_MUTE -> {
@@ -1131,8 +1189,8 @@ fun WorldScreen(
             }
             val currentFly = host.session.isFlying.value
             val touchUp = when {
-                currentFly && upPressed && !downPressed -> 1
-                currentFly && downPressed && !upPressed -> -1
+                upPressed && !downPressed -> 1
+                downPressed && !upPressed -> -1
                 else -> stepUp
             }
 
@@ -1373,58 +1431,60 @@ fun WorldScreen(
 
     Box(Modifier.fillMaxSize()) {
         key(renderEngineBackend) {
-            AndroidView(
-                factory = { c ->
-                    WorldSurfaceView(c).also { sv ->
-                        sv.visibility = if (isActive) View.VISIBLE else View.GONE
-                        surfaceViewRef = sv
-                        sv.onViewportFocusChanged = { gained ->
-                            surfaceHasViewFocus = gained
-                        }
-                        sv.onWindowFocusStateChanged = { newFocus ->
-                            surfaceHasViewFocus = newFocus == null || newFocus === sv
-                        }
-                        sv.onViewportTouchDown = {
-                            requestViewportFocus(clearComposeFocus = true)
-                        }
-                        renderer.attach(sv)
-                        if (isActive && !anyOverlayOpen) {
-                            sv.post {
-                                if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
-                                    sv.requestFocus()
+            if (selection.second.requestedBackend == renderEngineBackend) {
+                AndroidView(
+                    factory = { c ->
+                        WorldSurfaceView(c).also { sv ->
+                            sv.visibility = if (isActive) View.VISIBLE else View.GONE
+                            surfaceViewRef = sv
+                            sv.onViewportFocusChanged = { gained ->
+                                surfaceHasViewFocus = gained
+                            }
+                            sv.onWindowFocusStateChanged = { newFocus ->
+                                surfaceHasViewFocus = newFocus == null || newFocus === sv
+                            }
+                            sv.onViewportTouchDown = {
+                                requestViewportFocus(clearComposeFocus = true)
+                            }
+                            renderer.attach(sv)
+                            if (isActive && !anyOverlayOpen) {
+                                sv.post {
+                                    if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                        sv.requestFocus()
+                                    }
                                 }
                             }
                         }
-                    }
-                },
-                update = { sv ->
-                    val desiredVisibility = if (isActive) View.VISIBLE else View.GONE
-                    if (sv.visibility != desiredVisibility) {
-                        sv.visibility = desiredVisibility
-                        if (desiredVisibility == View.VISIBLE && !anyOverlayOpen && !composeHudFocused && !host.worldInput.textInputFocused) {
-                            sv.post {
-                                if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
-                                    sv.requestFocus()
+                    },
+                    update = { sv ->
+                        val desiredVisibility = if (isActive) View.VISIBLE else View.GONE
+                        if (sv.visibility != desiredVisibility) {
+                            sv.visibility = desiredVisibility
+                            if (desiredVisibility == View.VISIBLE && !anyOverlayOpen && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                sv.post {
+                                    if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                        sv.requestFocus()
+                                    }
                                 }
                             }
                         }
-                    }
-                    if (isActive) {
-                        val currentFocus = hostWindowView.findFocus()
-                        if (currentFocus == null || currentFocus === sv) {
-                            surfaceHasViewFocus = true
+                        if (isActive) {
+                            val currentFocus = hostWindowView.findFocus()
+                            if (currentFocus == null || currentFocus === sv) {
+                                surfaceHasViewFocus = true
+                            }
                         }
-                    }
-                },
-                onRelease = { sv ->
-                    if (surfaceViewRef === sv) {
-                        surfaceViewRef = null
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("world_surface_view"),
-            )
+                    },
+                    onRelease = { sv ->
+                        if (surfaceViewRef === sv) {
+                            surfaceViewRef = null
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("world_surface_view"),
+                )
+            }
         }
 
         if (isActive) {
@@ -2674,33 +2734,33 @@ fun WorldScreen(
                         }
                     }
 
-                    if (isFlying) {
+                    if (!isSeated) {
+                        val upLabel = stringResource(if (isFlying) R.string.world_world_up else R.string.world_world_jump)
+                        val downLabel = stringResource(if (isFlying) R.string.world_world_down else R.string.world_world_crouch)
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ThemedButton(
-                                onClick = { pulseVerticalStep(1) },
+                            VerticalMovementButton(
+                                label = upLabel,
                                 interactionSource = upInteraction,
-                                shape = MaterialTheme.shapes.small,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .semantics { contentDescription = "Up" }
-                                    .testTag("world_fly_up"),
-                                variant = ThemedButtonVariant.TONAL,
-                            ) { Text(stringResource(R.string.world_world_up)) }
-                            ThemedButton(
-                                onClick = { pulseVerticalStep(-1) },
+                                onStepClick = { pulseVerticalStep(1) },
+                                onSustainedHoldRelease = {
+                                    upStepJob?.cancel()
+                                    stepUp = 0
+                                },
+                                testTag = "world_fly_up",
+                            )
+                            VerticalMovementButton(
+                                label = downLabel,
                                 interactionSource = downInteraction,
-                                shape = MaterialTheme.shapes.small,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .semantics { contentDescription = "Down" }
-                                    .testTag("world_fly_down"),
-                                variant = ThemedButtonVariant.TONAL,
-                            ) { Text(stringResource(R.string.world_world_down)) }
+                                onStepClick = { pulseVerticalStep(-1) },
+                                onSustainedHoldRelease = {
+                                    upStepJob?.cancel()
+                                    stepUp = 0
+                                },
+                                testTag = "world_fly_down",
+                            )
                         }
                     }
 
@@ -2725,6 +2785,20 @@ fun WorldScreen(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("world_cam_controls_toggle"),
                         )
+                        if (!isSeated && !isFlying) {
+                            ThemedChip(
+                                selected = false,
+                                onClick = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    host.session.sitOnGround()
+                                },
+                                shape = MaterialTheme.shapes.small,
+                                label = { Text(stringResource(R.string.world_world_sit)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("world_sit_ground_chip"),
+                            )
+                        }
                         ThemedChip(
                             selected = isFlying,
                             onClick = {
@@ -3555,6 +3629,55 @@ fun WorldScreen(
     }
 }
 
+internal fun shouldTriggerTapStepPulse(
+    pressStartedAtMs: Long,
+    releaseAtMs: Long,
+    holdThresholdMs: Long = DPAD_HOLD_THRESHOLD_MS,
+): Boolean {
+    val wasSustainedHold = pressStartedAtMs > 0L && (releaseAtMs - pressStartedAtMs) >= holdThresholdMs
+    return !wasSustainedHold
+}
+
+@Composable
+private fun VerticalMovementButton(
+    label: String,
+    interactionSource: MutableInteractionSource,
+    onStepClick: () -> Unit,
+    onSustainedHoldRelease: () -> Unit,
+    testTag: String,
+) {
+    val performHaptic = rememberHapticPerformer()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    var pressStartedAtMs by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(isPressed) {
+        if (isPressed) {
+            pressStartedAtMs = SystemClock.uptimeMillis()
+            performHaptic(HapticEffect.MOVEMENT_PRESS)
+        }
+    }
+    ThemedButton(
+        onClick = {
+            val started = pressStartedAtMs
+            pressStartedAtMs = 0L
+            if (shouldTriggerTapStepPulse(started, SystemClock.uptimeMillis())) {
+                onStepClick()
+            } else {
+                onSustainedHoldRelease()
+            }
+        },
+        interactionSource = interactionSource,
+        shape = MaterialTheme.shapes.small,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .semantics { contentDescription = label }
+            .testTag(testTag),
+        variant = ThemedButtonVariant.TONAL,
+    ) {
+        Text(label)
+    }
+}
+
 @Composable
 private fun DirectionalPadButton(
     icon: ImageVector,
@@ -3577,8 +3700,7 @@ private fun DirectionalPadButton(
         onClick = {
             val started = pressStartedAtMs
             pressStartedAtMs = 0L
-            val wasSustainedHold = started > 0L && (SystemClock.uptimeMillis() - started) >= DPAD_HOLD_THRESHOLD_MS
-            if (!wasSustainedHold) {
+            if (shouldTriggerTapStepPulse(started, SystemClock.uptimeMillis())) {
                 onStepClick()
             }
         },
