@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Layers
@@ -56,6 +58,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -147,6 +150,7 @@ fun BuildStudioSheet(
     onLinkSelected: () -> Unit = {},
     onClearMultiSelect: () -> Unit = {},
     onClose: () -> Unit,
+    embeddedInSheet: Boolean = false,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -220,6 +224,8 @@ fun BuildStudioSheet(
     val canLink = effectiveSelectedIds.size >= 2
     val rootLocalId = effectiveSelectedIds.lastOrNull() ?: selectedObject?.localId
 
+    var collapsed by rememberSaveable { mutableStateOf(false) }
+
     ThemedToolPanel(
         title =
         if (selectedObject ==
@@ -243,6 +249,28 @@ fun BuildStudioSheet(
         },
         accentColor = cs.primary,
         onClose = onClose,
+        showBody = !collapsed,
+        headerActions = {
+            IconButton(
+                onClick = { collapsed = !collapsed },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("build_studio_collapse_toggle"),
+            ) {
+                Icon(
+                    imageVector = if (collapsed) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = stringResource(
+                        if (collapsed) {
+                            R.string.world_tool_dock_expand
+                        } else {
+                            R.string.world_tool_dock_collapse
+                        },
+                    ),
+                )
+            }
+        },
+        scrollableBody = true,
+        embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("build_studio_sheet"),
     ) {
         // Pinned compact single-row multi-select / Link & Delink strip
@@ -348,12 +376,7 @@ fun BuildStudioSheet(
         }
 
         Column(
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false)
-                .heightIn(max = 420.dp)
-                .verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             when (activeTab) {

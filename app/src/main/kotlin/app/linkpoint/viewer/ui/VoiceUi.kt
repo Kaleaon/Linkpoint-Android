@@ -383,6 +383,7 @@ fun VoiceControlsSheet(
     host: ViewerHost,
     modifier: Modifier = Modifier,
     onClose: (() -> Unit)? = null,
+    embeddedInSheet: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -514,6 +515,7 @@ fun VoiceControlsSheet(
         accentColor = if (state == VoiceSessionState.CONNECTED) cs.primary else cs.secondary,
         onClose = onClose,
         scrollableBody = true,
+        embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("voice_controls_sheet"),
     ) {
         val pendingIncoming = incomingCall
