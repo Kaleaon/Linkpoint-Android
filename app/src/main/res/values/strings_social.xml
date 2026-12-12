@@ -53,7 +53,10 @@
     <string name="social_info_teleport_to_landmark_2">Teleport to Landmark…</string>
     <string name="social_info_read_notecard">Read Notecard</string>
     <string name="social_info_edit_notecard">Edit Notecard</string>
-    <string name="social_info_wear_attach">Wear / Attach</string>
+    <string name="social_info_add_stack">Add (Stack)</string>
+    <string name="social_info_add_stack_desc">Attach without replacing existing items on the same point</string>
+    <string name="social_info_wear_replace">Wear (Replace)</string>
+    <string name="social_info_wear_replace_desc">Replace existing attachment on the default point</string>
     <string name="social_info_unpack_box_rez_copy_contents">Unpack Box (Rez &amp; Copy Contents)</string>
     <string name="social_info_rezzes_box_copies_contents_into">Rezzes box, copies contents into a folder, then cleans up</string>
     <string name="social_info_take_off">Take Off</string>

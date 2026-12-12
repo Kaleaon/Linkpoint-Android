@@ -1,0 +1,638 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryItemPropertiesUpdate
+import app.linkpoint.core.model.InventoryPermissions
+import app.linkpoint.core.model.InventorySaleType
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.net.Messages
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+
+private data class ShareRecipientOption(
+    val id: UUID,
+    val displayName: String,
+    val subtitle: String,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ResidentPickerDialog(
+    target: InventoryTarget,
+    requiresNoCopyConfirm: Boolean,
+    host: ViewerHost,
+    onDismiss: () -> Unit,
+    onConfirmShare: (recipientId: UUID, recipientName: String) -> Unit,
+) {
+    val friends by host.session.friends.collectAsState()
+    val nearby by host.session.nearby.collectAsState()
+    val knownNames by host.session.knownNames.collectAsState()
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var searchQuery by remember { mutableStateOf("") }
+    var pendingNoCopyRecipient by remember { mutableStateOf<ShareRecipientOption?>(null) }
+
+    LaunchedEffect(friends, nearby) {
+        val unknownIds =
+            buildList {
+                friends.forEach { if (it.name.isNullOrBlank()) add(it.id) }
+                nearby.forEach { if (it.name.isNullOrBlank()) add(it.id) }
+            }
+        if (unknownIds.isNotEmpty()) {
+            host.session.requestAvatarNames(unknownIds)
+        }
+    }
+
+    val query = searchQuery.trim()
+    val friendOptions =
+        remember(friends, knownNames, query) {
+            friends
+                .map { f ->
+                    val name = f.name?.takeIf { it.isNotBlank() } ?: knownNames[f.id] ?: "—"
+                    val status =
+                        when (f.online) {
+                            true -> "Online"
+                            false -> "Offline"
+                            null -> "—"
+                        }
+                    ShareRecipientOption(id = f.id, displayName = name, subtitle = status)
+                }.filter {
+                    query.isEmpty() || it.displayName.contains(query, ignoreCase = true)
+                }.sortedWith(
+                    compareByDescending<ShareRecipientOption> { it.subtitle == "Online" }
+                        .thenBy { it.displayName.lowercase(Locale.US) },
+                )
+        }
+
+    val nearbyOptions =
+        remember(nearby, knownNames, query) {
+            nearby
+                .map { n ->
+                    val name = n.name?.takeIf { it.isNotBlank() } ?: knownNames[n.id] ?: "—"
+                    val dist = n.distance?.let { String.format(Locale.US, "%.0f m", it) } ?: "—"
+                    ShareRecipientOption(id = n.id, displayName = name, subtitle = dist)
+                }.filter {
+                    query.isEmpty() || it.displayName.contains(query, ignoreCase = true)
+                }.sortedBy { it.displayName.lowercase(Locale.US) }
+        }
+
+    val activeList = if (selectedTab == 0) friendOptions else nearbyOptions
+
+    pendingNoCopyRecipient?.let { recipient ->
+        AlertDialog(
+            onDismissRequest = { pendingNoCopyRecipient = null },
+            title = { Text(stringResource(R.string.inventory_share_nocopy_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.inventory_share_nocopy_body,
+                        target.name,
+                        recipient.displayName,
+                    ),
+                )
+            },
+            confirmButton = {
+                ThemedButton(
+                    onClick = {
+                        pendingNoCopyRecipient = null
+                        onConfirmShare(recipient.id, recipient.displayName)
+                    },
+                    modifier = Modifier.testTag("inventory_share_nocopy_confirm"),
+                ) {
+                    Text(stringResource(R.string.inventory_share_nocopy_confirm))
+                }
+            },
+            dismissButton = {
+                ThemedButton(
+                    onClick = { pendingNoCopyRecipient = null },
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+        return
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = stringResource(R.string.inventory_share_dialog_title, target.name),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SecondaryTabRow(selectedTabIndex = selectedTab) {
+                    Tab(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        modifier =
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_share_tab_friends"),
+                        text = { Text(stringResource(R.string.inventory_share_tab_friends)) },
+                    )
+                    Tab(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        modifier =
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_share_tab_nearby"),
+                        text = { Text(stringResource(R.string.inventory_share_tab_nearby)) },
+                    )
+                }
+                ThemedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text(stringResource(R.string.inventory_share_search_placeholder)) },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Filled.Clear, contentDescription = null)
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("inventory_share_search_input"),
+                )
+                if (activeList.isEmpty()) {
+                    Text(
+                        text =
+                            stringResource(
+                                if (selectedTab == 0) {
+                                    R.string.inventory_share_empty_friends
+                                } else {
+                                    R.string.inventory_share_empty_nearby
+                                },
+                            ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                } else {
+                    LazyColumn(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 260.dp),
+                    ) {
+                        items(activeList, key = { it.id }) { option ->
+                            SafeListItem(
+                                headlineContent = {
+                                    Text(
+                                        text = option.displayName,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                supportingContent = { Text(option.subtitle) },
+                                leadingContent = { Icon(Icons.Filled.Person, contentDescription = null) },
+                                modifier =
+                                    Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) {
+                                            if (requiresNoCopyConfirm) {
+                                                pendingNoCopyRecipient = option
+                                            } else {
+                                                onConfirmShare(option.id, option.displayName)
+                                            }
+                                        },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+            ) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+        modifier = Modifier.testTag("inventory_resident_picker_dialog"),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+internal fun InventoryPropertiesSheet(
+    item: InventoryItem,
+    inv: InventoryState,
+    host: ViewerHost,
+    saving: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (InventoryItemPropertiesUpdate) -> Unit,
+) {
+    val knownNames by host.session.knownNames.collectAsState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    LaunchedEffect(item.creatorId, item.ownerId) {
+        val ids = listOf(item.creatorId, item.ownerId).filter { it != Messages.NULL_UUID }
+        if (ids.isNotEmpty()) {
+            host.session.requestAvatarNames(ids)
+        }
+    }
+
+    val allowedMask = remember(item) { item.effectiveAllowedMask() }
+    val allowCopyToggle = (allowedMask and InventoryPermissions.PERM_COPY) != 0L
+    val allowModifyToggle = (allowedMask and InventoryPermissions.PERM_MODIFY) != 0L
+    val allowTransferToggle = (allowedMask and InventoryPermissions.PERM_TRANSFER) != 0L
+
+    var description by remember(item.id, item.description) { mutableStateOf(item.description) }
+    var nextOwnerMask by remember(item.id, item.nextOwnerMask) { mutableLongStateOf(item.nextOwnerMask) }
+    var groupMask by remember(item.id, item.groupMask) { mutableLongStateOf(item.groupMask) }
+    var everyoneMask by remember(item.id, item.everyoneMask) { mutableLongStateOf(item.everyoneMask) }
+    var saleType by remember(item.id, item.saleType) { mutableIntStateOf(item.saleType) }
+    var salePriceText by remember(item.id, item.salePrice) { mutableStateOf(item.salePrice.toString()) }
+
+    val creatorName =
+        if (item.creatorId == Messages.NULL_UUID) {
+            "—"
+        } else {
+            knownNames[item.creatorId] ?: "—"
+        }
+    val ownerName =
+        if (item.ownerId == Messages.NULL_UUID) {
+            "—"
+        } else {
+            knownNames[item.ownerId] ?: "—"
+        }
+    val acquiredLabel =
+        remember(item.creationDate) {
+            if (item.creationDate <= 0) {
+                "—"
+            } else {
+                DateFormat
+                    .getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                    .format(Date(item.creationDate.toLong() * 1000L))
+            }
+        }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.testTag("inventory_properties_sheet"),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.inventory_properties_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = item.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${InventoryActionLogic.assetTypeLabel(inv, item)} · ${inv.folderBreadcrumb(item.parentId)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            HorizontalDivider()
+
+            PropertyMetaRow(label = stringResource(R.string.inventory_properties_creator), value = creatorName)
+            PropertyMetaRow(label = stringResource(R.string.inventory_properties_owner), value = ownerName)
+            PropertyMetaRow(label = stringResource(R.string.inventory_properties_acquired), value = acquiredLabel)
+            PropertyMetaRow(
+                label = stringResource(R.string.inventory_properties_owner_perms),
+                value = item.permissionSummary(),
+            )
+
+            ThemedTextField(
+                value = description,
+                onValueChange = { description = it.take(127) },
+                label = { Text(stringResource(R.string.inventory_properties_description)) },
+                enabled = item.canOwnerModify && !saving,
+                singleLine = true,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("inventory_properties_description_input"),
+            )
+
+            HorizontalDivider()
+
+            Text(
+                text = stringResource(R.string.inventory_properties_next_owner),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            PermissionSwitchRow(
+                label = stringResource(R.string.inventory_properties_perm_copy),
+                checked = (nextOwnerMask and InventoryPermissions.PERM_COPY) != 0L,
+                enabled = allowCopyToggle && !saving,
+                onCheckedChange = { checked ->
+                    nextOwnerMask = toggleMaskBit(nextOwnerMask, InventoryPermissions.PERM_COPY, checked)
+                },
+                modifier = Modifier.testTag("inventory_prop_next_copy"),
+            )
+            PermissionSwitchRow(
+                label = stringResource(R.string.inventory_properties_perm_modify),
+                checked = (nextOwnerMask and InventoryPermissions.PERM_MODIFY) != 0L,
+                enabled = allowModifyToggle && !saving,
+                onCheckedChange = { checked ->
+                    nextOwnerMask = toggleMaskBit(nextOwnerMask, InventoryPermissions.PERM_MODIFY, checked)
+                },
+                modifier = Modifier.testTag("inventory_prop_next_modify"),
+            )
+            PermissionSwitchRow(
+                label = stringResource(R.string.inventory_properties_perm_transfer),
+                checked = (nextOwnerMask and InventoryPermissions.PERM_TRANSFER) != 0L,
+                enabled = allowTransferToggle && !saving,
+                onCheckedChange = { checked ->
+                    nextOwnerMask = toggleMaskBit(nextOwnerMask, InventoryPermissions.PERM_TRANSFER, checked)
+                },
+                modifier = Modifier.testTag("inventory_prop_next_transfer"),
+            )
+
+            HorizontalDivider()
+
+            Text(
+                text = stringResource(R.string.inventory_properties_group_everyone),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            PermissionSwitchRow(
+                label = stringResource(R.string.inventory_properties_group_copy),
+                checked = (groupMask and InventoryPermissions.PERM_COPY) != 0L,
+                enabled = allowCopyToggle && !saving,
+                onCheckedChange = { checked ->
+                    groupMask = toggleMaskBit(groupMask, InventoryPermissions.PERM_COPY, checked)
+                },
+                modifier = Modifier.testTag("inventory_prop_group_copy"),
+            )
+            PermissionSwitchRow(
+                label = stringResource(R.string.inventory_properties_everyone_copy),
+                checked = (everyoneMask and InventoryPermissions.PERM_COPY) != 0L,
+                enabled = allowCopyToggle && !saving,
+                onCheckedChange = { checked ->
+                    everyoneMask = toggleMaskBit(everyoneMask, InventoryPermissions.PERM_COPY, checked)
+                },
+                modifier = Modifier.testTag("inventory_prop_everyone_copy"),
+            )
+
+            HorizontalDivider()
+
+            Text(
+                text = stringResource(R.string.inventory_properties_for_sale),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            val saleOptions =
+                listOf(
+                    InventorySaleType.NOT_FOR_SALE to R.string.inventory_properties_sale_none,
+                    InventorySaleType.ORIGINAL to R.string.inventory_properties_sale_original,
+                    InventorySaleType.COPY to R.string.inventory_properties_sale_copy,
+                    InventorySaleType.CONTENTS to R.string.inventory_properties_sale_contents,
+                )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                saleOptions.forEach { (code, labelRes) ->
+                    val optionEnabled =
+                        when (code) {
+                            InventorySaleType.NOT_FOR_SALE -> !saving
+                            InventorySaleType.COPY -> allowCopyToggle && allowTransferToggle && !saving
+                            else -> allowTransferToggle && !saving
+                        }
+                    ThemedChip(
+                        selected = saleType == code,
+                        onClick = { saleType = code },
+                        enabled = optionEnabled,
+                        label = { Text(stringResource(labelRes)) },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    )
+                }
+            }
+            if (saleType != InventorySaleType.NOT_FOR_SALE) {
+                ThemedTextField(
+                    value = salePriceText,
+                    onValueChange = { raw -> salePriceText = raw.filter { it.isDigit() }.take(7) },
+                    label = { Text(stringResource(R.string.inventory_properties_sale_price)) },
+                    enabled = !saving,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("inventory_properties_sale_price_input"),
+                )
+            }
+
+            Spacer(modifier = Modifier.padding(top = 4.dp))
+
+            if (saving) {
+                LinkpointLoadingState(
+                    layout = LinkpointLoadingLayout.Inline,
+                    size = 16.dp,
+                    label = stringResource(R.string.loading_state_default),
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+            ) {
+                ThemedButton(
+                    onClick = onDismiss,
+                    enabled = !saving,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+                ThemedButton(
+                    onClick = {
+                        val parsedPrice =
+                            if (saleType == InventorySaleType.NOT_FOR_SALE) {
+                                0
+                            } else {
+                                salePriceText.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                            }
+                        onSave(
+                            InventoryItemPropertiesUpdate(
+                                description = if (item.canOwnerModify) description else null,
+                                nextOwnerMask = nextOwnerMask,
+                                groupMask = groupMask,
+                                everyoneMask = everyoneMask,
+                                saleType = saleType,
+                                salePrice = parsedPrice,
+                            ),
+                        )
+                    },
+                    enabled = !saving,
+                    modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_properties_save"),
+                ) {
+                    Text(stringResource(R.string.inventory_properties_save))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PropertyMetaRow(
+    label: String,
+    value: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun PermissionSwitchRow(
+    label: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Switch,
+                    onValueChange = onCheckedChange,
+                ).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color =
+                if (enabled) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                },
+        )
+        ThemedSwitch(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+        )
+    }
+}
+
+private fun toggleMaskBit(
+    mask: Long,
+    bit: Long,
+    enabled: Boolean,
+): Long = if (enabled) mask or bit else mask and bit.inv()
