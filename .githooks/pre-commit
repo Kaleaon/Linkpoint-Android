@@ -104,8 +104,8 @@ if [ "$has_local_sdk_dir" = false ] && [ -z "${ANDROID_HOME:-}" ] && [ -z "${AND
     exit 1
 fi
 
-echo "[pre-commit] Running Spotless, unit tests, compilation, AAR metadata, and Android Lint guardrails..."
-./gradlew \
+echo "[pre-commit] Running Kotlin style check (Spotless), unit tests, compilation, AAR metadata, and Android Lint guardrails..."
+if ! ./gradlew \
     spotlessCheck \
     :core:test \
     :app:testDebugUnitTest \
@@ -114,4 +114,7 @@ echo "[pre-commit] Running Spotless, unit tests, compilation, AAR metadata, and 
     :app:checkReleaseAarMetadata \
     :app:lintDebug \
     --dependency-verification=strict \
-    --build-cache
+    --build-cache; then
+    echo "[pre-commit] Checks failed. If Spotless reported formatting violations, run './gradlew spotlessApply' and re-stage your changes." >&2
+    exit 1
+fi
