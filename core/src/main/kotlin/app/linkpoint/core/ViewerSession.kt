@@ -4,6 +4,7 @@ import app.linkpoint.core.appearance.AvatarLayerCompositor
 import app.linkpoint.core.appearance.BakedTextureLayer
 import app.linkpoint.core.appearance.LegacyBakeHasher
 import app.linkpoint.core.appearance.WearableAssetParser
+import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.cache.DiskByteCache
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.ensureActive
@@ -45,6 +46,7 @@ import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAnimations
+import app.linkpoint.core.scene.BvhToAnimCompiler
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.MaterialWriter
@@ -204,6 +206,7 @@ class ViewerSession(
     private val reconnectProbeMs: Long = 3_000L,
     private val eventQueueBaseBackoffMs: Long = 1_000L,
     private val meanCollisionCooldownMs: Long = DEFAULT_MEAN_COLLISION_COOLDOWN_MS,
+    initialDisplayNameFormat: DisplayNameFormat = DisplayNameFormat.DEFAULT,
     private val objectMetadataFlushWindowMs: Long = OBJECT_METADATA_FLUSH_WINDOW_MS,
 ) {
     private val ids = AtomicLong(1)
@@ -279,8 +282,29 @@ class ViewerSession(
     /** Session-scoped history of confirmed outgoing L$ payments and simulator `MoneyBalanceReply` notices, newest first. */
     val paymentNotices: StateFlow<List<PaymentNotice>> = _paymentNotices
     private val _knownNames = MutableStateFlow<Map<UUID, String>>(emptyMap())
-    /** Reactive snapshot of learned resident and object names (`UUIDNameReply` / `ObjectPropertiesFamily`). */
+    /** Reactive snapshot of learned resident and object names (`GetDisplayNames` / `UUIDNameReply` / `ObjectPropertiesFamily`). */
     val knownNames: StateFlow<Map<UUID, String>> = _knownNames
+    private val _displayNameFormat = MutableStateFlow(initialDisplayNameFormat)
+    /** Active resident name formatting preference reflected in [knownNames]. */
+    val displayNameFormat: StateFlow<DisplayNameFormat> = _displayNameFormat
+    private val _avatarNames = MutableStateFlow<Map<UUID, AvatarName>>(emptyMap())
+    /** Full structured [AvatarName] entries from `GetDisplayNames`, `DisplayNameUpdate`, or legacy UDP fallback. */
+    val avatarNames: StateFlow<Map<UUID, AvatarName>> = _avatarNames
+    private val _avatarGroups = MutableStateFlow<Map<UUID, List<AvatarGroupEntry>>>(emptyMap())
+    /** Public groups per resident received via `AvatarGroupsReply` (Low 173). */
+    val avatarGroups: StateFlow<Map<UUID, List<AvatarGroupEntry>>> = _avatarGroups
+    /** True when the current region advertises the `SetDisplayName` capability. */
+    val canSetDisplayName: Boolean get() = _capabilities.value.containsKey("SetDisplayName")
+    /** True when the current region advertises the `GetDisplayNames` capability. */
+    val hasDisplayNamesCap: Boolean get() = _capabilities.value.containsKey("GetDisplayNames")
+    @Volatile private var setDisplayNameWait: CompletableDeferred<SetDisplayNameResult>? = null
+    private val displayNameCache = DisplayNameCache(
+        http = http,
+        capabilityUrl = { _capabilities.value["GetDisplayNames"] },
+        onFallbackUdp = { sendLegacyUuidNameRequest(it) },
+        onUpdated = { applyAvatarNameUpdates(it) },
+        clock = clock,
+    )
     private val _objectOwners = MutableStateFlow<Map<UUID, UUID>>(emptyMap())
     /** Learned object -> owner (or group, when group-owned) UUIDs from `ObjectPropertiesFamily` / scene updates. */
     val objectOwners: StateFlow<Map<UUID, UUID>> = _objectOwners
@@ -866,7 +890,12 @@ class ViewerSession(
      * joins fail cleanly. No WebRTC native code lives in this core (U-32).
      */
     val voice: app.linkpoint.core.voice.VoiceController =
-        app.linkpoint.core.voice.VoiceController(http, scope) { _capabilities.value }
+        app.linkpoint.core.voice.VoiceController(
+            http = http,
+            scope = scope,
+            capabilities = { _capabilities.value },
+            isOnline = { networkMonitor?.isOnline?.value ?: errorRecoveryManager?.isOnline?.value ?: true },
+        )
 
     private val _activeVoiceChannelLabel = MutableStateFlow<String?>(null)
     /** Display label of the active multiagent voice call, or null when on spatial voice or idle. */
@@ -1296,6 +1325,8 @@ class ViewerSession(
         _waterPrims.value = emptyMap(); waterPrimTracker.clear()
         _payPrices.value = emptyMap(); _paymentNotices.value = emptyList()
         names.clear(); requestedNames.clear()
+        displayNameCache.clear(); _avatarNames.value = emptyMap(); _avatarGroups.value = emptyMap()
+        setDisplayNameWait?.cancel(); setDisplayNameWait = null
         resetObjectMetadataState()
         payPriceWaits.values.forEach { it.cancel() }; payPriceWaits.clear()
         _groups.value = emptyList(); _groupChat.value = emptyMap(); _activeGroupSessions.value = emptySet(); _groupNotices.value = emptyList()
@@ -1399,7 +1430,7 @@ class ViewerSession(
             requestNames(_friends.value.map { it.id })
             circuit?.send(Messages.moneyBalanceRequest(agentId, sessionId))
         } catch (e: Throwable) {
-            teardown()
+            teardown(preserveVoiceIntent = true)
             throw e
         }
     }
@@ -1919,7 +1950,7 @@ class ViewerSession(
                     "Simulator did not answer after network handover; escalating to full reconnect",
                 )
                 _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
-                teardown()
+                teardown(preserveVoiceIntent = true)
             }
         } finally {
             handoverInProgress.set(false)
@@ -2086,7 +2117,7 @@ class ViewerSession(
                                         "The region's capabilities expired and could not be restored",
                                     ),
                                 )
-                                teardown()
+                                teardown(preserveVoiceIntent = true)
                                 return@launch
                             }
                             val restartQueue: suspend () -> Unit = {
@@ -2157,7 +2188,7 @@ class ViewerSession(
                                     "The region's capabilities expired and could not be restored",
                                 ),
                             )
-                            teardown()
+                            teardown(preserveVoiceIntent = true)
                         } else {
                             _notices.tryEmit(ViewerNotice.Error("The event queue is gone (HTTP 404)"))
                         }
@@ -2183,7 +2214,7 @@ class ViewerSession(
                                 "The region's capabilities expired and could not be restored",
                             ),
                         )
-                        teardown()
+                        teardown(preserveVoiceIntent = true)
                         return@launch
                     }
                     if (seedGoneProbes == 1) {
@@ -2489,6 +2520,19 @@ class ViewerSession(
             }
             "ChatterBoxSessionEventReply" -> {
                 (e.body["session_id"] as? UUID)?.let { startedGroupSessions.add(it) }
+            }
+            "DisplayNameUpdate" -> {
+                val updated = displayNameCache.onDisplayNameUpdate(e.body)
+                if (updated == null) {
+                    _avatarNames.value = displayNameCache.snapshot()
+                }
+            }
+            "SetDisplayNameReply" -> {
+                val res = DisplayNameCache.parseSetDisplayNameReply(e.body, clock())
+                if (res is SetDisplayNameResult.Accepted) {
+                    displayNameCache.putConfirmed(res.avatarName)
+                }
+                setDisplayNameWait?.complete(res)
             }
             "ParcelProperties" -> {
                 val d = e.body["ParcelData"].asLlsdList()?.firstOrNull().asLlsdMap() ?: return
@@ -2808,7 +2852,11 @@ class ViewerSession(
                 list.map { f -> if (f.id in m.ids) f.copy(online = m.online) else f }
             }
             is Incoming.UuidNames -> {
-                for ((id, first, last) in m.names) names[id] = "$first $last".trim()
+                for ((id, first, last) in m.names) {
+                    val seeded = displayNameCache.seedFromLegacyName(id, first, last)
+                    names[id] = seeded.format(_displayNameFormat.value)
+                }
+                _avatarNames.value = displayNameCache.snapshot()
                 knownNamesDirty.set(false)
                 _knownNames.value = names.toMap()
                 _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
@@ -3034,7 +3082,7 @@ class ViewerSession(
             }
             is Incoming.KickUser -> {
                 _notices.tryEmit(ViewerNotice.Disconnected(m.reason.ifBlank { "You were disconnected by the simulator" }))
-                scope.launch { teardown() }
+                scope.launch { teardown(preserveVoiceIntent = true) }
             }
             Incoming.LogoutReply -> logoutDone?.complete(Unit)
             is Incoming.TerrainLayer -> try {
@@ -3045,6 +3093,21 @@ class ViewerSession(
                 }
             } catch (_: IllegalArgumentException) { /* a damaged layer packet: keep what we have */ }
             is Incoming.AvatarProperties -> profileWaits.remove(m.avatarId)?.complete(m)
+            is Incoming.AvatarGroupsReply -> {
+                if (m.groups.isNotEmpty()) {
+                    val groupNameUpdates = m.groups
+                        .filter { it.groupName.isNotBlank() }
+                        .associate { it.groupId to it.groupName }
+                    if (groupNameUpdates.isNotEmpty()) groupNames.putAll(groupNameUpdates)
+                }
+                _avatarGroups.update { prev ->
+                    val existing = prev[m.avatarId].orEmpty()
+                    val mergedById = LinkedHashMap<UUID, AvatarGroupEntry>(existing.size + m.groups.size)
+                    for (entry in existing) mergedById[entry.groupId] = entry
+                    for (entry in m.groups) mergedById[entry.groupId] = entry
+                    prev + (m.avatarId to mergedById.values.toList())
+                }
+            }
             is Incoming.AvatarAppearance -> {
                 val effectiveHover = if (m.avatarId == selfId && localHoverHeightOverride != null) {
                     app.linkpoint.core.scene.Vec3(m.hoverHeight.x, m.hoverHeight.y, localHoverHeightOverride!!)
@@ -3837,9 +3900,114 @@ class ViewerSession(
         requestNames(missing)
     }
 
-    private fun requestNames(wanted: List<UUID>) {
+    /** Update the active display name format preference and immediately recompute [knownNames]. */
+    fun setDisplayNameFormat(format: DisplayNameFormat) {
+        if (_displayNameFormat.value == format) return
+        _displayNameFormat.value = format
+        rebuildFormattedKnownNames()
+    }
+
+    private fun applyAvatarNameUpdates(updated: Map<UUID, AvatarName>) {
+        if (updated.isEmpty()) return
+        val format = _displayNameFormat.value
+        for ((id, avatarName) in updated) {
+            names[id] = avatarName.format(format)
+        }
+        _avatarNames.value = displayNameCache.snapshot()
+        _knownNames.value = names.toMap()
+        _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
+        _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
+        _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
+        _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
+        coarse?.let { applyCoarse(it) }
+    }
+
+    private fun rebuildFormattedKnownNames() {
+        val format = _displayNameFormat.value
+        val snapshot = displayNameCache.snapshot()
+        if (snapshot.isEmpty()) return
+        for ((id, avatarName) in snapshot) {
+            names[id] = avatarName.format(format)
+        }
+        _knownNames.value = names.toMap()
+        _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
+        _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
+        _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
+        _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
+        coarse?.let { applyCoarse(it) }
+    }
+
+    private fun sendLegacyUuidNameRequest(wanted: List<UUID>) {
         val fresh = wanted.filter { !names.containsKey(it) && requestedNames.add(it) }
         for (chunk in fresh.chunked(50)) circuit?.send(Messages.uuidNameRequest(chunk))
+    }
+
+    private fun requestNames(wanted: List<UUID>) {
+        if (wanted.isEmpty()) return
+        if (_capabilities.value.containsKey("GetDisplayNames")) {
+            displayNameCache.request(wanted, scope)
+        } else {
+            sendLegacyUuidNameRequest(wanted)
+        }
+    }
+
+    /**
+     * Submit an own display name change via the `SetDisplayName` capability and await
+     * `SetDisplayNameReply` on the Event Queue.
+     */
+    suspend fun setDisplayName(newDisplayName: String): SetDisplayNameResult {
+        requireConnected()
+        val capUrl = _capabilities.value["SetDisplayName"]?.takeIf { it.isNotBlank() }
+            ?: return SetDisplayNameResult.CapabilityUnavailable
+        val normalized = when (val validation = DisplayNameValidator.validate(newDisplayName)) {
+            is DisplayNameValidationResult.Valid -> validation.normalized
+            is DisplayNameValidationResult.Invalid -> return SetDisplayNameResult.Rejected(
+                when (validation.reason) {
+                    DisplayNameValidationResult.Reason.EMPTY -> "Display name cannot be empty."
+                    DisplayNameValidationResult.Reason.TOO_LONG -> "Display name must be ${DisplayNameValidator.MAX_LENGTH_CODE_POINTS} characters or fewer."
+                    DisplayNameValidationResult.Reason.INVALID_CHARACTERS -> "Display name contains invalid control characters."
+                },
+            )
+        }
+        val currentEntry = displayNameCache.getEvenIfExpired(agentId)
+        val oldName = currentEntry?.displayName?.ifBlank { currentEntry.legacyFullName }
+            ?: names[agentId].orEmpty()
+        val wait = CompletableDeferred<SetDisplayNameResult>()
+        setDisplayNameWait?.cancel()
+        setDisplayNameWait = wait
+        val payload = Llsd.toXml(mapOf("display_name" to listOf(oldName, normalized))).toByteArray()
+        val resp = try {
+            http.post(
+                url = capUrl,
+                body = payload,
+                contentType = "application/llsd+xml",
+                headers = mapOf("Accept" to "application/llsd+xml"),
+                timeoutMs = 15_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            setDisplayNameWait = null
+            throw e
+        } catch (e: Exception) {
+            setDisplayNameWait = null
+            return SetDisplayNameResult.Rejected(e.message ?: "Could not reach SetDisplayName capability.")
+        }
+        if (!resp.ok) {
+            setDisplayNameWait = null
+            if (resp.status == 403 || resp.status == 429) {
+                return SetDisplayNameResult.Cooldown(
+                    nextUpdateMs = currentEntry?.nextUpdateMs ?: 0L,
+                    reason = "Display name can only be changed once every ${DisplayNameValidator.COOLDOWN_DAYS} days.",
+                )
+            }
+            return SetDisplayNameResult.Rejected("Simulator rejected display name (HTTP ${resp.status}).")
+        }
+        return try {
+            withTimeoutOrNull(15_000) { wait.await() }
+                ?: SetDisplayNameResult.Rejected("Timed out waiting for simulator display name confirmation.")
+        } finally {
+            if (setDisplayNameWait === wait) setDisplayNameWait = null
+        }
     }
 
     private fun requestGroupNames(wanted: List<UUID>) {
@@ -6090,7 +6258,6 @@ class ViewerSession(
     fun resolveWearableSlot(item: InventoryItem, state: InventoryState = _inventory.value): WearableType? {
         val targetId = state.linkTargetId(item)
         _wornWearables.value.values.firstOrNull { it.itemId == item.id || it.itemId == targetId }?.wearableType?.let { return it }
-        state.resolveWearableType(item)?.let { return it }
         val resolved = state.resolveItem(item)
         return when (resolved.assetType) {
             13 -> WearableType.fromCode(resolved.flags and 0xFF)?.takeIf { it.isBodyPart } ?: WearableType.SHAPE
@@ -7342,6 +7509,7 @@ class ViewerSession(
     /** Rez an inventory object 2 meters in front of our avatar with authentic metadata and CRC32. */
     fun rezInventoryItem(item: InventoryItem) {
         requireConnected()
+        val resolved = resolveLinkedItem(item)
         val p = _agentPosition.value
         val ox = p?.x ?: 128f
         val oy = p?.y ?: 128f
@@ -7352,33 +7520,33 @@ class ViewerSession(
             Messages.rezObject(
                 agentId = agentId,
                 sessionId = sessionId,
-                itemId = item.id,
-                folderId = item.parentId,
-                assetId = item.assetId ?: UUID(0, 0),
-                invType = item.invType,
-                assetType = item.assetType,
+                itemId = resolved.id,
+                folderId = resolved.parentId,
+                assetId = resolved.assetId ?: UUID(0, 0),
+                invType = resolved.invType,
+                assetType = resolved.assetType,
                 rayStart = Vec3(ox, oy, oz + 0.5f),
                 rayEnd = Vec3(ox + dx, oy + dy, oz),
-                name = item.name,
-                description = item.description,
-                groupId = item.groupId,
-                creatorId = item.creatorId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
-                ownerId = item.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
-                lastOwnerId = item.lastOwnerId,
-                baseMask = item.baseMask,
-                ownerMask = item.ownerMask,
-                groupMask = item.groupMask,
-                everyoneMask = item.everyoneMask,
-                nextOwnerMask = item.nextOwnerMask,
-                groupOwned = item.groupOwned,
-                flags = item.flags,
-                saleType = item.saleType,
-                salePrice = item.salePrice,
-                creationDate = item.creationDate,
-                crc32 = item.effectiveCrc32,
+                name = resolved.name,
+                description = resolved.description,
+                groupId = resolved.groupId,
+                creatorId = resolved.creatorId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                lastOwnerId = resolved.lastOwnerId,
+                baseMask = resolved.baseMask,
+                ownerMask = resolved.ownerMask,
+                groupMask = resolved.groupMask,
+                everyoneMask = resolved.everyoneMask,
+                nextOwnerMask = resolved.nextOwnerMask,
+                groupOwned = resolved.groupOwned,
+                flags = resolved.flags,
+                saleType = resolved.saleType,
+                salePrice = resolved.salePrice,
+                creationDate = resolved.creationDate,
+                crc32 = resolved.effectiveCrc32,
             ),
         )
-        system("Rezzing ${item.name}…")
+        system("Rezzing ${resolved.name}…")
     }
 
     /**
@@ -8278,7 +8446,7 @@ class ViewerSession(
         val targetFolder = targetFolderId
             ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == typeDefaultFolder }?.id
             ?: _inventory.value.rootId
-            ?: UUID(0, 0)
+            ?: Messages.NULL_UUID
         val cleanName = name.take(63)
         val cleanDesc = description.take(127)
         val reqMap = linkedMapOf<String, Any?>(
@@ -8368,9 +8536,11 @@ class ViewerSession(
 
     /**
      * Step 2 of `NewFileAgentInventory`: transmit encoded [payload] bytes to [quote.uploaderUrl],
-     * immediately insert `new_inventory_item` into [_inventory], and call [refreshBalance] so
-     * the resident's L$ balance reflects any fee charged. Throws [UploadQuoteExpiredException] if
-     * the one-time uploader URL has expired (HTTP 404/410 or expired-uploader simulator error).
+     * validate completion state and returned UUIDs, optimistically insert `new_inventory_item`
+     * into [_inventory], reconcile the target folder via [fetchInventoryFolder], and call
+     * [refreshBalance] so the resident's L$ balance reflects any fee charged. Throws
+     * [UploadQuoteExpiredException] if the one-time uploader URL has expired (HTTP 404/410 or
+     * expired-uploader simulator error).
      */
     suspend fun confirmAssetUpload(
         quote: AssetUploadQuote,
@@ -8391,40 +8561,65 @@ class ViewerSession(
             )
         }
         if (!step2.ok) throw java.io.IOException("Asset upload failed (HTTP ${step2.status})")
-        val m2 = Llsd.parseXml(step2.body).asLlsdMap().orEmpty()
-        val state = m2["state"]?.toString()
-        if (state != null && state != "complete") {
-            val err = m2["error"].asLlsdMap()?.get("message")?.toString()
-                ?: m2["message"]?.toString()
-                ?: "Asset upload failed ($state)"
+        val m2 = Llsd.parseXml(step2.body).asLlsdMap()
+            ?: throw java.io.IOException("Malformed upload completion response")
+        val state = m2["state"]?.toString().orEmpty()
+        if (state != "complete") {
+            val err = m2["error"].asLlsdMap()?.get("message")?.toString()?.takeIf { it.isNotBlank() }
+                ?: m2["message"]?.toString()?.takeIf { it.isNotBlank() }
+                ?: "Asset upload failed (${state.ifBlank { "incomplete" }})"
             if (err.contains("expired", ignoreCase = true) || err.contains("invalid uploader", ignoreCase = true)) {
                 throw UploadQuoteExpiredException(err)
             }
             throw java.io.IOException(err)
         }
-        val newAssetId = (m2["new_asset"] as? UUID) ?: (m2["new_inventory_item"] as? UUID) ?: UUID(0, 0)
-        val newItemId = (m2["new_inventory_item"] as? UUID) ?: newAssetId
+        val rawAssetId = (m2["new_asset"] as? UUID)?.takeUnless { it == Messages.NULL_UUID }
+        val rawItemId = (m2["new_inventory_item"] as? UUID)?.takeUnless { it == Messages.NULL_UUID }
+        if (rawAssetId == null && rawItemId == null) {
+            val err = m2["error"].asLlsdMap()?.get("message")?.toString()?.takeIf { it.isNotBlank() }
+                ?: "Asset upload completed without returning an asset or inventory item ID"
+            throw java.io.IOException(err)
+        }
+        val resolvedAssetId = rawAssetId ?: rawItemId!!
+        val resolvedItemId = rawItemId ?: rawAssetId!!
 
-        if (newItemId != UUID(0, 0)) {
+        if (quote.folderId != Messages.NULL_UUID) {
             val createdItem = InventoryItem(
-                id = newItemId,
+                id = resolvedItemId,
                 parentId = quote.folderId,
                 name = quote.name,
                 assetType = quote.assetTypeCode,
                 invType = quote.invTypeCode,
                 description = quote.description,
-                assetId = newAssetId.takeUnless { it == UUID(0, 0) },
+                assetId = resolvedAssetId,
+                creatorId = agentId,
+                ownerId = agentId,
+                nextOwnerMask = quote.nextOwnerMask.toLong() and 0xFFFFFFFFL,
+                creationDate = (System.currentTimeMillis() / 1000L).toInt(),
             )
             _inventory.update { st ->
-                val existing = st.items[quote.folderId].orEmpty().filterNot { it.id == newItemId }
+                val existing = st.items[quote.folderId].orEmpty().filterNot { it.id == resolvedItemId }
                 st.copy(items = st.items + (quote.folderId to (existing + createdItem)))
             }
+            try {
+                fetchInventoryFolder(quote.folderId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep the optimistic inventory entry if the follow-up folder sync transiently fails.
+            }
         }
-        runCatching { refreshBalance() }
+        try {
+            refreshBalance()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Do not fail a completed upload if the follow-up balance refresh fails.
+        }
         system("Uploaded ${quote.assetType} \"${quote.name}\"")
         return AssetUploadResult(
-            assetId = newAssetId,
-            inventoryItemId = newItemId,
+            assetId = resolvedAssetId,
+            inventoryItemId = resolvedItemId,
             folderId = quote.folderId,
             uploadPrice = quote.uploadPrice,
         )
@@ -8614,14 +8809,16 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
-    ): UUID {
+    ): UploadedAssetResult {
         val activeQuote = quote ?: requestTextureUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(activeQuote, imageBytes).assetId
+        val res = confirmAssetUpload(activeQuote, imageBytes)
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
     /**
-     * Upload a 3D mesh asset (`.llmesh` binary) via `NewFileAgentInventory`.
-     * Interactive UI flows should prefer [requestMeshUploadQuote] + [confirmAssetUpload].
+     * Upload a 3D mesh asset (`.llmesh` binary) via `NewFileAgentInventory` into the `Objects`
+     * folder (`typeDefault == 6`). Interactive UI flows should prefer [requestMeshUploadQuote] +
+     * [confirmAssetUpload].
      */
     suspend fun uploadMeshModel(
         name: String,
@@ -8631,16 +8828,17 @@ class ViewerSession(
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
         assetResources: Map<String, Any?>? = null,
-    ): UUID {
+    ): UploadedAssetResult {
         val activeQuote = quote ?: if (assetResources != null) {
             requestMeshUploadQuote(name, assetResources, description, targetFolderId, nextOwnerMask)
         } else {
             requestMeshUploadQuote(name, llMeshBytes, description, targetFolderId, nextOwnerMask)
         }
-        return confirmAssetUpload(activeQuote, llMeshBytes).assetId
+        val res = confirmAssetUpload(activeQuote, llMeshBytes)
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
-    /** Upload an Ogg Vorbis sound asset (`asset_type = sound`) via `NewFileAgentInventory`. */
+    /** Upload a validated 44.1 kHz Ogg Vorbis sound asset (`asset_type = sound`) via `NewFileAgentInventory`. */
     suspend fun uploadSoundAsset(
         name: String,
         wavBytes: ByteArray,
@@ -8648,12 +8846,30 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
-    ): UUID {
+    ): UploadedAssetResult {
+        val info = try {
+            OggInfo.parse(wavBytes)
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException(
+                "Sound upload requires validated 44.1 kHz Ogg Vorbis (.ogg) audio (${e.message ?: "invalid header"}).",
+                e,
+            )
+        }
+        require(info.sampleRate == 44_100) {
+            "Sound sample rate is ${info.sampleRate} Hz; Second Life requires 44,100 Hz Ogg Vorbis audio."
+        }
+        require(info.totalSamples > 0L) {
+            "Ogg Vorbis sound clip has zero duration."
+        }
+        require(info.durationSeconds <= 30.05f) {
+            "Sound clip is %.1fs; Second Life limits sound uploads to 30 seconds.".format(info.durationSeconds)
+        }
         val activeQuote = quote ?: requestSoundUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(activeQuote, wavBytes).assetId
+        val res = confirmAssetUpload(activeQuote, wavBytes)
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
-    /** Upload a binary `.anim` animation asset (`asset_type = animation`) via `NewFileAgentInventory`. */
+    /** Upload a `.bvh` (compiled to SL `.anim` v1.0) or binary `.anim` asset (`asset_type = animation`) via `NewFileAgentInventory`. */
     suspend fun uploadAnimationAsset(
         name: String,
         animBytes: ByteArray,
@@ -8661,9 +8877,11 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
-    ): UUID {
+    ): UploadedAssetResult {
+        val preparedPayload = BvhToAnimCompiler.prepareForUpload(animBytes)
         val activeQuote = quote ?: requestAnimationUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(activeQuote, animBytes).assetId
+        val res = confirmAssetUpload(activeQuote, preparedPayload)
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
     /** Upload a glTF 2.0 PBR material asset (`asset_type = material`, AT_MATERIAL = 57) via `NewFileAgentInventory`. */
@@ -8674,12 +8892,13 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
-    ): UUID {
+    ): UploadedAssetResult {
         val activeQuote = quote ?: requestMaterialUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(activeQuote, gltfMaterialBytes).assetId
+        val res = confirmAssetUpload(activeQuote, gltfMaterialBytes)
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
-    /** Upload a plain-text notecard asset (`asset_type = notecard`, typeDefault = 7) via `NewFileAgentInventory`. */
+    /** Upload a plain-text or Linden-formatted notecard asset (`asset_type = notecard`, typeDefault = 7) via `NewFileAgentInventory`. */
     suspend fun uploadNotecardAsset(
         name: String,
         notecardBytes: ByteArray,
@@ -8687,9 +8906,11 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
-    ): UUID {
+    ): UploadedAssetResult {
+        val preparedPayload = NotecardParser.ensureLindenNotecard(notecardBytes)
         val activeQuote = quote ?: requestNotecardUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(activeQuote, notecardBytes).assetId
+        val res = confirmAssetUpload(activeQuote, preparedPayload)
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
     /** Upload an LSL script source asset (`asset_type = lsltext`, typeDefault = 10) via `NewFileAgentInventory`. */
@@ -8700,13 +8921,14 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
-    ): UUID {
+    ): UploadedAssetResult {
         val activeQuote = quote ?: requestScriptUploadQuote(name, description, targetFolderId, nextOwnerMask)
-        return confirmAssetUpload(activeQuote, scriptBytes).assetId
+        val res = confirmAssetUpload(activeQuote, scriptBytes)
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
     /** Save an EEP settings XML asset (`asset_type = settings`) to inventory via `NewFileAgentInventory`. */
-    suspend fun saveSettingsAsset(name: String, settingsXml: String): UUID {
+    suspend fun saveSettingsAsset(name: String, settingsXml: String): UploadedAssetResult {
         val quote = requestAssetUploadQuote(
             assetType = "settings",
             inventoryType = "settings",
@@ -8717,7 +8939,8 @@ class ViewerSession(
             description = "EEP Environment Settings",
             expectedCost = 0,
         )
-        return confirmAssetUpload(quote, settingsXml.toByteArray(Charsets.UTF_8)).assetId
+        val res = confirmAssetUpload(quote, settingsXml.toByteArray(Charsets.UTF_8))
+        return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
     }
 
     /**
@@ -9988,7 +10211,7 @@ class ViewerSession(
         "bodypart" -> 13
         "snapshot" -> 15
         "jpeg" -> 19
-        "animatn" -> 20
+        "animatn", "animation" -> 20
         "gesture" -> 21
         "simstate" -> 22
         "link" -> 24
@@ -10068,7 +10291,7 @@ class ViewerSession(
         return null
     }
 
-    private fun inventoryAssetId(item: Map<String, Any?>): UUID? {
+    internal fun inventoryAssetId(item: Map<String, Any?>): UUID? {
         firstNonNilLlsdUuid(item, "linked_id", "asset_id")?.let { return it }
         return firstNonNilLlsdUuid(item, "shadow_id")
             ?.let {
@@ -10591,6 +10814,8 @@ class ViewerSession(
     /** Ask the grid for a resident's profile; null if it does not answer in time. */
     suspend fun requestProfile(avatarId: UUID): AvatarProfile? {
         requireConnected()
+        _avatarGroups.update { it - avatarId }
+        requestNames(listOf(avatarId))
         val wait = profileWaits.getOrPut(avatarId) { CompletableDeferred() }
         circuit!!.send(Messages.avatarPropertiesRequest(agentId, sessionId, avatarId))
         val p = withTimeoutOrNull(15_000) { wait.await() } ?: run { profileWaits.remove(avatarId); return null }
@@ -11777,28 +12002,34 @@ class ViewerSession(
 
     /** Immediately aborts an in-flight connection or logout without waiting on simulator replies. */
     suspend fun cancelConnection() {
-        if (_state.value == ConnectionState.DISCONNECTED) return
+        if (_state.value == ConnectionState.DISCONNECTED) {
+            voice.onDisconnected(preserveIntent = false)
+            return
+        }
         logoutDone?.cancel()
         logoutDone = null
-        teardown()
+        teardown(preserveVoiceIntent = false)
     }
 
     suspend fun logout() {
         lovense.onSafetyStop("Logout")
         flushPendingObjectMetadata()
-        if (_state.value == ConnectionState.DISCONNECTED) return
+        if (_state.value == ConnectionState.DISCONNECTED) {
+            voice.onDisconnected(preserveIntent = false)
+            return
+        }
         _state.value = ConnectionState.LOGGING_OUT
         val done = CompletableDeferred<Unit>().also { logoutDone = it }
         circuit?.send(Messages.logoutRequest(agentId, sessionId))
         withTimeoutOrNull(5_000) { done.await() }
         if (logoutDone === done && _state.value == ConnectionState.LOGGING_OUT) {
             logoutDone = null
-            teardown()
+            teardown(preserveVoiceIntent = false)
         }
     }
 
-    private suspend fun teardown() {
-        voice.onDisconnected()
+    private suspend fun teardown(preserveVoiceIntent: Boolean = false) {
+        voice.onDisconnected(preserveIntent = preserveVoiceIntent)
         pendingOutgoingVoiceCall = null
         _activeVoiceChannelLabel.value = null
         _activeMultiagentCall.value = null
@@ -12321,7 +12552,7 @@ class ViewerSession(
                 val recovery = errorRecoveryManager
                 if (recovery == null) {
                     _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
-                    teardown()
+                    teardown(preserveVoiceIntent = true)
                     return
                 }
                 _state.value = ConnectionState.RECONNECTING
@@ -12359,7 +12590,7 @@ class ViewerSession(
                 if (_state.value == ConnectionState.CONNECTED) continue
                 if (_state.value != ConnectionState.DISCONNECTED) {
                     _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
-                    teardown()
+                    teardown(preserveVoiceIntent = true)
                     return
                 }
             }

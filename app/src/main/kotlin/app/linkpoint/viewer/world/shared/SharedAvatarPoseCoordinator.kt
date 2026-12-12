@@ -44,6 +44,7 @@ class SharedAvatarPoseCoordinator(
         var cachedMaterialVersion: Long = Long.MIN_VALUE,
         var cachedReadyAttachmentsVersion: Long = Long.MIN_VALUE,
         var cachedIsSelf: Boolean = false,
+        var lastCollisionPlane: Vec4? = null,
     )
 
     class AnimeshState(
@@ -295,7 +296,7 @@ class SharedAvatarPoseCoordinator(
         materialVersion: Long = UNVERSIONED,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
     ) {
-        val wt = scene.worldTransform(o) ?: return
+        val wt = scene.interpolatedWorldTransform(o, nowNanos) ?: return
         val pos = wt.first
         val appState = scene.avatarAppearance(o.fullId)
         val isSelf = ownAvatarId != null && o.fullId == ownAvatarId
@@ -324,7 +325,12 @@ class SharedAvatarPoseCoordinator(
                 override = override,
             )
             val activeAnimIds = appState?.animations.orEmpty()
-            val rawMotion = AvatarAnimations.classify(activeAnimIds, 0f)
+            val initialSpeed = if (o.parentId == 0L && o.motionTimestampNanos > 0L) {
+                sqrt(o.velocity.x * o.velocity.x + o.velocity.y * o.velocity.y).coerceAtMost(12f)
+            } else {
+                0f
+            }
+            val rawMotion = AvatarAnimations.classify(activeAnimIds, initialSpeed)
             val motion = resolveSeatedMotion(o, rawMotion)
             val vpBytes = appState?.visualParams ?: EMPTY_BYTES
             val morph = VisualParams.decode(vpBytes)
@@ -357,6 +363,8 @@ class SharedAvatarPoseCoordinator(
                 blendedPose = blended,
                 shapeMorph = morph,
                 poserOverrides = poser,
+                collisionPlane = o.collisionPlane,
+                avatarWorldPos = pos,
                 proceduralRotations = procedural,
                 indexedJointPosOverrides = indexedOverrides,
             )
@@ -364,6 +372,7 @@ class SharedAvatarPoseCoordinator(
                 localId = o.localId,
                 fullId = o.fullId,
                 lastPos = pos,
+                speedMps = initialSpeed,
                 motion = motion,
                 pose = pose,
                 hiddenClassicSlots = hidden,
@@ -384,6 +393,7 @@ class SharedAvatarPoseCoordinator(
                 cachedMaterialVersion = effectiveMatVer,
                 cachedReadyAttachmentsVersion = effectiveReadyVer,
                 cachedIsSelf = isSelf,
+                lastCollisionPlane = o.collisionPlane,
             )
         } else {
             val readyDirty = (readyAttachmentIds != null && readyAttachmentsVersion < 0L) ||
@@ -428,9 +438,13 @@ class SharedAvatarPoseCoordinator(
             }
 
             existing.fullId = o.fullId
-            val dx = pos.x - existing.lastPos.x
-            val dy = pos.y - existing.lastPos.y
-            val instantSpeed = if (dt > 1e-4f) sqrt(dx * dx + dy * dy) / dt else 0f
+            val instantSpeed = if (o.parentId == 0L && o.motionTimestampNanos > 0L) {
+                sqrt(o.velocity.x * o.velocity.x + o.velocity.y * o.velocity.y)
+            } else {
+                val dx = pos.x - existing.lastPos.x
+                val dy = pos.y - existing.lastPos.y
+                if (dt > 1e-4f) sqrt(dx * dx + dy * dy) / dt else 0f
+            }
             existing.speedMps = existing.speedMps * 0.78f + instantSpeed.coerceAtMost(12f) * 0.22f
             existing.lastPos = pos
 
@@ -450,7 +464,9 @@ class SharedAvatarPoseCoordinator(
             val rawMotion = AvatarAnimations.classify(activeAnimIds, existing.speedMps)
             val motion = resolveSeatedMotion(o, rawMotion)
             val motionChanged = motion != existing.motion
+            val planeChanged = o.collisionPlane != existing.lastCollisionPlane
             existing.motion = motion
+            existing.lastCollisionPlane = o.collisionPlane
             existing.phaseSeconds += dt
 
             val camDistSq = if (cameraPos != null) {
@@ -473,7 +489,7 @@ class SharedAvatarPoseCoordinator(
                 else -> baseCadence
             }
 
-            if (motionChanged || morphChanged || existing.overridesDirty || nowNanos - existing.lastSkinNanos >= cadence) {
+            if (motionChanged || morphChanged || planeChanged || existing.overridesDirty || nowNanos - existing.lastSkinNanos >= cadence) {
                 existing.overridesDirty = false
                 val procedural = if (animFetcher != null && hasCustomAnims) {
                     AvatarRig.proceduralLocalRotations(motion, existing.phaseSeconds)
@@ -500,6 +516,8 @@ class SharedAvatarPoseCoordinator(
                     blendedPose = blended,
                     shapeMorph = existing.shapeMorph,
                     poserOverrides = poser,
+                    collisionPlane = o.collisionPlane,
+                    avatarWorldPos = pos,
                     proceduralRotations = procedural,
                     indexedJointPosOverrides = existing.indexedJointPosOverrides,
                 )
@@ -530,6 +548,18 @@ class SharedAvatarPoseCoordinator(
 
     fun stateFor(avatarLocalId: Long): AvatarState? = states[avatarLocalId]
     fun poseFor(avatarLocalId: Long): AvatarPose? = states[avatarLocalId]?.pose
+
+    /**
+     * Resolve the parametric vertical eye offset (meters from avatar bounding-box center)
+     * identically for both Filament and OpenGL ES renderers.
+     */
+    fun eyeOffsetZ(avatar: SimObject?, scene: SceneStore, isSeated: Boolean = false): Float {
+        val scaleZ = avatar?.scale?.z ?: AvatarRig.REST_HEIGHT
+        val hoverZ = avatar?.let { scene.avatarAppearance(it.fullId)?.hoverHeight?.z } ?: 0f
+        val motion = avatar?.let { states[it.localId]?.motion }
+            ?: if (isSeated) AvatarMotionPose.SIT else AvatarMotionPose.STAND
+        return AvatarRig.eyeOffsetZ(avatarScaleZ = scaleZ, hoverZ = hoverZ, motion = motion)
+    }
     fun animeshStateFor(objectLocalId: Long): AnimeshState? = animeshStates[objectLocalId]
     fun animeshPoseFor(objectLocalId: Long): AvatarPose? = animeshStates[objectLocalId]?.pose
     fun animeshPoseRevision(objectLocalId: Long): Long = animeshStates[objectLocalId]?.poseRevision ?: -1L
