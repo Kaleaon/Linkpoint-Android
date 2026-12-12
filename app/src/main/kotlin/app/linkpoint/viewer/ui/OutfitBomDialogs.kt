@@ -18,16 +18,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -38,10 +44,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AttachmentPoints
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarAppearanceResolver
@@ -52,7 +59,10 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 
 @Composable
 fun SaveOutfitDialog(
@@ -208,7 +218,61 @@ fun AttachmentPointPickerDialog(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SaveShapeAsDialog(
+    host: ViewerHost,
+    initialName: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var name by remember(initialName) { mutableStateOf(initialName.take(63)) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_outfit_bom_dialogs_save_shape_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    stringResource(R.string.settings_outfit_bom_dialogs_save_shape_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ThemedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(63) },
+                    label = { Text(stringResource(R.string.settings_outfit_bom_dialogs_shape_name)) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("save_shape_name_input"),
+                )
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                enabled = name.trim().isNotEmpty(),
+                onClick = { onSave(name.trim()) },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("save_shape_confirm"),
+            ) { Text(stringResource(R.string.settings_outfit_bom_dialogs_save_and_wear_shape)) }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                variant = ThemedButtonVariant.TEXT,
+            ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
+        },
+    )
+}
+
+private data class WornWearableChipEntry(
+    val slot: WearableType?,
+    val slotLabel: String,
+    val itemName: String,
+    val item: InventoryItem?,
+)
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun BomWearablesStatusCard(
     host: ViewerHost,
@@ -216,10 +280,18 @@ fun BomWearablesStatusCard(
     onRebake: () -> Unit,
     modifier: Modifier = Modifier,
     onTakeOffWearable: ((WearableType, String) -> Unit)? = null,
+    onOpenBodyShape: (() -> Unit)? = null,
+    onStatusMessage: ((String) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val inv by host.session.inventory.collectAsState()
     val liveWearables by host.session.wornWearables.collectAsState()
+    val syncState by host.session.appearanceSyncState.collectAsState()
+    val connState by host.session.state.collectAsState()
+    val isConnected = connState == ConnectionState.CONNECTED
+    val isSyncActive = syncState.isActive
+    var selectedWearable by remember { mutableStateOf<WornWearableChipEntry?>(null) }
+
     val selfId = host.session.selfId
     val appearanceRevision by host.session.scene.appearanceRevision.collectAsState()
     val selfAttachments = remember(selfId, host.session.scene.version, appearanceRevision) {
@@ -230,7 +302,7 @@ fun BomWearablesStatusCard(
         AvatarAppearanceResolver.hiddenClassicSlots(selfAttachments)
     }
     val wearableEntries = remember(wornItems, inv, liveWearables) {
-        val entries = ArrayList<Triple<WearableType?, String, String>>()
+        val entries = ArrayList<WornWearableChipEntry>()
         val seenIds = HashSet<java.util.UUID>()
         for (item in wornItems) {
             if (!host.session.isWearableItem(item, inv)) continue
@@ -241,25 +313,27 @@ fun BomWearablesStatusCard(
             val slot = host.session.resolveWearableSlot(item, inv)
             val slotLabel = slot?.label ?: if (inv.effectiveAssetType(item) == 13) "Body Part" else "Clothing"
             val name = resolved.name.ifBlank { item.name }
-            entries.add(Triple(slot, slotLabel, name))
+            entries.add(WornWearableChipEntry(slot, slotLabel, name, resolved))
         }
         for ((slot, layers) in liveWearables.entries.sortedBy { it.key.code }) {
             for (worn in layers) {
                 if (seenIds.add(worn.itemId)) {
-                    val itemName = inv.findItem(worn.itemId)?.name?.takeIf { it.isNotBlank() }
+                    val resolved = inv.findItem(worn.itemId)?.let { inv.resolveItem(it) }
+                    val itemName = resolved?.name?.takeIf { it.isNotBlank() }
                         ?: worn.name.takeIf { it.isNotBlank() }
                         ?: slot.label
-                    entries.add(Triple(slot, slot.label, itemName))
+                    entries.add(WornWearableChipEntry(slot, slot.label, itemName, resolved))
                 }
             }
         }
         entries
     }
-    val bomCount = remember(wearableEntries) { wearableEntries.count { it.first?.isBomLayer == true } }
+    val bomCount = remember(wearableEntries) { wearableEntries.count { it.slot?.isBomLayer == true } }
 
     Surface(
         shape = MaterialTheme.shapes.small,
         color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -284,67 +358,231 @@ fun BomWearablesStatusCard(
                 }
                 ThemedButton(
                     onClick = onRebake,
+                    enabled = !isSyncActive,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_rebake_button"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(6.dp))
-                    Text(stringResource(R.string.settings_outfit_bom_dialogs_rebake))
+                    if (isSyncActive) {
+                        CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                        Spacer(Modifier.size(6.dp))
+                        Text(stringResource(R.string.settings_outfit_bom_dialogs_rebaking))
+                    } else {
+                        Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text(stringResource(R.string.settings_outfit_bom_dialogs_rebake))
+                    }
                 }
             }
+
+            when (val st = syncState) {
+                is AppearanceSyncState.Idle -> Unit
+                is AppearanceSyncState.Uploading, is AppearanceSyncState.Baking -> {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = cs.surfaceContainer,
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth().testTag("bom_rebake_progress_banner"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                .linkpointPoliteStatus(st.let { if (it is AppearanceSyncState.Uploading) it.message else (it as AppearanceSyncState.Baking).message }, mergeDescendants = true),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                            Text(
+                                text = if (st is AppearanceSyncState.Uploading) {
+                                    stringResource(R.string.settings_outfits_appearance_shape_uploading)
+                                } else {
+                                    stringResource(R.string.settings_outfits_appearance_shape_baking)
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.primary,
+                            )
+                        }
+                    }
+                }
+                is AppearanceSyncState.Succeeded -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .linkpointPoliteStatus(st.message, mergeDescendants = true)
+                            .testTag("bom_rebake_success_banner"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp), tint = cs.primary)
+                        Text(
+                            text = st.message,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.primary,
+                        )
+                    }
+                }
+                is AppearanceSyncState.Failed -> {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = cs.errorContainer.copy(alpha = 0.35f),
+                        border = BorderStroke(1.dp, cs.error.copy(alpha = 0.55f)),
+                        modifier = Modifier.fillMaxWidth().testTag("bom_rebake_error_banner"),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.Filled.ErrorOutline, contentDescription = null, modifier = Modifier.size(18.dp), tint = cs.error)
+                            Text(
+                                text = st.message,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.onErrorContainer,
+                                modifier = Modifier.weight(1f).linkpointPoliteStatus(),
+                            )
+                            ThemedButton(
+                                onClick = onRebake,
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_rebake_retry_button"),
+                                variant = ThemedButtonVariant.TEXT,
+                            ) {
+                                Text(stringResource(R.string.settings_outfits_appearance_retry))
+                            }
+                        }
+                    }
+                }
+            }
+
             if (wearableEntries.isNotEmpty()) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    for ((slot, slotLabel, itemName) in wearableEntries) {
-                        val isMandatory = slot?.isMandatoryBodyPart == true
-                        if (!isMandatory && slot != null && onTakeOffWearable != null) {
-                            ThemedChip(
-                                onClick = { onTakeOffWearable(slot, itemName) },
-                                label = {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        Text("$slotLabel: $itemName", maxLines = 1)
-                                        Icon(
-                                            Icons.Filled.Close,
-                                            contentDescription = "Take off $itemName",
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("bom_chip_remove_${slot.name.lowercase()}"),
-                            )
-                        } else {
-                            Surface(
-                                shape = CircleShape,
-                                color = cs.surfaceContainerHigh,
-                                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
-                                modifier = Modifier
-                                    .semantics(mergeDescendants = true) {
-                                        contentDescription = if (isMandatory) {
-                                            "$slotLabel: $itemName, required body part"
-                                        } else {
-                                            "$slotLabel: $itemName"
-                                        }
-                                    }
-                                    .testTag("bom_badge_${slot?.name?.lowercase() ?: "wearable"}"),
-                            ) {
-                                Text(
-                                    text = "$slotLabel: $itemName",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                )
-                            }
-                        }
+                    for (entry in wearableEntries) {
+                        val chipTag = "bom_wearable_chip_${entry.slot?.name?.lowercase() ?: entry.slotLabel.lowercase()}"
+                        ThemedChip(
+                            onClick = { selectedWearable = entry },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag(chipTag),
+                            label = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = "${entry.slotLabel}: ${entry.itemName}",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Filled.ChevronRight,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = cs.onSurfaceVariant,
+                                    )
+                                }
+                            },
+                        )
                     }
                 }
+            }
+        }
+    }
+
+    val activeWearable = selectedWearable
+    if (activeWearable != null) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { selectedWearable = null },
+            sheetState = sheetState,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .testTag("wearable_quick_action_sheet"),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = activeWearable.itemName,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.settings_outfit_bom_dialogs_wearable_slot_detail, activeWearable.slotLabel),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+                if (activeWearable.slot?.isBomLayer == true) {
+                    Text(
+                        text = stringResource(R.string.settings_outfit_bom_dialogs_wearable_bom_badge),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.primary,
+                    )
+                }
+                activeWearable.item?.let { item ->
+                    Text(
+                        text = stringResource(
+                            if (item.canModify) {
+                                R.string.settings_outfit_bom_dialogs_wearable_modifiable
+                            } else {
+                                R.string.settings_outfit_bom_dialogs_wearable_no_modify
+                            },
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (item.canModify) cs.onSurfaceVariant else cs.error,
+                    )
+                }
+                if (activeWearable.slot?.isMandatoryBodyPart == true) {
+                    Text(
+                        text = stringResource(R.string.settings_outfit_bom_dialogs_wearable_required_body_part),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+                if (activeWearable.slot == WearableType.SHAPE && onOpenBodyShape != null) {
+                    ThemedButton(
+                        onClick = {
+                            selectedWearable = null
+                            onOpenBodyShape()
+                        },
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("wearable_sheet_open_shape_studio"),
+                    ) {
+                        Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(8.dp))
+                        Text(stringResource(R.string.settings_outfit_bom_dialogs_open_shape_studio))
+                    }
+                }
+                val removableSlot = activeWearable.slot?.takeUnless { it.isMandatoryBodyPart }
+                if (removableSlot != null) {
+                    ThemedButton(
+                        onClick = {
+                            if (onTakeOffWearable != null) {
+                                onTakeOffWearable(removableSlot, activeWearable.itemName)
+                            } else {
+                                val res = host.session.takeOffWearableResult(removableSlot)
+                                onStatusMessage?.invoke(
+                                    InventoryActionLogic.formatOutfitActionResult(res) { "Took off ${activeWearable.itemName}" },
+                                )
+                            }
+                            selectedWearable = null
+                        },
+                        enabled = isConnected,
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("wearable_sheet_take_off"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(8.dp))
+                        Text(stringResource(R.string.settings_outfit_bom_dialogs_take_off))
+                    }
+                }
+                ThemedButton(
+                    onClick = { selectedWearable = null },
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("wearable_sheet_close"),
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
+                    Text(stringResource(R.string.settings_outfit_bom_dialogs_close))
+                }
+                Spacer(Modifier.size(8.dp))
             }
         }
     }

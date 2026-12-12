@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.components
 import android.view.KeyEvent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -14,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
@@ -21,6 +23,8 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.RadarAccessibility
+import app.linkpoint.viewer.ui.RadarMarkerKind
 import app.linkpoint.viewer.ui.TexturePreviewAccessibility
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -139,9 +143,9 @@ class AccessibleControlsTest {
     }
 
     @Test
-    fun teleportMilestoneColorsMeetWcagContrastAcrossAll952PaletteByLayoutCombinations() {
-        assertEquals(56, Palettes.ALL.size)
-        assertEquals(17, LayoutPacks.ALL.size)
+    fun teleportMilestoneColorsMeetWcagContrastAcrossAll1302PaletteByLayoutCombinations() {
+        assertEquals(62, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
         for (palette in Palettes.ALL) {
             for (layout in LayoutPacks.ALL) {
                 val scheme = buildLinkpointColorScheme(palette, layout)
@@ -394,6 +398,77 @@ class AccessibleControlsTest {
     }
 
     @Test
+    fun formatEntityActionLabelPreservesVisibleLabelPrefixAndHandlesFallbacks() {
+        // Exact visible label prefix (WCAG 2.5.3 Label in Name)
+        assertEquals(
+            "Teleport, Maya Vance",
+            AccessibleControlsDefaults.formatEntityActionLabel("Teleport", "Maya Vance"),
+        )
+        assertEquals(
+            "Offer TP, Alex Resident",
+            AccessibleControlsDefaults.formatEntityActionLabel("  Offer TP ", "  Alex Resident "),
+        )
+        // Blank or em-dash entity falls back cleanly
+        assertEquals(
+            "Pay L$, resident",
+            AccessibleControlsDefaults.formatEntityActionLabel("Pay L$", "—", fallbackEntity = "resident"),
+        )
+        assertEquals(
+            "Copy UUID",
+            AccessibleControlsDefaults.formatEntityActionLabel("Copy UUID", "   "),
+        )
+        // Deduplication when action already ends with entity name
+        assertEquals(
+            "Remove Alice",
+            AccessibleControlsDefaults.formatEntityActionLabel("Remove Alice", "Alice"),
+        )
+    }
+
+    @Test
+    fun buildStatusSemanticsExposesNameAndStateDescription() {
+        val cfg = SemanticsConfiguration().apply(
+            AccessibleControlsDefaults.buildStatusSemantics(label = "Mesh health", state = "Flagged"),
+        )
+        assertEquals(listOf("Mesh health"), cfg[SemanticsProperties.ContentDescription])
+        assertEquals("Flagged", cfg[SemanticsProperties.StateDescription])
+    }
+
+    @Test
+    fun statusBadgeColorsMeetWcagContrastAcrossAll952PaletteByLayoutCombinations() {
+        assertEquals(56, Palettes.ALL.size)
+        assertEquals(17, LayoutPacks.ALL.size)
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val scheme = buildLinkpointColorScheme(palette, layout)
+                for (tone in StatusBadgeTone.entries) {
+                    val tag = "${palette.key}×${layout.key} (tone=$tone)"
+                    val colors = AccessibleControlsDefaults.resolveStatusBadgeColors(
+                        tone = tone,
+                        surface = scheme.surface,
+                        surfaceVariant = scheme.surfaceVariant,
+                        onSurface = scheme.onSurface,
+                        onSurfaceVariant = scheme.onSurfaceVariant,
+                        primary = scheme.primary,
+                        error = scheme.error,
+                        ok = Color(palette.c.getValue("ok")),
+                        warn = Color(palette.c.getValue("warn")),
+                        outlineVariant = scheme.outlineVariant,
+                    )
+                    val textRatio = ColorContrast.contrastRatio(colors.textTint, colors.effectiveBackground)
+                    val iconRatio = ColorContrast.contrastRatio(colors.iconTint, colors.effectiveBackground)
+                    val borderSurfaceRatio = ColorContrast.contrastRatio(colors.borderColor, scheme.surface)
+                    val borderInnerRatio = ColorContrast.contrastRatio(colors.borderColor, colors.effectiveBackground)
+
+                    assertTrue("$tag text contrast was $textRatio (< 4.45)", textRatio >= 4.45)
+                    assertTrue("$tag icon contrast was $iconRatio (< 2.95)", iconRatio >= 2.95)
+                    assertTrue("$tag border vs surface contrast was $borderSurfaceRatio (< 2.95)", borderSurfaceRatio >= 2.95)
+                    assertTrue("$tag border vs inner contrast was $borderInnerRatio (< 2.95)", borderInnerRatio >= 2.95)
+                }
+            }
+        }
+    }
+
+    @Test
     fun themedHudChipSourceGuardrailBlocksDynamicActiveWithoutSemantics() {
         val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
         assertTrue("Expected UI directory to exist: ${uiDir.path}", uiDir.isDirectory)
@@ -618,7 +693,7 @@ class AccessibleControlsTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt" to 1,
             "src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt" to 1,
             "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to 1,
-            "src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt" to 2,
+            "src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt" to 3,
         )
         val rawFocusMutation = Regex("""onFocusChanged\s*\{[^}]*textInputFocused""")
         val helperUsage = Regex("""\.worldTextInputFocus\(\s*host\.worldInput\s*\)""")
@@ -688,6 +763,39 @@ class AccessibleControlsTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun radarMarkerClassificationAndSummaryExposeFriendAndBlockedStatus() {
+        val friendId = UUID.randomUUID()
+        val blockedId = UUID.randomUUID()
+        val residentId = UUID.randomUUID()
+        val bothId = UUID.randomUUID()
+
+        val friends = setOf(friendId, bothId)
+        val muted = setOf(blockedId, bothId)
+
+        assertEquals(RadarMarkerKind.FRIEND, RadarAccessibility.resolveMarkerKind(friendId, friends, muted))
+        assertEquals(RadarMarkerKind.BLOCKED, RadarAccessibility.resolveMarkerKind(blockedId, friends, muted))
+        assertEquals(RadarMarkerKind.RESIDENT, RadarAccessibility.resolveMarkerKind(residentId, friends, muted))
+        // Blocked status takes precedence over friend marker
+        assertEquals(RadarMarkerKind.BLOCKED, RadarAccessibility.resolveMarkerKind(bothId, friends, muted))
+
+        val selfPos = floatArrayOf(128f, 128f, 25f)
+        val avatars = listOf(
+            NearbyAvatar(id = friendId, name = "Maya Vance", x = 128, y = 140, z = 25, distance = null),
+            NearbyAvatar(id = blockedId, name = "Spam Bot", x = 148, y = 128, z = 25, distance = null),
+            NearbyAvatar(id = residentId, name = "Alex Resident", x = 128, y = 98, z = 25, distance = null),
+        )
+        val summary = RadarAccessibility.summarizeRadar(
+            nearby = avatars,
+            selfPosition = selfPos,
+            friendIds = friends,
+            mutedIds = muted,
+        )
+        assertTrue("Summary should mention friend count: $summary", summary.contains("1 friend"))
+        assertTrue("Summary should mention blocked count: $summary", summary.contains("1 blocked"))
+        assertTrue("Summary should mention nearest distance and direction: $summary", summary.contains("nearest 12 meters North"))
     }
 
     @Test
@@ -786,7 +894,8 @@ class AccessibleControlsTest {
         val gridSearchSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt").readText()
         assertTrue(
             "GridSearchScreen result action button should enforce 48dp minHeight",
-            gridSearchSource.contains("ThemedButton(onClick = onAction, modifier = Modifier.defaultMinSize(minHeight = 48.dp)"),
+            gridSearchSource.contains("ThemedButton(onClick = onAction, modifier = Modifier.defaultMinSize(minHeight = 48.dp)") ||
+                gridSearchSource.contains("ThemedEntityActionButton("),
         )
         assertFalse(
             "GridSearchScreen must not retain 40dp result action OutlinedButton",
@@ -869,8 +978,8 @@ class AccessibleControlsTest {
             )
         }
 
-        assertEquals(56, Palettes.ALL.size)
-        assertEquals(17, LayoutPacks.ALL.size)
+        assertEquals(62, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
         for (palette in Palettes.ALL) {
             for (layout in LayoutPacks.ALL) {
                 val tag = "${palette.key}×${layout.key}"

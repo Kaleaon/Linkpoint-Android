@@ -110,10 +110,13 @@ import app.linkpoint.core.tools.Ics
 import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -1806,9 +1809,12 @@ private fun FolderRow(
         },
         leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
         trailingContent = {
-            IconButton(onClick = onOpenActions) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Folder actions")
-            }
+            ThemedEntityIconButton(
+                icon = Icons.Filled.MoreVert,
+                actionLabel = "Folder actions",
+                entityName = folder.name,
+                onClick = onOpenActions,
+            )
         },
         modifier = Modifier
             .combinedClickable(
@@ -1891,9 +1897,12 @@ private fun ItemRow(
             null
         },
         trailingContent = {
-            IconButton(onClick = onOpenActions) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Item actions")
-            }
+            ThemedEntityIconButton(
+                icon = Icons.Filled.MoreVert,
+                actionLabel = "Item actions",
+                entityName = item.name,
+                onClick = onOpenActions,
+            )
         },
         modifier = Modifier
             .combinedClickable(
@@ -4394,6 +4403,7 @@ internal fun GroupNoticeCard(
     }
 }
 
+/** Full tabbed resident profile dialog (About, Picks, Classifieds, Notes, IM, Pay L$). */
 @Composable
 fun ProfileDialog(host: ViewerHost, id: UUID, name: String, onDismiss: () -> Unit) {
     val canContactOther = host.session.selfId != id
