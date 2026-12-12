@@ -350,10 +350,20 @@ enum class WearableType(
     val isStackable: Boolean
         get() = !isMandatoryBodyPart && this != PHYSICS
 
+    /**
+     * True when multiple ordered wearables may be stacked in this slot simultaneously
+     * (clothing and Bakes on Mesh layers). Mandatory body parts and [PHYSICS] allow only one active item.
+     */
+    val allowsMultipleLayers: Boolean
+        get() = isStackable
+
     /** Lowercase RLVa wearable slot name for `@addoutfit:<slot>` / `@remoutfit:<slot>`. */
     val rlvaName: String get() = name.lowercase()
 
     companion object {
+        /** Second Life server limit on total worn wearables across all slots. */
+        const val MAX_WORN_WEARABLES: Int = 60
+
         fun fromCode(code: Int): WearableType? = entries.firstOrNull { it.code == code }
     }
 }
@@ -717,10 +727,27 @@ data class InventoryState(
     }
 }
 
-/** Official Second Life group power bitmask constants (`roles_constants.h`). */
+/** Official Second Life group power bitmasks (`roles_constants.h`). */
 object GroupPowers {
+    const val NONE: Long = 0L
+    const val MEMBER_INVITE: Long = 1L shl 1
+    const val MEMBER_EJECT: Long = 1L shl 2
+    const val MEMBER_OPTIONS: Long = 1L shl 3
+    const val ROLE_CREATE: Long = 1L shl 4
+    const val ROLE_DELETE: Long = 1L shl 5
+    const val ROLE_PROPERTIES: Long = 1L shl 6
+    const val ROLE_ASSIGN_MEMBER_LIMITED: Long = 1L shl 7
+    const val ROLE_ASSIGN_MEMBER: Long = 1L shl 8
+    const val ROLE_REMOVE_MEMBER: Long = 1L shl 9
+    const val ROLE_CHANGE_ACTIONS: Long = 1L shl 10
+    const val GROUP_CHANGE_IDENTITY: Long = 1L shl 11
     /** Deed land and buy land for group (`GP_LAND_DEED = 0x1 << 11`). */
     const val GP_LAND_DEED: Long = 1L shl 11
+    const val NOTICES_SEND: Long = 1L shl 42
+    const val NOTICES_RECEIVE: Long = 1L shl 43
+    const val ALL_POWERS: Long = -1L
+
+    fun hasPower(mask: Long, power: Long): Boolean = power != 0L && (mask and power) == power
 }
 data class GroupInfo(
     val id: UUID,
@@ -729,7 +756,13 @@ data class GroupInfo(
     /** Group ability bitmask (`GroupPowers` U64 from `AgentGroupDataUpdate`). */
     val powers: Long = 0L,
     val contribution: Int = 0,
+    val listInProfile: Boolean = true,
 ) {
+    /** Alias for [powers] used by group management callers. */
+    val groupPowers: Long get() = powers
+
+    fun hasPower(power: Long): Boolean = GroupPowers.hasPower(powers, power)
+
     /** True when the resident holds the `GP_LAND_DEED` ability to buy or deed land for this group. */
     val canBuyLandForGroup: Boolean get() = (powers and GroupPowers.GP_LAND_DEED) != 0L
 }
@@ -1968,6 +2001,45 @@ data class GroupProfile(
     val openEnrollment: Boolean,
     val memberCount: Int,
     val roleCount: Int,
+    val showInList: Boolean = true,
+    val powersMask: Long = 0L,
+    val ownerRole: UUID = UUID(0L, 0L),
+)
+
+/** Role title available to the current resident in a group (`GroupTitlesReply`, Low 376). */
+data class GroupTitle(
+    val roleId: UUID,
+    val title: String,
+    val selected: Boolean,
+)
+
+/** Role metadata returned by `GroupRoleDataReply` (Low 372). */
+data class GroupRoleData(
+    val roleId: UUID,
+    val name: String,
+    val title: String,
+    val description: String,
+    val powers: Long,
+    val memberCount: Int,
+)
+
+/** Member entry returned by `GroupMembersReply` (Low 367). */
+data class GroupMember(
+    val agentId: UUID,
+    val contribution: Int,
+    val onlineStatus: String,
+    val agentPowers: Long,
+    val title: String,
+    val isOwner: Boolean,
+)
+
+/** Incremental roster assembly state for a group (`GroupMembersRequest` -> `GroupMembersReply`). */
+data class GroupMembersState(
+    val groupId: UUID,
+    val totalCount: Int = 0,
+    val members: List<GroupMember> = emptyList(),
+    val loading: Boolean = false,
+    val complete: Boolean = false,
 )
 
 /** Detailed parcel metadata returned by `ParcelInfoReply` (Low 55) for directory search results. */

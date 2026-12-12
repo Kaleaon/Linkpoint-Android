@@ -125,6 +125,7 @@ fun LinkpointLoadingState(
     contentPadding: PaddingValues = LinkpointLoadingStateDefaults.defaultContentPadding(layout),
     labelColor: Color = Color.Unspecified,
     labelStyle: TextStyle? = null,
+    boundedAnimation: Boolean = false,
     action: (@Composable () -> Unit)? = null,
 ) {
     val fallbackDescription = stringResource(R.string.loading_state_default)
@@ -162,6 +163,7 @@ fun LinkpointLoadingState(
                     CrystalLoader(
                         size = targetSize,
                         variant = crystalVariant,
+                        bounded = boundedAnimation,
                     )
                     if (!label.isNullOrBlank()) {
                         Text(
@@ -187,6 +189,7 @@ fun LinkpointLoadingState(
                         CrystalLoader(
                             size = targetSize,
                             variant = crystalVariant,
+                            bounded = boundedAnimation,
                         )
                         if (!label.isNullOrBlank()) {
                             Text(
@@ -217,6 +220,7 @@ fun LinkpointLoadingState(
                     CrystalLoader(
                         size = targetSize,
                         variant = crystalVariant,
+                        bounded = boundedAnimation,
                     )
                     if (!label.isNullOrBlank()) {
                         Text(
@@ -244,6 +248,7 @@ fun LinkpointLoadingState(
                         CrystalLoader(
                             size = targetSize,
                             variant = crystalVariant,
+                            bounded = boundedAnimation,
                         )
                         if (!label.isNullOrBlank()) {
                             Text(
