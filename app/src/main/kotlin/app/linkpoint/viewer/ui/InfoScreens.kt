@@ -2093,7 +2093,7 @@ fun GroupsScreen(host: ViewerHost) {
                             ThemedHudChip(
                                 label = if (isActive) "Clear Tag" else "Activate Tag",
                                 icon = Icons.Filled.Badge,
-                                active = isActive,
+                                checked = isActive,
                                 onClick = {
                                     host.session.activateGroup(if (isActive) null else current.id)
                                 },
@@ -2102,7 +2102,7 @@ fun GroupsScreen(host: ViewerHost) {
                             ThemedHudChip(
                                 label = "Group Chat",
                                 icon = Icons.AutoMirrored.Filled.Chat,
-                                active = current.id in activeSessions,
+                                checked = current.id in activeSessions,
                                 onClick = { host.groupTarget.value = current.id to current.name },
                                 modifier = Modifier.testTag("group_open_chat_${current.id}"),
                             )
@@ -2256,7 +2256,7 @@ fun GroupsScreen(host: ViewerHost) {
                             }
                             ThemedHudChip(
                                 label = if (isTagActive) "Active" else "Set Tag",
-                                active = isTagActive,
+                                checked = isTagActive,
                                 onClick = { host.session.activateGroup(if (isTagActive) null else g.id) },
                             )
                             ThemedButton(

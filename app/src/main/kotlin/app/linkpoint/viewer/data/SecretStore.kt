@@ -43,15 +43,13 @@ class SecretStore(private val sp: SharedPreferences, private val alias: String =
     fun remove(key: String) = sp.edit { remove(key) }
 
     fun removeWithPrefix(prefix: String) {
-        val editor = sp.edit()
-        var touched = false
-        for (storedKey in sp.all.keys) {
-            if (storedKey.startsWith(prefix)) {
-                editor.remove(storedKey)
-                touched = true
+        val matchingKeys = sp.all.keys.filter { it.startsWith(prefix) }
+        if (matchingKeys.isEmpty()) return
+        sp.edit {
+            for (storedKey in matchingKeys) {
+                remove(storedKey)
             }
         }
-        if (touched) editor.apply()
     }
 
     fun countWithPrefix(prefix: String): Int = sp.all.keys.count { it.startsWith(prefix) }

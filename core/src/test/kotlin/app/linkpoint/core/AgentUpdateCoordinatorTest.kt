@@ -362,7 +362,7 @@ class AgentUpdateCoordinatorTest {
         runBlocking {
             FakeSim("VehicleSim").use { sim ->
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-                val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, scope)
+                val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 s.connect(loginResult(sim))
 
                 // Rez a vehicle at (100, 100, 25) rotated +90 deg around Z, and seat our avatar at local offset (2, 0, 1).
@@ -411,7 +411,7 @@ class AgentUpdateCoordinatorTest {
         runBlocking {
             FakeSim("ArrivalSim").use { sim ->
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-                val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, scope)
+                val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 s.connect(loginResult(sim))
 
                 // 1. AgentMovementComplete with lookAt = North (0, 1, 0)
@@ -489,7 +489,7 @@ class AgentUpdateCoordinatorTest {
                     FakeSim("North", 1001, 1002).use { north ->
                         val caps = ScriptedCaps()
                         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-                        val s = ViewerSession(caps.http(), scope)
+                        val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                         s.connect(loginResult(west, caps.seed("west")))
                         eventually { s.region.value?.takeIf { it.name == "West" } }
 
@@ -575,7 +575,7 @@ class AgentUpdateCoordinatorTest {
                 FakeSim("ChildSim", 1001, 1001).use { child ->
                     val caps = ScriptedCaps()
                     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-                    val s = ViewerSession(caps.http(), scope)
+                    val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                     s.connect(loginResult(root, caps.seed("root")))
                     eventually { s.region.value?.takeIf { it.name == "RootSim" } }
 

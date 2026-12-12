@@ -285,21 +285,21 @@ class Prefs(private val sp: SharedPreferences) {
         val muteCrcPrefix = "mute_crc_${gridScope}_"
         val notifPrefix = "notifications_${gridScope}_"
         val safeTpKey = "recent_teleports_${cleanKey.replace(Regex("[^a-z0-9._-]"), "_").ifBlank { "default" }}"
+        val matchingKeys = sp.all.keys.filter { storedKey ->
+            storedKey.startsWith(mfaPrefix) ||
+                storedKey.startsWith(pwdPrefix) ||
+                storedKey.startsWith(muteRawPrefix) ||
+                storedKey.startsWith(muteCrcPrefix) ||
+                storedKey.startsWith(notifPrefix) ||
+                storedKey == safeTpKey
+        }
+        val resetGrid = gridKey == cleanKey
         sp.edit {
             putString("custom_grids", Grid.encodeCustomList(updated))
-            for (storedKey in sp.all.keys) {
-                if (
-                    storedKey.startsWith(mfaPrefix) ||
-                    storedKey.startsWith(pwdPrefix) ||
-                    storedKey.startsWith(muteRawPrefix) ||
-                    storedKey.startsWith(muteCrcPrefix) ||
-                    storedKey.startsWith(notifPrefix) ||
-                    storedKey == safeTpKey
-                ) {
-                    remove(storedKey)
-                }
+            for (storedKey in matchingKeys) {
+                remove(storedKey)
             }
-            if (gridKey == cleanKey) {
+            if (resetGrid) {
                 putString("grid", Grid.AGNI.key)
             }
         }
