@@ -116,6 +116,8 @@ internal object ControllerMappingLabels {
         WorldAction.ORBIT_LEFT -> "Orbit Left"
         WorldAction.ORBIT_RIGHT -> "Orbit Right"
         WorldAction.INTERACT_RETICLE -> "Interact"
+        WorldAction.PRIMARY_FIRE -> "Fire"
+        WorldAction.RELEASE_CONTROLS -> "Release Keys"
         WorldAction.SIT_OR_STAND -> "Sit / Stand"
         WorldAction.SIT_ON_GROUND -> "Ground Sit"
         WorldAction.TOGGLE_VOICE_MUTE -> "Voice Mic"

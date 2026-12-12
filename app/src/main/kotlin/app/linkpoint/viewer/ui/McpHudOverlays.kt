@@ -4,7 +4,9 @@ import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,13 +29,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -41,12 +49,64 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpRelayProtocol
+import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.delay
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+
+/**
+ * Pure, JVM-testable announcement formatting helpers for MCP HUD overlays and approval cards
+ * (WCAG 2.2 SC 4.1.3).
+ */
+object McpHudAnnouncementDefaults {
+    const val EXPIRY_WARNING_THRESHOLD_SEC: Long = 10L
+
+    fun formatApprovalRequestAnnouncement(
+        pending: McpPendingApproval,
+        initialRemainingSec: Long,
+    ): String {
+        val sec = initialRemainingSec.coerceAtLeast(0L)
+        return "Agent action request: ${pending.clientName} wants to run ${pending.toolTitle} (${pending.category.label}). Expires in $sec seconds."
+    }
+
+    fun formatExpiryWarningAnnouncement(
+        toolTitle: String,
+        remainingSec: Long,
+    ): String {
+        val sec = remainingSec.coerceAtLeast(1L)
+        return "$sec seconds remaining to approve or deny $toolTitle."
+    }
+
+    fun formatKillSwitchAlert(): String =
+        "MCP emergency kill switch engaged. All agent actions halted."
+
+    fun formatPendingCountStatus(pendingCount: Int): String = when (pendingCount) {
+        0 -> "No pending MCP approvals."
+        1 -> "1 pending MCP approval."
+        else -> "$pendingCount pending MCP approvals."
+    }
+}
+
+/**
+ * Pure state machine that emits at most one assertive expiry warning per approval request when
+ * the countdown crosses [McpHudAnnouncementDefaults.EXPIRY_WARNING_THRESHOLD_SEC], preventing
+ * 500 ms countdown tick speech spam.
+ */
+class McpApprovalExpiryTracker {
+    private var warned: Boolean = false
+
+    fun onTick(remainingSec: Long, toolTitle: String): String? {
+        if (warned || remainingSec <= 0L || remainingSec > McpHudAnnouncementDefaults.EXPIRY_WARNING_THRESHOLD_SEC) {
+            return null
+        }
+        warned = true
+        return McpHudAnnouncementDefaults.formatExpiryWarningAnnouncement(toolTitle, remainingSec)
+    }
+}
 
 /**
  * Compact persistent HUD chip displayed whenever the Local MCP Server is running, offering
@@ -61,25 +121,62 @@ fun McpHudKillSwitchChip(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    var killSwitchAlert by remember { mutableStateOf("") }
+    var pendingStatus by remember { mutableStateOf("") }
+    var prevPendingCount by remember { mutableIntStateOf(pendingCount) }
+
+    LaunchedEffect(killSwitchEngaged) {
+        killSwitchAlert = if (killSwitchEngaged) {
+            McpHudAnnouncementDefaults.formatKillSwitchAlert()
+        } else {
+            ""
+        }
+    }
+
+    LaunchedEffect(pendingCount, killSwitchEngaged) {
+        if (!killSwitchEngaged && (pendingCount != prevPendingCount || pendingCount > 0)) {
+            pendingStatus = McpHudAnnouncementDefaults.formatPendingCountStatus(pendingCount)
+        }
+        prevPendingCount = pendingCount
+    }
+
     val label = when {
         killSwitchEngaged -> "MCP Halted"
         pendingCount > 0 -> "Kill MCP ($pendingCount)"
         else -> "Kill MCP"
     }
     val contentDesc = if (killSwitchEngaged) "MCP Halted" else "MCP Emergency Kill Switch"
-    ThemedHudChip(
-        label = label,
-        icon = Icons.Filled.Dangerous,
-        active = !killSwitchEngaged,
-        stateDescription = if (killSwitchEngaged) "Halted" else "Active",
-        accent = cs.error,
-        onClick = if (killSwitchEngaged) onOpenCenter else onKillSwitch,
-        modifier = modifier
-            .widthIn(min = 48.dp)
-            .defaultMinSize(minHeight = 48.dp)
-            .semantics { contentDescription = contentDesc }
-            .testTag("world_mcp_kill_switch_chip"),
-    )
+    Box(modifier = modifier) {
+        if (killSwitchAlert.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .size(1.dp)
+                    .linkpointAssertiveAlert(killSwitchAlert)
+                    .testTag("mcp_kill_switch_live_alert"),
+            )
+        }
+        if (pendingStatus.isNotBlank() && !killSwitchEngaged) {
+            Box(
+                modifier = Modifier
+                    .size(1.dp)
+                    .linkpointPoliteStatus(pendingStatus)
+                    .testTag("mcp_pending_count_live_status"),
+            )
+        }
+        ThemedHudChip(
+            label = label,
+            icon = Icons.Filled.Dangerous,
+            active = !killSwitchEngaged,
+            stateDescription = if (killSwitchEngaged) "Halted" else "Active",
+            accent = cs.error,
+            onClick = if (killSwitchEngaged) onOpenCenter else onKillSwitch,
+            modifier = Modifier
+                .widthIn(min = 48.dp)
+                .defaultMinSize(minHeight = 48.dp)
+                .semantics { contentDescription = contentDesc }
+                .testTag("world_mcp_kill_switch_chip"),
+        )
+    }
 }
 
 /**
@@ -93,31 +190,43 @@ fun McpApprovalOverlayCard(
     onDecision: (requestId: String, choice: McpApprovalChoice) -> Unit,
     onKillSwitch: () -> Unit,
     modifier: Modifier = Modifier,
+    restoreFocusRequester: FocusRequester? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    var remainingSec by remember(pending.id) {
-        mutableLongStateOf(((pending.expiresAtMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L))
+    val cardTitle = stringResource(R.string.settings_mcp_hud_agent_action_request)
+    val headerFocusRequester = remember { FocusRequester() }
+    val initialRemainingSec = remember(pending.id) {
+        ((pending.expiresAtMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
     }
+    var remainingSec by remember(pending.id) {
+        mutableLongStateOf(initialRemainingSec)
+    }
+    val requestAnnouncement = remember(pending.id) {
+        McpHudAnnouncementDefaults.formatApprovalRequestAnnouncement(pending, initialRemainingSec)
+    }
+    val expiryTracker = remember(pending.id) { McpApprovalExpiryTracker() }
+    var expiryWarning by remember(pending.id) { mutableStateOf("") }
+
+    NonModalPanelFocusEffect(
+        panelFocusRequester = headerFocusRequester,
+        restoreFocusRequester = restoreFocusRequester,
+        focusKey = pending.id,
+    )
+
     LaunchedEffect(pending.id) {
+        expiryTracker.onTick(remainingSec, pending.toolTitle)?.let { expiryWarning = it }
         while (remainingSec > 0L) {
             delay(500L)
             remainingSec = ((pending.expiresAtMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
+            expiryTracker.onTick(remainingSec, pending.toolTitle)?.let { expiryWarning = it }
         }
     }
-
-    val alertTitle = stringResource(R.string.settings_mcp_hud_agent_action_request)
-    val alertBody = stringResource(
-        R.string.settings_mcp_hud_wants_to_run,
-        pending.clientName,
-        pending.toolTitle,
-        pending.category.label,
-    )
 
     ThemedHudSurface(
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 460.dp)
-            .linkpointAssertiveAlert(announcement = "$alertTitle. $alertBody")
+            .semantics { paneTitle = cardTitle }
             .testTag("mcp_approval_card"),
         accentColor = if (remainingSec <= 10L) cs.error else cs.primary,
         borderOverride = BorderStroke(1.5.dp, if (remainingSec <= 10L) cs.error else cs.primary),
@@ -127,6 +236,20 @@ fun McpApprovalOverlayCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Box(
+                modifier = Modifier
+                    .size(1.dp)
+                    .linkpointAssertiveAlert(requestAnnouncement)
+                    .testTag("mcp_approval_live_alert"),
+            )
+            if (expiryWarning.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .size(1.dp)
+                        .linkpointAssertiveAlert(expiryWarning)
+                        .testTag("mcp_approval_expiry_warning"),
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -138,9 +261,13 @@ fun McpApprovalOverlayCard(
                 ) {
                     Icon(Icons.Filled.SmartToy, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
                     Text(
-                        text = stringResource(R.string.settings_mcp_hud_agent_action_request),
+                        text = cardTitle,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .focusRequester(headerFocusRequester)
+                            .focusable()
+                            .semantics { heading() },
                     )
                 }
                 Text(

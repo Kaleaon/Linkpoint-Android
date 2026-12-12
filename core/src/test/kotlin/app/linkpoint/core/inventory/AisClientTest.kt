@@ -162,58 +162,86 @@ class AisClientTest {
             }
         }
         val aisClient = AisClient(transport, "http://grid.example/ais/")
+        val parentUuid = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val targetUuid = UUID.fromString("00000000-0000-4000-8000-000000000009")
 
-        val createdId = aisClient.createFolder("parent-1", """Quotes " & \ Folder""", -1)
+        val createdId = aisClient.createFolder(parentUuid.toString(), """Quotes " & <Folder>""", -1)
         assertEquals("created-cat-001", createdId)
         assertEquals("POST", calls[0].first)
-        assertTrue(calls[0].second.startsWith("http://grid.example/ais/category/parent-1?tid="))
+        assertTrue(calls[0].second.startsWith("http://grid.example/ais/category/$parentUuid?tid="))
         UUID.fromString(calls[0].second.substringAfter("?tid="))
         assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, headersSeen[0]["Content-Type"])
-        val createPayload = Llsd.parseXml(calls[0].third!!).asLlsdMap()!!
-        val createdCat = createPayload["categories"].asLlsdList()!!.single().asLlsdMap()!!
-        assertEquals("""Quotes " & \ Folder""", createdCat["name"])
-        assertEquals(-1, createdCat["type_default"])
+        val createMap = Llsd.parseXml(calls[0].third!!).asLlsdMap()!!
+        val categories = createMap["categories"].asLlsdList()!!
+        assertEquals(1, categories.size)
+        val folderEntry = categories.single().asLlsdMap()!!
+        assertEquals("""Quotes " & <Folder>""", folderEntry["name"])
+        assertEquals(-1, folderEntry["folder_type"])
+        assertEquals(-1, folderEntry["type_default"])
+        assertEquals(parentUuid, folderEntry["parent_id"])
 
         aisClient.renameFolder("created-cat-001", "Renamed Folder")
         assertEquals("PATCH", calls[1].first)
         assertEquals("http://grid.example/ais/category/created-cat-001", calls[1].second)
         assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, headersSeen[1]["Content-Type"])
-        assertEquals("Renamed Folder", Llsd.parseXml(calls[1].third!!).asLlsdMap()!!["name"])
+        assertEquals(mapOf("name" to "Renamed Folder"), Llsd.parseXml(calls[1].third!!).asLlsdMap())
 
         aisClient.renameItem("item-42", "Renamed Notecard")
         assertEquals("PATCH", calls[2].first)
         assertEquals("http://grid.example/ais/item/item-42", calls[2].second)
         assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, headersSeen[2]["Content-Type"])
-        assertEquals("Renamed Notecard", Llsd.parseXml(calls[2].third!!).asLlsdMap()!!["name"])
+        assertEquals(mapOf("name" to "Renamed Notecard"), Llsd.parseXml(calls[2].third!!).asLlsdMap())
 
-        aisClient.moveItem("item-42", targetFolderUuid)
+        aisClient.moveCategory("created-cat-001", targetUuid.toString())
         assertEquals("PATCH", calls[3].first)
-        assertEquals("http://grid.example/ais/item/item-42", calls[3].second)
+        assertEquals("http://grid.example/ais/category/created-cat-001", calls[3].second)
         assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, headersSeen[3]["Content-Type"])
         assertNull(headersSeen[3]["Destination"])
-        val moveItemBody = Llsd.parseXml(calls[3].third!!).asLlsdMap()!!
-        assertEquals(UUID.fromString(targetFolderUuid), moveItemBody["parent_id"])
-        assertFalse(moveItemBody.containsKey("name"))
+        assertEquals(mapOf("parent_id" to targetUuid), Llsd.parseXml(calls[3].third!!).asLlsdMap())
 
-        aisClient.moveItem("item-42", targetFolderUuid, "Moved & Renamed")
+        aisClient.moveItem("item-42", targetUuid.toString())
         assertEquals("PATCH", calls[4].first)
         assertEquals("http://grid.example/ais/item/item-42", calls[4].second)
         assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, headersSeen[4]["Content-Type"])
         assertNull(headersSeen[4]["Destination"])
-        val moveRenameBody = Llsd.parseXml(calls[4].third!!).asLlsdMap()!!
-        assertEquals(UUID.fromString(targetFolderUuid), moveRenameBody["parent_id"])
-        assertEquals("Moved & Renamed", moveRenameBody["name"])
+        assertEquals(mapOf("parent_id" to targetUuid), Llsd.parseXml(calls[4].third!!).asLlsdMap())
 
-        aisClient.moveCategory("created-cat-001", targetFolderUuid)
+        aisClient.moveItem("item-42", targetUuid.toString(), "Moved & Renamed")
         assertEquals("PATCH", calls[5].first)
-        assertEquals("http://grid.example/ais/category/created-cat-001", calls[5].second)
+        assertEquals("http://grid.example/ais/item/item-42", calls[5].second)
         assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, headersSeen[5]["Content-Type"])
         assertNull(headersSeen[5]["Destination"])
-        assertEquals(UUID.fromString(targetFolderUuid), Llsd.parseXml(calls[5].third!!).asLlsdMap()!!["parent_id"])
+        assertEquals(
+            mapOf("parent_id" to targetUuid, "name" to "Moved & Renamed"),
+            Llsd.parseXml(calls[5].third!!).asLlsdMap(),
+        )
+
+        val linkTargetUuid = UUID.fromString("10000000-0000-4000-8000-000000000042")
+        aisClient.createLink(parentUuid.toString(), linkTargetUuid.toString(), 24, 18, "Outfit Link", "Linked shirt")
+        assertEquals("POST", calls[6].first)
+        assertTrue(calls[6].second.startsWith("http://grid.example/ais/category/$parentUuid?tid="))
+        UUID.fromString(calls[6].second.substringAfter("?tid="))
+        assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, headersSeen[6]["Content-Type"])
+        val links = Llsd.parseXml(calls[6].third!!).asLlsdMap()!!["links"].asLlsdList()!!
+        val linkEntry = links.single().asLlsdMap()!!
+        assertEquals(linkTargetUuid, linkEntry["linked_id"])
+        assertEquals(24, linkEntry["type"])
+        assertEquals(18, linkEntry["inv_type"])
+        assertEquals("Outfit Link", linkEntry["name"])
+        assertEquals("Linked shirt", linkEntry["desc"])
+
+        aisClient.postInventory(parentUuid.toString(), """{"name":"Posted Item","type":7}""")
+        assertEquals("POST", calls[7].first)
+        assertTrue(calls[7].second.startsWith("http://grid.example/ais/category/$parentUuid?tid="))
+        UUID.fromString(calls[7].second.substringAfter("?tid="))
+        assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, headersSeen[7]["Content-Type"])
+        val postedMap = Llsd.parseXml(calls[7].third!!).asLlsdMap()!!
+        assertEquals("Posted Item", postedMap["name"])
+        assertEquals(7, postedMap["type"])
 
         assertTrue(aisClient.purgeFolder("trash-folder-14"))
-        assertEquals("DELETE", calls[6].first)
-        assertEquals("http://grid.example/ais/category/trash-folder-14/children", calls[6].second)
+        assertEquals("DELETE", calls[8].first)
+        assertEquals("http://grid.example/ais/category/trash-folder-14/children", calls[8].second)
         assertTrue("AisClient must never send WebDAV MOVE", calls.none { it.first == "MOVE" })
     }
 
@@ -430,8 +458,8 @@ class AisClientTest {
             assertTrue(seenContentTypes[0].startsWith(AisClient.CONTENT_TYPE_LLSD_XML))
             assertTrue(seenContentTypes[1].startsWith(AisClient.CONTENT_TYPE_LLSD_XML))
             assertTrue("Loopback PATCH moves must not send Destination headers", seenDestinations.isEmpty())
-            assertEquals("Updated", Llsd.parseXml(seenBodies[0]).asLlsdMap()!!["name"])
-            assertEquals("cat-2", Llsd.parseXml(seenBodies[1]).asLlsdMap()!!["parent_id"])
+            assertEquals(mapOf("name" to "Updated"), Llsd.parseXml(seenBodies[0]).asLlsdMap())
+            assertEquals(mapOf("parent_id" to "cat-2"), Llsd.parseXml(seenBodies[1]).asLlsdMap())
         }
     }
 
@@ -468,6 +496,135 @@ class AisClientTest {
         } catch (e: AisCapabilityUnavailableException) {
             assertEquals(405, e.statusCode)
         }
+    }
+
+    @Test
+    fun testCreateLinksBatchesIntoSinglePostAndMatchesOutOfOrderJsonLinks() = runBlocking {
+        val calls = mutableListOf<Triple<String, String, Pair<String?, Map<String, String>>>>()
+        val transport = OkHttpAisTransport { method, url, body, headers ->
+            calls += Triple(method, url, body to headers)
+            // Return links out of order, mixing target_id and linked_id
+            AisHttpResponse(
+                201,
+                """
+                {
+                  "_embedded": {
+                    "links": [
+                      {"item_id": "link-3", "linked_id": "target-3"},
+                      {"item_id": "link-1", "target_id": "target-1"},
+                      {"id": "link-2", "linked_id": "target-2"}
+                    ]
+                  }
+                }
+                """.trimIndent(),
+            )
+        }
+        val aisClient = AisClient(transport, "http://grid.example/ais/")
+        val requests = listOf(
+            AisLinkRequest(targetId = "target-1", assetType = 24, invType = 18, name = "Shirt", description = "Blue"),
+            AisLinkRequest(targetId = "target-2", assetType = 24, invType = 6, name = "Ring"),
+            AisLinkRequest(targetId = "target-3", assetType = 25, invType = 8, name = "Base Outfit"),
+        )
+
+        val ids = aisClient.createLinks("cof-1", requests)
+        assertEquals(listOf("link-1", "link-2", "link-3"), ids)
+        assertEquals(1, calls.size)
+        assertEquals("POST", calls[0].first)
+        assertTrue(calls[0].second.startsWith("http://grid.example/ais/category/cof-1?tid="))
+        UUID.fromString(calls[0].second.substringAfter("?tid="))
+        assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, calls[0].third.second["Content-Type"])
+        val parsed = Llsd.parseXml(calls[0].third.first!!).asLlsdMap()!!
+        val links = parsed["links"].asLlsdList()!!
+        assertEquals(3, links.size)
+        assertEquals("target-1", links[0].asLlsdMap()!!["linked_id"])
+        assertEquals("target-2", links[1].asLlsdMap()!!["linked_id"])
+        assertEquals("target-3", links[2].asLlsdMap()!!["linked_id"])
+        assertEquals(25, links[2].asLlsdMap()!!["type"])
+    }
+
+    @Test
+    fun testCreateLinksMatchesLlsdXmlAndFallsBackPositionallyOrToNull() = runBlocking {
+        val llsdXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <llsd>
+              <map>
+                <key>_embedded</key>
+                <map>
+                  <key>links</key>
+                  <map>
+                    <key>aaaa0000-0000-4000-8000-000000000002</key>
+                    <map>
+                      <key>item_id</key>
+                      <uuid>aaaa0000-0000-4000-8000-000000000002</uuid>
+                      <key>linked_id</key>
+                      <uuid>11110000-0000-4000-8000-000000000002</uuid>
+                    </map>
+                    <key>aaaa0000-0000-4000-8000-000000000001</key>
+                    <map>
+                      <key>item_id</key>
+                      <uuid>aaaa0000-0000-4000-8000-000000000001</uuid>
+                      <key>target_id</key>
+                      <uuid>11110000-0000-4000-8000-000000000001</uuid>
+                    </map>
+                  </map>
+                </map>
+              </map>
+            </llsd>
+        """.trimIndent()
+        val transport = OkHttpAisTransport { _, _, _, _ -> AisHttpResponse(201, llsdXml) }
+        val aisClient = AisClient(transport, "http://grid.example/ais")
+        val ids = aisClient.createLinks(
+            "cof-1",
+            listOf(
+                AisLinkRequest("11110000-0000-4000-8000-000000000001", name = "Item 1"),
+                AisLinkRequest("11110000-0000-4000-8000-000000000002", name = "Item 2"),
+                AisLinkRequest("11110000-0000-4000-8000-000000000003", name = "Item 3"),
+            ),
+        )
+        assertEquals(
+            listOf(
+                "aaaa0000-0000-4000-8000-000000000001",
+                "aaaa0000-0000-4000-8000-000000000002",
+                null, // never fall back to targetId when omitted
+            ),
+            ids,
+        )
+
+        // Positional fallback when server omits target_id / linked_id
+        val posTransport = OkHttpAisTransport { _, _, _, _ ->
+            AisHttpResponse(201, """{"_embedded":{"links":[{"item_id":"pos-1"},{"item_id":"pos-2"}]}}""")
+        }
+        val posClient = AisClient(posTransport, "http://grid.example/ais")
+        assertEquals(
+            listOf("pos-1", "pos-2"),
+            posClient.createLinks(
+                "cof-1",
+                listOf(
+                    AisLinkRequest("t-1", name = "A"),
+                    AisLinkRequest("t-2", name = "B"),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun testCreateLinksChunksOversizedBatchesAndSkipsEmptyList() = runBlocking {
+        var postCount = 0
+        val transport = OkHttpAisTransport { method, _, _, _ ->
+            assertEquals("POST", method)
+            postCount++
+            AisHttpResponse(201, "")
+        }
+        val aisClient = AisClient(transport, "http://grid.example/ais", maxLinksPerBatch = 50)
+
+        assertTrue(aisClient.createLinks("cof-1", emptyList()).isEmpty())
+        assertEquals(0, postCount)
+
+        val requests = (1..120).map { i -> AisLinkRequest(targetId = "target-$i", name = "Item $i") }
+        val ids = aisClient.createLinks("cof-1", requests)
+        assertEquals(120, ids.size)
+        assertEquals(3, postCount) // ceil(120 / 50) = 3
+        assertTrue(ids.all { it == null })
     }
 
     @Test
