@@ -2650,8 +2650,10 @@ fun WorldScreen(
                                 ThemedChip(
                                     selected = false,
                                     onClick = {
-                                        performHaptic(HapticEffect.CHIP_TAP)
-                                        host.session.sitOnGround()
+                                        if (host.session.state.value == ConnectionState.CONNECTED) {
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            host.session.sitOnGround()
+                                        }
                                     },
                                     shape = MaterialTheme.shapes.small,
                                     label = { Text(stringResource(R.string.world_world_sit)) },
@@ -4018,10 +4020,14 @@ private fun BoxScope.WorldMinimapHud(
         rlvaCanShowMinimap = rlvaCanShowMinimap,
         rlvaCanShowLocation = rlvaCanShowLocation,
         onTapWalk = { x, y ->
-            host.startWalkToWaypoint(x, y, z = null, label = "Mini-Map")
+            if (host.session.state.value == ConnectionState.CONNECTED) {
+                host.startWalkToWaypoint(x, y, z = null, label = "Mini-Map")
+            }
         },
         onLongPressTeleport = { x, y ->
-            host.session.teleportLocal(x, y, selfPosVec.z)
+            if (host.session.state.value == ConnectionState.CONNECTED) {
+                host.session.teleportLocal(x, y, selfPosVec.z)
+            }
         },
         onCycleZoom = host::cycleMiniMapZoom,
         onToggleRotate = host::toggleMiniMapRotation,
