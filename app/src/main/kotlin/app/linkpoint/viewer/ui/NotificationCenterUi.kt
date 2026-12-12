@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -1117,7 +1118,45 @@ private fun NotificationCard(
                         }
 
                         NotificationKind.SIMULATOR_ALERT -> {
-                            DismissActionRow { host.session.dismissNotification(item.id) }
+                            if (RegionRestartAlertDetector.isRegionRestartAlert(item)) {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    ThemedButton(
+                                        onClick = {
+                                            host.session.teleportHome()
+                                            host.session.dismissNotification(item.id)
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("notif_region_restart_teleport_home"),
+                                    ) {
+                                        Text(stringResource(R.string.region_restart_teleport_home))
+                                    }
+                                    ThemedButton(
+                                        onClick = { host.session.dismissNotification(item.id) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("notif_region_restart_stay"),
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                    ) {
+                                        Text(stringResource(R.string.region_restart_stay))
+                                    }
+                                    ThemedButton(
+                                        onClick = { host.session.dismissNotification(item.id) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("notif_region_restart_dismiss"),
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                    ) {
+                                        Text(stringResource(R.string.region_restart_dismiss))
+                                    }
+                                }
+                            } else {
+                                DismissActionRow { host.session.dismissNotification(item.id) }
+                            }
                         }
                     }
                 }

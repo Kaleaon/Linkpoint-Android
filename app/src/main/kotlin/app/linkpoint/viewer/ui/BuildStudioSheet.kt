@@ -43,9 +43,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -162,9 +160,14 @@ fun BuildStudioSheet(
             BuildStudioTab.CONTENTS,
         )
     }
-    var activeTab by remember(selectedObject?.localId, initialTab) {
-        mutableStateOf(if (initialTab in availableTabs) initialTab else availableTabs.first())
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    LaunchedEffect(selectedObject?.localId, initialTab) {
+        val target = if (initialTab in availableTabs) initialTab else availableTabs.first()
+        host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD, target.name.lowercase())
     }
+    val activeBuildId = subViewSelections[app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD]
+    val activeTab = availableTabs.firstOrNull { it.name.equals(activeBuildId, ignoreCase = true) }
+        ?: availableTabs.first()
     var statusMsg by remember { mutableStateOf<String?>(null) }
     var copyingContents by remember { mutableStateOf(false) }
     var pendingDeleteItem by remember { mutableStateOf<TaskInventoryItem?>(null) }
@@ -259,29 +262,31 @@ fun BuildStudioSheet(
         }
 
         if (availableTabs.size > 1) {
-            SecondaryScrollableTabRow(
-                selectedTabIndex = availableTabs.indexOf(activeTab).coerceAtLeast(0),
-                edgePadding = 8.dp,
-            ) {
-                availableTabs.forEach { tab ->
-                    val tabLabel = when (tab) {
-                        BuildStudioTab.CREATE -> stringResource(R.string.world_build_studio_tab_create)
-                        BuildStudioTab.OBJECT -> stringResource(R.string.world_build_studio_tab_object)
-                        BuildStudioTab.PERMISSIONS -> stringResource(R.string.world_build_studio_tab_perms)
-                        BuildStudioTab.SHAPE -> stringResource(R.string.world_build_studio_tab_shape)
-                        BuildStudioTab.TEXTURE -> stringResource(R.string.world_build_studio_tab_texture)
-                        BuildStudioTab.CONTENTS -> stringResource(R.string.world_build_studio_tab_contents)
-                    }
-                    Tab(
-                        selected = activeTab == tab,
-                        onClick = { activeTab = tab },
-                        text = { Text(tabLabel, maxLines = 1) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("build_tab_${tab.name.lowercase()}"),
-                    )
+            val entries = availableTabs.mapIndexed { idx, tab ->
+                val tabLabel = when (tab) {
+                    BuildStudioTab.CREATE -> stringResource(R.string.world_build_studio_tab_create)
+                    BuildStudioTab.OBJECT -> stringResource(R.string.world_build_studio_tab_object)
+                    BuildStudioTab.PERMISSIONS -> stringResource(R.string.world_build_studio_tab_perms)
+                    BuildStudioTab.SHAPE -> stringResource(R.string.world_build_studio_tab_shape)
+                    BuildStudioTab.TEXTURE -> stringResource(R.string.world_build_studio_tab_texture)
+                    BuildStudioTab.CONTENTS -> stringResource(R.string.world_build_studio_tab_contents)
                 }
+                app.linkpoint.viewer.SubViewEntry(
+                    id = tab.name.lowercase(),
+                    label = tabLabel,
+                    shortLabel = tab.label.take(3).uppercase(),
+                    code = "0${idx + 1}",
+                )
             }
+            app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar(
+                entries = entries,
+                selectedId = activeTab.name.lowercase(),
+                onSelect = { id ->
+                    host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD, id)
+                },
+                scrollable = true,
+                testTagProvider = { entry -> "build_tab_${entry.id}" },
+            )
         }
 
         Column(
@@ -571,7 +576,12 @@ fun BuildStudioSheet(
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_quick_perm_trans"),
                         )
                         ThemedButton(
-                            onClick = { activeTab = BuildStudioTab.PERMISSIONS },
+                            onClick = {
+                                host.subViews.select(
+                                    app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD,
+                                    BuildStudioTab.PERMISSIONS.name.lowercase(),
+                                )
+                            },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_open_full_perms"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {

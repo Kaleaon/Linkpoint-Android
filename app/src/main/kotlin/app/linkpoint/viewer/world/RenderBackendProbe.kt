@@ -139,6 +139,8 @@ object RenderBackendProbe {
         predictivePreloader: PredictiveTexturePreloader,
         sharedResourcePool: SharedRenderResourcePool = SharedRenderResourcePool(),
         legacyMaterialFetcher: LegacyMaterialFetcher? = null,
+        preloadedCorePayloads: Map<String, PreparedMaterialPayload>? = null,
+        deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
     ): Pair<WorldRenderEngine, RenderBackendStatus> {
         val (major, minor) = detectDeviceGlEsVersion(context)
         val preFlight = evaluatePreFlight(requested, major, minor)
@@ -172,6 +174,8 @@ object RenderBackendProbe {
                 predictivePreloader = predictivePreloader,
                 sharedPool = sharedResourcePool,
                 legacyMaterialFetcher = legacyMaterialFetcher,
+                preloadedCorePayloads = preloadedCorePayloads,
+                deferOptionalMaterials = deferOptionalMaterials,
             )
             filament to preFlight
         } catch (t: Throwable) {

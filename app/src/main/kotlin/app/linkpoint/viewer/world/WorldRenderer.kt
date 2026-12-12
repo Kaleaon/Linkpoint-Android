@@ -151,6 +151,8 @@ class WorldRenderer(
     private val predictivePreloader: PredictiveTexturePreloader = PredictiveTexturePreloader(),
     private val sharedPool: SharedRenderResourcePool = SharedRenderResourcePool(),
     private val legacyMaterialFetcher: LegacyMaterialFetcher? = null,
+    preloadedCorePayloads: Map<String, PreparedMaterialPayload>? = null,
+    deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
 ) :
     WorldRenderEngine, SurfaceHolder.Callback, Choreographer.FrameCallback {
 
@@ -181,7 +183,12 @@ class WorldRenderer(
     )
     private var lastBackgroundWarmupNanos: Long = 0L
     private var lastRetiredReclaimNanos: Long = 0L
-    private val materials = Materials(engine, context)
+    private val materials = Materials(
+        engine = engine,
+        context = context,
+        preloadedCorePayloads = preloadedCorePayloads,
+        deferOptionalMaterials = deferOptionalMaterials,
+    )
     private val gpuTextures = GpuTextures(engine, textureFetcher, sharedPool)
     private val textureFetcherRef = textureFetcher
     val lighting = Lighting()
@@ -360,8 +367,45 @@ class WorldRenderer(
      * targets; the pass render itself is unavoidable — each eye needs
      * its own behind-water scene.
      */
-    private val refractionPassLeft = RefractionPass(engine, scene, camera)
-    private val refractionPassRight = RefractionPass(engine, scene, camera)
+    private var refractionPassLeft: RefractionPass? = null
+    private var refractionPassRight: RefractionPass? = null
+
+    private fun ensureStereoRefractionPasses(): Pair<RefractionPass, RefractionPass> {
+        val left = refractionPassLeft ?: RefractionPass(engine, scene, camera).also { refractionPassLeft = it }
+        val right = refractionPassRight ?: RefractionPass(engine, scene, camera).also { refractionPassRight = it }
+        return left to right
+    }
+
+    /**
+     * Attach a background-prepared optional material on the Filament main thread.
+     * Safe to invoke after [destroy] (no-op).
+     */
+    internal fun attachOptionalMaterial(name: String, payload: PreparedMaterialPayload): Boolean {
+        if (destroyed) return false
+        val attached = materials.attachOptionalMaterial(name, payload)
+        if (!attached) return false
+        when (name) {
+            "prim_lit_skinned", "prim_lit_skinned_mask", "prim_unlit_skinned" -> {
+                forceSync = true
+            }
+            "beacon" -> {
+                if (beaconEntity != 0 && !beaconUsesCustomFilamat) {
+                    val customMi = materials.createBeaconInstance(0.15f, 0.92f, 1.0f, 0.78f)
+                    if (customMi != null) {
+                        val ri = rm.getInstance(beaconEntity)
+                        if (ri != 0) {
+                            rm.setMaterialInstanceAt(ri, 0, customMi)
+                            beaconMaterial = customMi
+                            beaconUsesCustomFilamat = true
+                        } else {
+                            engine.destroyMaterialInstance(customMi)
+                        }
+                    }
+                }
+            }
+        }
+        return true
+    }
     /** LocalIds whose faces are hidden because the prim is drawn as water (see [syncWaterPrims]). */
     private var waterHiddenLocalIds: Set<Long> = emptySet()
     private val avatarRenderer = AvatarRenderer(engine, animFetcher, sharedPool)
@@ -1194,6 +1238,7 @@ class WorldRenderer(
                     lastAppliedFov = -1.0 // force restore after cubemap capture finishes
                 } else if (stereoPreviewEnabled && viewportWidth >= 2) {
                     // OpenXR-ready stereoscopic side-by-side preview (dual eye pass).
+                    val (leftPass, rightPass) = ensureStereoRefractionPasses()
                     val halfW = viewportWidth / 2
                     val stereoAspect = halfW.toDouble() / viewportHeight.coerceAtLeast(1)
                     val (leftEye, rightEye) = cameraRig.resolveStereoEyes(
@@ -1205,8 +1250,8 @@ class WorldRenderer(
                     camera.setProjection(fovDegrees.toDouble(), stereoAspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
                     if (stereoRefractionWidth != viewportWidth || stereoRefractionHeight != viewportHeight) {
                         bindWaterRefractionMap(null)
-                        refractionPassLeft.resize(halfW, viewportHeight)
-                        refractionPassRight.resize(viewportWidth - halfW, viewportHeight)
+                        leftPass.resize(halfW, viewportHeight)
+                        rightPass.resize(viewportWidth - halfW, viewportHeight)
                         stereoRefractionWidth = viewportWidth
                         stereoRefractionHeight = viewportHeight
                     }
@@ -1229,7 +1274,7 @@ class WorldRenderer(
                     val waterPrimBounds = waterPrimRenderer.activeWaterPrimBounds
                     val eyeInsideWaterPrim = waterPrimRenderer.isEyeInsideAnyWaterPrim
                     val runLeftRefraction = runStereoRefractionBase &&
-                        refractionPassLeft.texture != null &&
+                        leftPass.texture != null &&
                         FilamentRenderPolicy.isWaterVisibleInFrustum(
                             pose = leftEye,
                             aspect = stereoAspect.toFloat(),
@@ -1247,14 +1292,14 @@ class WorldRenderer(
                         leftEye.up.x.toDouble(), leftEye.up.y.toDouble(), leftEye.up.z.toDouble(),
                     )
                     if (runLeftRefraction) {
-                        refractionPassLeft.render(renderer)
-                        bindWaterRefractionMap(refractionPassLeft.texture)
+                        leftPass.render(renderer)
+                        bindWaterRefractionMap(leftPass.texture)
                     } else {
                         bindWaterRefractionMap(null)
                     }
                     renderer.render(view)
                     val runRightRefraction = runStereoRefractionBase &&
-                        refractionPassRight.texture != null &&
+                        rightPass.texture != null &&
                         FilamentRenderPolicy.isWaterVisibleInFrustum(
                             pose = rightEye,
                             aspect = stereoAspect.toFloat(),
@@ -1272,8 +1317,8 @@ class WorldRenderer(
                         rightEye.up.x.toDouble(), rightEye.up.y.toDouble(), rightEye.up.z.toDouble(),
                     )
                     if (runRightRefraction) {
-                        refractionPassRight.render(renderer)
-                        bindWaterRefractionMap(refractionPassRight.texture)
+                        rightPass.render(renderer)
+                        bindWaterRefractionMap(rightPass.texture)
                     } else {
                         bindWaterRefractionMap(null)
                     }
@@ -4728,8 +4773,10 @@ class WorldRenderer(
         appliedColorGrading = null
         waterPrimRenderer.destroy()
         refractionPass.destroy()
-        refractionPassLeft.destroy()
-        refractionPassRight.destroy()
+        refractionPassLeft?.destroy()
+        refractionPassLeft = null
+        refractionPassRight?.destroy()
+        refractionPassRight = null
         ibl.destroy(engine, scene)
         reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
         scene.remove(sunEntity)
