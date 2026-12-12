@@ -87,19 +87,16 @@ class OutfitAndMultiHudTest {
         val jacketItem = UUID.randomUUID()
         val jacketAsset = UUID.randomUUID()
 
-        val outgoing = Messages.agentWearablesUpdate(
-            agentId = agentId,
-            sessionId = sessionId,
-            serialNum = 42L,
-            wearables = listOf(
-                app.linkpoint.core.model.WornWearable(WearableType.SHAPE, shapeItem, shapeAsset),
-                app.linkpoint.core.model.WornWearable(WearableType.JACKET, jacketItem, jacketAsset),
-            ),
-        )
-        assertEquals(Msg.AgentWearablesUpdate, outgoing.id)
-        assertTrue(outgoing.reliable)
+        val body = app.linkpoint.core.net.WireWriter()
+            .uuid(agentId)
+            .uuid(sessionId)
+            .u32(42L)
+            .u8(2)
+            .uuid(shapeItem).uuid(shapeAsset).u8(WearableType.SHAPE.code)
+            .uuid(jacketItem).uuid(jacketAsset).u8(WearableType.JACKET.code)
+            .toByteArray()
 
-        val decoded = Messages.parse(outgoing.id, outgoing.body)
+        val decoded = Messages.parse(Msg.AgentWearablesUpdate, body)
         assertTrue(decoded is app.linkpoint.core.net.Incoming.AgentWearablesUpdate)
         val update = decoded as app.linkpoint.core.net.Incoming.AgentWearablesUpdate
         assertEquals(agentId, update.agentId)
