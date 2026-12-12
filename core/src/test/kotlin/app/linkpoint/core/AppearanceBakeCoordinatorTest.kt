@@ -19,6 +19,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import java.io.ByteArrayOutputStream
@@ -57,6 +58,23 @@ class AppearanceBakeCoordinatorTest {
     private val socksItemId = UUID.fromString("11111111-0000-4000-8000-000000000008")
     private val socksAssetId = UUID.fromString("22222222-0000-4000-8000-000000000008")
     private val cofSocksLinkId = UUID.fromString("33333333-0000-4000-8000-000000000008")
+    private val shapeItemId = UUID.fromString("11111111-0000-4000-8000-000000000009")
+    private val shapeAssetId = UUID.fromString("22222222-0000-4000-8000-000000000009")
+
+    private fun buildAgentWearablesUpdatePacket(
+        agentId: UUID,
+        sessionId: UUID,
+        serialNum: Long = 1L,
+        wearables: List<Triple<UUID, UUID, Int>> = listOf(Triple(shapeItemId, shapeAssetId, WearableType.SHAPE.code)),
+    ): Outgoing {
+        val w = WireWriter()
+        w.uuid(agentId).uuid(sessionId).u32(serialNum)
+        w.u8(wearables.size)
+        for ((itemId, assetId, wearableType) in wearables) {
+            w.uuid(itemId).uuid(assetId).u8(wearableType)
+        }
+        return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), reliable = true)
+    }
 
     private fun skeleton(initialCofVersion: Int = 1) = listOf(
         InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
@@ -454,6 +472,8 @@ class AppearanceBakeCoordinatorTest {
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 10))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                sim.inject(buildAgentWearablesUpdatePacket(sim.agent, UUID.randomUUID()))
+                eventually { session.wornWearables.value[WearableType.SHAPE] }
                 session.fetchInventoryFolder(cofId)
                 session.fetchInventoryFolder(receivedFolderId)
 
@@ -558,6 +578,8 @@ class AppearanceBakeCoordinatorTest {
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 20))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                sim.inject(buildAgentWearablesUpdatePacket(sim.agent, UUID.randomUUID()))
+                eventually { session.wornWearables.value[WearableType.SHAPE] }
 
                 val shirt = InventoryItem(shirtItemId, clothingFolderId, "Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
                 val pants = InventoryItem(pantsItemId, clothingFolderId, "Pants", 5, 18, "", pantsAssetId, flags = WearableType.PANTS.code)
@@ -908,6 +930,8 @@ class AppearanceBakeCoordinatorTest {
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 14))
                 eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                sim.inject(buildAgentWearablesUpdatePacket(sim.agent, UUID.randomUUID()))
+                eventually { session.wornWearables.value[WearableType.SHAPE] }
 
                 val shirt = InventoryItem(shirtItemId, clothingFolderId, "UDP Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
                 assertTrue(session.wearItem(shirt))

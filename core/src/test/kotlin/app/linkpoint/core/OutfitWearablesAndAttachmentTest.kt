@@ -618,6 +618,15 @@ class OutfitWearablesAndAttachmentTest {
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
                 eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                sim.inject(
+                    buildAgentWearablesUpdatePacket(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(Triple(shapeTargetId, shapeAssetId, WearableType.SHAPE.code)),
+                    ),
+                )
+                eventually { session.wornWearables.value[WearableType.SHAPE] }
                 session.fetchInventoryFolder(cofId)
                 session.fetchInventoryFolder(clothingFolderId)
                 assertEquals(1, cofFetchCount)
@@ -758,6 +767,15 @@ class OutfitWearablesAndAttachmentTest {
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
                 eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                sim.inject(
+                    buildAgentWearablesUpdatePacket(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(Triple(shapeTargetId, shapeAssetId, WearableType.SHAPE.code)),
+                    ),
+                )
+                eventually { session.wornWearables.value[WearableType.SHAPE] }
                 session.fetchInventoryFolder(cofId)
                 session.fetchInventoryFolder(clothingFolderId)
 
