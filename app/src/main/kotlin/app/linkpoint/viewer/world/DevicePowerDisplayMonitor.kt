@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.view.Display
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,9 +28,48 @@ data class DisplayPowerTelemetry(
 )
 
 /**
+ * Rate-limited poller for Android `PowerManager.getThermalHeadroom(10)` (API 30+).
+ *
+ * Enforces Android's 10-second minimum polling interval, ignores `NaN`/infinite/negative
+ * readings, and no-ops cleanly on API 26–29.
+ */
+class ThermalHeadroomPoller(
+    private val sdkInt: Int,
+    private val minIntervalMs: Long = THERMAL_HEADROOM_POLL_INTERVAL_MS,
+    private val forecastSeconds: Int = THERMAL_HEADROOM_FORECAST_SECONDS,
+    private val clockMs: () -> Long = SystemClock::elapsedRealtime,
+    private val headroomProvider: (forecastSeconds: Int) -> Float?,
+) {
+    private var lastPollMs: Long = Long.MIN_VALUE
+    private var cachedHeadroom: Float? = null
+
+    @Synchronized
+    fun poll(): Float? {
+        if (sdkInt < Build.VERSION_CODES.R) return null
+        val nowMs = clockMs()
+        if (lastPollMs != Long.MIN_VALUE && (nowMs - lastPollMs) < minIntervalMs) {
+            return cachedHeadroom
+        }
+        lastPollMs = nowMs
+        val raw = runCatching { headroomProvider(forecastSeconds) }.getOrNull()
+        val sanitized = DevicePowerState.sanitizeThermalHeadroom(raw)
+        if (sanitized != null) {
+            cachedHeadroom = sanitized
+        }
+        return cachedHeadroom
+    }
+
+    companion object {
+        const val THERMAL_HEADROOM_FORECAST_SECONDS = 10
+        const val THERMAL_HEADROOM_POLL_INTERVAL_MS = 10_000L
+    }
+}
+
+/**
  * Observes real Android display refresh rate (`DisplayManager`), charging/battery state
- * (`BatteryManager`), OS Battery Saver (`PowerManager.isPowerSaveMode`), and thermal status
- * (`PowerManager.currentThermalStatus`, API 29+) without requiring any extra permissions.
+ * (`BatteryManager`), OS Battery Saver (`PowerManager.isPowerSaveMode`), thermal status
+ * (`PowerManager.currentThermalStatus`, API 29+), and proactive thermal headroom forecasting
+ * (`PowerManager.getThermalHeadroom(10)`, API 30+) without requiring any extra permissions.
  */
 class DevicePowerDisplayMonitor(
     context: Context,
@@ -39,13 +79,33 @@ class DevicePowerDisplayMonitor(
     private val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
     private val batteryManager = appContext.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val thermalHeadroomPoller = ThermalHeadroomPoller(
+        sdkInt = Build.VERSION.SDK_INT,
+        headroomProvider = { forecastSeconds ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                powerManager?.getThermalHeadroom(forecastSeconds)
+            } else {
+                null
+            }
+        },
+    )
 
     private val _telemetry = MutableStateFlow(readCurrentSnapshot(displayOverride = null, appBatterySaver = false))
     val telemetry: StateFlow<DisplayPowerTelemetry> = _telemetry.asStateFlow()
 
     @Volatile private var started = false
+
     @Volatile private var appBatterySaverFlag = false
+
     @Volatile private var trackedDisplayId: Int = Display.DEFAULT_DISPLAY
+
+    private val thermalHeadroomPollRunnable = object : Runnable {
+        override fun run() {
+            if (!started) return
+            refresh(displayOverride = null)
+            val _ = mainHandler.postDelayed(this, ThermalHeadroomPoller.THERMAL_HEADROOM_POLL_INTERVAL_MS)
+        }
+    }
 
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) = Unit
@@ -104,12 +164,20 @@ class DevicePowerDisplayMonitor(
                 }
             }
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            mainHandler.removeCallbacks(thermalHeadroomPollRunnable)
+            val _ = mainHandler.postDelayed(
+                thermalHeadroomPollRunnable,
+                ThermalHeadroomPoller.THERMAL_HEADROOM_POLL_INTERVAL_MS,
+            )
+        }
         refresh(displayOverride = display)
     }
 
     fun stop() {
         if (!started) return
         started = false
+        mainHandler.removeCallbacks(thermalHeadroomPollRunnable)
         val _ = runCatching { displayManager?.unregisterDisplayListener(displayListener) }
         val _ = runCatching { appContext.unregisterReceiver(powerReceiver) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -172,6 +240,7 @@ class DevicePowerDisplayMonitor(
         val scale = stickyBattery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
         val batteryPct = when {
             level >= 0 && scale > 0 -> ((level * 100f) / scale).toInt().coerceIn(0, 100)
+
             else -> runCatching {
                 batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
             }.getOrNull()?.takeIf { it in 0..100 } ?: 100
@@ -186,6 +255,7 @@ class DevicePowerDisplayMonitor(
         } else {
             false
         }
+        val thermalHeadroom = thermalHeadroomPoller.poll()
 
         return DisplayPowerTelemetry(
             refreshRateHz = refreshHz,
@@ -197,6 +267,7 @@ class DevicePowerDisplayMonitor(
                 osPowerSaveMode = osPowerSave,
                 thermalThrottling = thermalThrottling,
                 appBatterySaver = appBatterySaver,
+                thermalHeadroom = thermalHeadroom,
             ),
         )
     }

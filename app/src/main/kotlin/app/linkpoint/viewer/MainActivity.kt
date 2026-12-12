@@ -13,7 +13,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import app.linkpoint.viewer.notifications.ChatNotificationDeepLink
 import app.linkpoint.viewer.ui.LinkpointApp as Root
 
 class MainActivity :
@@ -132,9 +131,6 @@ class MainActivity :
         NotificationDeepLink.parseFromIntent(intent)?.let { deepLink ->
             NotificationDeepLink.clearFromIntent(intent)
             host.handleNotificationDeepLink(deepLink)
-        }
-        ChatNotificationDeepLink.parseIntent(intent)?.let {
-            host.handleChatNotificationDeepLink(it, reconnect = ChatNotificationDeepLink.shouldReconnect(intent))
         }
         if (intent.action == android.content.Intent.ACTION_VIEW) {
             intent.dataString?.let { host.handleExternalSlurl(it) }

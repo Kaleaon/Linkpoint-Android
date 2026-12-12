@@ -139,6 +139,9 @@ object Msg {
     val ObjectDeGrab = low(119)
     val ModifyLand = low(124)
 
+    /** UserReport: Low 133, NotTrusted, Zerocoded (message_template.msg). Submits an in-world abuse/complaint report over UDP. */
+    val UserReport = low(133)
+
     /** AlertMessage: Low 134, Trusted, Unencoded (message_template.msg). Simulator broadcast or region alert. */
     val AlertMessage = low(134)
 
@@ -212,6 +215,9 @@ object Msg {
     val LogoutReply = low(253)
     val ImprovedInstantMessage = low(254)
     val RetrieveInstantMessages = low(255)
+
+    /** FindAgent: Low 256, NotTrusted, Unencoded (message_template.msg). Request/reply a friend's global X/Y map coordinates. */
+    val FindAgent = low(256)
     val EstateOwnerMessage = low(260)
     val GenericMessage = low(261)
     val MuteListRequest = low(262)

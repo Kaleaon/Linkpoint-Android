@@ -1,10 +1,22 @@
 package app.linkpoint.viewer.notifications
 
 import android.app.PendingIntent
-import android.content.ContextWrapper
 import android.os.Build
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.BackgroundNotificationManager
+import app.linkpoint.viewer.BackgroundNotificationPoster
+import app.linkpoint.viewer.NotificationDeepLink
+import app.linkpoint.viewer.NotificationDestination
+import app.linkpoint.viewer.UnreadConversationSnapshot
+import app.linkpoint.viewer.UnreadSummarySnapshot
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -15,42 +27,33 @@ import org.junit.Test
 import java.io.File
 import java.util.UUID
 
-private class DirectReplyRecordingPoster(
-    var allowed: Boolean = true,
-) : NotificationPoster {
-    val postedConversations = LinkedHashMap<Int, ConversationNotificationSpec>()
-    val postedSummaries = LinkedHashMap<Int, SummaryNotificationSpec>()
+private class DirectReplyRecordingPoster : BackgroundNotificationPoster {
+    val postedConversations = LinkedHashMap<Int, UnreadConversationSnapshot>()
+    var latestSummary: UnreadSummarySnapshot? = null
     val sentUpdates = mutableListOf<Triple<DirectReplyRequest, String, Long>>()
     val disconnectedFailures = mutableListOf<DirectReplyRequest>()
     val cancelled = mutableListOf<Int>()
 
-    override fun canPostNotifications(): Boolean = allowed
+    override fun ensureChannelsRegistered() = Unit
 
-    override fun ensureChannels() = Unit
-
-    override fun postConversation(spec: ConversationNotificationSpec) {
-        if (!allowed) return
-        postedConversations[spec.notificationId] = spec
+    override fun postConversation(snapshot: UnreadConversationSnapshot) {
+        postedConversations[snapshot.notificationId] = snapshot
     }
 
-    override fun postSummary(spec: SummaryNotificationSpec) {
-        if (!allowed) return
-        postedSummaries[spec.notificationId] = spec
+    override fun postSummary(snapshot: UnreadSummarySnapshot) {
+        latestSummary = snapshot
     }
 
     override fun cancel(notificationId: Int) {
         postedConversations.remove(notificationId)
-        postedSummaries.remove(notificationId)
         cancelled += notificationId
     }
 
     override fun postDirectReplySent(request: DirectReplyRequest, senderName: String, timestampMs: Long) {
-        if (!allowed) return
         sentUpdates += Triple(request, senderName, timestampMs)
     }
 
     override fun postDirectReplyDisconnected(request: DirectReplyRequest) {
-        if (!allowed) return
         disconnectedFailures += request
     }
 }
@@ -95,12 +98,12 @@ class ChatDirectReplyTest {
         val groupId = UUID.randomUUID()
 
         val imTarget = DirectReplyTarget.PrivateIm(peerId, sessionId, "Alice Resident")
-        val imNotifId = ConversationKey.PrivateIm(peerId, sessionId).notificationId
+        val imNotifId = 2100
         val imExtras = ChatDirectReply.toExtrasMap(
             target = imTarget,
             notificationId = imNotifId,
-            channelId = ChatNotificationChannel.PRIVATE_IM.channelId,
-            groupKey = ChatNotificationChannel.PRIVATE_IM.groupKey,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
         )
         val parsedIm = ChatDirectReply.parseExtras(
             targetType = imExtras[ChatDirectReply.EXTRA_TARGET_TYPE] as? String,
@@ -117,16 +120,16 @@ class ChatDirectReplyTest {
         assertEquals(imTarget, parsedIm!!.target)
         assertEquals("On my way!", parsedIm.replyText)
         assertEquals(imNotifId, parsedIm.notificationId)
-        assertEquals(ChatNotificationChannel.PRIVATE_IM.channelId, parsedIm.channelId)
-        assertEquals(ChatNotificationChannel.PRIVATE_IM.groupKey, parsedIm.groupKey)
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM.channelId, parsedIm.channelId)
+        assertEquals(BackgroundNotificationManager.GROUP_KEY_MESSAGES, parsedIm.groupKey)
 
         val groupTarget = DirectReplyTarget.GroupChat(groupId, "Builders Brewery")
-        val groupNotifId = ConversationKey.GroupChat(groupId).notificationId
+        val groupNotifId = 2101
         val groupExtras = ChatDirectReply.toExtrasMap(
             target = groupTarget,
             notificationId = groupNotifId,
-            channelId = ChatNotificationChannel.GROUP_CHAT.channelId,
-            groupKey = ChatNotificationChannel.GROUP_CHAT.groupKey,
+            channelId = BackgroundNotificationChannel.GROUP_CHAT.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
         )
         val parsedGroup = ChatDirectReply.parseExtras(
             targetType = groupExtras[ChatDirectReply.EXTRA_TARGET_TYPE] as? String,
@@ -153,8 +156,8 @@ class ChatDirectReplyTest {
                 groupId = null,
                 conversationTitle = "Alice",
                 notificationId = imNotifId,
-                channelId = ChatNotificationChannel.PRIVATE_IM.channelId,
-                groupKey = ChatNotificationChannel.PRIVATE_IM.groupKey,
+                channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+                groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
                 rawReplyText = "   ",
             ),
         )
@@ -166,8 +169,8 @@ class ChatDirectReplyTest {
                 groupId = "not-a-uuid",
                 conversationTitle = "Broken Group",
                 notificationId = 5000,
-                channelId = ChatNotificationChannel.GROUP_CHAT.channelId,
-                groupKey = ChatNotificationChannel.GROUP_CHAT.groupKey,
+                channelId = BackgroundNotificationChannel.GROUP_CHAT.channelId,
+                groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
                 rawReplyText = "Hello",
             ),
         )
@@ -185,12 +188,32 @@ class ChatDirectReplyTest {
             ),
         )
 
-        // Request codes are distinct from deep-link request codes and between targets.
+        // Request codes are distinct from notification IDs and between targets.
         val imReplyCode = ChatDirectReply.requestCodeFor(imTarget, imNotifId)
         val groupReplyCode = ChatDirectReply.requestCodeFor(groupTarget, groupNotifId)
         assertNotEquals(imReplyCode, groupReplyCode)
-        assertNotEquals(imReplyCode, ChatNotificationDeepLink.requestCodeFor(imTarget.toDeepLinkTarget()))
-        assertNotEquals(groupReplyCode, ChatNotificationDeepLink.requestCodeFor(groupTarget.toDeepLinkTarget()))
+        assertNotEquals(imReplyCode, imNotifId)
+        assertNotEquals(groupReplyCode, groupNotifId)
+
+        // Reconnect deep-link round-trip preserves destination, targetId, and reconnect flag.
+        val reconnectDeepLink = imTarget.toDeepLink(reconnect = true)
+        val deepLinkExtras = reconnectDeepLink.toExtrasMap()
+        val parsedDeepLink = NotificationDeepLink.parseFromExtras(
+            destination = deepLinkExtras[NotificationDeepLink.EXTRA_DESTINATION],
+            targetId = deepLinkExtras[NotificationDeepLink.EXTRA_TARGET_ID],
+            displayName = deepLinkExtras[NotificationDeepLink.EXTRA_DISPLAY_NAME],
+            showNotices = deepLinkExtras[NotificationDeepLink.EXTRA_SHOW_NOTICES],
+            reconnect = deepLinkExtras[NotificationDeepLink.EXTRA_RECONNECT],
+        )
+        assertEquals(
+            NotificationDeepLink(
+                destination = NotificationDestination.PRIVATE_IM,
+                targetId = peerId,
+                displayName = "Alice Resident",
+                reconnect = true,
+            ),
+            parsedDeepLink,
+        )
     }
 
     // --- 2. Target Routing (1-on-1 IM vs Group Chat Session UUID) ---
@@ -218,8 +241,8 @@ class ChatDirectReplyTest {
             target = DirectReplyTarget.PrivateIm(peerId = peerId, sessionId = sessionId, peerName = "Alice"),
             replyText = "Be right there",
             notificationId = 4100,
-            channelId = ChatNotificationChannel.PRIVATE_IM.channelId,
-            groupKey = ChatNotificationChannel.PRIVATE_IM.groupKey,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
         )
         val directOutcome = dispatcher.dispatch(directImRequest)
         assertEquals(DirectReplyOutcome.Sent(directImRequest), directOutcome)
@@ -233,8 +256,8 @@ class ChatDirectReplyTest {
             target = DirectReplyTarget.PrivateIm(peerId = null, sessionId = sessionId, peerName = "Alice"),
             replyText = "Resolved by session",
             notificationId = 4100,
-            channelId = ChatNotificationChannel.PRIVATE_IM.channelId,
-            groupKey = ChatNotificationChannel.PRIVATE_IM.groupKey,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
         )
         val sessionOutcome = dispatcher.dispatch(sessionOnlyRequest)
         assertEquals(DirectReplyOutcome.Sent(sessionOnlyRequest), sessionOutcome)
@@ -246,8 +269,8 @@ class ChatDirectReplyTest {
             target = DirectReplyTarget.PrivateIm(peerId = null, sessionId = UUID.randomUUID(), peerName = "Ghost"),
             replyText = "Hello?",
             notificationId = 4101,
-            channelId = ChatNotificationChannel.PRIVATE_IM.channelId,
-            groupKey = ChatNotificationChannel.PRIVATE_IM.groupKey,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
         )
         assertEquals(DirectReplyOutcome.Ignored, dispatcher.dispatch(unknownSessionRequest))
         assertEquals(2, sentIms.size)
@@ -274,8 +297,8 @@ class ChatDirectReplyTest {
             target = DirectReplyTarget.GroupChat(groupId = groupId, groupName = "Builders Brewery"),
             replyText = "Thanks for hosting!",
             notificationId = 4200,
-            channelId = ChatNotificationChannel.GROUP_CHAT.channelId,
-            groupKey = ChatNotificationChannel.GROUP_CHAT.groupKey,
+            channelId = BackgroundNotificationChannel.GROUP_CHAT.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
         )
         val outcome = dispatcher.dispatch(groupRequest)
         assertEquals(DirectReplyOutcome.Sent(groupRequest), outcome)
@@ -316,8 +339,8 @@ class ChatDirectReplyTest {
             target = DirectReplyTarget.PrivateIm(peerId = peerId, sessionId = null, peerName = "Alice"),
             replyText = "Are you still online?",
             notificationId = 4300,
-            channelId = ChatNotificationChannel.PRIVATE_IM.channelId,
-            groupKey = ChatNotificationChannel.PRIVATE_IM.groupKey,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
         )
         assertEquals(DirectReplyOutcome.Disconnected(imRequest), dispatcher.dispatch(imRequest))
         assertTrue(sentIms.isEmpty())
@@ -331,8 +354,8 @@ class ChatDirectReplyTest {
             target = DirectReplyTarget.GroupChat(groupId = groupId, groupName = "Linkpoint Testers"),
             replyText = "Testing reconnect fallback",
             notificationId = 4301,
-            channelId = ChatNotificationChannel.GROUP_CHAT.channelId,
-            groupKey = ChatNotificationChannel.GROUP_CHAT.groupKey,
+            channelId = BackgroundNotificationChannel.GROUP_CHAT.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
         )
         assertEquals(DirectReplyOutcome.Disconnected(groupRequest), dispatcher.dispatch(groupRequest))
         assertTrue(sentGroups.isEmpty())
@@ -344,44 +367,48 @@ class ChatDirectReplyTest {
 
     @Test
     fun managerAppendsDirectReplyWithoutInflatingUnreadCountAndPostsDisconnectedFailure() {
-        val poster = DirectReplyRecordingPoster(allowed = true)
-        val manager = BackgroundChatNotificationManager(
-            context = ContextWrapper(null),
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = ViewerSession(UrlConnectionHttp(), scope)
+        val poster = DirectReplyRecordingPoster()
+        val manager = BackgroundNotificationManager(
+            session = session,
+            scope = scope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(false),
+            notifyWorldAlerts = MutableStateFlow(true),
             poster = poster,
+            clock = { 1000L },
         )
-        manager.setAppInForeground(false)
 
-        val selfId = UUID.randomUUID()
         val peerId = UUID.randomUUID()
         val sessionId = UUID.randomUUID()
-        val key = ConversationKey.PrivateIm(peerId, sessionId)
 
         manager.onIncomingChatEntry(
             entry = ChatEntry(1L, ChatKind.IM, peerId, "Alice", "Hey, are you free?", 1, sessionId, false, 1000L),
-            selfId = selfId,
-            notifyImGroup = true,
-            notifyLocalChat = false,
         )
-        assertEquals(1, manager.tracker.unreadCountFor(key))
+        val initialSnapshot = poster.postedConversations.values.single()
+        assertEquals(1, initialSnapshot.totalUnreadCount)
 
         val replyRequest = DirectReplyRequest(
             target = DirectReplyTarget.PrivateIm(peerId, sessionId, "Alice"),
             replyText = "Yes, jumping in now!",
-            notificationId = key.notificationId,
-            channelId = ChatNotificationChannel.PRIVATE_IM.channelId,
-            groupKey = ChatNotificationChannel.PRIVATE_IM.groupKey,
+            notificationId = initialSnapshot.notificationId,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
         )
         val handled = manager.onDirectReplySent(replyRequest, senderName = "You", timestampMs = 2000L)
         assertTrue(handled)
+        val updatedSnapshot = poster.postedConversations[initialSnapshot.notificationId]
+        assertNotNull(updatedSnapshot)
         // Unread count remains 1 (outgoing reply does not inflate unread badge).
-        assertEquals(1, manager.tracker.unreadCountFor(key))
-        val updatedSpec = poster.postedConversations[key.notificationId]
-        assertNotNull(updatedSpec)
-        assertEquals(2, updatedSpec!!.messages.size)
-        assertFalse(updatedSpec.messages[0].outgoing)
-        assertTrue(updatedSpec.messages[1].outgoing)
-        assertEquals("Yes, jumping in now!", updatedSpec.messages[1].text)
-        assertEquals("You: Yes, jumping in now!", updatedSpec.previewText)
+        assertEquals(1, updatedSnapshot!!.totalUnreadCount)
+        assertEquals(2, updatedSnapshot.messages.size)
+        assertFalse(updatedSnapshot.messages[0].outgoing)
+        assertTrue(updatedSnapshot.messages[1].outgoing)
+        assertEquals("Yes, jumping in now!", updatedSnapshot.messages[1].text)
+        assertEquals("You: Yes, jumping in now!", updatedSnapshot.latestLine)
 
         // Disconnected failure delegates to poster.postDirectReplyDisconnected
         manager.onDirectReplyDisconnected(replyRequest)
@@ -412,7 +439,7 @@ class ChatDirectReplyTest {
         assertTrue(receiverSource.contains("RemoteInput.getResultsFromIntent(intent)"))
 
         val managerSource =
-            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/notifications/BackgroundChatNotificationManager.kt")
+            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt")
                 .readText()
         assertTrue(managerSource.contains("ChatDirectReply.buildReplyAction"))
         assertTrue(managerSource.contains("NotificationCompat.MessagingStyle"))

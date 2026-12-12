@@ -10,7 +10,12 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
+import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.LinkpointApp
+import app.linkpoint.viewer.NotificationDeepLink
+import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.R
 import java.util.UUID
 
@@ -35,26 +40,29 @@ sealed interface DirectReplyTarget {
             get() = groupName.ifBlank { "Group" }
     }
 
-    fun toDeepLinkTarget(): ChatDeepLinkTarget = when (this) {
-        is PrivateIm -> ChatDeepLinkTarget.PrivateIm(
-            peerId = peerId,
-            sessionId = sessionId,
-            peerName = peerName,
+    fun toDeepLink(reconnect: Boolean = false): NotificationDeepLink = when (this) {
+        is PrivateIm -> NotificationDeepLink(
+            destination = NotificationDestination.PRIVATE_IM,
+            targetId = peerId ?: sessionId,
+            displayName = conversationTitle,
+            reconnect = reconnect,
         )
 
-        is GroupChat -> ChatDeepLinkTarget.GroupChat(
-            groupId = groupId,
-            groupName = groupName,
+        is GroupChat -> NotificationDeepLink(
+            destination = NotificationDestination.GROUP_CHAT,
+            targetId = groupId,
+            displayName = conversationTitle,
+            reconnect = reconnect,
         )
     }
 
-    fun toConversationKey(): ConversationKey? = when (this) {
+    fun toConversationKey(): String? = when (this) {
         is PrivateIm -> {
-            val sid = sessionId ?: peerId ?: return null
-            ConversationKey.PrivateIm(peerId = peerId, sessionId = sid)
+            val targetId = peerId ?: sessionId ?: return null
+            BackgroundNotificationManager.privateImKey(targetId)
         }
 
-        is GroupChat -> ConversationKey.GroupChat(groupId = groupId)
+        is GroupChat -> BackgroundNotificationManager.groupChatKey(groupId)
     }
 }
 
@@ -108,7 +116,7 @@ object ChatDirectReply {
         PendingIntent.FLAG_UPDATE_CURRENT
     }
 
-    /** Deterministic positive request code distinct from [ChatNotificationDeepLink.requestCodeFor]. */
+    /** Deterministic positive request code distinct from conversation notification IDs. */
     fun requestCodeFor(target: DirectReplyTarget, notificationId: Int): Int {
         val key = when (target) {
             is DirectReplyTarget.PrivateIm -> "reply:im:${target.sessionId ?: target.peerId}:$notificationId"
@@ -179,17 +187,16 @@ object ChatDirectReply {
             else -> return null
         }
         val resolvedChannel = channelId?.takeIf { it.isNotBlank() } ?: when (target) {
-            is DirectReplyTarget.PrivateIm -> ChatNotificationChannel.PRIVATE_IM.channelId
-            is DirectReplyTarget.GroupChat -> ChatNotificationChannel.GROUP_CHAT.channelId
+            is DirectReplyTarget.PrivateIm -> BackgroundNotificationChannel.PRIVATE_IM.channelId
+            is DirectReplyTarget.GroupChat -> BackgroundNotificationChannel.GROUP_CHAT.channelId
         }
-        val resolvedGroupKey = groupKey?.takeIf { it.isNotBlank() } ?: when (target) {
-            is DirectReplyTarget.PrivateIm -> ChatNotificationChannel.PRIVATE_IM.groupKey
-            is DirectReplyTarget.GroupChat -> ChatNotificationChannel.GROUP_CHAT.groupKey
-        }
+        val resolvedGroupKey = groupKey?.takeIf { it.isNotBlank() }
+            ?: BackgroundNotificationManager.GROUP_KEY_MESSAGES
         val resolvedNotifId = if (notificationId > 0) {
             notificationId
         } else {
-            target.toConversationKey()?.notificationId ?: return null
+            val convoKey = target.toConversationKey() ?: return null
+            2_100 + ((convoKey.hashCode() and 0x7FFFFFFF) % 100_000)
         }
         return DirectReplyRequest(
             target = target,
@@ -363,7 +370,7 @@ class ChatDirectReplyReceiver : BroadcastReceiver() {
         val request = ChatDirectReply.parseIntent(intent) ?: return
         val app = context.applicationContext as? LinkpointApp
         val host = app?.let { runCatching { it.host }.getOrNull() }
-        val poster = AndroidNotificationPoster(context.applicationContext)
+        val poster = AndroidBackgroundNotificationPoster(context.applicationContext)
         val nowMs = System.currentTimeMillis()
         val selfName = runCatching { context.getString(R.string.notif_direct_reply_you) }
             .getOrNull()
@@ -384,7 +391,7 @@ class ChatDirectReplyReceiver : BroadcastReceiver() {
                 host?.session?.sendGroupChat(groupId, text)
             },
             onReplySent = { req ->
-                val handledByManager = host?.chatNotifications?.onDirectReplySent(
+                val handledByManager = host?.backgroundNotifications?.onDirectReplySent(
                     request = req,
                     senderName = selfName,
                     timestampMs = nowMs,
@@ -399,7 +406,7 @@ class ChatDirectReplyReceiver : BroadcastReceiver() {
             },
             onReplyDisconnected = { req ->
                 if (host != null) {
-                    host.chatNotifications.onDirectReplyDisconnected(req)
+                    host.backgroundNotifications.onDirectReplyDisconnected(req)
                 } else {
                     poster.postDirectReplyDisconnected(req)
                 }

@@ -3,8 +3,6 @@ package app.linkpoint.core.voice
 import app.linkpoint.core.FakeHttp
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.HttpResponse
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,6 +13,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Behavioral unit tests for [VoiceController]:
@@ -47,11 +47,12 @@ class VoiceControllerBehaviorTest {
     private class FakePeer : VoicePeerConnection {
         override var listener: VoicePeerListener? = null
         val channel = FakeDataChannel()
+
         @Volatile var micEnabled: Boolean? = null
         var closed = false
         override fun createDataChannel(label: String): VoiceDataChannel = channel
         override fun addMicrophoneTrack(): Boolean = true
-        override suspend fun createOffer(): String = OFFER_SDP
+        override suspend fun createOffer(iceRestart: Boolean): String = OFFER_SDP
         override suspend fun setLocalDescription(sdp: String) = Unit
         override fun updateIceServers(iceServers: List<IceServerConfig>) = Unit
         override suspend fun setRemoteDescription(sdp: String) = Unit
@@ -97,12 +98,16 @@ class VoiceControllerBehaviorTest {
     private fun fakeHttp(provisionBodies: CopyOnWriteArrayList<String> = CopyOnWriteArrayList()) = FakeHttp { url, body ->
         when {
             url == "https://sim/parcelvoice" -> HttpResponse(200, Llsd.toXml(parcelReply).toByteArray())
+
             url == "https://sim/provision" && body.contains("logout") -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+
             url == "https://sim/provision" -> {
                 provisionBodies += body
                 HttpResponse(200, Llsd.toXml(answerReply).toByteArray())
             }
+
             url == "https://sim/signaling" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+
             else -> HttpResponse(404, ByteArray(0))
         }
     }
