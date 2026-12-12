@@ -4114,6 +4114,7 @@ class ViewerSession(
                         )
                     }
                     val replaceIds = LinkedHashSet<UUID>()
+                    val matchedCompletions = ArrayList<Pair<CompletableDeferred<InventoryItem>, InventoryItem>>()
                     for ((index, item) in m.items.withIndex()) {
                         val cbId = m.callbackIds.getOrNull(index) ?: 0L
                         val matched = pendingCreations.firstOrNull { pending ->
@@ -4125,7 +4126,7 @@ class ViewerSession(
                             if (matched.syntheticItemId != item.id) {
                                 replaceIds += matched.syntheticItemId
                             }
-                            matched.deferred?.complete(item)
+                            matched.deferred?.let { matchedCompletions += it to item }
                         }
                     }
                     mergeLiveInventoryUpdate(
@@ -4133,6 +4134,9 @@ class ViewerSession(
                         items = m.items,
                         replaceItemIds = replaceIds,
                     )
+                    for ((deferred, item) in matchedCompletions) {
+                        deferred.complete(item)
+                    }
                 }
                 resolvePendingLinkRequests(m)
             }
