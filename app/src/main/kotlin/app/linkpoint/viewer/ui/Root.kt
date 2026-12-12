@@ -641,8 +641,8 @@ private fun UriChatCommandConfirmDialog(host: ViewerHost) {
             ) {
                 ThemedButton(
                     onClick = host::dismissPendingChatCommand,
-                    shape = MaterialTheme.shapes.small,
                     variant = ThemedButtonVariant.OUTLINED,
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_cancel"),
                 ) {
                     Text(stringResource(R.string.shell_login_cancel))
@@ -787,8 +787,8 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                         } else {
                             ThemedButton(
                                 onClick = {},
-                                enabled = false,
                                 variant = ThemedButtonVariant.OUTLINED,
+                                enabled = false,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             ) {
                                 Text(stringResource(R.string.uri_group_inspector_invite_only))
