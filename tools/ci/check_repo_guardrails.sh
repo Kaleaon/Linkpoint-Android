@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# Shared repository guardrail check for Linkpoint-Android.
-# Verifies file existence, on-disk execute permissions, and Git index mode 100755
-# for all required executable scripts/hooks, then runs the GitHub Actions SHA-pinning check.
+# Shared repository guardrail check for Linkpoint-Android:
+#   1. Verifies file existence, on-disk execute permissions, and Git index mode 100755
+#      for all required executable scripts/hooks (including .githooks/pre-push).
+#   2. Runs the GitHub Actions SHA-pinning check (tools/ci/check_pinned_actions.sh).
+#   3. Validates .github/dependabot.yml schema, no Gradle wildcard "*" catch-all group,
+#      minor/patch-only grouping, and isolation of high-risk toolchain updates.
+#   4. Validates .github/rulesets/main-protection.json schema, enforcement, no admin
+#      bypass, strict up-to-date checks, and exact match against CI job names.
 
 set -euo pipefail
 
@@ -17,6 +22,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/setup_filament_matc.sh"
     "tools/ci/check_pinned_actions.sh"
     "tools/ci/check_repo_guardrails.sh"
+    "tools/ci/apply_main_ruleset.sh"
 )
 
 in_git_repo=false
@@ -73,3 +79,175 @@ fi
 echo "[check_repo_guardrails] OK: all ${#REQUIRED_EXECUTABLES[@]} required files exist, are executable on disk, and have git index mode 100755."
 
 ./tools/ci/check_pinned_actions.sh
+
+ruby -ryaml -rjson -e '
+repo_root = ARGV[0]
+errors = []
+
+# 1. Validate .github/dependabot.yml
+dependabot_path = File.join(repo_root, ".github", "dependabot.yml")
+dependabot = YAML.safe_load(File.read(dependabot_path), permitted_classes: [], aliases: false)
+
+errors << "dependabot.yml: version must be 2" unless dependabot.is_a?(Hash) && dependabot["version"] == 2
+updates = dependabot["updates"]
+errors << "dependabot.yml: updates must be a non-empty array" unless updates.is_a?(Array) && !updates.empty?
+
+if updates.is_a?(Array)
+  gh_actions = updates.find { |u| u["package-ecosystem"] == "github-actions" }
+  if gh_actions.nil?
+    errors << "dependabot.yml: missing github-actions ecosystem"
+  else
+    gh_groups = gh_actions["groups"] || {}
+    gh_group = gh_groups["github-actions"]
+    if gh_group.nil?
+      errors << "dependabot.yml: missing github-actions group"
+    else
+      ut = (gh_group["update-types"] || []).sort
+      unless ut == %w[minor patch]
+        errors << "dependabot.yml: github-actions group update-types must be [minor, patch], got #{ut.inspect}"
+      end
+    end
+  end
+
+  gradle = updates.find { |u| u["package-ecosystem"] == "gradle" }
+  if gradle.nil?
+    errors << "dependabot.yml: missing gradle ecosystem"
+  else
+    groups = gradle["groups"] || {}
+    if groups.empty?
+      errors << "dependabot.yml: gradle must define risk-tiered groups"
+    end
+
+    lockstep_groups = %w[kotlin-plugins filament-runtime]
+
+    groups.each do |name, cfg|
+      patterns = cfg["patterns"] || []
+      if patterns.include?("*")
+        errors << "dependabot.yml: gradle group #{name.inspect} must not use wildcard pattern \"*\""
+      end
+      next if lockstep_groups.include?(name)
+
+      ut = (cfg["update-types"] || []).sort
+      unless ut == %w[minor patch]
+        errors << "dependabot.yml: gradle group #{name.inspect} update-types must be [minor, patch], got #{ut.inspect}"
+      end
+    end
+
+    matching_groups = lambda do |dep|
+      groups.select do |_name, cfg|
+        pats = cfg["patterns"] || []
+        excl = cfg["exclude-patterns"] || []
+        pats.any? { |p| File.fnmatch?(p, dep) } && excl.none? { |e| File.fnmatch?(e, dep) }
+      end.keys
+    end
+
+    # Standalone high-risk toolchain & networking dependencies MUST NOT match any group.
+    isolated_deps = [
+      "com.android.application",
+      "com.android.tools.build:gradle",
+      "com.google.devtools.ksp",
+      "gradle",
+      "org.gradle:gradle-wrapper",
+      "com.squareup.okhttp3:okhttp",
+      "com.diffplug.spotless"
+    ]
+    isolated_deps.each do |dep|
+      matched = matching_groups.call(dep)
+      unless matched.empty?
+        errors << "dependabot.yml: high-risk dependency #{dep.inspect} must not match any group, matched #{matched.inspect}"
+      end
+    end
+
+    # Tightly coupled multi-artifact ecosystems MUST match ONLY their dedicated lockstep group.
+    expected_lockstep = {
+      "org.jetbrains.kotlin.android" => "kotlin-plugins",
+      "org.jetbrains.kotlin.jvm" => "kotlin-plugins",
+      "org.jetbrains.kotlin.plugin.compose" => "kotlin-plugins",
+      "org.jetbrains.kotlin.plugin.serialization" => "kotlin-plugins",
+      "com.google.android.filament:filament-android" => "filament-runtime",
+      "com.google.android.filament:filamat-android" => "filament-runtime"
+    }
+    expected_lockstep.each do |dep, expected_group|
+      matched = matching_groups.call(dep)
+      unless matched == [expected_group]
+        errors << "dependabot.yml: lockstep dependency #{dep.inspect} expected group #{expected_group.inspect}, matched #{matched.inspect}"
+      end
+    end
+
+    # Routine libraries MUST match their expected minor/patch group.
+    expected_grouped = {
+      "androidx.compose:compose-bom" => "androidx",
+      "androidx.activity:activity-compose" => "androidx",
+      "androidx.lifecycle:lifecycle-runtime-compose" => "androidx",
+      "androidx.media3:media3-exoplayer" => "androidx",
+      "org.jetbrains.kotlinx:kotlinx-coroutines-core" => "kotlinx",
+      "org.jetbrains.kotlinx:kotlinx-serialization-json" => "kotlinx",
+      "io.coil-kt.coil3:coil-compose" => "app-libraries",
+      "io.getstream:stream-webrtc-android" => "app-libraries",
+      "junit:junit" => "app-libraries",
+      "org.json:json" => "app-libraries"
+    }
+    expected_grouped.each do |dep, expected_group|
+      matched = matching_groups.call(dep)
+      unless matched == [expected_group]
+        errors << "dependabot.yml: routine dependency #{dep.inspect} expected group #{expected_group.inspect}, matched #{matched.inspect}"
+      end
+    end
+  end
+end
+
+# 2. Validate .github/rulesets/main-protection.json against workflows
+ruleset_path = File.join(repo_root, ".github", "rulesets", "main-protection.json")
+ruleset = JSON.parse(File.read(ruleset_path))
+
+errors << "main-protection.json: target must be branch" unless ruleset["target"] == "branch"
+errors << "main-protection.json: enforcement must be active" unless ruleset["enforcement"] == "active"
+errors << "main-protection.json: bypass_actors must be empty" unless ruleset["bypass_actors"] == []
+
+includes = ruleset.dig("conditions", "ref_name", "include") || []
+errors << "main-protection.json: ref_name.include must contain refs/heads/main" unless includes.include?("refs/heads/main")
+
+rules = ruleset["rules"] || []
+rule_types = rules.map { |r| r["type"] }
+%w[deletion non_fast_forward pull_request required_status_checks].each do |req_type|
+  errors << "main-protection.json: missing required rule #{req_type.inspect}" unless rule_types.include?(req_type)
+end
+
+rsc = rules.find { |r| r["type"] == "required_status_checks" }
+if rsc
+  params = rsc["parameters"] || {}
+  unless params["strict_required_status_checks_policy"] == true
+    errors << "main-protection.json: strict_required_status_checks_policy must be true"
+  end
+
+  workflow_job_names = []
+  %w[ci.yml opensim-live.yml].each do |wf_name|
+    wf = YAML.safe_load(File.read(File.join(repo_root, ".github", "workflows", wf_name)), permitted_classes: [Symbol], aliases: true)
+    (wf["jobs"] || {}).each_value do |job|
+      workflow_job_names << job["name"] if job.is_a?(Hash) && job["name"]
+    end
+  end
+
+  expected_contexts = [
+    "Core & MockGrid JVM Tests",
+    "Android App Unit Tests, Lint & Debug APK",
+    "OpenSim Live Gate"
+  ]
+  actual_contexts = (params["required_status_checks"] || []).map { |c| c["context"] }
+  unless actual_contexts.sort == expected_contexts.sort
+    errors << "main-protection.json: required_status_checks must be #{expected_contexts.inspect}, got #{actual_contexts.inspect}"
+  end
+  actual_contexts.each do |ctx|
+    unless workflow_job_names.include?(ctx)
+      errors << "main-protection.json: required status check #{ctx.inspect} does not match any job name in ci.yml/opensim-live.yml"
+    end
+  end
+end
+
+unless errors.empty?
+  errors.each { |e| STDERR.puts "check_repo_guardrails error: #{e}" }
+  exit 1
+end
+
+puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, and pre-push hook verified."
+' "$REPO_ROOT"

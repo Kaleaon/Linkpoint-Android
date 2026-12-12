@@ -8,7 +8,7 @@ set -euo pipefail
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 
-# 1. Verify required executable permissions, Git index modes, and SHA-pinned GitHub Actions workflows.
+# 1. Verify required executable permissions, Git index modes, SHA-pinned GitHub Actions workflows, Dependabot config, and branch ruleset guardrails.
 if ! test -x tools/ci/check_repo_guardrails.sh; then
     echo "pre-commit error: 'tools/ci/check_repo_guardrails.sh' is missing or not executable on disk." >&2
     echo "Fix with: chmod +x tools/ci/check_repo_guardrails.sh && git update-index --chmod=+x tools/ci/check_repo_guardrails.sh" >&2
