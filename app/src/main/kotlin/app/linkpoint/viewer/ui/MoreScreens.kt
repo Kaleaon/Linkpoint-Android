@@ -63,6 +63,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.linkpoint.core.ViewerIdentity
+import app.linkpoint.core.model.DisplayNameFormat
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.MuteType
@@ -909,6 +910,36 @@ internal fun SettingsScreen(
                 )
                 if (showAppearanceStudio) {
                     AppearanceBottomSheet(host = host, onDismiss = { showAppearanceStudio = false })
+                }
+            }
+            item(key = "settings_display_name_panel") {
+                val displayNameFormat by host.session.displayNameFormat.collectAsState()
+                val currentFormatLabel = stringResource(
+                    when (displayNameFormat) {
+                        DisplayNameFormat.DISPLAY_NAME_ONLY -> R.string.social_display_name_format_display_only
+                        DisplayNameFormat.DISPLAY_NAME_WITH_USERNAME -> R.string.social_display_name_format_display_and_username
+                        DisplayNameFormat.LEGACY_ONLY -> R.string.social_display_name_format_legacy_only
+                    },
+                )
+                ThemedToolPanel(
+                    title = stringResource(R.string.social_display_name_format_title),
+                    subtitle = currentFormatLabel,
+                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
+                    modifier = Modifier.testTag("settings_display_name_panel"),
+                ) {
+                    val options = listOf(
+                        DisplayNameFormat.DISPLAY_NAME_WITH_USERNAME to R.string.social_display_name_format_display_and_username,
+                        DisplayNameFormat.DISPLAY_NAME_ONLY to R.string.social_display_name_format_display_only,
+                        DisplayNameFormat.LEGACY_ONLY to R.string.social_display_name_format_legacy_only,
+                    )
+                    for ((fmt, labelRes) in options) {
+                        ThemedRadioRow(
+                            title = stringResource(labelRes),
+                            selected = displayNameFormat == fmt,
+                            onClick = { host.setDisplayNameFormat(fmt) },
+                            modifier = Modifier.testTag("settings_display_name_format_${fmt.name.lowercase()}"),
+                        )
+                    }
                 }
             }
             item(key = "settings_graphics_panel") {

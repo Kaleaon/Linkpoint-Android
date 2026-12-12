@@ -50,6 +50,44 @@ class MathTest {
     }
 
     @Test
+    fun quatSlerpHandlesMidpointHemisphereFlipAndSmallAngles() {
+        val a = Quat.IDENTITY
+        val b = Quat.aroundZ((PI / 2.0).toFloat())
+        val mid = Quat.slerp(a, b, 0.5f)
+        val expectedMid = Quat.aroundZ((PI / 4.0).toFloat())
+        assertEquals(expectedMid.x, mid.x, 1e-5f)
+        assertEquals(expectedMid.y, mid.y, 1e-5f)
+        assertEquals(expectedMid.z, mid.z, 1e-5f)
+        assertEquals(expectedMid.w, mid.w, 1e-5f)
+
+        // Negated target represents the same orientation; slerp must take shortest path.
+        val negatedB = Quat(-b.x, -b.y, -b.z, -b.w)
+        val midNeg = Quat.slerp(a, negatedB, 0.5f)
+        assertEquals(1f, kotlin.math.abs(midNeg.dot(expectedMid)), 1e-5f)
+
+        // Near-identical quaternions take the nlerp path cleanly and stay unit-length.
+        val tiny = Quat.aroundZ(1e-4f)
+        val nearMid = Quat.slerp(a, tiny, 0.5f)
+        assertEquals(1f, sqrt(nearMid.dot(nearMid)), 1e-6f)
+    }
+
+    @Test
+    fun quatStepAngularVelocityAdvancesAndPreservesUnitLength() {
+        var q = Quat.IDENTITY
+        val omega = Vec3(0f, 0f, (PI / 2.0).toFloat()) // 90 deg/s around +Z
+        repeat(100) {
+            q = q.stepAngularVelocity(omega, 0.01f)
+            assertEquals(1f, sqrt(q.dot(q)), 1e-5f)
+        }
+        val expected = Quat.aroundZ((PI / 2.0).toFloat())
+        assertEquals(1f, kotlin.math.abs(q.dot(expected)), 1e-4f)
+
+        // Zero dt or zero omega keeps orientation unchanged.
+        assertEquals(1f, kotlin.math.abs(expected.stepAngularVelocity(Vec3.ZERO, 0.5f).dot(expected)), 1e-6f)
+        assertEquals(1f, kotlin.math.abs(expected.stepAngularVelocity(omega, 0f).dot(expected)), 1e-6f)
+    }
+
+    @Test
     fun smoothstepEvaluatesCurveAndEqualEdgeGuard() {
         assertEquals(0f, smoothstep(0f, 1f, -0.5f), 1e-6f)
         assertEquals(0f, smoothstep(0f, 1f, 0f), 1e-6f)

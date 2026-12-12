@@ -313,12 +313,16 @@ class FilamentRendererSafetyTest {
     @Test
     fun `worldRenderer re-resolves resident textures before creating MaterialInstances`() {
         val worldSrc = readWorldFile("WorldRenderer.kt")
+        val normalized = worldSrc.replace(Regex("\\s+"), " ")
         val liveCallPattern = Regex(
             """instanceForWithLabel\(\s*o,\s*f,\s*liveTex,\s*pbr,\s*liveNormalTex,\s*liveMrTex,\s*liveEmissiveTex""",
         )
         assertTrue(
             "refreshTextures must re-resolve resident textures via peekResident before instanceForWithLabel",
-            worldSrc.contains("val liveTex = effectiveId?.let { gpuTextures.peekResident(it) } ?: tex") &&
+            normalized.contains("val liveTex = effectiveId?.let { gpuTextures.peekResident(it) } ?: tex") &&
+                normalized.contains("val liveNormalTex = normalId?.let { gpuTextures.peekResident(it) } ?: normalTex") &&
+                normalized.contains("val liveMrTex = mrId?.let { gpuTextures.peekResident(it) } ?: mrTex") &&
+                normalized.contains("val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it) } ?: emissiveTex") &&
                 liveCallPattern.containsMatchIn(worldSrc),
         )
     }
