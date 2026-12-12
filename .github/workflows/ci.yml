@@ -224,10 +224,11 @@ jobs:
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
-      - name: Run app unit tests, AAR metadata checks, Android Lint, and assemble debug & release APKs
+      - name: Run design token parity check, app unit tests, AAR metadata checks, Android Lint, and assemble debug & release APKs
         if: steps.changes.outputs.code == 'true'
         run: >-
           ./gradlew
+          :app:verifyDesignTokensParity
           :app:testDebugUnitTest
           :app:checkDebugAarMetadata
           :app:checkReleaseAarMetadata
