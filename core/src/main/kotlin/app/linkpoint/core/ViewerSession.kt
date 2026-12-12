@@ -16255,6 +16255,10 @@ class ViewerSession(
      * simulator confirms the transition.
      */
     fun setFlying(enabled: Boolean) {
+        if (enabled && _isSeated.value) {
+            _notices.tryEmit(ViewerNotice.Error("Stand up before flying"))
+            return
+        }
         if (enabled && !rlva.canFly()) {
             _notices.tryEmit(ViewerNotice.Error("Flying is restricted by RLVa"))
             return

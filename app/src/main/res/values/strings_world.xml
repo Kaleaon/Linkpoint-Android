@@ -389,6 +389,15 @@
     <string name="world_cam_section_adjust">Zoom &amp; Pitch</string>
     <string name="world_cam_section_hover">Hover Height</string>
     <string name="world_quick_prefs_thumbstick_section">Thumbstick Placement</string>
+    <string name="world_quick_prefs_joystick_horizontal_section">Joystick Horizontal</string>
+    <string name="world_joystick_mode_turn">Turn</string>
+    <string name="world_joystick_mode_strafe">Strafe</string>
+    <string name="world_always_run_on_cd">Always Run enabled. Tap to walk</string>
+    <string name="world_always_run_off_cd">Always Run disabled. Tap to run</string>
+    <string name="world_always_run_state_on">On</string>
+    <string name="world_always_run_state_off">Off</string>
+    <string name="world_joystick_mode_turn_cd">Joystick horizontal mode: Turn. Tap to switch to Strafe</string>
+    <string name="world_joystick_mode_strafe_cd">Joystick horizontal mode: Strafe. Tap to switch to Turn</string>
     <string name="world_movement_reveal_cd">Show movement pad</string>
     <string name="world_movement_hide_cd">Hide movement pad</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; environment edits locked by RLVa (@setenv=n)</string>
