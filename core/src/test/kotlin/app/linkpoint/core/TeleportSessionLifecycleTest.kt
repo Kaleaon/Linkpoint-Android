@@ -248,7 +248,7 @@ class TeleportSessionLifecycleTest {
         }
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val session = ViewerSession(http, scope)
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             val login = LoginResult(
                 agentId = sim.agent.toString(),
