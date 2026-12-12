@@ -7029,6 +7029,11 @@ class ViewerSession(
         c.send(Messages.agentSit(agentId, sessionId))
     }
 
+    private fun monotonicLatchDeadline(durationMs: Long): Long {
+        val deadline = monotonicClock() + durationMs
+        return if (deadline == 0L) 1L else deadline
+    }
+
     private fun standUpInternal() {
         lovense.onSafetyStop("Stand up")
         cancelPendingSit(stopWalkToSitAutoPilot = true)
@@ -7037,7 +7042,7 @@ class ViewerSession(
         pendingSitState = false
         pendingSitUntilMs = now + SIT_TRANSITION_GRACE_MS
         sitOnGroundLatchUntilMs = 0L
-        standUpLatchUntilMs = now + STAND_UP_LATCH_MS
+        standUpLatchUntilMs = monotonicLatchDeadline(STAND_UP_LATCH_MS)
         _isSeated.value = false
         _isGroundSitting.value = false
         if (_locomotion.value.isSeated || _locomotion.value.isGroundSitting) {
@@ -7076,7 +7081,7 @@ class ViewerSession(
         pendingSitState = true
         pendingSitUntilMs = now + SIT_TRANSITION_GRACE_MS
         standUpLatchUntilMs = 0L
-        sitOnGroundLatchUntilMs = now + SIT_ON_GROUND_LATCH_MS
+        sitOnGroundLatchUntilMs = monotonicLatchDeadline(SIT_ON_GROUND_LATCH_MS)
         _isSeated.value = true
         _isGroundSitting.value = true
         clearFlightState(clearPending = true)
@@ -16453,11 +16458,13 @@ class ViewerSession(
     }
 
     private fun effectiveControlFlags(): Long {
-        val now = clock()
+        val now = monotonicClock()
         var effectiveFlags = controlFlags
-        if (now < standUpLatchUntilMs) {
+        val standUpUntil = standUpLatchUntilMs
+        val sitOnGroundUntil = sitOnGroundLatchUntilMs
+        if (standUpUntil != 0L && now < standUpUntil) {
             effectiveFlags = effectiveFlags or AgentControl.STAND_UP
-        } else if (now < sitOnGroundLatchUntilMs) {
+        } else if (sitOnGroundUntil != 0L && now < sitOnGroundUntil) {
             effectiveFlags = effectiveFlags or AgentControl.SIT_ON_GROUND
         }
         val fireUp = pendingFireUpFlags
@@ -16543,9 +16550,8 @@ class ViewerSession(
                 _isGroundSitting.value = simGroundSitting
             } else if (now >= pendingSitUntilMs) {
                 pendingSitState = null
-                if (!simSeated) {
-                    standUpLatchUntilMs = 0L
-                }
+                standUpLatchUntilMs = 0L
+                sitOnGroundLatchUntilMs = 0L
                 if (!parented) {
                     _sitCamera.value = null
                 }
@@ -16555,6 +16561,9 @@ class ViewerSession(
         } else {
             if (!simSeated && standUpLatchUntilMs != 0L) {
                 standUpLatchUntilMs = 0L
+            }
+            if (simGroundSitting && sitOnGroundLatchUntilMs != 0L) {
+                sitOnGroundLatchUntilMs = 0L
             }
             if (!parented && _sitCamera.value != null) {
                 _sitCamera.value = null
@@ -16749,11 +16758,13 @@ class ViewerSession(
 
     internal fun agentUpdateDelayMs(): Long {
         val now = monotonicClock()
+        val standUpUntil = standUpLatchUntilMs
+        val sitOnGroundUntil = sitOnGroundLatchUntilMs
         return if (
             controlFlags != 0L ||
             _autoPilot.value !is AutoPilotState.Idle ||
-            now < standUpLatchUntilMs ||
-            now < sitOnGroundLatchUntilMs
+            (standUpUntil != 0L && now < standUpUntil) ||
+            (sitOnGroundUntil != 0L && now < sitOnGroundUntil)
         ) {
             AGENT_UPDATE_ACTIVE_MS
         } else {
