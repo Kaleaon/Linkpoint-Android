@@ -10,15 +10,16 @@ import java.util.concurrent.ConcurrentHashMap
 enum class RlvaOwnerVerificationMode {
     /** Only execute RLVa commands from objects owned by the local agent (default). */
     OWNER_ONLY,
+
     /** Allow commands from the local agent or explicitly trusted owner UUIDs. */
     TRUSTED_OWNERS,
+
     /** Disable the owner check so RLVa commands from any object are accepted. */
     ALLOW_ALL,
     ;
 
     companion object {
-        fun fromKey(raw: String?): RlvaOwnerVerificationMode =
-            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: OWNER_ONLY
+        fun fromKey(raw: String?): RlvaOwnerVerificationMode = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: OWNER_ONLY
     }
 }
 
@@ -98,6 +99,7 @@ class RlvaEngine(
     private val byObject = ConcurrentHashMap<UUID, MutableSet<String>>()
     private val objectNames = ConcurrentHashMap<UUID, String>()
     private val sphereParamsByObject = ConcurrentHashMap<UUID, RlvaVisionSphereState>()
+
     @Volatile private var trustedOwnerIds: Set<UUID> = emptySet()
 
     /** Snapshot of explicitly trusted foreign owner UUIDs (used when [ownerVerificationMode] is [RlvaOwnerVerificationMode.TRUSTED_OWNERS]). */
@@ -114,15 +116,16 @@ class RlvaEngine(
      */
     fun isAuthorizedOwner(ownerId: UUID, agentId: UUID): Boolean = when (ownerVerificationMode) {
         RlvaOwnerVerificationMode.ALLOW_ALL -> true
+
         RlvaOwnerVerificationMode.OWNER_ONLY ->
             ownerId != NULL_UUID && ownerId == agentId
+
         RlvaOwnerVerificationMode.TRUSTED_OWNERS ->
             ownerId != NULL_UUID && (ownerId == agentId || ownerId in trustedOwnerIds)
     }
 
     /** True if [rawMessage] looks like an RLVa owner-say command (`@cmd=param,...`). */
-    fun isRlvaCommand(rawMessage: String): Boolean =
-        rawMessage.length >= 2 && rawMessage[0] == '@'
+    fun isRlvaCommand(rawMessage: String): Boolean = rawMessage.length >= 2 && rawMessage[0] == '@'
 
     /**
      * Parse and apply one incoming RLVa command string (e.g. `@sit=n,tplm=n` or `@version=2222`).
@@ -162,15 +165,19 @@ class RlvaEngine(
                         }
                     }
                 }
+
                 "version" -> param.toIntOrNull()?.takeIf { it > 0 }?.let { ch ->
                     effects += RlvaEffect.ReplyOnChannel(ch, RLV_VERSION_STRING)
                 }
+
                 "versionnew" -> param.toIntOrNull()?.takeIf { it > 0 }?.let { ch ->
                     effects += RlvaEffect.ReplyOnChannel(ch, RLVA_VERSION_NEW_STRING)
                 }
+
                 "versionnum" -> param.toIntOrNull()?.takeIf { it > 0 }?.let { ch ->
                     effects += RlvaEffect.ReplyOnChannel(ch, RLVA_VERSION_NUM)
                 }
+
                 "getstatus" -> param.toIntOrNull()?.takeIf { it > 0 }?.let { ch ->
                     val filter = option.lowercase()
                     val list = byObject[objectId].orEmpty()
@@ -178,6 +185,7 @@ class RlvaEngine(
                         .sorted()
                     effects += RlvaEffect.ReplyOnChannel(ch, if (list.isEmpty()) "/" else "/" + list.joinToString("/"))
                 }
+
                 "getstatusall" -> param.toIntOrNull()?.takeIf { it > 0 }?.let { ch ->
                     val filter = option.lowercase()
                     val list = byObject.values.flatten().distinct()
@@ -185,6 +193,7 @@ class RlvaEngine(
                         .sorted()
                     effects += RlvaEffect.ReplyOnChannel(ch, if (list.isEmpty()) "/" else "/" + list.joinToString("/"))
                 }
+
                 "sit" -> {
                     if (param.equals("force", ignoreCase = true) && option.isNotEmpty()) {
                         runCatching { UUID.fromString(option) }.getOrNull()?.let { target ->
@@ -194,6 +203,7 @@ class RlvaEngine(
                         applyRestriction(objectId, behaviour, option, param)
                     }
                 }
+
                 "unsit" -> {
                     if (param.equals("force", ignoreCase = true)) {
                         effects += RlvaEffect.ForceUnsit
@@ -201,6 +211,7 @@ class RlvaEngine(
                         applyRestriction(objectId, behaviour, option, param)
                     }
                 }
+
                 "tpto" -> {
                     if (param.equals("force", ignoreCase = true) && option.isNotEmpty()) {
                         val parts = option.split('/').mapNotNull { it.toFloatOrNull() }
@@ -209,6 +220,7 @@ class RlvaEngine(
                         }
                     }
                 }
+
                 "setrot" -> {
                     if (param.equals("force", ignoreCase = true) && option.isNotEmpty()) {
                         option.toFloatOrNull()?.let { rad ->
@@ -216,15 +228,19 @@ class RlvaEngine(
                         }
                     }
                 }
+
                 "getinv" -> param.toIntOrNull()?.takeIf { it > 0 }?.let { ch ->
                     effects += RlvaEffect.QuerySharedFolder(channel = ch, subPath = option, includeWornState = false)
                 }
+
                 "getinvworn" -> param.toIntOrNull()?.takeIf { it > 0 }?.let { ch ->
                     effects += RlvaEffect.QuerySharedFolder(channel = ch, subPath = option, includeWornState = true)
                 }
+
                 "findfolder" -> param.toIntOrNull()?.takeIf { it > 0 }?.let { ch ->
                     effects += RlvaEffect.FindSharedFolder(channel = ch, criteria = option)
                 }
+
                 "attach" -> {
                     if (param.equals("force", ignoreCase = true)) {
                         effects += RlvaEffect.AttachSharedFolder(subPath = option, recursive = false, replaceExisting = true)
@@ -232,6 +248,7 @@ class RlvaEngine(
                         applyRestriction(objectId, behaviour, option, param)
                     }
                 }
+
                 "attachover" -> {
                     if (param.equals("force", ignoreCase = true)) {
                         effects += RlvaEffect.AttachSharedFolder(subPath = option, recursive = false, replaceExisting = false)
@@ -239,6 +256,7 @@ class RlvaEngine(
                         applyRestriction(objectId, "attach", option, param)
                     }
                 }
+
                 "attachall" -> {
                     if (param.equals("force", ignoreCase = true)) {
                         effects += RlvaEffect.AttachSharedFolder(subPath = option, recursive = true, replaceExisting = true)
@@ -246,6 +264,7 @@ class RlvaEngine(
                         applyRestriction(objectId, "attach", option, param)
                     }
                 }
+
                 "attachallover" -> {
                     if (param.equals("force", ignoreCase = true)) {
                         effects += RlvaEffect.AttachSharedFolder(subPath = option, recursive = true, replaceExisting = false)
@@ -253,6 +272,7 @@ class RlvaEngine(
                         applyRestriction(objectId, "attach", option, param)
                     }
                 }
+
                 "detach" -> {
                     if (param.equals("force", ignoreCase = true)) {
                         effects += RlvaEffect.DetachSharedFolder(subPath = option, recursive = false)
@@ -260,6 +280,7 @@ class RlvaEngine(
                         applyRestriction(objectId, behaviour, option, param)
                     }
                 }
+
                 "detachall" -> {
                     if (param.equals("force", ignoreCase = true)) {
                         effects += RlvaEffect.DetachSharedFolder(subPath = option, recursive = true)
@@ -267,9 +288,11 @@ class RlvaEngine(
                         applyRestriction(objectId, "detach", option, param)
                     }
                 }
+
                 "setsphere" -> {
                     handleSetSphereCommand(objectId, option, param)
                 }
+
                 "setsphere_distmin",
                 "setsphere_distmax",
                 "setsphere_valuemin",
@@ -279,6 +302,7 @@ class RlvaEngine(
                 -> {
                     handleSetSphereParam(objectId, behaviour, option, param)
                 }
+
                 else -> applyRestriction(objectId, behaviour, option, param)
             }
         }
@@ -298,6 +322,7 @@ class RlvaEngine(
                             distMinMeters = parts[0].coerceAtLeast(0f),
                             distMaxMeters = parts[1].coerceAtLeast(parts[0].coerceAtLeast(0f)),
                         )
+
                         parts.size == 1 -> updated = updated.copy(
                             distMaxMeters = parts[0].coerceAtLeast(0.1f),
                         )
@@ -305,6 +330,7 @@ class RlvaEngine(
                 }
                 sphereParamsByObject[objectId] = updated
             }
+
             "y", "rem" -> {
                 byObject[objectId]?.removeIf { it == "setsphere" || it.startsWith("setsphere:") }
                 if (byObject[objectId]?.isEmpty() == true) byObject.remove(objectId)
@@ -319,10 +345,15 @@ class RlvaEngine(
         val cur = sphereParamsByObject[objectId] ?: RlvaVisionSphereState(active = true)
         val updated = when (behaviour) {
             "setsphere_distmin" -> option.toFloatOrNull()?.let { cur.copy(distMinMeters = it.coerceAtLeast(0f)) } ?: cur
+
             "setsphere_distmax" -> option.toFloatOrNull()?.let { cur.copy(distMaxMeters = it.coerceAtLeast(0f)) } ?: cur
+
             "setsphere_valuemin" -> option.toFloatOrNull()?.let { cur.copy(valueMin = it.coerceIn(0f, 1f)) } ?: cur
+
             "setsphere_valuemax" -> option.toFloatOrNull()?.let { cur.copy(valueMax = it.coerceIn(0f, 1f)) } ?: cur
+
             "setsphere_mode" -> option.toIntOrNull()?.let { cur.copy(mode = it.coerceIn(0, 2)) } ?: cur
+
             "setsphere_tint" -> {
                 val rgb = option.split('/').mapNotNull { it.toFloatOrNull() }
                 if (rgb.size >= 3) {
@@ -335,6 +366,7 @@ class RlvaEngine(
                     cur
                 }
             }
+
             else -> cur
         }
         sphereParamsByObject[objectId] = updated
@@ -348,6 +380,7 @@ class RlvaEngine(
                 val set = byObject.computeIfAbsent(objectId) { ConcurrentHashMap.newKeySet() }
                 set += key
             }
+
             "y", "rem" -> {
                 byObject[objectId]?.remove(key)
                 if (byObject[objectId]?.isEmpty() == true) byObject.remove(objectId)
@@ -355,8 +388,7 @@ class RlvaEngine(
         }
     }
 
-    private fun normalizeOption(option: String): String =
-        option.trim().trim('/').lowercase()
+    private fun normalizeOption(option: String): String = option.trim().trim('/').lowercase()
 
     /** Remove all restrictions owned by a detached/deleted object. */
     fun releaseObject(objectId: UUID) {
@@ -395,14 +427,11 @@ class RlvaEngine(
     fun canUnsit(): Boolean = !isRestricted("unsit")
     fun canTeleportLandmark(): Boolean = !isRestricted("tplm")
     fun canTeleportLocation(): Boolean = !isRestricted("tploc")
-    fun canAcceptTeleportLure(senderId: UUID? = null): Boolean =
-        !isRestricted("tplure") || (senderId != null && hasException("tplure", senderId.toString()))
+    fun canAcceptTeleportLure(senderId: UUID? = null): Boolean = !isRestricted("tplure") || (senderId != null && hasException("tplure", senderId.toString()))
     fun canSendChat(channel: Int = 0): Boolean = if (channel == 0) !isRestricted("sendchat") else true
     fun canReceiveChat(): Boolean = !isRestricted("recvchat")
-    fun canSendIm(targetId: UUID? = null): Boolean =
-        !isRestricted("sendim") || (targetId != null && hasException("sendim", targetId.toString()))
-    fun canReceiveIm(senderId: UUID? = null): Boolean =
-        !isRestricted("recvim") || (senderId != null && hasException("recvim", senderId.toString()))
+    fun canSendIm(targetId: UUID? = null): Boolean = !isRestricted("sendim") || (targetId != null && hasException("sendim", targetId.toString()))
+    fun canReceiveIm(senderId: UUID? = null): Boolean = !isRestricted("recvim") || (senderId != null && hasException("recvim", senderId.toString()))
     fun canFly(): Boolean = !isRestricted("fly")
     fun canOpenInventory(): Boolean = !isRestricted("showinv")
     fun canOpenWorldMap(): Boolean = !isRestricted("showworldmap")
@@ -410,12 +439,9 @@ class RlvaEngine(
     fun canShowNames(): Boolean = !isRestricted("shownames") && !isRestricted("shownametags")
     fun canShowLocation(): Boolean = !isRestricted("showloc")
     fun canSetEnvironment(): Boolean = !isRestricted("setenv")
-    fun canDetach(attachPointName: String = ""): Boolean =
-        !isRestricted("detach") && (attachPointName.isEmpty() || !isRestricted("detach", attachPointName))
-    fun canAddOutfit(layerName: String = ""): Boolean =
-        !isRestricted("addoutfit") && (layerName.isEmpty() || !isRestricted("addoutfit", layerName))
-    fun canRemoveOutfit(layerName: String = ""): Boolean =
-        !isRestricted("remoutfit") && (layerName.isEmpty() || !isRestricted("remoutfit", layerName))
+    fun canDetach(attachPointName: String = ""): Boolean = !isRestricted("detach") && (attachPointName.isEmpty() || !isRestricted("detach", attachPointName))
+    fun canAddOutfit(layerName: String = ""): Boolean = !isRestricted("addoutfit") && (layerName.isEmpty() || !isRestricted("addoutfit", layerName))
+    fun canRemoveOutfit(layerName: String = ""): Boolean = !isRestricted("remoutfit") && (layerName.isEmpty() || !isRestricted("remoutfit", layerName))
     fun canModifyOutfit(): Boolean = canAddOutfit() && canRemoveOutfit()
 
     /** True if attaching items from `#RLV/<folderPath>` is permitted (respecting folder and ancestor locks). */
@@ -443,8 +469,7 @@ class RlvaEngine(
     }
 
     /** True if `#RLV/<folderPath>` has any active attach or detach folder lock. */
-    fun isFolderLocked(folderPath: String): Boolean =
-        !canAttachSharedFolder(folderPath) || !canDetachSharedFolder(folderPath)
+    fun isFolderLocked(folderPath: String): Boolean = !canAttachSharedFolder(folderPath) || !canDetachSharedFolder(folderPath)
 
     private fun isRestrictedExact(behaviour: String, option: String): Boolean {
         val normOpt = normalizeOption(option)
@@ -587,8 +612,7 @@ class RlvaEngine(
     }
 
     /** Visible (non-dot) direct child folders of [folderId], sorted alphabetically. */
-    fun visibleSharedSubfolders(inv: InventoryState, folderId: UUID): List<InventoryFolder> =
-        inv.children(folderId).filter { it.name.isNotBlank() && !it.name.startsWith(".") }
+    fun visibleSharedSubfolders(inv: InventoryState, folderId: UUID): List<InventoryFolder> = inv.children(folderId).filter { it.name.isNotBlank() && !it.name.startsWith(".") }
 
     /**
      * Format `#RLV` reply for `@getinv` or `@getinvworn` against [inv] and [wornItemIds].
@@ -608,13 +632,13 @@ class RlvaEngine(
             return children.joinToString(",") { it.name }
         }
         val selfMask = computeFolderWornMask(inv, target.id, wornItemIds)
-        val entries = ArrayList<String>(children.size + 1)
-        entries += "|$selfMask"
-        for (child in children) {
-            val childMask = computeFolderWornMask(inv, child.id, wornItemIds)
-            entries += "${child.name}|$childMask"
-        }
-        return entries.joinToString(",")
+        val childMasks = children.associate { it.name to computeFolderWornMask(inv, it.id, wornItemIds) }
+        return formatSharedFolderReply(
+            subFolderNames = children.map { it.name },
+            includeWornState = true,
+            selfWornMask = selfMask,
+            childWornMasks = childMasks,
+        )
     }
 
     /** Compute the 2-digit RLVa `@getinvworn` worn-state mask (`00`..`33`) for [folderId]. */
@@ -689,11 +713,10 @@ class RlvaEngine(
         return out
     }
 
-    private fun wearableOrAttachableItems(inv: InventoryState, folderId: UUID): List<InventoryItem> =
-        inv.items[folderId].orEmpty().filter { item ->
-            val eff = inv.effectiveAssetType(item)
-            eff == 5 || eff == 13 || eff == 6 || eff == 49
-        }
+    private fun wearableOrAttachableItems(inv: InventoryState, folderId: UUID): List<InventoryItem> = inv.items[folderId].orEmpty().filter { item ->
+        val eff = inv.effectiveAssetType(item)
+        eff == 5 || eff == 13 || eff == 6 || eff == 49
+    }
 
     private fun collectDescendantWearableItems(inv: InventoryState, folderId: UUID): List<InventoryItem> {
         val out = ArrayList<InventoryItem>()
@@ -734,12 +757,17 @@ class RlvaEngine(
     }
 
     /** Format `#RLV` folder responses for `@getinv` and `@getinvworn`. */
-    fun formatSharedFolderReply(subFolderNames: List<String>, includeWornState: Boolean): String {
+    fun formatSharedFolderReply(
+        subFolderNames: List<String>,
+        includeWornState: Boolean,
+        selfWornMask: String = "00",
+        childWornMasks: Map<String, String> = emptyMap(),
+    ): String {
         val clean = subFolderNames.map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith(".") }.sorted()
         return if (!includeWornState) {
             clean.joinToString(",")
         } else {
-            (listOf("|00") + clean.map { "$it|00" }).joinToString(",")
+            (listOf("|$selfWornMask") + clean.map { "$it|${childWornMasks[it] ?: "00"}" }).joinToString(",")
         }
     }
 

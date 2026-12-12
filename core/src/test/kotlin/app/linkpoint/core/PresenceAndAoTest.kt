@@ -13,10 +13,10 @@ import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.core.tools.PresenceAutoReplyPolicy
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
-import java.util.UUID
-import kotlin.random.Random
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.UUID
+import kotlin.random.Random
 
 class PresenceAndAoTest {
 
@@ -113,6 +113,31 @@ class PresenceAndAoTest {
         assertEquals(listOf(sit.assetId to false), u7)
         assertFalse(r7.enabled)
         assertNull(r7.playingAssetId)
+    }
+
+    @Test
+    fun `ClientAoController activates GROUND_SIT slot when ground-sitting even when isSeated is true`() {
+        val groundSit = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Ground Sit 1")
+        val sit = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Chair Sit 1")
+        val set = AoSet(
+            id = "set1",
+            name = "Default",
+            slots = mapOf(
+                AoSlot.SIT to listOf(sit),
+                AoSlot.GROUND_SIT to listOf(groundSit),
+            ),
+            overrideSits = false,
+        )
+        val profile = AoProfile(enabled = true, activeSetId = "set1", sets = listOf(set))
+        val controller = ClientAoController(random = Random(7))
+
+        val locomotion = AoLocomotionState(isSeated = true, isGroundSitting = true)
+        assertEquals(AoSlot.GROUND_SIT, locomotion.detectSlot())
+
+        val (updates, runtime) = controller.evaluate(profile, locomotion, nowMs = 2_000L)
+        assertEquals(listOf(groundSit.assetId to true), updates)
+        assertEquals(AoSlot.GROUND_SIT, runtime.detectedSlot)
+        assertEquals(groundSit.assetId, runtime.playingAssetId)
     }
 
     @Test

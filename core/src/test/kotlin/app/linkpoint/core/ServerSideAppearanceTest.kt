@@ -15,7 +15,9 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +35,19 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 class ServerSideAppearanceTest {
+
+    private fun simAgentWearablesUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        serialNum: Long,
+        wearables: List<WornWearable>,
+    ): Outgoing {
+        val w = WireWriter().uuid(agentId).uuid(sessionId).u32(serialNum).u8(wearables.size)
+        for (entry in wearables) {
+            w.uuid(entry.itemId).uuid(entry.assetId).u8(entry.wearableType.code and 0xFF)
+        }
+        return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true)
+    }
 
     private suspend fun <T> eventually(timeoutMs: Long = 3_000L, check: () -> T?): T {
         val deadline = System.currentTimeMillis() + timeoutMs
@@ -105,8 +120,7 @@ class ServerSideAppearanceTest {
         assertTrue("Caps.WANTED must request UpdateAvatarAppearance", "UpdateAvatarAppearance" in Caps.WANTED)
         var requestedCapNames: List<String> = emptyList()
         val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
             override suspend fun post(
                 url: String,
@@ -137,8 +151,7 @@ class ServerSideAppearanceTest {
         val fetchCount = AtomicInteger(0)
 
         val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
             override suspend fun post(
                 url: String,
@@ -152,6 +165,7 @@ class ServerSideAppearanceTest {
                     200,
                     Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/fetch")).toByteArray(),
                 )
+
                 "http://sim.test/fetch" -> {
                     val call = fetchCount.incrementAndGet()
                     val folderMap: Map<String, Any?> = if (call == 1) {
@@ -186,6 +200,7 @@ class ServerSideAppearanceTest {
                     }
                     HttpResponse(200, Llsd.toXml(mapOf("folders" to listOf(folderMap))).toByteArray())
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -301,8 +316,7 @@ class ServerSideAppearanceTest {
         val fetchCofCalls = AtomicInteger(0)
 
         val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
             override suspend fun post(
                 url: String,
@@ -322,6 +336,7 @@ class ServerSideAppearanceTest {
                         ),
                     ).toByteArray(),
                 )
+
                 url == "http://sim.test/fetch" -> {
                     val req = Llsd.parseXml(body).asLlsdMap()
                     val requestedId = ((req?.get("folders") as? List<*>)?.firstOrNull().asLlsdMap()?.get("folder_id") as? UUID) ?: cofId
@@ -379,6 +394,7 @@ class ServerSideAppearanceTest {
                         )
                     }
                 }
+
                 url.startsWith("http://sim.test/ais/category/$cofId?tid=") -> {
                     val nextVer = serverCofVersion.incrementAndGet()
                     val newLinkId = UUID.randomUUID().toString()
@@ -387,6 +403,7 @@ class ServerSideAppearanceTest {
                         """{"_embedded":{"links":[{"item_id":"$newLinkId"}]},"_updated_category_versions":{"$cofId":$nextVer}}""".toByteArray(),
                     )
                 }
+
                 url == "http://sim.test/ssa-bake" -> {
                     val map = Llsd.parseXml(body).asLlsdMap()
                     val postedVer = (map?.get("cof_version") as? Number)?.toInt() ?: -1
@@ -400,6 +417,7 @@ class ServerSideAppearanceTest {
                         HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
                     }
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
 
@@ -419,7 +437,9 @@ class ServerSideAppearanceTest {
                         """{"_updated_category_versions":{"$cofId":$nextVer}}""".toByteArray(),
                     )
                 }
+
                 method == "POST" -> post(url, body ?: ByteArray(0), contentType ?: "application/octet-stream", headers, timeoutMs, maxResponseBytes)
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -441,7 +461,7 @@ class ServerSideAppearanceTest {
 
                 // Seed base shape so mandatory bodypart exists
                 sim.inject(
-                    Messages.agentWearablesUpdate(
+                    simAgentWearablesUpdate(
                         agentId = sim.agent,
                         sessionId = UUID.randomUUID(),
                         serialNum = 1L,
@@ -495,8 +515,7 @@ class ServerSideAppearanceTest {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
             override suspend fun post(
                 url: String,
                 body: ByteArray,
@@ -512,8 +531,17 @@ class ServerSideAppearanceTest {
             val session = ViewerSession(fakeHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
+                eventually { sim.received.firstOrNull { it == Msg.AgentWearablesRequest } }
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = emptyList(),
+                    ),
+                )
                 val shirt = InventoryItem(UUID.randomUUID(), rootId, "T-Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
-                assertTrue(session.wearItem(shirt))
+                assertTrue(eventually { session.wearItem(shirt).takeIf { it } })
 
                 val wearingPkt = eventually { sim.receivedPackets.lastOrNull { it.first == Msg.AgentIsNowWearing } }
                 assertEquals(
@@ -542,8 +570,7 @@ class ServerSideAppearanceTest {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val fakeHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
             override suspend fun post(
                 url: String,
                 body: ByteArray,

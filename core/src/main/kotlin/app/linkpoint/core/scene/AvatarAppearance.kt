@@ -79,12 +79,10 @@ object AvatarTextureSlots {
         SKIRT_BAKED to listOf(SKIRT),
     )
 
-    fun isUnsetTexture(id: UUID): Boolean =
-        id == FaceAppearance.NULL_ID || id == IMG_DEFAULT_AVATAR
+    fun isUnsetTexture(id: UUID): Boolean = id == FaceAppearance.NULL_ID || id == IMG_DEFAULT_AVATAR
 
     /** True for built-in fully transparent textures (`IMG_INVISIBLE` and `IMG_TRANSPARENT`). */
-    fun isInvisibleTexture(id: UUID?): Boolean =
-        id == IMG_INVISIBLE || id == IMG_TRANSPARENT
+    fun isInvisibleTexture(id: UUID?): Boolean = id == IMG_INVISIBLE || id == IMG_TRANSPARENT
 }
 
 /**
@@ -103,16 +101,15 @@ data class AvatarAppearanceState(
     val animations: List<UUID> = emptyList(),
     val revision: Long = 0,
 ) {
-    override fun equals(other: Any?): Boolean =
-        other is AvatarAppearanceState &&
-            avatarId == other.avatarId &&
-            revision == other.revision &&
-            appearanceVersion == other.appearanceVersion &&
-            cofVersion == other.cofVersion &&
-            hoverHeight == other.hoverHeight &&
-            animations == other.animations &&
-            textureEntryBytes.contentEquals(other.textureEntryBytes) &&
-            visualParams.contentEquals(other.visualParams)
+    override fun equals(other: Any?): Boolean = other is AvatarAppearanceState &&
+        avatarId == other.avatarId &&
+        revision == other.revision &&
+        appearanceVersion == other.appearanceVersion &&
+        cofVersion == other.cofVersion &&
+        hoverHeight == other.hoverHeight &&
+        animations == other.animations &&
+        textureEntryBytes.contentEquals(other.textureEntryBytes) &&
+        visualParams.contentEquals(other.visualParams)
 
     override fun hashCode(): Int {
         var h = avatarId.hashCode()
@@ -258,6 +255,7 @@ object AvatarAppearanceResolver {
         val mergedDefault = when {
             !AvatarTextureSlots.isUnsetTexture(incoming.default.textureId) &&
                 AvatarTextureSlots.isUnsetTexture(previous.default.textureId) -> incoming.default
+
             else -> previous.default
         }
         val mergedFaces = HashMap<Int, FaceAppearance>()
@@ -319,10 +317,13 @@ object AvatarAnimations {
         UUID.fromString("b1709c8d-ecd3-54a1-4f28-d55ac0840782"), // ANIM_AGENT_SIT_FEMALE
         UUID.fromString("245f3c54-f1c0-bf2e-811f-4d8eed254016"), // ANIM_AGENT_SIT_GENERIC
     )
-    private val SIT_GROUND_IDS = setOf(
+    val SIT_GROUND_IDS = setOf(
         UUID.fromString("1c7600d6-661f-b87b-efe2-d7421eb93c86"), // ANIM_AGENT_SIT_GROUND
         UUID.fromString("a2e76fcd-9360-4f6d-a924-000000000003"), // ANIM_AGENT_SIT_GROUND_CONSTRAINED
     )
+
+    /** True when [activeAnimations] includes any simulator ground-sit animation. */
+    fun isGroundSitting(activeAnimations: Collection<UUID>): Boolean = activeAnimations.any { it in SIT_GROUND_IDS }
     private val FLY_IDS = setOf(
         UUID.fromString("aec4610c-757f-bc4e-c092-c6e9caf18daf"), // ANIM_AGENT_FLY
         UUID.fromString("2b5a38b2-5e00-3a97-a495-4c826bc443e6"), // ANIM_AGENT_FLYSLOW
@@ -362,7 +363,9 @@ object AvatarAnimations {
                     it in CROUCH_IDS ||
                     it in FALL_IDS
             }
-        ) return false
+        ) {
+            return false
+        }
         return null
     }
 

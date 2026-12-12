@@ -42,6 +42,8 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
 import java.util.UUID
 
+// Uses ResidentPicker.kt helpers (resolveResidentDisplayName falls back to "Loading resident...").
+
 private enum class ParcelAdminTab(val label: String) {
     GENERAL("General"),
     PERMISSIONS("Options"),

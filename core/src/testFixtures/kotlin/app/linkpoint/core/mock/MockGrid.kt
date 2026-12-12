@@ -64,6 +64,7 @@ class MockGrid(
     val touchesReceived = java.util.concurrent.CopyOnWriteArrayList<RecordedTouch>()
     val sitRequestsReceived = java.util.concurrent.CopyOnWriteArrayList<Pair<UUID, Vec3>>()
     val agentSitCount = java.util.concurrent.atomic.AtomicInteger()
+    val sitOnGroundCount = java.util.concurrent.atomic.AtomicInteger()
     val standUpCount = java.util.concurrent.atomic.AtomicInteger()
     val standUpPacketsSeen = java.util.concurrent.atomic.AtomicInteger()
     val controlFlagsReceived = java.util.concurrent.CopyOnWriteArrayList<Long>()
@@ -74,6 +75,10 @@ class MockGrid(
     @Volatile var pendingSitTargetId: UUID? = null
 
     @Volatile var seatedOnLocalId: Long = 0L
+
+    @Volatile var groundSeated: Boolean = false
+
+    @Volatile var holdGroundSitOnStandUp: Boolean = false
 
     /** Optional hook to customize the `AvatarSitResponse` sent for `AgentRequestSit` (return null to suppress response). */
     @Volatile var sitResponseProvider: ((UUID, Vec3) -> Incoming.AvatarSitResponse?)? = null
@@ -562,8 +567,8 @@ class MockGrid(
                         val folderId = r.uuid()
                         val transactionId = r.uuid()
                         val oldItemId = r.uuid()
-                        val assetType = r.u8()
-                        val invType = r.u8()
+                        val assetType = r.s8()
+                        val invType = r.s8()
                         val name = r.str1()
                         val description = r.str1()
                         if (replyToLinkInventoryItem) {
@@ -898,29 +903,42 @@ class MockGrid(
                         r.f32() // Far
                         val flags = r.u32()
                         if (flags != 0L) controlFlagsReceived += flags
-                        if ((flags and AgentControl.STAND_UP) != 0L && seatedOnLocalId != 0L) {
+                        if ((flags and AgentControl.SIT_ON_GROUND) != 0L && seatedOnLocalId == 0L && !groundSeated) {
+                            groundSeated = true
+                            sitOnGroundCount.incrementAndGet()
+                            sendAvatarAnimations(listOf(AvatarAnimations.SIT_GROUND_IDS.first()))
+                        }
+                        if ((flags and AgentControl.STAND_UP) != 0L && (seatedOnLocalId != 0L || groundSeated)) {
                             standUpPacketsSeen.incrementAndGet()
                             if (droppedStandUpPackets.get() < dropInitialStandUpPackets) {
                                 droppedStandUpPackets.incrementAndGet()
                                 continue
                             }
-                            seatedOnLocalId = 0L
-                            pendingSitTargetId = null
+                            val wasObjectSeated = seatedOnLocalId != 0L
+                            val wasGroundSeated = groundSeated
                             standUpCount.incrementAndGet()
-                            send(
-                                Msg.ObjectUpdate,
-                                ObjectPackets.full(
-                                    ObjectSpec(
-                                        localId = 40,
-                                        fullId = agent,
-                                        parent = 0L,
-                                        pcode = PCode.AVATAR,
-                                        position = Vec3(122f, 122f, height(122f, 122f) + 1f),
-                                        rotation = Quat.aroundZ(0.6f),
-                                        scale = Vec3(0.45f, 0.6f, 1.9f),
+                            if (wasObjectSeated) {
+                                seatedOnLocalId = 0L
+                                pendingSitTargetId = null
+                                send(
+                                    Msg.ObjectUpdate,
+                                    ObjectPackets.full(
+                                        ObjectSpec(
+                                            localId = 40,
+                                            fullId = agent,
+                                            parent = 0L,
+                                            pcode = PCode.AVATAR,
+                                            position = Vec3(122f, 122f, height(122f, 122f) + 1f),
+                                            rotation = Quat.aroundZ(0.6f),
+                                            scale = Vec3(0.45f, 0.6f, 1.9f),
+                                        ),
                                     ),
-                                ),
-                            )
+                                )
+                            }
+                            if (wasGroundSeated && !holdGroundSitOnStandUp) {
+                                groundSeated = false
+                                sendAvatarAnimations(emptyList())
+                            }
                         }
                     }
 
@@ -940,6 +958,16 @@ class MockGrid(
                 send(Msg.ImprovedTerseObjectUpdate, ObjectPackets.terse(ORBITER, Vec3(x, y, height(x, y) + 2.5f)))
             }
         }
+    }
+
+    /** Push an `AvatarAnimation` packet for the connected agent. */
+    fun sendAvatarAnimations(animations: List<UUID>) {
+        val w = WireWriter().uuid(agent).u8(animations.size)
+        animations.forEachIndexed { idx, animId ->
+            w.uuid(animId).s32(idx + 1)
+        }
+        w.u8(0).u8(0) // AnimationSourceList, PhysicalAvatarEventList
+        send(Msg.AvatarAnimation, w.toByteArray())
     }
 
     @Volatile private var scenarioDone = false

@@ -10,9 +10,9 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
+import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +25,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 class AgentWearablesAndCofSyncTest {
 
@@ -89,8 +91,7 @@ class AgentWearablesAndCofSyncTest {
         includeAis: Boolean,
         calls: MutableList<HttpCall>,
     ): Http = object : Http {
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-            request("GET", url, null, null, headers, timeoutMs)
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs)
 
         override suspend fun post(
             url: String,
@@ -119,6 +120,7 @@ class AgentWearablesAndCofSyncTest {
                     }
                     HttpResponse(200, Llsd.toXml(caps).toByteArray())
                 }
+
                 url == "http://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
@@ -155,6 +157,7 @@ class AgentWearablesAndCofSyncTest {
                                 "asset_id" to attachObjAssetId,
                             ),
                         )
+
                         cofId -> listOf(
                             mapOf(
                                 "item_id" to UUID.fromString("33333333-0000-4000-8000-000000000001"),
@@ -167,6 +170,7 @@ class AgentWearablesAndCofSyncTest {
                                 "linked_id" to shirtItemId,
                             ),
                         )
+
                         else -> emptyList()
                     }
                     val resp = mapOf(
@@ -180,13 +184,16 @@ class AgentWearablesAndCofSyncTest {
                     )
                     HttpResponse(200, Llsd.toXml(resp).toByteArray())
                 }
+
                 url.startsWith("http://sim.test/ais/category/") && method == "POST" -> {
                     val createdLinkId = UUID.randomUUID().toString()
                     HttpResponse(200, """{"_embedded":{"links":[{"item_id":"$createdLinkId"}]}}""".toByteArray())
                 }
+
                 url.startsWith("http://sim.test/ais/item/") && method == "DELETE" -> {
                     HttpResponse(200, ByteArray(0))
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -215,6 +222,19 @@ class AgentWearablesAndCofSyncTest {
         throw AssertionError("Timed out waiting for condition")
     }
 
+    private fun simAgentWearablesUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        serialNum: Long,
+        wearables: List<WornWearable>,
+    ): Outgoing {
+        val w = WireWriter().uuid(agentId).uuid(sessionId).u32(serialNum).u8(wearables.size)
+        for (entry in wearables) {
+            w.uuid(entry.itemId).uuid(entry.assetId).u8(entry.wearableType.code and 0xFF)
+        }
+        return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true)
+    }
+
     @Test
     fun inboundAgentWearablesUpdatePopulatesWornWearablesAndIgnoresNullSlots() = runBlocking {
         FakeSim().use { sim ->
@@ -226,7 +246,7 @@ class AgentWearablesAndCofSyncTest {
                 eventually { sim.received.firstOrNull { it == Msg.AgentWearablesRequest } }
 
                 sim.inject(
-                    Messages.agentWearablesUpdate(
+                    simAgentWearablesUpdate(
                         agentId = sim.agent,
                         sessionId = UUID.randomUUID(),
                         serialNum = 7L,
@@ -266,7 +286,7 @@ class AgentWearablesAndCofSyncTest {
 
                 // Seed base mandatory body parts from simulator
                 sim.inject(
-                    Messages.agentWearablesUpdate(
+                    simAgentWearablesUpdate(
                         agentId = sim.agent,
                         sessionId = UUID.randomUUID(),
                         serialNum = 5L,
@@ -361,7 +381,7 @@ class AgentWearablesAndCofSyncTest {
 
                 // Seed initial wearables: 4 mandatory body parts + an old shirt
                 sim.inject(
-                    Messages.agentWearablesUpdate(
+                    simAgentWearablesUpdate(
                         agentId = sim.agent,
                         sessionId = UUID.randomUUID(),
                         serialNum = 2L,
@@ -428,6 +448,15 @@ class AgentWearablesAndCofSyncTest {
             try {
                 session.connect(buildLogin(sim))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId)),
+                    ),
+                )
+                eventually { session.wornWearables.value.takeIf { it.size == 1 } }
 
                 val jacket = InventoryItem(
                     id = jacketItemId,

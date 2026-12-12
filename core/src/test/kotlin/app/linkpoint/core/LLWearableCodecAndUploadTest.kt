@@ -20,9 +20,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableSaleInfo
-import java.nio.file.Files
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,6 +33,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.nio.file.Files
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 class LLWearableCodecAndUploadTest {
 
@@ -495,8 +495,7 @@ class LLWearableCodecAndUploadTest {
     ): Http = object : Http {
         private var lastNewFileMeta = ""
 
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-            request("GET", url, null, null, headers, timeoutMs)
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs)
 
         override suspend fun post(
             url: String,
@@ -529,18 +528,22 @@ class LLWearableCodecAndUploadTest {
                     }
                     HttpResponse(200, Llsd.toXml(caps).toByteArray())
                 }
+
                 url.startsWith("http://sim.test/asset?") -> {
                     val query = url.substringAfter("?")
                     val bytes = assets[query]
                     if (bytes != null) HttpResponse(200, bytes) else HttpResponse(404, ByteArray(0))
                 }
+
                 url == "http://sim.test/update-wearable" -> {
                     HttpResponse(200, Llsd.toXml(mapOf("uploader" to "http://sim.test/upload-wearable-bin")).toByteArray())
                 }
+
                 url == "http://sim.test/upload-wearable-bin" -> {
                     val newAsset = onUpdateUpload(body ?: ByteArray(0))
                     HttpResponse(200, Llsd.toXml(mapOf("state" to "complete", "new_asset" to newAsset)).toByteArray())
                 }
+
                 url == "http://sim.test/new-file" -> {
                     lastNewFileMeta = body?.toString(Charsets.UTF_8).orEmpty()
                     HttpResponse(
@@ -548,6 +551,7 @@ class LLWearableCodecAndUploadTest {
                         Llsd.toXml(mapOf("state" to "upload", "uploader" to "http://sim.test/upload-new-file-bin")).toByteArray(),
                     )
                 }
+
                 url == "http://sim.test/upload-new-file-bin" -> {
                     val (newItem, newAsset) = onNewFileUpload(lastNewFileMeta, body ?: ByteArray(0))
                     HttpResponse(
@@ -561,6 +565,7 @@ class LLWearableCodecAndUploadTest {
                         ).toByteArray(),
                     )
                 }
+
                 url == "http://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
@@ -595,6 +600,7 @@ class LLWearableCodecAndUploadTest {
                                 ),
                             ),
                         )
+
                         else -> emptyList()
                     }
                     HttpResponse(
@@ -612,20 +618,18 @@ class LLWearableCodecAndUploadTest {
                         ).toByteArray(),
                     )
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
     }
 
     private fun sendAgentWearablesUpdate(sim: FakeSim, wearables: List<WornWearable>) {
-        sim.inject(
-            Messages.agentWearablesUpdate(
-                agentId = sim.agent,
-                sessionId = UUID.randomUUID(),
-                serialNum = 1L,
-                wearables = wearables,
-            ),
-        )
+        val w = WireWriter().uuid(sim.agent).uuid(UUID.randomUUID()).u32(1L).u8(wearables.size)
+        for (entry in wearables) {
+            w.uuid(entry.itemId).uuid(entry.assetId).u8(entry.wearableType.code and 0xFF)
+        }
+        sim.inject(Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true))
     }
 
     private fun sendAvatarAppearance(

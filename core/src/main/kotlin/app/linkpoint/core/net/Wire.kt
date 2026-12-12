@@ -27,6 +27,7 @@ object Msg {
     val OpenCircuit = fixed(0xFC)
     val StartPingCheck = high(1)
     val CompletePingCheck = high(2)
+
     /** GenericStreamingMessage: High 31, Trusted, Unencoded (message_template.msg L5860–5877, pinned cf58687). Method U16 + Data Variable 2; only method 0x4175 (GLTF material override) is handled. */
     val GenericStreamingMessage = high(31)
     val AgentUpdate = high(4)
@@ -41,8 +42,10 @@ object Msg {
     val KillObject = high(16)
     val SendXferPacket = high(18)
     val ConfirmXferPacket = high(19)
+
     /** AvatarAnimation: High 20, Trusted, Zerocoded (message_template.msg). Active animation UUIDs for an avatar. */
     val AvatarAnimation = high(20)
+
     /** AvatarSitResponse: High 21, Trusted, Zerocoded (message_template.msg). Simulator approval/rejection and camera offsets for AgentRequestSit. */
     val AvatarSitResponse = high(21)
     val ParcelProperties = high(23)
@@ -53,8 +56,10 @@ object Msg {
     val RequestObjectPropertiesFamily = medium(5)
     val CoarseLocationUpdate = medium(6)
     val CrossedRegion = medium(7)
+
     /** ObjectProperties: Medium 9, Trusted, Zerocoded (message_template.msg). Full per-prim metadata returned for selected objects. */
     val ObjectProperties = medium(9)
+
     /** ObjectPropertiesFamily: Medium 10, Trusted, Zerocoded (message_template.msg). Simulator reply with object name, description, owner, and group. */
     val ObjectPropertiesFamily = medium(10)
     val AttachedSound = medium(13)
@@ -95,6 +100,7 @@ object Msg {
     val ChatFromViewer = low(80)
     val AgentThrottle = low(81)
     val AgentSetAppearance = low(84)
+
     /** RebakeAvatarTextures: Low 87, Trusted, Unencoded (message_template.msg). Simulator request to rebake a specific baked texture UUID. */
     val RebakeAvatarTextures = low(87)
     val SetAlwaysRun = low(88)
@@ -118,19 +124,24 @@ object Msg {
     val ObjectGrabUpdate = low(118)
     val ObjectDeGrab = low(119)
     val ModifyLand = low(124)
+
     /** AlertMessage: Low 134, Trusted, Unencoded (message_template.msg). Simulator broadcast or region alert. */
     val AlertMessage = low(134)
+
     /** AgentAlertMessage: Low 135, Trusted, Unencoded (message_template.msg). Targeted alert for a single agent with modal flag. */
     val AgentAlertMessage = low(135)
+
     /** MeanCollisionAlert: Low 136, Trusted, Zerocoded (message_template.msg). Reports avatar bumps, pushes, and object collisions. */
     val MeanCollisionAlert = low(136)
     val ChatFromSimulator = low(139)
     val RegionHandshake = low(148)
     val RegionHandshakeReply = low(149)
+
     /** SimulatorViewerTimeMessage: Low 150, Trusted, Unencoded (scripts/messages/message_template.msg:3440-3453, pinned cf58687). A single TimeInfo block, no AgentData. */
     val SimulatorViewerTime = low(150)
     val RequestXfer = low(156)
     val AbortXfer = low(157)
+
     /** AvatarAppearance: Low 158, Trusted, Zerocoded (message_template.msg). Baked TextureEntry, visual shape params, and hover offset for an avatar. */
     val AvatarAppearance = low(158)
     val RequestPayPrice = low(161)
@@ -138,6 +149,7 @@ object Msg {
     val KickUser = low(163)
     val AvatarPropertiesRequest = low(169)
     val AvatarPropertiesReply = low(171)
+
     /** AvatarGroupsReply: Low 173, Trusted, Zerocoded (message_template.msg). Public groups shown on a resident profile. */
     val AvatarGroupsReply = low(173)
     val AvatarPropertiesUpdate = low(174)
@@ -151,6 +163,7 @@ object Msg {
     val PickDelete = low(186)
     val ScriptQuestion = low(188)
     val ScriptAnswerYes = low(189)
+
     /** LoadURL: Low 194, Trusted, Zerocoded (message_template.msg). An object script's llLoadURL web link prompt. */
     val LoadURL = low(194)
     val ParcelPropertiesUpdate = low(198)
@@ -229,6 +242,7 @@ object Msg {
     val AgentWearablesUpdate = low(382)
     val AgentIsNowWearing = low(383)
     val AgentCachedTexture = low(384)
+
     /** AgentCachedTextureResponse: Low 385, Trusted, Zerocoded (message_template.msg). Simulator reply with cached baked texture UUIDs per bake index. */
     val AgentCachedTextureResponse = low(385)
     val AgentDataUpdateRequest = low(386)
@@ -243,10 +257,13 @@ object Msg {
     val ParcelMediaCommandMessage = low(419)
     val ParcelMediaUpdate = low(420)
     val LinkInventoryItem = low(429)
+
     /** ScriptDialog: Low 190, Trusted, Zerocoded (message_template.msg). An object's llDialog / llTextBox prompt. Low 430 is LargeGenericMessage, not this. */
     val ScriptDialog = low(190)
+
     /** ScriptDialogReply: Low 191, NotTrusted, Zerocoded (message_template.msg). The viewer's answer to a [ScriptDialog]. Low 431 is ObjectBypassModUpdate, not this. */
     val ScriptDialogReply = low(191)
+
     /**
      * LargeGenericMessage: Low 430, NotTrusted, Unencoded, UDPDeprecated (message_template.msg).
      * Reserved so 430 can never be re-assigned to ScriptDialog (F393.1) — the trunk shipped
@@ -254,6 +271,7 @@ object Msg {
      * Unimplemented in the trunk.
      */
     val LargeGenericMessage = low(430)
+
     /**
      * ObjectBypassModUpdate: Low 431, NotTrusted, Zerocoded (message_template.msg).
      * Reserved so 431 can never be re-assigned to ScriptDialogReply (F393.1). Unimplemented.
@@ -280,12 +298,20 @@ object PacketCodec {
         var f = flags and PacketFlags.ZEROCODE.inv() and PacketFlags.ACK.inv()
         if (appendedAcks.isNotEmpty()) f = f or PacketFlags.ACK
         out.write(f)
-        out.write(sequence ushr 24); out.write(sequence ushr 16); out.write(sequence ushr 8); out.write(sequence)
+        out.write(sequence ushr 24)
+        out.write(sequence ushr 16)
+        out.write(sequence ushr 8)
+        out.write(sequence)
         out.write(0) // no extra header
         writeMessageNumber(out, messageId)
         out.write(body)
         if (appendedAcks.isNotEmpty()) {
-            for (a in appendedAcks) { out.write(a ushr 24); out.write(a ushr 16); out.write(a ushr 8); out.write(a) }
+            for (a in appendedAcks) {
+                out.write(a ushr 24)
+                out.write(a ushr 16)
+                out.write(a ushr 8)
+                out.write(a)
+            }
             out.write(appendedAcks.size)
         }
         return out.toByteArray()
@@ -296,7 +322,10 @@ object PacketCodec {
         val num = ByteArrayOutputStream().also { writeMessageNumber(it, messageId) }.toByteArray()
         val out = ByteArrayOutputStream()
         out.write((flags or PacketFlags.ZEROCODE) and PacketFlags.ACK.inv())
-        out.write(sequence ushr 24); out.write(sequence ushr 16); out.write(sequence ushr 8); out.write(sequence)
+        out.write(sequence ushr 24)
+        out.write(sequence ushr 16)
+        out.write(sequence ushr 8)
+        out.write(sequence)
         out.write(0)
         out.write(zeroEncode(num + body))
         return out.toByteArray()
@@ -316,8 +345,10 @@ object PacketCodec {
             require(end - count * 4 >= HEADER + extra) { "Bad appended ack count" }
             for (i in 0 until count) {
                 val at = end - (count - i) * 4
-                acks.add(((data[at].toInt() and 0xFF) shl 24) or ((data[at + 1].toInt() and 0xFF) shl 16) or
-                    ((data[at + 2].toInt() and 0xFF) shl 8) or (data[at + 3].toInt() and 0xFF))
+                acks.add(
+                    ((data[at].toInt() and 0xFF) shl 24) or ((data[at + 1].toInt() and 0xFF) shl 16) or
+                        ((data[at + 2].toInt() and 0xFF) shl 8) or (data[at + 3].toInt() and 0xFF),
+                )
             }
             end -= count * 4
         }
@@ -330,23 +361,45 @@ object PacketCodec {
 
     private fun writeMessageNumber(out: ByteArrayOutputStream, id: Int) {
         when {
-            (id ushr 8) == 0xFFFFFF -> { out.write(0xFF); out.write(0xFF); out.write(0xFF); out.write(id and 0xFF) }
-            (id ushr 16) == 0xFFFF -> { out.write(0xFF); out.write(0xFF); out.write((id ushr 8) and 0xFF); out.write(id and 0xFF) }
-            (id ushr 8) == 0xFF -> { out.write(0xFF); out.write(id and 0xFF) }
+            (id ushr 8) == 0xFFFFFF -> {
+                out.write(0xFF)
+                out.write(0xFF)
+                out.write(0xFF)
+                out.write(id and 0xFF)
+            }
+
+            (id ushr 16) == 0xFFFF -> {
+                out.write(0xFF)
+                out.write(0xFF)
+                out.write((id ushr 8) and 0xFF)
+                out.write(id and 0xFF)
+            }
+
+            (id ushr 8) == 0xFF -> {
+                out.write(0xFF)
+                out.write(id and 0xFF)
+            }
+
             else -> out.write(id and 0xFF)
         }
     }
 
     private fun readMessageNumber(p: ByteArray): Pair<Int, Int> {
-        fun b(i: Int): Int { require(i < p.size) { "Truncated message number" }; return p[i].toInt() and 0xFF }
+        fun b(i: Int): Int {
+            require(i < p.size) { "Truncated message number" }
+            return p[i].toInt() and 0xFF
+        }
         val b0 = b(0)
         if (b0 != 0xFF) return b0 to 1
         val b1 = b(1)
         if (b1 != 0xFF) return (0xFF00 or b1) to 2
         val b2 = b(2)
         val b3 = b(3)
-        return if (b2 == 0xFF) ((0xFFFFFF00L or b3.toLong()).toInt() to 4)
-        else ((0xFFFF0000L or ((b2 shl 8) or b3).toLong()).toInt() to 4)
+        return if (b2 == 0xFF) {
+            ((0xFFFFFF00L or b3.toLong()).toInt() to 4)
+        } else {
+            ((0xFFFF0000L or ((b2 shl 8) or b3).toLong()).toInt() to 4)
+        }
     }
 
     fun zeroDecode(src: ByteArray, from: Int, to: Int): ByteArray {
@@ -358,7 +411,9 @@ object PacketCodec {
                 // A zero is followed by a repeat count; a missing count means one zero.
                 val n = if (i < to) src[i++].toInt() and 0xFF else 1
                 repeat(n) { out.write(0) }
-            } else out.write(b.toInt())
+            } else {
+                out.write(b.toInt())
+            }
         }
         return out.toByteArray()
     }
@@ -369,9 +424,15 @@ object PacketCodec {
         while (i < src.size) {
             if (src[i].toInt() == 0) {
                 var run = 0
-                while (i < src.size && src[i].toInt() == 0 && run < 255) { run++; i++ }
-                out.write(0); out.write(run)
-            } else out.write(src[i++].toInt())
+                while (i < src.size && src[i].toInt() == 0 && run < 255) {
+                    run++
+                    i++
+                }
+                out.write(0)
+                out.write(run)
+            } else {
+                out.write(src[i++].toInt())
+            }
         }
         return out.toByteArray()
     }
@@ -382,7 +443,10 @@ class WireWriter {
     private val out = ByteArrayOutputStream()
     fun u8(v: Int) = apply { out.write(v and 0xFF) }
     fun bool(v: Boolean) = u8(if (v) 1 else 0)
-    fun u16(v: Int) = apply { out.write(v and 0xFF); out.write((v ushr 8) and 0xFF) }
+    fun u16(v: Int) = apply {
+        out.write(v and 0xFF)
+        out.write((v ushr 8) and 0xFF)
+    }
     fun s16(v: Int) = u16(v)
     fun u32(v: Long) = apply { for (s in 0..24 step 8) out.write(((v ushr s) and 0xFF).toInt()) }
     fun s32(v: Int) = u32(v.toLong() and 0xFFFFFFFFL)
@@ -394,17 +458,69 @@ class WireWriter {
         for (s in 56 downTo 0 step 8) out.write(((v.mostSignificantBits ushr s) and 0xFF).toInt())
         for (s in 56 downTo 0 step 8) out.write(((v.leastSignificantBits ushr s) and 0xFF).toInt())
     }
-    fun vec3(x: Float, y: Float, z: Float) = apply { f32(x); f32(y); f32(z) }
-    fun vec3d(x: Double, y: Double, z: Double) = apply { f64(x); f64(y); f64(z) }
+    fun vec3(x: Float, y: Float, z: Float) = apply {
+        f32(x)
+        f32(y)
+        f32(z)
+    }
+    fun vec3d(x: Double, y: Double, z: Double) = apply {
+        f64(x)
+        f64(y)
+        f64(z)
+    }
+
     /** A packed quaternion: x, y, z only; w is implied. */
     fun quat(x: Float, y: Float, z: Float) = vec3(x, y, z)
     fun bytes(b: ByteArray) = apply { out.write(b) }
+
     /** Variable field with a 1-byte length. Text is NUL-terminated, as the simulator expects. */
-    fun str1(s: String) = apply { val b = s.toByteArray(Charsets.UTF_8) + 0; require(b.size <= 255) { "Text too long" }; u8(b.size); out.write(b) }
-    fun str2(s: String) = apply { val b = s.toByteArray(Charsets.UTF_8) + 0; require(b.size <= 65535) { "Text too long" }; u16(b.size); out.write(b) }
-    fun bin1(b: ByteArray) = apply { require(b.size <= 255); u8(b.size); out.write(b) }
-    fun bin2(b: ByteArray) = apply { require(b.size <= 65535); u16(b.size); out.write(b) }
+    fun str1(s: String) = apply {
+        val b = s.toByteArray(Charsets.UTF_8) + 0
+        require(b.size <= 255) { "Text too long" }
+        u8(b.size)
+        out.write(b)
+    }
+    fun str2(s: String) = apply {
+        val b = s.toByteArray(Charsets.UTF_8) + 0
+        require(b.size <= 65535) { "Text too long" }
+        u16(b.size)
+        out.write(b)
+    }
+    fun bin1(b: ByteArray) = apply {
+        require(b.size <= 255)
+        u8(b.size)
+        out.write(b)
+    }
+    fun bin2(b: ByteArray) = apply {
+        require(b.size <= 65535)
+        u16(b.size)
+        out.write(b)
+    }
     fun toByteArray(): ByteArray = out.toByteArray()
+}
+
+/**
+ * Truncate [s] so its UTF-8 encoding is at most [maxBytes] bytes without splitting
+ * any multi-byte UTF-8 code point or UTF-16 surrogate pair.
+ */
+fun truncateUtf8Bytes(s: String, maxBytes: Int = 254): String {
+    require(maxBytes >= 0) { "maxBytes must be non-negative" }
+    if (s.isEmpty() || maxBytes == 0) return ""
+    var bytes = 0
+    var i = 0
+    while (i < s.length) {
+        val cp = s.codePointAt(i)
+        val cpBytes = when {
+            cp <= 0x7F -> 1
+            cp <= 0x7FF -> 2
+            cp <= 0xFFFF -> 3
+            else -> 4
+        }
+        if (bytes + cpBytes > maxBytes) break
+        bytes += cpBytes
+        i += Character.charCount(cp)
+    }
+    return if (i == s.length) s else s.substring(0, i)
 }
 
 /** Little-endian field reader for message bodies. Throws [IllegalArgumentException] on truncated data. */
@@ -427,7 +543,8 @@ class WireReader(bytes: ByteArray) {
     fun f32() = guard(4) { buf.float }
     fun f64() = guard(8) { buf.double }
     fun uuid(): UUID = guard(16) {
-        var msb = 0L; var lsb = 0L
+        var msb = 0L
+        var lsb = 0L
         repeat(8) { msb = (msb shl 8) or (buf.get().toLong() and 0xFF) }
         repeat(8) { lsb = (lsb shl 8) or (buf.get().toLong() and 0xFF) }
         UUID(msb, lsb)
@@ -439,10 +556,15 @@ class WireReader(bytes: ByteArray) {
     fun str2(): String = text(bytes(u16()))
     fun bin1(): ByteArray = bytes(u8())
     fun bin2(): ByteArray = bytes(u16())
+
     /** IPADDR fields are 4 bytes in network order. */
     fun ipv4(): String = bytes(4).joinToString(".") { (it.toInt() and 0xFF).toString() }
+
     /** IPPORT fields are 2 bytes in network order. */
-    fun port(): Int { val b = bytes(2); return ((b[0].toInt() and 0xFF) shl 8) or (b[1].toInt() and 0xFF) }
+    fun port(): Int {
+        val b = bytes(2)
+        return ((b[0].toInt() and 0xFF) shl 8) or (b[1].toInt() and 0xFF)
+    }
 
     private fun text(b: ByteArray): String {
         var end = b.size
@@ -472,6 +594,7 @@ object AgentControl {
     const val STAND_UP = 0x10000L
     const val SIT_ON_GROUND = 0x20000L
     const val MOUSELOOK = 0x40000L
+
     /** Brief forward nudge (1 << 19). Note: Always-Run is toggled via Msg.SetAlwaysRun (Low 88), not a ControlFlags bit. */
     const val NUDGE_AT_POS = 0x80000L
     const val NUDGE_AT_NEG = 0x100000L

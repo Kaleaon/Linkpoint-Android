@@ -241,7 +241,6 @@ class ViewportTouchController(
         }
         return true
     }
-
     companion object {
         private const val MIN_PINCH_RATIO = 0.05f
         private const val MOUSELOOK_EXIT_THRESHOLD_METERS = 0.2f

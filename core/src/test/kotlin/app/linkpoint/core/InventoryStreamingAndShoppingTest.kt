@@ -14,8 +14,6 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.Vec3
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,6 +29,8 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 class InventoryStreamingAndShoppingTest {
 
@@ -142,10 +142,11 @@ class InventoryStreamingAndShoppingTest {
         // RezData
         assertEquals(Messages.NULL_UUID, r.uuid()) // FromTaskID
         assertEquals(1, r.u8()) // BypassRaycast
-        r.vec3(); r.vec3() // RayStart, RayEnd
+        r.vec3()
+        r.vec3() // RayStart, RayEnd
         assertEquals(Messages.NULL_UUID, r.uuid()) // RayTargetID
         assertEquals(0, r.u8()) // RayEndIsIntersection
-        assertEquals(1, r.u8()) // RezSelected
+        assertEquals(0, r.u8()) // RezSelected
         assertEquals(0, r.u8()) // RemoveItem
         assertEquals(0x10L, r.u32()) // ItemFlags
         assertEquals(0x00008000L, r.u32()) // RezData GroupMask
@@ -163,7 +164,9 @@ class InventoryStreamingAndShoppingTest {
         assertEquals(0L, r.u32()) // EveryoneMask
         assertEquals(0x00008000L, r.u32()) // NextOwnerMask
         assertFalse(r.bool()) // GroupOwned
-        assertEquals(assetId, r.uuid()) // TransactionID
+        val txId = r.uuid() // TransactionID
+        assertNotEquals(Messages.NULL_UUID, txId)
+        assertNotEquals(assetId, txId)
         assertEquals(6, r.u8()) // Type
         assertEquals(6, r.u8()) // InvType
         assertEquals(0x10L, r.u32()) // Flags
@@ -290,11 +293,9 @@ class InventoryStreamingAndShoppingTest {
         val httpCalls = CopyOnWriteArrayList<String>()
 
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                request("GET", url, null, null, headers, timeoutMs)
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
 
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                request("POST", url, body, contentType, headers, timeoutMs)
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
 
             override suspend fun request(
                 method: String,
@@ -316,6 +317,7 @@ class InventoryStreamingAndShoppingTest {
                             ),
                         ).toByteArray(),
                     )
+
                     url == "http://sim.test/fetch" -> HttpResponse(
                         200,
                         Llsd.toXml(
@@ -357,11 +359,13 @@ class InventoryStreamingAndShoppingTest {
                             ),
                         ).toByteArray(),
                     )
+
                     url.startsWith("http://sim.test/ais/") && method == "POST" -> HttpResponse(
                         201,
                         """{"_embedded":{"categories":[{"category_id":"$createdFolderId","name":"Jacket Vendor"}]}}"""
                             .toByteArray(Charsets.UTF_8),
                     )
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
@@ -444,7 +448,9 @@ class InventoryStreamingAndShoppingTest {
 
             val buyPacket = eventually { sim.receivedPackets.firstOrNull { it.first == Msg.ObjectBuy } }
             val br = WireReader(buyPacket.second)
-            br.uuid(); br.uuid(); br.uuid() // AgentID, SessionID, GroupID
+            br.uuid()
+            br.uuid()
+            br.uuid() // AgentID, SessionID, GroupID
             assertEquals(createdFolderId, br.uuid()) // CategoryID is the newly created folder
             assertEquals(1, br.u8())
             assertEquals(501L, br.u32())

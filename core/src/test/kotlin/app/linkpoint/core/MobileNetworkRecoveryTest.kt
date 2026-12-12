@@ -7,6 +7,10 @@ import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.*
+import org.junit.Test
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -16,10 +20,6 @@ import java.net.ServerSocket
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
-import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.MutableStateFlow
-import org.junit.Assert.*
-import org.junit.Test
 
 /**
  * Unit tests for mobile network handover, in-place UDP socket rebinding, supervised EventQueue
@@ -150,9 +150,15 @@ class MobileNetworkRecoveryTest {
             seenAcks += parsed?.get("ack")
             when (calls.incrementAndGet()) {
                 1 -> HttpResponse(200, Llsd.toXml(mapOf("id" to 42, "events" to listOf(mapOf("message" to "PingEvent", "body" to mapOf("v" to 1))))).toByteArray())
-                2 -> HttpResponse(502, ByteArray(0)) // held poll timeout/gateway reset
-                3 -> HttpResponse(504, ByteArray(0)) // gateway timeout
+
+                2 -> HttpResponse(502, ByteArray(0))
+
+                // held poll timeout/gateway reset
+                3 -> HttpResponse(504, ByteArray(0))
+
+                // gateway timeout
                 4 -> HttpResponse(200, Llsd.toXml(mapOf("id" to 43, "events" to listOf(mapOf("message" to "After502", "body" to mapOf("v" to 2))))).toByteArray())
+
                 else -> HttpResponse(404, ByteArray(0)) // stale capability
             }
         }
@@ -259,10 +265,12 @@ class MobileNetworkRecoveryTest {
                         val n = seedFetches.incrementAndGet()
                         HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq/$n")).toByteArray())
                     }
+
                     url.endsWith("/eq/1") -> {
                         eqCalls.incrementAndGet()
                         HttpResponse(404, ByteArray(0)) // stale EQ forces seed refresh
                     }
+
                     url.contains("/eq/") -> {
                         val n = eqCalls.incrementAndGet()
                         if (delivered.isEmpty()) {
@@ -286,6 +294,7 @@ class MobileNetworkRecoveryTest {
                             HttpResponse(499, ByteArray(0))
                         }
                     }
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
@@ -298,8 +307,9 @@ class MobileNetworkRecoveryTest {
                 networkMonitor = monitor,
                 errorRecoveryManager = recovery,
                 eventQueueBaseBackoffMs = 5L,
-            
-    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,)
+
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
                 eventually { delivered.firstOrNull() }
@@ -324,8 +334,9 @@ class MobileNetworkRecoveryTest {
                 networkMonitor = monitor,
                 errorRecoveryManager = recovery,
                 reconnectProbeMs = 300L,
-            
-    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,)
+
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
                 eventually { s.region.value?.takeIf { it.name == "HandoverSim" } }
@@ -369,8 +380,9 @@ class MobileNetworkRecoveryTest {
             networkMonitor = monitor,
             errorRecoveryManager = recovery,
             reconnectProbeMs = 150L,
-        
-    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,)
+
+            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+        )
         val notices = collectNotices(s, sc)
         val sawReconnecting = AtomicInteger(0)
         val stateCollector = sc.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -385,6 +397,11 @@ class MobileNetworkRecoveryTest {
                 notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
             }
             assertTrue("Expected RECONNECTING state before teardown", sawReconnecting.get() >= 1)
+            // The notice is emitted before teardown flips the state, so its delivery does
+            // not imply DISCONNECTED is visible yet; poll for the terminal state.
+            eventually(timeoutMs = 5_000) {
+                s.state.value.takeIf { it == ConnectionState.DISCONNECTED }
+            }
             assertEquals(ConnectionState.DISCONNECTED, s.state.value)
             assertTrue(disconnected.reason, disconnected.reason.contains("stopped responding"))
         } finally {
@@ -421,8 +438,9 @@ class MobileNetworkRecoveryTest {
                 http = noHttp,
                 scope = sc,
                 teleportTimeoutMs = 300L,
-            
-    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,)
+
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
                 eventually { s.region.value?.takeIf { it.name == "OriginSim" } }
@@ -590,10 +608,12 @@ class MobileNetworkRecoveryTest {
                             HttpResponse(404, ByteArray(0))
                         }
                     }
+
                     url.endsWith("/eq") -> {
                         Thread.sleep(40)
                         HttpResponse(499, ByteArray(0))
                     }
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
@@ -605,8 +625,9 @@ class MobileNetworkRecoveryTest {
                 networkMonitor = monitor,
                 errorRecoveryManager = recovery,
                 reconnectProbeMs = 200L,
-            
-    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,)
+
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
                 eventually { s.capabilities.value["EventQueueGet"] }
@@ -647,14 +668,17 @@ class MobileNetworkRecoveryTest {
                             ),
                         ).toByteArray(),
                     )
+
                     url.startsWith("http://caps.test/env") -> {
                         envFetches.incrementAndGet()
                         HttpResponse(404, ByteArray(0))
                     }
+
                     url.endsWith("/eq") -> {
                         Thread.sleep(40)
                         HttpResponse(499, ByteArray(0))
                     }
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
@@ -665,8 +689,9 @@ class MobileNetworkRecoveryTest {
                 scope = sc,
                 networkMonitor = monitor,
                 errorRecoveryManager = recovery,
-            
-    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,)
+
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
                 eventually {
@@ -704,7 +729,9 @@ class MobileNetworkRecoveryTest {
                             HttpResponse(404, ByteArray(0))
                         }
                     }
+
                     url.endsWith("/eq") -> HttpResponse(404, ByteArray(0))
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
@@ -716,8 +743,9 @@ class MobileNetworkRecoveryTest {
                 networkMonitor = monitor,
                 errorRecoveryManager = recovery,
                 eventQueueBaseBackoffMs = 5L,
-            
-    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,)
+
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
             val notices = collectNotices(s, sc)
             try {
                 s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
@@ -758,10 +786,12 @@ class MobileNetworkRecoveryTest {
                         HttpResponse(404, ByteArray(0))
                     }
                 }
+
                 url.endsWith("/eq") -> {
                     Thread.sleep(40)
                     HttpResponse(499, ByteArray(0))
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -778,8 +808,9 @@ class MobileNetworkRecoveryTest {
             circuitFactory = { scope, host, port ->
                 Circuit(scope, InetSocketAddress(InetAddress.getByName(host), port), resendIntervalMs = 40L, maxResends = 2, ackIntervalMs = 20L, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             },
-        
-    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,)
+
+            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+        )
         val notices = collectNotices(s, sc)
         try {
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
@@ -825,10 +856,12 @@ class MobileNetworkRecoveryTest {
                         HttpResponse(404, ByteArray(0))
                     }
                 }
+
                 url.endsWith("/eq") -> {
                     Thread.sleep(40)
                     HttpResponse(499, ByteArray(0))
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -840,8 +873,9 @@ class MobileNetworkRecoveryTest {
             networkMonitor = monitor,
             errorRecoveryManager = recovery,
             reconnectProbeMs = 120L,
-        
-    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,)
+
+            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+        )
         val notices = collectNotices(s, sc)
         try {
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
@@ -850,8 +884,17 @@ class MobileNetworkRecoveryTest {
 
             s.probeOrReconnectAfterHandover()
 
+            // The Disconnected notice is collected on Dispatchers.Default, so poll for its
+            // delivery (and the terminal state) with a generous deadline instead of
+            // asserting in the same instant the probe returns — under a loaded CI runner
+            // the collector can lag the escalation it is reporting.
+            eventually(timeoutMs = 5_000) {
+                notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+            }
+            eventually(timeoutMs = 5_000) {
+                s.state.value.takeIf { it == ConnectionState.DISCONNECTED }
+            }
             assertEquals(ConnectionState.DISCONNECTED, s.state.value)
-            assertTrue(notices.filterIsInstance<ViewerNotice.Disconnected>().isNotEmpty())
             assertEquals("Handover probe must not re-POST consumed seed_capability", 1, seedFetches.get())
             assertNull("Handover escalation must not set activeError", recovery.activeError.value)
             assertTrue(
