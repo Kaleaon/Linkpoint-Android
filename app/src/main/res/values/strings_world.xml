@@ -284,6 +284,27 @@
     <string name="world_world_ao_add_to_client_side_ao">Add to Client-Side AO</string>
     <string name="world_world_ao_choose_which_locomotion_slot_this">Choose which locomotion slot this animation overrides:</string>
     <string name="world_world_ao_add_to">Add to %1$s</string>
+    <string name="world_world_ao_import_notecard">Import Notecard</string>
+    <string name="world_world_ao_import_zhao_title">Import ZHAO-II Notecard</string>
+    <string name="world_world_ao_filter_notecards">Filter notecards</string>
+    <string name="world_world_ao_loading_notecards_folder">Loading Notecards folder…</string>
+    <string name="world_world_ao_importing_notecard">Importing ZHAO-II notecard…</string>
+    <string name="world_world_ao_no_loaded_notecards_found">No loaded notecards found. Browse your AO folder in Inventory or load the Notecards folder now.</string>
+    <string name="world_world_ao_load_notecards_folder">Load Notecards Folder</string>
+    <string name="world_world_ao_import_failed">Could not import notecard: %1$s</string>
+    <string name="world_world_ao_import_result_title">AO Notecard Import</string>
+    <string name="world_world_ao_import_summary">Imported %1$s across %2$s into \"%3$s\".</string>
+    <string name="world_world_ao_import_none_matched">No animations from \"%1$s\" were matched in loaded inventory.</string>
+    <string name="world_world_ao_import_missing_heading">Unresolved animations (%1$d):</string>
+    <string name="world_world_ao_import_missing_hint">Open the folder containing these animations in Inventory and import again to include them.</string>
+    <plurals name="world_world_ao_animation_count">
+        <item quantity="one">%1$d animation</item>
+        <item quantity="other">%1$d animations</item>
+    </plurals>
+    <plurals name="world_world_ao_slot_count">
+        <item quantity="one">%1$d slot</item>
+        <item quantity="other">%1$d slots</item>
+    </plurals>
     <string name="world_world_chat_bar_local_chat">Local Chat</string>
     <string name="world_world_chat_bar_full_chat">Full Chat</string>
     <string name="world_world_chat_bar_no_nearby_chat_yet">No nearby chat yet.</string>

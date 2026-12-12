@@ -104,6 +104,8 @@ import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.core.tools.ZhaoAoImportResult
+import app.linkpoint.core.tools.ZhaoAoNotecardParser
 import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.audio.AudioSettings
@@ -4242,6 +4244,73 @@ class ViewerHost(
         if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled) {
             evaluateAoNow(forceNextStand = true)
         }
+    }
+
+    /**
+     * Fetches a ZHAO-II / Firestorm AO configuration notecard from inventory, loads its parent
+     * folder if unloaded, resolves referenced animation names against sibling folder items first
+     * and loaded inventory animations second, and creates a new [AoSet] (or populates
+     * [targetSetId] when provided).
+     */
+    suspend fun importZhaoAoNotecard(
+        notecard: InventoryItem,
+        targetSetId: String? = null,
+    ): ZhaoAoImportResult {
+        val text = session.fetchNotecardText(notecard)
+        val parsed = ZhaoAoNotecardParser.parse(text)
+        val parentFolderId = notecard.parentId
+        if (parentFolderId !in session.inventory.value.loaded) {
+            try {
+                session.fetchInventoryFolder(parentFolderId)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort sibling folder fetch; fall back to currently loaded inventory.
+            }
+        }
+        val inv = session.inventory.value
+        val siblings = inv.items[parentFolderId].orEmpty()
+        val allLoaded = inv.items.values.flatten()
+        val existingTarget = targetSetId?.let { id -> aoProfile.value.sets.firstOrNull { it.id == id } }
+        val resolvedSetName = existingTarget?.name
+            ?: notecard.name.trim().ifBlank { "AO Set ${aoProfile.value.sets.size + 1}" }.take(40)
+        val resolution = ZhaoAoNotecardParser.resolve(
+            parsed = parsed,
+            preferredAnimations = siblings,
+            fallbackAnimations = allLoaded,
+            setName = resolvedSetName,
+        )
+        if (resolution.importedCount == 0) {
+            return resolution
+        }
+        var resultSetId: String? = null
+        updateAoProfile { profile ->
+            val target = targetSetId?.let { id -> profile.sets.firstOrNull { it.id == id } }
+            if (target != null) {
+                var merged: AoSet = target
+                for ((slot, entries) in resolution.resolvedSlots) {
+                    for (entry in entries) {
+                        merged = merged.withAnimationAdded(slot, entry)
+                    }
+                }
+                resultSetId = merged.id
+                profile.copy(
+                    activeSetId = merged.id,
+                    sets = profile.sets.map { if (it.id == merged.id) merged else it },
+                )
+            } else {
+                val newSet = AoSet(
+                    name = resolvedSetName,
+                    slots = resolution.resolvedSlots,
+                )
+                resultSetId = newSet.id
+                profile.copy(
+                    activeSetId = newSet.id,
+                    sets = profile.sets + newSet,
+                )
+            }
+        }
+        return resolution.copy(setId = resultSetId, setName = resolvedSetName)
     }
 
     // ---- Multi-Account Alt Switcher ------------------------------------------------------------
