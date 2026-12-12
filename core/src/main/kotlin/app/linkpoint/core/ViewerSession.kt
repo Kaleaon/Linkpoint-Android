@@ -357,6 +357,10 @@ class ViewerSession(
     @Volatile private var autoPilotStopDistance: Float = 2.5f
     private val _notices = MutableSharedFlow<ViewerNotice>(extraBufferCapacity = 32)
     val notices: SharedFlow<ViewerNotice> = _notices
+    private val _inventoryCrawlProgress = MutableStateFlow(InventoryCrawlProgress())
+    /** Live progress of the throttled background inventory folder crawler. */
+    val inventoryCrawlProgress: StateFlow<InventoryCrawlProgress> = _inventoryCrawlProgress
+    private var inventoryCrawlJob: Job? = null
     /** Raw simulator messages the 3D layer subscribes to (object updates etc.). */
     private val _raw = MutableSharedFlow<Received>(extraBufferCapacity = 2048, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val rawMessages: SharedFlow<Received> = _raw
@@ -4723,6 +4727,10 @@ class ViewerSession(
             circuit?.send(Messages.copyInventoryItem(agentId, sessionId, itemId, targetFolderId, newName))
         }
 
+        override fun updateItem(item: InventoryItem) {
+            circuit?.send(Messages.updateInventoryItem(agentId, sessionId, item))
+        }
+
         override fun removeItem(itemId: UUID) {
             circuit?.send(Messages.removeInventoryItem(agentId, sessionId, itemId))
         }
@@ -5207,6 +5215,134 @@ class ViewerSession(
                 _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not rename item"))
             }
         }
+    }
+
+    /**
+     * Update an inventory item's description, permissions, and/or sale settings via AISv3
+     * `PATCH /item/{itemId}` with automatic UDP `UpdateInventoryItem` fallback.
+     * Enforces [InventoryItem.effectiveAllowedMask] clamping so disallowed permission bits
+     * are never sent to the grid.
+     */
+    suspend fun updateInventoryItemPropertiesAsync(
+        itemId: UUID,
+        update: InventoryItemPropertiesUpdate,
+    ): InventoryItem {
+        requireConnected()
+        val currentItem = _inventory.value.findItem(itemId)
+            ?: throw IllegalArgumentException("Item not found: $itemId")
+        val allowed = currentItem.effectiveAllowedMask()
+        val cleanName = update.name?.trim()?.take(63)?.takeIf { it.isNotEmpty() }
+        val cleanDescription = update.description?.take(127)
+        val clampedNextOwner = update.nextOwnerMask?.let { requested ->
+            (requested and allowed) or (currentItem.nextOwnerMask and InventoryPermissions.PERM_CMT.inv())
+        }
+        val clampedGroup = update.groupMask?.let { requested ->
+            (requested and allowed) or (currentItem.groupMask and InventoryPermissions.PERM_CMT.inv())
+        }
+        val clampedEveryone = update.everyoneMask?.let { requested ->
+            (requested and allowed) or (currentItem.everyoneMask and InventoryPermissions.PERM_CMT.inv())
+        }
+        val validatedSaleType = update.saleType?.also {
+            require(it in InventorySaleType.NOT_FOR_SALE..InventorySaleType.CONTENTS) {
+                "Invalid sale type: $it"
+            }
+        }
+        val validatedSalePrice = update.salePrice?.also {
+            require(it >= 0) { "Sale price cannot be negative" }
+        }
+        val sanitizedUpdate = InventoryItemPropertiesUpdate(
+            name = cleanName,
+            description = cleanDescription,
+            nextOwnerMask = clampedNextOwner,
+            groupMask = clampedGroup,
+            everyoneMask = clampedEveryone,
+            saleType = validatedSaleType,
+            salePrice = validatedSalePrice,
+            groupId = update.groupId,
+            groupOwned = update.groupOwned,
+        )
+        val candidate = currentItem.copy(
+            name = cleanName ?: currentItem.name,
+            description = cleanDescription ?: currentItem.description,
+            nextOwnerMask = clampedNextOwner ?: currentItem.nextOwnerMask,
+            groupMask = clampedGroup ?: currentItem.groupMask,
+            everyoneMask = clampedEveryone ?: currentItem.everyoneMask,
+            saleType = validatedSaleType ?: currentItem.saleType,
+            salePrice = validatedSalePrice ?: currentItem.salePrice,
+            groupId = update.groupId ?: currentItem.groupId,
+            groupOwned = update.groupOwned ?: currentItem.groupOwned,
+        )
+        val updatedItem = candidate.copy(crc32 = candidate.computeCrc32())
+        buildInventoryRepository().updateItemProperties(updatedItem, sanitizedUpdate)
+        _inventory.update { st ->
+            val updatedItems = st.items.mapValues { (_, list) ->
+                if (list.any { it.id == itemId }) {
+                    list.map { if (it.id == itemId) updatedItem else it }
+                        .sortedBy { it.name.lowercase() }
+                } else {
+                    list
+                }
+            }
+            st.copy(items = updatedItems)
+        }
+        return updatedItem
+    }
+
+    /**
+     * Send an outbound inventory offer (`ImDialog.INVENTORY_OFFERED`) for a single transferable item
+     * to [recipientId], matching Official Viewer `llgiveinventory.cpp`.
+     */
+    fun shareInventoryItem(itemId: UUID, recipientId: UUID, recipientName: String = ""): UUID {
+        requireConnected()
+        require(recipientId != Messages.NULL_UUID) { "Recipient UUID cannot be null." }
+        val item = _inventory.value.findItem(itemId)
+            ?: throw IllegalArgumentException("Item not found: $itemId")
+        require(!item.isLink) { "Inventory links cannot be shared directly." }
+        require(item.canOwnerTransfer) { "This item is not transferable." }
+        val offerSessionId = UUID.randomUUID()
+        val bucket = Messages.encodeInventoryOfferBucket(item.assetType, item.id)
+        circuit!!.send(
+            Messages.instantMessage(
+                agentId = agentId,
+                sessionId = sessionId,
+                fromName = login!!.fullName,
+                toId = recipientId,
+                text = item.name,
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionIdForIm = offerSessionId,
+                binaryBucket = bucket,
+            ),
+        )
+        val targetLabel = recipientName.ifBlank { names[recipientId] ?: "resident" }
+        system("Offered \"${item.name}\" to $targetLabel")
+        return offerSessionId
+    }
+
+    /**
+     * Send an outbound inventory offer (`ImDialog.INVENTORY_OFFERED`, `AT_CATEGORY = 8`) for a
+     * non-protected user folder to [recipientId].
+     */
+    fun shareInventoryFolder(folderId: UUID, recipientId: UUID, recipientName: String = ""): UUID {
+        requireConnected()
+        require(recipientId != Messages.NULL_UUID) { "Recipient UUID cannot be null." }
+        val folder = requireMutableFolder(folderId)
+        val offerSessionId = UUID.randomUUID()
+        val bucket = Messages.encodeInventoryOfferBucket(assetType = 8, objectId = folder.id)
+        circuit!!.send(
+            Messages.instantMessage(
+                agentId = agentId,
+                sessionId = sessionId,
+                fromName = login!!.fullName,
+                toId = recipientId,
+                text = folder.name,
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionIdForIm = offerSessionId,
+                binaryBucket = bucket,
+            ),
+        )
+        val targetLabel = recipientName.ifBlank { names[recipientId] ?: "resident" }
+        system("Offered folder \"${folder.name}\" to $targetLabel")
+        return offerSessionId
     }
 
     suspend fun moveInventoryItemAsync(itemId: UUID, newFolderId: UUID, newName: String = "") {
@@ -7622,16 +7758,39 @@ class ViewerSession(
             transmitWornWearables(snapshot)
         }
 
-        var attachedCount = 0
-        for (att in attachmentItems) {
-            if (attachInventoryItem(att, 0x80)) {
-                attachedCount++
-            } else if (!rlva.canAddOutfit()) {
-                rlvaBlockedCount++
+        val appliedAttachmentItems = mutableListOf<InventoryItem>()
+        if (attachmentItems.isNotEmpty()) {
+            if (!rlva.canAddOutfit()) {
+                rlvaBlockedCount += attachmentItems.size
+                _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
+            } else {
+                val rezItems = attachmentItems.map { att ->
+                    val targetId = inv.linkTargetId(att)
+                    val resolved = inv.resolveItem(att)
+                    attachedItemIds += targetId
+                    attachedItemIds += att.id
+                    wornAttachmentTracker.recordFallback(targetId, Messages.ATTACHMENT_ADD_FLAG)
+                    if (att.id != targetId) wornAttachmentTracker.recordFallback(att.id, Messages.ATTACHMENT_ADD_FLAG)
+                    appliedAttachmentItems += att
+                    Messages.AttachmentRezItem(
+                        itemId = targetId,
+                        ownerId = agentId,
+                        attachmentPt = Messages.ATTACHMENT_ADD_FLAG,
+                        itemFlags = resolved.flags.toLong(),
+                        groupMask = resolved.groupMask,
+                        everyoneMask = resolved.everyoneMask,
+                        nextOwnerMask = resolved.nextOwnerMask,
+                        name = resolved.name,
+                        description = resolved.description,
+                    )
+                }
+                for (pkt in Messages.rezMultipleAttachmentsFromInvChunked(agentId, sessionId, rezItems, firstDetachAll = false)) {
+                    circuit!!.send(pkt)
+                }
             }
         }
 
-        val totalApplied = appliedWearableItems.size + attachedCount
+        val totalApplied = appliedWearableItems.size + appliedAttachmentItems.size
         if (totalApplied == 0 && rlvaBlockedCount > 0) {
             return WearOutfitResult.BlockedByRlva()
         }
@@ -7642,7 +7801,7 @@ class ViewerSession(
                 cofCoordinator.removeLinksByIds(cofId, staleLinkIds, requestBake = false)
             }
             cofCoordinator.syncAddItems(
-                itemsToLink = appliedWearableItems + attachmentItems,
+                itemsToLink = appliedWearableItems + appliedAttachmentItems,
                 replacedItemIds = removedWearableIds,
                 baseOutfitFolder = if (replace) folder else null,
                 requestBake = false,
@@ -8273,9 +8432,15 @@ class ViewerSession(
 
     /**
      * Attach an object/mesh inventory item to [attachmentPt] (0 = Default) via `RezSingleAttachmentFromInv`.
+     * When [add] is true, sets bit `0x80` ([Messages.ATTACHMENT_ADD_FLAG]) to stack without replacing
+     * existing attachments on that point, and syncs a link into the Current Outfit Folder.
      * Clothing (`assetType == 5`) and body parts (`assetType == 13`) are automatically routed to [wearItem].
      */
-    fun attachInventoryItem(item: InventoryItem, attachmentPt: Int = 0): Boolean {
+    fun attachInventoryItem(
+        item: InventoryItem,
+        attachmentPt: Int = 0,
+        add: Boolean = true,
+    ): Boolean {
         requireConnected()
         val inv = _inventory.value
         val resolved = inv.resolveItem(item)
@@ -8283,10 +8448,14 @@ class ViewerSession(
         if (effType == 5 || effType == 13) {
             return wearItem(resolved)
         }
-        if (!rlva.canAddOutfit()) {
+        val basePt = attachmentPt and 0x7F
+        val ptName = if (basePt > 0) AttachmentPoints.nameOf(basePt).lowercase() else ""
+        val allowed = if (add) rlva.canAddOutfit() else (rlva.canModifyOutfit() && rlva.canDetach(ptName))
+        if (!allowed) {
             _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
             return false
         }
+        val wirePt = if (add) (basePt or Messages.ATTACHMENT_ADD_FLAG) else basePt
         val targetId = inv.linkTargetId(resolved)
         circuit!!.send(
             Messages.rezSingleAttachmentFromInv(
@@ -8294,7 +8463,7 @@ class ViewerSession(
                 sessionId = sessionId,
                 itemId = targetId,
                 ownerId = agentId,
-                attachmentPt = attachmentPt,
+                attachmentPt = wirePt,
                 name = resolved.name,
                 description = resolved.description,
             ),
@@ -8303,6 +8472,13 @@ class ViewerSession(
         attachedItemIds += item.id
         wornAttachmentTracker.recordFallback(targetId, attachmentPt)
         if (item.id != targetId) wornAttachmentTracker.recordFallback(item.id, attachmentPt)
+        scope.launch {
+            try {
+                cofCoordinator.syncAddItems(itemsToLink = listOf(resolved))
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+            }
+        }
         system("Attaching ${resolved.name}…")
         return true
     }
@@ -8381,6 +8557,78 @@ class ViewerSession(
                 syncAppearanceToGrid()
             }
         }
+        return true
+    }
+
+    /**
+     * Attach a rezzed world object by [localId] to [attachmentPt] via `ObjectAttach` (Low 112).
+     * When [add] is true, sets bit `0x80` ([Messages.ATTACHMENT_ADD_FLAG]) so existing items on the
+     * target point remain worn. Respects RLVa `@addoutfit` / `@detach` restrictions.
+     */
+    fun attachWorldObject(
+        localId: Long,
+        attachmentPt: Int = 0,
+        add: Boolean = true,
+        rotation: Quat = Quat.IDENTITY,
+    ): Boolean {
+        requireConnected()
+        val basePt = attachmentPt and 0x7F
+        val ptName = if (basePt > 0) AttachmentPoints.nameOf(basePt).lowercase() else ""
+        val allowed = if (add) rlva.canAddOutfit() else (rlva.canModifyOutfit() && rlva.canDetach(ptName))
+        if (!allowed) {
+            _notices.tryEmit(ViewerNotice.Error("Attaching objects is restricted by RLVa"))
+            return false
+        }
+        val wirePt = if (add) (basePt or Messages.ATTACHMENT_ADD_FLAG) else basePt
+        circuit!!.send(
+            Messages.objectAttach(
+                agentId = agentId,
+                sessionId = sessionId,
+                localIds = listOf(localId),
+                attachmentPt = wirePt,
+                rotationX = rotation.x,
+                rotationY = rotation.y,
+                rotationZ = rotation.z,
+            ),
+        )
+        system("Attaching world object #$localId…")
+        return true
+    }
+
+    /**
+     * Detach a worn scene attachment by [localId] via `ObjectDetach` (Low 113).
+     * Resolves linkset child prims to their attachment root, enforces RLVa `@detach`, and removes
+     * any matching Current Outfit Folder link when [SimObject.attachItemId] is present.
+     */
+    fun detachSceneObject(localId: Long): Boolean {
+        requireConnected()
+        val obj = scene.get(localId)
+        val root = obj?.let { scene.attachmentRoot(it) } ?: obj
+        val targetLocalId = root?.localId ?: localId
+        val resolvedPointId = root?.attachmentPoint?.takeIf { it > 0 }
+        val ptName = resolvedPointId?.let(WornAttachmentTracker::canonicalNameForPointId).orEmpty()
+        val candidateNames = WornAttachmentTracker.rlvaCandidateNames(ptName, resolvedPointId)
+        if (!rlva.canDetach() || candidateNames.any { !rlva.canDetach(it) }) {
+            _notices.tryEmit(ViewerNotice.Error("Detaching is restricted by RLVa"))
+            return false
+        }
+        circuit!!.send(Messages.objectDetach(agentId, sessionId, listOf(targetLocalId)))
+        val attachItemId = root?.attachItemId
+        if (attachItemId != null) {
+            attachedItemIds.remove(attachItemId)
+            wornAttachmentTracker.removeFallback(attachItemId)
+            val cofId = currentOutfitFolderId()
+            if (cofId != null) {
+                scope.launch {
+                    try {
+                        cofCoordinator.removeLinksMatching(cofId, setOf(attachItemId))
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                    }
+                }
+            }
+        }
+        system("Detaching scene object #$targetLocalId…")
         return true
     }
 
@@ -8548,19 +8796,28 @@ class ViewerSession(
             _wornWearables.value = snapshot
             transmitWornWearables(snapshot)
         }
-        for (att in attachments) {
-            circuit!!.send(
-                Messages.rezSingleAttachmentFromInv(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    itemId = att.id,
+        if (attachments.isNotEmpty()) {
+            val inv = _inventory.value
+            val rezItems = attachments.map { att ->
+                val targetId = inv.linkTargetId(att)
+                val resolved = inv.resolveItem(att)
+                attachedItemIds += targetId
+                attachedItemIds += att.id
+                Messages.AttachmentRezItem(
+                    itemId = targetId,
                     ownerId = agentId,
-                    attachmentPt = 0,
-                    name = att.name,
-                    description = att.description,
-                ),
-            )
-            attachedItemIds += att.id
+                    attachmentPt = Messages.ATTACHMENT_ADD_FLAG,
+                    itemFlags = resolved.flags.toLong(),
+                    groupMask = resolved.groupMask,
+                    everyoneMask = resolved.everyoneMask,
+                    nextOwnerMask = resolved.nextOwnerMask,
+                    name = resolved.name,
+                    description = resolved.description,
+                )
+            }
+            for (pkt in Messages.rezMultipleAttachmentsFromInvChunked(agentId, sessionId, rezItems, firstDetachAll = false)) {
+                circuit!!.send(pkt)
+            }
         }
         val count = appliedWearables.size + attachments.size
         if (count > 0) {
@@ -10935,12 +11192,31 @@ class ViewerSession(
      * [app.linkpoint.core.scene.buildOverrideDocument] — null there means
      * nothing changed, so no commit is attempted.
      */
-    suspend fun commitFaceMaterialEdit(objectId: UUID, side: Int, material: GltfMaterial): Boolean {
+    suspend fun commitFaceMaterialEdit(objectId: UUID, side: Int, material: GltfMaterial): Boolean =
+        commitFacesMaterialEdit(objectId, listOf(side), material)
+
+    /**
+     * Commit one live material edit across multiple [sides] in a single batched
+     * `ModifyMaterialParams` HTTP POST: filters to distinct non-negative face indices,
+     * queues all valid face updates into [materialWriter], and executes one
+     * [flushMaterialUpdates] call. Returns false while another commit is in flight,
+     * when no valid sides are provided, or when the flush fails.
+     */
+    suspend fun commitFacesMaterialEdit(objectId: UUID, sides: Collection<Int>, material: GltfMaterial): Boolean {
         requireConnected()
         if (materialEditInFlight) return false
+        val validSides = sides.asSequence().filter { it >= 0 }.distinct().toList()
+        if (validSides.isEmpty()) return false
         materialEditInFlight = true
         try {
-            if (!queueFaceMaterialModify(objectId, side, material)) return false
+            val gltfJson = material.toGltfJson()
+            var queuedAny = false
+            for (side in validSides) {
+                if (materialWriter.queueModify(objectId, side, gltfJson)) {
+                    queuedAny = true
+                }
+            }
+            if (!queuedAny) return false
             return flushMaterialUpdates()
         } finally {
             materialEditInFlight = false
@@ -11513,9 +11789,33 @@ class ViewerSession(
 
     /** Fetch the contents of one inventory folder through the region's inventory capability. */
     suspend fun fetchInventoryFolder(folderId: UUID) {
+        fetchInventoryFoldersBatch(listOf(folderId), requireAllRequested = true)
+    }
+
+    /**
+     * Fetch one or more inventory folders in a single `FetchInventoryDescendents2` LLSD request.
+     * When [requireAllRequested] is true, throws if any requested folder is omitted from the reply.
+     */
+    suspend fun fetchInventoryFoldersBatch(
+        folderIds: List<UUID>,
+        requireAllRequested: Boolean = false,
+    ) {
+        if (folderIds.isEmpty()) return
         requireConnected()
         val cap = _capabilities.value["FetchInventoryDescendents2"] ?: throw java.io.IOException("This region does not offer inventory fetching")
-        val request = Llsd.toXml(mapOf("folders" to listOf(mapOf("folder_id" to folderId, "owner_id" to agentId, "fetch_folders" to true, "fetch_items" to true, "sort_order" to 1))))
+        val request = Llsd.toXml(
+            mapOf(
+                "folders" to folderIds.map { fid ->
+                    mapOf(
+                        "folder_id" to fid,
+                        "owner_id" to agentId,
+                        "fetch_folders" to true,
+                        "fetch_items" to true,
+                        "sort_order" to 1,
+                    )
+                },
+            ),
+        )
         val r = http.post(cap, request.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 60_000)
         if (!r.ok) throw java.io.IOException("Inventory service answered HTTP ${r.status}")
         val response = try {
@@ -11590,9 +11890,10 @@ class ViewerSession(
                 "Skipped $skippedRecords malformed inventory record(s) without a usable ID/parent",
             )
         }
-        if (folderId !in newItems) {
+        if (requireAllRequested && folderIds.any { it !in newItems }) {
             throw java.io.IOException("Inventory service did not return the requested folder.")
         }
+        if (newItems.isEmpty() && folderUpdates.isEmpty()) return
         _inventory.update { st ->
             // Preserve system folder `typeDefault` and known `version` when `FetchInventoryDescendents2`
             // omits `type_default`/`version` or reports `-1` for an already-known system folder.
@@ -11629,7 +11930,7 @@ class ViewerSession(
         }
         recordKnownInventoryIds(
             buildList {
-                add(folderId)
+                addAll(folderIds)
                 folderUpdates.forEach { add(it.id) }
                 newItems.values.forEach { list -> list.forEach { add(it.id) } }
             },
@@ -11751,6 +12052,97 @@ class ViewerSession(
             incomingOfferObjectIds.removeAll(idsToForget)
             knownInventoryIds.addAll(idsToForget)
         }
+    }
+
+    /**
+     * Start a throttled, cancellable background crawler that indexes unloaded inventory folders in
+     * batches of up to [batchSize] (default 8) with at most [maxConcurrentBatches] (default 2)
+     * in-flight HTTP requests at a time. Automatically stops on disconnect or [stopInventoryCrawl].
+     */
+    fun startInventoryCrawl(
+        batchSize: Int = 8,
+        maxConcurrentBatches: Int = 2,
+        batchDelayMs: Long = 50L,
+    ) {
+        if (_state.value != ConnectionState.CONNECTED) return
+        if (_capabilities.value["FetchInventoryDescendents2"].isNullOrBlank()) return
+        if (inventoryCrawlJob?.isActive == true) return
+        val effectiveBatchSize = batchSize.coerceIn(1, 8)
+        val effectiveConcurrency = maxConcurrentBatches.coerceIn(1, 2)
+        inventoryCrawlJob = scope.launch {
+            val attempted = HashSet<UUID>()
+            try {
+                while (isActive && _state.value == ConnectionState.CONNECTED) {
+                    val snapshot = _inventory.value
+                    val unloaded = snapshot.folders.values
+                        .asSequence()
+                        .filter { it.id !in snapshot.loaded && it.id !in attempted }
+                        .sortedWith(
+                            compareBy<InventoryFolder> {
+                                when {
+                                    it.typeDefault == 50 -> 0 // Received Items (Inbox) first
+                                    it.typeDefault == 46 -> 1 // Current Outfit (Worn) second
+                                    snapshot.isFolderInTrash(it.id) || it.typeDefault == 14 -> 3 // Trash last
+                                    else -> 2
+                                }
+                            }.thenBy { it.name.lowercase() },
+                        )
+                        .map { it.id }
+                        .toList()
+                    _inventoryCrawlProgress.value = InventoryCrawlProgress(
+                        isCrawling = unloaded.isNotEmpty(),
+                        loadedFolders = snapshot.loaded.size,
+                        totalFolders = snapshot.folders.size,
+                        indexedItems = snapshot.totalLoadedItemCount(),
+                    )
+                    if (unloaded.isEmpty()) break
+                    val waveBatches = unloaded.chunked(effectiveBatchSize).take(effectiveConcurrency)
+                    waveBatches.forEach { attempted.addAll(it) }
+                    coroutineScope {
+                        waveBatches.map { batch ->
+                            async {
+                                try {
+                                    fetchInventoryFoldersBatch(batch, requireAllRequested = false)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    // Best-effort background crawl: skip failed batch and continue.
+                                }
+                            }
+                        }.awaitAll()
+                    }
+                    val updated = _inventory.value
+                    _inventoryCrawlProgress.value = InventoryCrawlProgress(
+                        isCrawling = true,
+                        loadedFolders = updated.loaded.size,
+                        totalFolders = updated.folders.size,
+                        indexedItems = updated.totalLoadedItemCount(),
+                    )
+                    if (batchDelayMs > 0L) delay(batchDelayMs)
+                }
+            } finally {
+                val finalSnap = _inventory.value
+                _inventoryCrawlProgress.value = InventoryCrawlProgress(
+                    isCrawling = false,
+                    loadedFolders = finalSnap.loaded.size,
+                    totalFolders = finalSnap.folders.size,
+                    indexedItems = finalSnap.totalLoadedItemCount(),
+                )
+            }
+        }
+    }
+
+    /** Pause/cancel any active background inventory folder crawl. */
+    fun stopInventoryCrawl() {
+        inventoryCrawlJob?.cancel()
+        inventoryCrawlJob = null
+        val snap = _inventory.value
+        _inventoryCrawlProgress.value = InventoryCrawlProgress(
+            isCrawling = false,
+            loadedFolders = snap.loaded.size,
+            totalFolders = snap.folders.size,
+            indexedItems = snap.totalLoadedItemCount(),
+        )
     }
 
     /**
@@ -13047,6 +13439,7 @@ class ViewerSession(
     }
 
     private suspend fun teardown(preserveVoiceIntent: Boolean = false) {
+        stopInventoryCrawl()
         voice.onDisconnected(preserveIntent = preserveVoiceIntent)
         appearanceBakeCoordinator.onDisconnected()
         lastAppliedSelfCofVersion.set(Int.MIN_VALUE)

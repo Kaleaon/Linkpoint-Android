@@ -60,10 +60,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.WearOutfitResult
+import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LLWearable
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearableTextureSlotSpec
@@ -90,6 +92,23 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
+
+/**
+ * Resolve the worn attachment point label (e.g. `"Chest"` or `"HUD Top Right"`) for a COF
+ * attachment item by correlating its inventory UUID against live scene objects via `AttachItemID`.
+ * Falls back to [fallback] (`"Attachment"`) when the scene object has not arrived yet.
+ */
+internal fun resolveWornAttachmentLabel(
+    item: InventoryItem,
+    scene: SceneStore,
+    fallback: String,
+): String {
+    val targetId = item.assetId ?: item.id
+    val liveObj = scene.findByAttachItemId(targetId)
+        ?: if (item.id != targetId) scene.findByAttachItemId(item.id) else null
+    val pt = liveObj?.attachmentPoint ?: 0
+    return if (pt > 0) AttachmentPoints.nameOf(pt) else fallback
+}
 
 /**
  * Runs an outfit Wear/Add coroutine action at the UI boundary so recoverable inventory or network
@@ -458,6 +477,9 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
             }
         }
         items(wornAttachments, key = { "worn_${it.id}" }) { item ->
+            val fallbackLabel = stringResource(R.string.settings_outfits_appearance_attachment)
+            val resolvedSlotLabel = resolveWornAttachmentLabel(item, host.session.scene, fallbackLabel)
+            val resolvedPointName = if (resolvedSlotLabel != fallbackLabel) resolvedSlotLabel.lowercase() else ""
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = cs.surfaceContainerLow,
@@ -476,11 +498,12 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = stringResource(R.string.settings_outfits_appearance_attachment),
+                            text = resolvedSlotLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("cof_attachment_slot_${item.id}"),
                         )
                     }
                     ThemedHudChip(
@@ -488,7 +511,9 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
                         icon = Icons.Filled.RemoveCircleOutline,
                         onClick = {
                             val targetId = item.assetId ?: item.id
-                            val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
+                            val pointName = resolvedPointName.ifEmpty {
+                                host.session.resolveAttachmentPointName(targetId).orEmpty()
+                            }
                             val ok = host.session.detachInventoryItem(targetId, pointName)
                             status = if (ok) "Detached ${item.name}" else "Blocked by RLVa"
                         },
