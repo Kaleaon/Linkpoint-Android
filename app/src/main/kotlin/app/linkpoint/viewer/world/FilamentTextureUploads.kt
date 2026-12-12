@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
 import java.nio.Buffer
+import java.nio.ByteBuffer
 import java.util.concurrent.Executor
 
 /**
@@ -15,17 +16,57 @@ import java.util.concurrent.Executor
  * file so future Filament upgrades only need to update this file.
  */
 @Suppress("DEPRECATION")
+private object FilamentPixelBufferDescriptors {
+    fun uncompressed(
+        buffer: Buffer,
+        format: Texture.Format,
+        type: Texture.Type,
+        callbackExecutor: Executor? = null,
+        callback: Runnable? = null,
+    ) = if (callbackExecutor != null && callback != null) {
+        Texture.PixelBufferDescriptor(buffer, format, type, callbackExecutor, callback)
+    } else {
+        Texture.PixelBufferDescriptor(buffer, format, type)
+    }
+
+    fun compressed(
+        buffer: ByteBuffer,
+        compressedType: Texture.CompressedType,
+        compressedSizeInBytes: Int,
+        callbackExecutor: Executor? = null,
+        callback: Runnable? = null,
+    ) = if (callbackExecutor != null && callback != null) {
+        Texture.PixelBufferDescriptor(buffer, compressedType, compressedSizeInBytes, callbackExecutor, callback)
+    } else {
+        Texture.PixelBufferDescriptor(buffer, compressedType, compressedSizeInBytes)
+    }
+}
+
 internal fun pixelBufferDescriptor(
     buffer: Buffer,
     format: Texture.Format,
     type: Texture.Type,
     callbackExecutor: Executor? = null,
     callback: Runnable? = null,
-) = if (callbackExecutor != null && callback != null) {
-    Texture.PixelBufferDescriptor(buffer, format, type, callbackExecutor, callback)
-} else {
-    Texture.PixelBufferDescriptor(buffer, format, type)
-}
+) = FilamentPixelBufferDescriptors.uncompressed(buffer, format, type, callbackExecutor, callback)
+
+/**
+ * Build a Filament `PixelBufferDescriptor` for a pre-compressed block mip level
+ * (ASTC 4x4, ETC2 EAC RGBA8, or ETC2 RGB8).
+ */
+internal fun compressedPixelBufferDescriptor(
+    buffer: ByteBuffer,
+    compressedType: Texture.CompressedType,
+    compressedSizeInBytes: Int,
+    callbackExecutor: Executor? = null,
+    callback: Runnable? = null,
+) = FilamentPixelBufferDescriptors.compressed(
+    buffer,
+    compressedType,
+    compressedSizeInBytes,
+    callbackExecutor,
+    callback,
+)
 
 /** Upload a full 2D mip [level] from [buffer] into this Filament [Texture]. */
 internal fun Texture.uploadImage(

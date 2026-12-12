@@ -23,6 +23,7 @@ import app.linkpoint.core.env.Sky
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -46,6 +47,7 @@ fun QuickPrefsDrawer(
 ) {
     val cs = MaterialTheme.colorScheme
     val thumbstickPlacement by host.thumbstickPlacement.collectAsState()
+    val joystickHorizontalMode by host.joystickHorizontalMode.collectAsState()
     val drawDistance by host.drawDistanceMeters.collectAsState()
     val maxComplexity by host.maxAvatarComplexity.collectAsState()
     val glowOn by host.glowOn.collectAsState()
@@ -106,6 +108,37 @@ fun QuickPrefsDrawer(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("quick_prefs_thumbstick_${placement.name.lowercase()}"),
+                    )
+                }
+            }
+
+            // Joystick Horizontal Mode (Turn / Strafe)
+            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_joystick_horizontal_section))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (mode in JoystickHorizontalMode.entries) {
+                    ThemedChip(
+                        selected = joystickHorizontalMode == mode,
+                        onClick = { host.setJoystickHorizontalMode(mode) },
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (mode == JoystickHorizontalMode.STRAFE) {
+                                        R.string.world_joystick_mode_strafe
+                                    } else {
+                                        R.string.world_joystick_mode_turn
+                                    },
+                                ),
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("quick_prefs_joystick_horizontal_${mode.name.lowercase()}"),
                     )
                 }
             }

@@ -421,7 +421,7 @@ private fun SystemDialogSheetContainer(
         480.dp
     }
     val accent = if (isUrgent) cs.primary else cs.secondary
-    val cornerRadius = layout.cornerLarge.coerceAtLeast(16.dp)
+    val cornerRadius = layout.cornerLarge
     val sheetShape = RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius)
 
     Surface(

@@ -7,13 +7,6 @@ import app.linkpoint.core.net.capabilityAssetUrl
 import app.linkpoint.core.net.completedFailureOrNull
 import app.linkpoint.core.net.completedValueOrNull
 import app.linkpoint.core.net.isCompletedSuccess
-import java.io.IOException
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
-import kotlin.math.floor
-import kotlin.math.log2
-import kotlin.math.max
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -24,8 +17,22 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.floor
+import kotlin.math.log2
+import kotlin.math.max
 
-/** A texture ready for the GPU: RGBA8 mip levels, level 0 first, each level's first row being the *bottom* of the image (v = 0). */
+/**
+ * A texture ready for the GPU: mip levels (level 0 first).
+ *
+ * Uncompressed [TexturePixelFormat.RGBA8] levels store rows bottom-up (SL `v = 0` at row 0).
+ * Hardware block-compressed levels ([TexturePixelFormat.ASTC_4X4], [TexturePixelFormat.ETC2_EAC_RGBA8],
+ * [TexturePixelFormat.ETC2_RGB8]) store top-down 4x4 blocks matching Filament's `flipUV: true`
+ * texture sampling orientation.
+ */
 class TextureData(
     val width: Int,
     val height: Int,
@@ -37,6 +44,8 @@ class TextureData(
     val isPreviewMip: Boolean = false,
     /** Target max dimension constraint under which this texture was decoded (used for distance-based upgrades). */
     val targetMaxDimension: Int = max(width, height),
+    /** Pixel/block storage format of [levels]. */
+    val pixelFormat: TexturePixelFormat = TexturePixelFormat.RGBA8,
 ) {
     fun levelWidth(l: Int) = max(1, width shr l)
     fun levelHeight(l: Int) = max(1, height shr l)
@@ -60,7 +69,9 @@ object TextureOps {
         generateCpuMipChain: Boolean = true,
         targetMaxDimension: Int = max(img.width, img.height),
     ): TextureData {
-        val w = img.width; val h = img.height; val c = img.components
+        val w = img.width
+        val h = img.height
+        val c = img.components
         val rgba = ByteArray(w * h * 4)
         var hasAlpha = false
         var hasOpaque = false
@@ -70,10 +81,35 @@ object TextureOps {
                 val s = (srcRow * w + x) * c
                 val d = (y * w + x) * 4
                 when (c) {
-                    1 -> { val g = img.data[s]; rgba[d] = g; rgba[d + 1] = g; rgba[d + 2] = g; rgba[d + 3] = -1 }
-                    2 -> { val g = img.data[s]; rgba[d] = g; rgba[d + 1] = g; rgba[d + 2] = g; rgba[d + 3] = img.data[s + 1] }
-                    3 -> { rgba[d] = img.data[s]; rgba[d + 1] = img.data[s + 1]; rgba[d + 2] = img.data[s + 2]; rgba[d + 3] = -1 }
-                    else -> { rgba[d] = img.data[s]; rgba[d + 1] = img.data[s + 1]; rgba[d + 2] = img.data[s + 2]; rgba[d + 3] = img.data[s + 3] }
+                    1 -> {
+                        val g = img.data[s]
+                        rgba[d] = g
+                        rgba[d + 1] = g
+                        rgba[d + 2] = g
+                        rgba[d + 3] = -1
+                    }
+
+                    2 -> {
+                        val g = img.data[s]
+                        rgba[d] = g
+                        rgba[d + 1] = g
+                        rgba[d + 2] = g
+                        rgba[d + 3] = img.data[s + 1]
+                    }
+
+                    3 -> {
+                        rgba[d] = img.data[s]
+                        rgba[d + 1] = img.data[s + 1]
+                        rgba[d + 2] = img.data[s + 2]
+                        rgba[d + 3] = -1
+                    }
+
+                    else -> {
+                        rgba[d] = img.data[s]
+                        rgba[d + 1] = img.data[s + 1]
+                        rgba[d + 2] = img.data[s + 2]
+                        rgba[d + 3] = img.data[s + 3]
+                    }
                 }
                 if (c == 2 || c == 4) {
                     val a = rgba[d + 3]
@@ -85,6 +121,69 @@ object TextureOps {
         val fullyTransparent = (c == 2 || c == 4) && w > 0 && h > 0 && !hasOpaque
         val levels = if (generateCpuMipChain) mipChain(rgba, w, h) else listOf(rgba)
         return TextureData(w, h, hasAlpha, levels, fullyTransparent, isPreviewMip, targetMaxDimension)
+    }
+
+    /** Expanded top-down RGBA8 level-0 buffer ready for native ASTC/ETC2 block compression. */
+    class TopDownRgba(
+        val rgba: ByteArray,
+        val hasAlpha: Boolean,
+        val isFullyTransparent: Boolean,
+    )
+
+    /**
+     * Expand a decoded [J2kImage] directly to top-row-first RGBA8 (no vertical flip) for
+     * Filament-oriented block compression, computing alpha presence and full-transparency flags.
+     */
+    fun toTopDownRgba(img: J2kImage): TopDownRgba {
+        val w = img.width
+        val h = img.height
+        val c = img.components
+        val pixelCount = w * h
+        val rgba = ByteArray(pixelCount * 4)
+        var hasAlpha = false
+        var hasOpaque = false
+        for (i in 0 until pixelCount) {
+            val s = i * c
+            val d = i * 4
+            when (c) {
+                1 -> {
+                    val g = img.data[s]
+                    rgba[d] = g
+                    rgba[d + 1] = g
+                    rgba[d + 2] = g
+                    rgba[d + 3] = -1
+                }
+
+                2 -> {
+                    val g = img.data[s]
+                    rgba[d] = g
+                    rgba[d + 1] = g
+                    rgba[d + 2] = g
+                    rgba[d + 3] = img.data[s + 1]
+                }
+
+                3 -> {
+                    rgba[d] = img.data[s]
+                    rgba[d + 1] = img.data[s + 1]
+                    rgba[d + 2] = img.data[s + 2]
+                    rgba[d + 3] = -1
+                }
+
+                else -> {
+                    rgba[d] = img.data[s]
+                    rgba[d + 1] = img.data[s + 1]
+                    rgba[d + 2] = img.data[s + 2]
+                    rgba[d + 3] = img.data[s + 3]
+                }
+            }
+            if (c == 2 || c == 4) {
+                val a = rgba[d + 3]
+                if (a != (-1).toByte()) hasAlpha = true
+                if (a != 0.toByte()) hasOpaque = true
+            }
+        }
+        val fullyTransparent = (c == 2 || c == 4) && w > 0 && h > 0 && !hasOpaque
+        return TopDownRgba(rgba, hasAlpha, fullyTransparent)
     }
 
     /** Pack bottom-up RGBA8 texels into tightly-packed little-endian RGB565 (2 bytes/pixel) for opaque GLES textures. */
@@ -110,20 +209,30 @@ object TextureOps {
     fun mipChain(base: ByteArray, w: Int, h: Int): List<ByteArray> {
         val out = ArrayList<ByteArray>()
         out += base
-        var cw = w; var ch = h; var cur = base
+        var cw = w
+        var ch = h
+        var cur = base
         while (cw > 1 || ch > 1) {
-            val nw = max(1, cw / 2); val nh = max(1, ch / 2)
+            val nw = max(1, cw / 2)
+            val nh = max(1, ch / 2)
             val next = ByteArray(nw * nh * 4)
-            for (y in 0 until nh) for (x in 0 until nw) {
-                val x0 = minOf(2 * x, cw - 1); val x1 = minOf(2 * x + 1, cw - 1)
-                val y0 = minOf(2 * y, ch - 1); val y1 = minOf(2 * y + 1, ch - 1)
-                for (k in 0..3) {
-                    val s = (cur[(y0 * cw + x0) * 4 + k].toInt() and 0xFF) + (cur[(y0 * cw + x1) * 4 + k].toInt() and 0xFF) +
-                        (cur[(y1 * cw + x0) * 4 + k].toInt() and 0xFF) + (cur[(y1 * cw + x1) * 4 + k].toInt() and 0xFF)
-                    next[(y * nw + x) * 4 + k] = ((s + 2) / 4).toByte()
+            for (y in 0 until nh) {
+                for (x in 0 until nw) {
+                    val x0 = minOf(2 * x, cw - 1)
+                    val x1 = minOf(2 * x + 1, cw - 1)
+                    val y0 = minOf(2 * y, ch - 1)
+                    val y1 = minOf(2 * y + 1, ch - 1)
+                    for (k in 0..3) {
+                        val s = (cur[(y0 * cw + x0) * 4 + k].toInt() and 0xFF) + (cur[(y0 * cw + x1) * 4 + k].toInt() and 0xFF) +
+                            (cur[(y1 * cw + x0) * 4 + k].toInt() and 0xFF) + (cur[(y1 * cw + x1) * 4 + k].toInt() and 0xFF)
+                        next[(y * nw + x) * 4 + k] = ((s + 2) / 4).toByte()
+                    }
                 }
             }
-            out += next; cur = next; cw = nw; ch = nh
+            out += next
+            cur = next
+            cw = nw
+            ch = nh
         }
         return out
     }
@@ -151,7 +260,29 @@ class TextureFetcher(
     private val maxMipCacheBytes: Long = DEFAULT_MAX_MIP_CACHE_BYTES,
     maxAvatarConcurrent: Int = 3,
     private val generateCpuMipChain: Boolean = true,
+    blockCompressor: TextureBlockCompressor? = null,
+    initialCompressionProfile: TextureCompressionProfile = TextureCompressionProfile.UNCOMPRESSED,
 ) {
+    @Volatile
+    private var compressionProfile: TextureCompressionProfile = initialCompressionProfile
+
+    @Volatile
+    private var activeBlockCompressor: TextureBlockCompressor? = blockCompressor
+
+    /** Currently active GPU block-compression target profile. */
+    val activeCompressionProfile: TextureCompressionProfile get() = compressionProfile
+
+    /**
+     * Configure hardware block compression for subsequent background texture decodes.
+     * Called once at Filament [GpuTextures] startup after probing `Texture.isTextureFormatSupported`.
+     */
+    fun configureCompression(
+        profile: TextureCompressionProfile,
+        compressor: TextureBlockCompressor?,
+    ) {
+        compressionProfile = profile
+        activeBlockCompressor = compressor
+    }
     private val diskGate = Semaphore(DISK_CONCURRENCY)
     private val httpGate = Semaphore((maxConcurrent + maxPreloadConcurrent + maxAvatarConcurrent).coerceAtLeast(DEFAULT_HTTP_CONCURRENCY))
     private val preloadHttpGate = Semaphore(maxPreloadConcurrent.coerceAtLeast(1))
@@ -176,8 +307,7 @@ class TextureFetcher(
     /** Small bounded in-memory raw J2K ring for preview->full promotion when [diskCache] is null. */
     private val rawMemLock = Any()
     private val rawMemLru = object : LinkedHashMap<UUID, ByteArray>(32, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<UUID, ByteArray>?): Boolean =
-            size > MAX_IN_MEMORY_RAW_PROMOTION
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<UUID, ByteArray>?): Boolean = size > MAX_IN_MEMORY_RAW_PROMOTION
     }
 
     private val _preloadedMipCount = AtomicLong(0L)
@@ -215,8 +345,7 @@ class TextureFetcher(
     /** True when either a full-resolution fetch or a predictive preview mip fetch is active or decoded. */
     fun hasAny(id: UUID): Boolean = fullCache.containsKey(id) || mipCache.containsKey(id)
 
-    fun failure(id: UUID): Throwable? =
-        fullCache[id]?.completedFailureOrNull() ?: mipCache[id]?.completedFailureOrNull()
+    fun failure(id: UUID): Throwable? = fullCache[id]?.completedFailureOrNull() ?: mipCache[id]?.completedFailureOrNull()
 
     /**
      * Drop the decoded pixels of a finished full-resolution texture once uploaded to the GPU, so
@@ -280,8 +409,7 @@ class TextureFetcher(
      * the dedicated [avatarDecodeGate] so avatars never stall behind distant scenery textures.
      * Returns false while no capability is known yet and nothing is cached.
      */
-    fun request(id: UUID, highPriority: Boolean = false): Boolean =
-        requestForDistance(id, targetMaxDimension = maxDimension, highPriority = highPriority)
+    fun request(id: UUID, highPriority: Boolean = false): Boolean = requestForDistance(id, targetMaxDimension = maxDimension, highPriority = highPriority)
 
     /**
      * Lumiya-inspired distance/screen-size targeted JPEG 2000 decode: decodes up to
@@ -316,8 +444,18 @@ class TextureFetcher(
             }
         }
         val cacheKey = cacheKeyFor(id)
+        val profile = compressionProfile
+        val compressor = activeBlockCompressor
+        val compCacheKey =
+            if (profile.isEnabled && compressor != null) {
+                compressedCacheKeyFor(id, clampedTarget, isPreview = false, profile = profile)
+            } else {
+                null
+            }
         val cap = capability()
-        if (cap == null && !hasLocalRaw(id, cacheKey)) return false
+        if (cap == null && !hasLocalRaw(id, cacheKey) && (compCacheKey == null || diskCache?.contains(compCacheKey) != true)) {
+            return false
+        }
 
         val reqGen = generation.get()
         val hadPreview = mipCache.containsKey(id)
@@ -325,42 +463,57 @@ class TextureFetcher(
         val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
             runCatching {
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
-                var rawBytes: ByteArray? = fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = false)
-                var stagedBytes = 0L
-                if (diskCache != null && diskCache.enabled) {
-                    val rawSize = rawBytes!!.size.toLong()
-                    if (tryReserveStagedBytes(rawSize)) {
-                        stagedBytes = rawSize
+                val cachedCompressed =
+                    if (compCacheKey != null) {
+                        readCompressedDiskCache(compCacheKey, clampedTarget, profile)
                     } else {
-                        rawBytes = null
+                        null
                     }
-                }
                 var isPartialTarget = false
                 var retainedForMemPromotion: ByteArray? = null
-                val data = try {
-                    decodeGate.withPermit {
-                        if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
-                        val bytesToDecode = rawBytes
-                            ?: readDiskCachedRaw(cacheKey)
-                            ?: fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = false)
-                        rawBytes = null
-                        val discard = J2kHeader.discardLevelsFor(bytesToDecode, clampedTarget)
-                        val fullDiscard = J2kHeader.discardLevelsFor(bytesToDecode, maxDimension)
-                        isPartialTarget = clampedTarget < maxDimension && discard > fullDiscard
-                        val img = J2kDecoder.decode(bytesToDecode, discardLevels = discard)
-                        if (isPartialTarget && diskCache == null) {
-                            retainedForMemPromotion = bytesToDecode
+                val data = if (cachedCompressed != null) {
+                    cachedCompressed
+                } else {
+                    var rawBytes: ByteArray? = fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = false)
+                    var stagedBytes = 0L
+                    if (diskCache != null && diskCache.enabled) {
+                        val rawSize = rawBytes!!.size.toLong()
+                        if (tryReserveStagedBytes(rawSize)) {
+                            stagedBytes = rawSize
+                        } else {
+                            rawBytes = null
                         }
-                        TextureOps.fromImage(
-                            img = img,
-                            isPreviewMip = false,
-                            generateCpuMipChain = generateCpuMipChain,
-                            targetMaxDimension = clampedTarget,
-                        )
                     }
-                } finally {
-                    if (stagedBytes > 0L) {
-                        stagedRawBytes.addAndGet(-stagedBytes)
+                    try {
+                        decodeGate.withPermit {
+                            if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
+                            val bytesToDecode = rawBytes
+                                ?: readDiskCachedRaw(cacheKey)
+                                ?: fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = false)
+                            rawBytes = null
+                            val discard = J2kHeader.discardLevelsFor(bytesToDecode, clampedTarget)
+                            val fullDiscard = J2kHeader.discardLevelsFor(bytesToDecode, maxDimension)
+                            isPartialTarget = clampedTarget < maxDimension && discard > fullDiscard
+                            val img = J2kDecoder.decode(bytesToDecode, discardLevels = discard)
+                            if (isPartialTarget && diskCache == null) {
+                                retainedForMemPromotion = bytesToDecode
+                            }
+                            buildTextureData(
+                                img = img,
+                                isPreviewMip = false,
+                                targetMaxDimension = clampedTarget,
+                                profile = profile,
+                                compressor = compressor,
+                            )
+                        }
+                    } finally {
+                        if (stagedBytes > 0L) {
+                            stagedRawBytes.addAndGet(-stagedBytes)
+                        }
+                    }.also { built ->
+                        if (compCacheKey != null && built.pixelFormat.isCompressed) {
+                            writeCompressedDiskCache(compCacheKey, built)
+                        }
                     }
                 }
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
@@ -409,12 +562,31 @@ class TextureFetcher(
     }
 
     /**
-     * Suspends until the texture for [id] is downloaded and decoded (or returns `null` if no
-     * capability is available or decoding fails). Intended for lightweight 2D UI previews such
-     * as resident profile portraits and pick/classified snapshots.
+     * Suspends until the texture for [id] is downloaded and decoded as uncompressed RGBA8
+     * (or returns `null` if no capability is available or decoding fails). Intended for
+     * lightweight 2D UI previews such as resident profile portraits and pick/classified snapshots.
      */
     suspend fun awaitTexture(id: UUID): TextureData? {
-        peek(id)?.let { return it }
+        peek(id)?.takeUnless { it.pixelFormat.isCompressed }?.let { return it }
+        if (compressionProfile.isEnabled && activeBlockCompressor != null) {
+            val cacheKey = cacheKeyFor(id)
+            val cap = capability()
+            if (cap == null && !hasLocalRaw(id, cacheKey)) return null
+            val reqGen = generation.get()
+            return runCatching {
+                val rawBytes = fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = false)
+                withContext(Dispatchers.Default) {
+                    val discard = J2kHeader.discardLevelsFor(rawBytes, maxDimension)
+                    val img = J2kDecoder.decode(rawBytes, discardLevels = discard)
+                    TextureOps.fromImage(
+                        img = img,
+                        isPreviewMip = false,
+                        generateCpuMipChain = false,
+                        targetMaxDimension = maxDimension,
+                    )
+                }
+            }.getOrNull()
+        }
         if (!request(id)) return null
         return runCatching { fullCache[id]?.await()?.getOrNull() }.getOrNull()
     }
@@ -492,52 +664,78 @@ class TextureFetcher(
     fun requestMip(id: UUID, targetMaxDimension: Int = DEFAULT_PRELOAD_MIP_DIM): Boolean {
         if (fullCache.containsKey(id) || mipCache.containsKey(id)) return false
         val cacheKey = cacheKeyFor(id)
-        val cap = capability()
-        if (cap == null && !hasLocalRaw(id, cacheKey)) return false
-
-        val reqGen = generation.get()
         val safeMax = maxDimension.coerceAtLeast(1)
         val minTarget = minOf(MIN_PRELOAD_MIP_DIM, safeMax)
         val clampedTarget = targetMaxDimension.coerceIn(minTarget, safeMax)
+        val profile = compressionProfile
+        val compressor = activeBlockCompressor
+        val compCacheKey =
+            if (profile.isEnabled && compressor != null) {
+                compressedCacheKeyFor(id, clampedTarget, isPreview = true, profile = profile)
+            } else {
+                null
+            }
+        val cap = capability()
+        if (cap == null && !hasLocalRaw(id, cacheKey) && (compCacheKey == null || diskCache?.contains(compCacheKey) != true)) {
+            return false
+        }
+
+        val reqGen = generation.get()
         val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
             runCatching {
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
-                var rawBytes: ByteArray? = fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = true)
-                var stagedBytes = 0L
-                if (diskCache != null && diskCache.enabled) {
-                    val rawSize = rawBytes!!.size.toLong()
-                    if (tryReserveStagedBytes(rawSize)) {
-                        stagedBytes = rawSize
+                val cachedCompressed =
+                    if (compCacheKey != null) {
+                        readCompressedDiskCache(compCacheKey, clampedTarget, profile)
                     } else {
-                        rawBytes = null
+                        null
                     }
-                }
                 var isPreview = false
                 var retainedForMemPromotion: ByteArray? = null
-                val data = try {
-                    preloadDecodeGate.withPermit {
-                        if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
-                        val bytesToDecode = rawBytes
-                            ?: readDiskCachedRaw(cacheKey)
-                            ?: fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = true)
-                        rawBytes = null
-                        val mipDiscard = J2kHeader.discardLevelsFor(bytesToDecode, clampedTarget)
-                        val fullDiscard = J2kHeader.discardLevelsFor(bytesToDecode, maxDimension)
-                        isPreview = mipDiscard > fullDiscard
-                        val img = J2kDecoder.decode(bytesToDecode, discardLevels = mipDiscard)
-                        if (isPreview && diskCache == null) {
-                            retainedForMemPromotion = bytesToDecode
+                val data = if (cachedCompressed != null) {
+                    isPreview = cachedCompressed.isPreviewMip
+                    cachedCompressed
+                } else {
+                    var rawBytes: ByteArray? = fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = true)
+                    var stagedBytes = 0L
+                    if (diskCache != null && diskCache.enabled) {
+                        val rawSize = rawBytes!!.size.toLong()
+                        if (tryReserveStagedBytes(rawSize)) {
+                            stagedBytes = rawSize
+                        } else {
+                            rawBytes = null
                         }
-                        TextureOps.fromImage(
-                            img = img,
-                            isPreviewMip = isPreview,
-                            generateCpuMipChain = generateCpuMipChain,
-                            targetMaxDimension = clampedTarget,
-                        )
                     }
-                } finally {
-                    if (stagedBytes > 0L) {
-                        stagedRawBytes.addAndGet(-stagedBytes)
+                    try {
+                        preloadDecodeGate.withPermit {
+                            if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
+                            val bytesToDecode = rawBytes
+                                ?: readDiskCachedRaw(cacheKey)
+                                ?: fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = true)
+                            rawBytes = null
+                            val mipDiscard = J2kHeader.discardLevelsFor(bytesToDecode, clampedTarget)
+                            val fullDiscard = J2kHeader.discardLevelsFor(bytesToDecode, maxDimension)
+                            isPreview = mipDiscard > fullDiscard
+                            val img = J2kDecoder.decode(bytesToDecode, discardLevels = mipDiscard)
+                            if (isPreview && diskCache == null) {
+                                retainedForMemPromotion = bytesToDecode
+                            }
+                            buildTextureData(
+                                img = img,
+                                isPreviewMip = isPreview,
+                                targetMaxDimension = clampedTarget,
+                                profile = profile,
+                                compressor = compressor,
+                            )
+                        }
+                    } finally {
+                        if (stagedBytes > 0L) {
+                            stagedRawBytes.addAndGet(-stagedBytes)
+                        }
+                    }.also { built ->
+                        if (compCacheKey != null && built.pixelFormat.isCompressed) {
+                            writeCompressedDiskCache(compCacheKey, built)
+                        }
                     }
                 }
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
@@ -650,6 +848,71 @@ class TextureFetcher(
     }
 
     private fun cacheKeyFor(id: UUID): String = "tex_$id"
+
+    private fun compressedCacheKeyFor(
+        id: UUID,
+        targetMaxDimension: Int,
+        isPreview: Boolean,
+        profile: TextureCompressionProfile,
+    ): String {
+        val kind = if (isPreview) "texcm" else "texc"
+        return "${kind}_${CompressedTextureCacheCodec.CACHE_VERSION_TAG}_${id}_${targetMaxDimension}_${profile.cacheKeySuffix}"
+    }
+
+    private fun buildTextureData(
+        img: J2kImage,
+        isPreviewMip: Boolean,
+        targetMaxDimension: Int,
+        profile: TextureCompressionProfile,
+        compressor: TextureBlockCompressor?,
+    ): TextureData {
+        if (profile.isEnabled && compressor != null && img.width > 0 && img.height > 0) {
+            val topDown = TextureOps.toTopDownRgba(img)
+            val targetFormat = profile.formatFor(topDown.hasAlpha)
+            if (targetFormat.isCompressed) {
+                val compressedLevels = compressor.compressMipChain(
+                    rgbaTopDown = topDown.rgba,
+                    width = img.width,
+                    height = img.height,
+                    format = targetFormat,
+                )
+                if (!compressedLevels.isNullOrEmpty()) {
+                    return TextureData(
+                        width = img.width,
+                        height = img.height,
+                        hasAlpha = topDown.hasAlpha,
+                        levels = compressedLevels,
+                        isFullyTransparent = topDown.isFullyTransparent,
+                        isPreviewMip = isPreviewMip,
+                        targetMaxDimension = targetMaxDimension,
+                        pixelFormat = targetFormat,
+                    )
+                }
+            }
+        }
+        return TextureOps.fromImage(
+            img = img,
+            isPreviewMip = isPreviewMip,
+            generateCpuMipChain = generateCpuMipChain,
+            targetMaxDimension = targetMaxDimension,
+        )
+    }
+
+    private suspend fun readCompressedDiskCache(
+        compCacheKey: String,
+        targetMaxDimension: Int,
+        profile: TextureCompressionProfile,
+    ): TextureData? {
+        val blob = readDiskCachedRaw(compCacheKey) ?: return null
+        val decoded = CompressedTextureCacheCodec.decode(blob, targetMaxDimension) ?: return null
+        if (decoded.pixelFormat != profile.formatFor(decoded.hasAlpha)) return null
+        return decoded
+    }
+
+    private suspend fun writeCompressedDiskCache(compCacheKey: String, data: TextureData) {
+        val blob = CompressedTextureCacheCodec.encode(data) ?: return
+        writeDiskCachedRaw(compCacheKey, blob)
+    }
 
     private fun hasLocalRaw(id: UUID, cacheKey: String): Boolean {
         if (diskCache?.contains(cacheKey) == true) return true
@@ -861,8 +1124,12 @@ object J2kHeader {
             if (!foundJp2c) return null
         }
         if (p + 2 + 40 > end || u16(p) != 0xFF4F || u16(p + 2) != 0xFF51) return null
-        val xsiz = u32Long(p + 8); val ysiz = u32Long(p + 12); val xo = u32Long(p + 16); val yo = u32Long(p + 20)
-        val w = xsiz - xo; val h = ysiz - yo
+        val xsiz = u32Long(p + 8)
+        val ysiz = u32Long(p + 12)
+        val xo = u32Long(p + 16)
+        val yo = u32Long(p + 20)
+        val w = xsiz - xo
+        val h = ysiz - yo
         return if (w in 1L..Int.MAX_VALUE.toLong() && h in 1L..Int.MAX_VALUE.toLong()) w.toInt() to h.toInt() else null
     }
 }

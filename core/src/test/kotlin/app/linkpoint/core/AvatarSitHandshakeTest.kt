@@ -429,6 +429,83 @@ class AvatarSitHandshakeTest {
     }
 
     @Test
+    fun unconfirmedStandUpLatchUsesMonotonicClockAndReturnsToIdleInForegroundAndBackground() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val wallClock = java.util.concurrent.atomic.AtomicLong(1_700_000_000_000L)
+            val monoClock = java.util.concurrent.atomic.AtomicLong(-5_000L)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Stand Mono", "pw", deviceId = "stand-mono"),
+                )
+                val session = ViewerSession(
+                    http = http,
+                    scope = scope,
+                    clock = wallClock::get,
+                    monotonicClock = monoClock::get,
+                    backgroundPauseDelayMs = 100L,
+                    foregroundIdleUpdateIntervalMs = 1_000L,
+                    backgroundIdleUpdateIntervalMs = 2_000L,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
+                session.connect(login)
+                eventually(what = "own avatar in scene") { session.scene.get(40L) }
+
+                // Negative monotonic clock with inactive (0L) latch sentinels must stay at foreground idle (1000ms).
+                assertEquals(1_000L, session.agentUpdateDelayMs())
+
+                val benchId = UUID(0x1234, 1L)
+                assertTrue(session.sitOn(benchId))
+                eventually(what = "avatar seated") { if (session.isSeated.value) true else null }
+                assertEquals(1_000L, session.agentUpdateDelayMs())
+
+                // Drop all STAND_UP packets so stand-up remains unconfirmed.
+                grid.dropInitialStandUpPackets = Int.MAX_VALUE
+                assertTrue(session.standUp())
+                assertEquals("Stand-up latch must keep active 100ms cadence", 100L, session.agentUpdateDelayMs())
+
+                // Wall-clock jumps (backward or within grace window) must not shorten or extend the 600ms monotonic latch.
+                wallClock.addAndGet(-60_000L)
+                monoClock.addAndGet(599L)
+                assertEquals("Latch must remain active before 600ms monotonic elapsed", 100L, session.agentUpdateDelayMs())
+
+                // Advancing monotonic clock to 600ms expires the latch even though avatar is still seated.
+                monoClock.addAndGet(1L)
+                assertEquals(
+                    "Foreground idle 1000ms must resume after 600ms monotonic latch expires",
+                    1_000L,
+                    session.agentUpdateDelayMs(),
+                )
+
+                // Pause in background and confirm unconfirmed standUp returns to backgroundIdleUpdateIntervalMs (2000ms)
+                // when the pending sit/stand timeout clears the latch in followOwnAvatar().
+                session.setForeground(false)
+                monoClock.addAndGet(100L)
+                eventually(what = "session enters background paused state") {
+                    if (session.agentPaused.value && session.agentUpdateDelayMs() == 2_000L) true else null
+                }
+
+                assertTrue(session.standUp())
+                assertEquals(100L, session.agentUpdateDelayMs())
+
+                // Expire pendingSitUntilMs on wall clock while monotonic latch is still within 600ms.
+                wallClock.addAndGet(3_500L)
+                monoClock.addAndGet(50L)
+                eventually(what = "background idle 2000ms restored after stand-up timeout") {
+                    if (session.agentUpdateDelayMs() == 2_000L) true else null
+                }
+                assertTrue("Avatar remains seated after unconfirmed stand-up timeout", session.isSeated.value)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun applySitCameraForceMouselookPreservesLookDirectionAndIsIdempotent() {
         val avatarPos = Vec3(100f, 100f, 25f)
         val rig = CameraRig()

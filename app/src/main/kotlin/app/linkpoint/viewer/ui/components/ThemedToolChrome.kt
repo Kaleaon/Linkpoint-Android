@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -964,6 +965,7 @@ fun ThemedHudChip(
     contentDescription: String? = null,
     stateDescription: String? = null,
     accessibilityLabel: String? = null,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
@@ -1140,6 +1142,7 @@ fun ThemedHudChip(
             overflow = TextOverflow.Ellipsis,
             modifier = if (!accessibilityLabel.isNullOrBlank()) Modifier.clearAndSetSemantics {} else Modifier,
         )
+        trailingContent?.invoke(this)
     }
 }
 
