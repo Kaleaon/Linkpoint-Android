@@ -661,7 +661,7 @@ class SessionRobustnessTest {
                 // Step >= 0.01 m updates agentPosition
                 val step1 = app.linkpoint.core.mock.ObjectSpec(77, fullId = sim.agent, pcode = app.linkpoint.core.scene.PCode.AVATAR, position = app.linkpoint.core.scene.Vec3(120f, 80f, 25f))
                 sim.inject(Outgoing(Msg.ObjectUpdate, app.linkpoint.core.mock.ObjectPackets.full(step1), false))
-                eventually { s.agentPosition.value?.takeIf { it == app.linkpoint.core.scene.Vec3(120f, 80f, 25f) } }
+                eventually { posEmissions.lastOrNull()?.takeIf { it == app.linkpoint.core.scene.Vec3(120f, 80f, 25f) } }
 
                 val countAfterStep1 = posEmissions.size
                 // Sub-threshold jitter (< 0.01 m) is ignored
@@ -673,7 +673,7 @@ class SessionRobustnessTest {
                 // Another >= 0.01 m step emits agentPosition
                 val step2 = app.linkpoint.core.mock.ObjectSpec(77, fullId = sim.agent, pcode = app.linkpoint.core.scene.PCode.AVATAR, position = app.linkpoint.core.scene.Vec3(121.5f, 80f, 25f))
                 sim.inject(Outgoing(Msg.ObjectUpdate, app.linkpoint.core.mock.ObjectPackets.full(step2), false))
-                eventually { s.agentPosition.value?.takeIf { it == app.linkpoint.core.scene.Vec3(121.5f, 80f, 25f) } }
+                eventually { posEmissions.lastOrNull()?.takeIf { it == app.linkpoint.core.scene.Vec3(121.5f, 80f, 25f) } }
 
                 assertEquals("region StateFlow must emit 0 updates while walking inside one region", initialRegCount, regionEmissions.size)
             } finally {

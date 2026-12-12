@@ -89,6 +89,10 @@ class VoiceChannelSession(
     private val _events = MutableSharedFlow<VoiceEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<VoiceEvent> = _events
 
+    private val _hasMicrophoneCapture = MutableStateFlow(false)
+    /** True when the active peer connection attached a microphone capture track; false when listen-only or idle. */
+    val hasMicrophoneCapture: StateFlow<Boolean> = _hasMicrophoneCapture
+
     private val _listenOnly = MutableStateFlow(false)
     /** True when the peer joined without a microphone capture track (e.g. `RECORD_AUDIO` denied). */
     val listenOnly: StateFlow<Boolean> = _listenOnly
@@ -96,6 +100,9 @@ class VoiceChannelSession(
     private val _moderatorMuted = MutableStateFlow(false)
     /** True while a parcel/estate moderator has muted the local user on a spatial channel. */
     val moderatorMuted: StateFlow<Boolean> = _moderatorMuted
+
+    /** Alias for [moderatorMuted] reflecting whether a moderator currently has the local user muted. */
+    val selfModeratorMuted: StateFlow<Boolean> = _moderatorMuted
 
     @Volatile
     var isPrimary: Boolean = true
@@ -228,11 +235,12 @@ class VoiceChannelSession(
             dc.listener = channelListener
 
             val micAttached = pc.addMicrophoneTrack()
+            _hasMicrophoneCapture.value = micAttached
             _listenOnly.value = !micAttached
             if (!micAttached) {
                 microphoneEnabled = false
             }
-            pc.setMicrophoneEnabled(microphoneEnabled)
+            pc.setMicrophoneEnabled(if (micAttached) microphoneEnabled else false)
 
             val offer = pc.createOffer()
             val munged = SdpMunger.mungeSecondLifeOpusSdp(offer)
@@ -250,7 +258,9 @@ class VoiceChannelSession(
             _state.value = VoiceSessionState.CONNECTED
             maybeSendJoin()
             startTrickleFlush()
-            startSpatialTicker()
+            if (isSpatial) {
+                startSpatialTicker()
+            }
         } catch (e: VoiceException) {
             fail(e.message ?: "Voice failed")
             closePeer()
@@ -304,6 +314,10 @@ class VoiceChannelSession(
         } catch (e: Exception) { /* already gone */ }
         dataChannel = null
         peer = null
+        moderatorMutedSelf = false
+        _hasMicrophoneCapture.value = false
+        _listenOnly.value = false
+        _moderatorMuted.value = false
     }
 
     // ------------------------------------------------------------------
@@ -311,13 +325,14 @@ class VoiceChannelSession(
     // ------------------------------------------------------------------
 
     fun setMicrophoneEnabled(enabled: Boolean) {
-        if (_listenOnly.value && enabled) {
+        val currentPeer = peer
+        if (enabled && (_listenOnly.value || moderatorMutedSelf || (currentPeer != null && !_hasMicrophoneCapture.value))) {
             microphoneEnabled = false
-            peer?.setMicrophoneEnabled(false)
+            currentPeer?.setMicrophoneEnabled(false)
             return
         }
         microphoneEnabled = enabled
-        peer?.setMicrophoneEnabled(enabled)
+        currentPeer?.setMicrophoneEnabled(enabled)
     }
 
     /**
