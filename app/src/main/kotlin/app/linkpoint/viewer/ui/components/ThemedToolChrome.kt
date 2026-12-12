@@ -524,6 +524,124 @@ private fun PanelDividerRule(style: PanelChromeStyle) {
 }
 
 /**
+ * Computes WCAG 2.2 AA (>= 4.5:1) content foreground and opaque reference background for
+ * [ThemedHudSurface] across all 17 [LayoutPack] styles, supporting both default pack surfaces
+ * and semantic container overrides (e.g. warning/error strips).
+ */
+internal fun hudSurfaceColors(
+    pack: LayoutPack,
+    accentColor: Color,
+    colorScheme: ColorScheme,
+    typography: Typography,
+    extra: LinkpointColors? = null,
+    containerColorOverride: Color? = null,
+    contentColorOverride: Color? = null,
+    resolvedLook: ResolvedLook? = null,
+): Pair<Color, Color> {
+    val style = panelChromeStyle(
+        pack = pack,
+        accentColor = accentColor,
+        colorScheme = colorScheme,
+        typography = typography,
+        extra = extra,
+        resolvedLook = resolvedLook,
+    )
+    val refBg = when {
+        containerColorOverride != null -> containerColorOverride.copy(alpha = 1f)
+        pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> Color.Black
+        pack.navChrome == NavChrome.BOTTOM_TERMINAL || pack.navChrome == NavChrome.PIP_BOY -> colorScheme.background
+        pack.navChrome == NavChrome.LIQUID_GLASS -> colorScheme.surfaceContainerHigh
+        else -> style.containerColor.copy(alpha = 1f)
+    }
+    val preferredFg = contentColorOverride ?: colorScheme.onSurface
+    val fg = ColorContrast.bestOnColor(
+        container = refBg,
+        preferred = preferredFg,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    return fg to refBg
+}
+
+/**
+ * Compact theme-adapted HUD surface container for lightweight cards, telemetry strips, and
+ * persistent viewport overlays that reuse [panelChromeStyle] tokens (shape, container color,
+ * border, elevation, and pack decorators) without a full [ThemedToolPanel] header bar.
+ */
+@Composable
+fun ThemedHudSurface(
+    modifier: Modifier = Modifier,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    containerColorOverride: Color? = null,
+    contentColorOverride: Color? = null,
+    borderOverride: BorderStroke? = null,
+    showTopStrip: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val pack = LocalLinkpointLayout.current
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val resolvedLook = LocalLinkpointLook.current
+    val style = panelChromeStyle(
+        pack = pack,
+        accentColor = accentColor,
+        colorScheme = cs,
+        typography = MaterialTheme.typography,
+        extra = lp,
+        resolvedLook = resolvedLook,
+    )
+    val (contentColor, _) = hudSurfaceColors(
+        pack = pack,
+        accentColor = accentColor,
+        colorScheme = cs,
+        typography = MaterialTheme.typography,
+        extra = lp,
+        containerColorOverride = containerColorOverride,
+        contentColorOverride = contentColorOverride,
+        resolvedLook = resolvedLook,
+    )
+    val effectiveContainerColor = containerColorOverride ?: style.containerColor
+    val effectiveBorder = borderOverride ?: style.border
+    val surfaceModifier = when (pack.navChrome) {
+        NavChrome.LIQUID_GLASS -> if (containerColorOverride == null) {
+            modifier.themedLiquidGlass(
+                cornerRadius = pack.cornerLarge,
+                alpha = 0.82f,
+                refractionStrength = 0.95f,
+            )
+        } else {
+            modifier
+        }
+        NavChrome.PIP_BOY -> modifier.pipBoyCornerBrackets(color = accentColor)
+        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> modifier.bevel3DFrame(raised = true, thickness = 2.dp)
+        NavChrome.FRUTIGER_AERO -> modifier.frutigerAeroGloss(
+            cornerRadius = 14.dp,
+            tint = containerColorOverride ?: cs.surfaceContainerHigh,
+        )
+        else -> modifier
+    }
+
+    Surface(
+        modifier = surfaceModifier,
+        shape = style.shape,
+        color = effectiveContainerColor,
+        contentColor = contentColor,
+        border = effectiveBorder,
+        tonalElevation = if (style.elevatedChrome) 6.dp else 0.dp,
+        shadowElevation = if (style.elevatedChrome) 8.dp else 0.dp,
+    ) {
+        if (showTopStrip && style.topStripHeight > 0.dp) {
+            Column {
+                Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(accentColor))
+                content()
+            }
+        } else {
+            content()
+        }
+    }
+}
+
+/**
  * Shared theme-aware tool chrome so every floating panel, drawer, sheet, pill, and HUD widget
  * adapts natively to all 17 Linkpoint Layout Packs and all Ktheme palettes without a single hardcoded color.
  */
@@ -886,7 +1004,7 @@ fun ThemedHudChip(
             .then(topPivotBarModifier)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
         if (pack.navChrome == NavChrome.WINAMP_CLASSIC) {
             Box(

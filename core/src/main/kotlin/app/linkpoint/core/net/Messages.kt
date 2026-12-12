@@ -13,8 +13,11 @@ import app.linkpoint.core.model.DirPlaceResult
 import app.linkpoint.core.model.EstateCovenantInfo
 import app.linkpoint.core.model.EventDirectoryInfo
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupMember
 import app.linkpoint.core.model.GroupNoticeSummary
 import app.linkpoint.core.model.GroupProfile
+import app.linkpoint.core.model.GroupRoleData
+import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.MeanCollisionEntry
@@ -317,6 +320,20 @@ sealed class Incoming {
     data class GroupNoticesListReply(val groupId: UUID, val notices: List<GroupNoticeSummary>) : Incoming()
     data class JoinGroupReply(val groupId: UUID, val success: Boolean) : Incoming()
     data class LeaveGroupReply(val groupId: UUID, val success: Boolean) : Incoming()
+    data class GroupTitlesReply(val groupId: UUID, val requestId: UUID, val titles: List<GroupTitle>) : Incoming()
+    data class GroupMembersReply(
+        val groupId: UUID,
+        val requestId: UUID,
+        val totalMemberCount: Int,
+        val members: List<GroupMember>,
+    ) : Incoming()
+    data class GroupRoleDataReply(
+        val groupId: UUID,
+        val requestId: UUID,
+        val totalRoleCount: Int,
+        val roles: List<GroupRoleData>,
+    ) : Incoming()
+    data class EjectGroupMemberReply(val groupId: UUID, val success: Boolean) : Incoming()
     data class ParcelInfoReply(val info: ParcelDirectoryInfo) : Incoming()
     data class EventInfoReply(val info: EventDirectoryInfo) : Incoming()
     data class ReplyTaskInventory(val taskId: UUID, val serial: Int, val filename: String) : Incoming()
@@ -820,15 +837,23 @@ object Messages {
         true,
     )
 
+    /** DeRezObject destination codes (`EDeRezDestination` in `llderez.h`). */
+    const val DEST_TAKE_COPY = 1
+    const val DEST_TAKE_TO_INVENTORY = 4
+    const val DEST_TRASH = 6
+    const val DEST_RETURN_TO_OWNER = 9
+
     /**
      * Take / return / derez objects into inventory (DeRezObject, Low 291).
-     * [destination]: 4 = Take to Inventory, 1 = Save into Objects, 6 = Trash.
+     * [destination]: [DEST_TAKE_TO_INVENTORY] (4) = Take to Inventory,
+     * [DEST_TAKE_COPY] (1) = Take Copy, [DEST_TRASH] (6) = Move to Trash,
+     * [DEST_RETURN_TO_OWNER] (9) = Return to Owner.
      */
     fun deRezObject(
         agentId: UUID,
         sessionId: UUID,
         localIds: List<Long>,
-        destination: Int = 4,
+        destination: Int = DEST_TAKE_TO_INVENTORY,
         destFolderId: UUID = NULL_UUID,
         groupId: UUID = NULL_UUID,
     ): Outgoing {
@@ -870,6 +895,25 @@ object Messages {
         return Outgoing(Msg.MultipleObjectUpdate, w.toByteArray(), true)
     }
 
+    /** Bit flag OR'd into `AttachmentPt` / `AttachmentPoint` to stack instead of replacing existing attachments. */
+    const val ATTACHMENT_ADD_FLAG = 0x80
+
+    /** Safe maximum message body size for `RezMultipleAttachmentsFromInv` so UDP packets stay under the 1200-byte SL MTU. */
+    const val MAX_MULTI_ATTACH_BODY_BYTES = 1100
+
+    /** One attachment entry for `RezMultipleAttachmentsFromInv` (Low 396). */
+    data class AttachmentRezItem(
+        val itemId: UUID,
+        val ownerId: UUID,
+        val attachmentPt: Int = ATTACHMENT_ADD_FLAG,
+        val itemFlags: Long = 0L,
+        val groupMask: Long = 0L,
+        val everyoneMask: Long = 0L,
+        val nextOwnerMask: Long = 0L,
+        val name: String = "",
+        val description: String = "",
+    )
+
     /** Attach a single inventory object to an attachment point (RezSingleAttachmentFromInv, Low 395). */
     fun rezSingleAttachmentFromInv(
         agentId: UUID,
@@ -889,11 +933,139 @@ object Messages {
             .u32(0) // GroupMask
             .u32(0) // EveryoneMask
             .u32(0) // NextOwnerMask
-            .str1(name.take(254))
-            .str1(description.take(254))
+            .str1(truncateUtf8Bytes(name, 254))
+            .str1(truncateUtf8Bytes(description, 254))
             .toByteArray(),
         true,
     )
+
+    /**
+     * Attach multiple inventory objects in a single packet (`RezMultipleAttachmentsFromInv`, Low 396).
+     * Layout follows `message_template.msg`: `AgentData`, `HeaderData` (`CompoundMsgID`, `TotalObjects`,
+     * `FirstDetachAll`), and variable `ObjectData` blocks.
+     */
+    fun rezMultipleAttachmentsFromInv(
+        agentId: UUID,
+        sessionId: UUID,
+        items: List<AttachmentRezItem>,
+        compoundMsgId: UUID = UUID.randomUUID(),
+        totalObjects: Int = items.size,
+        firstDetachAll: Boolean = false,
+    ): Outgoing {
+        require(items.size in 1..255) { "RezMultipleAttachmentsFromInv requires 1..255 items" }
+        require(totalObjects in 1..255) { "TotalObjects must be in 1..255" }
+        val w = agentData(agentId, sessionId)
+            .uuid(compoundMsgId)
+            .u8(totalObjects)
+            .bool(firstDetachAll)
+            .u8(items.size)
+        for (item in items) {
+            w.uuid(item.itemId)
+                .uuid(item.ownerId)
+                .u8(item.attachmentPt and 0xFF)
+                .u32(item.itemFlags)
+                .u32(item.groupMask)
+                .u32(item.everyoneMask)
+                .u32(item.nextOwnerMask)
+                .str1(truncateUtf8Bytes(item.name, 254))
+                .str1(truncateUtf8Bytes(item.description, 254))
+        }
+        return Outgoing(Msg.RezMultipleAttachmentsFromInv, w.toByteArray(), true)
+    }
+
+    /**
+     * Chunk [items] into one or more MTU-safe `RezMultipleAttachmentsFromInv` (Low 396) packets.
+     * Within each compound batch (up to 255 items), all packets share the same `CompoundMsgID`
+     * and `TotalObjects`, and only the very first packet carries [firstDetachAll].
+     */
+    fun rezMultipleAttachmentsFromInvChunked(
+        agentId: UUID,
+        sessionId: UUID,
+        items: List<AttachmentRezItem>,
+        firstDetachAll: Boolean = false,
+        maxBodyBytes: Int = MAX_MULTI_ATTACH_BODY_BYTES,
+    ): List<Outgoing> {
+        if (items.isEmpty()) return emptyList()
+        val fixedHeaderBytes = 32 + 18 + 1 // AgentData (32) + HeaderData (18) + ObjectData count (1)
+        val out = mutableListOf<Outgoing>()
+        var isFirstPacketOverall = true
+        for (batch in items.chunked(255)) {
+            val compoundId = UUID.randomUUID()
+            val totalObjects = batch.size
+            val currentChunk = mutableListOf<AttachmentRezItem>()
+            var currentBytes = fixedHeaderBytes
+            for (item in batch) {
+                val nameBytes = truncateUtf8Bytes(item.name, 254).toByteArray(Charsets.UTF_8).size
+                val descBytes = truncateUtf8Bytes(item.description, 254).toByteArray(Charsets.UTF_8).size
+                // ItemID(16) + OwnerID(16) + AttachmentPt(1) + 4*U32(16) + str1(1+name+1) + str1(1+desc+1)
+                val itemBytes = 49 + (nameBytes + 2) + (descBytes + 2)
+                if (currentChunk.isNotEmpty() && currentBytes + itemBytes > maxBodyBytes) {
+                    out += rezMultipleAttachmentsFromInv(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        items = currentChunk.toList(),
+                        compoundMsgId = compoundId,
+                        totalObjects = totalObjects,
+                        firstDetachAll = isFirstPacketOverall && firstDetachAll,
+                    )
+                    isFirstPacketOverall = false
+                    currentChunk.clear()
+                    currentBytes = fixedHeaderBytes
+                }
+                currentChunk += item
+                currentBytes += itemBytes
+            }
+            if (currentChunk.isNotEmpty()) {
+                out += rezMultipleAttachmentsFromInv(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    items = currentChunk.toList(),
+                    compoundMsgId = compoundId,
+                    totalObjects = totalObjects,
+                    firstDetachAll = isFirstPacketOverall && firstDetachAll,
+                )
+                isFirstPacketOverall = false
+            }
+        }
+        return out
+    }
+
+    /**
+     * Attach one or more rezzed world objects to [attachmentPt] (`ObjectAttach`, Low 112).
+     * Set bit [ATTACHMENT_ADD_FLAG] (`0x80`) on [attachmentPt] to stack without replacing.
+     */
+    fun objectAttach(
+        agentId: UUID,
+        sessionId: UUID,
+        localIds: List<Long>,
+        attachmentPt: Int = ATTACHMENT_ADD_FLAG,
+        rotationX: Float = 0f,
+        rotationY: Float = 0f,
+        rotationZ: Float = 0f,
+    ): Outgoing {
+        require(localIds.size in 1..255) { "ObjectAttach requires 1..255 localIds" }
+        val w = agentData(agentId, sessionId)
+            .u8(attachmentPt and 0xFF)
+            .u8(localIds.size)
+        for (localId in localIds) {
+            w.u32(localId).quat(rotationX, rotationY, rotationZ)
+        }
+        return Outgoing(Msg.ObjectAttach, w.toByteArray(), true)
+    }
+
+    /** Detach one or more worn scene objects by local ID (`ObjectDetach`, Low 113). */
+    fun objectDetach(
+        agentId: UUID,
+        sessionId: UUID,
+        localIds: List<Long>,
+    ): Outgoing {
+        require(localIds.size in 1..255) { "ObjectDetach requires 1..255 localIds" }
+        val w = agentData(agentId, sessionId).u8(localIds.size)
+        for (localId in localIds) {
+            w.u32(localId)
+        }
+        return Outgoing(Msg.ObjectDetach, w.toByteArray(), true)
+    }
 
     /** Detach an attachment back into inventory (DetachAttachmentIntoInv, Low 397). */
     fun detachAttachmentIntoInv(agentId: UUID, itemId: UUID): Outgoing = Outgoing(
@@ -901,14 +1073,6 @@ object Messages {
         WireWriter().uuid(agentId).uuid(itemId).toByteArray(),
         true,
     )
-
-    /** Detach worn attachment(s) by local ID without requiring an inventory item UUID (ObjectDetach, Low 113). */
-    fun objectDetach(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
-        require(localIds.size in 1..255)
-        val w = agentData(agentId, sessionId).u8(localIds.size)
-        localIds.forEach { w.u32(it) }
-        return Outgoing(Msg.ObjectDetach, w.toByteArray(), true)
-    }
 
     /** Rez an inventory object into the world at [rayEnd] (RezObject, Low 293). */
     fun rezObject(
@@ -938,6 +1102,12 @@ object Messages {
         salePrice: Int = 0,
         creationDate: Int = 0,
         crc32: Long = 0L,
+        bypassRaycast: Boolean = true,
+        rezSelected: Boolean = false,
+        removeItem: Boolean = false,
+        rayTargetId: UUID = NULL_UUID,
+        rayEndIsIntersection: Boolean = false,
+        transactionId: UUID = UUID.randomUUID(),
     ): Outgoing {
         val effectiveCreatorId = if (creatorId == NULL_UUID) agentId else creatorId
         val effectiveOwnerId = if (ownerId == NULL_UUID) agentId else ownerId
@@ -971,13 +1141,13 @@ object Messages {
                 .uuid(groupId)
                 // RezData
                 .uuid(NULL_UUID) // FromTaskID
-                .u8(1) // BypassRaycast
+                .u8(if (bypassRaycast) 1 else 0) // BypassRaycast
                 .vec3(rayStart.x, rayStart.y, rayStart.z)
                 .vec3(rayEnd.x, rayEnd.y, rayEnd.z)
-                .uuid(NULL_UUID) // RayTargetID
-                .u8(0) // RayEndIsIntersection
-                .u8(1) // RezSelected
-                .u8(0) // RemoveItem
+                .uuid(rayTargetId) // RayTargetID
+                .u8(if (rayEndIsIntersection) 1 else 0) // RayEndIsIntersection
+                .u8(if (rezSelected) 1 else 0) // RezSelected
+                .u8(if (removeItem) 1 else 0) // RemoveItem
                 .u32(flags.toLong() and 0xFFFFFFFFL) // ItemFlags
                 .u32(groupMask and 0xFFFFFFFFL) // GroupMask
                 .u32(everyoneMask and 0xFFFFFFFFL) // EveryoneMask
@@ -994,14 +1164,14 @@ object Messages {
                 .u32(everyoneMask and 0xFFFFFFFFL) // EveryoneMask
                 .u32(nextOwnerMask and 0xFFFFFFFFL) // NextOwnerMask
                 .bool(groupOwned) // GroupOwned
-                .uuid(assetId) // TransactionID
+                .uuid(transactionId) // TransactionID
                 .u8(assetType and 0xFF) // Type
                 .u8(invType and 0xFF) // InvType
                 .u32(flags.toLong() and 0xFFFFFFFFL) // Flags
                 .u8(saleType and 0xFF) // SaleType
                 .s32(salePrice) // SalePrice
-                .str1(name.take(254))
-                .str1(description.take(254))
+                .str1(truncateUtf8Bytes(name, 254))
+                .str1(truncateUtf8Bytes(description, 254))
                 .s32(creationDate) // CreationDate
                 .u32(effectiveCrc) // CRC
                 .toByteArray(),
@@ -1043,7 +1213,7 @@ object Messages {
         muteFlags: Long = 0L,
     ): Outgoing = Outgoing(
         Msg.UpdateMuteListEntry,
-        agentData(agentId, sessionId).uuid(muteId).str1(muteName.take(254)).s32(muteType).u32(muteFlags).toByteArray(),
+        agentData(agentId, sessionId).uuid(muteId).str1(truncateUtf8Bytes(muteName, 254)).s32(muteType).u32(muteFlags).toByteArray(),
         true,
     )
 
@@ -1055,14 +1225,14 @@ object Messages {
         muteName: String,
     ): Outgoing = Outgoing(
         Msg.RemoveMuteListEntry,
-        agentData(agentId, sessionId).uuid(muteId).str1(muteName.take(254)).toByteArray(),
+        agentData(agentId, sessionId).uuid(muteId).str1(truncateUtf8Bytes(muteName, 254)).toByteArray(),
         true,
     )
 
     /** Announce an updated mute list Xfer filename (`MuteListUpdate`, Low 318). */
     fun muteListUpdate(agentId: UUID, filename: String): Outgoing = Outgoing(
         Msg.MuteListUpdate,
-        WireWriter().uuid(agentId).str1(filename.take(254)).toByteArray(),
+        WireWriter().uuid(agentId).str1(truncateUtf8Bytes(filename, 254)).toByteArray(),
         true,
     )
 
@@ -1086,7 +1256,7 @@ object Messages {
         Msg.RequestXfer,
         WireWriter()
             .u64(xferId)
-            .str1(filename.take(254))
+            .str1(truncateUtf8Bytes(filename, 254))
             .u8(filePath)
             .bool(deleteOnCompletion)
             .bool(useBigPackets)
@@ -1136,7 +1306,7 @@ object Messages {
 
     /** Offer a teleport to [targetId]: the simulator turns it into a lure instant message for them. */
     fun startLure(agentId: UUID, sessionId: UUID, targetId: UUID, message: String) =
-        Outgoing(Msg.StartLure, agentData(agentId, sessionId).u8(0).str1(message.take(254)).u8(1).uuid(targetId).toByteArray(), true)
+        Outgoing(Msg.StartLure, agentData(agentId, sessionId).u8(0).str1(truncateUtf8Bytes(message, 254)).u8(1).uuid(targetId).toByteArray(), true)
 
     fun teleportLureRequest(agentId: UUID, sessionId: UUID, lureId: UUID, flags: Long = 0) =
         Outgoing(Msg.TeleportLureRequest, agentData(agentId, sessionId).uuid(lureId).u32(flags).toByteArray(), true)
@@ -1172,7 +1342,7 @@ object Messages {
     ): Outgoing = Outgoing(
         Msg.SetStartLocationRequest,
         agentData(agentId, sessionId)
-            .str1(simName.take(254))
+            .str1(truncateUtf8Bytes(simName, 254))
             .u32(locationId)
             .vec3(position.x, position.y, position.z)
             .vec3(lookAt.x, lookAt.y, lookAt.z)
@@ -1203,8 +1373,8 @@ object Messages {
             .u8(assetType and 0xFF)
             .u8(invType and 0xFF)
             .u8(wearableType and 0xFF)
-            .str1(name.take(254))
-            .str1(description.take(254))
+            .str1(truncateUtf8Bytes(name, 254))
+            .str1(truncateUtf8Bytes(description, 254))
             .toByteArray(),
         true,
     )
@@ -1517,6 +1687,50 @@ object Messages {
         agentData(agentId, sessionId).bool(true).u8(1).uuid(itemId).uuid(newFolderId).str1(newName.take(63)).toByteArray(),
         true,
     )
+
+    /**
+     * Update an inventory item's metadata, permissions, and sale info (`UpdateInventoryItem`, Low 266).
+     * Encodes the exact `LLInventoryItem` wire block including its unsigned 32-bit CRC.
+     */
+    fun updateInventoryItem(
+        agentId: UUID,
+        sessionId: UUID,
+        item: InventoryItem,
+        transactionId: UUID = NULL_UUID,
+        callbackId: Long = 0L,
+    ): Outgoing {
+        val crc = item.computeCrc32()
+        return Outgoing(
+            Msg.UpdateInventoryItem,
+            agentData(agentId, sessionId)
+                .uuid(transactionId)
+                .u8(1)
+                .uuid(item.id)
+                .uuid(item.parentId)
+                .u32(callbackId)
+                .uuid(item.creatorId)
+                .uuid(item.ownerId)
+                .uuid(item.groupId)
+                .u32(item.baseMask)
+                .u32(item.ownerMask)
+                .u32(item.groupMask)
+                .u32(item.everyoneMask)
+                .u32(item.nextOwnerMask)
+                .bool(item.groupOwned)
+                .uuid(transactionId)
+                .u8(item.assetType and 0xFF)
+                .u8(item.invType and 0xFF)
+                .u32(item.flags.toLong() and 0xFFFFFFFFL)
+                .u8(item.saleType and 0xFF)
+                .s32(item.salePrice)
+                .str1(item.name.take(63))
+                .str1(item.description.take(127))
+                .s32(item.creationDate)
+                .u32(crc)
+                .toByteArray(),
+            true,
+        )
+    }
 
     /** Copy an inventory item into [newFolderId] (`CopyInventoryItem`, Low 269). */
     fun copyInventoryItem(
@@ -1934,16 +2148,21 @@ object Messages {
         includeAllSlots: Boolean = false,
     ): Outgoing {
         val list = if (includeAllSlots) {
-            val byType = LinkedHashMap<Int, UUID>()
+            val byType = LinkedHashMap<Int, MutableList<UUID>>()
             for ((itemId, wearableType) in wearables) {
-                byType[wearableType] = itemId
+                byType.getOrPut(wearableType) { ArrayList() }.add(itemId)
             }
-            val standardSlots = WearableType.entries.sortedBy { it.code }.map { type ->
-                (byType[type.code] ?: NULL_UUID) to type.code
+            val standardSlots = WearableType.entries.sortedBy { it.code }.flatMap { type ->
+                val items = byType[type.code]
+                if (items.isNullOrEmpty()) {
+                    listOf(NULL_UUID to type.code)
+                } else {
+                    items.map { it to type.code }
+                }
             }
             val extraSlots = byType.entries
                 .filter { (code, _) -> WearableType.fromCode(code) == null }
-                .map { (code, itemId) -> itemId to code }
+                .flatMap { (code, items) -> items.map { it to code } }
             (standardSlots + extraSlots).take(255)
         } else {
             wearables.take(255)
@@ -1975,8 +2194,8 @@ object Messages {
             .uuid(oldItemId)
             .u8(assetType and 0xFF)
             .u8(invType and 0xFF)
-            .str1(name.take(254))
-            .str1(description.take(254))
+            .str1(truncateUtf8Bytes(name, 254))
+            .str1(truncateUtf8Bytes(description, 254))
             .toByteArray(),
         true,
     )
@@ -1986,25 +2205,6 @@ object Messages {
         agentData(agentId, sessionId).toByteArray(),
         true,
     )
-
-    /** Outbound `AgentWearablesUpdate` (Low 382, NotTrusted, Zerocoded): report active wearable slots to the simulator. */
-    fun agentWearablesUpdate(
-        agentId: UUID,
-        sessionId: UUID,
-        serialNum: Long,
-        wearables: List<WornWearable>,
-    ): Outgoing {
-        val list = wearables.take(255)
-        val w = agentData(agentId, sessionId)
-            .u32(serialNum)
-            .u8(list.size)
-        for (entry in list) {
-            w.uuid(entry.itemId)
-                .uuid(entry.assetId)
-                .u8(entry.wearableType.code and 0xFF)
-        }
-        return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true)
-    }
 
     fun agentCachedTexture(
         agentId: UUID,
@@ -2283,8 +2483,125 @@ object Messages {
         true,
     )
 
+    /** Update whether the resident receives group notices and lists this group in their profile (`SetGroupAcceptNotices`, Low 370). */
+    fun setGroupAcceptNotices(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        acceptNotices: Boolean,
+        listInProfile: Boolean,
+    ): Outgoing = Outgoing(
+        Msg.SetGroupAcceptNotices,
+        agentData(agentId, sessionId)
+            .uuid(groupId)
+            .bool(acceptNotices)
+            .bool(listInProfile)
+            .toByteArray(),
+        true,
+    )
+
+    /** Request the list of role titles available to this resident in [groupId] (`GroupTitlesRequest`, Low 375). */
+    fun groupTitlesRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        requestId: UUID = UUID.randomUUID(),
+    ): Outgoing = Outgoing(
+        Msg.GroupTitlesRequest,
+        agentData(agentId, sessionId)
+            .uuid(groupId)
+            .uuid(requestId)
+            .toByteArray(),
+        true,
+    )
+
+    /** Switch the resident's active role title within [groupId] (`GroupTitleUpdate`, Low 377). */
+    fun groupTitleUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        titleRoleId: UUID,
+    ): Outgoing = Outgoing(
+        Msg.GroupTitleUpdate,
+        agentData(agentId, sessionId)
+            .uuid(groupId)
+            .uuid(titleRoleId)
+            .toByteArray(),
+        true,
+    )
+
+    /** Request the member roster of [groupId] (`GroupMembersRequest`, Low 366). */
+    fun groupMembersRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        requestId: UUID = UUID.randomUUID(),
+    ): Outgoing = Outgoing(
+        Msg.GroupMembersRequest,
+        agentData(agentId, sessionId)
+            .uuid(groupId)
+            .uuid(requestId)
+            .toByteArray(),
+        true,
+    )
+
+    /** Request the role definitions of [groupId] (`GroupRoleDataRequest`, Low 371). */
+    fun groupRoleDataRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        requestId: UUID = UUID.randomUUID(),
+    ): Outgoing = Outgoing(
+        Msg.GroupRoleDataRequest,
+        agentData(agentId, sessionId)
+            .uuid(groupId)
+            .uuid(requestId)
+            .toByteArray(),
+        true,
+    )
+
+    /** Invite one or more residents to [groupId] with assigned role IDs (`InviteGroupRequest`, Low 349). */
+    fun inviteGroupRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        invites: List<Pair<UUID, UUID>>,
+    ): Outgoing {
+        require(invites.size in 1..255) { "Invite count must be between 1 and 255" }
+        val w = agentData(agentId, sessionId)
+            .uuid(groupId)
+            .u8(invites.size)
+        invites.forEach { (inviteeId, roleId) ->
+            w.uuid(inviteeId).uuid(roleId)
+        }
+        return Outgoing(Msg.InviteGroupRequest, w.toByteArray(), true)
+    }
+
+    /** Eject one or more members from [groupId] (`EjectGroupMemberRequest`, Low 345). */
+    fun ejectGroupMemberRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        ejecteeIds: List<UUID>,
+    ): Outgoing {
+        require(ejecteeIds.size in 1..255) { "Eject count must be between 1 and 255" }
+        val w = agentData(agentId, sessionId)
+            .uuid(groupId)
+            .u8(ejecteeIds.size)
+        ejecteeIds.forEach { w.uuid(it) }
+        return Outgoing(Msg.EjectGroupMemberRequest, w.toByteArray(), true)
+    }
+
     fun logoutRequest(agentId: UUID, sessionId: UUID) =
         Outgoing(Msg.LogoutRequest, agentData(agentId, sessionId).toByteArray(), true)
+
+    /** Pause simulator world/object updates while backgrounded (`AgentPause`, Low 78). */
+    fun agentPause(agentId: UUID, sessionId: UUID, serialNum: Int) =
+        Outgoing(Msg.AgentPause, agentData(agentId, sessionId).u32(serialNum.toLong() and 0xFFFFFFFFL).toByteArray(), true)
+
+    /** Resume simulator world/object updates when returning to foreground (`AgentResume`, Low 79). */
+    fun agentResume(agentId: UUID, sessionId: UUID, serialNum: Int) =
+        Outgoing(Msg.AgentResume, agentData(agentId, sessionId).u32(serialNum.toLong() and 0xFFFFFFFFL).toByteArray(), true)
 
     fun startPingCheck(pingId: Int, oldestUnacked: Int = 0) =
         Outgoing(Msg.StartPingCheck, WireWriter().u8(pingId and 0xFF).u32(oldestUnacked.toLong() and 0xFFFFFFFFL).toByteArray(), false)
@@ -2757,9 +3074,9 @@ object Messages {
                 val gid = r.uuid()
                 val name = r.str1()
                 val charter = r.str2()
-                r.bool() // ShowInList
+                val showInList = r.bool() // ShowInList
                 val memberTitle = r.str1()
-                r.u64() // PowersMask
+                val powersMask = r.u64() // PowersMask
                 val insigniaId = r.uuid()
                 val founderId = r.uuid()
                 val membershipFee = r.s32()
@@ -2769,7 +3086,7 @@ object Messages {
                 val roleCount = r.s32()
                 r.bool() // AllowPublish
                 r.bool() // MaturePublish
-                if (r.remaining >= 16) r.uuid() // OwnerRole (optional on older OpenSim)
+                val ownerRole = if (r.remaining >= 16) r.uuid() else NULL_UUID // OwnerRole (optional on older OpenSim)
                 Incoming.GroupProfileReply(
                     GroupProfile(
                         groupId = gid,
@@ -2782,6 +3099,9 @@ object Messages {
                         openEnrollment = openEnrollment,
                         memberCount = memberCount,
                         roleCount = roleCount,
+                        showInList = showInList,
+                        powersMask = powersMask,
+                        ownerRole = ownerRole,
                     ),
                 )
             }
@@ -2809,6 +3129,86 @@ object Messages {
             Msg.LeaveGroupReply -> {
                 r.uuid() // AgentID
                 Incoming.LeaveGroupReply(groupId = r.uuid(), success = r.bool())
+            }
+            Msg.GroupTitlesReply -> {
+                r.uuid() // AgentID
+                val gid = r.uuid()
+                val reqId = r.uuid()
+                val n = r.u8()
+                val titles = List(n) {
+                    val title = r.str1()
+                    val roleId = r.uuid()
+                    val selected = r.bool()
+                    GroupTitle(roleId = roleId, title = title, selected = selected)
+                }
+                Incoming.GroupTitlesReply(groupId = gid, requestId = reqId, titles = titles)
+            }
+            Msg.GroupMembersReply -> {
+                r.uuid() // AgentID
+                val gid = r.uuid()
+                val reqId = r.uuid()
+                val totalCount = r.s32().coerceAtLeast(0)
+                val n = r.u8()
+                val members = ArrayList<GroupMember>(n)
+                repeat(n) {
+                    val memberId = r.uuid()
+                    val contribution = r.s32()
+                    val onlineStatus = r.str1()
+                    val agentPowers = r.u64()
+                    val title = r.str1()
+                    val isOwner = r.bool()
+                    if (memberId != NULL_UUID) {
+                        members += GroupMember(
+                            agentId = memberId,
+                            contribution = contribution,
+                            onlineStatus = onlineStatus,
+                            agentPowers = agentPowers,
+                            title = title,
+                            isOwner = isOwner,
+                        )
+                    }
+                }
+                Incoming.GroupMembersReply(
+                    groupId = gid,
+                    requestId = reqId,
+                    totalMemberCount = totalCount,
+                    members = members,
+                )
+            }
+            Msg.GroupRoleDataReply -> {
+                r.uuid() // AgentID
+                val gid = r.uuid()
+                val reqId = r.uuid()
+                val totalCount = r.s32().coerceAtLeast(0)
+                val n = r.u8()
+                val roles = List(n) {
+                    val roleId = r.uuid()
+                    val name = r.str1()
+                    val title = r.str1()
+                    val description = r.str1()
+                    val powers = r.u64()
+                    val memberCount = r.u32().toInt().coerceAtLeast(0)
+                    GroupRoleData(
+                        roleId = roleId,
+                        name = name,
+                        title = title,
+                        description = description,
+                        powers = powers,
+                        memberCount = memberCount,
+                    )
+                }
+                Incoming.GroupRoleDataReply(
+                    groupId = gid,
+                    requestId = reqId,
+                    totalRoleCount = totalCount,
+                    roles = roles,
+                )
+            }
+            Msg.EjectGroupMemberReply -> {
+                r.uuid() // AgentID
+                val gid = r.uuid()
+                val success = r.bool()
+                Incoming.EjectGroupMemberReply(groupId = gid, success = success)
             }
             Msg.ParcelInfoReply -> {
                 r.uuid() // AgentID

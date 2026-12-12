@@ -10,16 +10,20 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AttachMoney
@@ -27,8 +31,6 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
@@ -40,6 +42,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -47,14 +50,23 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,14 +85,16 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
-import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
-import app.linkpoint.viewer.ui.components.ThemedEntityFilterChip
-import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import coil3.compose.AsyncImage
 import java.util.UUID
 import kotlin.math.PI
@@ -257,9 +271,79 @@ internal object RadarAccessibility {
         }
     }
 
-    fun buildRadarCanvasSemantics(summary: String): SemanticsPropertyReceiver.() -> Unit = {
-        role = Role.Image
+    fun findNearestAvatar(nearby: List<NearbyAvatar>, selfPosition: FloatArray?): NearbyAvatar? {
+        if (nearby.isEmpty()) return null
+        val self = selfPosition?.takeIf {
+            it.size >= 2 && it[0].isFinite() && it[1].isFinite()
+        }
+        return nearby.minByOrNull { avatar ->
+            avatar.distance?.takeIf { it.isFinite() && it >= 0.0 }
+                ?: if (self != null) {
+                    hypot((avatar.x - self[0]).toDouble(), (avatar.y - self[1]).toDouble())
+                } else {
+                    Double.MAX_VALUE
+                }
+        }
+    }
+
+    fun buildRadarCanvasSemantics(
+        summary: String,
+        nearestAvatar: NearbyAvatar? = null,
+        tapToTeleportMode: Boolean = false,
+        hideNames: Boolean = false,
+        onSelectNearest: ((NearbyAvatar) -> Unit)? = null,
+        onActivateCenter: (() -> Unit)? = null,
+    ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = summary
+        val actions = buildList {
+            if (nearestAvatar != null && onSelectNearest != null) {
+                val targetName = if (hideNames) {
+                    "nearest resident"
+                } else {
+                    nearestAvatar.name?.takeIf { it.isNotBlank() } ?: "nearest resident"
+                }
+                add(
+                    CustomAccessibilityAction("Select $targetName") {
+                        onSelectNearest(nearestAvatar)
+                        true
+                    },
+                )
+            }
+            if (onActivateCenter != null) {
+                val centerLabel = if (tapToTeleportMode) {
+                    "Teleport to region center"
+                } else {
+                    "Walk to region center"
+                }
+                add(
+                    CustomAccessibilityAction(centerLabel) {
+                        onActivateCenter()
+                        true
+                    },
+                )
+            }
+        }
+        if (actions.isNotEmpty()) {
+            stateDescription = if (tapToTeleportMode) "Tap mode: Teleport" else "Tap mode: Walk To"
+            customActions = actions
+        } else {
+            role = Role.Image
+        }
+    }
+
+    fun handleRadarKeyEvent(
+        key: Key,
+        type: KeyEventType,
+        onActivate: () -> Unit,
+    ): Boolean {
+        if (type != KeyEventType.KeyDown) return false
+        return when (key) {
+            Key.Enter, Key.Spacebar, Key.DirectionCenter -> {
+                onActivate()
+                true
+            }
+            else -> false
+        }
     }
 }
 
@@ -409,18 +493,26 @@ fun PeopleHubScreen(host: ViewerHost) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FriendsScreen(host: ViewerHost) {
     val friends by host.session.friends.collectAsState()
     val contacts by host.contacts.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
+    var selectedFriendId by remember { mutableStateOf<UUID?>(null) }
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val peopleEntries = remember { host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_PEOPLE) }
     val activePeopleSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_PEOPLE] ?: "all"
     var profileOf by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmRemoveFriend by remember { mutableStateOf<Friend?>(null) }
-    var moreActionsFriend by remember { mutableStateOf<Friend?>(null) }
+    val selectedFriend = remember(friends, selectedFriendId) {
+        selectedFriendId?.let { id -> friends.firstOrNull { it.id == id } }
+    }
+    LaunchedEffect(friends, selectedFriendId) {
+        if (selectedFriendId != null && friends.none { it.id == selectedFriendId }) {
+            selectedFriendId = null
+        }
+    }
     profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
     confirmRemoveFriend?.let { friend ->
         AlertDialog(
@@ -433,6 +525,7 @@ fun FriendsScreen(host: ViewerHost) {
                 ThemedButton(
                     onClick = {
                         host.session.removeFriend(friend.id)
+                        if (selectedFriendId == friend.id) selectedFriendId = null
                         confirmRemoveFriend = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
@@ -454,384 +547,371 @@ fun FriendsScreen(host: ViewerHost) {
             },
         )
     }
-    moreActionsFriend?.let { friend ->
-        val saved = contacts.any { it.id == friend.id.toString() }
-        val blocked = friend.id in mutedIds
-        val canInteractWithPeer = friend.id != host.session.selfId
-        val displayName = friend.name ?: "—"
-        ModalBottomSheet(
-            onDismissRequest = { moreActionsFriend = null },
-            modifier = Modifier.testTag("friend_more_actions_sheet"),
+
+    val friendDetailContent: @Composable (Friend, () -> Unit, Modifier) -> Unit = { f, onClose, panelModifier ->
+        val cs = MaterialTheme.colorScheme
+        val saved = contacts.any { it.id == f.id.toString() }
+        val blocked = f.id in mutedIds
+        val statusLabel = when (f.online) {
+            true -> "Online"
+            false -> "Offline"
+            null -> "Status unknown"
+        } + if (blocked) " · Blocked" else ""
+        val onlineGranted = (f.rightsGiven and FriendRights.ONLINE) != 0
+        val mapGranted = (f.rightsGiven and FriendRights.MAP) != 0
+        val modifyGranted = (f.rightsGiven and FriendRights.MODIFY) != 0
+
+        ThemedToolPanel(
+            title = f.name ?: "—",
+            subtitle = statusLabel,
+            onClose = onClose,
+            modifier = panelModifier
+                .fillMaxWidth()
+                .testTag("friend_detail_sheet"),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 24.dp),
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = displayName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val messageLabel = stringResource(R.string.social_people_message)
+                    ThemedHudChip(
+                        label = messageLabel,
+                        icon = Icons.AutoMirrored.Filled.Chat,
+                        active = true,
+                        enabled = f.name != null,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            messageLabel,
+                            f.name,
+                            "resident",
+                        ),
+                        onClick = {
+                            onClose()
+                            host.imTarget.value = f.id to (f.name ?: "")
+                        },
+                        modifier = Modifier.testTag("friend_im_${f.id}"),
+                    )
+                    val offerTpLabel = stringResource(R.string.social_people_offer_teleport)
+                    ThemedHudChip(
+                        label = offerTpLabel,
+                        icon = Icons.Filled.Place,
+                        enabled = f.id != host.session.selfId,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            offerTpLabel,
+                            f.name,
+                            "resident",
+                        ),
+                        onClick = { host.session.offerTeleport(f.id) },
+                        modifier = Modifier.testTag("friend_offer_tp_${f.id}"),
+                    )
+                    val requestTpLabel = stringResource(R.string.social_people_request_teleport)
+                    ThemedHudChip(
+                        label = requestTpLabel,
+                        icon = Icons.AutoMirrored.Filled.Send,
+                        enabled = f.id != host.session.selfId,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            requestTpLabel,
+                            f.name,
+                            "resident",
+                        ),
+                        onClick = { host.session.requestTeleport(f.id) },
+                        modifier = Modifier.testTag("friend_request_tp_${f.id}"),
+                    )
+                    val payLabel = stringResource(R.string.social_people_pay_linden)
+                    ThemedHudChip(
+                        label = payLabel,
+                        icon = Icons.Filled.AttachMoney,
+                        enabled = f.id != host.session.selfId,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            payLabel,
+                            f.name,
+                            "resident",
+                        ),
+                        onClick = { host.openPaymentModal(PaymentTarget.Resident(f.id, f.name ?: "—")) },
+                        modifier = Modifier.testTag("friend_pay_${f.id}"),
+                    )
+                    val profileLabel = stringResource(R.string.social_people_profile)
+                    ThemedHudChip(
+                        label = profileLabel,
+                        icon = Icons.Filled.Info,
+                        enabled = f.name != null,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            profileLabel,
+                            f.name,
+                            "resident",
+                        ),
+                        onClick = { profileOf = f.id to (f.name ?: "") },
+                        modifier = Modifier.testTag("friend_profile_${f.id}"),
+                    )
+                    val saveContactLabel = stringResource(
+                        if (saved) R.string.social_people_saved_contact else R.string.social_people_save_contact,
+                    )
+                    ThemedHudChip(
+                        label = saveContactLabel,
+                        icon = Icons.Filled.PersonAdd,
+                        enabled = !saved && f.name != null,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            saveContactLabel,
+                            f.name,
+                            "resident",
+                        ),
+                        onClick = {
+                            val now = System.currentTimeMillis()
+                            val name = f.name ?: return@ThemedHudChip
+                            host.saveContact(Contact(f.id.toString(), name, savedAt = now, updatedAt = now))
+                        },
+                        modifier = Modifier.testTag("friend_save_contact_${f.id}"),
+                    )
+                    val blockLabel = stringResource(if (blocked) R.string.chat_action_unblock else R.string.chat_action_block)
+                    ThemedHudChip(
+                        label = blockLabel,
+                        icon = Icons.Filled.Block,
+                        accent = if (blocked) cs.primary else cs.error,
+                        checked = blocked,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            blockLabel,
+                            f.name,
+                            "resident",
+                        ),
+                        onClick = {
+                            val label = f.name.orEmpty()
+                            if (blocked) host.session.unmuteEntity(f.id, label)
+                            else host.session.muteEntity(f.id, label, isObject = false)
+                        },
+                        modifier = Modifier.testTag("friend_block_${f.id}"),
+                    )
+                    val removeFriendLabel = stringResource(R.string.social_people_remove_friend)
+                    ThemedHudChip(
+                        label = removeFriendLabel,
+                        icon = Icons.Filled.PersonRemove,
+                        accent = cs.error,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            removeFriendLabel,
+                            f.name,
+                            "resident",
+                        ),
+                        onClick = { confirmRemoveFriend = f },
+                        modifier = Modifier.testTag("friend_remove_${f.id}"),
+                    )
+                }
+
+                HorizontalDivider(color = cs.outlineVariant)
+                ThemedSectionTitle(title = stringResource(R.string.social_people_permissions))
+                ThemedSwitchRow(
+                    title = stringResource(R.string.social_people_see_online),
+                    checked = onlineGranted,
+                    onCheckedChange = {
+                        host.session.grantFriendRights(f.id, f.rightsGiven xor FriendRights.ONLINE)
+                    },
+                    modifier = Modifier.testTag("friend_right_online_${f.id}"),
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Surface(
-                    onClick = {
-                        host.session.requestTeleport(friend.id)
-                        moreActionsFriend = null
+                ThemedSwitchRow(
+                    title = stringResource(R.string.social_people_map_location),
+                    checked = mapGranted,
+                    onCheckedChange = {
+                        host.session.grantFriendRights(f.id, f.rightsGiven xor FriendRights.MAP)
                     },
-                    enabled = canInteractWithPeer,
-                    color = Color.Transparent,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("friend_request_tp_${friend.id}"),
-                ) {
-                    SafeListItem(
-                        leadingContent = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
-                        headlineContent = { Text(stringResource(R.string.social_people_request_teleport)) },
-                    )
-                }
-                Surface(
-                    onClick = {
-                        host.openPaymentModal(PaymentTarget.Resident(friend.id, displayName))
-                        moreActionsFriend = null
+                    modifier = Modifier.testTag("friend_right_map_${f.id}"),
+                )
+                ThemedSwitchRow(
+                    title = stringResource(R.string.social_people_modify_objects),
+                    checked = modifyGranted,
+                    onCheckedChange = {
+                        host.session.grantFriendRights(f.id, f.rightsGiven xor FriendRights.MODIFY)
                     },
-                    enabled = canInteractWithPeer,
-                    color = Color.Transparent,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("friend_pay_${friend.id}"),
-                ) {
-                    SafeListItem(
-                        leadingContent = { Icon(Icons.Filled.AttachMoney, contentDescription = null) },
-                        headlineContent = { Text(stringResource(R.string.social_people_pay_linden)) },
-                    )
-                }
-                Surface(
-                    onClick = {
-                        profileOf = friend.id to (friend.name ?: "")
-                        moreActionsFriend = null
-                    },
-                    enabled = friend.name != null,
-                    color = Color.Transparent,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("friend_profile_${friend.id}"),
-                ) {
-                    SafeListItem(
-                        leadingContent = { Icon(Icons.Filled.Info, contentDescription = null) },
-                        headlineContent = { Text(stringResource(R.string.social_people_profile)) },
-                    )
-                }
-                Surface(
-                    onClick = {
-                        val now = System.currentTimeMillis()
-                        friend.name?.let { name ->
-                            host.saveContact(Contact(friend.id.toString(), name, savedAt = now, updatedAt = now))
-                        }
-                        moreActionsFriend = null
-                    },
-                    enabled = !saved && friend.name != null,
-                    color = Color.Transparent,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("friend_save_contact_${friend.id}"),
-                ) {
-                    SafeListItem(
-                        leadingContent = { Icon(Icons.Filled.PersonAdd, contentDescription = null) },
-                        headlineContent = { Text(if (saved) "Saved to contacts" else "Save to contacts") },
-                    )
-                }
-                Surface(
-                    onClick = {
-                        moreActionsFriend = null
-                        confirmRemoveFriend = friend
-                    },
-                    color = Color.Transparent,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("friend_remove_${friend.id}"),
-                ) {
-                    SafeListItem(
-                        leadingContent = {
-                            Icon(
-                                Icons.Filled.PersonRemove,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        },
-                        headlineContent = {
-                            Text(stringResource(R.string.social_people_remove_friend), color = MaterialTheme.colorScheme.error)
-                        },
-                    )
-                }
-                Surface(
-                    onClick = {
-                        val label = friend.name.orEmpty()
-                        if (blocked) host.session.unmuteEntity(friend.id, label)
-                        else host.session.muteEntity(friend.id, label, isObject = false)
-                        moreActionsFriend = null
-                    },
-                    color = Color.Transparent,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("friend_block_${friend.id}"),
-                ) {
-                    SafeListItem(
-                        leadingContent = {
-                            Icon(
-                                Icons.Filled.Block,
-                                contentDescription = null,
-                                tint = if (blocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                            )
-                        },
-                        headlineContent = { Text(if (blocked) "Unblock" else "Block") },
-                    )
-                }
+                    modifier = Modifier.testTag("friend_right_modify_${f.id}"),
+                )
             }
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = host.session.selfName?.takeIf { it.isNotBlank() } ?: "Friends",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            ThemedButton(
-                onClick = host::openOwnProfile,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("people_my_profile_button"),
-                variant = ThemedButtonVariant.TONAL,
-            ) {
-                Icon(Icons.Filled.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.social_people_my_profile))
-            }
-        }
-        ThemedSegmentedSubViewBar(
-            entries = peopleEntries,
-            selectedId = activePeopleSubView,
-            onSelect = { host.subViews.select(ScreenSubViewRegistry.SCREEN_PEOPLE, it) },
-            testTagProvider = { entry -> "people_tab_${entry.id}" },
-        )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        val filteredFriends = remember(friends, activePeopleSubView) {
-            when (activePeopleSubView) {
-                "online" -> friends.filter { it.online == true }
-                "offline" -> friends.filter { it.online != true }
-                else -> friends
-            }
-        }
-        if (filteredFriends.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                Empty(
-                    when (activePeopleSubView) {
-                        "online" -> "No friends online right now."
-                        "offline" -> "No offline friends."
-                        else -> "The grid sent no friends list."
-                    },
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val isExpanded = maxWidth >= 600.dp
+        val cs = MaterialTheme.colorScheme
+        val friendListColumn: @Composable (Modifier) -> Unit = { listMod ->
+            Column(listMod) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = host.session.selfName?.takeIf { it.isNotBlank() } ?: "Friends",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ThemedButton(
+                        onClick = host::openOwnProfile,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("people_my_profile_button"),
+                        variant = ThemedButtonVariant.TONAL,
+                    ) {
+                        Icon(Icons.Filled.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.social_people_my_profile))
+                    }
+                }
+                ThemedSegmentedSubViewBar(
+                    entries = peopleEntries,
+                    selectedId = activePeopleSubView,
+                    onSelect = { host.subViews.select(ScreenSubViewRegistry.SCREEN_PEOPLE, it) },
+                    testTagProvider = { entry -> "people_tab_${entry.id}" },
                 )
-            }
-        } else {
-            val sorted = filteredFriends.sortedWith(compareByDescending<Friend> { it.online == true }.thenBy { it.name ?: "~" })
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(vertical = 4.dp),
-            ) {
-                items(sorted, key = { it.id }) { f ->
-                    val saved = contacts.any { it.id == f.id.toString() }
-                    val blocked = f.id in mutedIds
-                    val statusLabel = buildString {
-                        append(
-                            when (f.online) {
+                HorizontalDivider(color = cs.outlineVariant)
+                val filteredFriends = remember(friends, activePeopleSubView) {
+                    when (activePeopleSubView) {
+                        "online" -> friends.filter { it.online == true }
+                        "offline" -> friends.filter { it.online != true }
+                        else -> friends
+                    }
+                }
+                if (filteredFriends.isEmpty()) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        Empty(
+                            when (activePeopleSubView) {
+                                "online" -> "No friends online right now."
+                                "offline" -> "No offline friends."
+                                else -> "The grid sent no friends list."
+                            },
+                        )
+                    }
+                } else {
+                    val sorted = filteredFriends.sortedWith(
+                        compareByDescending<Friend> { it.online == true }.thenBy { it.name ?: "~" },
+                    )
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                    ) {
+                        items(sorted, key = { it.id }) { f ->
+                            val blocked = f.id in mutedIds
+                            val isSelected = selectedFriend?.id == f.id
+                            val presenceLabel = when (f.online) {
                                 true -> "Online"
                                 false -> "Offline"
                                 null -> "Status unknown"
-                            },
-                        )
-                        if (saved) append(" · Saved in Contacts")
-                        if (blocked) append(" · Blocked")
-                    }
-                    Column(Modifier.fillMaxWidth()) {
-                        SafeListItem(
-                            headlineContent = {
-                                Text(
-                                    text = f.name ?: "—",
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            supportingContent = {
-                                @OptIn(ExperimentalLayoutApi::class)
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    ThemedStatusBadge(
-                                        label = when (f.online) {
-                                            true -> "Online"
-                                            false -> "Offline"
-                                            null -> "Status unknown"
-                                        },
-                                        icon = if (f.online == true) Icons.Filled.Check else null,
-                                        tone = if (f.online == true) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
-                                        stateDescriptionText = statusLabel,
+                            }
+                            SafeListItem(
+                                headlineContent = {
+                                    Text(
+                                        text = f.name ?: "—",
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
-                                    if (blocked) {
-                                        ThemedStatusBadge(
-                                            label = "Blocked",
-                                            icon = Icons.Filled.Block,
-                                            tone = StatusBadgeTone.ERROR,
-                                            stateDescriptionText = "Blocked",
-                                        )
-                                    }
-                                }
-                            },
-                            leadingContent = {
-                                Box(Modifier.size(40.dp)) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                        contentAlignment = Alignment.Center,
+                                },
+                                supportingContent = {
+                                    @OptIn(ExperimentalLayoutApi::class)
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Person,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(22.dp),
+                                        ThemedStatusBadge(
+                                            label = presenceLabel,
+                                            icon = if (f.online == true) Icons.Filled.Check else null,
+                                            tone = if (f.online == true) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
+                                            stateDescriptionText = presenceLabel,
+                                        )
+                                        if (blocked) {
+                                            ThemedStatusBadge(
+                                                label = "Blocked",
+                                                icon = Icons.Filled.Block,
+                                                tone = StatusBadgeTone.ERROR,
+                                                stateDescriptionText = "Blocked",
+                                            )
+                                        }
+                                    }
+                                },
+                                leadingContent = {
+                                    Box(Modifier.size(40.dp)) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(CircleShape)
+                                                .background(cs.surfaceContainerHigh),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Person,
+                                                contentDescription = null,
+                                                tint = cs.onSurfaceVariant,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        }
+                                        RadarMarkerIcon(
+                                            kind = if (blocked) RadarMarkerKind.BLOCKED else RadarMarkerKind.FRIEND,
+                                            color = when {
+                                                blocked -> cs.error
+                                                f.online == true -> LocalLinkpoint.current.ok
+                                                else -> cs.outlineVariant
+                                            },
+                                            outlineColor = cs.onSurfaceVariant,
+                                            modifier = Modifier.align(Alignment.BottomEnd),
                                         )
                                     }
-                                    RadarMarkerIcon(
-                                        kind = if (blocked) RadarMarkerKind.BLOCKED else RadarMarkerKind.FRIEND,
-                                        color = when {
-                                            blocked -> MaterialTheme.colorScheme.error
-                                            f.online == true -> LocalLinkpoint.current.ok
-                                            else -> MaterialTheme.colorScheme.outlineVariant
-                                        },
-                                        outlineColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.align(Alignment.BottomEnd),
-                                    )
-                                }
-                            },
-                            trailingContent = {
-                                ThemedEntityIconButton(
-                                    icon = Icons.Filled.MoreVert,
-                                    actionLabel = "More actions",
-                                    entityName = f.name,
-                                    fallbackEntity = "resident",
-                                    onClick = { moreActionsFriend = f },
-                                    modifier = Modifier.testTag("friend_more_${f.id}"),
-                                )
-                            },
-                            bottomContent = {
-                                val friendEntityName = f.name
-                                @OptIn(ExperimentalLayoutApi::class)
-                                FlowRow(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 52.dp, end = 12.dp, top = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    ThemedEntityActionButton(
-                                        actionLabel = "IM",
-                                        entityName = friendEntityName,
-                                        fallbackEntity = "resident",
-                                        style = EntityActionButtonStyle.TONAL,
-                                        icon = Icons.AutoMirrored.Filled.Chat,
-                                        enabled = f.name != null,
-                                        onClick = { host.imTarget.value = f.id to (f.name ?: "") },
-                                        modifier = Modifier.testTag("friend_im_${f.id}"),
-                                    )
-                                    ThemedEntityActionButton(
-                                        actionLabel = stringResource(R.string.social_profile_extras_offer_tp),
-                                        entityName = friendEntityName,
-                                        fallbackEntity = "resident",
-                                        style = EntityActionButtonStyle.OUTLINED,
-                                        icon = Icons.Filled.Place,
-                                        enabled = f.id != host.session.selfId,
-                                        onClick = { host.session.offerTeleport(f.id) },
-                                        modifier = Modifier.testTag("friend_offer_tp_${f.id}"),
-                                    )
-                                }
-                            },
-                            modifier = Modifier.clickable(
-                                enabled = f.name != null,
-                                role = Role.Button,
-                            ) { host.imTarget.value = f.id to (f.name ?: "") },
-                        )
-                        // Lumiya-style Friend Rights toggles (Online visibility, Map location, Modify objects).
-                        @OptIn(ExperimentalLayoutApi::class)
-                        FlowRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 52.dp, end = 12.dp, bottom = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.social_people_permissions),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.align(Alignment.CenterVertically),
-                            )
-                            val onlineGranted = (f.rightsGiven and FriendRights.ONLINE) != 0
-                            val mapGranted = (f.rightsGiven and FriendRights.MAP) != 0
-                            val modifyGranted = (f.rightsGiven and FriendRights.MODIFY) != 0
-                            ThemedEntityFilterChip(
-                                label = stringResource(R.string.social_people_see_online),
-                                entityName = f.name,
-                                fallbackEntity = "resident",
-                                selected = onlineGranted,
-                                onClick = {
-                                    host.session.grantFriendRights(f.id, f.rightsGiven xor FriendRights.ONLINE)
                                 },
-                                modifier = Modifier.testTag("friend_right_online_${f.id}"),
-                            )
-                            ThemedEntityFilterChip(
-                                label = stringResource(R.string.social_people_map_location),
-                                entityName = f.name,
-                                fallbackEntity = "resident",
-                                selected = mapGranted,
-                                onClick = {
-                                    host.session.grantFriendRights(f.id, f.rightsGiven xor FriendRights.MAP)
+                                trailingContent = {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = cs.onSurfaceVariant,
+                                        modifier = Modifier.testTag("friend_more_${f.id}"),
+                                    )
                                 },
-                                modifier = Modifier.testTag("friend_right_map_${f.id}"),
+                                containerColor = if (isSelected) cs.secondaryContainer.copy(alpha = 0.35f) else Color.Transparent,
+                                modifier = Modifier
+                                    .testTag("friend_row_${f.id}")
+                                    .clickable(role = Role.Button) {
+                                        selectedFriendId = f.id
+                                    },
                             )
-                            ThemedEntityFilterChip(
-                                label = stringResource(R.string.social_people_modify_objects),
-                                entityName = f.name,
-                                fallbackEntity = "resident",
-                                selected = modifyGranted,
-                                onClick = {
-                                    host.session.grantFriendRights(f.id, f.rightsGiven xor FriendRights.MODIFY)
-                                },
-                                modifier = Modifier.testTag("friend_right_modify_${f.id}"),
-                            )
+                            HorizontalDivider(color = cs.outlineVariant)
                         }
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+            }
+        }
+
+        if (isExpanded) {
+            Row(Modifier.fillMaxSize()) {
+                friendListColumn(Modifier.weight(1f).fillMaxHeight())
+                selectedFriend?.let { activeFriend ->
+                    VerticalDivider(color = cs.outlineVariant)
+                    Box(
+                        modifier = Modifier
+                            .width(340.dp)
+                            .fillMaxHeight()
+                            .padding(10.dp),
+                    ) {
+                        friendDetailContent(activeFriend, { selectedFriendId = null }, Modifier)
+                    }
+                }
+            }
+        } else {
+            friendListColumn(Modifier.fillMaxSize())
+            selectedFriend?.let { activeFriend ->
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                ModalBottomSheet(
+                    onDismissRequest = { selectedFriendId = null },
+                    sheetState = sheetState,
+                    containerColor = Color.Transparent,
+                    dragHandle = null,
+                ) {
+                    friendDetailContent(
+                        activeFriend,
+                        { selectedFriendId = null },
+                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
                 }
             }
         }
@@ -885,6 +965,9 @@ fun RadarScreen(host: ViewerHost) {
     var selectedAvatarId by remember { mutableStateOf<UUID?>(null) }
     var showMapBackdrop by rememberSaveable { mutableStateOf(true) }
     var tapToTeleportMode by rememberSaveable { mutableStateOf(true) }
+    var freezeOrder by rememberSaveable { mutableStateOf(false) }
+    var listHasFocus by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
     var profileOf by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmRemoveFriendId by remember { mutableStateOf<Pair<UUID, String>?>(null) }
 
@@ -914,8 +997,15 @@ fun RadarScreen(host: ViewerHost) {
         )
     }
 
-    val selectedAvatar = remember(nearby, selectedAvatarId) {
-        nearby.firstOrNull { it.id == selectedAvatarId } ?: nearby.firstOrNull()
+    val isOrderFrozen = freezeOrder || listHasFocus || listState.isScrollInProgress
+    val displayedNearby = rememberFrozenOrderList(
+        items = nearby,
+        frozen = isOrderFrozen,
+        keySelector = { it.id },
+    )
+
+    val selectedAvatar = remember(displayedNearby, selectedAvatarId) {
+        selectedAvatarId?.let { id -> displayedNearby.firstOrNull { it.id == id } }
     }
 
     val friendIdSet = remember(friends) { friends.mapTo(HashSet()) { it.id } }
@@ -1007,10 +1097,36 @@ fun RadarScreen(host: ViewerHost) {
                                 .background(lp.overlayScrim.copy(alpha = if (navChrome == NavChrome.PIP_BOY) 0.54f else 0.42f)),
                         )
                     }
+                    val selfPosArray = agentPosState.value?.let { floatArrayOf(it.x, it.y, it.z) }
+                    val nearestAvatar = remember(nearby, selfPosArray) {
+                        RadarAccessibility.findNearestAvatar(nearby, selfPosArray)
+                    }
+                    val activateRegionCenter: () -> Unit = {
+                        val safeZ = host.session.agentPosition.value?.z ?: 30f
+                        if (tapToTeleportMode) {
+                            host.session.teleportLocal(128f, 128f, safeZ)
+                        } else {
+                            host.session.startAutoPilotTo(128f, 128f, safeZ)
+                        }
+                    }
                     Canvas(
                         Modifier
                             .fillMaxSize()
                             .testTag("radar_canvas")
+                            .focusable()
+                            .onKeyEvent { event ->
+                                RadarAccessibility.handleRadarKeyEvent(
+                                    key = event.key,
+                                    type = event.type,
+                                    onActivate = {
+                                        if (nearestAvatar != null) {
+                                            selectedAvatarId = nearestAvatar.id
+                                        } else {
+                                            activateRegionCenter()
+                                        }
+                                    },
+                                )
+                            }
                             .pointerInput(nearby, tapToTeleportMode) {
                                 detectTapGestures { offset ->
                                     val w = size.width.toFloat()
@@ -1041,7 +1157,16 @@ fun RadarScreen(host: ViewerHost) {
                                     }
                                 }
                             }
-                            .semantics(properties = RadarAccessibility.buildRadarCanvasSemantics(radarSummary)),
+                            .semantics(
+                                properties = RadarAccessibility.buildRadarCanvasSemantics(
+                                    summary = radarSummary,
+                                    nearestAvatar = nearestAvatar,
+                                    tapToTeleportMode = tapToTeleportMode,
+                                    hideNames = hideNames,
+                                    onSelectNearest = { avatar -> selectedAvatarId = avatar.id },
+                                    onActivateCenter = activateRegionCenter,
+                                ),
+                            ),
                     ) {
                         val scopeCenter = Offset(size.width / 2f, size.height / 2f)
                         val scopeRadius = min(size.width, size.height) * 0.46f
@@ -1385,221 +1510,235 @@ fun RadarScreen(host: ViewerHost) {
                 autoPilot = autoPilot,
                 onStop = { host.session.stopAutoPilot("Auto-Pilot stopped") },
             )
-            // Lumiya-style Contextual Resident Action Bar for the selected nearby avatar
+            // Single compact themed selection bar when an avatar is selected from radar canvas or list
             selectedAvatar?.let { target ->
                 val isFriend = friends.any { it.id == target.id }
                 val isBlocked = target.id in mutedIds
                 val isFollowingThis = (autoPilot as? AutoPilotState.Following)?.targetId == target.id
-                Card(
+                val distLabel = target.distance?.let { "%.0f m".format(it) } ?: "— m"
+                val relBadge = when {
+                    isBlocked -> " · Blocked"
+                    isFriend -> " · Friend"
+                    else -> ""
+                }
+                val coordsText = if (hideLocation) "(—, —, —)" else "(${target.x}, ${target.y}, ${target.z})"
+                ThemedToolPanel(
+                    title = if (hideNames) "A resident" else (target.name ?: "—"),
+                    subtitle = "$coordsText · $distLabel$relBadge",
+                    onClose = { selectedAvatarId = null },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                         .testTag("radar_selected_action_bar"),
-                    colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerHigh),
-                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.5f)),
                 ) {
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = if (hideNames) "A resident" else (target.name ?: "—"),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                val distLabel = target.distance?.let { "%.0f m".format(it) } ?: "— m"
-                                val relBadge = when {
-                                    isBlocked -> " · Blocked"
-                                    isFriend -> " · Friend"
-                                    else -> ""
-                                }
-                                val coordsText = if (hideLocation) "(—, —, —)" else "(${target.x}, ${target.y}, ${target.z})"
-                                Text(
-                                    text = "$coordsText · $distLabel$relBadge",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
-                                )
-                            }
-                        }
-
-                        // Primary Action Bar: Teleport, Offer, Request, Follow
                         val selectedDisplayName = if (hideNames) "A resident" else target.name
-                        @OptIn(ExperimentalLayoutApi::class)
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            ThemedEntityActionButton(
-                                actionLabel = stringResource(R.string.social_info_teleport),
-                                entityName = selectedDisplayName,
-                                fallbackEntity = "resident",
-                                style = EntityActionButtonStyle.FILLED,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                onClick = { host.session.teleportToAvatar(target.id) },
-                                modifier = Modifier.testTag("radar_action_teleport"),
-                            )
-                            ThemedEntityActionButton(
-                                actionLabel = stringResource(R.string.social_people_offer),
-                                entityName = selectedDisplayName,
-                                fallbackEntity = "resident",
-                                style = EntityActionButtonStyle.TONAL,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                onClick = { host.session.offerTeleport(target.id) },
-                                modifier = Modifier.testTag("radar_action_offer"),
-                            )
-                            ThemedEntityActionButton(
-                                actionLabel = stringResource(R.string.social_people_request),
-                                entityName = selectedDisplayName,
-                                fallbackEntity = "resident",
-                                style = EntityActionButtonStyle.TONAL,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                onClick = { host.session.requestTeleport(target.id) },
-                                modifier = Modifier.testTag("radar_action_request"),
-                            )
-                            ThemedEntityActionButton(
-                                actionLabel = if (isFollowingThis) "Stop" else "Follow",
-                                entityName = selectedDisplayName,
-                                fallbackEntity = "resident",
-                                style = EntityActionButtonStyle.TONAL,
-                                colors = if (isFollowingThis) {
-                                    ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = cs.errorContainer,
-                                        contentColor = cs.onErrorContainer,
-                                    )
+                        val teleportLabel = stringResource(R.string.social_info_teleport)
+                        ThemedHudChip(
+                            label = teleportLabel,
+                            icon = Icons.Filled.Place,
+                            active = true,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                teleportLabel,
+                                selectedDisplayName,
+                                "resident",
+                            ),
+                            onClick = { host.session.teleportToAvatar(target.id) },
+                            modifier = Modifier.testTag("radar_action_teleport"),
+                        )
+                        val offerLabel = stringResource(R.string.social_people_offer)
+                        ThemedHudChip(
+                            label = offerLabel,
+                            icon = Icons.AutoMirrored.Filled.Send,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                offerLabel,
+                                selectedDisplayName,
+                                "resident",
+                            ),
+                            onClick = { host.session.offerTeleport(target.id) },
+                            modifier = Modifier.testTag("radar_action_offer"),
+                        )
+                        val requestLabel = stringResource(R.string.social_people_request)
+                        ThemedHudChip(
+                            label = requestLabel,
+                            icon = Icons.AutoMirrored.Filled.Send,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                requestLabel,
+                                selectedDisplayName,
+                                "resident",
+                            ),
+                            onClick = { host.session.requestTeleport(target.id) },
+                            modifier = Modifier.testTag("radar_action_request"),
+                        )
+                        val followLabel = if (isFollowingThis) stringResource(R.string.social_people_stop) else "Follow"
+                        ThemedHudChip(
+                            label = followLabel,
+                            icon = if (isFollowingThis) Icons.Filled.Stop else Icons.AutoMirrored.Filled.DirectionsWalk,
+                            checked = isFollowingThis,
+                            accent = if (isFollowingThis) cs.error else cs.primary,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                followLabel,
+                                selectedDisplayName,
+                                "resident",
+                            ),
+                            onClick = {
+                                if (isFollowingThis) {
+                                    host.session.stopAutoPilot("Stopped following")
                                 } else {
-                                    ButtonDefaults.filledTonalButtonColors()
-                                },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                onClick = {
-                                    if (isFollowingThis) {
-                                        host.session.stopAutoPilot("Stopped following")
-                                    } else {
-                                        host.session.startFollowAvatar(target.id, target.name)
-                                    }
-                                },
-                                modifier = Modifier.testTag("radar_action_follow"),
-                            )
-                        }
-
-                        // Secondary Tactical & Social Row: Look-At, Walk To, IM, Friend, Pay L$, Profile, Block
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ThemedChip(
-                                onClick = {
-                                    val scenePos = host.session.scene.findByFullId(target.id)?.position
-                                    val lookPos = scenePos ?: Vec3(
-                                        target.x.toFloat(),
-                                        target.y.toFloat(),
-                                        target.z.toFloat(),
-                                    )
-                                    host.focusCameraTarget.value = lookPos
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Filled.CenterFocusStrong, contentDescription = null, modifier = Modifier.size(16.dp))
-                                },
-                                label = { Text(stringResource(R.string.social_people_look_at)) },
-                                modifier = Modifier.testTag("radar_action_lookat"),
-                            )
-                            ThemedChip(
-                                onClick = {
-                                    host.session.startAutoPilotTo(
-                                        target.x.toFloat(),
-                                        target.y.toFloat(),
-                                        target.z.toFloat(),
-                                        label = target.name ?: "Resident",
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.AutoMirrored.Filled.DirectionsWalk, contentDescription = null, modifier = Modifier.size(16.dp))
-                                },
-                                label = { Text(stringResource(R.string.social_people_walk_to)) },
-                                modifier = Modifier.testTag("radar_action_walk"),
-                            )
-                            ThemedChip(
-                                onClick = { host.imTarget.value = target.id to (target.name ?: "—") },
-                                leadingIcon = {
-                                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
-                                },
-                                label = { Text("IM") },
-                                modifier = Modifier.testTag("radar_action_im"),
-                            )
-                            ThemedChip(
-                                onClick = {
-                                    if (isFriend) {
-                                        confirmRemoveFriendId = target.id to (target.name ?: "Resident")
-                                    } else {
-                                        host.session.sendFriendRequest(target.id)
-                                    }
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        if (isFriend) Icons.Filled.PersonRemove else Icons.Filled.PersonAdd,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                },
-                                label = { Text(if (isFriend) "Unfriend" else "Add Friend") },
-                                modifier = Modifier.testTag("radar_action_friend"),
-                            )
-                            ThemedChip(
-                                onClick = {
-                                    val residentTarget = PaymentTarget.Resident(target.id, target.name ?: "—")
-                                    host.openPaymentModal(residentTarget)
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Filled.AttachMoney, contentDescription = null, modifier = Modifier.size(16.dp))
-                                },
-                                label = { Text(stringResource(R.string.social_people_pay_l)) },
-                                modifier = Modifier.testTag("radar_action_pay"),
-                            )
-                            ThemedChip(
-                                onClick = { profileOf = target.id to (target.name ?: "—") },
-                                leadingIcon = {
-                                    Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(16.dp))
-                                },
-                                label = { Text(stringResource(R.string.social_people_profile)) },
-                                modifier = Modifier.testTag("radar_action_profile"),
-                            )
-                            ThemedChip(
-                                onClick = {
-                                    val label = target.name.orEmpty()
-                                    if (isBlocked) host.session.unmuteEntity(target.id, label)
-                                    else host.session.muteEntity(target.id, label, isObject = false)
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
-                                },
-                                label = { Text(if (isBlocked) "Unblock" else "Block") },
-                                modifier = Modifier.testTag("radar_action_block"),
-                            )
-                        }
+                                    host.session.startFollowAvatar(target.id, target.name)
+                                }
+                            },
+                            modifier = Modifier.testTag("radar_action_follow"),
+                        )
+                        val lookAtLabel = stringResource(R.string.social_people_look_at)
+                        ThemedHudChip(
+                            label = lookAtLabel,
+                            icon = Icons.Filled.CenterFocusStrong,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                lookAtLabel,
+                                selectedDisplayName,
+                                "resident",
+                            ),
+                            onClick = {
+                                val scenePos = host.session.scene.findByFullId(target.id)?.position
+                                val lookPos = scenePos ?: Vec3(
+                                    target.x.toFloat(),
+                                    target.y.toFloat(),
+                                    target.z.toFloat(),
+                                )
+                                host.focusCameraTarget.value = lookPos
+                            },
+                            modifier = Modifier.testTag("radar_action_lookat"),
+                        )
+                        val walkToLabel = stringResource(R.string.social_people_walk_to)
+                        ThemedHudChip(
+                            label = walkToLabel,
+                            icon = Icons.AutoMirrored.Filled.DirectionsWalk,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                walkToLabel,
+                                selectedDisplayName,
+                                "resident",
+                            ),
+                            onClick = {
+                                host.session.startAutoPilotTo(
+                                    target.x.toFloat(),
+                                    target.y.toFloat(),
+                                    target.z.toFloat(),
+                                    label = target.name ?: "Resident",
+                                )
+                            },
+                            modifier = Modifier.testTag("radar_action_walk"),
+                        )
+                        ThemedHudChip(
+                            label = "IM",
+                            icon = Icons.AutoMirrored.Filled.Chat,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                "IM",
+                                selectedDisplayName,
+                                "resident",
+                            ),
+                            onClick = { host.imTarget.value = target.id to (target.name ?: "—") },
+                            modifier = Modifier.testTag("radar_action_im"),
+                        )
+                        val friendActionLabel = if (isFriend) "Unfriend" else "Add Friend"
+                        ThemedHudChip(
+                            label = friendActionLabel,
+                            icon = if (isFriend) Icons.Filled.PersonRemove else Icons.Filled.PersonAdd,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                friendActionLabel,
+                                selectedDisplayName,
+                                "resident",
+                            ),
+                            onClick = {
+                                if (isFriend) {
+                                    confirmRemoveFriendId = target.id to (target.name ?: "Resident")
+                                } else {
+                                    host.session.sendFriendRequest(target.id)
+                                }
+                            },
+                            modifier = Modifier.testTag("radar_action_friend"),
+                        )
+                        val payRadarLabel = stringResource(R.string.social_people_pay_l)
+                        ThemedHudChip(
+                            label = payRadarLabel,
+                            icon = Icons.Filled.AttachMoney,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                payRadarLabel,
+                                selectedDisplayName,
+                                "resident",
+                            ),
+                            onClick = {
+                                host.openPaymentModal(PaymentTarget.Resident(target.id, target.name ?: "—"))
+                            },
+                            modifier = Modifier.testTag("radar_action_pay"),
+                        )
+                        val profileRadarLabel = stringResource(R.string.social_people_profile)
+                        ThemedHudChip(
+                            label = profileRadarLabel,
+                            icon = Icons.Filled.Info,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                profileRadarLabel,
+                                selectedDisplayName,
+                                "resident",
+                            ),
+                            onClick = { profileOf = target.id to (target.name ?: "—") },
+                            modifier = Modifier.testTag("radar_action_profile"),
+                        )
+                        val blockRadarLabel = stringResource(
+                            if (isBlocked) R.string.chat_action_unblock else R.string.chat_action_block,
+                        )
+                        ThemedHudChip(
+                            label = blockRadarLabel,
+                            icon = Icons.Filled.Block,
+                            accent = if (isBlocked) cs.primary else cs.error,
+                            checked = isBlocked,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                blockRadarLabel,
+                                selectedDisplayName,
+                                "resident",
+                            ),
+                            onClick = {
+                                val label = target.name.orEmpty()
+                                if (isBlocked) host.session.unmuteEntity(target.id, label)
+                                else host.session.muteEntity(target.id, label, isObject = false)
+                            },
+                            modifier = Modifier.testTag("radar_action_block"),
+                        )
                     }
                 }
             }
 
-            Text(
-                pluralStringResource(R.plurals.radar_nearby_count_header, nearby.size, nearby.size),
-                Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                style = MaterialTheme.typography.labelLarge,
-            )
-            LazyColumn(Modifier.weight(1f)) {
-                items(nearby, key = { it.id }) { a ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    pluralStringResource(R.plurals.radar_nearby_count_header, displayedNearby.size, displayedNearby.size),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                ThemedChip(
+                    selected = freezeOrder,
+                    onClick = { freezeOrder = !freezeOrder },
+                    label = { Text(stringResource(R.string.social_radar_freeze_order)) },
+                    modifier = Modifier.testTag("radar_toggle_freeze_order"),
+                )
+            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .onFocusChanged { focusState -> listHasFocus = focusState.hasFocus },
+            ) {
+                items(displayedNearby, key = { it.id }) { a ->
                     val blocked = a.id in mutedIds
                     val isFriend = friends.any { it.id == a.id }
                     val isSelected = selectedAvatar?.id == a.id
@@ -1664,61 +1803,11 @@ fun RadarScreen(host: ViewerHost) {
                             }
                         },
                         containerColor = if (isSelected) cs.secondaryContainer.copy(alpha = 0.45f) else Color.Transparent,
-                        bottomContent = {
-                            @OptIn(ExperimentalLayoutApi::class)
-                            FlowRow(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                ThemedEntityIconButton(
-                                    icon = Icons.Filled.MyLocation,
-                                    actionLabel = "Teleport",
-                                    entityName = residentDisplayName,
-                                    fallbackEntity = "resident",
-                                    enabled = a.id != host.session.selfId,
-                                    onClick = {
-                                        selectedAvatarId = a.id
-                                        host.session.teleportToAvatar(a.id)
-                                    },
-                                    modifier = Modifier.testTag("radar_row_tp_${a.id}"),
-                                )
-                                ThemedEntityIconButton(
-                                    icon = Icons.Filled.AttachMoney,
-                                    actionLabel = "Pay L$",
-                                    entityName = residentDisplayName,
-                                    fallbackEntity = "resident",
-                                    enabled = a.id != host.session.selfId,
-                                    onClick = { host.openPaymentModal(PaymentTarget.Resident(a.id, a.name ?: "—")) },
-                                )
-                                ThemedEntityIconButton(
-                                    icon = Icons.Filled.Info,
-                                    actionLabel = "Profile",
-                                    entityName = residentDisplayName,
-                                    fallbackEntity = "resident",
-                                    onClick = { profileOf = a.id to (a.name ?: "—") },
-                                )
-                                ThemedEntityIconButton(
-                                    icon = Icons.Filled.Block,
-                                    actionLabel = if (blocked) "Unblock" else "Block",
-                                    entityName = residentDisplayName,
-                                    fallbackEntity = "resident",
-                                    tint = if (blocked) cs.error else cs.onSurfaceVariant,
-                                    onClick = {
-                                        val label = a.name.orEmpty()
-                                        if (blocked) host.session.unmuteEntity(a.id, label)
-                                        else host.session.muteEntity(a.id, label, isObject = false)
-                                    },
-                                    modifier = Modifier.testTag("radar_block_${a.id}"),
-                                )
-                            }
-                        },
                         modifier = Modifier
                             .testTag("radar_row_${a.id}")
+                            .semantics { selected = isSelected }
                             .clickable(role = Role.Button) {
-                                selectedAvatarId = a.id
+                                selectedAvatarId = if (selectedAvatarId == a.id) null else a.id
                             },
                     )
                     HorizontalDivider(color = cs.outlineVariant)
