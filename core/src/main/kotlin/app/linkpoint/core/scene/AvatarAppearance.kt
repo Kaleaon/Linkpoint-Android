@@ -33,6 +33,24 @@ object AvatarTextureSlots {
     const val AUX2_BAKED = 43
     const val AUX3_BAKED = 44
 
+    /** Maps `EBakedTextureIndex` (0..10, used in `AgentCachedTexture` / `AgentSetAppearance.WearableData`) to `TextureEntry` face slot. */
+    val BAKED_INDEX_TO_SLOT: IntArray = intArrayOf(
+        HEAD_BAKED,     // 0 = BAKED_HEAD
+        UPPER_BAKED,    // 1 = BAKED_UPPER
+        LOWER_BAKED,    // 2 = BAKED_LOWER
+        EYES_BAKED,     // 3 = BAKED_EYES
+        SKIRT_BAKED,    // 4 = BAKED_SKIRT
+        HAIR_BAKED,     // 5 = BAKED_HAIR
+        LEFTARM_BAKED,  // 6 = BAKED_LEFTARM
+        LEFTLEG_BAKED,  // 7 = BAKED_LEFTLEG
+        AUX1_BAKED,     // 8 = BAKED_AUX1
+        AUX2_BAKED,     // 9 = BAKED_AUX2
+        AUX3_BAKED,     // 10 = BAKED_AUX3
+    )
+
+    fun bakedIndexToSlot(bakedIndex: Int): Int? =
+        if (bakedIndex in BAKED_INDEX_TO_SLOT.indices) BAKED_INDEX_TO_SLOT[bakedIndex] else null
+
     /** Official `IMG_INVISIBLE`: fully hides the avatar/attachment face. */
     val IMG_INVISIBLE: UUID = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
 
@@ -102,6 +120,7 @@ data class AvatarAppearanceState(
     val hoverHeight: Vec3 = Vec3.ZERO,
     val animations: List<UUID> = emptyList(),
     val revision: Long = 0,
+    val serverVisualParamsReceived: Boolean = false,
 ) {
     override fun equals(other: Any?): Boolean =
         other is AvatarAppearanceState &&
@@ -111,6 +130,7 @@ data class AvatarAppearanceState(
             cofVersion == other.cofVersion &&
             hoverHeight == other.hoverHeight &&
             animations == other.animations &&
+            serverVisualParamsReceived == other.serverVisualParamsReceived &&
             textureEntryBytes.contentEquals(other.textureEntryBytes) &&
             visualParams.contentEquals(other.visualParams)
 
@@ -121,6 +141,7 @@ data class AvatarAppearanceState(
         h = 31 * h + cofVersion
         h = 31 * h + hoverHeight.hashCode()
         h = 31 * h + animations.hashCode()
+        h = 31 * h + serverVisualParamsReceived.hashCode()
         h = 31 * h + textureEntryBytes.contentHashCode()
         h = 31 * h + visualParams.contentHashCode()
         return h

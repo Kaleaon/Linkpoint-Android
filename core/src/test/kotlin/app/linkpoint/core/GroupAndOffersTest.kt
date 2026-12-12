@@ -509,9 +509,10 @@ class GroupAndOffersTest {
                         )
                         url.startsWith("http://127.0.0.1/ais/item/") && method == "PATCH" -> {
                             val itemId = url.substringAfter("/ais/item/")
-                            val parentId = body?.toString(Charsets.UTF_8)
-                                ?.let { Regex("\"parent_id\"\\s*:\\s*\"([^\"]+)\"").find(it)?.groupValues?.get(1) }
-                                .orEmpty()
+                            val parentId = body?.let { bytes ->
+                                runCatching { Llsd.parseXml(bytes).asLlsdMap()?.get("parent_id")?.toString() }.getOrNull()
+                                    ?: Regex("\"parent_id\"\\s*:\\s*\"([^\"]+)\"").find(bytes.toString(Charsets.UTF_8))?.groupValues?.get(1)
+                            }.orEmpty()
                             aisMovedItems += itemId to parentId
                             HttpResponse(200, "{}".toByteArray())
                         }

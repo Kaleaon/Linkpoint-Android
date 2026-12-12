@@ -460,6 +460,9 @@ private fun LiveDesignPreviewCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         SettingsAccentBadge(text = activePalette.family().label, accent = cs.secondary)
+                        if (LayoutPacks.isCanonical(activeLayout.key)) {
+                            SettingsAccentBadge(text = "Canonical", accent = cs.primary)
+                        }
                         when {
                             isPipBoy -> SettingsAccentBadge(
                                 text = if (crtEffectsEnabled) "CRT ON" else "CRT OFF",
@@ -979,10 +982,10 @@ private fun LayoutWireframePreview(
         val r = when (chrome) {
             NavChrome.BOTTOM_DOCK -> CornerRadius(6f, 6f)
             NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS -> CornerRadius(10f, 10f)
-            NavChrome.M3_EXPRESSIVE -> CornerRadius(9f, 9f)
+            NavChrome.M3_EXPRESSIVE, NavChrome.SKEUOMORPH -> CornerRadius(9f, 9f)
             NavChrome.LCARS_SPLIT_FRAME -> CornerRadius(8f, 8f)
             NavChrome.COMPACT_DOCK, NavChrome.STARGATE_COMMAND -> CornerRadius(3f, 3f)
-            NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL -> CornerRadius(0f, 0f)
+            NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK -> CornerRadius(0f, 0f)
             else -> CornerRadius(2f, 2f)
         }
         drawRoundRect(color = frameBg, cornerRadius = r)
@@ -1112,6 +1115,48 @@ private fun LayoutWireframePreview(
                 drawRoundRect(color = surface, topLeft = Offset(3f, 10f), size = Size(w - 6f, h - 17f), cornerRadius = CornerRadius(4f, 4f))
                 drawRoundRect(color = accent.copy(alpha = 0.7f), topLeft = Offset(7f, h - 6f), size = Size(w - 14f, 4.5f), cornerRadius = CornerRadius(4f, 4f))
             }
+            NavChrome.SWISS_GRID -> {
+                // Strict left rail + sharp 2-column grid with hairline rules
+                drawRect(color = accent, topLeft = Offset(2f, 2f), size = Size(9f, h - 4f))
+                drawLine(color = muted, start = Offset(12.5f, 2f), end = Offset(12.5f, h - 2f), strokeWidth = 1f)
+                val gridX = 14.5f
+                val gridW = w - gridX - 2f
+                val halfW = (gridW - 2f) / 2f
+                val topH = (h - 6f) * 0.48f
+                drawRect(color = surface, topLeft = Offset(gridX, 2f), size = Size(halfW, topH))
+                drawRect(color = surface, topLeft = Offset(gridX + halfW + 2f, 2f), size = Size(halfW, topH))
+                drawRect(color = muted.copy(alpha = 0.65f), topLeft = Offset(gridX, 4f + topH), size = Size(gridW, h - 6f - topH))
+            }
+            NavChrome.BRUTALIST -> {
+                // Raw 1px sharp boxes: exposed top header + 3-column hard-bordered grid
+                drawRect(color = muted.copy(alpha = 0.7f), topLeft = Offset(2f, 2f), size = Size(w - 4f, 6f))
+                drawRect(color = accent, topLeft = Offset(2f, 2f), size = Size(w - 4f, 6f), style = Stroke(width = 1f))
+                val colW = (w - 8f) / 3f
+                val rowY = 10f
+                val rowH = h - 12f
+                for (i in 0..2) {
+                    val x = 2f + i * (colW + 2f)
+                    drawRect(color = surface, topLeft = Offset(x, rowY), size = Size(colW, rowH))
+                    drawRect(color = accent, topLeft = Offset(x, rowY), size = Size(colW, rowH), style = Stroke(width = 1f))
+                }
+            }
+            NavChrome.SKEUOMORPH -> {
+                // Soft tactile rounded pill header + twin rounded surface cards
+                drawRoundRect(color = accent.copy(alpha = 0.75f), topLeft = Offset(3f, 3f), size = Size(w - 6f, 6f), cornerRadius = CornerRadius(6f, 6f))
+                val cardW = (w - 9f) / 2f
+                val cardH = h - 14f
+                drawRoundRect(color = surface, topLeft = Offset(3f, 11f), size = Size(cardW, cardH), cornerRadius = CornerRadius(5f, 5f))
+                drawRoundRect(color = surface, topLeft = Offset(6f + cardW, 11f), size = Size(cardW, cardH), cornerRadius = CornerRadius(5f, 5f))
+            }
+            NavChrome.CYBERPUNK -> {
+                // Chamfered telemetry left rail + wireframe top HUD bar + main viewport
+                drawRect(color = accent.copy(alpha = 0.25f), topLeft = Offset(2f, 2f), size = Size(8f, h - 4f))
+                drawRect(color = accent, topLeft = Offset(2f, 2f), size = Size(8f, h - 4f), style = Stroke(width = 1.2f))
+                drawRect(color = cs.secondary.copy(alpha = 0.22f), topLeft = Offset(12f, 2f), size = Size(w - 14f, 5.5f))
+                drawRect(color = cs.secondary, topLeft = Offset(12f, 2f), size = Size(w - 14f, 5.5f), style = Stroke(width = 1f))
+                drawRect(color = surface, topLeft = Offset(12f, 9.5f), size = Size(w - 14f, h - 11.5f))
+                drawRect(color = muted, topLeft = Offset(12f, 9.5f), size = Size(w - 14f, h - 11.5f), style = Stroke(width = 1f))
+            }
         }
     }
 }
@@ -1146,11 +1191,11 @@ private fun PaletteRow(
                 .padding(horizontal = 4.dp, vertical = 2.dp)
                 .testTag("palette_${palette.key}"),
             leadingPreview = {
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     for (k in listOf("bg", "surf", "pri", "sec", "sec2")) {
                         Box(
                             modifier = Modifier
-                                .size(18.dp)
+                                .size(15.dp)
                                 .clip(MaterialTheme.shapes.extraSmall)
                                 .background(Color(palette.c.getValue(k)))
                                 .border(0.75.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
