@@ -4,6 +4,7 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Incoming
@@ -260,7 +261,7 @@ class InventoryPushAndFetchRefreshTest {
             }
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val session = ViewerSession(http, scope)
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
             eventually { session.region.value }
@@ -397,7 +398,7 @@ class InventoryPushAndFetchRefreshTest {
             }
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val session = ViewerSession(http, scope)
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
             eventually { session.region.value }
@@ -636,7 +637,7 @@ class InventoryPushAndFetchRefreshTest {
             }
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val session = ViewerSession(http, scope)
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
             eventually { session.region.value }
