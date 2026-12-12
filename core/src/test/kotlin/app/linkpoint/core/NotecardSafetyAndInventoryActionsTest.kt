@@ -384,8 +384,8 @@ class NotecardSafetyAndInventoryActionsTest {
 
             val noTransferJacket = session.inventory.value.items[outfitFolderId]!!.single()
 
-            // 1. Add (append = true) sets bit 0x80 and encodes masks + tracks wornAttachmentIds
-            assertTrue(session.attachInventoryItem(noTransferJacket, attachmentPt = 0, append = true))
+            // 1. Add (add = true) sets bit 0x80 and encodes masks + tracks wornAttachmentIds
+            assertTrue(session.attachInventoryItem(noTransferJacket, attachmentPt = 0, add = true))
             assertTrue(jacketId in session.wornAttachmentIds.value)
             val addPkt = eventually { sim.packets.lastOrNull { it.first == Msg.RezSingleAttachmentFromInv } }
             val ar = WireReader(addPkt.second)
@@ -398,9 +398,9 @@ class NotecardSafetyAndInventoryActionsTest {
             assertEquals(0x00002000L, ar.u32())
             assertEquals(0x00008000L, ar.u32())
 
-            // 2. Wear (Replace) (append = false) sends 0x00
+            // 2. Wear (Replace) (add = false) sends 0x00
             val countBeforeReplace = sim.packets.count { it.first == Msg.RezSingleAttachmentFromInv }
-            assertTrue(session.attachInventoryItem(noTransferJacket, attachmentPt = 0, append = false))
+            assertTrue(session.attachInventoryItem(noTransferJacket, attachmentPt = 0, add = false))
             val replacePkt = eventually {
                 sim.packets.filter { it.first == Msg.RezSingleAttachmentFromInv }.drop(countBeforeReplace).firstOrNull()
             }
@@ -408,14 +408,20 @@ class NotecardSafetyAndInventoryActionsTest {
             rr.uuid(); rr.uuid(); rr.uuid(); rr.uuid()
             assertEquals(0x00, rr.u8())
 
-            // 3. wearFolderOutfitItems passes append = true (0x80) and permission masks
-            val countBeforeOutfit = sim.packets.count { it.first == Msg.RezSingleAttachmentFromInv }
+            // 3. wearFolderOutfitItems sends RezMultipleAttachmentsFromInv with 0x80 (add) and permission masks
+            val countBeforeOutfit = sim.packets.count { it.first == Msg.RezMultipleAttachmentsFromInv }
             assertEquals(1, session.wearFolderOutfitItems(outfitFolderId))
             val outfitPkt = eventually {
-                sim.packets.filter { it.first == Msg.RezSingleAttachmentFromInv }.drop(countBeforeOutfit).firstOrNull()
+                sim.packets.filter { it.first == Msg.RezMultipleAttachmentsFromInv }.drop(countBeforeOutfit).firstOrNull()
             }
             val or = WireReader(outfitPkt.second)
-            or.uuid(); or.uuid(); or.uuid(); or.uuid()
+            or.uuid(); or.uuid() // agentId, sessionId
+            or.uuid() // compoundMsgId
+            assertEquals(1, or.u8()) // totalObjects
+            assertEquals(false, or.bool()) // firstDetachAll
+            assertEquals(1, or.u8()) // objectCount
+            assertEquals(jacketId, or.uuid())
+            assertEquals(sim.agent, or.uuid())
             assertEquals(0x80, or.u8())
             assertEquals(7L, or.u32())
             assertEquals(0x00004000L, or.u32())

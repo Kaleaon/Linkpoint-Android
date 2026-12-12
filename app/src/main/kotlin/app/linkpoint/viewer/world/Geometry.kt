@@ -49,6 +49,13 @@ class GpuFace(
         return buf
     }
 
+    fun estimatedGpuBytes(): Long {
+        val vertexStride = if (isGpuSkinned) Geometry.STRIDE + 20L else Geometry.STRIDE.toLong()
+        val indexStride = if (vertexCount > 65535) 4L else 2L
+        return vertexCount.toLong().coerceAtLeast(1L) * vertexStride +
+            indexCount.toLong().coerceAtLeast(0L) * indexStride
+    }
+
     fun destroy(engine: Engine) {
         dynamicVertexBuffers = null
         engine.destroyVertexBuffer(vb)
