@@ -1117,6 +1117,46 @@ class InventoryMutationsSessionTest {
     }
 
     @Test
+    fun customOutfitFoldersAreMutableWhileSystemFoldersRemainProtected(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000047")
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val http = buildTestHttp(includeAis = true, calls = calls)
+                val session = ViewerSession(http, scope)
+                val login = buildLogin(sim, "http://sim.test/seed").copy(
+                    inventorySkeleton = skeletonFolders() + InventoryFolder(
+                        id = outfitFolderId,
+                        parentId = myOutfitsId,
+                        name = "Winter Casual",
+                        typeDefault = 47,
+                        version = 1,
+                    ),
+                )
+                session.connect(login)
+                eventually { session.capabilities.value["InventoryAPIv3"] }
+
+                val state = session.inventory.value
+                assertFalse("User outfit folder (typeDefault=47) must be mutable", state.isProtectedFolder(outfitFolderId))
+                assertTrue("Current Outfit (46) must stay protected", state.isProtectedFolder(currentOutfitId))
+                assertTrue("My Outfits (48) must stay protected", state.isProtectedFolder(myOutfitsId))
+
+                session.renameInventoryFolderAsync(outfitFolderId, "Winter Formal")
+                assertEquals("Winter Formal", session.inventory.value.folders[outfitFolderId]?.name)
+
+                session.moveInventoryFolderAsync(outfitFolderId, userFolderId)
+                assertEquals(userFolderId, session.inventory.value.folders[outfitFolderId]?.parentId)
+
+                session.removeInventoryFolderAsync(outfitFolderId)
+                assertNull(session.inventory.value.folders[outfitFolderId])
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun wearFolderOutfitItemsBatchesCofLinksIntoSingleAisPost(): Unit = runBlocking {
         val shoppingFolderId = UUID.fromString("00000000-0000-4000-8000-000000000091")
         val itemIds = (1..5).map { UUID.fromString("50000000-0000-4000-8000-0000000004%02x".format(it)) }
@@ -1199,6 +1239,83 @@ class InventoryMutationsSessionTest {
                 assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, postCall.contentType)
                 val postedLinks = Llsd.parseXml(postCall.body!!).asLlsdMap()!!["links"].asLlsdList()!!
                 assertEquals(5, postedLinks.size)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun createInventoryLinkUsesAisV3AndFallsBackToUdpAndRejectsLinks(): Unit = runBlocking {
+        // 1. AISv3 path
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val serverLinkId = UUID.fromString("10000000-0000-4000-8000-000000000077")
+                val baseHttp = buildTestHttp(includeAis = true, calls = calls)
+                val http = object : Http by baseHttp {
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (method == "POST" && url.startsWith("http://sim.test/ais/category/$userFolderId")) {
+                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                            return HttpResponse(
+                                201,
+                                """{"_embedded":{"links":[{"item_id":"$serverLinkId","target_id":"$notecardItemId"}]}}"""
+                                    .toByteArray(Charsets.UTF_8),
+                            )
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val session = ViewerSession(http, scope)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                eventually { session.capabilities.value["InventoryAPIv3"] }
+
+                session.fetchInventoryFolder(notecardsId)
+                val linkId = session.createInventoryLinkAsync(notecardItemId, userFolderId)
+                assertEquals(serverLinkId, linkId)
+                val createdLink = session.inventory.value.items[userFolderId].orEmpty().firstOrNull { it.id == serverLinkId }
+                assertNotNull("Expected link item in destination folder", createdLink)
+                assertEquals(24, createdLink!!.assetType)
+                assertEquals(notecardItemId, createdLink.assetId)
+                assertEquals("Welcome Guide", createdLink.name)
+                assertTrue("AISv3 link creation must not send UDP LinkInventoryItem", Msg.LinkInventoryItem !in sim.received)
+
+                // Linking to an existing link must be rejected
+                assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { session.createInventoryLinkAsync(serverLinkId, rootId) }
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+
+        // 2. UDP fallback path when AISv3 returns 405
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 405, calls = calls)
+                val session = ViewerSession(http, scope)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                eventually { session.capabilities.value["InventoryAPIv3"] }
+
+                session.fetchInventoryFolder(notecardsId)
+                val linkId = session.createInventoryLinkAsync(notecardItemId, userFolderId)
+                assertNotEquals("Link item must have a distinct UUID from source item", notecardItemId, linkId)
+                val createdLink = session.inventory.value.items[userFolderId].orEmpty().firstOrNull { it.id == linkId }
+                assertNotNull(createdLink)
+                assertEquals(24, createdLink!!.assetType)
+                assertEquals(notecardItemId, createdLink.assetId)
+                eventually { sim.received.firstOrNull { it == Msg.LinkInventoryItem } }
             } finally {
                 scope.cancel()
             }
@@ -1312,5 +1429,60 @@ class InventoryMutationsSessionTest {
         assertEquals(expectedTargets, runCase(includeAis = false, aisStatusOverride = null))
         assertEquals(expectedTargets, runCase(includeAis = true, aisStatusOverride = 405))
         assertEquals(expectedTargets, runCase(includeAis = true, aisStatusOverride = 501))
+    }
+
+    @Test
+    fun restoreFromTrashMovesItemsToDefaultFolderAndFoldersToRootOrMyOutfits(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000047")
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val http = buildTestHttp(includeAis = true, calls = calls)
+                val session = ViewerSession(http, scope)
+                val login = buildLogin(sim, "http://sim.test/seed").copy(
+                    inventorySkeleton = skeletonFolders() + InventoryFolder(
+                        id = outfitFolderId,
+                        parentId = myOutfitsId,
+                        name = "Summer Look",
+                        typeDefault = 47,
+                        version = 1,
+                    ),
+                )
+                session.connect(login)
+                eventually { session.capabilities.value["InventoryAPIv3"] }
+
+                session.fetchInventoryFolder(notecardsId)
+
+                // Restoring a non-trashed item must fail
+                assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { session.restoreFromTrashAsync(notecardItemId) }
+                }
+
+                // Trash and restore notecard -> returns to Notecards (typeDefault == 7)
+                session.trashInventoryItemAsync(notecardItemId)
+                assertTrue(session.inventory.value.isItemInTrash(session.inventory.value.findItem(notecardItemId)!!))
+                val restoredItemDest = session.restoreFromTrashAsync(notecardItemId)
+                assertEquals(notecardsId, restoredItemDest)
+                assertEquals(notecardsId, session.inventory.value.findItem(notecardItemId)?.parentId)
+                assertFalse(session.inventory.value.isItemInTrash(session.inventory.value.findItem(notecardItemId)!!))
+
+                // Trash and restore custom outfit folder -> returns to My Outfits (typeDefault == 48)
+                session.trashInventoryFolderAsync(outfitFolderId)
+                assertTrue(session.inventory.value.isFolderInTrash(outfitFolderId))
+                val restoredOutfitDest = session.restoreFolderFromTrashAsync(outfitFolderId)
+                assertEquals(myOutfitsId, restoredOutfitDest)
+                assertEquals(myOutfitsId, session.inventory.value.folders[outfitFolderId]?.parentId)
+
+                // Trash and restore regular folder -> returns to rootId
+                session.trashInventoryFolderAsync(userFolderId)
+                assertTrue(session.inventory.value.isFolderInTrash(userFolderId))
+                val restoredFolderDest = session.restoreFolderFromTrashAsync(userFolderId)
+                assertEquals(rootId, restoredFolderDest)
+                assertEquals(rootId, session.inventory.value.folders[userFolderId]?.parentId)
+            } finally {
+                scope.cancel()
+            }
+        }
     }
 }

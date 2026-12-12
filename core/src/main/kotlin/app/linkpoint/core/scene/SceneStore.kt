@@ -75,6 +75,7 @@ class SceneStore {
 
     private val objects = ConcurrentHashMap<Long, SimObject>()
     private val fullIdToLocalId = ConcurrentHashMap<java.util.UUID, Long>()
+    private val attachItemIdToLocalId = ConcurrentHashMap<java.util.UUID, Long>()
     private val avatarIds = ConcurrentHashMap.newKeySet<Long>()
     private val lightIds = ConcurrentHashMap.newKeySet<Long>()
     private val particleIds = ConcurrentHashMap.newKeySet<Long>()
@@ -110,6 +111,12 @@ class SceneStore {
     fun findByFullId(id: java.util.UUID): SimObject? {
         val localId = fullIdToLocalId[id] ?: return null
         return objects[localId]?.takeIf { it.fullId == id }
+    }
+
+    /** The attached object carrying this inventory [itemId] (`NameValue` `AttachItemID`), in O(1). */
+    fun findByAttachItemId(itemId: java.util.UUID): SimObject? {
+        val localId = attachItemIdToLocalId[itemId] ?: return null
+        return objects[localId]?.takeIf { it.attachItemId == itemId }
     }
 
     /** Live avatars in the current region ($O(\text{avatars})$). */
@@ -259,6 +266,7 @@ class SceneStore {
     fun clear() {
         objects.clear()
         fullIdToLocalId.clear()
+        attachItemIdToLocalId.clear()
         avatarIds.clear()
         lightIds.clear()
         particleIds.clear()
@@ -440,12 +448,23 @@ class SceneStore {
             when (c) {
                 is ObjectChange.Full -> {
                     structuralChanged = true
-                    val prev = objects.put(c.obj.localId, c.obj)
-                    onObjectReplaced(prev, c.obj)
-                    recordMediaAndWaterDirty(prev, c.obj)
-                    if (c.obj.isAvatar && c.obj.fullId != null && c.obj.textures != null) {
-                        val id = c.obj.fullId
-                        val te = c.obj.textures
+                    val prev = objects[c.obj.localId]
+                    val incoming = if (
+                        c.obj.attachItemId == null &&
+                        prev?.attachItemId != null &&
+                        prev.parentId == c.obj.parentId &&
+                        prev.attachmentPoint == c.obj.attachmentPoint
+                    ) {
+                        c.obj.copy(attachItemId = prev.attachItemId)
+                    } else {
+                        c.obj
+                    }
+                    objects[incoming.localId] = incoming
+                    onObjectReplaced(prev, incoming)
+                    recordMediaAndWaterDirty(prev, incoming)
+                    if (incoming.isAvatar && incoming.fullId != null && incoming.textures != null) {
+                        val id = incoming.fullId
+                        val te = incoming.textures
                         avatarStates.compute(id) { _, prevState ->
                             val merged = AvatarAppearanceResolver.mergeTextureEntries(
                                 previous = prevState?.textures,
@@ -457,8 +476,8 @@ class SceneStore {
                     }
                     // A cap response that arrived before the object did: apply it
                     // only when its version matches the one the Full update carries.
-                    pendingMedia.remove(c.obj.fullId)?.let { pending ->
-                        if (pending.version == c.obj.mediaVersion) applyMediaTo(c.obj, pending.entries, pending.version)
+                    pendingMedia.remove(incoming.fullId)?.let { pending ->
+                        if (pending.version == incoming.mediaVersion) applyMediaTo(incoming, pending.entries, pending.version)
                     }
                 }
                 is ObjectChange.Motion -> {
@@ -626,11 +645,15 @@ class SceneStore {
             prev.fullId?.let { oldUuid ->
                 if (next.fullId != oldUuid) fullIdToLocalId.remove(oldUuid, prev.localId)
             }
+            prev.attachItemId?.let { oldAttachId ->
+                if (next.attachItemId != oldAttachId) attachItemIdToLocalId.remove(oldAttachId, prev.localId)
+            }
             if (prev.parentId != 0L && prev.parentId != next.parentId) {
                 childrenByParent[prev.parentId]?.remove(prev.localId)
             }
         }
         next.fullId?.let { fullIdToLocalId[it] = next.localId }
+        next.attachItemId?.let { attachItemIdToLocalId[it] = next.localId }
         if (next.parentId != 0L) {
             childrenByParent.computeIfAbsent(next.parentId) { ConcurrentHashMap.newKeySet() }.add(next.localId)
         }
@@ -643,6 +666,7 @@ class SceneStore {
 
     private fun onObjectRemoved(removed: SimObject) {
         removed.fullId?.let { fullIdToLocalId.remove(it, removed.localId) }
+        removed.attachItemId?.let { attachItemIdToLocalId.remove(it, removed.localId) }
         avatarIds.remove(removed.localId)
         lightIds.remove(removed.localId)
         particleIds.remove(removed.localId)
