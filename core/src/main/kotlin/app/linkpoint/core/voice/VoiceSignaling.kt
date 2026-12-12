@@ -42,7 +42,9 @@ class VoiceSignaling(private val http: Http) {
             } catch (e: Exception) {
                 null
             }
-        } else null
+        } else {
+            null
+        }
         return Reply(r.status, parsed)
     }
 
@@ -166,6 +168,25 @@ class VoiceSignaling(private val http: Http) {
     }
 
     /**
+     * POST a mid-session SDP re-offer (e.g. ICE restart) to VoiceSignalingRequest
+     * and parse the remote SDP answer. Null on any failure (HTTP error, unparseable
+     * reply, or missing/blank `jsep.sdp`).
+     */
+    suspend fun reoffer(
+        capUrl: String,
+        viewerSession: String,
+        offerSdp: String,
+    ): String? {
+        val fields = LinkedHashMap<String, Any?>()
+        fields["viewer_session"] = viewerSession
+        fields["voice_server_type"] = WEBRTC_VOICE_SERVER_TYPE
+        fields["jsep"] = mapOf("type" to "offer", "sdp" to offerSdp)
+        val root = post(capUrl, fields).body ?: return null
+        val jsep = root["jsep"].asLlsdMap() ?: return null
+        return (jsep["sdp"] as? String)?.takeIf { it.isNotBlank() }
+    }
+
+    /**
      * POST one trickle batch to VoiceSignalingRequest. The caller passes
      * EITHER a candidates array OR the completion sentinel — the two keys
      * must never appear in the same request (protocol invariant, enforced
@@ -214,7 +235,7 @@ class VoiceSignaling(private val http: Http) {
                     urls = urls,
                     username = map["username"] as? String,
                     credential = map["credential"] as? String,
-                )
+                ),
             )
         }
         return servers

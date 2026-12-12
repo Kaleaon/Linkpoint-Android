@@ -71,6 +71,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.PrimPreset
@@ -150,6 +151,9 @@ fun BuildStudioSheet(
     val session = host.session
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
+    val sessionState by session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val propsMap by session.objectProperties.collectAsState()
     val taskInventories by session.taskInventories.collectAsState()
     val taskInventoryStates by session.taskInventoryStates.collectAsState()
@@ -198,12 +202,10 @@ fun BuildStudioSheet(
     var viewingNotecard by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showAddItemDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(selectedObject?.localId, activeTab) {
-        if (selectedObject != null && activeTab == BuildStudioTab.CONTENTS) {
-            try {
+    LaunchedEffect(selectedObject?.localId, activeTab, isConnected) {
+        if (isConnected && selectedObject != null && activeTab == BuildStudioTab.CONTENTS) {
+            val _ = runConnectedSessionAction(session) {
                 session.requestTaskInventory(selectedObject.localId)
-            } catch (_: Exception) {
-                // Ignore if disconnected
             }
         }
     }
@@ -244,6 +246,10 @@ fun BuildStudioSheet(
         onClose = onClose,
         modifier = modifier.testTag("build_studio_sheet"),
     ) {
+        if (!isConnected) {
+            SimulatorReconnectingBanner(testTag = "build_reconnecting_banner")
+        }
+
         // Pinned compact single-row multi-select / Link & Delink strip
         if (selectedObject != null || multiSelectEnabled || effectiveSelectedIds.isNotEmpty()) {
             Surface(
@@ -281,17 +287,25 @@ fun BuildStudioSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedButton(
-                            enabled = canLink,
+                            enabled = isConnected && canLink,
                             onClick = {
-                                onLinkSelected()
-                                setStatus("Linked ${effectiveSelectedIds.size} prims (root #$rootLocalId)")
+                                if (runConnectedSessionAction(
+                                        session = session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { setStatus(it, isError = true) },
+                                    ) {
+                                        onLinkSelected()
+                                    }
+                                ) {
+                                    setStatus("Linked ${effectiveSelectedIds.size} prims (root #$rootLocalId)")
+                                }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_link"),
                         ) {
                             Text(stringResource(R.string.world_build_studio_link))
                         }
                         ThemedButton(
-                            enabled = selectedObject != null,
+                            enabled = isConnected && selectedObject != null,
                             onClick = {
                                 val ids =
                                     if (effectiveSelectedIds.isNotEmpty()) {
@@ -302,8 +316,16 @@ fun BuildStudioSheet(
                                         )
                                     }
                                 if (ids.isNotEmpty()) {
-                                    session.delinkObjects(ids)
-                                    setStatus("Delink requested")
+                                    if (runConnectedSessionAction(
+                                            session = session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = { setStatus(it, isError = true) },
+                                        ) {
+                                            session.delinkObjects(ids)
+                                        }
+                                    ) {
+                                        setStatus("Delink requested")
+                                    }
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_delink"),
@@ -366,9 +388,18 @@ fun BuildStudioSheet(
                             ThemedHudChip(
                                 label = preset.label,
                                 icon = Icons.Filled.AddBox,
+                                enabled = isConnected,
                                 onClick = {
-                                    session.rezPrim(preset)
-                                    setStatus("Rezzed ${preset.label} 2m ahead")
+                                    if (runConnectedSessionAction(
+                                            session = session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = { setStatus(it, isError = true) },
+                                        ) {
+                                            session.rezPrim(preset)
+                                        }
+                                    ) {
+                                        setStatus("Rezzed ${preset.label} 2m ahead")
+                                    }
                                 },
                                 modifier =
                                 Modifier
@@ -406,9 +437,18 @@ fun BuildStudioSheet(
                                 label = stringResource(R.string.world_build_studio_link),
                                 icon = Icons.Filled.Link,
                                 active = true,
+                                enabled = isConnected,
                                 onClick = {
-                                    onLinkSelected()
-                                    setStatus("Linked ${effectiveSelectedIds.size} prims (root #$rootLocalId)")
+                                    if (runConnectedSessionAction(
+                                            session = session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = { setStatus(it, isError = true) },
+                                        ) {
+                                            onLinkSelected()
+                                        }
+                                    ) {
+                                        setStatus("Linked ${effectiveSelectedIds.size} prims (root #$rootLocalId)")
+                                    }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_link"),
                             )
@@ -439,18 +479,36 @@ fun BuildStudioSheet(
                             ThemedHudChip(
                                 label = "Duplicate",
                                 icon = Icons.Filled.ContentCopy,
+                                enabled = isConnected,
                                 onClick = {
-                                    session.duplicateObject(selectedObject.localId)
-                                    setStatus("Duplicated object")
+                                    if (runConnectedSessionAction(
+                                            session = session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = { setStatus(it, isError = true) },
+                                        ) {
+                                            session.duplicateObject(selectedObject.localId)
+                                        }
+                                    ) {
+                                        setStatus("Duplicated object")
+                                    }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_duplicate"),
                             )
                             ThemedHudChip(
                                 label = stringResource(R.string.world_build_studio_delink),
                                 icon = Icons.Filled.LinkOff,
+                                enabled = isConnected,
                                 onClick = {
-                                    session.delinkObjects(listOf(selectedObject.localId))
-                                    setStatus("Delink requested")
+                                    if (runConnectedSessionAction(
+                                            session = session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = { setStatus(it, isError = true) },
+                                        ) {
+                                            session.delinkObjects(listOf(selectedObject.localId))
+                                        }
+                                    ) {
+                                        setStatus("Delink requested")
+                                    }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_delink"),
                             )
@@ -458,6 +516,7 @@ fun BuildStudioSheet(
                                 label = "Delete",
                                 icon = Icons.Filled.Delete,
                                 accent = cs.error,
+                                enabled = isConnected,
                                 onClick = { showDeleteConfirm = true },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_delete"),
                             )
@@ -538,9 +597,18 @@ fun BuildStudioSheet(
                             modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
                         )
                         ThemedButton(
+                            enabled = isConnected,
                             onClick = {
-                                session.renameObject(selectedObject.localId, name, desc)
-                                setStatus("Saved object info")
+                                if (runConnectedSessionAction(
+                                        session = session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { setStatus(it, isError = true) },
+                                    ) {
+                                        session.renameObject(selectedObject.localId, name, desc)
+                                    }
+                                ) {
+                                    setStatus("Saved object info")
+                                }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_meta"),
                             variant = ThemedButtonVariant.OUTLINED,
@@ -589,6 +657,7 @@ fun BuildStudioSheet(
                             thirdTag = "build_rot_z",
                         )
                         ThemedButton(
+                            enabled = isConnected,
                             onClick = {
                                 val targetRot =
                                     Quat
@@ -597,23 +666,31 @@ fun BuildStudioSheet(
                                             yDeg = ry.toFloatOrNull() ?: initialEuler.y,
                                             zDeg = rz.toFloatOrNull() ?: initialEuler.z,
                                         ).toPackedXyz()
-                                session.editObjectTransform(
-                                    selectedObject.localId,
-                                    position =
-                                    Vec3(
-                                        px.toFloatOrNull() ?: selectedObject.position.x,
-                                        py.toFloatOrNull() ?: selectedObject.position.y,
-                                        pz.toFloatOrNull() ?: selectedObject.position.z,
-                                    ),
-                                    rotationXyz = targetRot,
-                                    scale =
-                                    Vec3(
-                                        (sx.toFloatOrNull() ?: selectedObject.scale.x).coerceIn(0.01f, 64f),
-                                        (sy.toFloatOrNull() ?: selectedObject.scale.y).coerceIn(0.01f, 64f),
-                                        (sz.toFloatOrNull() ?: selectedObject.scale.z).coerceIn(0.01f, 64f),
-                                    ),
-                                )
-                                setStatus("Applied transform & rotation")
+                                if (runConnectedSessionAction(
+                                        session = session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { setStatus(it, isError = true) },
+                                    ) {
+                                        session.editObjectTransform(
+                                            selectedObject.localId,
+                                            position =
+                                            Vec3(
+                                                px.toFloatOrNull() ?: selectedObject.position.x,
+                                                py.toFloatOrNull() ?: selectedObject.position.y,
+                                                pz.toFloatOrNull() ?: selectedObject.position.z,
+                                            ),
+                                            rotationXyz = targetRot,
+                                            scale =
+                                            Vec3(
+                                                (sx.toFloatOrNull() ?: selectedObject.scale.x).coerceIn(0.01f, 64f),
+                                                (sy.toFloatOrNull() ?: selectedObject.scale.y).coerceIn(0.01f, 64f),
+                                                (sz.toFloatOrNull() ?: selectedObject.scale.z).coerceIn(0.01f, 64f),
+                                            ),
+                                        )
+                                    }
+                                ) {
+                                    setStatus("Applied transform & rotation")
+                                }
                             },
                             modifier =
                             Modifier
@@ -656,13 +733,21 @@ fun BuildStudioSheet(
                                     desiredNextOwnerMask = toggled,
                                     toggledBit = bit,
                                 )
-                            session.setObjectPermissionMask(
-                                localId = selectedObject.localId,
-                                field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,
-                                newMask = sanitized,
-                                previousMask = curNextMask,
-                            )
-                            setStatus("Updated Next Owner permissions")
+                            if (runConnectedSessionAction(
+                                    session = session,
+                                    disconnectedMessage = disconnectedMsg,
+                                    onDisconnected = { setStatus(it, isError = true) },
+                                ) {
+                                    session.setObjectPermissionMask(
+                                        localId = selectedObject.localId,
+                                        field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,
+                                        newMask = sanitized,
+                                        previousMask = curNextMask,
+                                    )
+                                }
+                            ) {
+                                setStatus("Updated Next Owner permissions")
+                            }
                         }
                         val effectiveOwner = if (ownerMask == 0L) ObjectPermissionsLogic.PERM_ALL else ownerMask
                         FlowRow(
@@ -671,21 +756,21 @@ fun BuildStudioSheet(
                         ) {
                             ThemedChip(
                                 selected = (curNextMask and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
-                                enabled = (effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
+                                enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
                                 onClick = { quickToggle(ObjectPermissionsLogic.PERM_MODIFY) },
                                 label = { Text(stringResource(R.string.world_build_studio_perm_modify)) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_quick_perm_mod"),
                             )
                             ThemedChip(
                                 selected = (curNextMask and ObjectPermissionsLogic.PERM_COPY) != 0L,
-                                enabled = (effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L,
+                                enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L,
                                 onClick = { quickToggle(ObjectPermissionsLogic.PERM_COPY) },
                                 label = { Text(stringResource(R.string.world_build_studio_perm_copy)) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_quick_perm_copy"),
                             )
                             ThemedChip(
                                 selected = (curNextMask and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
-                                enabled = (effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
+                                enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
                                 onClick = { quickToggle(ObjectPermissionsLogic.PERM_TRANSFER) },
                                 label = { Text(stringResource(R.string.world_build_studio_perm_transfer)) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_quick_perm_trans"),
@@ -710,45 +795,77 @@ fun BuildStudioSheet(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            FlagToggle("Physical", physics) {
-                                physics = it
-                                session.updateObjectFlags(
-                                    selectedObject.localId,
-                                    physics,
-                                    temporary,
-                                    phantom,
-                                    castShadows,
-                                )
+                            FlagToggle("Physical", physics, enabled = isConnected) { next ->
+                                if (runConnectedSessionAction(
+                                        session = session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { setStatus(it, isError = true) },
+                                    ) {
+                                        session.updateObjectFlags(
+                                            selectedObject.localId,
+                                            next,
+                                            temporary,
+                                            phantom,
+                                            castShadows,
+                                        )
+                                    }
+                                ) {
+                                    physics = next
+                                }
                             }
-                            FlagToggle("Phantom", phantom) {
-                                phantom = it
-                                session.updateObjectFlags(
-                                    selectedObject.localId,
-                                    physics,
-                                    temporary,
-                                    phantom,
-                                    castShadows,
-                                )
+                            FlagToggle("Phantom", phantom, enabled = isConnected) { next ->
+                                if (runConnectedSessionAction(
+                                        session = session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { setStatus(it, isError = true) },
+                                    ) {
+                                        session.updateObjectFlags(
+                                            selectedObject.localId,
+                                            physics,
+                                            temporary,
+                                            next,
+                                            castShadows,
+                                        )
+                                    }
+                                ) {
+                                    phantom = next
+                                }
                             }
-                            FlagToggle("Temporary", temporary) {
-                                temporary = it
-                                session.updateObjectFlags(
-                                    selectedObject.localId,
-                                    physics,
-                                    temporary,
-                                    phantom,
-                                    castShadows,
-                                )
+                            FlagToggle("Temporary", temporary, enabled = isConnected) { next ->
+                                if (runConnectedSessionAction(
+                                        session = session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { setStatus(it, isError = true) },
+                                    ) {
+                                        session.updateObjectFlags(
+                                            selectedObject.localId,
+                                            physics,
+                                            next,
+                                            phantom,
+                                            castShadows,
+                                        )
+                                    }
+                                ) {
+                                    temporary = next
+                                }
                             }
-                            FlagToggle("Shadows", castShadows) {
-                                castShadows = it
-                                session.updateObjectFlags(
-                                    selectedObject.localId,
-                                    physics,
-                                    temporary,
-                                    phantom,
-                                    castShadows,
-                                )
+                            FlagToggle("Shadows", castShadows, enabled = isConnected) { next ->
+                                if (runConnectedSessionAction(
+                                        session = session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { setStatus(it, isError = true) },
+                                    ) {
+                                        session.updateObjectFlags(
+                                            selectedObject.localId,
+                                            physics,
+                                            temporary,
+                                            phantom,
+                                            next,
+                                        )
+                                    }
+                                ) {
+                                    castShadows = next
+                                }
                             }
                         }
 
@@ -781,13 +898,22 @@ fun BuildStudioSheet(
                                 modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput),
                             )
                             ThemedButton(
+                                enabled = isConnected,
                                 onClick = {
-                                    session.updateObjectSale(
-                                        selectedObject.localId,
-                                        saleType,
-                                        salePrice.toIntOrNull() ?: 0,
-                                    )
-                                    setStatus("Updated sale settings")
+                                    if (runConnectedSessionAction(
+                                            session = session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = { setStatus(it, isError = true) },
+                                        ) {
+                                            session.updateObjectSale(
+                                                selectedObject.localId,
+                                                saleType,
+                                                salePrice.toIntOrNull() ?: 0,
+                                            )
+                                        }
+                                    ) {
+                                        setStatus("Updated sale settings")
+                                    }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_sale"),
                                 variant = ThemedButtonVariant.OUTLINED,
@@ -831,17 +957,25 @@ fun BuildStudioSheet(
                         PermissionSwitchRow(
                             label = stringResource(R.string.world_build_studio_perms_share_group),
                             checked = shareWithGroup,
-                            enabled = true,
+                            enabled = isConnected,
                             testTag = "build_perm_group_share",
                         ) { enabled ->
                             val nextGroupMask = ObjectPermissionsLogic.sanitizeGroupMask(ownerMask, enabled)
-                            session.setObjectPermissionMask(
-                                localId = selectedObject.localId,
-                                field = ObjectPermissionsLogic.FIELD_GROUP,
-                                newMask = nextGroupMask,
-                                previousMask = groupMask,
-                            )
-                            setStatus("Updated Group permissions")
+                            if (runConnectedSessionAction(
+                                    session = session,
+                                    disconnectedMessage = disconnectedMsg,
+                                    onDisconnected = { setStatus(it, isError = true) },
+                                ) {
+                                    session.setObjectPermissionMask(
+                                        localId = selectedObject.localId,
+                                        field = ObjectPermissionsLogic.FIELD_GROUP,
+                                        newMask = nextGroupMask,
+                                        previousMask = groupMask,
+                                    )
+                                }
+                            ) {
+                                setStatus("Updated Group permissions")
+                            }
                         }
 
                         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
@@ -849,7 +983,7 @@ fun BuildStudioSheet(
                         PermissionSwitchRow(
                             label = stringResource(R.string.world_build_studio_perms_everyone_copy),
                             checked = everyoneCopy,
-                            enabled = (effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L,
+                            enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L,
                             testTag = "build_perm_everyone_copy",
                         ) { allowCopy ->
                             val nextEveryone =
@@ -858,18 +992,26 @@ fun BuildStudioSheet(
                                     allowCopy,
                                     everyoneMove,
                                 )
-                            session.setObjectPermissionMask(
-                                localId = selectedObject.localId,
-                                field = ObjectPermissionsLogic.FIELD_EVERYONE,
-                                newMask = nextEveryone,
-                                previousMask = everyoneMask,
-                            )
-                            setStatus("Updated Everyone permissions")
+                            if (runConnectedSessionAction(
+                                    session = session,
+                                    disconnectedMessage = disconnectedMsg,
+                                    onDisconnected = { setStatus(it, isError = true) },
+                                ) {
+                                    session.setObjectPermissionMask(
+                                        localId = selectedObject.localId,
+                                        field = ObjectPermissionsLogic.FIELD_EVERYONE,
+                                        newMask = nextEveryone,
+                                        previousMask = everyoneMask,
+                                    )
+                                }
+                            ) {
+                                setStatus("Updated Everyone permissions")
+                            }
                         }
                         PermissionSwitchRow(
                             label = stringResource(R.string.world_build_studio_perms_everyone_move),
                             checked = everyoneMove,
-                            enabled = true,
+                            enabled = isConnected,
                             testTag = "build_perm_everyone_move",
                         ) { allowMove ->
                             val nextEveryone =
@@ -878,13 +1020,21 @@ fun BuildStudioSheet(
                                     everyoneCopy,
                                     allowMove,
                                 )
-                            session.setObjectPermissionMask(
-                                localId = selectedObject.localId,
-                                field = ObjectPermissionsLogic.FIELD_EVERYONE,
-                                newMask = nextEveryone,
-                                previousMask = everyoneMask,
-                            )
-                            setStatus("Updated Everyone permissions")
+                            if (runConnectedSessionAction(
+                                    session = session,
+                                    disconnectedMessage = disconnectedMsg,
+                                    onDisconnected = { setStatus(it, isError = true) },
+                                ) {
+                                    session.setObjectPermissionMask(
+                                        localId = selectedObject.localId,
+                                        field = ObjectPermissionsLogic.FIELD_EVERYONE,
+                                        newMask = nextEveryone,
+                                        previousMask = everyoneMask,
+                                    )
+                                }
+                            ) {
+                                setStatus("Updated Everyone permissions")
+                            }
                         }
 
                         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
@@ -897,30 +1047,38 @@ fun BuildStudioSheet(
                                     desiredNextOwnerMask = desired,
                                     toggledBit = bit,
                                 )
-                            session.setObjectPermissionMask(
-                                localId = selectedObject.localId,
-                                field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,
-                                newMask = sanitized,
-                                previousMask = nextOwnerMask,
-                            )
-                            setStatus("Updated Next Owner permissions")
+                            if (runConnectedSessionAction(
+                                    session = session,
+                                    disconnectedMessage = disconnectedMsg,
+                                    onDisconnected = { setStatus(it, isError = true) },
+                                ) {
+                                    session.setObjectPermissionMask(
+                                        localId = selectedObject.localId,
+                                        field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,
+                                        newMask = sanitized,
+                                        previousMask = nextOwnerMask,
+                                    )
+                                }
+                            ) {
+                                setStatus("Updated Next Owner permissions")
+                            }
                         }
                         PermissionSwitchRow(
                             label = stringResource(R.string.world_build_studio_perm_modify),
                             checked = nextMod,
-                            enabled = (effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
+                            enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
                             testTag = "build_perm_next_modify",
                         ) { updateNextOwner(ObjectPermissionsLogic.PERM_MODIFY, it) }
                         PermissionSwitchRow(
                             label = stringResource(R.string.world_build_studio_perm_copy),
                             checked = nextCopy,
-                            enabled = (effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L,
+                            enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L,
                             testTag = "build_perm_next_copy",
                         ) { updateNextOwner(ObjectPermissionsLogic.PERM_COPY, it) }
                         PermissionSwitchRow(
                             label = stringResource(R.string.world_build_studio_perm_transfer),
                             checked = nextTrans,
-                            enabled = (effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
+                            enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
                             testTag = "build_perm_next_transfer",
                         ) { updateNextOwner(ObjectPermissionsLogic.PERM_TRANSFER, it) }
                         Text(
@@ -944,16 +1102,26 @@ fun BuildStudioSheet(
                                     selected =
                                     params.pathCurve == preset.pathCurve &&
                                         (params.profileCurve and 0x0F) == preset.profileCurve,
+                                    enabled = isConnected,
                                     onClick = {
-                                        params =
+                                        val nextParams =
                                             params.copy(
                                                 pathCurve = preset.pathCurve,
                                                 profileCurve = preset.profileCurve,
                                                 pathScaleX = (200 - preset.pathScaleX) * 0.01f,
                                                 pathScaleY = (200 - preset.pathScaleY) * 0.01f,
                                             )
-                                        session.updateObjectShape(selectedObject.localId, params)
-                                        setStatus("Changed shape to ${preset.label}")
+                                        if (runConnectedSessionAction(
+                                                session = session,
+                                                disconnectedMessage = disconnectedMsg,
+                                                onDisconnected = { setStatus(it, isError = true) },
+                                            ) {
+                                                session.updateObjectShape(selectedObject.localId, nextParams)
+                                            }
+                                        ) {
+                                            params = nextParams
+                                            setStatus("Changed shape to ${preset.label}")
+                                        }
                                     },
                                     label = { Text(preset.label) },
                                 )
@@ -986,9 +1154,18 @@ fun BuildStudioSheet(
                         ShapeSlider("Top Shear X", params.shearX, -0.5f..0.5f) { params = params.copy(shearX = it) }
                         ShapeSlider("Top Shear Y", params.shearY, -0.5f..0.5f) { params = params.copy(shearY = it) }
                         ThemedButton(
+                            enabled = isConnected,
                             onClick = {
-                                session.updateObjectShape(selectedObject.localId, params)
-                                setStatus("Sent shape update")
+                                if (runConnectedSessionAction(
+                                        session = session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { setStatus(it, isError = true) },
+                                    ) {
+                                        session.updateObjectShape(selectedObject.localId, params)
+                                    }
+                                ) {
+                                    setStatus("Sent shape update")
+                                }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_apply_shape"),
                         ) { Text(stringResource(R.string.world_build_studio_apply_shape_parameters)) }
@@ -1316,6 +1493,7 @@ fun BuildStudioSheet(
                                 ShapeSlider("Opacity", alpha, 0f..1f) { alpha = it }
                                 FlagToggle("Fullbright", fullbright) { fullbright = it }
                                 ThemedButton(
+                                    enabled = isConnected,
                                     onClick = {
                                         val parsedTex = BuildStudioTextureLogic.parseRequiredUuid(texUuidStr)
                                         if (parsedTex == null) {
@@ -1345,8 +1523,16 @@ fun BuildStudioSheet(
                                             } else {
                                                 te.withFace(faceIdx, updatedFace)
                                             }
-                                        session.updateObjectTextureEntry(liveObject.localId, updatedTe)
-                                        setStatus("Updated texture & appearance", isError = false)
+                                        if (runConnectedSessionAction(
+                                                session = session,
+                                                disconnectedMessage = disconnectedMsg,
+                                                onDisconnected = { setStatus(it, isError = true) },
+                                            ) {
+                                                session.updateObjectTextureEntry(liveObject.localId, updatedTe)
+                                            }
+                                        ) {
+                                            setStatus("Updated texture & appearance", isError = false)
+                                        }
                                     },
                                     modifier =
                                     Modifier
@@ -1365,6 +1551,8 @@ fun BuildStudioSheet(
                                     sceneVersion = sceneVersion,
                                     capabilities = capabilities,
                                     inventoryState = inventoryState,
+                                    isConnected = isConnected,
+                                    disconnectedMsg = disconnectedMsg,
                                     onOpenAssetPicker = { assetType, title, onPicked ->
                                         activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
                                     },
@@ -1388,7 +1576,16 @@ fun BuildStudioSheet(
                         ) {
                             ThemedSectionTitle("Object Contents (${items?.size ?: "…"})")
                             IconButton(
-                                onClick = { session.requestTaskInventory(selectedObject.localId) },
+                                enabled = isConnected,
+                                onClick = {
+                                    val _ = runConnectedSessionAction(
+                                        session = session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { setStatus(it, isError = true) },
+                                    ) {
+                                        session.requestTaskInventory(selectedObject.localId)
+                                    }
+                                },
                                 modifier =
                                 Modifier
                                     .defaultMinSize(
@@ -1405,9 +1602,18 @@ fun BuildStudioSheet(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             ThemedButton(
+                                enabled = isConnected,
                                 onClick = {
-                                    session.createTaskScript(selectedObject.localId)
-                                    setStatus("Created New Script in prim")
+                                    if (runConnectedSessionAction(
+                                            session = session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = { setStatus(it, isError = true) },
+                                        ) {
+                                            session.createTaskScript(selectedObject.localId)
+                                        }
+                                    ) {
+                                        setStatus("Created New Script in prim")
+                                    }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_new_script"),
                                 variant = ThemedButtonVariant.OUTLINED,
@@ -1420,6 +1626,7 @@ fun BuildStudioSheet(
                                 Text(stringResource(R.string.world_build_studio_new_script))
                             }
                             ThemedButton(
+                                enabled = isConnected,
                                 onClick = { showAddItemDialog = true },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_add_item"),
                                 variant = ThemedButtonVariant.OUTLINED,
@@ -1439,12 +1646,20 @@ fun BuildStudioSheet(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 ThemedButton(
-                                    enabled = !copyingContents,
+                                    enabled = isConnected && !copyingContents,
                                     onClick = {
-                                        host.unpackRezzedObject(selectedObject, boxName, alsoWear = false)
-                                        setStatus(
-                                            "Copying ${items.size} item${if (items.size == 1) "" else "s"} to Inventory…",
-                                        )
+                                        if (runConnectedSessionAction(
+                                                session = session,
+                                                disconnectedMessage = disconnectedMsg,
+                                                onDisconnected = { setStatus(it, isError = true) },
+                                            ) {
+                                                host.unpackRezzedObject(selectedObject, boxName, alsoWear = false)
+                                            }
+                                        ) {
+                                            setStatus(
+                                                "Copying ${items.size} item${if (items.size == 1) "" else "s"} to Inventory…",
+                                            )
+                                        }
                                     },
                                     modifier =
                                     Modifier
@@ -1455,8 +1670,12 @@ fun BuildStudioSheet(
                                     Text(stringResource(R.string.world_build_studio_copy_all_to_inventory))
                                 }
                                 ThemedButton(
-                                    enabled = !copyingContents,
+                                    enabled = isConnected && !copyingContents,
                                     onClick = {
+                                        if (!session.isConnected()) {
+                                            setStatus(disconnectedMsg, isError = true)
+                                            return@ThemedButton
+                                        }
                                         scope.launch {
                                             copyingContents = true
                                             try {
@@ -1560,7 +1779,16 @@ fun BuildStudioSheet(
                                             modifier = Modifier.weight(1f),
                                         )
                                         ThemedButton(
-                                            onClick = { session.requestTaskInventory(selectedObject.localId) },
+                                            enabled = isConnected,
+                                            onClick = {
+                                                val _ = runConnectedSessionAction(
+                                                    session = session,
+                                                    disconnectedMessage = disconnectedMsg,
+                                                    onDisconnected = { setStatus(it, isError = true) },
+                                                ) {
+                                                    session.requestTaskInventory(selectedObject.localId)
+                                                }
+                                            },
                                             modifier =
                                             Modifier
                                                 .defaultMinSize(
@@ -1568,7 +1796,10 @@ fun BuildStudioSheet(
                                                 ).testTag("contents_retry"),
                                             variant = ThemedButtonVariant.OUTLINED,
                                         ) {
-                                            Text(stringResource(R.string.action_retry), color = cs.onErrorContainer)
+                                            Text(
+                                                stringResource(R.string.action_retry),
+                                                color = cs.onErrorContainer.copy(alpha = if (isConnected) 1f else 0.5f),
+                                            )
                                         }
                                     }
                                 }
@@ -1668,9 +1899,18 @@ fun BuildStudioSheet(
                                                 ) { Text(stringResource(R.string.world_build_studio_read)) }
                                             }
                                             IconButton(
+                                                enabled = isConnected,
                                                 onClick = {
-                                                    host.copyTaskItemToInventory(selectedObject, item)
-                                                    setStatus("Copied ${item.name} to Inventory")
+                                                    if (runConnectedSessionAction(
+                                                            session = session,
+                                                            disconnectedMessage = disconnectedMsg,
+                                                            onDisconnected = { setStatus(it, isError = true) },
+                                                        ) {
+                                                            host.copyTaskItemToInventory(selectedObject, item)
+                                                        }
+                                                    ) {
+                                                        setStatus("Copied ${item.name} to Inventory")
+                                                    }
                                                 },
                                                 modifier =
                                                 Modifier
@@ -1686,6 +1926,7 @@ fun BuildStudioSheet(
                                                 )
                                             }
                                             IconButton(
+                                                enabled = isConnected,
                                                 onClick = { pendingDeleteItem = item },
                                                 modifier =
                                                 Modifier
@@ -1723,8 +1964,16 @@ fun BuildStudioSheet(
             confirmLabel = stringResource(R.string.world_confirm_delete_action),
             onConfirm = {
                 showDeleteConfirm = false
-                session.deleteObject(selectedObject.localId)
-                onClose()
+                if (runConnectedSessionAction(
+                        session = session,
+                        disconnectedMessage = disconnectedMsg,
+                        onDisconnected = { setStatus(it, isError = true) },
+                    ) {
+                        session.deleteObject(selectedObject.localId)
+                    }
+                ) {
+                    onClose()
+                }
             },
             onDismiss = { showDeleteConfirm = false },
             confirmTestTag = "build_delete_confirm",
@@ -1759,9 +2008,18 @@ fun BuildStudioSheet(
             },
             confirmButton = {
                 ThemedButton(
+                    enabled = isConnected,
                     onClick = {
-                        session.removeTaskInventoryItem(selectedObject.localId, objId, deleteTarget.itemId)
-                        setStatus("Removed ${deleteTarget.name}")
+                        if (runConnectedSessionAction(
+                                session = session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { setStatus(it, isError = true) },
+                            ) {
+                                session.removeTaskInventoryItem(selectedObject.localId, objId, deleteTarget.itemId)
+                            }
+                        ) {
+                            setStatus("Removed ${deleteTarget.name}")
+                        }
                         pendingDeleteItem = null
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_delete_confirm"),
@@ -1859,9 +2117,17 @@ fun BuildStudioSheet(
                                     Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .clickable(role = Role.Button) {
-                                            session.copyInventoryToTask(selectedObject.localId, invItem)
-                                            setStatus("Added ${invItem.name}")
+                                        .clickable(enabled = isConnected, role = Role.Button) {
+                                            if (runConnectedSessionAction(
+                                                    session = session,
+                                                    disconnectedMessage = disconnectedMsg,
+                                                    onDisconnected = { setStatus(it, isError = true) },
+                                                ) {
+                                                    session.copyInventoryToTask(selectedObject.localId, invItem)
+                                                }
+                                            ) {
+                                                setStatus("Added ${invItem.name}")
+                                            }
                                             showAddItemDialog = false
                                         },
                                 ) {
@@ -2027,11 +2293,13 @@ private fun ResponsiveAxisTripleRow(
 private fun FlagToggle(
     label: String,
     checked: Boolean,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     ThemedSwitchRow(
         title = label,
         checked = checked,
+        enabled = enabled,
         onCheckedChange = onCheckedChange,
     )
 }
@@ -2172,6 +2440,8 @@ private fun BuildStudioPbrSection(
     sceneVersion: Long,
     capabilities: Map<String, String>,
     inventoryState: InventoryState,
+    isConnected: Boolean,
+    disconnectedMsg: String,
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
     onStatus: (String, Boolean) -> Unit,
     onSceneVersionRefresh: () -> Unit,
@@ -2289,9 +2559,14 @@ private fun BuildStudioPbrSection(
         )
     }
 
-    val controlsEnabled = BuildStudioTextureLogic.canCommitPbrEdit(editorState, hasModifyCap, pbrCommitInFlight)
+    val controlsEnabled =
+        isConnected && BuildStudioTextureLogic.canCommitPbrEdit(editorState, hasModifyCap, pbrCommitInFlight)
 
     fun applyBaseMaterial(parsed: UUID) {
+        if (!session.isConnected()) {
+            onStatus(disconnectedMsg, true)
+            return
+        }
         if (!hasModifyCap) {
             onStatus(capabilityUnavailableMsg, true)
             return
@@ -2342,6 +2617,10 @@ private fun BuildStudioPbrSection(
     }
 
     fun commitPbrEdit(edit: MaterialEdit) {
+        if (!session.isConnected()) {
+            onStatus(disconnectedMsg, true)
+            return
+        }
         when (val plan = BuildStudioTextureLogic.preparePbrCommit(editorState, edit, hasModifyCap, pbrCommitInFlight)) {
             is PbrCommitPlan.Blocked -> {
                 if (plan.reason == PbrBlockReason.MISSING_CAPABILITY) {
@@ -2530,7 +2809,7 @@ private fun BuildStudioPbrSection(
                     }
                 }
                 ThemedButton(
-                    enabled = !pbrCommitInFlight,
+                    enabled = isConnected && !pbrCommitInFlight,
                     variant = ThemedButtonVariant.OUTLINED,
                     onClick = {
                         onOpenAssetPicker(InventoryActionLogic.ASSET_MATERIAL, pickMaterialTitle) { assetId, itemName ->
@@ -2574,7 +2853,7 @@ private fun BuildStudioPbrSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedButton(
-                    enabled = !pbrCommitInFlight,
+                    enabled = isConnected && !pbrCommitInFlight,
                     onClick = {
                         val parsed = BuildStudioTextureLogic.parseRequiredUuid(baseMatUuidStr)
                         if (parsed == null) {
@@ -2597,9 +2876,13 @@ private fun BuildStudioPbrSection(
                 }
 
                 ThemedButton(
-                    enabled = !pbrCommitInFlight,
+                    enabled = isConnected && !pbrCommitInFlight,
                     variant = ThemedButtonVariant.OUTLINED,
                     onClick = {
+                        if (!session.isConnected()) {
+                            onStatus(disconnectedMsg, true)
+                            return@ThemedButton
+                        }
                         if (!hasModifyCap) {
                             onStatus(capabilityUnavailableMsg, true)
                             return@ThemedButton
