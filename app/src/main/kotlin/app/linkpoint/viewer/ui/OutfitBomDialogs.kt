@@ -131,9 +131,10 @@ fun BomWearablesStatusCard(
     val inv by host.session.inventory.collectAsState()
     val liveWearables by host.session.wornWearables.collectAsState()
     val selfId = host.session.selfId
-    val selfAttachments = remember(selfId, host.session.scene.version) {
+    val appearanceRevision by host.session.scene.appearanceRevision.collectAsState()
+    val selfAttachments = remember(selfId, host.session.scene.version, appearanceRevision) {
         val me = selfId?.let { host.session.scene.findByFullId(it) } ?: return@remember emptyList()
-        host.session.scene.snapshot().filter { it.parentId == me.localId }
+        host.session.scene.bodyAttachmentsOf(me.localId)
     }
     val hiddenClassicSlots = remember(selfAttachments) {
         AvatarAppearanceResolver.hiddenClassicSlots(selfAttachments)

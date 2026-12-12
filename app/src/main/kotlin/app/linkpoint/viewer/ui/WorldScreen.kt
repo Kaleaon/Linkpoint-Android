@@ -199,7 +199,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 
-private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, EEP_EDITOR, POSER, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, LOVENSE_CONTROL, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
+private enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, AREA_SEARCH, PHOTOTOOLS, EEP_EDITOR, POSER, BODY_SHAPE, MCP_CENTER, VOICE_MIXER, RLVA_AUDIT, LOVENSE_CONTROL, BUILD_STUDIO, DIAGNOSTICS, GESTURES }
 
 @Composable
 internal fun RenderFallbackReason.formatLocalized(): String = when (this) {
@@ -1710,6 +1710,7 @@ fun WorldScreen(
                         ActiveWorldTool.PHOTOTOOLS,
                         ActiveWorldTool.EEP_EDITOR,
                         ActiveWorldTool.POSER,
+                        ActiveWorldTool.BODY_SHAPE,
                         ActiveWorldTool.MCP_CENTER,
                         ActiveWorldTool.AREA_SEARCH,
                         ActiveWorldTool.GESTURES,
@@ -3135,6 +3136,13 @@ fun WorldScreen(
                             .widthIn(max = 400.dp)
                             .fillMaxWidth(),
                     )
+                    ActiveWorldTool.BODY_SHAPE -> BodyShapeStudioSheet(
+                        host = host,
+                        onClose = { activeTool = ActiveWorldTool.NONE },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .widthIn(max = 520.dp),
+                    )
                     ActiveWorldTool.MCP_CENTER -> ThemedToolPanel(
                         title = "MCP Agent Center",
                         subtitle = "Local AI Bridge · Permissions · Kill Switch",
@@ -3333,6 +3341,19 @@ fun WorldScreen(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("world_poser_chip"),
+                            )
+                            ThemedHudChip(
+                                label = stringResource(R.string.settings_outfits_appearance_body_shape),
+                                icon = Icons.Filled.Tune,
+                                checked = activeTool == ActiveWorldTool.BODY_SHAPE,
+                                accent = cs.primary,
+                                onClick = {
+                                    selectedPick = null
+                                    activeTool = ActiveWorldTool.BODY_SHAPE
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("world_body_shape_chip"),
                             )
                             ThemedHudChip(
                                 label = if (miniMapState.visible) "Mini-Map · ON" else "Mini-Map",
