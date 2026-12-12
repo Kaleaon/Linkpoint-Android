@@ -48,14 +48,13 @@ class BuildManifestIntegrityTest {
         error("repo root (settings.gradle.kts + gradle/libs.versions.toml) not found above user.dir")
     }
 
-    private fun gradleScripts(root: File): List<File> =
-        listOf(
-            "settings.gradle.kts",
-            "build.gradle.kts",
-            "app/build.gradle.kts",
-            "core/build.gradle.kts",
-            "mockgrid/build.gradle.kts",
-        ).map { File(root, it) }
+    private fun gradleScripts(root: File): List<File> = listOf(
+        "settings.gradle.kts",
+        "build.gradle.kts",
+        "app/build.gradle.kts",
+        "core/build.gradle.kts",
+        "mockgrid/build.gradle.kts",
+    ).map { File(root, it) }
 
     @Test
     fun settingsIncludesEachModuleOnceAndEveryModuleHasABuildScript() {

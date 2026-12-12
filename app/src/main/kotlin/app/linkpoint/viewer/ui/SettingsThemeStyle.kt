@@ -77,14 +77,13 @@ enum class SettingsSectionRole {
  * and all 4 [PaletteFamily] preset groups using only Material 3 [ColorScheme] and [LinkpointColors] tokens.
  */
 object SettingsThemeStyle {
-    fun presetGroupTagline(family: PaletteFamily): String =
-        when (family) {
-            PaletteFamily.ALL -> "All curated colour packs across every preset group"
-            PaletteFamily.TERMINAL_NEON -> "High-contrast telemetry, phosphor & neon dark themes"
-            PaletteFamily.CONSOLE_AMBER -> "LCARS, warm amber, crimson & tactical command palettes"
-            PaletteFamily.METAL_JEWEL -> "Deep jewel tones paired with gold, silver, bronze & platinum"
-            PaletteFamily.DAYLIGHT -> "High-legibility paper, aero, civic & glacial light themes"
-        }
+    fun presetGroupTagline(family: PaletteFamily): String = when (family) {
+        PaletteFamily.ALL -> "All curated colour packs across every preset group"
+        PaletteFamily.TERMINAL_NEON -> "High-contrast telemetry, phosphor & neon dark themes"
+        PaletteFamily.CONSOLE_AMBER -> "LCARS, warm amber, crimson & tactical command palettes"
+        PaletteFamily.METAL_JEWEL -> "Deep jewel tones paired with gold, silver, bronze & platinum"
+        PaletteFamily.DAYLIGHT -> "High-legibility paper, aero, civic & glacial light themes"
+    }
 
     fun formatTitle(
         raw: String,
@@ -102,14 +101,13 @@ object SettingsThemeStyle {
         family: PaletteFamily,
         colorScheme: ColorScheme,
         extra: LinkpointColors,
-    ): Color =
-        when (family) {
-            PaletteFamily.ALL -> colorScheme.primary
-            PaletteFamily.TERMINAL_NEON -> extra.info
-            PaletteFamily.CONSOLE_AMBER -> colorScheme.primary
-            PaletteFamily.METAL_JEWEL -> colorScheme.tertiary
-            PaletteFamily.DAYLIGHT -> colorScheme.secondary
-        }
+    ): Color = when (family) {
+        PaletteFamily.ALL -> colorScheme.primary
+        PaletteFamily.TERMINAL_NEON -> extra.info
+        PaletteFamily.CONSOLE_AMBER -> colorScheme.primary
+        PaletteFamily.METAL_JEWEL -> colorScheme.tertiary
+        PaletteFamily.DAYLIGHT -> colorScheme.secondary
+    }
 
     /**
      * Resolves a distinct, theme-harmonious accent color for each Settings section according to
@@ -120,56 +118,55 @@ object SettingsThemeStyle {
         family: PaletteFamily,
         colorScheme: ColorScheme,
         extra: LinkpointColors,
-    ): Color =
-        when (family) {
-            PaletteFamily.TERMINAL_NEON -> {
-                when (role) {
-                    SettingsSectionRole.OVERVIEW -> colorScheme.primary
-                    SettingsSectionRole.APPEARANCE -> colorScheme.tertiary
-                    SettingsSectionRole.GRAPHICS -> extra.ok
-                    SettingsSectionRole.CONTROLS -> extra.info
-                    SettingsSectionRole.ADVANCED -> extra.warn
-                    SettingsSectionRole.STORAGE -> colorScheme.secondary
-                    SettingsSectionRole.DIAGNOSTICS -> extra.badge
-                }
-            }
-
-            PaletteFamily.CONSOLE_AMBER -> {
-                when (role) {
-                    SettingsSectionRole.OVERVIEW -> colorScheme.primary
-                    SettingsSectionRole.APPEARANCE -> colorScheme.secondary
-                    SettingsSectionRole.GRAPHICS -> colorScheme.tertiary
-                    SettingsSectionRole.CONTROLS -> extra.warn
-                    SettingsSectionRole.ADVANCED -> colorScheme.secondary
-                    SettingsSectionRole.STORAGE -> extra.info
-                    SettingsSectionRole.DIAGNOSTICS -> colorScheme.primary
-                }
-            }
-
-            PaletteFamily.METAL_JEWEL -> {
-                when (role) {
-                    SettingsSectionRole.OVERVIEW -> colorScheme.primary
-                    SettingsSectionRole.APPEARANCE -> colorScheme.tertiary
-                    SettingsSectionRole.GRAPHICS -> colorScheme.primary
-                    SettingsSectionRole.CONTROLS -> extra.info
-                    SettingsSectionRole.ADVANCED -> extra.warn
-                    SettingsSectionRole.STORAGE -> colorScheme.secondary
-                    SettingsSectionRole.DIAGNOSTICS -> extra.badge
-                }
-            }
-
-            PaletteFamily.DAYLIGHT, PaletteFamily.ALL -> {
-                when (role) {
-                    SettingsSectionRole.OVERVIEW -> colorScheme.primary
-                    SettingsSectionRole.APPEARANCE -> colorScheme.secondary
-                    SettingsSectionRole.GRAPHICS -> colorScheme.primary
-                    SettingsSectionRole.CONTROLS -> extra.info
-                    SettingsSectionRole.ADVANCED -> extra.warn
-                    SettingsSectionRole.STORAGE -> colorScheme.tertiary
-                    SettingsSectionRole.DIAGNOSTICS -> extra.ok
-                }
+    ): Color = when (family) {
+        PaletteFamily.TERMINAL_NEON -> {
+            when (role) {
+                SettingsSectionRole.OVERVIEW -> colorScheme.primary
+                SettingsSectionRole.APPEARANCE -> colorScheme.tertiary
+                SettingsSectionRole.GRAPHICS -> extra.ok
+                SettingsSectionRole.CONTROLS -> extra.info
+                SettingsSectionRole.ADVANCED -> extra.warn
+                SettingsSectionRole.STORAGE -> colorScheme.secondary
+                SettingsSectionRole.DIAGNOSTICS -> extra.badge
             }
         }
+
+        PaletteFamily.CONSOLE_AMBER -> {
+            when (role) {
+                SettingsSectionRole.OVERVIEW -> colorScheme.primary
+                SettingsSectionRole.APPEARANCE -> colorScheme.secondary
+                SettingsSectionRole.GRAPHICS -> colorScheme.tertiary
+                SettingsSectionRole.CONTROLS -> extra.warn
+                SettingsSectionRole.ADVANCED -> colorScheme.secondary
+                SettingsSectionRole.STORAGE -> extra.info
+                SettingsSectionRole.DIAGNOSTICS -> colorScheme.primary
+            }
+        }
+
+        PaletteFamily.METAL_JEWEL -> {
+            when (role) {
+                SettingsSectionRole.OVERVIEW -> colorScheme.primary
+                SettingsSectionRole.APPEARANCE -> colorScheme.tertiary
+                SettingsSectionRole.GRAPHICS -> colorScheme.primary
+                SettingsSectionRole.CONTROLS -> extra.info
+                SettingsSectionRole.ADVANCED -> extra.warn
+                SettingsSectionRole.STORAGE -> colorScheme.secondary
+                SettingsSectionRole.DIAGNOSTICS -> extra.badge
+            }
+        }
+
+        PaletteFamily.DAYLIGHT, PaletteFamily.ALL -> {
+            when (role) {
+                SettingsSectionRole.OVERVIEW -> colorScheme.primary
+                SettingsSectionRole.APPEARANCE -> colorScheme.secondary
+                SettingsSectionRole.GRAPHICS -> colorScheme.primary
+                SettingsSectionRole.CONTROLS -> extra.info
+                SettingsSectionRole.ADVANCED -> extra.warn
+                SettingsSectionRole.STORAGE -> colorScheme.tertiary
+                SettingsSectionRole.DIAGNOSTICS -> extra.ok
+            }
+        }
+    }
 }
 
 /** Small themed status/category badge pill that adapts to the active [LayoutPack] geometry & WCAG contrast. */
@@ -195,10 +192,10 @@ fun SettingsAccentBadge(
         Text(
             text = SettingsThemeStyle.formatTitle(text, layout),
             style =
-                MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = if (layout.uppercaseHeaders) 0.9.sp else 0.2.sp,
-                ),
+            MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = if (layout.uppercaseHeaders) 0.9.sp else 0.2.sp,
+            ),
             color = fg,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -248,11 +245,11 @@ fun SettingsHeroBanner(
                 )
                 Text(
                     text =
-                        stringResource(
-                            R.string.settings_settings_theme_style_v,
-                            ViewerIdentity.CHANNEL,
-                            appVersion.versionName,
-                        ),
+                    stringResource(
+                        R.string.settings_settings_theme_style_v,
+                        ViewerIdentity.CHANNEL,
+                        appVersion.versionName,
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurface,
                 )
@@ -280,12 +277,12 @@ fun SettingsHeroBanner(
             for (sw in swatches) {
                 Box(
                     modifier =
-                        Modifier
-                            .weight(1f)
-                            .height(8.dp)
-                            .clip(SettingsThemeStyle.badgeShape(layout))
-                            .background(sw)
-                            .border(0.5.dp, cs.outlineVariant, SettingsThemeStyle.badgeShape(layout)),
+                    Modifier
+                        .weight(1f)
+                        .height(8.dp)
+                        .clip(SettingsThemeStyle.badgeShape(layout))
+                        .background(sw)
+                        .border(0.5.dp, cs.outlineVariant, SettingsThemeStyle.badgeShape(layout)),
                 )
             }
         }
@@ -320,10 +317,10 @@ fun PresetGroupHeaderStrip(
 
     Row(
         modifier =
-            modifier
-                .fillMaxWidth()
-                .semantics(mergeDescendants = true) { heading() }
-                .padding(top = 6.dp, bottom = 2.dp),
+        modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) { heading() }
+            .padding(top = 6.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -378,9 +375,9 @@ fun PresetGroupHeaderStrip(
                 Text(
                     text = SettingsThemeStyle.formatTitle(family.label, layout),
                     style =
-                        MaterialTheme.typography.labelLarge.copy(
-                            letterSpacing = layout.headerLetterSpacing.sp,
-                        ),
+                    MaterialTheme.typography.labelLarge.copy(
+                        letterSpacing = layout.headerLetterSpacing.sp,
+                    ),
                     color = groupAccent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -405,11 +402,11 @@ fun PresetGroupHeaderStrip(
                     for (sw in previewColors.take(6)) {
                         Box(
                             modifier =
-                                Modifier
-                                    .size(width = 16.dp, height = 8.dp)
-                                    .clip(shape)
-                                    .background(sw)
-                                    .border(0.75.dp, cs.outlineVariant, shape),
+                            Modifier
+                                .size(width = 16.dp, height = 8.dp)
+                                .clip(shape)
+                                .background(sw)
+                                .border(0.75.dp, cs.outlineVariant, shape),
                         )
                     }
                 }
