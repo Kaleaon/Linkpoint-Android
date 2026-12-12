@@ -27,11 +27,9 @@ class ViewerServiceLifecycleTest {
         private val booleans: Map<String, Boolean> = emptyMap(),
         private val strings: Map<String, String?> = emptyMap(),
     ) : Intent() {
-        override fun getBooleanExtra(name: String?, defaultValue: Boolean): Boolean =
-            booleans[name] ?: defaultValue
+        override fun getBooleanExtra(name: String?, defaultValue: Boolean): Boolean = booleans[name] ?: defaultValue
 
-        override fun getStringExtra(name: String?): String? =
-            strings[name]
+        override fun getStringExtra(name: String?): String? = strings[name]
     }
 
     private class FakeViewerService(
@@ -391,7 +389,7 @@ class ViewerServiceLifecycleTest {
         assertTrue(hostSrc.contains("ViewerService.syncMediaAndVoice("))
         assertTrue(hostSrc.contains("private fun startOrUpdateViewerService("))
         // Ensure scheduleAutoReconnect does not call ContextCompat.startForegroundService directly.
-        val reconnectFn = hostSrc.substringAfter("private fun scheduleAutoReconnect()").substringBefore("private fun startBackgroundMessageNotifications()")
+        val reconnectFn = hostSrc.substringAfter("private fun scheduleAutoReconnect()").substringBefore("private fun startGroupNoticeChatLogging()")
         assertFalse(
             "scheduleAutoReconnect must not call startForegroundService directly",
             reconnectFn.contains("ContextCompat.startForegroundService"),

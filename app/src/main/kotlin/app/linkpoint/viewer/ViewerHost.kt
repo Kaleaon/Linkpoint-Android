@@ -129,10 +129,6 @@ import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.OkHttpViewerHttp
-import app.linkpoint.viewer.notifications.ActiveChatView
-import app.linkpoint.viewer.notifications.BackgroundChatNotificationManager
-import app.linkpoint.viewer.notifications.ChatDeepLinkTarget
-import app.linkpoint.viewer.notifications.ConversationKey
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
@@ -789,9 +785,6 @@ class ViewerHost(
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
 
-    /** Lumiya-style background chat notification manager (separate channels, unread grouping, deep links). */
-    val chatNotifications = BackgroundChatNotificationManager(app)
-
     /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
     val keepWifiOn = MutableStateFlow(prefs.keepWifiOn)
 
@@ -827,7 +820,6 @@ class ViewerHost(
 
     private fun onAppForegroundChanged(inForeground: Boolean) {
         session.setAppForeground(inForeground)
-        chatNotifications.setAppInForeground(inForeground)
         bugReporter.recordBreadcrumb("lifecycle", if (inForeground) "App entered foreground" else "App moved to background")
         session.setForeground(inForeground)
         if (inForeground) {
@@ -1223,7 +1215,7 @@ class ViewerHost(
             }
         }
         backgroundNotifications.start()
-        startBackgroundMessageNotifications()
+        startGroupNoticeChatLogging()
         bindForegroundLifecycle(scope, appInForeground, session)
         scope.launch {
             session.state.collect { st ->
@@ -1311,7 +1303,6 @@ class ViewerHost(
                     pendingMapRegionQuery.value = null
                     notificationPresentation.reset()
                     backgroundNotifications.cancelAllBackgroundNotifications()
-                    chatNotifications.clearAll()
                     subViews.reset()
                     unpackProgress.value = UnpackProgressState.Idle
                     miniMapState.update { it.copy(activeWaypoint = null) }
@@ -2299,105 +2290,37 @@ class ViewerHost(
 
     /** Routes a tapped background notification deep link to the target chat thread or drawer. */
     fun handleNotificationDeepLink(deepLink: NotificationDeepLink) {
-        when (deepLink.destination) {
-            NotificationDestination.PRIVATE_IM -> {
-                val targetId = deepLink.targetId
-                if (targetId != null) {
-                    val label = deepLink.displayName?.takeIf { it.isNotBlank() }
-                        ?: session.knownName(targetId)
-                        ?: "Resident"
-                    imTarget.value = targetId to label
-                    backgroundNotifications.clearPrivateIm(targetId)
-                } else {
-                    requestAppNavigation(tab = "CHAT")
+        applyNotificationDeepLink(
+            deepLink = deepLink,
+            knownName = session::knownName,
+            knownGroupName = { gid -> session.groups.value.firstOrNull { it.id == gid }?.name },
+            openPrivateIm = { targetId, label ->
+                imTarget.value = targetId to label
+                backgroundNotifications.clearPrivateIm(targetId)
+            },
+            openGroupChat = { groupId, label, showNotices ->
+                if (showNotices) {
+                    groupNoticeTarget.value = groupId
                 }
-            }
-
-            NotificationDestination.GROUP_CHAT -> {
-                val groupId = deepLink.targetId
-                if (groupId != null) {
-                    val label = deepLink.displayName?.takeIf { it.isNotBlank() }
-                        ?: session.groups.value.firstOrNull { it.id == groupId }?.name
-                        ?: "Group"
-                    groupTarget.value = groupId to label
-                    backgroundNotifications.clearGroupChat(groupId)
-                } else {
-                    requestAppNavigation(tab = "CHAT")
-                }
-            }
-
-            NotificationDestination.LOCAL_CHAT -> {
+                groupTarget.value = groupId to label
+                backgroundNotifications.clearGroupChat(groupId)
+            },
+            openLocalChat = {
+                chatTabTarget.value = (++chatNavSeq) to 0
                 requestAppNavigation(tab = "CHAT")
                 backgroundNotifications.clearLocalChat()
-            }
-
-            NotificationDestination.WORLD_ALERTS -> {
-                openNotificationDrawer()
-            }
-        }
-    }
-
-    fun setActiveChatView(view: ActiveChatView) {
-        chatNotifications.setActiveChatView(view)
-    }
-
-    fun handleChatNotificationDeepLink(target: ChatDeepLinkTarget) {
-        when (target) {
-            ChatDeepLinkTarget.LocalChat -> {
-                chatTabTarget.value = (++chatNavSeq) to 0
-                chatNotifications.markConversationRead(ConversationKey.LocalChat)
-            }
-
-            ChatDeepLinkTarget.MessagesList -> {
-                chatTabTarget.value = (++chatNavSeq) to 1
-            }
-
-            ChatDeepLinkTarget.GroupsList -> {
-                chatTabTarget.value = (++chatNavSeq) to 2
-            }
-
-            is ChatDeepLinkTarget.PrivateIm -> {
-                val resolvedPeerId = target.peerId
-                    ?: target.sessionId?.let { sid ->
-                        session.chat.value.lastOrNull { it.kind == ChatKind.IM && it.sessionId == sid && !it.outgoing }?.fromId
-                            ?: session.chat.value.lastOrNull { it.kind == ChatKind.IM && it.sessionId == sid }?.fromId
-                    }
-                val resolvedName = target.peerName.ifBlank {
-                    resolvedPeerId?.let { session.knownName(it) } ?: "Resident"
-                }
-                val resolvedSessionId = target.sessionId ?: resolvedPeerId
-                if (resolvedSessionId != null) {
-                    chatNotifications.markConversationRead(
-                        ConversationKey.PrivateIm(peerId = resolvedPeerId, sessionId = resolvedSessionId),
-                    )
-                }
-                if (resolvedPeerId != null) {
-                    imTarget.value = resolvedPeerId to resolvedName
-                } else {
-                    chatTabTarget.value = (++chatNavSeq) to 1
-                }
-            }
-
-            is ChatDeepLinkTarget.GroupChat -> {
-                val resolvedName = target.groupName.ifBlank {
-                    session.groups.value.firstOrNull { it.id == target.groupId }?.name ?: "Group"
-                }
-                chatNotifications.markConversationRead(ConversationKey.GroupChat(target.groupId))
-                if (target.showNotices) {
-                    groupNoticeTarget.value = target.groupId
-                }
-                groupTarget.value = target.groupId to resolvedName
-            }
-        }
+            },
+            openChatTab = { requestAppNavigation(tab = "CHAT") },
+            openWorldAlerts = { openNotificationDrawer() },
+        )
     }
 
     /**
-     * Observes incoming group notices for chat-log persistence and background group-notice
-     * notifications via [chatNotifications] (while [backgroundNotifications] handles private IMs,
-     * group chat, local chat, and world alerts).
+     * Persists incoming group notices to the chat log store (always active when chat logging is
+     * enabled, regardless of foreground or Do Not Disturb state). Background notification delivery
+     * for group notices is handled by [backgroundNotifications].
      */
-    private fun startBackgroundMessageNotifications() {
-        chatNotifications.ensureChannels()
+    private fun startGroupNoticeChatLogging() {
         scope.launch {
             val seenNoticeIds = HashSet<UUID>()
             var firstEmission = true
@@ -2438,10 +2361,6 @@ class ViewerHost(
                             )
                         }
                     }
-                    chatNotifications.onIncomingGroupNotice(
-                        notice = notice,
-                        notifyImGroup = notifyGroupChat.value,
-                    )
                 }
             }
         }
@@ -2454,7 +2373,6 @@ class ViewerHost(
         userInitiatedLogout = true
         lastDisconnectNotice.value = null
         backgroundNotifications.cancelAllBackgroundNotifications()
-        chatNotifications.clearAll()
         scope.launch {
             activeBeacon.value = null
             paymentTarget.value = null
@@ -4566,4 +4484,54 @@ internal fun closeNotificationDrawerIfOpen(
     if (!drawerOpen.compareAndSet(expect = true, update = false)) return false
     onClosed()
     return true
+}
+
+/**
+ * Pure-Kotlin deep-link routing helper used by [ViewerHost.handleNotificationDeepLink], extracted
+ * so JVM unit tests can verify exact target routing for Private IMs, Group Chat, Group Notices,
+ * Local Chat, and World Alerts.
+ */
+internal fun applyNotificationDeepLink(
+    deepLink: NotificationDeepLink,
+    knownName: (UUID) -> String?,
+    knownGroupName: (UUID) -> String?,
+    openPrivateIm: (targetId: UUID, label: String) -> Unit,
+    openGroupChat: (groupId: UUID, label: String, showNotices: Boolean) -> Unit,
+    openLocalChat: () -> Unit,
+    openChatTab: () -> Unit,
+    openWorldAlerts: () -> Unit,
+) {
+    when (deepLink.destination) {
+        NotificationDestination.PRIVATE_IM -> {
+            val targetId = deepLink.targetId
+            if (targetId != null) {
+                val label = deepLink.displayName?.takeIf { it.isNotBlank() }
+                    ?: knownName(targetId)
+                    ?: "Resident"
+                openPrivateIm(targetId, label)
+            } else {
+                openChatTab()
+            }
+        }
+
+        NotificationDestination.GROUP_CHAT -> {
+            val groupId = deepLink.targetId
+            if (groupId != null) {
+                val label = deepLink.displayName?.takeIf { it.isNotBlank() }
+                    ?: knownGroupName(groupId)
+                    ?: "Group"
+                openGroupChat(groupId, label, deepLink.showNotices)
+            } else {
+                openChatTab()
+            }
+        }
+
+        NotificationDestination.LOCAL_CHAT -> {
+            openLocalChat()
+        }
+
+        NotificationDestination.WORLD_ALERTS -> {
+            openWorldAlerts()
+        }
+    }
 }

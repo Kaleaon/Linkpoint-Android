@@ -5,6 +5,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
@@ -26,6 +27,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.util.UUID
 
 class BackgroundNotificationManagerTest {
@@ -66,6 +68,8 @@ class BackgroundNotificationManagerTest {
         notifyGroupChat: MutableStateFlow<Boolean> = MutableStateFlow(true),
         notifyLocalChat: MutableStateFlow<Boolean> = MutableStateFlow(false),
         notifyWorldAlerts: MutableStateFlow<Boolean> = MutableStateFlow(true),
+        groupChatFlow: MutableStateFlow<Map<UUID, List<GroupChatEntry>>>? = null,
+        groupNoticesFlow: MutableStateFlow<List<GroupNotice>>? = null,
     ): Triple<BackgroundNotificationManager, RecordingPoster, ViewerSession> {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val session = ViewerSession(UrlConnectionHttp(), scope)
@@ -80,8 +84,16 @@ class BackgroundNotificationManagerTest {
             notifyWorldAlerts = notifyWorldAlerts,
             poster = poster,
             clock = { 1_700_000_000_000L },
+            groupChatFlow = groupChatFlow ?: session.groupChat,
+            groupNoticesFlow = groupNoticesFlow ?: session.groupNotices,
         )
         return Triple(manager, poster, session)
+    }
+
+    private fun resolveAppFile(relativePath: String): File {
+        val direct = File(relativePath)
+        if (direct.exists()) return direct
+        return File("app/$relativePath")
     }
 
     @Test
@@ -400,6 +412,7 @@ class BackgroundNotificationManagerTest {
         val cases = listOf(
             NotificationDeepLink(NotificationDestination.PRIVATE_IM, peerId, "Alice Resident"),
             NotificationDeepLink(NotificationDestination.GROUP_CHAT, groupId, "Builders Guild"),
+            NotificationDeepLink(NotificationDestination.GROUP_CHAT, groupId, "Builders Guild", showNotices = true),
             NotificationDeepLink(NotificationDestination.LOCAL_CHAT, null, "Local Chat"),
             NotificationDeepLink(NotificationDestination.WORLD_ALERTS, null, "World Alerts"),
         )
@@ -410,6 +423,7 @@ class BackgroundNotificationManagerTest {
                 destination = extras[NotificationDeepLink.EXTRA_DESTINATION],
                 targetId = extras[NotificationDeepLink.EXTRA_TARGET_ID],
                 displayName = extras[NotificationDeepLink.EXTRA_DISPLAY_NAME],
+                showNotices = extras[NotificationDeepLink.EXTRA_SHOW_NOTICES],
             )
             assertEquals(original, parsed)
         }
@@ -424,5 +438,345 @@ class BackgroundNotificationManagerTest {
         assertEquals(NotificationDestination.PRIVATE_IM, malformed!!.destination)
         assertNull(malformed.targetId)
         assertEquals("Alice", malformed.displayName)
+        assertFalse(malformed.showNotices)
+    }
+
+    @Test
+    fun `observeGroupChat notifies on first message of newly active group and past MAX_GROUP_CHAT_PER_SESSION`() {
+        val groupChatFlow = MutableStateFlow<Map<UUID, List<GroupChatEntry>>>(emptyMap())
+        val (manager, poster, _) = createTestFixture(groupChatFlow = groupChatFlow)
+        manager.start()
+
+        val groupA = UUID.randomUUID()
+        val senderId = UUID.randomUUID()
+
+        // First message in a newly active group must notify (previously skipped by seenCounts).
+        val firstEntry = GroupChatEntry(
+            id = 1L,
+            groupId = groupA,
+            fromId = senderId,
+            fromName = "Alice",
+            text = "First message!",
+            outgoing = false,
+            timestampMs = 1000L,
+        )
+        groupChatFlow.value = mapOf(groupA to listOf(firstEntry))
+
+        assertEquals(1, poster.postedConversations.size)
+        val firstCard = poster.postedConversations.values.single()
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, firstCard.channel)
+        assertEquals(1, firstCard.totalUnreadCount)
+        assertEquals(listOf("Alice: First message!"), firstCard.inboxLines)
+
+        // Fill group up to MAX_GROUP_CHAT_PER_SESSION (500) entries.
+        val cap = 500
+        val atCapList = (1..cap).map { idx ->
+            GroupChatEntry(
+                id = idx.toLong(),
+                groupId = groupA,
+                fromId = senderId,
+                fromName = "Member",
+                text = "Msg $idx",
+                outgoing = false,
+                timestampMs = idx * 1000L,
+            )
+        }
+        groupChatFlow.value = mapOf(groupA to atCapList)
+        assertEquals(cap, poster.postedConversations.values.single().totalUnreadCount)
+
+        // Slide window past cap (list.size stays 500, IDs become 2..501) -> must still notify!
+        val afterCapList = (2..(cap + 1)).map { idx ->
+            GroupChatEntry(
+                id = idx.toLong(),
+                groupId = groupA,
+                fromId = senderId,
+                fromName = "Bob",
+                text = "Past cap $idx",
+                outgoing = false,
+                timestampMs = idx * 1000L,
+            )
+        }
+        assertEquals(cap, afterCapList.size)
+        groupChatFlow.value = mapOf(groupA to afterCapList)
+
+        val updatedCard = poster.postedConversations.values.single()
+        assertEquals(cap + 1, updatedCard.totalUnreadCount)
+        assertEquals("Bob: Past cap 501", updatedCard.latestLine)
+
+        // A second newly active group also notifies on its very first message.
+        val groupB = UUID.randomUUID()
+        val groupBFirst = GroupChatEntry(
+            id = 600L,
+            groupId = groupB,
+            fromId = senderId,
+            fromName = "Carol",
+            text = "Hello Group B",
+            outgoing = false,
+            timestampMs = 600_000L,
+        )
+        groupChatFlow.value = mapOf(groupA to afterCapList, groupB to listOf(groupBFirst))
+        assertEquals(2, poster.postedConversations.size)
+        val groupBCard = poster.postedConversations.values.first { it.deepLink.targetId == groupB }
+        assertEquals(1, groupBCard.totalUnreadCount)
+        assertEquals(listOf("Carol: Hello Group B"), groupBCard.inboxLines)
+    }
+
+    @Test
+    fun `observeGroupChat baselines pre-existing messages on firstEmission without notifying`() {
+        val groupA = UUID.randomUUID()
+        val existing = GroupChatEntry(
+            id = 10L,
+            groupId = groupA,
+            fromId = UUID.randomUUID(),
+            fromName = "Alice",
+            text = "Pre-existing",
+            outgoing = false,
+            timestampMs = 1000L,
+        )
+        val groupChatFlow = MutableStateFlow(mapOf(groupA to listOf(existing)))
+        val (manager, poster, _) = createTestFixture(groupChatFlow = groupChatFlow)
+        manager.start()
+
+        assertTrue("Pre-existing group messages on firstEmission must not notify", poster.postedConversations.isEmpty())
+
+        val fresh = GroupChatEntry(
+            id = 11L,
+            groupId = groupA,
+            fromId = UUID.randomUUID(),
+            fromName = "Bob",
+            text = "Fresh after start",
+            outgoing = false,
+            timestampMs = 2000L,
+        )
+        groupChatFlow.value = mapOf(groupA to listOf(existing, fresh))
+        val card = poster.postedConversations.values.single()
+        assertEquals(1, card.totalUnreadCount)
+        assertEquals(listOf("Bob: Fresh after start"), card.inboxLines)
+    }
+
+    @Test
+    fun `registerBackgroundChannels creates only the four canonical channels and deletes retired legacy channels`() {
+        val createdIds = mutableListOf<String>()
+        val deletedIds = mutableListOf<String>()
+
+        registerBackgroundChannels(
+            createChannel = { createdIds += it.channelId },
+            deleteLegacyChannel = { deletedIds += it },
+        )
+
+        assertEquals(
+            listOf("private_im", "group_chat", "local_chat", "world_alerts"),
+            createdIds,
+        )
+        assertEquals(
+            listOf("localChat", "groupChat", "privateIM"),
+            deletedIds,
+        )
+        assertTrue(createdIds.intersect(deletedIds.toSet()).isEmpty())
+    }
+
+    @Test
+    fun `Do Not Disturb suppresses Private IM, Object IM, Local Chat, Group Chat, Group Notice, and World Alerts`() {
+        val (manager, poster, session) = createTestFixture(
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(true),
+        )
+        session.setDoNotDisturb(true)
+
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.IM, peerId, "Alice", "Private IM", sessionId = peerId, timestampMs = 1000L),
+        )
+        manager.onIncomingChatEntry(
+            ChatEntry(2L, ChatKind.OBJECT_IM, UUID.randomUUID(), "Greeter", "Object IM", timestampMs = 2000L),
+        )
+        manager.onIncomingChatEntry(
+            ChatEntry(3L, ChatKind.LOCAL, peerId, "Alice", "Local chat", timestampMs = 3000L),
+        )
+        manager.onIncomingGroupMessage(
+            groupId = groupId,
+            groupName = "Builders Guild",
+            entry = GroupChatEntry(4L, groupId, peerId, "Alice", "Group chat", false, 4000L),
+        )
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders Guild",
+                senderName = "Officer",
+                subject = "Meeting",
+                body = "Starts at noon",
+                timestampMs = 5000L,
+            ),
+        )
+        manager.onNewWorldAlert("offer:dnd-test", "Teleport lure from Alice", 6000L)
+
+        assertTrue("All notifications must be suppressed while DND is enabled", poster.postedConversations.isEmpty())
+        assertNull(poster.latestSummary)
+    }
+
+    @Test
+    fun `group notices post on group_chat channel with showNotices=true via observeGroupNotices`() {
+        val groupNoticesFlow = MutableStateFlow<List<GroupNotice>>(emptyList())
+        val (manager, poster, _) = createTestFixture(groupNoticesFlow = groupNoticesFlow)
+        manager.start()
+
+        val groupId = UUID.randomUUID()
+        val notice = GroupNotice(
+            id = UUID.randomUUID(),
+            groupId = groupId,
+            groupName = "Builders Guild",
+            senderName = "Officer Jane",
+            subject = "Build Contest",
+            body = "Submissions due Friday",
+            timestampMs = 10_000L,
+        )
+        groupNoticesFlow.value = listOf(notice)
+
+        assertEquals(1, poster.postedConversations.size)
+        val card = poster.postedConversations.values.single()
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, card.channel)
+        assertEquals("Builders Guild", card.title)
+        assertEquals(1, card.totalUnreadCount)
+        assertEquals("Officer Jane: [Notice] Build Contest — Submissions due Friday", card.latestLine)
+        assertEquals(
+            NotificationDeepLink(
+                destination = NotificationDestination.GROUP_CHAT,
+                targetId = groupId,
+                displayName = "Builders Guild",
+                showNotices = true,
+            ),
+            card.deepLink,
+        )
+    }
+
+    @Test
+    fun `applyNotificationDeepLink routes group notices to groupTarget+groupNoticeTarget and local chat to chatTabTarget mode 0`() {
+        val groupId = UUID.randomUUID()
+        val imTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+        val groupTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+        val groupNoticeTarget = MutableStateFlow<UUID?>(null)
+        val chatTabTarget = MutableStateFlow<Pair<Long, Int>?>(null)
+        var navSeq = 0L
+        val openedTabs = mutableListOf<String>()
+        var worldAlertsOpened = false
+
+        // 1. Group notice deep link sets both groupNoticeTarget and groupTarget
+        applyNotificationDeepLink(
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.GROUP_CHAT,
+                targetId = groupId,
+                displayName = "Builders Guild",
+                showNotices = true,
+            ),
+            knownName = { null },
+            knownGroupName = { null },
+            openPrivateIm = { id, label -> imTarget.value = id to label },
+            openGroupChat = { gid, label, showNotices ->
+                if (showNotices) groupNoticeTarget.value = gid
+                groupTarget.value = gid to label
+            },
+            openLocalChat = {
+                chatTabTarget.value = (++navSeq) to 0
+                openedTabs += "CHAT"
+            },
+            openChatTab = { openedTabs += "CHAT" },
+            openWorldAlerts = { worldAlertsOpened = true },
+        )
+        assertEquals(groupId, groupNoticeTarget.value)
+        assertEquals(groupId to "Builders Guild", groupTarget.value)
+
+        // 2. Regular group chat deep link does NOT set groupNoticeTarget
+        groupNoticeTarget.value = null
+        groupTarget.value = null
+        applyNotificationDeepLink(
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.GROUP_CHAT,
+                targetId = groupId,
+                displayName = "Builders Guild",
+                showNotices = false,
+            ),
+            knownName = { null },
+            knownGroupName = { null },
+            openPrivateIm = { id, label -> imTarget.value = id to label },
+            openGroupChat = { gid, label, showNotices ->
+                if (showNotices) groupNoticeTarget.value = gid
+                groupTarget.value = gid to label
+            },
+            openLocalChat = {
+                chatTabTarget.value = (++navSeq) to 0
+                openedTabs += "CHAT"
+            },
+            openChatTab = { openedTabs += "CHAT" },
+            openWorldAlerts = { worldAlertsOpened = true },
+        )
+        assertNull(groupNoticeTarget.value)
+        assertEquals(groupId to "Builders Guild", groupTarget.value)
+
+        // 3. LOCAL_CHAT deep link sets chatTabTarget to mode 0
+        applyNotificationDeepLink(
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.LOCAL_CHAT,
+                displayName = "Local Chat",
+            ),
+            knownName = { null },
+            knownGroupName = { null },
+            openPrivateIm = { id, label -> imTarget.value = id to label },
+            openGroupChat = { gid, label, showNotices ->
+                if (showNotices) groupNoticeTarget.value = gid
+                groupTarget.value = gid to label
+            },
+            openLocalChat = {
+                chatTabTarget.value = (++navSeq) to 0
+                openedTabs += "CHAT"
+            },
+            openChatTab = { openedTabs += "CHAT" },
+            openWorldAlerts = { worldAlertsOpened = true },
+        )
+        assertEquals(1L to 0, chatTabTarget.value)
+        assertEquals(listOf("CHAT"), openedTabs)
+        assertFalse(worldAlertsOpened)
+    }
+
+    @Test
+    fun `app wiring uses consolidated BackgroundNotificationManager without legacy manager references`() {
+        val manifest = resolveAppFile("src/main/AndroidManifest.xml").readText()
+        assertTrue(manifest.contains("android.permission.POST_NOTIFICATIONS"))
+
+        val mainActivity = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/MainActivity.kt").readText()
+        assertTrue(mainActivity.contains("NotificationDeepLink.parseFromIntent(intent)"))
+        assertTrue(mainActivity.contains("NotificationDeepLink.clearFromIntent(intent)"))
+        assertTrue(mainActivity.contains("host.handleNotificationDeepLink(deepLink)"))
+        assertTrue(mainActivity.contains("host.onActivityStarted()"))
+        assertTrue(mainActivity.contains("host.onActivityStopped()"))
+        assertFalse(mainActivity.contains("ChatNotificationDeepLink"))
+        assertFalse(mainActivity.contains("handleChatNotificationDeepLink"))
+
+        val viewerHost = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        assertTrue(viewerHost.contains("val backgroundNotifications = BackgroundNotificationManager("))
+        assertTrue(viewerHost.contains("backgroundNotifications.start()"))
+        assertTrue(viewerHost.contains("backgroundNotifications.onAppForegrounded()"))
+        assertTrue(viewerHost.contains("backgroundNotifications.cancelAllBackgroundNotifications()"))
+        assertTrue(viewerHost.contains("chatTabTarget.value = (++chatNavSeq) to 0"))
+        assertTrue(viewerHost.contains("groupNoticeTarget.value = groupId"))
+        assertTrue(viewerHost.contains("startGroupNoticeChatLogging()"))
+        assertFalse(viewerHost.contains("BackgroundChatNotificationManager"))
+        assertFalse(viewerHost.contains("chatNotifications"))
+        assertFalse(viewerHost.contains("handleChatNotificationDeepLink"))
+
+        val root = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
+        assertTrue(root.contains("host.chatTabTarget.collectAsState"))
+
+        val chatScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText()
+        assertTrue(chatScreen.contains("host.backgroundNotifications.clearLocalChat()"))
+        assertTrue(chatScreen.contains("host.backgroundNotifications.clearPrivateIm(it)"))
+        assertTrue(chatScreen.contains("host.backgroundNotifications.clearGroupChat(it)"))
+        assertTrue(chatScreen.contains("host.groupNoticeTarget.collectAsState"))
+        assertFalse(chatScreen.contains("ActiveChatView"))
+        assertFalse(chatScreen.contains("setActiveChatView"))
     }
 }
