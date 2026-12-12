@@ -1289,7 +1289,7 @@ fun LoginScreen(host: ViewerHost) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (grid.termsUrl.isNotBlank()) {
                         ThemedButton(
-                            onClick = { runCatching { uriHandler.openUri(grid.termsUrl) } },
+                            onClick = { val _ = runCatching { uriHandler.openUri(grid.termsUrl) } },
                             enabled = !working,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1408,7 +1408,7 @@ fun LoginScreen(host: ViewerHost) {
                                 ) {
                                     if (showResetInError && passwordUrl != null) {
                                         ThemedButton(
-                                            onClick = { runCatching { uriHandler.openUri(passwordUrl) } },
+                                            onClick = { val _ = runCatching { uriHandler.openUri(passwordUrl) } },
                                             enabled = !working,
                                             colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
                                             modifier = Modifier
@@ -1421,7 +1421,7 @@ fun LoginScreen(host: ViewerHost) {
                                     }
                                     if (showHelpInError && helpUrl != null) {
                                         ThemedButton(
-                                            onClick = { runCatching { uriHandler.openUri(helpUrl) } },
+                                            onClick = { val _ = runCatching { uriHandler.openUri(helpUrl) } },
                                             enabled = !working,
                                             colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
                                             modifier = Modifier
@@ -1523,7 +1523,7 @@ fun LoginScreen(host: ViewerHost) {
                 ) {
                     if (registerUrl != null) {
                         ThemedButton(
-                            onClick = { runCatching { uriHandler.openUri(registerUrl) } },
+                            onClick = { val _ = runCatching { uriHandler.openUri(registerUrl) } },
                             enabled = !working,
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
@@ -1541,7 +1541,7 @@ fun LoginScreen(host: ViewerHost) {
                     }
                     if (helpUrl != null) {
                         ThemedButton(
-                            onClick = { runCatching { uriHandler.openUri(helpUrl) } },
+                            onClick = { val _ = runCatching { uriHandler.openUri(helpUrl) } },
                             enabled = !working,
                             modifier = Modifier
                                 .weight(1f)

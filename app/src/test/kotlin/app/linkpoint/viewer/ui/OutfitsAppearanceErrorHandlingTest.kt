@@ -194,4 +194,83 @@ class OutfitsAppearanceErrorHandlingTest {
             // Expected.
         }
     }
+
+    @Test
+    fun shapeSyncActionGuardsDisconnectedCatchesExceptionsAndRethrowsCancellation() = runBlocking {
+        assertEquals(
+            "Disconnected",
+            executeShapeSyncAction(isConnected = false, disconnectedError = "Disconnected") {
+                error("Should not execute when disconnected")
+            },
+        )
+        assertNull(
+            executeShapeSyncAction(isConnected = true) { true },
+        )
+        assertEquals(
+            "Upload timed out",
+            executeShapeSyncAction(isConnected = true) {
+                throw IOException("Upload timed out")
+            },
+        )
+        try {
+            executeShapeSyncAction(isConnected = true) {
+                throw CancellationException("cancelled")
+            }
+            fail("Expected CancellationException to be rethrown")
+        } catch (_: CancellationException) {
+            // Expected structured-concurrency behavior.
+        }
+    }
+
+    @Test
+    fun rebakeActionGuardsDisconnectedAndCatchesExceptions() {
+        assertEquals(
+            "Offline",
+            executeRebakeAction(isConnected = false, disconnectedError = "Offline") {
+                error("Should not run when offline")
+            },
+        )
+        assertNull(executeRebakeAction(isConnected = true) { /* ok */ })
+        assertEquals(
+            "Sim unavailable",
+            executeRebakeAction(isConnected = true) {
+                throw IllegalStateException("Sim unavailable")
+            },
+        )
+    }
+
+    @Test
+    fun bodyShapeAndBomCardEnforceLiveStatusAndInteractiveWearableChips() {
+        val screenSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val dialogSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt")
+
+        assertTrue(
+            "BodyShapeSlidersTab must observe appearanceSyncState",
+            screenSrc.contains("host.session.appearanceSyncState.collectAsState()"),
+        )
+        assertTrue(
+            "BodyShapeSlidersTab must route shape sync through executeShapeSyncAction",
+            screenSrc.contains("executeShapeSyncAction("),
+        )
+        assertTrue(
+            "BodyShapeSlidersTab must offer Save as New Shape",
+            screenSrc.contains("shape_save_as_new"),
+        )
+        assertTrue(
+            "BomWearablesStatusCard must observe appearanceSyncState",
+            dialogSrc.contains("host.session.appearanceSyncState.collectAsState()"),
+        )
+        assertTrue(
+            "BomWearablesStatusCard must provide a Retry button on bake failure",
+            dialogSrc.contains("outfits_rebake_retry_button"),
+        )
+        assertTrue(
+            "BomWearablesStatusCard must open a wearable quick action ModalBottomSheet",
+            dialogSrc.contains("ModalBottomSheet(") && dialogSrc.contains("wearable_quick_action_sheet"),
+        )
+        assertTrue(
+            "BomWearablesStatusCard must not leave worn wearable chips with an empty onClick handler",
+            !dialogSrc.contains("onClick = {}"),
+        )
+    }
 }
