@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.appearance.BakedTextureLayer
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
@@ -13,6 +14,8 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.UdpAssetUploader
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
@@ -25,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,10 +67,14 @@ class LLWearableCodecAndUploadTest {
     )
 
     @Test
-    fun capsWantedRequestsUpdateWearableAgentInventory() {
-        assertTrue(
-            "Caps.WANTED must request UpdateWearableAgentInventory",
+    fun capsWantedExcludesNonexistentUpdateWearableCapabilities() {
+        assertFalse(
+            "Caps.WANTED must not request nonexistent UpdateWearableAgentInventory",
             "UpdateWearableAgentInventory" in Caps.WANTED,
+        )
+        assertFalse(
+            "Caps.WANTED must not request nonexistent UpdateAgentInventory",
+            "UpdateAgentInventory" in Caps.WANTED,
         )
     }
 
@@ -315,6 +323,112 @@ class LLWearableCodecAndUploadTest {
     }
 
     @Test
+    fun avatarTextureSlotRegistryCoversAll45OfficialIndicesWithoutCollisionsAndMatchesVisualParamsAndBaking() {
+        // Verify all 45 official Second Life ETextureIndex constants (0..44)
+        val expectedConstants = mapOf(
+            0 to AvatarTextureSlots.HEAD_BODYPAINT,
+            1 to AvatarTextureSlots.UPPER_SHIRT,
+            2 to AvatarTextureSlots.LOWER_PANTS,
+            3 to AvatarTextureSlots.EYES_IRIS,
+            4 to AvatarTextureSlots.HAIR,
+            5 to AvatarTextureSlots.UPPER_BODYPAINT,
+            6 to AvatarTextureSlots.LOWER_BODYPAINT,
+            7 to AvatarTextureSlots.LOWER_SHOES,
+            8 to AvatarTextureSlots.HEAD_BAKED,
+            9 to AvatarTextureSlots.UPPER_BAKED,
+            10 to AvatarTextureSlots.LOWER_BAKED,
+            11 to AvatarTextureSlots.EYES_BAKED,
+            12 to AvatarTextureSlots.LOWER_SOCKS,
+            13 to AvatarTextureSlots.UPPER_JACKET,
+            14 to AvatarTextureSlots.LOWER_JACKET,
+            15 to AvatarTextureSlots.UPPER_GLOVES,
+            16 to AvatarTextureSlots.UPPER_UNDERSHIRT,
+            17 to AvatarTextureSlots.LOWER_UNDERPANTS,
+            18 to AvatarTextureSlots.SKIRT,
+            19 to AvatarTextureSlots.SKIRT_BAKED,
+            20 to AvatarTextureSlots.HAIR_BAKED,
+            21 to AvatarTextureSlots.LOWER_ALPHA,
+            22 to AvatarTextureSlots.UPPER_ALPHA,
+            23 to AvatarTextureSlots.HEAD_ALPHA,
+            24 to AvatarTextureSlots.EYES_ALPHA,
+            25 to AvatarTextureSlots.HAIR_ALPHA,
+            26 to AvatarTextureSlots.HEAD_TATTOO,
+            27 to AvatarTextureSlots.UPPER_TATTOO,
+            28 to AvatarTextureSlots.LOWER_TATTOO,
+            29 to AvatarTextureSlots.HEAD_UNIVERSAL_TATTOO,
+            30 to AvatarTextureSlots.UPPER_UNIVERSAL_TATTOO,
+            31 to AvatarTextureSlots.LOWER_UNIVERSAL_TATTOO,
+            32 to AvatarTextureSlots.SKIRT_UNIVERSAL_TATTOO,
+            33 to AvatarTextureSlots.HAIR_UNIVERSAL_TATTOO,
+            34 to AvatarTextureSlots.EYES_UNIVERSAL_TATTOO,
+            35 to AvatarTextureSlots.LEFT_ARM_UNIVERSAL_TATTOO,
+            36 to AvatarTextureSlots.LEFT_LEG_UNIVERSAL_TATTOO,
+            37 to AvatarTextureSlots.AUX1_UNIVERSAL_TATTOO,
+            38 to AvatarTextureSlots.AUX2_UNIVERSAL_TATTOO,
+            39 to AvatarTextureSlots.AUX3_UNIVERSAL_TATTOO,
+            40 to AvatarTextureSlots.LEFTARM_BAKED,
+            41 to AvatarTextureSlots.LEFTLEG_BAKED,
+            42 to AvatarTextureSlots.AUX1_BAKED,
+            43 to AvatarTextureSlots.AUX2_BAKED,
+            44 to AvatarTextureSlots.AUX3_BAKED,
+        )
+        assertEquals(AvatarTextureSlots.NUM_INDICES, expectedConstants.size)
+        for ((expectedIndex, actualConst) in expectedConstants) {
+            assertEquals("ETextureIndex constant mismatch for $expectedIndex", expectedIndex, actualConst)
+        }
+
+        val wearableIndices = AvatarTextureSlots.WEARABLE_SLOTS.map { it.teIndex }
+        val bakedIndices = AvatarTextureSlots.BAKED_INDEX_TO_SLOT.toList()
+
+        // No duplicates within wearable or baked slots, zero overlap between them, and exact 0..44 coverage.
+        assertEquals("Wearable slots must have unique teIndex values", wearableIndices.size, wearableIndices.toSet().size)
+        assertEquals("Baked slots must have unique teIndex values", bakedIndices.size, bakedIndices.toSet().size)
+        assertEquals(11, bakedIndices.size)
+        assertEquals(34, wearableIndices.size)
+        assertTrue(
+            "Wearable and baked slot indices must not collide",
+            wearableIndices.toSet().intersect(bakedIndices.toSet()).isEmpty(),
+        )
+        assertEquals((0 until AvatarTextureSlots.NUM_INDICES).toSet(), AvatarTextureSlots.ALL_TEXTURE_INDICES)
+
+        // Verify all 15 textured wearable types map to their exact official ETextureIndex slots.
+        fun slotIndices(type: WearableType): List<Int> = VisualParams.textureSlotsFor(type).map { it.teIndex }
+
+        assertEquals(15, VisualParams.TEXTURE_SLOTS_BY_WEARABLE.size)
+        assertEquals(listOf(0, 5, 6), slotIndices(WearableType.SKIN))
+        assertEquals(listOf(4), slotIndices(WearableType.HAIR))
+        assertEquals(listOf(3), slotIndices(WearableType.EYES))
+        assertEquals(listOf(1), slotIndices(WearableType.SHIRT))
+        assertEquals(listOf(2), slotIndices(WearableType.PANTS))
+        assertEquals(listOf(7), slotIndices(WearableType.SHOES))
+        assertEquals(listOf(12), slotIndices(WearableType.SOCKS))
+        assertEquals(listOf(13, 14), slotIndices(WearableType.JACKET))
+        assertEquals(listOf(15), slotIndices(WearableType.GLOVES))
+        assertEquals(listOf(16), slotIndices(WearableType.UNDERSHIRT))
+        assertEquals(listOf(17), slotIndices(WearableType.UNDERPANTS))
+        assertEquals(listOf(18), slotIndices(WearableType.SKIRT))
+        assertEquals(listOf(23, 22, 21, 24, 25), slotIndices(WearableType.ALPHA))
+        assertEquals(setOf(21, 22, 23, 24, 25), slotIndices(WearableType.ALPHA).toSet())
+        assertEquals(listOf(26, 27, 28), slotIndices(WearableType.TATTOO))
+        assertEquals((29..39).toList(), slotIndices(WearableType.UNIVERSAL))
+
+        // Verify exact slot parity between VisualParams.TEXTURE_SLOTS_BY_WEARABLE and BakedTextureLayer.
+        val visualParamsAllSlots = VisualParams.TEXTURE_SLOTS_BY_WEARABLE.values.flatten().map { it.teIndex }.toSet()
+        val bakedLayerAllSlots = BakedTextureLayer.entries.flatMap { it.textureSlots }.toSet()
+        assertEquals("VisualParams and BakedTextureLayer must cover the exact same wearable slots", visualParamsAllSlots, bakedLayerAllSlots)
+        for (layer in BakedTextureLayer.entries) {
+            for (wType in layer.contributingWearables) {
+                val layerTypeSlots = layer.textureSlotsFor(wType).map { it.teIndex }
+                val editorSlots = VisualParams.textureSlotsFor(wType).map { it.teIndex }.toSet()
+                assertTrue(
+                    "All slots for ${layer.name}/${wType.name} must exist in VisualParams.TEXTURE_SLOTS_BY_WEARABLE",
+                    editorSlots.containsAll(layerTypeSlots),
+                )
+            }
+        }
+    }
+
+    @Test
     fun fetchWearableUsesBodypartAndClothingQueryKeysAndCachesOnDisk() = runBlocking {
         val sim = FakeSim()
         val calls = CopyOnWriteArrayList<RecordedHttpCall>()
@@ -376,18 +490,16 @@ class LLWearableCodecAndUploadTest {
         val uploadedBodies = CopyOnWriteArrayList<ByteArray>()
         val http = buildMockHttp(
             calls = calls,
-            includeUpdateCap = true,
+            includeUpdateCap = false,
             assets = mapOf("bodypart_id=$shapeAssetId" to originalShape.serializeBytes()),
-            onUpdateUpload = { bytes ->
-                uploadedBodies += bytes
-                updatedShapeAssetId
-            },
         )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
-            session.connect(buildLogin(sim))
-            assertTrue(waitUntil { session.capabilities.value["UpdateWearableAgentInventory"] != null })
+            val login = buildLogin(sim)
+            val secureId = UUID.fromString(login.secureSessionId)
+            session.connect(login)
+            assertTrue(waitUntil { session.capabilities.value["ViewerAsset"] != null })
             session.fetchInventoryFolder(bodyPartsFolderId)
             sendAgentWearablesUpdate(
                 sim,
@@ -406,8 +518,26 @@ class LLWearableCodecAndUploadTest {
             val edited = loaded!!.withSliderNormalized(heightSpec, 0.85f)
             val editedVisualParams = edited.applyToVisualParams(VisualParams.defaultParams())
 
+            var derivedAssetId: UUID? = null
+            val responder = scope.launch {
+                assertTrue(waitUntil { sim.packets.any { it.first == Msg.AssetUploadRequest } })
+                val body = sim.packets.first { it.first == Msg.AssetUploadRequest }.second
+                val r = WireReader(body)
+                val txId = r.uuid()
+                val assetType = r.u8()
+                r.bool() // tempfile
+                r.bool() // storeLocal
+                val data = r.bin2()
+                uploadedBodies += data
+                val expectedAsset = UdpAssetUploader.deriveAssetId(txId, secureId)
+                derivedAssetId = expectedAsset
+                val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
+                sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+            }
+
             val newAsset = session.saveWearableInPlace(WearableType.SHAPE, edited, editedVisualParams)
-            assertEquals(updatedShapeAssetId, newAsset)
+            responder.join()
+            assertEquals(derivedAssetId, newAsset)
 
             // Uploaded payload must preserve unknown parameter 8888 and contain updated height float for 0.85 normalized.
             assertEquals(1, uploadedBodies.size)
@@ -415,13 +545,16 @@ class LLWearableCodecAndUploadTest {
             assertEquals(VisualParams.normalizedToWearableFloat(heightSpec, 0.85f), uploadedWearable.parameters[33]!!, 1e-4f)
             assertEquals(0.33f, uploadedWearable.parameters[8888]!!, 1e-4f)
 
+            // UpdateInventoryItem must be sent after AssetUploadComplete.
+            assertTrue(waitUntil { sim.received.any { it == Msg.UpdateInventoryItem } })
+
             // Inventory item keeps same itemId (preserving My Outfits links) with updated assetId.
             val invItem = session.inventory.value.findItem(shapeItemId)
             assertNotNull(invItem)
-            assertEquals(updatedShapeAssetId, invItem!!.assetId)
+            assertEquals(derivedAssetId, invItem!!.assetId)
 
             // Worn wearables updated to new assetId.
-            assertEquals(updatedShapeAssetId, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId)
+            assertEquals(derivedAssetId, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId)
 
             // Outbound UDP packets include AgentIsNowWearing and AgentSetAppearance.
             assertTrue(waitUntil { sim.received.any { it == Msg.AgentIsNowWearing } })
@@ -597,7 +730,7 @@ class LLWearableCodecAndUploadTest {
     private fun buildLogin(sim: FakeSim) = LoginResult(
         agentId = sim.agent.toString(),
         sessionId = UUID.randomUUID().toString(),
-        secureSessionId = "",
+        secureSessionId = UUID.randomUUID().toString(),
         circuitCode = 99,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,

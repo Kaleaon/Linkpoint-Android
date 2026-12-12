@@ -5,18 +5,17 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.net.HttpResponse
-import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.UUID
 
 /** The voice caps' wire shapes, the SimulatorFeatures gate, SDP munging and SLData framing. */
 class VoiceSignalingTest {
 
     private fun ok(map: Map<String, Any?>) = HttpResponse(200, Llsd.toXml(map).toByteArray())
 
-    private fun lastBody(http: FakeHttp): Map<String, Any?> =
-        Llsd.parseXml(http.requests.last().second).asLlsdMap()!!
+    private fun lastBody(http: FakeHttp): Map<String, Any?> = Llsd.parseXml(http.requests.last().second).asLlsdMap()!!
 
     @Test fun parcelVoiceInfoParsesCredentials() = runBlocking {
         val http = FakeHttp { _, _ ->
@@ -29,7 +28,7 @@ class VoiceSignalingTest {
                         "channel_credentials" to "secret",
                         "voice_server_type" to "webrtc",
                     ),
-                )
+                ),
             )
         }
         val info = VoiceSignaling(http).parcelVoiceInfo("https://sim/parcel")!!
@@ -58,7 +57,7 @@ class VoiceSignalingTest {
                         mapOf("urls" to "stun:c.example:3478"),
                         mapOf("username" to "no-urls-here"),
                     ),
-                )
+                ),
             )
         }
         val answer = VoiceSignaling(http).provision("https://sim/provision", mapOf("channel_type" to "local"), "OFFER-SDP")!!
@@ -222,9 +221,11 @@ class VoiceSignalingTest {
         assertTrue(mod.contains(SlData.Inbound.ModeratorGain(peer, 150)))
 
         // Silence and garbage never throw and never produce events.
-        assertTrue(SlData.parseInbound("{\"$peer\":{\"p\":0.0,\"V\":false}}").let {
-            it.single() is SlData.Inbound.PeerLevel && !(it.single() as SlData.Inbound.PeerLevel).speaking
-        })
+        assertTrue(
+            SlData.parseInbound("{\"$peer\":{\"p\":0.0,\"V\":false}}").let {
+                it.single() is SlData.Inbound.PeerLevel && !(it.single() as SlData.Inbound.PeerLevel).speaking
+            },
+        )
         assertTrue(SlData.parseInbound("not json").isEmpty())
         assertTrue(SlData.parseInbound("{\"unknown\":{}}").isEmpty())
     }
@@ -261,5 +262,31 @@ class VoiceSignalingTest {
         val reply = VoiceSignaling(http).moderate("https://sim/moderate", VoiceModeration.Operand.MUTE, UUID(1, 2))
         assertFalse(reply.successful)
         assertEquals(500, reply.httpCode)
+    }
+
+    @Test fun reofferPostsJsepOfferAndParsesRemoteAnswer() = runBlocking {
+        val http = FakeHttp { _, _ ->
+            ok(mapOf("jsep" to mapOf("type" to "answer", "sdp" to "REOFFER-ANSWER-SDP")))
+        }
+        val answer = VoiceSignaling(http).reoffer("https://sim/sig", "vs-42", "RESTART-OFFER-SDP")
+        assertEquals("REOFFER-ANSWER-SDP", answer)
+
+        val sent = lastBody(http)
+        assertEquals("vs-42", sent["viewer_session"])
+        assertEquals("webrtc", sent["voice_server_type"])
+        val jsep = sent["jsep"].asLlsdMap()!!
+        assertEquals("offer", jsep["type"])
+        assertEquals("RESTART-OFFER-SDP", jsep["sdp"])
+    }
+
+    @Test fun reofferReturnsNullOnRejectionOrMissingSdp() = runBlocking {
+        val httpError = FakeHttp { _, _ -> HttpResponse(500, ByteArray(0)) }
+        assertNull(VoiceSignaling(httpError).reoffer("https://sim/sig", "vs-42", "OFFER"))
+
+        val missingJsep = FakeHttp { _, _ -> ok(emptyMap()) }
+        assertNull(VoiceSignaling(missingJsep).reoffer("https://sim/sig", "vs-42", "OFFER"))
+
+        val blankSdp = FakeHttp { _, _ -> ok(mapOf("jsep" to mapOf("type" to "answer", "sdp" to "   "))) }
+        assertNull(VoiceSignaling(blankSdp).reoffer("https://sim/sig", "vs-42", "OFFER"))
     }
 }

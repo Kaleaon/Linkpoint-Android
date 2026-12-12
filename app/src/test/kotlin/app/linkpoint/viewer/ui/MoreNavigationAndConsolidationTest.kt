@@ -112,7 +112,11 @@ class MoreNavigationAndConsolidationTest {
         val moreSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
 
         assertTrue("Unified shell must keep Outfits tab tag", rootSrc.contains("outfits_tab_outfits"))
-        assertTrue("Unified shell must keep Body Shape tab tag", rootSrc.contains("outfits_tab_shape"))
+        assertTrue("Unified shell must keep Appearance tab tag", rootSrc.contains("outfits_tab_appearance"))
+        assertFalse("Unified shell must remove redundant Body Shape tab tag", rootSrc.contains("outfits_tab_shape"))
+        assertFalse("Unified shell must remove redundant Body Shape Studio tab tag", rootSrc.contains("outfits_tab_shape_studio"))
+        assertFalse("OutfitsAppearanceScreen must remove BodyShapeSlidersTab", outfitsSrc.contains("fun BodyShapeSlidersTab"))
+        assertFalse("OutfitsAppearanceScreen must remove BodyShapeStudioTab", outfitsSrc.contains("fun BodyShapeStudioTab"))
         assertFalse("OutfitsAppearanceScreen must remove Wear & Rez tab", outfitsSrc.contains("outfits_tab_wear"))
         assertFalse("OutfitsAppearanceScreen must remove Upload tab", outfitsSrc.contains("outfits_tab_upload"))
         assertFalse("OutfitsAppearanceScreen must remove InventoryWearAndRezTab", outfitsSrc.contains("InventoryWearAndRezTab"))
