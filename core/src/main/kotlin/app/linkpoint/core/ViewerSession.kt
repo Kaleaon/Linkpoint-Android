@@ -1951,25 +1951,31 @@ class ViewerSession(
         try {
             if (_state.value != ConnectionState.CONNECTED) return
             val c = circuit ?: return
-            val before = c.lastReceivedAt
             if (!rebindActiveTransport()) return
+            // Answer detection keys on the current-socket stamp, which the rebind reset:
+            // a stale pre-handover datagram processed late (or a buffered message flipping
+            // RECONNECTING back to CONNECTED) must not read as the simulator answering on
+            // the new socket, or a dropped circuit would never escalate from here.
             val deadline = clock() + reconnectProbeMs
-            while (clock() < deadline && _state.value == ConnectionState.CONNECTED && c.lastReceivedAt <= before) {
+            while (clock() < deadline && _state.value == ConnectionState.CONNECTED && c.lastReceivedOnCurrentSocketAt == 0L) {
                 delay(50)
             }
-            if (c.lastReceivedAt > before || _state.value != ConnectionState.CONNECTED) return
+            if (c.lastReceivedOnCurrentSocketAt != 0L || _state.value != ConnectionState.CONNECTED) return
 
             // Simulator did not respond on the rebound socket: enter RECONNECTING, try one quick
             // follow-up probe, and otherwise tear down cleanly for a full login reconnect.
             _state.value = ConnectionState.RECONNECTING
-            val retryBefore = c.lastReceivedAt
-            if (rebindActiveTransport()) {
+            val rebound = rebindActiveTransport()
+            if (rebound) {
                 val retryDeadline = clock() + reconnectProbeMs
-                while (clock() < retryDeadline && _state.value == ConnectionState.RECONNECTING && c.lastReceivedAt <= retryBefore) {
+                while (
+                    clock() < retryDeadline && c.lastReceivedOnCurrentSocketAt == 0L &&
+                    _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT
+                ) {
                     delay(50)
                 }
             }
-            if (c.lastReceivedAt > retryBefore || _state.value == ConnectionState.CONNECTED) {
+            if (rebound && c.lastReceivedOnCurrentSocketAt != 0L) {
                 _state.value = ConnectionState.CONNECTED
                 errorRecoveryManager?.clearActiveError()
                 return
@@ -12746,13 +12752,14 @@ class ViewerSession(
                         reportErrorOnFailure = false,
                     ) {
                         if (_state.value == ConnectionState.CONNECTED) return@enqueueRetry
-                        val before = c.lastReceivedAt
-                        rebindActiveTransport()
+                        // Same current-socket stamp as the handover probe: a stale
+                        // pre-rebind datagram processed late is not an answer.
+                        val rebound = rebindActiveTransport()
                         val deadline = clock() + reconnectProbeMs
-                        while (clock() < deadline && _state.value == ConnectionState.RECONNECTING && c.lastReceivedAt <= before) {
+                        while (clock() < deadline && _state.value == ConnectionState.RECONNECTING && c.lastReceivedOnCurrentSocketAt == 0L) {
                             delay(50)
                         }
-                        if (c.lastReceivedAt > before || _state.value == ConnectionState.CONNECTED) {
+                        if (rebound && c.lastReceivedOnCurrentSocketAt != 0L) {
                             _state.value = ConnectionState.CONNECTED
                             recovery.clearActiveError()
                         } else {
