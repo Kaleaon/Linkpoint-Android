@@ -208,11 +208,16 @@ private fun OutfitsAndWornTab(host: ViewerHost) {
     val wornWearableItemIds = remember(wornWearablesList) {
         wornWearablesList.map { it.itemId }.toSet()
     }
-    val wornAttachments = remember(wornItems, wornWearableItemIds, inv) {
+    val wornAttachments = remember(inv, wornItems, wornWearableItemIds) {
         wornItems.filter { item ->
-            item.assetType != 25 &&
+            val effType = inv.effectiveAssetType(item)
+            val targetId = inv.linkTargetId(item)
+            effType != InventoryActionLogic.ASSET_LINK_FOLDER &&
                 item.id !in wornWearableItemIds &&
+                targetId !in wornWearableItemIds &&
                 (item.assetId == null || item.assetId !in wornWearableItemIds) &&
+                effType != InventoryActionLogic.ASSET_CLOTHING &&
+                effType != InventoryActionLogic.ASSET_BODY_PART &&
                 !host.session.isWearableItem(item, inv)
         }
     }
