@@ -46,6 +46,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import kotlinx.coroutines.delay
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 
 /**
  * Compact persistent HUD chip displayed whenever the Local MCP Server is running, offering
@@ -73,7 +74,8 @@ fun McpHudKillSwitchChip(
         accent = cs.error,
         onClick = if (killSwitchEngaged) onOpenCenter else onKillSwitch,
         modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .widthIn(min = 48.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .semantics { contentDescription = contentDesc }
             .testTag("world_mcp_kill_switch_chip"),
     )
@@ -102,10 +104,19 @@ fun McpApprovalOverlayCard(
         }
     }
 
+    val alertTitle = stringResource(R.string.settings_mcp_hud_agent_action_request)
+    val alertBody = stringResource(
+        R.string.settings_mcp_hud_wants_to_run,
+        pending.clientName,
+        pending.toolTitle,
+        pending.category.label,
+    )
+
     ThemedHudSurface(
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 460.dp)
+            .linkpointAssertiveAlert(announcement = "$alertTitle. $alertBody")
             .testTag("mcp_approval_card"),
         accentColor = if (remainingSec <= 10L) cs.error else cs.primary,
         borderOverride = BorderStroke(1.5.dp, if (remainingSec <= 10L) cs.error else cs.primary),

@@ -10,6 +10,8 @@ import app.linkpoint.core.net.completedFailureOrNull
 import app.linkpoint.core.net.completedValueOrNull
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -53,6 +55,7 @@ class MeshFetcher(
     private val decoded = ConcurrentHashMap<Pair<UUID, String?>, Deferred<Result<LlMesh.Decoded>>>()
     private val decodedLruLock = Any()
     private val decodedLru = LinkedHashMap<Pair<UUID, String?>, Unit>(64, 0.75f, true)
+    private val generation = AtomicLong(0L)
 
     /** The decoded mesh at the requested LOD if it has arrived, null while pending, failed or unavailable. */
     fun peek(id: UUID, preferredLod: String? = null): LlMesh.Decoded? {
@@ -86,9 +89,12 @@ class MeshFetcher(
             return value
         }
         val bytes = downloads.peek(id) ?: return null
+        val reqGen = generation.get()
         val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
             runCatching {
+                if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
                 val mesh = LlMesh.decode(bytes, preferredLod)
+                if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
                 trackDecodedKey(key)
                 mesh
             }
@@ -119,9 +125,12 @@ class MeshFetcher(
             it.start()
             return it
         }
+        val reqGen = generation.get()
         val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
             download.await().mapCatching {
+                if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
                 val mesh = LlMesh.decode(it, preferredLod)
+                if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
                 trackDecodedKey(key)
                 mesh
             }
@@ -195,8 +204,13 @@ class MeshFetcher(
     }
 
     fun clear() {
+        generation.incrementAndGet()
         downloads.clear()
+        val snapshot = decoded.values.toList()
         decoded.clear()
+        for (deferred in snapshot) {
+            if (!deferred.isCompleted) deferred.cancel()
+        }
         synchronized(decodedLruLock) { decodedLru.clear() }
     }
 

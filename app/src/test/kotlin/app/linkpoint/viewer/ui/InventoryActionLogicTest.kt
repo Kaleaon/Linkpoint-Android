@@ -107,6 +107,13 @@ class InventoryActionLogicTest {
             InventoryPrimaryTapDecision.OPEN_ACTION_SHEET,
             InventoryActionLogic.primaryTapDecision(objectItem),
         )
+        val scriptItem = trashedItem.copy(name = "Door Script", assetType = InventoryActionLogic.ASSET_SCRIPT, invType = 10)
+        assertEquals(10, InventoryActionLogic.ASSET_SCRIPT)
+        assertEquals("Script", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_SCRIPT))
+        assertEquals(
+            InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR,
+            InventoryActionLogic.primaryTapDecision(scriptItem),
+        )
     }
 
     @Test
@@ -278,6 +285,95 @@ class InventoryActionLogicTest {
         assertEquals(
             InventoryPrimaryTapDecision.OPEN_ACTION_SHEET,
             InventoryActionLogic.primaryTapDecision(state, unloadedTextureLink),
+        )
+    }
+
+    @Test
+    fun meshItemsFolderLinksAndShapeLinksAreHandledConsistently() {
+        val state = sampleState()
+        val meshItem = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000010"),
+            parentId = customFolderId,
+            name = "Mesh Jacket",
+            assetType = InventoryActionLogic.ASSET_MESH,
+            invType = 22,
+            description = "",
+            assetId = UUID.fromString("90000000-0000-4000-8000-000000000010"),
+        )
+        val unloadedMeshLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000011"),
+            parentId = customFolderId,
+            name = "Mesh Jacket Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 22,
+            description = "",
+            assetId = UUID.fromString("90000000-0000-4000-8000-000000000011"),
+        )
+        val unloadedShapeLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000012"),
+            parentId = customFolderId,
+            name = "Avatar Shape Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            assetId = UUID.fromString("90000000-0000-4000-8000-000000000012"),
+            flags = 0,
+        )
+        val loadedLandmarkLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000013"),
+            parentId = customFolderId,
+            name = "Landmark Shortcut",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 3,
+            description = "",
+            assetId = landmarkItem.id,
+        )
+        val loadedTextureLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000014"),
+            parentId = customFolderId,
+            name = "Texture Shortcut",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = trashedItem.id,
+        )
+        val validFolderLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000015"),
+            parentId = customFolderId,
+            name = "Skyboxes Shortcut",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 8,
+            description = "",
+            assetId = nestedCustomId,
+        )
+        val missingFolderLink = validFolderLink.copy(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000016"),
+            assetId = UUID.fromString("99999999-0000-4000-8000-000000000016"),
+        )
+
+        assertTrue(InventoryActionLogic.isWearableOrAttachable(state, meshItem))
+        assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedMeshLink))
+        assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedShapeLink))
+        assertEquals("Mesh", InventoryActionLogic.assetTypeLabel(state, meshItem))
+        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabel(state, unloadedMeshLink))
+        assertEquals("Body part link", InventoryActionLogic.assetTypeLabel(state, unloadedShapeLink))
+        assertEquals("Folder link", InventoryActionLogic.assetTypeLabel(state, validFolderLink))
+
+        assertEquals(
+            InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM,
+            InventoryActionLogic.primaryTapDecision(state, loadedLandmarkLink),
+        )
+        assertEquals(
+            InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW,
+            InventoryActionLogic.primaryTapDecision(state, loadedTextureLink),
+        )
+        assertEquals(
+            InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER,
+            InventoryActionLogic.primaryTapDecision(state, validFolderLink),
+        )
+        assertEquals(
+            InventoryPrimaryTapDecision.OPEN_ACTION_SHEET,
+            InventoryActionLogic.primaryTapDecision(state, missingFolderLink),
         )
     }
 

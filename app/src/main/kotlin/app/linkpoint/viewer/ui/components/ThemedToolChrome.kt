@@ -21,9 +21,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
@@ -48,8 +51,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -357,15 +362,19 @@ private fun ToolPanelCloseButton(
     closeStyle: PanelCloseStyle,
     tint: Color,
     iconSize: Dp?,
+    closeTestTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val tagModifier = Modifier
+        .testTag("tool_panel_close")
+        .then(if (closeTestTag != null) Modifier.testTag(closeTestTag) else Modifier)
     when (closeStyle) {
         PanelCloseStyle.ICON_BUTTON -> IconButton(
             onClick = onClose,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .minimumInteractiveComponentSize()
-                .testTag("tool_panel_close"),
+                .then(tagModifier),
         ) {
             Icon(
                 imageVector = Icons.Default.Close,
@@ -379,7 +388,7 @@ private fun ToolPanelCloseButton(
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .clickable(role = Role.Button, onClick = onClose)
-                .testTag("tool_panel_close"),
+                .then(tagModifier),
             contentAlignment = Alignment.Center,
         ) {
             Box(
@@ -641,6 +650,8 @@ fun ThemedToolPanel(
     subtitle: String? = null,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     onClose: (() -> Unit)? = null,
+    closeTestTag: String? = null,
+    showBody: Boolean = true,
     headerActions: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -728,23 +739,26 @@ fun ThemedToolPanel(
                         closeStyle = style.closeStyle,
                         tint = style.closeIconTint,
                         iconSize = style.closeIconSize,
+                        closeTestTag = closeTestTag,
                     )
                 }
             }
-            PanelDividerRule(style)
-            if (!subtitle.isNullOrBlank() && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER) {
-                Text(
-                    text = style.formatSubtitle(subtitle),
-                    style = style.subtitleStyle,
-                    color = style.subtitleColor,
-                    modifier = Modifier.padding(style.subtitleBelowPadding),
+            if (showBody) {
+                PanelDividerRule(style)
+                if (!subtitle.isNullOrBlank() && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER) {
+                    Text(
+                        text = style.formatSubtitle(subtitle),
+                        style = style.subtitleStyle,
+                        color = style.subtitleColor,
+                        modifier = Modifier.padding(style.subtitleBelowPadding),
+                    )
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(style.bodyPadding),
+                    verticalArrangement = Arrangement.spacedBy(style.bodySpacing),
+                    content = content,
                 )
             }
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(style.bodyPadding),
-                verticalArrangement = Arrangement.spacedBy(style.bodySpacing),
-                content = content,
-            )
         }
     }
 
@@ -828,6 +842,9 @@ fun ThemedHudChip(
     accent: Color = MaterialTheme.colorScheme.primary,
     role: Role = Role.Button,
     selected: Boolean? = null,
+    checked: Boolean? = null,
+    contentDescription: String? = null,
+    stateDescription: String? = null,
     enabled: Boolean = true,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -876,19 +893,32 @@ fun ThemedHudChip(
             onClick()
         }
     }
-    val interactionModifier = if (selected != null || role == Role.Tab) {
-        Modifier.selectable(
+    val interactionModifier = when {
+        role == Role.Switch && checked != null -> Modifier.toggleable(
+            value = checked,
+            enabled = enabled,
+            role = Role.Switch,
+            onValueChange = { hapticClick() },
+        )
+        selected != null || role == Role.Tab -> Modifier.selectable(
             selected = isActive,
             enabled = enabled,
             onClick = hapticClick,
             role = role,
         )
-    } else {
-        Modifier.clickable(
+        else -> Modifier.clickable(
             enabled = enabled,
             onClick = hapticClick,
             role = role,
         )
+    }
+    val semanticsModifier = if (contentDescription != null || stateDescription != null) {
+        Modifier.semantics(mergeDescendants = true) {
+            if (contentDescription != null) this.contentDescription = contentDescription
+            if (stateDescription != null) this.stateDescription = stateDescription
+        }
+    } else {
+        Modifier
     }
     val effectiveFg = if (enabled) fg else cs.onSurface.copy(alpha = 0.38f)
     val skinSurfaceModifier = when {
@@ -909,6 +939,7 @@ fun ThemedHudChip(
     Row(
         modifier = modifier
             .then(interactionModifier)
+            .then(semanticsModifier)
             .minimumInteractiveComponentSize()
             .defaultMinSize(minHeight = 36.dp)
             .then(skinSurfaceModifier)
@@ -941,6 +972,32 @@ fun ThemedHudChip(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/**
+ * Shared theme-adapted HUD chip for toggling global master audio mute in the 3D viewport toolbar.
+ * Exposes `Role.Switch`, `"Mute all audio"`, and `"Muted"` / `"Unmuted"` `stateDescription`
+ * while preserving >= 48.dp touch target height and palette-safe contrast via [ThemedHudChip].
+ */
+@Composable
+fun AudioMuteHudChip(
+    muted: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedHudChip(
+        label = if (muted) "Audio Off" else "Audio On",
+        icon = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+        active = !muted,
+        accent = if (muted) cs.error else cs.primary,
+        role = Role.Switch,
+        checked = muted,
+        contentDescription = AccessibleControlsDefaults.MASTER_AUDIO_MUTE_LABEL,
+        stateDescription = AccessibleControlsDefaults.masterAudioMuteStateDescription(muted),
+        onClick = onToggle,
+        modifier = modifier.defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
+    )
 }
 
 /** Theme-adapted section divider label inside tool panels and settings screens. */

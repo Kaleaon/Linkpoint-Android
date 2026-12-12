@@ -240,11 +240,14 @@ class WorldHudCoordinatorTest {
         val quickTouchWindow = world.substring((quickTouchIdx - 120).coerceAtLeast(0), quickTouchIdx)
         assertTrue("world_quick_touch_open_sheet must enforce 48.dp minHeight", quickTouchWindow.contains("minHeight = 48.dp"))
 
-        // Unified top-center stack coordinates autopilot strip and MCP approval card
-        assertTrue("Top-center overlay stack tag must exist", world.contains("world_top_center_overlay_stack"))
-        val topCenterStack = world.substringAfter("world_top_center_overlay_stack").substringBefore("private fun ScopedWorldMinimapOverlay")
-        assertTrue("Top-center stack must host ScopedWaypointAutopilotStrip", topCenterStack.contains("ScopedWaypointAutopilotStrip("))
-        assertTrue("Top-center stack must host McpApprovalOverlayCard", topCenterStack.contains("McpApprovalOverlayCard("))
+        // TopEnd minimap+autopilot column uses measured topClearance and always-on MCP approval card uses hudTopClearance
+        val hudFnBody = world.substringAfter("private fun BoxScope.WorldMinimapAndAutopilotHud(")
+        assertTrue("WorldMinimapAndAutopilotHud must apply measured topClearance", hudFnBody.contains(".padding(top = topClearance, end = 10.dp)"))
+        val approvalBlock = world
+            .substringAfter("// Always-reachable live Agent Action Approval Card")
+            .substringBefore("// Persistent 3D local chat bar")
+        assertTrue("McpApprovalOverlayCard must use measured hudTopClearance", approvalBlock.contains("hudTopClearance"))
+        assertTrue("McpApprovalOverlayCard must use computeHudTopClearance(0.dp) in Zen mode", approvalBlock.contains("computeHudTopClearance(0.dp)"))
 
         // 10 Hz agentPosition collection must stay scoped outside WorldScreen main body
         val worldScreenBody = world.substringAfter("fun WorldScreen(").substringBefore("private fun DirectionalPadButton(")

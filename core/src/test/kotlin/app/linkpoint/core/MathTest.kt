@@ -168,4 +168,45 @@ class MathTest {
         assertEquals(0.6f, withPrev[13], 1e-6f)
         assertEquals(0.8f, withPrev[14], 1e-6f)
     }
+
+    @Test
+    fun quatEulerDegreesRoundTripsAndPackedXyzEnforcesNonNegativeW() {
+        val cases = listOf(
+            Vec3(0f, 0f, 0f),
+            Vec3(0f, 0f, 45f),
+            Vec3(30f, -20f, 60f),
+            Vec3(-45f, 35f, -120f),
+            Vec3(90f, 0f, 0f),
+            Vec3(0f, 45f, 90f),
+        )
+        for (deg in cases) {
+            val q = Quat.fromEulerDegrees(deg)
+            val roundTripped = q.toEulerDegrees()
+            assertEquals("X mismatch for $deg", deg.x, roundTripped.x, 1e-3f)
+            assertEquals("Y mismatch for $deg", deg.y, roundTripped.y, 1e-3f)
+            assertEquals("Z mismatch for $deg", deg.z, roundTripped.z, 1e-3f)
+
+            // Verify packed XYZ reconstructs the exact same rotation via Quat.fromPacked (w >= 0).
+            val packed = q.toPackedXyz()
+            val unpacked = Quat.fromPacked(packed.x, packed.y, packed.z)
+            assertEquals(true, unpacked.w >= 0f)
+            val sampleVec = Vec3(1f, 2f, 3f)
+            val rotatedOriginal = q.rotate(sampleVec)
+            val rotatedUnpacked = unpacked.rotate(sampleVec)
+            assertEquals(rotatedOriginal.x, rotatedUnpacked.x, 1e-4f)
+            assertEquals(rotatedOriginal.y, rotatedUnpacked.y, 1e-4f)
+            assertEquals(rotatedOriginal.z, rotatedUnpacked.z, 1e-4f)
+        }
+
+        // Negative w quaternion (e.g., 270 deg around Z has cos(135 deg) < 0) must negate XYZ when packed.
+        val negW = Quat(0f, 0f, 0.70710677f, -0.70710677f)
+        val packedNeg = negW.toPackedXyz()
+        assertEquals(-0.70710677f, packedNeg.z, 1e-5f)
+        val reconstructed = Quat.fromPacked(packedNeg.x, packedNeg.y, packedNeg.z)
+        assertEquals(0.70710677f, reconstructed.w, 1e-5f)
+        val v = Vec3(1f, 0f, 0f)
+        assertEquals(negW.rotate(v).x, reconstructed.rotate(v).x, 1e-4f)
+        assertEquals(negW.rotate(v).y, reconstructed.rotate(v).y, 1e-4f)
+        assertEquals(negW.rotate(v).z, reconstructed.rotate(v).z, 1e-4f)
+    }
 }
