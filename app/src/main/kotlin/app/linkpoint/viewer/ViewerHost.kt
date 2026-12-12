@@ -240,6 +240,26 @@ internal suspend fun ensureLocalGridReady(
     )
 }
 
+internal data class ResolvedLoginTarget(
+    val grid: Grid,
+    val password: String,
+)
+
+internal fun resolveLocalLoginTarget(
+    grid: Grid,
+    enteredPassword: String,
+    readyStatus: LocalGridStatus?,
+    activeSecret: String?,
+): ResolvedLoginTarget {
+    if (grid.key != Grid.LOCAL.key) {
+        return ResolvedLoginTarget(grid = grid, password = enteredPassword)
+    }
+    val hosting = readyStatus as? LocalGridStatus.Hosting
+    val effectiveGrid = if (hosting != null) grid.copy(loginUrl = hosting.loginUrl) else grid
+    val effectivePassword = if (hosting != null) activeSecret ?: enteredPassword else enteredPassword
+    return ResolvedLoginTarget(grid = effectiveGrid, password = effectivePassword)
+}
+
 /** What the login screen shows after an attempt. */
 sealed class LoginUi {
     data object Idle : LoginUi()
@@ -1903,16 +1923,12 @@ class ViewerHost(
             )
             return
         }
-        val localHosting = if (grid.key == Grid.LOCAL.key) LocalGridRuntime.status.value as? LocalGridStatus.Hosting else null
-        val localSecret = if (localHosting != null) LocalGridRuntime.activeSecret() else null
-        val effectiveGrid = if (localHosting != null) grid.copy(loginUrl = localHosting.loginUrl) else grid
-        val effectivePassword = localSecret ?: password
         userWantsConnected = true
         lastDisconnectWasKick = false
         autoReconnectController.resetIfExhausted()
         retainedGrid = grid
         retainedName = name
-        retainedSecret = if (localSecret != null) "" else password
+        retainedSecret = if (isLocalGrid) "" else password
         activeEndpointPolicy.set(endpointPolicyForGrid(grid))
         loginUi.value = LoginUi.Working
         lastDisconnectNotice.value = null
@@ -1926,6 +1942,8 @@ class ViewerHost(
             }
             connectivityObserver.start()
             try {
+                var effectiveGrid = grid
+                var effectivePassword = password
                 if (isLocalGrid) {
                     val readyStatus = ensureLocalGridReady(
                         startLocalGrid = { startLocalGrid(prefs.localGridShareable) },
@@ -1937,6 +1955,14 @@ class ViewerHost(
                         }
                         return@launch
                     }
+                    val target = resolveLocalLoginTarget(
+                        grid = grid,
+                        enteredPassword = password,
+                        readyStatus = readyStatus,
+                        activeSecret = LocalGridRuntime.activeSecret(),
+                    )
+                    effectiveGrid = target.grid
+                    effectivePassword = target.password
                 }
                 val req = LoginRequest(
                     grid = effectiveGrid,
@@ -1964,7 +1990,7 @@ class ViewerHost(
                 prefs.savePasswordEnabled = savePassword
                 prefs.startLocation = start
                 prefs.rememberedName = if (remember) name else ""
-                if (localSecret == null) {
+                if (!isLocalGrid) {
                     if (savePassword && remember) {
                         prefs.savePassword(grid.key, name, password)
                     } else {

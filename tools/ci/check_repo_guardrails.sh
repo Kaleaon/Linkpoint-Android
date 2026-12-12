@@ -9,11 +9,15 @@
 #      minor/patch-only grouping, and isolation of high-risk toolchain updates.
 #   5. Validates .github/rulesets/main-protection.json schema, enforcement, no admin
 #      bypass, strict up-to-date checks, and exact match against CI job names.
-#   5. Validates every .github/workflows/*.yml actions/upload-artifact step scopes
+#   6. Validates every .github/workflows/*.yml actions/upload-artifact step scopes
 #      its artifact name with github.run_attempt (directly or via a step output)
 #      or sets overwrite: true so workflow reruns do not fail with HTTP 409.
-#   6. Validates .githooks/pre-commit, AGENTS.md, and docs parity against
+#   7. Validates .githooks/pre-commit, AGENTS.md, and docs parity against
 #      .github/workflows/reusable-verify.yml (SDK package and key Gradle tasks).
+#   8. Validates .github/workflows/publish.yml gates the build job behind
+#      needs: [verify], if: github.ref == 'refs/heads/main', and
+#      environment: production-release so unreviewed branches cannot access
+#      production signing secrets.
 
 set -euo pipefail
 
@@ -428,10 +432,40 @@ end
     errors << "#{rel_path}: must not reference deleted \"app/lint-baseline.xml\""
   end
 end
+
+# 5. Validate .github/workflows/publish.yml gates the build job before exposing signing secrets
+publish_path = File.join(repo_root, ".github", "workflows", "publish.yml")
+publish_wf = YAML.safe_load(File.read(publish_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+build_job = publish_wf.is_a?(Hash) ? (publish_wf["jobs"] || {})["build"] : nil
+if !build_job.is_a?(Hash)
+  errors << "publish.yml: missing build job"
+else
+  raw_needs = build_job["needs"]
+  needs_list = case raw_needs
+               when Array then raw_needs.map(&:to_s)
+               when String then [raw_needs]
+               else []
+               end
+  unless needs_list.include?("verify")
+    errors << "publish.yml (job build): must declare needs: [verify] (got #{raw_needs.inspect})"
+  end
+
+  build_if = build_job["if"].to_s.strip
+  unless build_if == "github.ref == '\''refs/heads/main'\''"
+    errors << "publish.yml (job build): must guard with if: github.ref == '\''refs/heads/main'\'' (got #{build_job["if"].inspect})"
+  end
+
+  raw_env = build_job["environment"]
+  env_name = raw_env.is_a?(Hash) ? raw_env["name"].to_s.strip : raw_env.to_s.strip
+  unless env_name == "production-release"
+    errors << "publish.yml (job build): must target environment: production-release (got #{raw_env.inspect})"
+  end
+end
+
 unless errors.empty?
   errors.each { |e| STDERR.puts "check_repo_guardrails error: #{e}" }
   exit 1
 end
 
-puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow artifact rerun-safety, pre-push hook, and pre-commit/docs CI parity verified."
+puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow artifact rerun-safety, pre-push hook, pre-commit/docs CI parity, and publish.yml build gate verified."
 ' "$REPO_ROOT"
