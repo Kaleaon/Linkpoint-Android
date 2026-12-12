@@ -208,13 +208,17 @@ class InteractiveMapSearchTeleportTest {
     @Test
     fun dispatchChatOrSlashCommandHandlesFailedTeleportWithoutUncaughtException() = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-slash-tp-test").toFile()
-        val http = UrlConnectionHttp()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val uncaught = CopyOnWriteArrayList<Throwable>()
         val handler = CoroutineExceptionHandler { _, throwable -> uncaught.add(throwable) }
         val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + handler)
         val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + handler)
         try {
-            val session = ViewerSession(http = http, scope = sessionScope)
+            val session = ViewerSession(
+                http = http,
+                scope = sessionScope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
             // Disconnected session returns false without throwing
             assertFalse(dispatchChatOrSlashCommand(session, "/tp NonExistentRegion", scope = uiScope))
 

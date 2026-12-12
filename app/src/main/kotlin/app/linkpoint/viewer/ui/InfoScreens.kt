@@ -2228,7 +2228,7 @@ fun GroupsScreen(host: ViewerHost) {
                                             ThemedHudChip(
                                                 label = label,
                                                 icon = Icons.Filled.Badge,
-                                                active = roleTitle.selected,
+                                                selected = roleTitle.selected,
                                                 onClick = {
                                                     runCatching {
                                                         host.session.updateGroupTitle(current.id, roleTitle.roleId)
@@ -2668,7 +2668,7 @@ fun GroupsScreen(host: ViewerHost) {
                             }
                             ThemedHudChip(
                                 label = if (isTagActive) "Active" else "Set Tag",
-                                active = isTagActive,
+                                checked = isTagActive,
                                 onClick = { host.session.activateGroup(if (isTagActive) null else g.id) },
                             )
                             ThemedButton(

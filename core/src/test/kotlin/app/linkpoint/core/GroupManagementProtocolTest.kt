@@ -532,7 +532,7 @@ class GroupManagementProtocolTest {
         runBlocking {
             val sim = ManagementTestSim()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(dummyHttp, scope)
+            val session = ViewerSession(dummyHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val groupId = UUID.randomUUID()
             val ownerId = UUID.randomUUID()
             val member1 = UUID.randomUUID()
