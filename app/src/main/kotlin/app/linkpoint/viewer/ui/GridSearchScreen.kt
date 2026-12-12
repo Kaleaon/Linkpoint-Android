@@ -4,6 +4,7 @@ import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
 
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -90,7 +91,8 @@ fun GridSearchScreen(host: ViewerHost) {
                     ThemedHudChip(
                         label = t.label,
                         icon = icon,
-                        active = tab == t,
+                        selected = tab == t,
+                        role = Role.Tab,
                         onClick = {
                             tab = t
                             if (query.isNotBlank()) host.session.searchDirectory(t, query)
