@@ -135,6 +135,9 @@ android {
             buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(releaseBugReportKey))
             isMinifyEnabled = true
             isShrinkResources = true
+            ndk {
+                debugSymbolLevel = "FULL"
+            }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")

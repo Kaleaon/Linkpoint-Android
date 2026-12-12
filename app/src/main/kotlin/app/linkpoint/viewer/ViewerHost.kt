@@ -152,6 +152,7 @@ import app.linkpoint.viewer.world.SavedGraphicsPreset
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
+import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import java.io.File
 import java.util.UUID
@@ -816,6 +817,9 @@ class ViewerHost(
             .putExtra(ViewerService.EXTRA_GRID_NAME, gridLabel)
             .putExtra(ViewerService.EXTRA_REGION_NAME, regionName)
             .putExtra(ViewerService.EXTRA_VOICE_ACTIVE, voiceActive)
+            .putExtra(ViewerService.EXTRA_VOICE_CONNECTING, vs == VoiceSessionState.CONNECTING)
+            .putExtra(ViewerService.EXTRA_VOICE_MUTED, session.voice.microphoneMuted.value)
+            .putExtra(ViewerService.EXTRA_VOICE_CALL_LABEL, session.voice.activeCallLabel.value)
             .putExtra(ViewerService.EXTRA_MEDIA_ACTIVE, mediaActive)
             .putExtra(ViewerService.EXTRA_NOW_PLAYING, pa.nowPlayingBanner)
             .putExtra(ViewerService.EXTRA_FOREGROUND_ELIGIBLE, appInForeground.value)
@@ -1495,31 +1499,101 @@ class ViewerHost(
                 }
             }
         }
-        // Keep ViewerService notification, foreground type, and mute action synchronized with live WebRTC voice, parcel media, and master mute.
+        // Keep ViewerService notification, foreground type, active-call controls, and master mute
+        // synchronized with live WebRTC voice (state, mute, call label), parcel media, and audio settings.
         scope.launch {
-            kotlinx.coroutines.flow.combine(session.voice.state, parcelAudio.state, audioSettings) { vs, pa, audio ->
-                Triple(vs, pa, audio.masterMuted)
-            }.collect { (vs, pa, masterMuted) ->
-                bugReporter.recordBreadcrumb("voice", "Voice=${vs.name} Music=${pa.music.name} Muted=$masterMuted")
+            kotlinx.coroutines.flow.combine(
+                session.voice.state,
+                session.voice.microphoneMuted,
+                session.voice.activeCallLabel,
+                parcelAudio.state,
+                audioSettings,
+            ) { vs, muted, callLabel, pa, audio ->
+                VoiceServiceSyncSnapshot(
+                    voiceState = vs,
+                    microphoneMuted = muted,
+                    activeCallLabel = callLabel,
+                    musicName = pa.music.name,
+                    mediaActive = pa.isAnyStreamActive,
+                    nowPlayingBanner = pa.nowPlayingBanner,
+                    masterMuted = audio.masterMuted,
+                )
+            }.collect { snap ->
+                bugReporter.recordBreadcrumb(
+                    "voice",
+                    "Voice=${snap.voiceState.name} Muted=${snap.microphoneMuted} Music=${snap.musicName} MasterMuted=${snap.masterMuted}",
+                )
                 val state = session.state.value
                 if (state == ConnectionState.CONNECTED || state == ConnectionState.RECONNECTING) {
-                    val voiceActive = vs == VoiceSessionState.CONNECTED || vs == VoiceSessionState.CONNECTING
-                    val mediaActive = pa.isAnyStreamActive
+                    val voiceActive = snap.voiceState == VoiceSessionState.CONNECTED ||
+                        snap.voiceState == VoiceSessionState.CONNECTING
                     val statusText = if (state == ConnectionState.RECONNECTING) "Reconnecting…" else "Connected"
                     withContext(Dispatchers.Main) {
                         ViewerService.syncMediaAndVoice(
                             context = app,
                             statusText = statusText,
                             voiceActive = voiceActive,
-                            mediaActive = mediaActive,
-                            nowPlaying = pa.nowPlayingBanner,
+                            voiceConnecting = snap.voiceState == VoiceSessionState.CONNECTING,
+                            voiceMuted = snap.microphoneMuted,
+                            voiceCallLabel = snap.activeCallLabel,
+                            mediaActive = snap.mediaActive,
+                            nowPlaying = snap.nowPlayingBanner,
                             foregroundEligible = appInForeground.value,
-                            masterMuted = masterMuted,
+                            masterMuted = snap.masterMuted,
                         )
                     }
                 }
             }
         }
+        // Post or dismiss high-priority incoming WebRTC voice call notifications (Accept / Reject).
+        scope.launch {
+            session.voice.incomingCall.collect { incoming ->
+                withContext(Dispatchers.Main) {
+                    if (incoming != null) {
+                        VoiceCallNotifications.showIncomingCall(app, incoming)
+                    } else {
+                        VoiceCallNotifications.dismissIncomingCall(app)
+                    }
+                }
+            }
+        }
+    }
+
+    private data class VoiceServiceSyncSnapshot(
+        val voiceState: VoiceSessionState,
+        val microphoneMuted: Boolean,
+        val activeCallLabel: String?,
+        val musicName: String,
+        val mediaActive: Boolean,
+        val nowPlayingBanner: String?,
+        val masterMuted: Boolean,
+    )
+
+    fun acceptIncomingVoiceCall(callId: String? = null) {
+        VoiceCallNotifications.dismissIncomingCall(app)
+        scope.launch {
+            val _ = runCatching { session.acceptIncomingVoiceCall(callId) }
+        }
+    }
+
+    fun rejectIncomingVoiceCall(callId: String? = null) {
+        VoiceCallNotifications.dismissIncomingCall(app)
+        session.rejectIncomingVoiceCall(callId)
+    }
+
+    fun toggleVoiceMute() {
+        val current = session.voice.microphoneMuted.value
+        session.voice.setMicrophoneMuted(!current)
+    }
+
+    fun hangUpVoiceCall() {
+        scope.launch {
+            val _ = runCatching { session.leaveVoice() }
+        }
+    }
+
+    fun openVoiceCallUi() {
+        requestAppNavigation(tab = "WORLD", worldTool = "VOICE_MIXER")
     }
 
     fun setVoicePttEnabled(enabled: Boolean) {
@@ -2272,6 +2346,7 @@ class ViewerHost(
             placesDrawerOpen.value = false
             pendingMapRegionQuery.value = null
             notificationPresentation.reset()
+            VoiceCallNotifications.dismissIncomingCall(app)
             subViews.reset()
             session.logout()
             stopSessionForegroundService()
