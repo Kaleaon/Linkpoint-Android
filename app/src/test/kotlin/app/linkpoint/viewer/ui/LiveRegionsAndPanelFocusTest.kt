@@ -146,7 +146,7 @@ class LiveRegionsAndPanelFocusTest {
         assertTrue("WaypointAutopilotStrip must use AutoPilotAnnouncementTracker", minimap.contains("AutoPilotAnnouncementTracker()"))
 
         assertTrue("WorldScreen must provide LocalPanelHeaderFocusRequester to ActiveWorldTool drawers", worldScreen.contains("LocalPanelHeaderFocusRequester provides activeDrawerFocusRequester"))
-        assertTrue("world_hover_popover must set paneTitle and use NonModalPanelFocusEffect", worldScreen.contains("testTag(\"world_hover_popover\")") && worldScreen.contains("NonModalPanelFocusEffect("))
+        assertTrue("world_cam_bottom_sheet must set paneTitle and heading() for consolidated camera/hover controls", worldScreen.contains("testTag(\"world_cam_bottom_sheet\")") && worldScreen.contains("paneTitle = camSheetTitle") && worldScreen.contains("heading()"))
         assertTrue("world_quick_touch_banner must use linkpointPoliteStatus", worldScreen.contains("testTag(\"world_quick_touch_banner\")") && worldScreen.contains("linkpointPoliteStatus"))
     }
 

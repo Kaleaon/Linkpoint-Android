@@ -81,6 +81,28 @@ class UpdateInfoTest {
     }
 
     @Test
+    fun `selectApkAsset ignores symbol zip and sha256 release assets`() {
+        val assets = listOf(
+            asset("Linkpoint-2.0.1.apk.sha256"),
+            asset("Linkpoint-2.0.1-mapping.zip"),
+            asset("Linkpoint-2.0.1-mapping.zip.sha256"),
+            asset("Linkpoint-2.0.1-native-symbols.zip"),
+            asset("Linkpoint-2.0.1-native-symbols.zip.sha256"),
+            asset("Linkpoint-2.0.1.apk"),
+        )
+        assertEquals("Linkpoint-2.0.1.apk", selectApkAsset(assets)?.name)
+
+        val nonApkAssets = listOf(
+            asset("Linkpoint-2.0.1.apk.sha256"),
+            asset("Linkpoint-2.0.1-mapping.zip"),
+            asset("Linkpoint-2.0.1-mapping.zip.sha256"),
+            asset("Linkpoint-2.0.1-native-symbols.zip"),
+            asset("Linkpoint-2.0.1-native-symbols.zip.sha256"),
+        )
+        assertNull(selectApkAsset(nonApkAssets))
+    }
+
+    @Test
     fun `apk match is case-insensitive and first wins`() {
         val assets = listOf(asset("A.APK"), asset("B.apk"))
         assertEquals("A.APK", selectApkAsset(assets)?.name)

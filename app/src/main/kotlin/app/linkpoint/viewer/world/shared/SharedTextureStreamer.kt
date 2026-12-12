@@ -446,6 +446,13 @@ class SharedTextureStreamer internal constructor(
     ) {
         submitOffThread {
             val stored = pool.putTexture(req.id, decoded)
+            if (stored.data !== decoded) {
+                if (decoded.isPreviewMip) fetcher.releaseMip(req.id) else fetcher.release(req.id)
+                if (isPrefetch || !decoded.isPreviewMip) {
+                    activeIds.remove(req.id)
+                }
+                return@submitOffThread
+            }
             if (pool.peekTexture(req.id)?.data === decoded) {
                 if (decoded.isPreviewMip) fetcher.releaseMip(req.id) else fetcher.release(req.id)
             }

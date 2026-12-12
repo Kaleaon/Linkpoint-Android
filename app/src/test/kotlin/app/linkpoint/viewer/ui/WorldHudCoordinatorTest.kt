@@ -221,16 +221,14 @@ class WorldHudCoordinatorTest {
         assertTrue("anyOverlayOpen must include camControlsExpanded", anyOverlayBlock.contains("camControlsExpanded"))
 
         val backBlock = world.substringAfter("BackHandler(enabled =").substringBefore("val owner = LocalLifecycleOwner.current")
-        val hoverIdx = backBlock.indexOf("showHoverPopover ->")
         val menuIdx = backBlock.indexOf("hudMenuOpen ->")
         val camIdx = backBlock.indexOf("camControlsExpanded ->")
         val pickIdx = backBlock.indexOf("selectedPick != null ->")
-        assertTrue("BackHandler must dismiss hover popover before HUD menu", hoverIdx in 0 until menuIdx)
         assertTrue("BackHandler must dismiss camControlsExpanded right after hudMenuOpen", menuIdx in 0 until camIdx)
         assertTrue("BackHandler must dismiss camControlsExpanded before selectedPick", camIdx in 0 until pickIdx)
 
-        // Camera controls panel must use ThemedHudSurface and preserve tags
-        assertTrue("Camera controls panel must use ThemedHudSurface", world.contains("ThemedHudSurface("))
+        // Consolidated Cam ModalBottomSheet preserves required testTags
+        assertTrue("world_cam_bottom_sheet tag must be preserved", world.contains("world_cam_bottom_sheet"))
         assertTrue("world_camera_controls_panel tag must be preserved", world.contains("world_camera_controls_panel"))
         assertTrue("world_cam_controls_toggle tag must be preserved", world.contains("world_cam_controls_toggle"))
 
@@ -240,14 +238,14 @@ class WorldHudCoordinatorTest {
         val quickTouchWindow = world.substring((quickTouchIdx - 120).coerceAtLeast(0), quickTouchIdx)
         assertTrue("world_quick_touch_open_sheet must enforce 48.dp minHeight", quickTouchWindow.contains("minHeight = 48.dp"))
 
-        // TopEnd minimap+autopilot column uses measured topClearance and always-on MCP approval card uses hudTopClearance
-        val hudFnBody = world.substringAfter("private fun BoxScope.WorldMinimapAndAutopilotHud(")
-        assertTrue("WorldMinimapAndAutopilotHud must apply measured topClearance", hudFnBody.contains(".padding(top = topClearance, end = 10.dp)"))
-        val approvalBlock = world
-            .substringAfter("// Always-reachable live Agent Action Approval Card")
-            .substringBefore("// Persistent 3D local chat bar")
-        assertTrue("McpApprovalOverlayCard must use measured hudTopClearance", approvalBlock.contains("hudTopClearance"))
-        assertTrue("McpApprovalOverlayCard must use computeHudTopClearance(0.dp) in Zen mode", approvalBlock.contains("computeHudTopClearance(0.dp)"))
+        // TopEnd minimap uses measured topClearance and Top-Center priority banner slot (hosting MCP approval & autopilot) uses hudTopClearance
+        val hudFnBody = world.substringAfter("private fun BoxScope.WorldMinimapHud(")
+        assertTrue("WorldMinimapHud must apply measured topClearance", hudFnBody.contains(".padding(top = topClearance, end = 10.dp)"))
+        val topBannerBlock = world
+            .substringAfter("// Slot 3 (Top-Center):")
+            .substringBefore("TopCenterBannerKind.HUD_ADJUST ->")
+        assertTrue("Top-Center priority banner slot must use measured hudTopClearance", topBannerBlock.contains("hudTopClearance"))
+        assertTrue("Top-Center priority banner slot must use computeHudTopClearance(0.dp) in Zen mode", topBannerBlock.contains("computeHudTopClearance(0.dp)"))
 
         // 10 Hz agentPosition collection must stay scoped outside WorldScreen main body
         val worldScreenBody = world.substringAfter("fun WorldScreen(").substringBefore("private fun DirectionalPadButton(")

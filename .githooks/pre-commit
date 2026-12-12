@@ -34,6 +34,7 @@ check_exec_file() {
 
 check_exec_file "gradlew"
 check_exec_file ".githooks/pre-commit"
+check_exec_file ".githooks/pre-push"
 check_exec_file "tools/compile_materials.sh"
 check_exec_file "tools/ci/setup_filament_matc.sh"
 ./tools/ci/check_pinned_actions.sh
@@ -126,8 +127,9 @@ if [ "$has_local_sdk_dir" = false ] && [ -z "${ANDROID_HOME:-}" ] && [ -z "${AND
     exit 1
 fi
 
-echo "[pre-commit] Running unit tests, compilation, AAR metadata, and Android Lint guardrails..."
+echo "[pre-commit] Running Spotless, unit tests, compilation, AAR metadata, and Android Lint guardrails..."
 ./gradlew \
+    spotlessCheck \
     :core:test \
     :app:testDebugUnitTest \
     :mockgrid:classes \

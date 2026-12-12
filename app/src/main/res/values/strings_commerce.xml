@@ -92,7 +92,28 @@
     <string name="commerce_upload_refresh_balance">Refresh Balance</string>
     <string name="commerce_upload_balance_pill">Balance: %1$s</string>
     <string name="commerce_object_buy_sale_type">"Sale type: %1$s · "</string>
+    <string name="commerce_object_buy_close_preview">Close purchase preview</string>
     <string name="commerce_object_buy_your_balance_label">"Your balance: "</string>
     <string name="commerce_object_buy_remaining_label">"Remaining: "</string>
+    <string name="commerce_object_buy_contents_loading">Contents (loading…)</string>
+    <string name="commerce_object_buy_contents_unavailable">Contents (unavailable)</string>
+    <plurals name="commerce_object_buy_contents_count">
+        <item quantity="one">Contents (%1$d item)</item>
+        <item quantity="other">Contents (%1$d items)</item>
+    </plurals>
+    <string name="commerce_object_buy_loading_contents">Loading object contents…</string>
+    <string name="commerce_object_buy_no_contained_items">No contained items reported for this object.</string>
+    <string name="commerce_object_buy_no_extra_items">No extra items inside; purchases the object itself.</string>
+    <string name="commerce_object_buy_delivery_original">Transfers original object in-world</string>
+    <string name="commerce_object_buy_delivery_contents">Delivers live to \"%1$s\" folder</string>
+    <string name="commerce_object_buy_purchased_contents_folder">Purchased Contents</string>
+    <string name="commerce_object_buy_delivery_received_items">Delivers live to Received Items folder</string>
     <string name="commerce_object_buy_insufficient_balance">Insufficient balance: you need %1$s but have %2$s.</string>
+    <string name="commerce_object_buy_cancel">Cancel</string>
+    <string name="commerce_object_buy_processing">Processing…</string>
+    <string name="commerce_object_buy_confirm">Confirm Buy %1$s</string>
+    <string name="commerce_object_buy_purchased">Purchased %1$s (%2$s)</string>
+    <string name="commerce_object_buy_insufficient_balance_short">Insufficient balance (have L$%1$d, need L$%2$d).</string>
+    <string name="commerce_object_buy_disconnected">Not connected to simulator.</string>
+    <string name="commerce_object_buy_failed">Purchase failed.</string>
 </resources>

@@ -83,12 +83,11 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 fun ChatScreen(host: ViewerHost) {
     val chat by host.session.chat.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
-    val unreadLocal by host.session.unreadLocalChat.collectAsState()
-    val unreadIms by host.session.unreadImCounts.collectAsState()
-    val unreadGroups by host.session.unreadGroupCounts.collectAsState()
+    val chatUnread by host.session.chatUnreadState.collectAsState()
+    val unreadLocal = chatUnread.localCount
     val unreadNotices by host.session.unreadNoticeCount.collectAsState()
-    val unreadImTotal = remember(unreadIms) { unreadIms.values.sum() }
-    val unreadGroupTotal = remember(unreadGroups, unreadNotices) { unreadGroups.values.sum() + unreadNotices }
+    val unreadImTotal = chatUnread.imTotal
+    val unreadGroupTotal = chatUnread.groupTotal + unreadNotices
     val target by host.imTarget.collectAsState()
     val groupTarget by host.groupTarget.collectAsState()
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
@@ -444,7 +443,8 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
     val me = host.session.selfId
     val knownNames by host.session.knownNames.collectAsState()
     val friends by host.session.friends.collectAsState()
-    val unreadIms by host.session.unreadImCounts.collectAsState()
+    val chatUnread by host.session.chatUnreadState.collectAsState()
+    val unreadIms = chatUnread.imCounts
     var openId by remember { mutableStateOf<UUID?>(null) }
     var openName by remember { mutableStateOf("") }
     LaunchedEffect(target) { target?.let { openId = it.first; openName = it.second; host.imTarget.value = null } }
@@ -752,12 +752,13 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
     val groupChat by host.session.groupChat.collectAsState()
     val activeSessions by host.session.activeGroupSessions.collectAsState()
     val groupNotices by host.session.groupNotices.collectAsState()
+    val chatUnread by host.session.chatUnreadState.collectAsState()
     val friends by host.session.friends.collectAsState()
     val nearby by host.session.nearby.collectAsState()
     val contacts by host.contacts.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
     val groupNoticeTarget by host.groupNoticeTarget.collectAsState()
-    val unreadGroups by host.session.unreadGroupCounts.collectAsState()
+    val unreadGroups = chatUnread.groupCounts
     val unreadGroupNotices by host.session.unreadGroupNoticeCounts.collectAsState()
 
     val groupCoalescer = remember { ChatAnnouncementCoalescer() }

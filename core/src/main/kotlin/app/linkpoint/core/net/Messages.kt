@@ -47,6 +47,7 @@ object ImDialog {
     const val TASK_INVENTORY_ACCEPTED = 10
     const val TASK_INVENTORY_DECLINED = 11
     const val SESSION_GROUP_START = 15
+    const val SESSION_INVITE = 16
     const val SESSION_SEND = 17
     const val SESSION_LEAVE = 18
     const val MESSAGE_FROM_OBJECT = 19
@@ -376,6 +377,12 @@ sealed class Incoming {
     /** DeRezAck (Low 292): simulator acknowledgement of a `DeRezObject` request. */
     data class DeRezAck(
         val transactionId: UUID,
+        val success: Boolean,
+    ) : Incoming()
+    /** AssetUploadComplete (Low 334): legacy UDP confirmation of an uploaded asset payload. */
+    data class AssetUploadComplete(
+        val assetId: UUID,
+        val assetType: Int,
         val success: Boolean,
     ) : Incoming()
     /** InventoryDescendents (Low 278): UDP reply to FetchInventoryDescendents with folder children. */
@@ -1424,6 +1431,28 @@ object Messages {
             .u8(wearableType and 0xFF)
             .str1(truncateUtf8Bytes(name, 254))
             .str1(truncateUtf8Bytes(description, 254))
+            .toByteArray(),
+        true,
+    )
+
+    /**
+     * Legacy UDP `AssetUploadRequest` (Low 333) for OpenSim or regions without `UpdateAgentInventory`.
+     * Encodes `AssetBlock { TransactionID, Type (S8), Tempfile, StoreLocal, AssetData (Variable 2) }`.
+     */
+    fun assetUploadRequest(
+        transactionId: UUID,
+        assetType: Int,
+        assetData: ByteArray,
+        tempfile: Boolean = false,
+        storeLocal: Boolean = false,
+    ): Outgoing = Outgoing(
+        Msg.AssetUploadRequest,
+        WireWriter()
+            .uuid(transactionId)
+            .u8(assetType and 0xFF)
+            .bool(tempfile)
+            .bool(storeLocal)
+            .bin2(assetData)
             .toByteArray(),
         true,
     )
@@ -3857,6 +3886,11 @@ object Messages {
                 }
                 Incoming.AgentWearablesUpdate(aid, sid, serial, wearables)
             }
+            Msg.AssetUploadComplete -> Incoming.AssetUploadComplete(
+                assetId = r.uuid(),
+                assetType = r.s8(),
+                success = r.bool(),
+            )
             Msg.RebakeAvatarTextures -> {
                 Incoming.RebakeAvatarTextures(textureId = r.uuid())
             }

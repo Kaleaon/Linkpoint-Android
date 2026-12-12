@@ -34,6 +34,11 @@ internal class CofSyncCoordinator(
     private val onRequestServerSideBakeLocked: suspend () -> Boolean = { false },
     private val canFetchCof: () -> Boolean = { false },
     private val onLocalInventoryIdsCreated: (Collection<UUID>) -> Unit = {},
+    private val updateInventory: (((InventoryState) -> InventoryState) -> Unit) = { transform ->
+        inventoryFlow.update(transform)
+    },
+    private val onItemsAddedToFolder: (folderId: UUID, itemIds: Collection<UUID>) -> Unit = { _, _ -> },
+    private val onItemsRemovedFromFolder: (folderId: UUID, itemIds: Collection<UUID>) -> Unit = { _, _ -> },
 ) {
     /** Ensure [cofId] is loaded in [inventoryFlow] while holding [mutex]. */
     suspend fun ensureCofLoaded(cofId: UUID): Boolean =
@@ -236,11 +241,16 @@ internal class CofSyncCoordinator(
 
             if (addedEntries.isNotEmpty()) {
                 onLocalInventoryIdsCreated(addedEntries.map { it.id })
-                inventoryFlow.update { st ->
+                updateInventory { st ->
                     val cur = st.items[cofId].orEmpty()
                     val existingIds = cur.map { it.id }.toSet()
                     val missing = addedEntries.filterNot { it.id in existingIds }
-                    if (missing.isEmpty()) st else st.copy(items = st.items + (cofId to (cur + missing)))
+                    if (missing.isEmpty()) {
+                        st
+                    } else {
+                        onItemsAddedToFolder(cofId, missing.map { it.id })
+                        st.copy(items = st.items + (cofId to (cur + missing)))
+                    }
                 }
             }
 
@@ -330,8 +340,9 @@ internal class CofSyncCoordinator(
 
         val removeFromLocal = deletedIds + nonLinkLocalRemoveIds
         if (removeFromLocal.isNotEmpty()) {
-            inventoryFlow.update { st ->
+            updateInventory { st ->
                 val current = st.items[cofId].orEmpty()
+                onItemsRemovedFromFolder(cofId, removeFromLocal)
                 st.copy(items = st.items + (cofId to current.filterNot { it.id in removeFromLocal }))
             }
         }
@@ -347,7 +358,7 @@ internal class CofSyncCoordinator(
     }
 
     private fun markCofStale(cofId: UUID) {
-        inventoryFlow.update { st ->
+        updateInventory { st ->
             if (cofId in st.loaded) st.copy(loaded = st.loaded - cofId) else st
         }
     }

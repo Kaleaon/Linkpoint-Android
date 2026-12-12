@@ -21,4 +21,4 @@ jobs:
     uses: ./.github/workflows/reusable-verify.yml
     with:
       assemble_apks: ${{ github.event_name != 'push' }}
-      verify_mockgrid_oar: false
+      verify_mockgrid_oar: true

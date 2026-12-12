@@ -3,7 +3,8 @@ name: Publish Android release
 # Linkpoint-Android publishes itself: every push to main that touches the
 # app, the core, or the build is tested across all modules, linted, built
 # in a read-only job, attested with SLSA build provenance, and published as
-# a GitHub Release with both the APK and its SHA-256 checksum attached.
+# a GitHub Release with the APK, R8 mapping archive, native symbol archive
+# (when unstripped .so libraries are present), and their SHA-256 checksums.
 # Grab the newest APK any time from:
 # https://github.com/Kaleaon/Linkpoint-Android/releases/latest
 #
@@ -47,6 +48,13 @@ jobs:
       apk_filename: ${{ steps.apk.outputs.apk_filename }}
       sha256_filename: ${{ steps.apk.outputs.sha256_filename }}
       apk_sha256: ${{ steps.apk.outputs.sha256 }}
+      mapping_filename: ${{ steps.apk.outputs.mapping_filename }}
+      mapping_sha256_filename: ${{ steps.apk.outputs.mapping_sha256_filename }}
+      mapping_sha256: ${{ steps.apk.outputs.mapping_sha256 }}
+      has_native_symbols: ${{ steps.apk.outputs.has_native_symbols }}
+      native_symbols_filename: ${{ steps.apk.outputs.native_symbols_filename }}
+      native_symbols_sha256_filename: ${{ steps.apk.outputs.native_symbols_sha256_filename }}
+      native_symbols_sha256: ${{ steps.apk.outputs.native_symbols_sha256 }}
     steps:
       - name: Check out main
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -119,10 +127,12 @@ jobs:
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
           echo "Publishing Linkpoint ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}"
 
-      - name: Verify executable permissions on gradlew and material compiler
-        # AI Studio imports have stripped +x before; keep gradlew executable and require material tooling scripts to be executable.
+      - name: Verify executable permissions on gradlew, git hooks, and material compiler
+        # AI Studio imports have stripped +x before; keep gradlew, git hooks, and material tooling scripts executable.
         run: |
-          chmod +x gradlew
+          test -x gradlew
+          test -x .githooks/pre-commit
+          test -x .githooks/pre-push
           test -x tools/compile_materials.sh
           test -x tools/ci/setup_filament_matc.sh
 
@@ -146,7 +156,7 @@ jobs:
           test -s "${KEYSTORE_PATH}"
           echo "path=${KEYSTORE_PATH}" >> "$GITHUB_OUTPUT"
 
-      - name: Build release APK
+      - name: Build release APK and symbols
         env:
           VERSION_CODE: ${{ steps.version.outputs.code }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
@@ -159,7 +169,9 @@ jobs:
           ./gradlew
           :app:checkReleaseAarMetadata
           :app:assembleRelease
+          :app:mergeReleaseNativeDebugMetadata
           --dependency-verification=strict
+          --continue
           --build-cache
           --no-daemon
           --stacktrace
@@ -192,18 +204,23 @@ jobs:
             app/build/outputs/mapping/release/configuration.txt
           if-no-files-found: ignore
 
-      - name: Verify release APK signature and prepare SHA-256 checksum
+      - name: Verify release APK signature and prepare APK, symbol archives, and SHA-256 checksums
         id: apk
         env:
           VERSION_NAME: ${{ steps.version.outputs.name }}
           SDK_DIR: ${{ steps.android-sdk.outputs.dir }}
         run: |
           set -euo pipefail
-          SRC="app/build/outputs/apk/release/app-release.apk"
-          test -f "$SRC"
+          APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          MAPPING_SRC="app/build/outputs/mapping/release/mapping.txt"
+          NATIVE_SYMBOLS_ZIP="app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip"
+          NATIVE_SYMBOLS_DIR="app/build/intermediates/native_debug_metadata/release/extractReleaseNativeDebugMetadata/out"
+
+          test -f "$APK_SRC"
+          test -f "$MAPPING_SRC"
           APKSIGNER="${SDK_DIR}/build-tools/37.0.0/apksigner"
           test -x "$APKSIGNER"
-          CERT_INFO="$("$APKSIGNER" verify --min-sdk-version 26 --print-certs "$SRC")"
+          CERT_INFO="$("$APKSIGNER" verify --min-sdk-version 26 --print-certs "$APK_SRC")"
           echo "$CERT_INFO"
           if printf '%s\n' "$CERT_INFO" | grep -Fqi "CN=Android Debug"; then
             echo "ERROR: Release APK is signed with an Android Debug certificate." >&2
@@ -214,27 +231,73 @@ jobs:
             exit 1
           fi
           mkdir -p dist
+
           APK_FILENAME="Linkpoint-${VERSION_NAME}.apk"
           SHA256_FILENAME="${APK_FILENAME}.sha256"
-          cp "$SRC" "dist/$APK_FILENAME"
+          cp "$APK_SRC" "dist/$APK_FILENAME"
+
+          MAPPING_FILENAME="Linkpoint-${VERSION_NAME}-mapping.zip"
+          MAPPING_SHA256_FILENAME="${MAPPING_FILENAME}.sha256"
+          zip -9 -j "dist/$MAPPING_FILENAME" "$MAPPING_SRC"
+
+          HAS_NATIVE_SYMBOLS="false"
+          NATIVE_SYMBOLS_FILENAME=""
+          NATIVE_SYMBOLS_SHA256_FILENAME=""
+          NATIVE_SYMBOLS_SHA256=""
+          if [ -s "$NATIVE_SYMBOLS_ZIP" ]; then
+            HAS_NATIVE_SYMBOLS="true"
+            NATIVE_SYMBOLS_FILENAME="Linkpoint-${VERSION_NAME}-native-symbols.zip"
+            NATIVE_SYMBOLS_SHA256_FILENAME="${NATIVE_SYMBOLS_FILENAME}.sha256"
+            cp "$NATIVE_SYMBOLS_ZIP" "dist/$NATIVE_SYMBOLS_FILENAME"
+          elif [ -d "$NATIVE_SYMBOLS_DIR" ] && [ -n "$(find "$NATIVE_SYMBOLS_DIR" -type f -print -quit)" ]; then
+            HAS_NATIVE_SYMBOLS="true"
+            NATIVE_SYMBOLS_FILENAME="Linkpoint-${VERSION_NAME}-native-symbols.zip"
+            NATIVE_SYMBOLS_SHA256_FILENAME="${NATIVE_SYMBOLS_FILENAME}.sha256"
+            (
+              cd "$NATIVE_SYMBOLS_DIR"
+              zip -9 -r "$GITHUB_WORKSPACE/dist/$NATIVE_SYMBOLS_FILENAME" .
+            )
+          else
+            echo "No unstripped native debug symbols produced (all bundled .so libraries are pre-stripped); skipping native-symbols archive."
+          fi
+
           (
             cd dist
             sha256sum "$APK_FILENAME" > "$SHA256_FILENAME"
             sha256sum -c "$SHA256_FILENAME"
+            sha256sum "$MAPPING_FILENAME" > "$MAPPING_SHA256_FILENAME"
+            sha256sum -c "$MAPPING_SHA256_FILENAME"
+            if [ "$HAS_NATIVE_SYMBOLS" = "true" ]; then
+              sha256sum "$NATIVE_SYMBOLS_FILENAME" > "$NATIVE_SYMBOLS_SHA256_FILENAME"
+              sha256sum -c "$NATIVE_SYMBOLS_SHA256_FILENAME"
+            fi
           )
-          SHA256=$(cut -d' ' -f1 < "dist/$SHA256_FILENAME")
-          echo "apk_filename=${APK_FILENAME}" >> "$GITHUB_OUTPUT"
-          echo "sha256_filename=${SHA256_FILENAME}" >> "$GITHUB_OUTPUT"
-          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
-          ls -lh "dist/$APK_FILENAME" "dist/$SHA256_FILENAME"
 
-      - name: Upload release APK artifact
+          SHA256=$(cut -d' ' -f1 < "dist/$SHA256_FILENAME")
+          MAPPING_SHA256=$(cut -d' ' -f1 < "dist/$MAPPING_SHA256_FILENAME")
+          if [ "$HAS_NATIVE_SYMBOLS" = "true" ]; then
+            NATIVE_SYMBOLS_SHA256=$(cut -d' ' -f1 < "dist/$NATIVE_SYMBOLS_SHA256_FILENAME")
+          fi
+
+          {
+            echo "apk_filename=${APK_FILENAME}"
+            echo "sha256_filename=${SHA256_FILENAME}"
+            echo "sha256=${SHA256}"
+            echo "mapping_filename=${MAPPING_FILENAME}"
+            echo "mapping_sha256_filename=${MAPPING_SHA256_FILENAME}"
+            echo "mapping_sha256=${MAPPING_SHA256}"
+            echo "has_native_symbols=${HAS_NATIVE_SYMBOLS}"
+            echo "native_symbols_filename=${NATIVE_SYMBOLS_FILENAME}"
+            echo "native_symbols_sha256_filename=${NATIVE_SYMBOLS_SHA256_FILENAME}"
+            echo "native_symbols_sha256=${NATIVE_SYMBOLS_SHA256}"
+          } >> "$GITHUB_OUTPUT"
+          ls -lh dist/
+
+      - name: Upload release APK and symbol artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: linkpoint-release-apk-${{ github.run_number }}
-          path: |
-            dist/${{ steps.apk.outputs.apk_filename }}
-            dist/${{ steps.apk.outputs.sha256_filename }}
+          path: dist/*
           if-no-files-found: error
           retention-days: 7
 
@@ -295,65 +358,127 @@ jobs:
           echo "should_publish=true" >> "$GITHUB_OUTPUT"
           echo "is_latest=${IS_LATEST}" >> "$GITHUB_OUTPUT"
 
-      - name: Download release APK artifact
+      - name: Download release APK and symbol artifacts
         if: steps.release-guard.outputs.should_publish == 'true'
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: linkpoint-release-apk-${{ github.run_number }}
           path: release-assets
 
-      - name: Verify APK checksum
+      - name: Verify release asset checksums
         if: steps.release-guard.outputs.should_publish == 'true'
         env:
-          SHA256_FILENAME: ${{ needs.build.outputs.sha256_filename }}
+          APK_SHA256_FILENAME: ${{ needs.build.outputs.sha256_filename }}
+          MAPPING_SHA256_FILENAME: ${{ needs.build.outputs.mapping_sha256_filename }}
+          HAS_NATIVE_SYMBOLS: ${{ needs.build.outputs.has_native_symbols }}
+          NATIVE_SYMBOLS_SHA256_FILENAME: ${{ needs.build.outputs.native_symbols_sha256_filename }}
         run: |
           cd release-assets
-          sha256sum -c "$SHA256_FILENAME"
+          sha256sum -c "$APK_SHA256_FILENAME"
+          sha256sum -c "$MAPPING_SHA256_FILENAME"
+          if [ "$HAS_NATIVE_SYMBOLS" = "true" ]; then
+            sha256sum -c "$NATIVE_SYMBOLS_SHA256_FILENAME"
+          fi
 
-      - name: Attest APK build provenance
+      - name: Attest APK and symbol archive build provenance
         if: steps.release-guard.outputs.should_publish == 'true'
         uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0
         with:
-          subject-path: release-assets/${{ needs.build.outputs.apk_filename }}
+          subject-path: |
+            release-assets/*.apk
+            release-assets/*.zip
+
+      - name: Prepare GitHub Release notes
+        if: steps.release-guard.outputs.should_publish == 'true'
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+          VERSION_CODE: ${{ needs.build.outputs.version_code }}
+          APK_FILENAME: ${{ needs.build.outputs.apk_filename }}
+          SHA256_FILENAME: ${{ needs.build.outputs.sha256_filename }}
+          APK_SHA256: ${{ needs.build.outputs.apk_sha256 }}
+          MAPPING_FILENAME: ${{ needs.build.outputs.mapping_filename }}
+          MAPPING_SHA256_FILENAME: ${{ needs.build.outputs.mapping_sha256_filename }}
+          MAPPING_SHA256: ${{ needs.build.outputs.mapping_sha256 }}
+          HAS_NATIVE_SYMBOLS: ${{ needs.build.outputs.has_native_symbols }}
+          NATIVE_SYMBOLS_FILENAME: ${{ needs.build.outputs.native_symbols_filename }}
+          NATIVE_SYMBOLS_SHA256_FILENAME: ${{ needs.build.outputs.native_symbols_sha256_filename }}
+          NATIVE_SYMBOLS_SHA256: ${{ needs.build.outputs.native_symbols_sha256 }}
+        run: |
+          {
+            echo "Automatic build of \`main\` at ${COMMIT_SHA}."
+            echo ""
+            echo "**Install:** download \`${APK_FILENAME}\` below and open it on your Android device. Releases are signed with Linkpoint's private release key (versionCode ${VERSION_CODE}). If you are upgrading from an older build signed with the retired \`debug.keystore\`, uninstall the old app once before installing this APK (future releases will update in place)."
+            echo ""
+            echo "**APK SHA-256:** \`${APK_SHA256}\`"
+            echo "**R8 Mapping SHA-256:** \`${MAPPING_SHA256}\` (\`${MAPPING_FILENAME}\`)"
+            if [ "$HAS_NATIVE_SYMBOLS" = "true" ]; then
+              echo "**Native Symbols SHA-256:** \`${NATIVE_SYMBOLS_SHA256}\` (\`${NATIVE_SYMBOLS_FILENAME}\`)"
+            fi
+            echo ""
+            echo "**Verify checksums & SLSA provenance:**"
+            echo '```sh'
+            echo "sha256sum -c ${SHA256_FILENAME}"
+            echo "sha256sum -c ${MAPPING_SHA256_FILENAME}"
+            if [ "$HAS_NATIVE_SYMBOLS" = "true" ]; then
+              echo "sha256sum -c ${NATIVE_SYMBOLS_SHA256_FILENAME}"
+            fi
+            echo "gh attestation verify ${APK_FILENAME} --repo ${REPO}"
+            echo "gh attestation verify ${MAPPING_FILENAME} --repo ${REPO}"
+            if [ "$HAS_NATIVE_SYMBOLS" = "true" ]; then
+              echo "gh attestation verify ${NATIVE_SYMBOLS_FILENAME} --repo ${REPO}"
+            fi
+            echo '```'
+          } > release-body.md
 
       - name: Publish GitHub Release
         if: steps.release-guard.outputs.should_publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          # Tags stay v2.0.0.<run> while the display version rolls to
+          # 2.0.<run-102> (Joe, Dec 5): the in-app updater parses the run
+          # from the tag, and a v2.0.1-style tag would parse to run 1 and
+          # never be offered to any installed device.
           RELEASE_TAG: v2.0.0.${{ github.run_number }}
           RELEASE_TITLE: Linkpoint ${{ needs.build.outputs.version_name }}
           COMMIT_SHA: ${{ github.sha }}
-          VERSION_CODE: ${{ needs.build.outputs.version_code }}
           APK_FILENAME: ${{ needs.build.outputs.apk_filename }}
           SHA256_FILENAME: ${{ needs.build.outputs.sha256_filename }}
-          APK_SHA256: ${{ needs.build.outputs.apk_sha256 }}
+          MAPPING_FILENAME: ${{ needs.build.outputs.mapping_filename }}
+          MAPPING_SHA256_FILENAME: ${{ needs.build.outputs.mapping_sha256_filename }}
+          HAS_NATIVE_SYMBOLS: ${{ needs.build.outputs.has_native_symbols }}
+          NATIVE_SYMBOLS_FILENAME: ${{ needs.build.outputs.native_symbols_filename }}
+          NATIVE_SYMBOLS_SHA256_FILENAME: ${{ needs.build.outputs.native_symbols_sha256_filename }}
           IS_LATEST: ${{ steps.release-guard.outputs.is_latest }}
         run: |
           set -euo pipefail
           APK_PATH="release-assets/${APK_FILENAME}"
           SHA256_PATH="release-assets/${SHA256_FILENAME}"
+          MAPPING_PATH="release-assets/${MAPPING_FILENAME}"
+          MAPPING_SHA256_PATH="release-assets/${MAPPING_SHA256_FILENAME}"
           test -f "$APK_PATH"
           test -f "$SHA256_PATH"
-          NOTES_FILE="$(mktemp)"
-          trap 'rm -f "$NOTES_FILE"' EXIT
-          cat > "$NOTES_FILE" <<EOF
-          Automatic build of \`main\` at ${COMMIT_SHA}.
-
-          **Install:** download \`${APK_FILENAME}\` below and open it on your Android device. Releases are signed with Linkpoint's private release key (versionCode ${VERSION_CODE}). If you are upgrading from an older build signed with the retired \`debug.keystore\`, uninstall the old app once before installing this APK (future releases will update in place).
-
-          **APK SHA-256:** \`${APK_SHA256}\`
-
-          **Verify checksum & SLSA provenance:**
-          \`\`\`sh
-          sha256sum -c ${SHA256_FILENAME}
-          gh attestation verify ${APK_FILENAME} --repo ${GH_REPO}
-          \`\`\`
-          EOF
+          test -f "$MAPPING_PATH"
+          test -f "$MAPPING_SHA256_PATH"
+          test -f release-body.md
+          ASSETS=(
+            "$APK_PATH"
+            "$SHA256_PATH"
+            "$MAPPING_PATH"
+            "$MAPPING_SHA256_PATH"
+          )
+          if [ "$HAS_NATIVE_SYMBOLS" = "true" ]; then
+            NATIVE_SYMBOLS_PATH="release-assets/${NATIVE_SYMBOLS_FILENAME}"
+            NATIVE_SYMBOLS_SHA256_PATH="release-assets/${NATIVE_SYMBOLS_SHA256_FILENAME}"
+            test -f "$NATIVE_SYMBOLS_PATH"
+            test -f "$NATIVE_SYMBOLS_SHA256_PATH"
+            ASSETS+=("$NATIVE_SYMBOLS_PATH" "$NATIVE_SYMBOLS_SHA256_PATH")
+          fi
           gh release create "$RELEASE_TAG" \
-            "$APK_PATH" "$SHA256_PATH" \
+            "${ASSETS[@]}" \
             --target "$COMMIT_SHA" \
             --title "$RELEASE_TITLE" \
-            --notes-file "$NOTES_FILE" \
+            --notes-file release-body.md \
             --generate-notes \
             --latest="${IS_LATEST}"
