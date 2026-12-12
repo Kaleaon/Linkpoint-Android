@@ -607,6 +607,11 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("haptic_feedback_enabled", true)
         set(v) = sp.edit { putBoolean("haptic_feedback_enabled", v) }
 
+    /** In-app reduced motion toggle (supplements Android Settings.Global.ANIMATOR_DURATION_SCALE). */
+    var reduceMotionEnabled: Boolean
+        get() = sp.getBoolean("reduce_motion_enabled", false)
+        set(v) = sp.edit { putBoolean("reduce_motion_enabled", v) }
+
     /** Developer Mode: reveals the floating 3D Scene Inspector & Self-Diagnostic Sweep on the World view. */
     var developerModeEnabled: Boolean
         get() = sp.getBoolean("developer_mode_enabled", false)
