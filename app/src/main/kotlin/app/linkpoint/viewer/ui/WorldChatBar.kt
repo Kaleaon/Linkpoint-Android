@@ -39,7 +39,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -59,6 +58,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -76,10 +80,12 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -88,6 +94,8 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 
 /** Second Life local chat transmission range modes (`ChatFromViewer` type byte). */
 enum class LocalChatRange(
@@ -437,9 +445,11 @@ fun WorldChatBar(
     onOpenFullChat: () -> Unit,
     modifier: Modifier = Modifier,
     onMessageSent: () -> Unit = {},
+    onDismissed: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val performHaptic = rememberHapticPerformer()
     val focusManager = LocalFocusManager.current
 
@@ -461,59 +471,18 @@ fun WorldChatBar(
     var showFeed by rememberSaveable { mutableStateOf(false) }
     var inputFocused by remember { mutableStateOf(false) }
 
-    val shape: Shape = when (pack.navChrome) {
-        NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
-        NavChrome.LCARS_SPLIT_FRAME -> RoundedCornerShape(
-            topStart = 20.dp,
-            bottomStart = 20.dp,
-            topEnd = 10.dp,
-            bottomEnd = 10.dp,
+    val shape: Shape = look.inputShape
+    val feedShape: Shape = look.feedShape
+    val containerColor = look.panelSurface.copy(alpha = 0.90f)
+    val border: BorderStroke = if (
+        pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
+    ) {
+        BorderStroke(0.5.dp, Color.Transparent)
+    } else {
+        BorderStroke(
+            width = look.controlBorderWidth,
+            color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
         )
-        NavChrome.BOTTOM_TERMINAL, NavChrome.BOTTOM_EDITORIAL, NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
-        NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(6.dp)
-        NavChrome.LEFT_RAIL -> RoundedCornerShape(6.dp)
-        NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS, NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> RoundedCornerShape(999.dp)
-        NavChrome.PSP_XMB -> RoundedCornerShape(12.dp)
-        NavChrome.COMPACT_DOCK -> RoundedCornerShape(pack.cornerMedium)
-        NavChrome.BOTTOM_DOCK, NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(pack.cornerLarge)
-    }
-
-    val feedShape: Shape = when (pack.navChrome) {
-        NavChrome.TOP_PIVOT, NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
-        NavChrome.BOTTOM_TERMINAL, NavChrome.BOTTOM_EDITORIAL, NavChrome.PIP_BOY -> RoundedCornerShape(2.dp)
-        NavChrome.STARGATE_COMMAND -> ChamferedCornerShape(6.dp)
-        NavChrome.LCARS_SPLIT_FRAME -> RoundedCornerShape(topStart = 16.dp, topEnd = 8.dp, bottomStart = 8.dp, bottomEnd = 8.dp)
-        NavChrome.LIQUID_GLASS -> RoundedCornerShape(24.dp)
-        NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> RoundedCornerShape(14.dp)
-        NavChrome.PSP_XMB -> RoundedCornerShape(10.dp)
-        NavChrome.M3_EXPRESSIVE -> RoundedCornerShape(20.dp)
-        else -> RoundedCornerShape(pack.cornerMedium)
-    }
-
-    val containerColor = when (pack.navChrome) {
-        NavChrome.LCARS_SPLIT_FRAME -> Color.Black.copy(alpha = 0.88f)
-        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> cs.background.copy(alpha = 0.92f)
-        NavChrome.STARGATE_COMMAND -> cs.surfaceContainerLow.copy(alpha = 0.92f)
-        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> cs.surfaceContainer.copy(alpha = 0.96f)
-        NavChrome.LIQUID_GLASS -> cs.surfaceContainerHigh.copy(alpha = 0.76f)
-        NavChrome.FRUTIGER_AERO -> cs.surfaceContainerHigh.copy(alpha = 0.84f)
-        NavChrome.PSP_XMB -> cs.surfaceContainerLow.copy(alpha = 0.80f)
-        NavChrome.MAC_AQUA -> cs.surface.copy(alpha = 0.94f)
-        NavChrome.ORBITAL_HUD, NavChrome.M3_EXPRESSIVE -> cs.surfaceContainerHigh.copy(alpha = 0.90f)
-        else -> cs.surfaceContainer.copy(alpha = 0.90f)
-    }
-
-    val border: BorderStroke = when (pack.navChrome) {
-        NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> BorderStroke(1.25.dp, if (inputFocused) cs.primary else cs.primary.copy(alpha = 0.65f))
-        NavChrome.STARGATE_COMMAND -> BorderStroke(1.25.dp, if (inputFocused) cs.primary else cs.primary.copy(alpha = 0.55f))
-        NavChrome.LCARS_SPLIT_FRAME -> BorderStroke(1.5.dp, if (inputFocused) cs.primary else cs.secondary.copy(alpha = 0.7f))
-        NavChrome.LIQUID_GLASS -> BorderStroke(1.dp, if (inputFocused) cs.primary else Color.White.copy(alpha = 0.28f))
-        NavChrome.FRUTIGER_AERO -> BorderStroke(1.dp, if (inputFocused) cs.primary else Color.White.copy(alpha = 0.42f))
-        NavChrome.PSP_XMB -> BorderStroke(1.dp, if (inputFocused) cs.primary else cs.primary.copy(alpha = 0.32f))
-        NavChrome.MAC_AQUA -> BorderStroke(1.dp, if (inputFocused) cs.primary else cs.outlineVariant)
-        NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> BorderStroke(0.5.dp, Color.Transparent)
-        NavChrome.ORBITAL_HUD, NavChrome.M3_EXPRESSIVE -> BorderStroke(1.dp, if (inputFocused) cs.primary else cs.primary.copy(alpha = 0.45f))
-        else -> BorderStroke(1.dp, if (inputFocused) cs.primary else cs.outlineVariant.copy(alpha = 0.75f))
     }
 
     val scope = rememberCoroutineScope()
@@ -549,6 +518,10 @@ fun WorldChatBar(
                 onOpenFullChat = {
                     focusManager.clearFocus()
                     onOpenFullChat()
+                },
+                onLinkClick = { uri, sender ->
+                    focusManager.clearFocus()
+                    host.handleViewerUri(uri, sourceLabel = sender)
                 },
             )
         }
@@ -613,7 +586,7 @@ fun WorldChatBar(
                 Box(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .clickable(role = Role.Button) {
                             performHaptic(HapticEffect.CHIP_TAP)
                             range = range.next()
@@ -626,7 +599,7 @@ fun WorldChatBar(
                     contentAlignment = Alignment.Center,
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         color = rangeAccent,
                         contentColor = rangeOnAccent,
                     ) {
@@ -673,7 +646,22 @@ fun WorldChatBar(
                             .fillMaxWidth()
                             .focusRequester(focusRequester)
                             .worldTextInputFocus(host.worldInput)
-                            .onFocusChanged { inputFocused = it.isFocused }
+                            .onPreviewKeyEvent { keyEvent ->
+                                if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
+                                    focusManager.clearFocus()
+                                    onDismissed()
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                            .onFocusChanged { focusState ->
+                                val wasFocused = inputFocused
+                                inputFocused = focusState.isFocused
+                                if (wasFocused && !focusState.isFocused) {
+                                    onDismissed()
+                                }
+                            }
                             .semantics {
                                 contentDescription = range.placeholder
                             }
@@ -708,6 +696,7 @@ private fun WorldChatMiniFeed(
     border: BorderStroke,
     shape: Shape,
     onOpenFullChat: () -> Unit,
+    onLinkClick: (uri: String, sender: String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
@@ -740,11 +729,12 @@ private fun WorldChatMiniFeed(
                     fontWeight = FontWeight.SemiBold,
                     color = cs.primary,
                 )
-                TextButton(
+                ThemedButton(
                     onClick = onOpenFullChat,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("world_chat_open_full"),
+                    variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(stringResource(R.string.world_world_chat_bar_full_chat), style = MaterialTheme.typography.labelMedium)
                     Spacer(Modifier.width(4.dp))
@@ -786,13 +776,15 @@ private fun WorldChatMiniFeed(
                                 color = if (entry.outgoing) cs.primary else cs.tertiary,
                                 maxLines = 1,
                             )
-                            Text(
-                                text = body,
+                            LinkifiedMessageText(
+                                messageId = entry.id,
+                                rawText = body,
+                                onLinkClick = { uri -> onLinkClick(uri, sender) },
+                                modifier = Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurface,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
