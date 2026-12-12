@@ -20,12 +20,12 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Ray3
 import app.linkpoint.core.scene.StereoConfig
 import app.linkpoint.core.scene.Vec3
-import kotlin.math.sin
-import kotlin.math.cos
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.cos
+import kotlin.math.sin
 
 class SceneDiagnosticsTest {
 
@@ -634,12 +634,17 @@ class SceneDiagnosticsTest {
         rig.mode = CameraMode.ORBIT
         rig.pitch = 0.2f
         rig.orbit(deltaYaw = 0f, deltaPitch = 0.1f)
-        assertEquals(0.3f, rig.pitch, 1e-4f)
+        assertEquals(0.1f, rig.pitch, 1e-4f)
 
-        rig.orbit(deltaYaw = 0f, deltaPitch = -5.0f)
+        rig.orbit(deltaYaw = 0f, deltaPitch = 5.0f)
         assertEquals(-0.45f, rig.pitch, 1e-4f)
 
+        rig.orbit(deltaYaw = 0f, deltaPitch = -5.0f)
+        assertEquals(1.42f, rig.pitch, 1e-4f)
+
         rig.mode = CameraMode.MOUSELOOK
+        assertEquals(-1.2f, rig.pitch, 1e-4f)
+
         rig.orbit(deltaYaw = 0f, deltaPitch = -5.0f)
         assertEquals(-1.42f, rig.pitch, 1e-4f)
 

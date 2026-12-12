@@ -481,4 +481,29 @@ class AvatarSitHandshakeTest {
         assertNull(rig.sitFrameOrigin)
         assertNull(rig.sitFrameRotation)
     }
+
+    @Test
+    fun applySitCameraForceMouselookPreservesLookDirectionAndIsIdempotent() {
+        val avatarPos = Vec3(100f, 100f, 25f)
+        val rig = CameraRig()
+        rig.mode = CameraMode.ORBIT
+        rig.pitch = 0.32f
+
+        val orbitPose = rig.resolveMono(avatarPos)
+        assertTrue("ORBIT pitch 0.32f should look downward", (orbitPose.center - orbitPose.eye).z < 0f)
+
+        rig.applySitCamera(Vec3.ZERO, Vec3.ZERO, forceMouselook = true)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(-0.32f, rig.pitch, 1e-4f)
+        val mouselookPose = rig.resolveMono(avatarPos)
+        assertTrue(
+            "Forced mouselook from ORBIT must preserve downward look direction",
+            (mouselookPose.center - mouselookPose.eye).z < 0f,
+        )
+
+        // Calling applySitCamera(forceMouselook = true) again when already in MOUSELOOK must not flip pitch again.
+        rig.applySitCamera(Vec3.ZERO, Vec3.ZERO, forceMouselook = true)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(-0.32f, rig.pitch, 1e-4f)
+    }
 }

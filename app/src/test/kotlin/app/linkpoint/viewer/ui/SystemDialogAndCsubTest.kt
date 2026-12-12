@@ -7,9 +7,11 @@ import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.core.net.TelemetryEntry
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -197,40 +199,158 @@ class SystemDialogAndCsubTest {
     }
 
     @Test
-    fun `csub registry tracks active sub-views across screens, rejects unknown ids, and resets cleanly`() {
+    fun `csub registry covers all 21 canonical screens plus build, tracks active sub-views, rejects unknown ids, and resets cleanly`() {
+        assertEquals(21, ScreenSubViewRegistry.CANONICAL_SCREENS.size)
+        for (screen in ScreenSubViewRegistry.CANONICAL_SCREENS) {
+            val entries = ScreenSubViewRegistry.CSUB[screen]
+            assertTrue("Canonical screen $screen must be registered in CSUB", !entries.isNullOrEmpty())
+        }
+        assertTrue(
+            "Android BUILD screen must remain registered in CSUB",
+            !ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_BUILD].isNullOrEmpty(),
+        )
+
         val registry = ScreenSubViewRegistry()
 
         assertEquals("local", registry.activeSubView(ScreenSubViewRegistry.SCREEN_CHAT))
         assertEquals("all", registry.activeSubView(ScreenSubViewRegistry.SCREEN_PEOPLE))
-        assertEquals("nearby", registry.activeSubView(ScreenSubViewRegistry.SCREEN_RADAR))
+        assertEquals("avatar", registry.activeSubView(ScreenSubViewRegistry.SCREEN_RADAR))
+        assertEquals("world", registry.activeSubView(ScreenSubViewRegistry.SCREEN_MAP))
         assertEquals("cam", registry.activeSubView(ScreenSubViewRegistry.SCREEN_WORLD))
         assertEquals("outfits", registry.activeSubView(ScreenSubViewRegistry.SCREEN_OUTFITS))
+        assertEquals("status", registry.activeSubView(ScreenSubViewRegistry.SCREEN_OFFLINE_GRID))
+        assertEquals("all", registry.activeSubView(ScreenSubViewRegistry.SCREEN_GRID_CONSOLE))
         assertEquals("create", registry.activeSubView(ScreenSubViewRegistry.SCREEN_BUILD))
 
-        registry.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
-        registry.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "shape")
-        registry.select(ScreenSubViewRegistry.SCREEN_WORLD, "gfx")
-        assertEquals("group", registry.activeSubViews.value[ScreenSubViewRegistry.SCREEN_CHAT])
-        assertEquals("shape", registry.activeSubViews.value[ScreenSubViewRegistry.SCREEN_OUTFITS])
-        assertEquals("gfx", registry.activeSubViews.value[ScreenSubViewRegistry.SCREEN_WORLD])
-
-        // Unknown sub-view id for a registered screen is ignored.
-        registry.select(ScreenSubViewRegistry.SCREEN_CHAT, "nonexistent")
-        assertEquals("group", registry.activeSubView(ScreenSubViewRegistry.SCREEN_CHAT))
+        // Every entry across all registered screens can be selected cleanly.
+        for ((screen, entries) in ScreenSubViewRegistry.CSUB) {
+            for (entry in entries) {
+                registry.select(screen, entry.id)
+                assertEquals(entry.id, registry.activeSubView(screen))
+            }
+            // Unknown sub-view id is ignored without altering state.
+            val before = registry.activeSubView(screen)
+            registry.select(screen, "nonexistent_subview_id")
+            assertEquals(before, registry.activeSubView(screen))
+        }
 
         registry.reset()
         assertEquals("local", registry.activeSubView(ScreenSubViewRegistry.SCREEN_CHAT))
+        assertEquals("avatar", registry.activeSubView(ScreenSubViewRegistry.SCREEN_RADAR))
+        assertEquals("world", registry.activeSubView(ScreenSubViewRegistry.SCREEN_MAP))
         assertEquals("outfits", registry.activeSubView(ScreenSubViewRegistry.SCREEN_OUTFITS))
+        assertEquals("status", registry.activeSubView(ScreenSubViewRegistry.SCREEN_OFFLINE_GRID))
+        assertEquals("all", registry.activeSubView(ScreenSubViewRegistry.SCREEN_GRID_CONSOLE))
         assertEquals("cam", registry.activeSubView(ScreenSubViewRegistry.SCREEN_WORLD))
     }
 
     @Test
-    fun `root, notification center, and migrated screens wire unified sheet host and csub sub-view bar`() {
+    fun `resolveSubViewKey maps destinations, more subscreens, world tools, and people hub tabs consistently`() {
+        assertEquals(ScreenSubViewRegistry.SCREEN_CHAT, resolveSubViewKey(NavDestination.CHAT, null, null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_MAP, resolveSubViewKey(NavDestination.MAP, null, null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_RADAR, resolveSubViewKey(NavDestination.RADAR, null, null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_INVENTORY, resolveSubViewKey(NavDestination.INVENTORY, null, null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_OUTFITS, resolveSubViewKey(NavDestination.OUTFITS, null, null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_OBJECTS, resolveSubViewKey(NavDestination.OBJECTS, null, null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_PARCEL, resolveSubViewKey(NavDestination.PARCEL, null, null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_TRANSACTIONS, resolveSubViewKey(NavDestination.TRANSACTIONS, null, null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_MUTE_LIST, resolveSubViewKey(NavDestination.MUTE_LIST, null, null))
+
+        // World tool routing
+        assertEquals(ScreenSubViewRegistry.SCREEN_WORLD, resolveSubViewKey(NavDestination.WORLD, null, null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_BUILD, resolveSubViewKey(NavDestination.WORLD, null, "BUILD_STUDIO"))
+
+        // People hub active tab routing
+        assertEquals(ScreenSubViewRegistry.SCREEN_PEOPLE, resolveSubViewKey(NavDestination.FRIENDS, null, null, null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_PEOPLE, resolveSubViewKey(NavDestination.FRIENDS, null, null, PeopleHubTab.FRIENDS.name))
+        assertEquals(ScreenSubViewRegistry.SCREEN_RADAR, resolveSubViewKey(NavDestination.FRIENDS, null, null, PeopleHubTab.NEARBY.name))
+        assertEquals(ScreenSubViewRegistry.SCREEN_GROUPS, resolveSubViewKey(NavDestination.FRIENDS, null, null, PeopleHubTab.GROUPS.name))
+
+        // More subscreen routing
+        assertEquals(ScreenSubViewRegistry.SCREEN_OFFLINE_GRID, resolveSubViewKey(NavDestination.MORE, "OFFLINE_GRID", null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_GRID_CONSOLE, resolveSubViewKey(NavDestination.MORE, "GRID_CONSOLE", null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_OUTFITS, resolveSubViewKey(NavDestination.MORE, "OUTFITS", null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_INVENTORY, resolveSubViewKey(NavDestination.MORE, "INVENTORY", null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_SEARCH, resolveSubViewKey(NavDestination.MORE, "GRID_SEARCH", null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_OBJECTS, resolveSubViewKey(NavDestination.MORE, "AREA_SEARCH", null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_PARCEL, resolveSubViewKey(NavDestination.MORE, "PARCEL", null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_TRANSACTIONS, resolveSubViewKey(NavDestination.MORE, "TRANSACTIONS", null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_TELEPORT, resolveSubViewKey(NavDestination.MORE, "TELEPORT", null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_MUTE_LIST, resolveSubViewKey(NavDestination.MORE, "BLOCKED", null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_SETTINGS, resolveSubViewKey(NavDestination.MORE, "SETTINGS", null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_DIAGNOSTICS, resolveSubViewKey(NavDestination.MORE, "DIAGNOSTICS", null))
+        assertNull(resolveSubViewKey(NavDestination.MORE, null, null))
+    }
+
+    @Test
+    fun `radar elevation logic computes delta meters, formats badges, and derives compass bearings`() {
+        assertEquals(14, RadarElevationLogic.computeElevationDeltaMeters(36.2f, 22.0f))
+        assertEquals(-5, RadarElevationLogic.computeElevationDeltaMeters(17.1f, 22.0f))
+        assertEquals(0, RadarElevationLogic.computeElevationDeltaMeters(22.2f, 22.0f))
+
+        assertEquals("+14m", RadarElevationLogic.formatElevationDelta(14))
+        assertEquals("-5m", RadarElevationLogic.formatElevationDelta(-5))
+        assertEquals("LEVEL", RadarElevationLogic.formatElevationDelta(0))
+
+        assertEquals("N", RadarElevationLogic.computeCompassBearing(0f, 10f))
+        assertEquals("E", RadarElevationLogic.computeCompassBearing(10f, 0f))
+        assertEquals("S", RadarElevationLogic.computeCompassBearing(0f, -10f))
+        assertEquals("W", RadarElevationLogic.computeCompassBearing(-10f, 0f))
+        assertEquals("NE", RadarElevationLogic.computeCompassBearing(10f, 10f))
+    }
+
+    @Test
+    fun `grid console logic classifies severities, summarizes counts, filters all vs errors, and formats export`() {
+        val info = TelemetryEntry(
+            timestamp = "12:00:01",
+            category = "NET",
+            code = "CONNECTED",
+            message = "Circuit established",
+        )
+        val warn = TelemetryEntry(
+            timestamp = "12:00:02",
+            category = "NET",
+            code = "RETRY_SCHEDULED",
+            message = "Retrying UDP handshake",
+        )
+        val error = TelemetryEntry(
+            timestamp = "12:00:03",
+            category = "ERROR",
+            code = "CAPS_FAIL",
+            message = "Seed capability failed",
+            details = mapOf("status" to "503"),
+        )
+        val logs = listOf(info, warn, error)
+
+        assertEquals(GridConsoleSeverity.INFO, GridConsoleLogic.classifySeverity(info))
+        assertEquals(GridConsoleSeverity.WARN, GridConsoleLogic.classifySeverity(warn))
+        assertEquals(GridConsoleSeverity.ERROR, GridConsoleLogic.classifySeverity(error))
+
+        val summary = GridConsoleLogic.summarize(logs)
+        assertEquals(3, summary.entries)
+        assertEquals(1, summary.warnings)
+        assertEquals(1, summary.errors)
+
+        assertEquals(3, GridConsoleLogic.filterLogs(logs, "all", "").size)
+        assertEquals(listOf(error), GridConsoleLogic.filterLogs(logs, "errors", ""))
+        assertEquals(listOf(warn), GridConsoleLogic.filterLogs(logs, "all", "handshake"))
+        assertEquals(listOf(error), GridConsoleLogic.filterLogs(logs, "errors", "503"))
+        assertTrue(GridConsoleLogic.filterLogs(logs, "errors", "handshake").isEmpty())
+
+        val exported = GridConsoleLogic.formatLogsForExport(listOf(info, error))
+        assertTrue(exported.contains("[12:00:01] [INFO] [CONNECTED] Circuit established"))
+        assertTrue(exported.contains("[12:00:03] [ERROR] [CAPS_FAIL] Seed capability failed"))
+    }
+
+    @Test
+    fun `root, notification center, and migrated screens wire unified shell csub bar and parity views`() {
         val root = readAppSource("app/linkpoint/viewer/ui/Root.kt")
         assertTrue("Root must mount SystemDialogSheetHost", root.contains("SystemDialogSheetHost("))
         assertTrue("Root must mount AutoPilotFloatingChip overlay", root.contains("AutoPilotFloatingChip("))
         assertTrue("Root must keep movableContentOf for viewport", root.contains("movableContentOf"))
         assertTrue("LcarsSplitFrameShell must render indented sub-segments", root.contains("lcars_subview_"))
+        assertTrue("Root must host unified ThemedSegmentedSubViewBar", root.contains("ThemedSegmentedSubViewBar("))
+        assertTrue("Root must share resolveSubViewKey helper", root.contains("resolveSubViewKey("))
         assertFalse("Root activeContent must not stack OffersBanner inline", root.contains("OffersBanner(host)"))
         assertFalse("Root activeContent must not stack ScriptPermissionBanner inline", root.contains("ScriptPermissionBanner(host)"))
         assertFalse("Root activeContent must not stack ScriptDialogCard inline", root.contains("ScriptDialogCard(host)"))
@@ -240,15 +360,29 @@ class SystemDialogAndCsubTest {
         assertTrue("NotificationCenterUi must wire TELEPORT HOME", notif.contains("host.session.teleportHome()"))
 
         val chat = readAppSource("app/linkpoint/viewer/ui/ChatScreen.kt")
-        assertTrue("ChatScreen must use ThemedSegmentedSubViewBar", chat.contains("ThemedSegmentedSubViewBar("))
+        assertFalse("ChatScreen must rely on shell-hosted ThemedSegmentedSubViewBar", chat.contains("ThemedSegmentedSubViewBar("))
 
         val outfits = readAppSource("app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
-        assertTrue("OutfitsAppearanceScreen must use ThemedSegmentedSubViewBar", outfits.contains("ThemedSegmentedSubViewBar("))
+        assertFalse("OutfitsAppearanceScreen must rely on shell-hosted ThemedSegmentedSubViewBar", outfits.contains("ThemedSegmentedSubViewBar("))
 
         val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt")
         assertTrue("BuildStudioSheet must use ThemedSegmentedSubViewBar", buildStudio.contains("ThemedSegmentedSubViewBar("))
 
         val people = readAppSource("app/linkpoint/viewer/ui/PeopleScreens.kt")
-        assertTrue("PeopleScreens must use ThemedSegmentedSubViewBar", people.contains("ThemedSegmentedSubViewBar("))
+        assertTrue("PeopleHubScreen must use ThemedSegmentedSubViewBar", people.contains("ThemedSegmentedSubViewBar("))
+        assertFalse("PeopleScreens must not use raw SecondaryScrollableTabRow", people.contains("SecondaryScrollableTabRow"))
+        assertTrue("RadarScreen must render RadarElevationBadge", people.contains("RadarElevationBadge("))
+        assertTrue("RadarScreen must wire SCREEN_RADAR", people.contains("ScreenSubViewRegistry.SCREEN_RADAR"))
+
+        val map = readAppSource("app/linkpoint/viewer/ui/MapScreen.kt")
+        assertTrue("MapScreen must wire SCREEN_MAP", map.contains("ScreenSubViewRegistry.SCREEN_MAP"))
+        assertTrue("MapScreen must render mini view", map.contains("map_mini_view"))
+        assertTrue("MapScreen must render world view", map.contains("map_world_view"))
+
+        val destinations = readAppSource("app/linkpoint/viewer/ui/DestinationScreens.kt")
+        assertTrue("OfflineGridScreen must wire SCREEN_OFFLINE_GRID", destinations.contains("ScreenSubViewRegistry.SCREEN_OFFLINE_GRID"))
+        assertTrue("GridConsoleScreen must wire SCREEN_GRID_CONSOLE", destinations.contains("ScreenSubViewRegistry.SCREEN_GRID_CONSOLE"))
+        assertTrue("GridConsoleScreen must provide download action", destinations.contains("grid_console_download_button"))
+        assertTrue("GridConsoleScreen must provide clear action", destinations.contains("grid_console_clear_button"))
     }
 }
