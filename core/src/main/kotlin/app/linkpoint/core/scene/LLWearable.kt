@@ -411,20 +411,20 @@ data class LLWearable(
     /** Read the normalized `0f..1f` slider value for [spec] from [parameters], falling back to [ShapeSliderSpec.defaultNormalized]. */
     fun readSliderNormalized(spec: ShapeSliderSpec): Float {
         val raw = parameters[spec.id] ?: return spec.defaultNormalized
-        val span = spec.maxValue - spec.minValue
-        if (span <= 0f) return spec.defaultNormalized
-        return ((raw - spec.minValue) / span).coerceIn(0f, 1f)
+        val span = spec.valueMax - spec.valueMin
+        if (span <= 0f || !raw.isFinite()) return spec.defaultNormalized
+        return ((raw - spec.valueMin) / span).coerceIn(0f, 1f)
     }
 
     /** Return a copy with [spec] updated from a normalized `0f..1f` slider value. */
     fun withSliderNormalized(spec: ShapeSliderSpec, normalized: Float): LLWearable {
         val clamped = normalized.coerceIn(0f, 1f)
-        val raw = spec.minValue + clamped * (spec.maxValue - spec.minValue)
+        val raw = spec.valueMin + clamped * (spec.valueMax - spec.valueMin)
         return withParameter(spec.id, raw)
     }
 
     /**
-     * Apply all known slider parameters from this wearable onto a 218-byte `AvatarAppearance.visualParams`
+     * Apply all known slider parameters from this wearable onto a 249-byte `AvatarAppearance.visualParams`
      * array for live local preview and `AgentSetAppearance` sync.
      */
     fun applyToVisualParams(base: ByteArray): ByteArray {
@@ -435,10 +435,15 @@ data class LLWearable(
                 base.copyInto(dst, endIndex = minOf(base.size, dst.size))
             }
         }
+        val type = wearableType ?: return out
         for ((paramId, rawValue) in parameters) {
-            val spec = VisualParams.SLIDER_BY_ID[paramId] ?: continue
-            val span = spec.maxValue - spec.minValue
-            val normalized = if (span > 0f) ((rawValue - spec.minValue) / span).coerceIn(0f, 1f) else spec.defaultNormalized
+            val spec = VisualParams.sliderFor(type, paramId) ?: continue
+            val span = spec.valueMax - spec.valueMin
+            val normalized = if (span > 0f && rawValue.isFinite()) {
+                ((rawValue - spec.valueMin) / span).coerceIn(0f, 1f)
+            } else {
+                spec.defaultNormalized
+            }
             if (spec.paramIndex in out.indices) {
                 out[spec.paramIndex] = (normalized * 255f).toInt().coerceIn(0, 255).toByte()
             }
@@ -503,7 +508,7 @@ data class LLWearable(
                 } else {
                     spec.defaultNormalized
                 }
-                params[spec.id] = spec.minValue + normalized * (spec.maxValue - spec.minValue)
+                params[spec.id] = spec.valueMin + normalized * (spec.valueMax - spec.valueMin)
             }
             return LLWearable(
                 version = FORMAT_VERSION,
