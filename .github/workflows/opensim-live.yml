@@ -136,14 +136,14 @@ jobs:
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
 
       - name: Cache OpenSim 0.9.3.0 distribution
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/linkpoint-opensim/opensim-0.9.3.0.zip
           key: opensim-dist-0.9.3.0-r04ca1d9-e224f9bb
 
       - name: Cache big real-world OAR archive
         if: needs.changes.outputs.big_oar == 'true'
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz
           key: opensim-big-oar-furniture-vault-497ff7cb
