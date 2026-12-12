@@ -23,29 +23,18 @@ class WorldGesturesSourceTest {
     fun worldScreenHasThemedGesturesChipOpeningGesturesTool() {
         val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
 
-        assertTrue("ActiveWorldTool must include GESTURES", world.contains("GESTURES"))
         assertTrue(
-            "3D HUD cockpit must expose a Gestures chip",
-            world.contains("label = \"Gestures\""),
+            "World Tools sheet must expose a Gestures deep link",
+            world.contains("world_tools_more_gestures"),
         )
         assertTrue(
-            "Gestures chip must carry the world_gestures_chip testTag",
+            "Gestures pill must carry the world_gestures_chip testTag",
             world.contains("testTag(\"world_gestures_chip\")"),
         )
         assertTrue(
-            "Gestures chip must toggle the GESTURES tool",
-            world.contains("activeTool == ActiveWorldTool.GESTURES"),
+            "Gestures pill must route to the canonical MoreScreen GESTURES destination",
+            world.contains("onOpenMoreDestination(\"GESTURES\")"),
         )
-        assertTrue(
-            "GESTURES tool must render the quick-play sheet",
-            world.contains("ActiveWorldTool.GESTURES -> WorldGesturesSheet("),
-        )
-
-        // The chip must be a ThemedHudChip (the same theme-adapted pill/tile used by the
-        // rest of the cockpit) — not a raw Material button that would ignore the style.
-        val chipIdx = world.indexOf("testTag(\"world_gestures_chip\")")
-        val chipBlockStart = world.lastIndexOf("ThemedHudChip(", chipIdx)
-        assertTrue("Gestures chip must be a ThemedHudChip", chipBlockStart >= 0 && chipIdx - chipBlockStart < 700)
     }
 
     @Test

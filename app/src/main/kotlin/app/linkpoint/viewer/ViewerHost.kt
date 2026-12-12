@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.os.Build
 import android.os.StatFs
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.tools.RlvaEngine
@@ -65,9 +66,12 @@ import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.LoadUrlValidationResult
+import app.linkpoint.core.model.LoadUrlValidator
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.model.ViewerNotice
@@ -76,6 +80,7 @@ import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.core.net.EndpointPolicy
@@ -125,6 +130,7 @@ import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.StreamingCacheController
+import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
@@ -153,17 +159,66 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.random.Random
+
+/**
+ * Bounded exponential backoff with randomized jitter (3s base, doubling up to 60s, +/-20% jitter
+ * across 10 attempts) and immediate wake on connectivity restoration or network handover.
+ */
+internal object ReconnectBackoff {
+    const val MAX_ATTEMPTS = 10
+    const val BASE_DELAY_MS = 3_000L
+    const val MAX_DELAY_MS = 60_000L
+    const val JITTER_FRACTION = 0.20
+
+    fun computeDelayMs(attempt: Int, randomUnit: Double = Random.nextDouble()): Long {
+        val safeAttempt = attempt.coerceIn(0, 20)
+        val raw = BASE_DELAY_MS * (1L shl safeAttempt)
+        val capped = raw.coerceAtMost(MAX_DELAY_MS)
+        val clampedUnit = randomUnit.coerceIn(0.0, 1.0)
+        val factor = (1.0 - JITTER_FRACTION) + (2.0 * JITTER_FRACTION * clampedUnit)
+        return (capped * factor).toLong().coerceAtLeast(1L)
+    }
+
+    /**
+     * Suspends for up to [delayMs], returning early if [wakeSignal] emits or
+     * [networkMonitor.networkGeneration] advances while online.
+     *
+     * @return `true` if woken early by connectivity recovery/handover, `false` if the delay elapsed.
+     */
+    suspend fun awaitBackoffOrWake(
+        delayMs: Long,
+        networkMonitor: NetworkMonitor,
+        wakeSignal: Flow<Unit>,
+    ): Boolean {
+        if (delayMs <= 0L) return false
+        val startGen = networkMonitor.networkGeneration.value
+        val woken = withTimeoutOrNull(delayMs) {
+            merge(
+                wakeSignal,
+                networkMonitor.networkGeneration
+                    .filter { it > startGen && networkMonitor.isOnline.value }
+                    .map { Unit },
+            ).first()
+            true
+        }
+        return woken == true
+    }
+}
 
 internal const val LOCAL_GRID_START_TIMEOUT_MS = 10_000L
 
@@ -290,7 +345,8 @@ class ScreenSubViewRegistry(
             SCREEN_OUTFITS to listOf(
                 SubViewEntry(id = "outfits", label = "Outfits", shortLabel = "WORN", code = "01"),
                 SubViewEntry(id = "shape", label = "Body Shape", shortLabel = "SHP", code = "02"),
-                SubViewEntry(id = "studio", label = "Shape Studio", shortLabel = "STD", code = "03"),
+                SubViewEntry(id = "appearance", label = "Appearance", shortLabel = "APP", code = "03"),
+                SubViewEntry(id = "studio", label = "Shape Studio", shortLabel = "STD", code = "04"),
             ),
             SCREEN_BUILD to listOf(
                 SubViewEntry(id = "create", label = "Create", shortLabel = "NEW", code = "01"),
@@ -448,6 +504,7 @@ class ViewerHost(
         assetDiskCache = caches.meshesAssets,
         networkMonitor = networkMonitor,
         errorRecoveryManager = errorRecoveryManager,
+        monotonicClock = SystemClock::elapsedRealtime,
         endpointPolicy = endpointPolicy,
         initialDisplayNameFormat = prefs.displayNameFormat,
     )
@@ -569,6 +626,29 @@ class ViewerHost(
         notificationPresentation.openWebLinkCaution(record)
     }
 
+    fun openWebLinkCaution(url: String, senderName: String? = null, body: String = "") {
+        val validation = LoadUrlValidator.validate(url)
+        val resolvedUrl = (validation as? LoadUrlValidationResult.Valid)?.url ?: url.trim()
+        val resolvedHost = (validation as? LoadUrlValidationResult.Valid)?.host
+        val cleanSender = senderName?.trim().orEmpty()
+        openWebLinkCaution(
+            NotificationRecord(
+                id = "chat_link_${System.nanoTime()}",
+                category = NotificationCategory.LINKS,
+                kind = NotificationKind.WEB_LINK,
+                title = "Web link in chat",
+                subtitle = cleanSender,
+                body = body,
+                timestampMs = System.currentTimeMillis(),
+                status = NotificationStatus.READ,
+                requiresCaution = true,
+                url = resolvedUrl,
+                host = resolvedHost,
+                senderName = cleanSender.takeIf { it.isNotEmpty() },
+            ),
+        )
+    }
+
     fun dismissWebLinkCaution(markRead: Boolean = true) {
         notificationPresentation.dismissWebLinkCaution(markRead = markRead)
     }
@@ -586,6 +666,7 @@ class ViewerHost(
     val contacts = MutableStateFlow(prefs.loadContacts())
     val movementControlStyle = MutableStateFlow(prefs.movementControlStyle)
     val joystickHorizontalMode = MutableStateFlow(prefs.joystickHorizontalMode)
+    val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
     val chatLogsEnabled = MutableStateFlow(prefs.chatLogsEnabled)
     val chatLogStore = ChatLogStore(File(app.filesDir, "chat_logs"))
     private val aoController = ClientAoController()
@@ -692,6 +773,7 @@ class ViewerHost(
         session.setAppForeground(inForeground)
         chatNotifications.setAppInForeground(inForeground)
         bugReporter.recordBreadcrumb("lifecycle", if (inForeground) "App entered foreground" else "App moved to background")
+        session.setForeground(inForeground)
         if (inForeground) {
             backgroundNotifications.onAppForegrounded()
             if (session.state.value != ConnectionState.DISCONNECTED) {
@@ -767,6 +849,10 @@ class ViewerHost(
     private val autoReconnectController = AutoReconnectController(
         scope = scope,
         networkMonitor = networkMonitor,
+        maxAttempts = ReconnectBackoff.MAX_ATTEMPTS,
+        baseDelayMs = ReconnectBackoff.BASE_DELAY_MS,
+        maxDelayMs = ReconnectBackoff.MAX_DELAY_MS,
+        delayCalculator = { attempt -> ReconnectBackoff.computeDelayMs(attempt - 1) },
     )
     /** Observable bounded exponential-backoff auto-reconnect state for UI banners and ViewerService. */
     val autoReconnectState: StateFlow<AutoReconnectState> = autoReconnectController.state
@@ -1031,6 +1117,7 @@ class ViewerHost(
         }
         backgroundNotifications.start()
         startBackgroundMessageNotifications()
+        bindForegroundLifecycle(scope, appInForeground, session)
         scope.launch {
             session.state.collect { st ->
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
@@ -3645,6 +3732,11 @@ class ViewerHost(
         joystickHorizontalMode.value = mode
     }
 
+    fun setThumbstickPlacement(placement: ThumbstickPlacement) {
+        prefs.thumbstickPlacement = placement
+        thumbstickPlacement.value = placement
+    }
+
     // ---- Presence (Online / Away / Busy & Auto-Response) ---------------------------------------
 
     fun setPresenceStatus(status: PresenceStatus) {
@@ -4215,6 +4307,20 @@ class ViewerHost(
             "inventory",
             "Delivery ($status): $itemCount x $name from $from",
         )
+    }
+}
+
+/**
+ * Propagates [appInForeground] changes from [ViewerHost] into [ViewerSession.setForeground].
+ * Extracted as an internal top-level helper so pure-JVM tests can verify the exact wiring.
+ */
+internal fun bindForegroundLifecycle(
+    scope: CoroutineScope,
+    appInForeground: StateFlow<Boolean>,
+    session: ViewerSession,
+): kotlinx.coroutines.Job = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+    appInForeground.collect { inForeground ->
+        session.setForeground(inForeground)
     }
 }
 

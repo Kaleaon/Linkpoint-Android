@@ -378,6 +378,12 @@ sealed class Incoming {
         val transactionId: UUID,
         val success: Boolean,
     ) : Incoming()
+    /** AssetUploadComplete (Low 334): legacy UDP confirmation of an uploaded asset payload. */
+    data class AssetUploadComplete(
+        val assetId: UUID,
+        val assetType: Int,
+        val success: Boolean,
+    ) : Incoming()
     /** InventoryDescendents (Low 278): UDP reply to FetchInventoryDescendents with folder children. */
     data class InventoryDescendents(
         val folderId: UUID,
@@ -1424,6 +1430,28 @@ object Messages {
             .u8(wearableType and 0xFF)
             .str1(truncateUtf8Bytes(name, 254))
             .str1(truncateUtf8Bytes(description, 254))
+            .toByteArray(),
+        true,
+    )
+
+    /**
+     * Legacy UDP `AssetUploadRequest` (Low 333) for OpenSim or regions without `UpdateAgentInventory`.
+     * Encodes `AssetBlock { TransactionID, Type (S8), Tempfile, StoreLocal, AssetData (Variable 2) }`.
+     */
+    fun assetUploadRequest(
+        transactionId: UUID,
+        assetType: Int,
+        assetData: ByteArray,
+        tempfile: Boolean = false,
+        storeLocal: Boolean = false,
+    ): Outgoing = Outgoing(
+        Msg.AssetUploadRequest,
+        WireWriter()
+            .uuid(transactionId)
+            .u8(assetType and 0xFF)
+            .bool(tempfile)
+            .bool(storeLocal)
+            .bin2(assetData)
             .toByteArray(),
         true,
     )
@@ -3857,6 +3885,11 @@ object Messages {
                 }
                 Incoming.AgentWearablesUpdate(aid, sid, serial, wearables)
             }
+            Msg.AssetUploadComplete -> Incoming.AssetUploadComplete(
+                assetId = r.uuid(),
+                assetType = r.s8(),
+                success = r.bool(),
+            )
             Msg.RebakeAvatarTextures -> {
                 Incoming.RebakeAvatarTextures(textureId = r.uuid())
             }
