@@ -2,10 +2,12 @@
 # Shared repository guardrail check for Linkpoint-Android:
 #   1. Verifies file existence, on-disk execute permissions, and Git index mode 100755
 #      for all required executable scripts/hooks (including .githooks/pre-push).
-#   2. Runs the GitHub Actions SHA-pinning check (tools/ci/check_pinned_actions.sh).
-#   3. Validates .github/dependabot.yml schema, no Gradle wildcard "*" catch-all group,
+#   2. Verifies Gradle wrapper distributionSha256Sum (gradle-wrapper.properties) and
+#      gradle-wrapper.jar SHA-256 checksums.
+#   3. Runs the GitHub Actions SHA-pinning check (tools/ci/check_pinned_actions.sh).
+#   4. Validates .github/dependabot.yml schema, no Gradle wildcard "*" catch-all group,
 #      minor/patch-only grouping, and isolation of high-risk toolchain updates.
-#   4. Validates .github/rulesets/main-protection.json schema, enforcement, no admin
+#   5. Validates .github/rulesets/main-protection.json schema, enforcement, no admin
 #      bypass, strict up-to-date checks, and exact match against CI job names.
 
 set -euo pipefail
@@ -77,6 +79,53 @@ if [ "$violations" -gt 0 ]; then
 fi
 
 echo "[check_repo_guardrails] OK: all ${#REQUIRED_EXECUTABLES[@]} required files exist, are executable on disk, and have git index mode 100755."
+
+# Verify Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 before invoking ./gradlew.
+EXPECTED_DIST_SHA256="4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b"
+EXPECTED_WRAPPER_JAR_SHA256="621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8"
+WRAPPER_PROPS="gradle/wrapper/gradle-wrapper.properties"
+WRAPPER_JAR="gradle/wrapper/gradle-wrapper.jar"
+
+if [ ! -f "$WRAPPER_PROPS" ]; then
+    echo "check_repo_guardrails error: required file '$WRAPPER_PROPS' is missing." >&2
+    exit 1
+fi
+
+ACTUAL_DIST_SHA256="$(sed -nE 's/^[[:space:]]*distributionSha256Sum[[:space:]]*=[[:space:]]*([0-9a-fA-F]+)[[:space:]]*$/\1/p' "$WRAPPER_PROPS" | tr -d '\r' | tail -n 1)"
+if [ -z "$ACTUAL_DIST_SHA256" ]; then
+    echo "check_repo_guardrails error: '$WRAPPER_PROPS' is missing distributionSha256Sum." >&2
+    echo "Expected: distributionSha256Sum=$EXPECTED_DIST_SHA256" >&2
+    exit 1
+fi
+if [ "$ACTUAL_DIST_SHA256" != "$EXPECTED_DIST_SHA256" ]; then
+    echo "check_repo_guardrails error: '$WRAPPER_PROPS' distributionSha256Sum mismatch." >&2
+    echo "  actual:   $ACTUAL_DIST_SHA256" >&2
+    echo "  expected: $EXPECTED_DIST_SHA256" >&2
+    exit 1
+fi
+
+if [ ! -f "$WRAPPER_JAR" ]; then
+    echo "check_repo_guardrails error: required file '$WRAPPER_JAR' is missing." >&2
+    exit 1
+fi
+
+if command -v sha256sum >/dev/null 2>&1; then
+    ACTUAL_WRAPPER_JAR_SHA256="$(sha256sum "$WRAPPER_JAR" | awk '{print $1}')"
+elif command -v shasum >/dev/null 2>&1; then
+    ACTUAL_WRAPPER_JAR_SHA256="$(shasum -a 256 "$WRAPPER_JAR" | awk '{print $1}')"
+else
+    echo "check_repo_guardrails error: neither sha256sum nor shasum is available to verify '$WRAPPER_JAR'." >&2
+    exit 1
+fi
+
+if [ "$ACTUAL_WRAPPER_JAR_SHA256" != "$EXPECTED_WRAPPER_JAR_SHA256" ]; then
+    echo "check_repo_guardrails error: '$WRAPPER_JAR' SHA-256 mismatch." >&2
+    echo "  actual:   $ACTUAL_WRAPPER_JAR_SHA256" >&2
+    echo "  expected: $EXPECTED_WRAPPER_JAR_SHA256" >&2
+    exit 1
+fi
+
+echo "[check_repo_guardrails] OK: Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 verified."
 
 ./tools/ci/check_pinned_actions.sh
 
