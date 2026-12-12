@@ -15,10 +15,6 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
-import java.io.File
-import java.nio.file.Files
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,6 +30,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 class PredictiveTexturePreloaderTest {
     private lateinit var tempRoot: File
@@ -48,116 +48,159 @@ class PredictiveTexturePreloaderTest {
         tempRoot.deleteRecursively()
     }
 
-    private fun solidTexEntry(texId: UUID): TextureEntry = TextureEntry(
-        default = FaceAppearance(
-            textureId = texId,
-            color = floatArrayOf(1f, 1f, 1f, 1f),
-            repeatU = 1f,
-            repeatV = 1f,
-            glow = 0f,
-        ),
-        faces = emptyMap(),
-    )
+    private fun solidTexEntry(texId: UUID): TextureEntry =
+        TextureEntry(
+            default =
+                FaceAppearance(
+                    textureId = texId,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+            faces = emptyMap(),
+        )
 
     @Test
-    fun textureFetcherPreloadsLowResMipAndUpgradesWithoutSecondHttpDownload() = runBlocking {
-        val checker128 = javaClass.getResourceAsStream("/mock/checker.j2k")!!.readBytes()
-        val httpCalls = AtomicInteger(0)
-        val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
-                httpCalls.incrementAndGet()
-                return HttpResponse(200, checker128)
-            }
+    fun textureFetcherPreloadsLowResMipAndUpgradesWithoutSecondHttpDownload() =
+        runBlocking {
+            val checker128 = javaClass.getResourceAsStream("/mock/checker.j2k")!!.readBytes()
+            val httpCalls = AtomicInteger(0)
+            val http =
+                object : Http {
+                    override suspend fun get(
+                        url: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        httpCalls.incrementAndGet()
+                        return HttpResponse(200, checker128)
+                    }
 
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = HttpResponse(404, ByteArray(0))
+                }
+
+            val diskCache = DiskByteCache(File(tempRoot, "tex_cache"), initialMaxBytes = 4L * 1024L * 1024L)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val fetcher =
+                    TextureFetcher(
+                        http = http,
+                        scope = scope,
+                        capability = { "https://sim.example/GetTexture" },
+                        maxDimension = 512,
+                        diskCache = diskCache,
+                    )
+                val texId = UUID.randomUUID()
+
+                // 1. Predictive low-res mip preload (32 px max) before object enters viewport.
+                assertTrue(fetcher.requestMip(texId, targetMaxDimension = 32))
+                assertFalse(
+                    "Duplicate predictive preload must be ignored",
+                    fetcher.requestMip(texId, targetMaxDimension = 32),
+                )
+
+                withTimeout(5_000) {
+                    while (fetcher.peekMip(texId) == null) delay(10)
+                }
+                val mip = fetcher.peekMip(texId)!!
+                assertTrue("Preview mip should be flagged as isPreviewMip", mip.isPreviewMip)
+                assertTrue(
+                    "128x128 preview mip should fit within 32px, was ${mip.width}x${mip.height}",
+                    maxOf(mip.width, mip.height) <= 32,
+                )
+                assertNull("Full-resolution texture should not be decoded yet", fetcher.peek(texId))
+                assertEquals(mip, fetcher.peekBest(texId))
+                assertEquals(1, httpCalls.get())
+                assertEquals(1L, fetcher.preloadedMipCount)
+
+                // 2. Object enters viewport: promote to full resolution reusing cached J2K bytes with zero extra HTTP calls.
+                assertTrue(fetcher.request(texId))
+                withTimeout(5_000) {
+                    while (fetcher.peek(texId) == null) delay(10)
+                }
+                val full = fetcher.peek(texId)!!
+                assertFalse("Full texture must not be flagged as preview mip", full.isPreviewMip)
+                assertEquals(128, full.width)
+                assertEquals(128, full.height)
+                assertEquals(
+                    "Promoting preview mip to full-res must not issue a second HTTP download",
+                    1,
+                    httpCalls.get(),
+                )
+                assertEquals(1L, fetcher.upgradedToFullCount)
+                assertEquals(full, fetcher.peekBest(texId))
+            } finally {
+                scope.cancel()
+            }
         }
-
-        val diskCache = DiskByteCache(File(tempRoot, "tex_cache"), initialMaxBytes = 4L * 1024L * 1024L)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val fetcher = TextureFetcher(
-                http = http,
-                scope = scope,
-                capability = { "https://sim.example/GetTexture" },
-                maxDimension = 512,
-                diskCache = diskCache,
-            )
-            val texId = UUID.randomUUID()
-
-            // 1. Predictive low-res mip preload (32 px max) before object enters viewport.
-            assertTrue(fetcher.requestMip(texId, targetMaxDimension = 32))
-            assertFalse("Duplicate predictive preload must be ignored", fetcher.requestMip(texId, targetMaxDimension = 32))
-
-            withTimeout(5_000) {
-                while (fetcher.peekMip(texId) == null) delay(10)
-            }
-            val mip = fetcher.peekMip(texId)!!
-            assertTrue("Preview mip should be flagged as isPreviewMip", mip.isPreviewMip)
-            assertTrue("128x128 preview mip should fit within 32px, was ${mip.width}x${mip.height}", maxOf(mip.width, mip.height) <= 32)
-            assertNull("Full-resolution texture should not be decoded yet", fetcher.peek(texId))
-            assertEquals(mip, fetcher.peekBest(texId))
-            assertEquals(1, httpCalls.get())
-            assertEquals(1L, fetcher.preloadedMipCount)
-
-            // 2. Object enters viewport: promote to full resolution reusing cached J2K bytes with zero extra HTTP calls.
-            assertTrue(fetcher.request(texId))
-            withTimeout(5_000) {
-                while (fetcher.peek(texId) == null) delay(10)
-            }
-            val full = fetcher.peek(texId)!!
-            assertFalse("Full texture must not be flagged as preview mip", full.isPreviewMip)
-            assertEquals(128, full.width)
-            assertEquals(128, full.height)
-            assertEquals("Promoting preview mip to full-res must not issue a second HTTP download", 1, httpCalls.get())
-            assertEquals(1L, fetcher.upgradedToFullCount)
-            assertEquals(full, fetcher.peekBest(texId))
-        } finally {
-            scope.cancel()
-        }
-    }
 
     @Test
-    fun textureFetcherSmallImagePromotesDirectlyWithoutRedundantDecode() = runBlocking {
-        val rev5 = File(javaClass.getResource("/j2k/rev5.j2k")!!.toURI()).readBytes() // 61x37
-        val httpCalls = AtomicInteger(0)
-        val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
-                httpCalls.incrementAndGet()
-                return HttpResponse(200, rev5)
-            }
+    fun textureFetcherSmallImagePromotesDirectlyWithoutRedundantDecode() =
+        runBlocking {
+            val rev5 = File(javaClass.getResource("/j2k/rev5.j2k")!!.toURI()).readBytes() // 61x37
+            val httpCalls = AtomicInteger(0)
+            val http =
+                object : Http {
+                    override suspend fun get(
+                        url: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        httpCalls.incrementAndGet()
+                        return HttpResponse(200, rev5)
+                    }
 
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
-        }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val fetcher = TextureFetcher(http, scope, { "https://sim.example/GetTexture" }, maxDimension = 512)
-            val texId = UUID.randomUUID()
-            assertTrue(fetcher.requestMip(texId, targetMaxDimension = 64))
-            withTimeout(5_000) {
-                while (fetcher.peek(texId) == null) delay(10)
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = HttpResponse(404, ByteArray(0))
+                }
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val fetcher = TextureFetcher(http, scope, { "https://sim.example/GetTexture" }, maxDimension = 512)
+                val texId = UUID.randomUUID()
+                assertTrue(fetcher.requestMip(texId, targetMaxDimension = 64))
+                withTimeout(5_000) {
+                    while (fetcher.peek(texId) == null) delay(10)
+                }
+                val direct = fetcher.peek(texId)!!
+                assertFalse(
+                    "61x37 image already fits 64px target, so it promotes directly to full",
+                    direct.isPreviewMip,
+                )
+                assertEquals(61, direct.width)
+                assertEquals(37, direct.height)
+                assertEquals(1, httpCalls.get())
+            } finally {
+                scope.cancel()
             }
-            val direct = fetcher.peek(texId)!!
-            assertFalse("61x37 image already fits 64px target, so it promotes directly to full", direct.isPreviewMip)
-            assertEquals(61, direct.width)
-            assertEquals(37, direct.height)
-            assertEquals(1, httpCalls.get())
-        } finally {
-            scope.cancel()
         }
-    }
 
     @Test
     fun outerFrustumPreloadsPeripheralAndNearHaloObjectsWhileSkippingCenterAndFarBehind() {
         val preloader = PredictiveTexturePreloader()
         val store = SceneStore()
-        val pose = CameraPose(
-            eye = Vec3(0f, 0f, 20f),
-            center = Vec3(1f, 0f, 20f), // looking along +X
-            up = Vec3(0f, 0f, 1f),
-            fovYDegrees = 60f,
-        )
+        val pose =
+            CameraPose(
+                eye = Vec3(0f, 0f, 20f),
+                center = Vec3(1f, 0f, 20f), // looking along +X
+                up = Vec3(0f, 0f, 1f),
+                fovYDegrees = 60f,
+            )
 
         val centerTex = UUID.randomUUID()
         val peripheralTex = UUID.randomUUID()
@@ -168,22 +211,29 @@ class PredictiveTexturePreloaderTest {
         // 1. Dead-center inside viewport (already handled by active viewport full-res sync).
         store.putForTest(SimObject(localId = 1L, position = Vec3(20f, 0f, 20f), textures = solidTexEntry(centerTex)))
         // 2. Just outside right edge of 60° FOV (~36° off-axis, inside expanded 92° outer frustum).
-        store.putForTest(SimObject(localId = 2L, position = Vec3(20f, -15f, 20f), textures = solidTexEntry(peripheralTex)))
+        store.putForTest(
+            SimObject(localId = 2L, position = Vec3(20f, -15f, 20f), textures = solidTexEntry(peripheralTex)),
+        )
         // 3. Close behind camera (10m <= 18m near proximity halo for instant 180° spin).
         store.putForTest(SimObject(localId = 3L, position = Vec3(-10f, 0f, 20f), textures = solidTexEntry(nearHaloTex)))
         // 4. Far behind camera (55m behind — outside both outer frustum and near halo).
-        store.putForTest(SimObject(localId = 4L, position = Vec3(-55f, 0f, 20f), textures = solidTexEntry(farBehindTex)))
-        // 5. Mid-distant peripheral object (~45m away, outside 24m near band -> 32px preview mip).
-        store.putForTest(SimObject(localId = 5L, position = Vec3(38f, -27f, 20f), textures = solidTexEntry(distantPeripheralTex)))
-
-        val (outerCount, plan) = preloader.planPreloads(
-            pose = pose,
-            aspect = 1.0f,
-            viewportFovDegrees = 60f,
-            drawDistanceMeters = 100f,
-            scene = store,
-            selfId = null,
+        store.putForTest(
+            SimObject(localId = 4L, position = Vec3(-55f, 0f, 20f), textures = solidTexEntry(farBehindTex)),
         )
+        // 5. Mid-distant peripheral object (~45m away, outside 24m near band -> 32px preview mip).
+        store.putForTest(
+            SimObject(localId = 5L, position = Vec3(38f, -27f, 20f), textures = solidTexEntry(distantPeripheralTex)),
+        )
+
+        val (outerCount, plan) =
+            preloader.planPreloads(
+                pose = pose,
+                aspect = 1.0f,
+                viewportFovDegrees = 60f,
+                drawDistanceMeters = 100f,
+                scene = store,
+                selfId = null,
+            )
 
         val byId = plan.associateBy { it.textureId }
         assertTrue("Expected at least 3 outer predictive objects", outerCount >= 3)
@@ -200,12 +250,13 @@ class PredictiveTexturePreloaderTest {
     fun avatarAssetsInOuterFrustumPrioritizeAheadOfWorldObjectsAndSkipHuds() {
         val preloader = PredictiveTexturePreloader()
         val store = SceneStore()
-        val pose = CameraPose(
-            eye = Vec3(0f, 0f, 20f),
-            center = Vec3(1f, 0f, 20f),
-            up = Vec3(0f, 0f, 1f),
-            fovYDegrees = 60f,
-        )
+        val pose =
+            CameraPose(
+                eye = Vec3(0f, 0f, 20f),
+                center = Vec3(1f, 0f, 20f),
+                up = Vec3(0f, 0f, 1f),
+                fovYDegrees = 60f,
+            )
 
         val otherAvatarId = UUID.randomUUID()
         val bakedHeadTex = UUID.randomUUID()
@@ -221,12 +272,15 @@ class PredictiveTexturePreloaderTest {
                 fullId = otherAvatarId,
                 pcode = PCode.AVATAR,
                 position = Vec3(18f, -13f, 20f),
-                textures = TextureEntry(
-                    default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
-                    faces = mapOf(
-                        AvatarTextureSlots.HEAD_BAKED to FaceAppearance(bakedHeadTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                textures =
+                    TextureEntry(
+                        default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces =
+                            mapOf(
+                                AvatarTextureSlots.HEAD_BAKED to
+                                    FaceAppearance(bakedHeadTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                            ),
                     ),
-                ),
             ),
         )
         // Body attachment carrying a glTF 2.0 PBR material.
@@ -259,15 +313,16 @@ class PredictiveTexturePreloaderTest {
         )
 
         val parsedMat = GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to gltfBaseTex))
-        val (_, plan) = preloader.planPreloads(
-            pose = pose,
-            aspect = 1.0f,
-            viewportFovDegrees = 60f,
-            drawDistanceMeters = 100f,
-            scene = store,
-            selfId = null,
-            peekMaterial = { if (it == gltfMatId) parsedMat else null },
-        )
+        val (_, plan) =
+            preloader.planPreloads(
+                pose = pose,
+                aspect = 1.0f,
+                viewportFovDegrees = 60f,
+                drawDistanceMeters = 100f,
+                scene = store,
+                selfId = null,
+                peekMaterial = { if (it == gltfMatId) parsedMat else null },
+            )
 
         val ids = plan.map { it.textureId }
         assertTrue(bakedHeadTex in ids)
@@ -291,34 +346,38 @@ class PredictiveTexturePreloaderTest {
     fun avatarPreloaderWarmsAllElevenBakedBomSlotsIncludingExtendedIndices() {
         val preloader = PredictiveTexturePreloader()
         val store = SceneStore()
-        val pose = CameraPose(
-            eye = Vec3(0f, 0f, 20f),
-            center = Vec3(1f, 0f, 20f),
-            up = Vec3(0f, 0f, 1f),
-            fovYDegrees = 60f,
-        )
+        val pose =
+            CameraPose(
+                eye = Vec3(0f, 0f, 20f),
+                center = Vec3(1f, 0f, 20f),
+                up = Vec3(0f, 0f, 1f),
+                fovYDegrees = 60f,
+            )
 
-        val bakedBySlot = mapOf(
-            AvatarTextureSlots.HEAD_BAKED to UUID.randomUUID(),
-            AvatarTextureSlots.UPPER_BAKED to UUID.randomUUID(),
-            AvatarTextureSlots.LOWER_BAKED to UUID.randomUUID(),
-            AvatarTextureSlots.EYES_BAKED to UUID.randomUUID(),
-            AvatarTextureSlots.SKIRT_BAKED to UUID.randomUUID(),
-            AvatarTextureSlots.HAIR_BAKED to UUID.randomUUID(),
-            AvatarTextureSlots.LEFTARM_BAKED to UUID.randomUUID(),
-            AvatarTextureSlots.LEFTLEG_BAKED to UUID.randomUUID(),
-            AvatarTextureSlots.AUX1_BAKED to UUID.randomUUID(),
-            AvatarTextureSlots.AUX2_BAKED to UUID.randomUUID(),
-            AvatarTextureSlots.AUX3_BAKED to UUID.randomUUID(),
-        )
-        val roundTrippedTe = TextureEntry.parse(
-            TextureEntry(
-                default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
-                faces = bakedBySlot.mapValues { (_, id) ->
-                    FaceAppearance(id, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
-                },
-            ).serialize(),
-        )!!
+        val bakedBySlot =
+            mapOf(
+                AvatarTextureSlots.HEAD_BAKED to UUID.randomUUID(),
+                AvatarTextureSlots.UPPER_BAKED to UUID.randomUUID(),
+                AvatarTextureSlots.LOWER_BAKED to UUID.randomUUID(),
+                AvatarTextureSlots.EYES_BAKED to UUID.randomUUID(),
+                AvatarTextureSlots.SKIRT_BAKED to UUID.randomUUID(),
+                AvatarTextureSlots.HAIR_BAKED to UUID.randomUUID(),
+                AvatarTextureSlots.LEFTARM_BAKED to UUID.randomUUID(),
+                AvatarTextureSlots.LEFTLEG_BAKED to UUID.randomUUID(),
+                AvatarTextureSlots.AUX1_BAKED to UUID.randomUUID(),
+                AvatarTextureSlots.AUX2_BAKED to UUID.randomUUID(),
+                AvatarTextureSlots.AUX3_BAKED to UUID.randomUUID(),
+            )
+        val roundTrippedTe =
+            TextureEntry.parse(
+                TextureEntry(
+                    default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces =
+                        bakedBySlot.mapValues { (_, id) ->
+                            FaceAppearance(id, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
+                        },
+                ).serialize(),
+            )!!
 
         store.putForTest(
             SimObject(
@@ -330,14 +389,15 @@ class PredictiveTexturePreloaderTest {
             ),
         )
 
-        val (_, plan) = preloader.planPreloads(
-            pose = pose,
-            aspect = 1.0f,
-            viewportFovDegrees = 60f,
-            drawDistanceMeters = 100f,
-            scene = store,
-            selfId = null,
-        )
+        val (_, plan) =
+            preloader.planPreloads(
+                pose = pose,
+                aspect = 1.0f,
+                viewportFovDegrees = 60f,
+                drawDistanceMeters = 100f,
+                scene = store,
+                selfId = null,
+            )
         val plannedIds = plan.map { it.textureId }.toSet()
         for ((slot, texId) in bakedBySlot) {
             assertTrue("Expected baked slot $slot to be preloaded", texId in plannedIds)
@@ -369,48 +429,51 @@ class PredictiveTexturePreloaderTest {
 
         // Pass 2: camera panning right (toward -Y). Right-side object must rank ahead of left-side object!
         val requestedOrder = mutableListOf<Pair<UUID, Int>>()
-        val queued = preloader.tick(
-            pose = CameraPose(Vec3(0f, 0f, 20f), Vec3(0.98f, -0.20f, 20f), Vec3(0f, 0f, 1f), 60f),
-            aspect = 1.0f,
-            viewportFovDegrees = 60f,
-            drawDistanceMeters = 100f,
-            scene = store,
-            selfId = null,
-            nowMs = 1_200L,
-            requestMip = { id, dim ->
-                requestedOrder += id to dim
-                true
-            },
-        )
+        val queued =
+            preloader.tick(
+                pose = CameraPose(Vec3(0f, 0f, 20f), Vec3(0.98f, -0.20f, 20f), Vec3(0f, 0f, 1f), 60f),
+                aspect = 1.0f,
+                viewportFovDegrees = 60f,
+                drawDistanceMeters = 100f,
+                scene = store,
+                selfId = null,
+                nowMs = 1_200L,
+                requestMip = { id, dim ->
+                    requestedOrder += id to dim
+                    true
+                },
+            )
         assertTrue(queued.isNotEmpty())
         assertEquals("Object in camera pan direction must be preloaded first", rightTex, requestedOrder.first().first)
         assertTrue(preloader.telemetry.value.totalMipsQueued >= 1L)
 
         // Battery Saver caps world predictive mips to 32px and halves per-pass cap.
-        val (_, bsPlan) = preloader.planPreloads(
-            pose = CameraPose(Vec3(0f, 0f, 20f), Vec3(1f, 0f, 20f), Vec3(0f, 0f, 1f), 60f),
-            aspect = 1.0f,
-            viewportFovDegrees = 60f,
-            drawDistanceMeters = 100f,
-            scene = store,
-            selfId = null,
-            batterySaver = true,
-            maxRequests = PredictiveTexturePreloader.BATTERY_SAVER_MAX_REQUESTS_PER_PASS,
-        )
+        val (_, bsPlan) =
+            preloader.planPreloads(
+                pose = CameraPose(Vec3(0f, 0f, 20f), Vec3(1f, 0f, 20f), Vec3(0f, 0f, 1f), 60f),
+                aspect = 1.0f,
+                viewportFovDegrees = 60f,
+                drawDistanceMeters = 100f,
+                scene = store,
+                selfId = null,
+                batterySaver = true,
+                maxRequests = PredictiveTexturePreloader.BATTERY_SAVER_MAX_REQUESTS_PER_PASS,
+            )
         assertTrue(bsPlan.all { it.targetMaxDimension <= TextureFetcher.MIN_PRELOAD_MIP_DIM })
 
         // Disabling preloader stops scheduling and updates telemetry.
         preloader.enabled = false
-        val disabledQueued = preloader.tick(
-            pose = CameraPose(Vec3(0f, 0f, 20f), Vec3(1f, 0f, 20f), Vec3(0f, 0f, 1f), 60f),
-            aspect = 1.0f,
-            viewportFovDegrees = 60f,
-            drawDistanceMeters = 100f,
-            scene = store,
-            selfId = null,
-            nowMs = 2_000L,
-            requestMip = { _, _ -> true },
-        )
+        val disabledQueued =
+            preloader.tick(
+                pose = CameraPose(Vec3(0f, 0f, 20f), Vec3(1f, 0f, 20f), Vec3(0f, 0f, 1f), 60f),
+                aspect = 1.0f,
+                viewportFovDegrees = 60f,
+                drawDistanceMeters = 100f,
+                scene = store,
+                selfId = null,
+                nowMs = 2_000L,
+                requestMip = { _, _ -> true },
+            )
         assertTrue(disabledQueued.isEmpty())
         assertFalse(preloader.telemetry.value.enabled)
     }
@@ -431,37 +494,39 @@ class PredictiveTexturePreloaderTest {
 
         val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
         val startLatch = java.util.concurrent.CountDownLatch(1)
-        val threads = (0 until 4).map { idx ->
-            Thread {
-                try {
-                    startLatch.await()
-                    for (iter in 0 until 80) {
-                        val yaw = (iter + idx) * 0.05f
-                        val pose = CameraPose(
-                            eye = Vec3(0f, 0f, 20f),
-                            center = Vec3(kotlin.math.cos(yaw), kotlin.math.sin(yaw), 20f),
-                            up = Vec3(0f, 0f, 1f),
-                            fovYDegrees = 60f,
-                        )
-                        preloader.tick(
-                            pose = pose,
-                            aspect = 1.0f,
-                            viewportFovDegrees = 60f,
-                            drawDistanceMeters = 96f,
-                            scene = store,
-                            selfId = null,
-                            nowMs = 1_000L + iter * 150L,
-                            requestMip = { _, _ -> true },
-                        )
-                        if (iter % 13 == 0) {
-                            preloader.resetMotion()
+        val threads =
+            (0 until 4).map { idx ->
+                Thread {
+                    try {
+                        startLatch.await()
+                        for (iter in 0 until 80) {
+                            val yaw = (iter + idx) * 0.05f
+                            val pose =
+                                CameraPose(
+                                    eye = Vec3(0f, 0f, 20f),
+                                    center = Vec3(kotlin.math.cos(yaw), kotlin.math.sin(yaw), 20f),
+                                    up = Vec3(0f, 0f, 1f),
+                                    fovYDegrees = 60f,
+                                )
+                            preloader.tick(
+                                pose = pose,
+                                aspect = 1.0f,
+                                viewportFovDegrees = 60f,
+                                drawDistanceMeters = 96f,
+                                scene = store,
+                                selfId = null,
+                                nowMs = 1_000L + iter * 150L,
+                                requestMip = { _, _ -> true },
+                            )
+                            if (iter % 13 == 0) {
+                                preloader.resetMotion()
+                            }
                         }
+                    } catch (t: Throwable) {
+                        errors.add(t)
                     }
-                } catch (t: Throwable) {
-                    errors.add(t)
-                }
-            }.apply { start() }
-        }
+                }.apply { start() }
+            }
         startLatch.countDown()
         threads.forEach { it.join(5_000L) }
         assertTrue("Expected zero concurrency errors, got: $errors", errors.isEmpty())
@@ -470,7 +535,11 @@ class PredictiveTexturePreloaderTest {
 
     @Test
     fun indexedPlanPreloadsWorkIsBoundedByOuterZoneNotSceneSizeAt5292And15000Objects() {
-        fun benchmarkScene(totalObjects: Int, avatarCount: Int, attachmentsPerAvatar: Int): Int {
+        fun benchmarkScene(
+            totalObjects: Int,
+            avatarCount: Int,
+            attachmentsPerAvatar: Int,
+        ): Int {
             val store = SceneStore()
             val rng = java.util.Random(42L + totalObjects)
             var nextId = 1L
@@ -522,12 +591,13 @@ class PredictiveTexturePreloaderTest {
             }
 
             val preloader = PredictiveTexturePreloader()
-            val pose = CameraPose(
-                eye = Vec3(128f, 128f, 25f),
-                center = Vec3(129f, 128f, 25f),
-                up = Vec3(0f, 0f, 1f),
-                fovYDegrees = 60f,
-            )
+            val pose =
+                CameraPose(
+                    eye = Vec3(128f, 128f, 25f),
+                    center = Vec3(129f, 128f, 25f),
+                    up = Vec3(0f, 0f, 1f),
+                    fovYDegrees = 60f,
+                )
 
             // Deterministic algorithmic bound, independent of wall clock: count how many
             // textures planPreloads actually considers (one isTextureAlreadyReadyOrQueued
@@ -539,15 +609,19 @@ class PredictiveTexturePreloaderTest {
             // remain identical.
             fun countedPlan(): Triple<Int, Int, List<app.linkpoint.core.scene.PredictiveTextureRequest>> {
                 val considered = AtomicInteger(0)
-                val (outerCount, plan) = preloader.planPreloads(
-                    pose = pose,
-                    aspect = 1.6f,
-                    viewportFovDegrees = 60f,
-                    drawDistanceMeters = 64f,
-                    scene = store,
-                    selfId = null,
-                    isTextureAlreadyReadyOrQueued = { considered.incrementAndGet(); false },
-                )
+                val (outerCount, plan) =
+                    preloader.planPreloads(
+                        pose = pose,
+                        aspect = 1.6f,
+                        viewportFovDegrees = 60f,
+                        drawDistanceMeters = 64f,
+                        scene = store,
+                        selfId = null,
+                        isTextureAlreadyReadyOrQueued = {
+                            considered.incrementAndGet()
+                            false
+                        },
+                    )
                 return Triple(considered.get(), outerCount, plan)
             }
 
@@ -574,11 +648,12 @@ class PredictiveTexturePreloaderTest {
                     SimObject(
                         localId = id,
                         fullId = UUID(6L, id),
-                        position = Vec3(
-                            cornerX + (i % 32).toFloat(),
-                            cornerY + ((i / 32) % 32).toFloat(),
-                            25f,
-                        ),
+                        position =
+                            Vec3(
+                                cornerX + (i % 32).toFloat(),
+                                cornerY + ((i / 32) % 32).toFloat(),
+                                25f,
+                            ),
                         scale = Vec3(1.5f, 1.5f, 1.5f),
                         textures = solidTexEntry(UUID(7L, id)),
                     ),

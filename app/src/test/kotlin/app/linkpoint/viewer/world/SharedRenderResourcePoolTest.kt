@@ -14,11 +14,6 @@ import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.TextureStreamState
-import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.util.Collections
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,6 +29,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Collections
+import java.util.UUID
 
 /**
  * Unit tests for [SharedRenderResourcePool]:
@@ -45,15 +45,19 @@ import org.junit.Test
  * - Engine and lifecycle wiring checks across both renderers and [ViewerHost].
  */
 class SharedRenderResourcePoolTest {
-
     private fun readAppSource(relPath: String): String {
         val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
+        val file =
+            candidates.firstOrNull { it.exists() }
+                ?: error("Could not locate $relPath from ${File(".").absolutePath}")
         return file.readText()
     }
 
-    private fun sampleTexture(dim: Int, fill: Byte, preview: Boolean = false): TextureData {
+    private fun sampleTexture(
+        dim: Int,
+        fill: Byte,
+        preview: Boolean = false,
+    ): TextureData {
         val rgba = ByteArray(dim * dim * 4) { fill }
         return TextureData(
             width = dim,
@@ -65,22 +69,24 @@ class SharedRenderResourcePoolTest {
         )
     }
 
-    private fun sampleTriangleFace(faceIndex: Int = 0): MeshFace = MeshFace(
-        faceIndex = faceIndex,
-        positions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f),
-        normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
-        uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
-        indices = intArrayOf(0, 1, 2),
-        skinJoints = intArrayOf(0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0),
-        skinWeights = floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f),
-    )
+    private fun sampleTriangleFace(faceIndex: Int = 0): MeshFace =
+        MeshFace(
+            faceIndex = faceIndex,
+            positions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f),
+            normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2),
+            skinJoints = intArrayOf(0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0),
+            skinWeights = floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f),
+        )
 
     @Test
     fun texturePoolProtectsFullResFromPreviewDowngradeAndEvictsAfterGpuUpload() {
-        val pool = SharedRenderResourcePool(
-            maxTexturePoolBytes = 256 * 1024L,
-            maxGeometryPoolBytes = 256 * 1024L,
-        )
+        val pool =
+            SharedRenderResourcePool(
+                maxTexturePoolBytes = 256 * 1024L,
+                maxGeometryPoolBytes = 256 * 1024L,
+            )
         val id = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 
         assertNull(pool.getTexture(id))
@@ -124,10 +130,11 @@ class SharedRenderResourcePoolTest {
     @Test
     fun texturePoolEvictsLeastRecentlyUsedAndHonorsTrimMemory() {
         // Each 16x16 RGBA texture = 1024 pixel bytes + 128 overhead = 1152 bytes.
-        val pool = SharedRenderResourcePool(
-            maxTexturePoolBytes = 2500L,
-            maxGeometryPoolBytes = 64 * 1024L,
-        )
+        val pool =
+            SharedRenderResourcePool(
+                maxTexturePoolBytes = 2500L,
+                maxGeometryPoolBytes = 64 * 1024L,
+            )
         val idA = UUID.fromString("00000001-0000-0000-0000-000000000001")
         val idB = UUID.fromString("00000002-0000-0000-0000-000000000002")
         val idC = UUID.fromString("00000003-0000-0000-0000-000000000003")
@@ -156,19 +163,21 @@ class SharedRenderResourcePoolTest {
 
     @Test
     fun geometryPoolReusesTessellationAndPackedSlabsAcrossBackendSwaps() {
-        val pool = SharedRenderResourcePool(
-            maxTexturePoolBytes = 1024 * 1024L,
-            maxGeometryPoolBytes = 1024 * 1024L,
-        )
+        val pool =
+            SharedRenderResourcePool(
+                maxTexturePoolBytes = 1024 * 1024L,
+                maxGeometryPoolBytes = 1024 * 1024L,
+            )
         val params = PrimParams()
         val key = SharedGeometryKey.Prim(params, mirrorMask = 0)
 
         // 1. First render in OpenGL ES tessellates PrimVolume once and attaches packed GLES VBO/IBO slabs.
         var buildInvocations = 0
-        val faces = pool.getOrPutFaces(key) {
-            buildInvocations++
-            PrimVolume.build(params).faces
-        }!!
+        val faces =
+            pool.getOrPutFaces(key) {
+                buildInvocations++
+                PrimVolume.build(params).faces
+            }!!
         assertEquals(1, buildInvocations)
         val glesPacked = faces.mapNotNull { GlesGeometryBuilder.packStatic(it, isEs3 = true) }
         assertTrue(glesPacked.isNotEmpty())
@@ -178,20 +187,21 @@ class SharedRenderResourcePoolTest {
         val entryForFilament = pool.getGeometry(key)
         assertNotNull(entryForFilament)
         assertSame(faces, entryForFilament!!.faces)
-        val fakeFilamentPacked = faces.map { f ->
-            PackedFilamentMeshFace(
-                faceIndex = f.faceIndex,
-                vertexCount = f.vertexCount,
-                indexCount = f.indices.size,
-                isGpuSkinned = false,
-                useUintIndices = false,
-                vertexBuffer = ByteBuffer.allocateDirect(f.vertexCount * 28).order(ByteOrder.nativeOrder()),
-                skinBuffer = null,
-                indexBuffer = ByteBuffer.allocateDirect(f.indices.size * 2).order(ByteOrder.nativeOrder()),
-                boundsCenter = floatArrayOf(0f, 0f, 0f),
-                boundsHalfExtents = floatArrayOf(0.5f, 0.5f, 0.5f),
-            )
-        }
+        val fakeFilamentPacked =
+            faces.map { f ->
+                PackedFilamentMeshFace(
+                    faceIndex = f.faceIndex,
+                    vertexCount = f.vertexCount,
+                    indexCount = f.indices.size,
+                    isGpuSkinned = false,
+                    useUintIndices = false,
+                    vertexBuffer = ByteBuffer.allocateDirect(f.vertexCount * 28).order(ByteOrder.nativeOrder()),
+                    skinBuffer = null,
+                    indexBuffer = ByteBuffer.allocateDirect(f.indices.size * 2).order(ByteOrder.nativeOrder()),
+                    boundsCenter = floatArrayOf(0f, 0f, 0f),
+                    boundsHalfExtents = floatArrayOf(0.5f, 0.5f, 0.5f),
+                )
+            }
         pool.attachFilamentPacked(key, entryForFilament.faces, fakeFilamentPacked)
 
         // 3. Swap back to OpenGL ES -> Filament -> OpenGL ES: both packed sets remain hot!
@@ -237,25 +247,70 @@ class SharedRenderResourcePoolTest {
         val glesTex = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesTextureCache.kt")
         val glesGeom = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesGeometryCache.kt")
 
-        assertTrue("ViewerHost must own sharedRenderPool", host.contains("val sharedRenderPool = SharedRenderResourcePool()"))
-        assertTrue("ViewerHost must trim sharedRenderPool on memory pressure", host.contains("sharedRenderPool.trimMemory(aggressive)"))
+        assertTrue(
+            "ViewerHost must own sharedRenderPool",
+            host.contains("val sharedRenderPool = SharedRenderResourcePool()"),
+        )
+        assertTrue(
+            "ViewerHost must trim sharedRenderPool on memory pressure",
+            host.contains("sharedRenderPool.trimMemory(aggressive)"),
+        )
         assertTrue("ViewerHost must clear sharedRenderPool on disconnect", host.contains("sharedRenderPool.clear()"))
-        assertTrue("WorldScreen must pass sharedRenderPool to RenderBackendProbe", worldScreen.contains("sharedResourcePool = host.sharedRenderPool"))
-        assertTrue("RenderBackendProbe must forward sharedPool to both renderers", probe.contains("sharedPool = sharedResourcePool"))
+        assertTrue(
+            "WorldScreen must pass sharedRenderPool to RenderBackendProbe",
+            worldScreen.contains("sharedResourcePool = host.sharedRenderPool"),
+        )
+        assertTrue(
+            "RenderBackendProbe must forward sharedPool to both renderers",
+            probe.contains("sharedPool = sharedResourcePool"),
+        )
 
-        assertTrue("Filament WorldRenderer must accept SharedRenderResourcePool", filament.contains("SharedRenderResourcePool"))
-        assertTrue("Filament WorldRenderer must release geometry after GPU upload", filament.contains("consumeGeometryAfterGpuUpload("))
-        assertTrue("Filament GpuTextures must borrow top-down slabs from textureStagingPool", gpuTex.contains("sharedPool?.textureStagingPool"))
-        assertTrue("Filament GpuTextures must recycle staging slabs via PixelBufferDescriptor callback", gpuTex.contains("stagingPool.release(buf)"))
-        assertTrue("Filament GpuTextures must evict uploaded full-res textures", gpuTex.contains("consumeAfterGpuUpload(id)"))
-        assertFalse("Filament GpuTextures must not retain permanent filamentTopDownLevel0 slabs", gpuTex.contains("attachFilamentTopDownLevel0"))
-        assertTrue("Filament Geometry must expose uploadPacked for pooled slabs", geometry.contains("fun uploadPacked("))
+        assertTrue(
+            "Filament WorldRenderer must accept SharedRenderResourcePool",
+            filament.contains("SharedRenderResourcePool"),
+        )
+        assertTrue(
+            "Filament WorldRenderer must release geometry after GPU upload",
+            filament.contains("consumeGeometryAfterGpuUpload("),
+        )
+        assertTrue(
+            "Filament GpuTextures must borrow top-down slabs from textureStagingPool",
+            gpuTex.contains("sharedPool?.textureStagingPool"),
+        )
+        assertTrue(
+            "Filament GpuTextures must recycle staging slabs via PixelBufferDescriptor callback",
+            gpuTex.contains("stagingPool.release(buf)"),
+        )
+        assertTrue(
+            "Filament GpuTextures must evict uploaded full-res textures",
+            gpuTex.contains("consumeAfterGpuUpload(id)"),
+        )
+        assertFalse(
+            "Filament GpuTextures must not retain permanent filamentTopDownLevel0 slabs",
+            gpuTex.contains("attachFilamentTopDownLevel0"),
+        )
+        assertTrue(
+            "Filament Geometry must expose uploadPacked for pooled slabs",
+            geometry.contains("fun uploadPacked("),
+        )
 
         assertTrue("GlesWorldRenderer must accept SharedRenderResourcePool", gles.contains("SharedRenderResourcePool"))
-        assertTrue("GlesWorldRenderer must release geometry after GPU upload", gles.contains("consumeGeometryAfterGpuUpload("))
-        assertTrue("GlesTextureCache must share staging pool and decoded textures", glesTex.contains("sharedPool?.textureStagingPool"))
-        assertTrue("GlesTextureCache must evict uploaded full-res textures", glesTex.contains("consumeAfterGpuUpload(id)"))
-        assertTrue("GlesGeometryCache must expose uploadPacked for pooled slabs", glesGeom.contains("fun uploadPacked("))
+        assertTrue(
+            "GlesWorldRenderer must release geometry after GPU upload",
+            gles.contains("consumeGeometryAfterGpuUpload("),
+        )
+        assertTrue(
+            "GlesTextureCache must share staging pool and decoded textures",
+            glesTex.contains("sharedPool?.textureStagingPool"),
+        )
+        assertTrue(
+            "GlesTextureCache must evict uploaded full-res textures",
+            glesTex.contains("consumeAfterGpuUpload(id)"),
+        )
+        assertTrue(
+            "GlesGeometryCache must expose uploadPacked for pooled slabs",
+            glesGeom.contains("fun uploadPacked("),
+        )
 
         val streamerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedTextureStreamer.kt")
         assertFalse(
@@ -266,42 +321,52 @@ class SharedRenderResourcePoolTest {
 
     @Test
     fun asyncTextureStreamingPrioritizesVisibleTexturesAheadOfPrefetchesAndStagesTopDownSlab() {
-        val j2kFile = listOf(
-            File("core/src/test/resources/j2k/rev5.j2k"),
-            File("../core/src/test/resources/j2k/rev5.j2k"),
-        ).firstOrNull { it.exists() }
-            ?: error("Could not locate rev5.j2k fixture from ${File(".").absolutePath}")
+        val j2kFile =
+            listOf(
+                File("core/src/test/resources/j2k/rev5.j2k"),
+                File("../core/src/test/resources/j2k/rev5.j2k"),
+            ).firstOrNull { it.exists() }
+                ?: error("Could not locate rev5.j2k fixture from ${File(".").absolutePath}")
         val j2kBytes = j2kFile.readBytes()
 
         val requestedUrls = Collections.synchronizedList(ArrayList<String>())
-        val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
-                requestedUrls += url
-                return HttpResponse(200, j2kBytes)
-            }
+        val http =
+            object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    requestedUrls += url
+                    return HttpResponse(200, j2kBytes)
+                }
 
-            override suspend fun post(
-                url: String,
-                body: ByteArray,
-                contentType: String,
-                headers: Map<String, String>,
-                timeoutMs: Int,
-                maxResponseBytes: Int,
-            ): HttpResponse = HttpResponse(404, ByteArray(0))
-        }
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val fetcher = TextureFetcher(http, scope, { "https://sim.test/GetTexture" }, maxDimension = 128)
-        val pool = SharedRenderResourcePool(
-            maxTexturePoolBytes = 4L * 1024L * 1024L,
-            maxGeometryPoolBytes = 1024L * 1024L,
-        )
+        val pool =
+            SharedRenderResourcePool(
+                maxTexturePoolBytes = 4L * 1024L * 1024L,
+                maxGeometryPoolBytes = 1024L * 1024L,
+            )
         try {
             val prefetchId = UUID.fromString("11111111-0000-0000-0000-000000000001")
             val worldNearId = UUID.fromString("22222222-0000-0000-0000-000000000002")
             val selfAvatarId = UUID.fromString("33333333-0000-0000-0000-000000000003")
 
             // Enqueue outer-frustum prefetch first, then near world, then self avatar.
-            assertTrue(pool.prefetchTextureMipAsync(fetcher, prefetchId, targetMaxDimension = 32, prepareTopDownSlab = true))
+            assertTrue(
+                pool.prefetchTextureMipAsync(fetcher, prefetchId, targetMaxDimension = 32, prepareTopDownSlab = true),
+            )
             assertNull(
                 pool.requestTextureAsync(
                     fetcher = fetcher,
@@ -361,22 +426,31 @@ class SharedRenderResourcePoolTest {
             // Top-down flip slabs are borrowed transiently from textureStagingPool and recycled
             // strictly inside Filament's PixelBufferDescriptor completion callback.
             val desc = GpuTextures.createTopDownPixelBufferDescriptor(selfEntry.data, pool.textureStagingPool)
-            assertEquals("Borrowed slab must remain checked out until Filament callback runs", 0, pool.textureStagingPool.pooledCount)
+            assertEquals(
+                "Borrowed slab must remain checked out until Filament callback runs",
+                0,
+                pool.textureStagingPool.pooledCount,
+            )
             assertNotNull("PixelBufferDescriptor must carry a completion callback", desc.callback)
             desc.callback!!.run()
-            assertEquals("Slab must recycle into textureStagingPool on callback completion", 1, pool.textureStagingPool.pooledCount)
+            assertEquals(
+                "Slab must recycle into textureStagingPool on callback completion",
+                1,
+                pool.textureStagingPool.pooledCount,
+            )
 
             // Drain strictly visible tiers first (<= TIER_WORLD_DISTANT); prefetch stays queued!
             val visibleUploadOrder = ArrayList<UUID>()
-            val visibleDrained = pool.textureStreamer.drainReadyForGpu(
-                maxItems = 8,
-                maxPriorityTier = PriorityTextureLoadQueue.TIER_WORLD_DISTANT,
-                shouldContinue = { true },
-                consumer = { req, _ ->
-                    visibleUploadOrder += req.id
-                    true
-                },
-            )
+            val visibleDrained =
+                pool.textureStreamer.drainReadyForGpu(
+                    maxItems = 8,
+                    maxPriorityTier = PriorityTextureLoadQueue.TIER_WORLD_DISTANT,
+                    shouldContinue = { true },
+                    consumer = { req, _ ->
+                        visibleUploadOrder += req.id
+                        true
+                    },
+                )
             assertEquals(2, visibleDrained)
             assertEquals(listOf(selfAvatarId, worldNearId), visibleUploadOrder)
             assertFalse("Prefetch must not preempt visible GPU drain", visibleUploadOrder.contains(prefetchId))
@@ -384,15 +458,16 @@ class SharedRenderResourcePoolTest {
 
             // Drain spare-budget prefetch tier afterwards.
             val prefetchOrder = ArrayList<UUID>()
-            val preDrained = pool.textureStreamer.drainReadyForGpu(
-                maxItems = 4,
-                maxPriorityTier = PriorityTextureLoadQueue.TIER_PREVIEW_MIP,
-                shouldContinue = { true },
-                consumer = { req, _ ->
-                    prefetchOrder += req.id
-                    true
-                },
-            )
+            val preDrained =
+                pool.textureStreamer.drainReadyForGpu(
+                    maxItems = 4,
+                    maxPriorityTier = PriorityTextureLoadQueue.TIER_PREVIEW_MIP,
+                    shouldContinue = { true },
+                    consumer = { req, _ ->
+                        prefetchOrder += req.id
+                        true
+                    },
+                )
             assertEquals(1, preDrained)
             assertEquals(listOf(prefetchId), prefetchOrder)
             assertTrue(pool.stats().asyncStreamsCompleted >= 2L)
@@ -410,34 +485,77 @@ class SharedRenderResourcePoolTest {
         val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         val glesTex = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesTextureCache.kt")
         val glesEnv = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt")
-        val preloadCoordinator = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedPredictivePreloadCoordinator.kt")
+        val preloadCoordinator =
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedPredictivePreloadCoordinator.kt")
 
         // Filament backend async stream & pre-draw upload wiring
-        assertTrue("GpuTextures must pump async streams on beginFrame", gpuTex.contains("pumpAsyncStreams(fetcher, prepareTopDownSlab = true)"))
-        assertTrue("GpuTextures must route enqueuePriority to shared async streamer", gpuTex.contains("requestTextureAsync("))
+        assertTrue(
+            "GpuTextures must pump async streams on beginFrame",
+            gpuTex.contains("pumpAsyncStreams(fetcher, prepareTopDownSlab = true)"),
+        )
+        assertTrue(
+            "GpuTextures must route enqueuePriority to shared async streamer",
+            gpuTex.contains("requestTextureAsync("),
+        )
         assertTrue("GpuTextures must expose spare-budget prefetch warmer", gpuTex.contains("fun warmReadyPrefetches("))
         assertTrue("WorldRenderer must wire shared pool texture-ready callback", filament.contains("onTexturePooled"))
-        assertTrue("WorldRenderer must delegate predictive preload to SharedPredictivePreloadCoordinator", filament.contains("SharedPredictivePreloadCoordinator("))
-        assertTrue("SharedPredictivePreloadCoordinator must prefetch mips via shared streamer", preloadCoordinator.contains("prefetchTextureMipAsync("))
+        assertTrue(
+            "WorldRenderer must delegate predictive preload to SharedPredictivePreloadCoordinator",
+            filament.contains("SharedPredictivePreloadCoordinator("),
+        )
+        assertTrue(
+            "SharedPredictivePreloadCoordinator must prefetch mips via shared streamer",
+            preloadCoordinator.contains("prefetchTextureMipAsync("),
+        )
 
         // GLES backend async stream & pre-draw upload ordering before glDrawElements
-        assertTrue("GlesTextureCache must pump async streams on beginFrame", glesTex.contains("pumpAsyncStreams(fetcher, prepareTopDownSlab = false)"))
-        assertTrue("GlesTextureCache must route enqueuePriority to shared async streamer", glesTex.contains("requestTextureAsync("))
-        assertTrue("GlesTextureCache must expose drainPriorityQueueAndCollectUploaded", glesTex.contains("fun drainPriorityQueueAndCollectUploaded("))
-        assertTrue("GlesTextureCache must expose spare-budget prefetch warmer", glesTex.contains("fun warmReadyPrefetches("))
+        assertTrue(
+            "GlesTextureCache must pump async streams on beginFrame",
+            glesTex.contains("pumpAsyncStreams(fetcher, prepareTopDownSlab = false)"),
+        )
+        assertTrue(
+            "GlesTextureCache must route enqueuePriority to shared async streamer",
+            glesTex.contains("requestTextureAsync("),
+        )
+        assertTrue(
+            "GlesTextureCache must expose drainPriorityQueueAndCollectUploaded",
+            glesTex.contains("fun drainPriorityQueueAndCollectUploaded("),
+        )
+        assertTrue(
+            "GlesTextureCache must expose spare-budget prefetch warmer",
+            glesTex.contains("fun warmReadyPrefetches("),
+        )
 
         val drainPreIdx = gles.indexOf("val preUploaded = tex.drainPriorityQueueAndCollectUploaded")
         val rebuildIdx = gles.indexOf("val buckets = retainedDrawCache.getOrRebuild")
         val drawCallIdx = gles.indexOf("renderWorldViewport(", rebuildIdx)
-        assertTrue("GLES must drain ready visible textures before retainedDrawCache.getOrRebuild", drainPreIdx in 1 until rebuildIdx)
-        assertTrue("GLES must rebuild draw list with uploaded textures before renderWorldViewport", rebuildIdx in 1 until drawCallIdx)
-        assertTrue("GLES must trigger predictive mip prefetching in syncSceneObjects", gles.contains("runPredictiveTexturePreload("))
-        assertTrue("GLES must delegate predictive preload to SharedPredictivePreloadCoordinator", gles.contains("SharedPredictivePreloadCoordinator("))
-        assertTrue("GLES must clear texture callback on destroy", gles.contains("sharedPool.textureStreamer.onTexturePooled === sharedTexturePooledListener"))
+        assertTrue(
+            "GLES must drain ready visible textures before retainedDrawCache.getOrRebuild",
+            drainPreIdx in 1 until rebuildIdx,
+        )
+        assertTrue(
+            "GLES must rebuild draw list with uploaded textures before renderWorldViewport",
+            rebuildIdx in 1 until drawCallIdx,
+        )
+        assertTrue(
+            "GLES must trigger predictive mip prefetching in syncSceneObjects",
+            gles.contains("runPredictiveTexturePreload("),
+        )
+        assertTrue(
+            "GLES must delegate predictive preload to SharedPredictivePreloadCoordinator",
+            gles.contains("SharedPredictivePreloadCoordinator("),
+        )
+        assertTrue(
+            "GLES must clear texture callback on destroy",
+            gles.contains("sharedPool.textureStreamer.onTexturePooled === sharedTexturePooledListener"),
+        )
 
         val particlePreIdx = glesEnv.indexOf("// Pre-upload particle textures")
         val particleDrawIdx = glesEnv.indexOf("GLES20.glDrawElements(GLES20.GL_TRIANGLES, batchCount * 6")
-        assertTrue("GLES particle pass must upload textures before glDrawElements", particlePreIdx in 1 until particleDrawIdx)
+        assertTrue(
+            "GLES particle pass must upload textures before glDrawElements",
+            particlePreIdx in 1 until particleDrawIdx,
+        )
 
         val hudPreIdx = glesEnv.indexOf("// Pre-upload HUD textures")
         val hudClearIdx = glesEnv.indexOf("GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)")
@@ -453,14 +571,15 @@ class SharedRenderResourcePoolTest {
         val reusablePixels = ByteArray(512 * 512 * 4) { 0x5A }
         for (i in 0 until 200) {
             val id = UUID(0x1000L, i.toLong())
-            val tex = TextureData(
-                width = 512,
-                height = 512,
-                hasAlpha = false,
-                levels = listOf(reusablePixels),
-                isFullyTransparent = false,
-                isPreviewMip = false,
-            )
+            val tex =
+                TextureData(
+                    width = 512,
+                    height = 512,
+                    hasAlpha = false,
+                    levels = listOf(reusablePixels),
+                    isFullyTransparent = false,
+                    isPreviewMip = false,
+                )
             pool.putTexture(id, tex)
             val descriptor = GpuTextures.createTopDownPixelBufferDescriptor(tex, pool.textureStagingPool)
             // Simulate Filament completing async GPU upload and firing the release runnable.
@@ -474,13 +593,14 @@ class SharedRenderResourcePoolTest {
         val normals = FloatArray(vertexCount * 3)
         val uvs = FloatArray(vertexCount * 2)
         val indices = IntArray(vertexCount * 3) { it % vertexCount }
-        val staticFace = MeshFace(
-            faceIndex = 0,
-            positions = positions,
-            normals = normals,
-            uvs = uvs,
-            indices = indices,
-        )
+        val staticFace =
+            MeshFace(
+                faceIndex = 0,
+                positions = positions,
+                normals = normals,
+                uvs = uvs,
+                indices = indices,
+            )
         for (i in 0 until 250) {
             val key = SharedGeometryKey.Mesh(UUID(0x2000L, i.toLong()), "high_lod", mirrorMask = 0)
             val packed = listOfNotNull(GlesGeometryBuilder.packStatic(staticFace, isEs3 = true))
@@ -488,15 +608,20 @@ class SharedRenderResourcePoolTest {
             assertTrue(pool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false))
         }
 
-        val totalRetainedBytes = pool.texturePoolBytes +
-            pool.geometryPoolBytes +
-            pool.textureStagingPool.pooledBytes +
-            pool.geometryScratchPool.pooledBytes
+        val totalRetainedBytes =
+            pool.texturePoolBytes +
+                pool.geometryPoolBytes +
+                pool.textureStagingPool.pooledBytes +
+                pool.geometryScratchPool.pooledBytes
         assertEquals(0, pool.textureCount)
         assertEquals(0L, pool.texturePoolBytes)
         assertEquals(0, pool.geometryCount)
         assertEquals(0L, pool.geometryPoolBytes)
-        assertEquals("200 sequential 1 MiB uploads should recycle the same 1 MiB slab 199 times", 199L, pool.textureStagingPool.hitCount)
+        assertEquals(
+            "200 sequential 1 MiB uploads should recycle the same 1 MiB slab 199 times",
+            199L,
+            pool.textureStagingPool.hitCount,
+        )
         assertTrue(
             "Steady-state retained RAM ($totalRetainedBytes bytes) must be < 24 MiB",
             totalRetainedBytes < 24L * 1024L * 1024L,
@@ -505,23 +630,25 @@ class SharedRenderResourcePoolTest {
 
     @Test
     fun riggedGeometryRetentionDropsPackedSlabsAndCapsCpuFacesAt24MiB() {
-        val pool = SharedRenderResourcePool(
-            maxTexturePoolBytes = 64L * 1024L * 1024L,
-            maxGeometryPoolBytes = 128L * 1024L * 1024L,
-            maxRiggedGeometryPoolBytes = 24L * 1024L * 1024L,
-        )
+        val pool =
+            SharedRenderResourcePool(
+                maxTexturePoolBytes = 64L * 1024L * 1024L,
+                maxGeometryPoolBytes = 128L * 1024L * 1024L,
+                maxRiggedGeometryPoolBytes = 24L * 1024L * 1024L,
+            )
 
         // Each face is ~6 MiB of CPU arrays (positions + normals + uvs + indices + skinJoints + skinWeights).
         val n = 80_000
-        val bigRiggedFace = MeshFace(
-            faceIndex = 0,
-            positions = FloatArray(n * 3),
-            normals = FloatArray(n * 3),
-            uvs = FloatArray(n * 2),
-            indices = IntArray(n * 3) { it % n },
-            skinJoints = IntArray(n * 4),
-            skinWeights = FloatArray(n * 4) { 0.25f },
-        )
+        val bigRiggedFace =
+            MeshFace(
+                faceIndex = 0,
+                positions = FloatArray(n * 3),
+                normals = FloatArray(n * 3),
+                uvs = FloatArray(n * 2),
+                indices = IntArray(n * 3) { it % n },
+                skinJoints = IntArray(n * 4),
+                skinWeights = FloatArray(n * 4) { 0.25f },
+            )
         val keys = (0 until 6).map { SharedGeometryKey.RiggedMesh(UUID(0x3000L, it.toLong()), "high_lod", 31) }
         for (key in keys) {
             val packed = listOfNotNull(GlesGeometryBuilder.packRigged(bigRiggedFace, maxBoneIndex = 31, isEs3 = true))
@@ -530,7 +657,10 @@ class SharedRenderResourcePoolTest {
             val retained = pool.getGeometry(key)
             assertNotNull("Most recent rigged CPU face should be kept for CPU fallback skinning", retained)
             assertNull("Duplicate packed GLES slab must be released after GPU upload", retained!!.currentGlesPacked())
-            assertNull("Duplicate packed Filament slab must be released after GPU upload", retained.currentFilamentPacked())
+            assertNull(
+                "Duplicate packed Filament slab must be released after GPU upload",
+                retained.currentFilamentPacked(),
+            )
         }
 
         assertTrue(
@@ -553,10 +683,11 @@ class SharedRenderResourcePoolTest {
 
     @Test
     fun readyForGpuQueueEnforces32MiBCapByEvictingLowestPriorityUnreadTextures() {
-        val pool = SharedRenderResourcePool(
-            maxTexturePoolBytes = 64L * 1024L * 1024L,
-            maxGeometryPoolBytes = 1024L * 1024L,
-        )
+        val pool =
+            SharedRenderResourcePool(
+                maxTexturePoolBytes = 64L * 1024L * 1024L,
+                maxGeometryPoolBytes = 1024L * 1024L,
+            )
         // Use a small cap (4 KiB) to verify byte-cap eviction deterministically in milliseconds.
         pool.textureStreamer.maxReadyForGpuBytes = 4096L
 
@@ -570,7 +701,12 @@ class SharedRenderResourcePoolTest {
         assertEquals(2432L, pool.textureStreamer.readyForGpuBytes)
 
         pool.putTexture(lowPrioB, sampleTexture(24, 2))
-        pool.enqueueReadyForGpuIfPooled(lowPrioB, PriorityTextureLoadQueue.TIER_WORLD_DISTANT, 50f, highPriority = false)
+        pool.enqueueReadyForGpuIfPooled(
+            lowPrioB,
+            PriorityTextureLoadQueue.TIER_WORLD_DISTANT,
+            50f,
+            highPriority = false,
+        )
         assertTrue(
             "Unread readyForGpuBytes (${pool.textureStreamer.readyForGpuBytes}) must stay <= cap",
             pool.textureStreamer.readyForGpuBytes <= 4096L,
@@ -594,9 +730,25 @@ class SharedRenderResourcePoolTest {
     fun `effective VRAM budget is capped by heap size`() {
         // Issues #44/#50/#37: 256 MB budget on a 256 MB heap is an OOM by construction.
         val mb = 1024L * 1024L
-        assertEquals(102, app.linkpoint.viewer.world.shared.effectiveVramBudgetMb(256, 256 * mb))
-        assertEquals(256, app.linkpoint.viewer.world.shared.effectiveVramBudgetMb(256, 1024 * mb))
-        assertEquals(64, app.linkpoint.viewer.world.shared.effectiveVramBudgetMb(64, 128 * mb))
-        assertEquals(1024, app.linkpoint.viewer.world.shared.effectiveVramBudgetMb(4096, 8192 * mb))
+        assertEquals(
+            102,
+            app.linkpoint.viewer.world.shared
+                .effectiveVramBudgetMb(256, 256 * mb),
+        )
+        assertEquals(
+            256,
+            app.linkpoint.viewer.world.shared
+                .effectiveVramBudgetMb(256, 1024 * mb),
+        )
+        assertEquals(
+            64,
+            app.linkpoint.viewer.world.shared
+                .effectiveVramBudgetMb(64, 128 * mb),
+        )
+        assertEquals(
+            1024,
+            app.linkpoint.viewer.world.shared
+                .effectiveVramBudgetMb(4096, 8192 * mb),
+        )
     }
 }

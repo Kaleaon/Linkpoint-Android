@@ -1,10 +1,10 @@
-import java.io.File
-import java.nio.file.Files
-import java.util.zip.GZIPInputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+import java.util.zip.GZIPInputStream
 
 class OarBuilderMainTest {
     private fun readTarEntries(oarFile: File): Map<String, ByteArray> {
@@ -62,32 +62,36 @@ class OarBuilderMainTest {
             val objectEntries = entries.filterKeys { it.startsWith("objects/") && it.endsWith(".xml") }
             assertEquals("Expected 15 top-level object XML entries", 15, objectEntries.size)
 
-            val linksetXml = objectEntries.entries
-                .firstOrNull { it.key.startsWith("objects/Linkset_root_") }
-                ?.value
-                ?.toString(Charsets.UTF_8)
+            val linksetXml =
+                objectEntries.entries
+                    .firstOrNull { it.key.startsWith("objects/Linkset_root_") }
+                    ?.value
+                    ?.toString(Charsets.UTF_8)
             assertNotNull("Linkset root object should be present", linksetXml)
             assertTrue(linksetXml!!.contains("<Name>Linkset child A</Name>"))
             assertTrue(linksetXml.contains("<Name>Linkset child B</Name>"))
 
-            val signXml = objectEntries.entries
-                .firstOrNull { it.key.startsWith("objects/Sign_") }
-                ?.value
-                ?.toString(Charsets.UTF_8)
+            val signXml =
+                objectEntries.entries
+                    .firstOrNull { it.key.startsWith("objects/Sign_") }
+                    ?.value
+                    ?.toString(Charsets.UTF_8)
             assertNotNull("Sign object should be present", signXml)
             assertTrue(signXml!!.contains("<Text>Linkpoint test</Text>"))
 
-            val particlesXml = objectEntries.entries
-                .firstOrNull { it.key.startsWith("objects/Particles_") }
-                ?.value
-                ?.toString(Charsets.UTF_8)
+            val particlesXml =
+                objectEntries.entries
+                    .firstOrNull { it.key.startsWith("objects/Particles_") }
+                    ?.value
+                    ?.toString(Charsets.UTF_8)
             assertNotNull("Particles object should be present", particlesXml)
             assertTrue(particlesXml!!.contains("<ParticleSystem>"))
 
-            val speakerXml = objectEntries.entries
-                .firstOrNull { it.key.startsWith("objects/Speaker_") }
-                ?.value
-                ?.toString(Charsets.UTF_8)
+            val speakerXml =
+                objectEntries.entries
+                    .firstOrNull { it.key.startsWith("objects/Speaker_") }
+                    ?.value
+                    ?.toString(Charsets.UTF_8)
             assertNotNull("Speaker object should be present", speakerXml)
             assertTrue(speakerXml!!.contains("<SoundID>"))
             assertTrue(speakerXml.contains("<SoundRadius>30.0</SoundRadius>"))

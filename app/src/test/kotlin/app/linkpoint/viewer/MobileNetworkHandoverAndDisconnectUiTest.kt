@@ -3,9 +3,6 @@ package app.linkpoint.viewer
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.OkHttpViewerHttp
-import java.io.File
-import java.net.InetAddress
-import java.net.ServerSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -17,13 +14,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
 
 /**
  * Unit tests for Android connectivity handover detection, OkHttp coroutine cancellation,
  * DisconnectNotice formatting, and UI/service contract checks across shells and screens.
  */
 class MobileNetworkHandoverAndDisconnectUiTest {
-
     @Test
     fun connectivityObserverDetectsSeamlessHandoverAndOfflineRestore() {
         val monitor = BasicNetworkMonitor(initialOnline = true)
@@ -62,61 +61,74 @@ class MobileNetworkHandoverAndDisconnectUiTest {
     }
 
     @Test
-    fun okHttpViewerHttpAbortsSlowRequestImmediatelyOnCoroutineCancellation() = runBlocking {
-        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
-            val accepted = CompletableDeferred<Unit>()
-            val releaseServer = CompletableDeferred<Unit>()
-            val serverJob = launch(Dispatchers.IO) {
-                try {
-                    server.accept().use { sock ->
-                        accepted.complete(Unit)
-                        sock.getInputStream().read(ByteArray(1024))
-                        releaseServer.await()
+    fun okHttpViewerHttpAbortsSlowRequestImmediatelyOnCoroutineCancellation() =
+        runBlocking {
+            ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+                val accepted = CompletableDeferred<Unit>()
+                val releaseServer = CompletableDeferred<Unit>()
+                val serverJob =
+                    launch(Dispatchers.IO) {
+                        try {
+                            server.accept().use { sock ->
+                                accepted.complete(Unit)
+                                sock.getInputStream().read(ByteArray(1024))
+                                releaseServer.await()
+                            }
+                        } catch (_: Throwable) {
+                        }
                     }
-                } catch (_: Throwable) {
-                }
-            }
 
-            val http = OkHttpViewerHttp(endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val reqJob = launch(Dispatchers.IO) {
-                http.get("http://127.0.0.1:${server.localPort}/hang", timeoutMs = 15_000)
-            }
+                val http = OkHttpViewerHttp(endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val reqJob =
+                    launch(Dispatchers.IO) {
+                        http.get("http://127.0.0.1:${server.localPort}/hang", timeoutMs = 15_000)
+                    }
 
-            withTimeout(3_000) { accepted.await() }
-            withTimeout(3_000) { reqJob.cancelAndJoin() }
-            assertTrue("Expected cancelled OkHttp job to be cancelled", reqJob.isCancelled)
-            assertFalse("Expected cancellation to finish while server still holds socket open", releaseServer.isCompleted)
-            releaseServer.complete(Unit)
-            serverJob.cancel()
+                withTimeout(3_000) { accepted.await() }
+                withTimeout(3_000) { reqJob.cancelAndJoin() }
+                assertTrue("Expected cancelled OkHttp job to be cancelled", reqJob.isCancelled)
+                assertFalse(
+                    "Expected cancellation to finish while server still holds socket open",
+                    releaseServer.isCompleted,
+                )
+                releaseServer.complete(Unit)
+                serverJob.cancel()
+            }
         }
-    }
 
     @Test
     fun disconnectNoticeFormatsReasonAndRegionClearly() {
-        val withRegion = DisconnectNotice(
-            reason = "The simulator stopped responding",
-            regionName = "Ahern",
-            timestampMs = 1_700_000_000_000L,
-        )
+        val withRegion =
+            DisconnectNotice(
+                reason = "The simulator stopped responding",
+                regionName = "Ahern",
+                timestampMs = 1_700_000_000_000L,
+            )
         assertEquals("The simulator stopped responding in Ahern.", withRegion.formattedDetail())
 
-        val withoutRegion = DisconnectNotice(
-            reason = "Logged in elsewhere",
-            regionName = null,
-            timestampMs = 1_700_000_000_000L,
-        )
+        val withoutRegion =
+            DisconnectNotice(
+                reason = "Logged in elsewhere",
+                regionName = null,
+                timestampMs = 1_700_000_000_000L,
+            )
         assertEquals("Logged in elsewhere.", withoutRegion.formattedDetail())
     }
 
     @Test
     fun shellsAndScreensExposeRecoveryBannersCancelAndReconnectControls() {
-        val rootDir = listOf(File("."), File("..")).first {
-            File(it, "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").exists()
-        }
+        val rootDir =
+            listOf(File("."), File("..")).first {
+                File(it, "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").exists()
+            }
         val hostSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
         val rootSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
         val designPackSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt").readText()
-        val recoverySrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt").readText()
+        val recoverySrc =
+            File(
+                rootDir,
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt",
+            ).readText()
         val loginSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
 
         // ViewerHost wires monitor, recovery manager, reconnect-aware ViewerService retention/stop on DISCONNECTED, and login cancel.
@@ -135,10 +147,17 @@ class MobileNetworkHandoverAndDisconnectUiTest {
         assertTrue(rootSrc.contains("connecting_cancel_button"))
         assertTrue(rootSrc.contains("host.cancelLogin()"))
 
-        val primitivesSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/ShellChromePrimitives.kt").readText()
+        val primitivesSrc =
+            File(
+                rootDir,
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/ShellChromePrimitives.kt",
+            ).readText()
         // ShellTopBarFrame renders ErrorRecoveryBanner(host) in the Scaffold topBar slot and all 4 DesignPackShells mount it.
         assertTrue(primitivesSrc.contains("ErrorRecoveryBanner(host)"))
-        val topBarBannerOccurrences = Regex("""ShellTopBarFrame\(\s*host\s*=\s*state\.host""").findAll(designPackSrc).count()
+        val topBarBannerOccurrences =
+            Regex(
+                """ShellTopBarFrame\(\s*host\s*=\s*state\.host""",
+            ).findAll(designPackSrc).count()
         assertTrue(
             "Expected ShellTopBarFrame(host = state.host in all 4 DesignPackShells, found $topBarBannerOccurrences",
             topBarBannerOccurrences >= 4,

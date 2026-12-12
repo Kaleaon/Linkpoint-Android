@@ -30,12 +30,6 @@ import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import com.google.android.filament.Engine
-import java.io.File
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -48,20 +42,27 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 class AdaptiveOptimizationPipelineTest {
-
     private fun readAppSource(relPath: String): String {
         val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
+        val file =
+            candidates.firstOrNull { it.exists() }
+                ?: error("Could not locate $relPath from ${File(".").absolutePath}")
         return file.readText()
     }
 
     private fun readCoreSource(relPath: String): String {
         val candidates = listOf(File("../core", relPath), File("core", relPath), File(relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate core/$relPath from ${File(".").absolutePath}")
+        val file =
+            candidates.firstOrNull { it.exists() }
+                ?: error("Could not locate core/$relPath from ${File(".").absolutePath}")
         return file.readText()
     }
 
@@ -119,14 +120,15 @@ class AdaptiveOptimizationPipelineTest {
         assertEquals(4, queue.pendingCount)
 
         val drained = ArrayList<UUID>()
-        val count = queue.drainBudgeted(
-            maxItems = 3,
-            shouldContinue = { true },
-            consumer = { req ->
-                drained += req.id
-                true
-            },
-        )
+        val count =
+            queue.drainBudgeted(
+                maxItems = 3,
+                shouldContinue = { true },
+                consumer = { req ->
+                    drained += req.id
+                    true
+                },
+            )
         assertEquals(3, count)
         assertEquals(listOf(idSelf, idOtherAv, idFar), drained)
         assertEquals(1, queue.pendingCount)
@@ -144,31 +146,125 @@ class AdaptiveOptimizationPipelineTest {
         val bonesA = FloatArray(16)
         val bonesB = FloatArray(16)
 
-        val items = listOf(
-            GlesDrawItem(1L, "static_far", mat, textureGlId = 3, colorR = 1f, colorG = 1f, colorB = 1f, colorA = 1f, distSq = 25f),
-            GlesDrawItem(2L, "alpha_near", mat, textureGlId = 4, colorR = 1f, colorG = 1f, colorB = 1f, colorA = 0.5f, isTransparent = true, distSq = 4f),
-            GlesDrawItem(3L, "rig_b", mat, textureGlId = 2, colorR = 1f, colorG = 1f, colorB = 1f, colorA = 1f, isRigged = true, boneMatrices = bonesB, boneCount = 1, distSq = 5f, skeletonGroupKey = 200L),
-            GlesDrawItem(4L, "static_near", mat, textureGlId = 1, colorR = 1f, colorG = 1f, colorB = 1f, colorA = 1f, distSq = 3f),
-            GlesDrawItem(5L, "rig_a", mat, textureGlId = 5, colorR = 1f, colorG = 1f, colorB = 1f, colorA = 1f, isRigged = true, boneMatrices = bonesA, boneCount = 1, distSq = 9f, skeletonGroupKey = 100L),
-            GlesDrawItem(6L, "alpha_far", mat, textureGlId = 6, colorR = 1f, colorG = 1f, colorB = 1f, colorA = 0.4f, isTransparent = true, distSq = 36f),
-        )
+        val items =
+            listOf(
+                GlesDrawItem(
+                    1L,
+                    "static_far",
+                    mat,
+                    textureGlId = 3,
+                    colorR = 1f,
+                    colorG = 1f,
+                    colorB = 1f,
+                    colorA = 1f,
+                    distSq = 25f,
+                ),
+                GlesDrawItem(
+                    2L,
+                    "alpha_near",
+                    mat,
+                    textureGlId = 4,
+                    colorR = 1f,
+                    colorG = 1f,
+                    colorB = 1f,
+                    colorA = 0.5f,
+                    isTransparent = true,
+                    distSq = 4f,
+                ),
+                GlesDrawItem(
+                    3L,
+                    "rig_b",
+                    mat,
+                    textureGlId = 2,
+                    colorR = 1f,
+                    colorG = 1f,
+                    colorB = 1f,
+                    colorA = 1f,
+                    isRigged = true,
+                    boneMatrices = bonesB,
+                    boneCount = 1,
+                    distSq = 5f,
+                    skeletonGroupKey = 200L,
+                ),
+                GlesDrawItem(
+                    4L,
+                    "static_near",
+                    mat,
+                    textureGlId = 1,
+                    colorR = 1f,
+                    colorG = 1f,
+                    colorB = 1f,
+                    colorA = 1f,
+                    distSq = 3f,
+                ),
+                GlesDrawItem(
+                    5L,
+                    "rig_a",
+                    mat,
+                    textureGlId = 5,
+                    colorR = 1f,
+                    colorG = 1f,
+                    colorB = 1f,
+                    colorA = 1f,
+                    isRigged = true,
+                    boneMatrices = bonesA,
+                    boneCount = 1,
+                    distSq = 9f,
+                    skeletonGroupKey = 100L,
+                ),
+                GlesDrawItem(
+                    6L,
+                    "alpha_far",
+                    mat,
+                    textureGlId = 6,
+                    colorR = 1f,
+                    colorG = 1f,
+                    colorB = 1f,
+                    colorA = 0.4f,
+                    isTransparent = true,
+                    distSq = 36f,
+                ),
+            )
 
-        val first = cache.getOrRebuild(sceneVersion = 10L, glowOn = true, camX = 10.2f, camY = 10.2f, camZ = 20.2f, hasPendingTextures = false) {
-            items
-        }
+        val first =
+            cache.getOrRebuild(
+                sceneVersion = 10L,
+                glowOn = true,
+                camX = 10.2f,
+                camY = 10.2f,
+                camZ = 20.2f,
+                hasPendingTextures = false,
+            ) {
+                items
+            }
         assertEquals(1L, cache.rebuildCount)
         assertEquals(listOf("static_near", "static_far", "rig_a", "rig_b"), first.opaque.map { it.mesh })
         assertEquals(listOf("alpha_far", "alpha_near"), first.transparent.map { it.mesh })
 
         // Same camera cell, same version, no pending textures -> zero-rebuild cache hit
-        val second = cache.getOrRebuild(sceneVersion = 10L, glowOn = true, camX = 10.6f, camY = 10.4f, camZ = 20.8f, hasPendingTextures = false) {
-            error("Should not rebuild inside same camera cell")
-        }
+        val second =
+            cache.getOrRebuild(
+                sceneVersion = 10L,
+                glowOn = true,
+                camX = 10.6f,
+                camY = 10.4f,
+                camZ = 20.8f,
+                hasPendingTextures = false,
+            ) {
+                error("Should not rebuild inside same camera cell")
+            }
         assertSame(first, second)
         assertEquals(1L, cache.reuseHits)
 
         // Pending texture forces rebuild on next frame even with identical inputs
-        cache.getOrRebuild(sceneVersion = 10L, glowOn = true, camX = 10.6f, camY = 10.4f, camZ = 20.8f, hasPendingTextures = true) {
+        cache.getOrRebuild(
+            sceneVersion = 10L,
+            glowOn = true,
+            camX = 10.6f,
+            camY = 10.4f,
+            camZ = 20.8f,
+            hasPendingTextures = true,
+        ) {
             items
         }
         assertEquals(2L, cache.rebuildCount)
@@ -191,12 +287,13 @@ class AdaptiveOptimizationPipelineTest {
         try {
             val cam = Vec3(128f, 120f, 25f)
             val filter = RenderDebugFilter()
-            val culler = FrustumCuller.fromCamera(
-                CameraPose(cam, Vec3(128f, 140f, 25f), fovYDegrees = 60f),
-                aspect = 1.5f,
-                near = 0.1f,
-                far = 64f,
-            )
+            val culler =
+                FrustumCuller.fromCamera(
+                    CameraPose(cam, Vec3(128f, 140f, 25f), fovYDegrees = 60f),
+                    aspect = 1.5f,
+                    near = 0.1f,
+                    far = 64f,
+                )
             worker.schedule(
                 scene = scene,
                 camPos = cam,
@@ -210,14 +307,15 @@ class AdaptiveOptimizationPipelineTest {
             )
 
             assertTrue("Expected background prep worker to finish within timeout", worker.awaitIdleForTest(3_000L))
-            val consumed = worker.consumeIfFresh(
-                sceneVersion = scene.version,
-                camPos = cam,
-                drawDistanceMeters = 64f,
-                isMouselook = false,
-                filter = filter,
-                selfLocalId = null,
-            )
+            val consumed =
+                worker.consumeIfFresh(
+                    sceneVersion = scene.version,
+                    camPos = cam,
+                    drawDistanceMeters = 64f,
+                    isMouselook = false,
+                    filter = filter,
+                    selfLocalId = null,
+                )
             assertNotNull("Expected background prep worker to publish prepared scene", consumed)
             assertEquals(listOf(1L), consumed!!.candidates.map { it.obj.localId })
 
@@ -233,79 +331,90 @@ class AdaptiveOptimizationPipelineTest {
     @Test
     fun `indexed scene culler matches flat collectCandidates across avatars, attachments, and frustum prims`() {
         val scene = SceneStore()
-        val selfAv = SimObject(
-            localId = 10L,
-            fullId = UUID.randomUUID(),
-            pcode = PCode.AVATAR,
-            position = Vec3(128f, 128f, 25f),
-            rotation = Quat.IDENTITY,
-            scale = Vec3(0.45f, 0.6f, 1.8f),
-        )
-        val hud = SimObject(
-            localId = 11L,
-            fullId = UUID.randomUUID(),
-            pcode = PCode.PRIM,
-            parentId = 10L,
-            attachmentPoint = AttachmentPoint.HUD_CENTER,
-            position = Vec3.ZERO,
-            rotation = Quat.IDENTITY,
-            scale = Vec3(0.2f, 0.2f, 0.2f),
-        )
-        val shirtRoot = SimObject(
-            localId = 12L,
-            fullId = UUID.randomUUID(),
-            pcode = PCode.PRIM,
-            parentId = 10L,
-            attachmentPoint = 5, // Chest
-            position = Vec3.ZERO,
-            rotation = Quat.IDENTITY,
-            scale = Vec3(0.4f, 0.4f, 0.5f),
-        )
-        val nearPrim = SimObject(
-            localId = 20L,
-            fullId = UUID.randomUUID(),
-            pcode = PCode.PRIM,
-            position = Vec3(128f, 136f, 25f),
-            rotation = Quat.IDENTITY,
-            scale = Vec3(2f, 2f, 2f),
-        )
-        val behindPrim = SimObject(
-            localId = 21L,
-            fullId = UUID.randomUUID(),
-            pcode = PCode.PRIM,
-            position = Vec3(128f, 90f, 25f),
-            rotation = Quat.IDENTITY,
-            scale = Vec3(2f, 2f, 2f),
-        )
+        val selfAv =
+            SimObject(
+                localId = 10L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.AVATAR,
+                position = Vec3(128f, 128f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.45f, 0.6f, 1.8f),
+            )
+        val hud =
+            SimObject(
+                localId = 11L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                parentId = 10L,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.2f, 0.2f, 0.2f),
+            )
+        val shirtRoot =
+            SimObject(
+                localId = 12L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                parentId = 10L,
+                attachmentPoint = 5, // Chest
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.4f, 0.4f, 0.5f),
+            )
+        val nearPrim =
+            SimObject(
+                localId = 20L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 136f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(2f, 2f, 2f),
+            )
+        val behindPrim =
+            SimObject(
+                localId = 21L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 90f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(2f, 2f, 2f),
+            )
         listOf(selfAv, hud, shirtRoot, nearPrim, behindPrim).forEach { scene.putForTest(it) }
 
         val pose = CameraPose(Vec3(128f, 120f, 25f), Vec3(128f, 140f, 25f), fovYDegrees = 60f)
         val culler = FrustumCuller.fromCamera(pose, aspect = 1.5f, near = 0.1f, far = 64f)
         val filter = RenderDebugFilter()
 
-        val flat = SharedSceneCuller.collectCandidates(
-            all = scene.snapshot(),
-            scene = scene,
-            camX = 128f, camY = 120f, camZ = 25f,
-            drawDistanceMeters = 64f,
-            culler = culler,
-            filter = filter,
-            selfLocalId = 10L,
-            isMouselook = false,
-            waterHiddenLocalIds = emptySet(),
-            isJellyDolled = { false },
-        )
-        val indexed = SharedSceneCuller.collectCandidates(
-            scene = scene,
-            camX = 128f, camY = 120f, camZ = 25f,
-            drawDistanceMeters = 64f,
-            culler = culler,
-            filter = filter,
-            selfLocalId = 10L,
-            isMouselook = false,
-            waterHiddenLocalIds = emptySet(),
-            isJellyDolled = { false },
-        )
+        val flat =
+            SharedSceneCuller.collectCandidates(
+                all = scene.snapshot(),
+                scene = scene,
+                camX = 128f,
+                camY = 120f,
+                camZ = 25f,
+                drawDistanceMeters = 64f,
+                culler = culler,
+                filter = filter,
+                selfLocalId = 10L,
+                isMouselook = false,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolled = { false },
+            )
+        val indexed =
+            SharedSceneCuller.collectCandidates(
+                scene = scene,
+                camX = 128f,
+                camY = 120f,
+                camZ = 25f,
+                drawDistanceMeters = 64f,
+                culler = culler,
+                filter = filter,
+                selfLocalId = 10L,
+                isMouselook = false,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolled = { false },
+            )
 
         assertEquals(flat.candidates.map { it.obj.localId }, indexed.candidates.map { it.obj.localId })
         assertEquals(flat.avatarsCount, indexed.avatarsCount)
@@ -326,21 +435,34 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue(geomSource.contains("createVao("))
 
         val glesSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        assertFalse("GlesWorldRenderer should use indexed SceneStore queries instead of snapshot()", glesSource.contains("session.scene.snapshot()"))
-        assertFalse("GlesWorldRenderer must not call predictivePreloader.tick synchronously on UI thread", glesSource.contains("predictivePreloader.tick("))
+        assertFalse(
+            "GlesWorldRenderer should use indexed SceneStore queries instead of snapshot()",
+            glesSource.contains("session.scene.snapshot()"),
+        )
+        assertFalse(
+            "GlesWorldRenderer must not call predictivePreloader.tick synchronously on UI thread",
+            glesSource.contains("predictivePreloader.tick("),
+        )
         assertTrue(glesSource.contains("SharedPredictivePreloadCoordinator("))
         assertTrue(glesSource.contains("AdaptiveFrameGovernor("))
         assertTrue(glesSource.contains("RetainedGlesDrawCache"))
         assertTrue(glesSource.contains("GlesUniformBuffers("))
 
         val filamentSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        assertFalse("WorldRenderer should use indexed SceneStore queries instead of snapshot()", filamentSource.contains("session.scene.snapshot()"))
-        assertFalse("WorldRenderer must not call predictivePreloader.tick synchronously on UI thread", filamentSource.contains("predictivePreloader.tick("))
+        assertFalse(
+            "WorldRenderer should use indexed SceneStore queries instead of snapshot()",
+            filamentSource.contains("session.scene.snapshot()"),
+        )
+        assertFalse(
+            "WorldRenderer must not call predictivePreloader.tick synchronously on UI thread",
+            filamentSource.contains("predictivePreloader.tick("),
+        )
         assertTrue(filamentSource.contains("SharedPredictivePreloadCoordinator("))
         assertTrue(filamentSource.contains("AdaptiveFrameGovernor("))
         assertTrue(filamentSource.contains("BackgroundFramePrepWorker("))
 
-        val preloadCoordinatorSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedPredictivePreloadCoordinator.kt")
+        val preloadCoordinatorSource =
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedPredictivePreloadCoordinator.kt")
         assertTrue(preloadCoordinatorSource.contains("prefetchTextureMipAsync("))
         assertTrue(preloadCoordinatorSource.contains("bgPrepWorker.schedulePredictivePreload("))
         assertTrue(preloadCoordinatorSource.contains("bgPrepWorker.drainQueuedPreloadIds("))
@@ -353,7 +475,10 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue(glesSource.contains("patchMovedDrawnTransforms("))
 
         val preloaderSource = readCoreSource("src/main/kotlin/app/linkpoint/core/scene/PredictiveTexturePreloader.kt")
-        assertFalse("PredictiveTexturePreloader must not call scene.snapshot()", preloaderSource.contains(".snapshot()"))
+        assertFalse(
+            "PredictiveTexturePreloader must not call scene.snapshot()",
+            preloaderSource.contains(".snapshot()"),
+        )
         assertTrue(preloaderSource.contains("scene.avatars()"))
         assertTrue(preloaderSource.contains("scene.bodyAttachmentsOf("))
         assertTrue(preloaderSource.contains("scene.queryVisibleWorldObjects("))
@@ -382,50 +507,63 @@ class AdaptiveOptimizationPipelineTest {
 
         try {
             val pose = CameraPose(Vec3(0f, 0f, 20f), Vec3(1f, 0f, 20f), Vec3(0f, 0f, 1f), 60f)
-            val scheduledFirst = worker.schedulePredictivePreload(
-                preloader = preloader,
-                pose = pose,
-                aspect = 1.0f,
-                viewportFovDegrees = 60f,
-                drawDistanceMeters = 100f,
-                scene = scene,
-                selfId = null,
-                nowMs = 1_000L,
-                requestMip = { _, _ ->
-                    workerThreadRef.set(Thread.currentThread().name)
-                    startedLatch.countDown()
-                    releaseLatch.await(3, TimeUnit.SECONDS)
-                    true
-                },
-            )
+            val scheduledFirst =
+                worker.schedulePredictivePreload(
+                    preloader = preloader,
+                    pose = pose,
+                    aspect = 1.0f,
+                    viewportFovDegrees = 60f,
+                    drawDistanceMeters = 100f,
+                    scene = scene,
+                    selfId = null,
+                    nowMs = 1_000L,
+                    requestMip = { _, _ ->
+                        workerThreadRef.set(Thread.currentThread().name)
+                        startedLatch.countDown()
+                        releaseLatch.await(3, TimeUnit.SECONDS)
+                        true
+                    },
+                )
             assertTrue("First predictive preload submission should be accepted", scheduledFirst)
             assertTrue("Worker should begin executing off-thread", startedLatch.await(3, TimeUnit.SECONDS))
 
             // Overlapping submission while prior pass is running must be dropped without queueing.
-            val scheduledOverlap = worker.schedulePredictivePreload(
-                preloader = preloader,
-                pose = pose,
-                aspect = 1.0f,
-                viewportFovDegrees = 60f,
-                drawDistanceMeters = 100f,
-                scene = scene,
-                selfId = null,
-                nowMs = 1_500L,
-                requestMip = { _, _ -> true },
-            )
+            val scheduledOverlap =
+                worker.schedulePredictivePreload(
+                    preloader = preloader,
+                    pose = pose,
+                    aspect = 1.0f,
+                    viewportFovDegrees = 60f,
+                    drawDistanceMeters = 100f,
+                    scene = scene,
+                    selfId = null,
+                    nowMs = 1_500L,
+                    requestMip = { _, _ -> true },
+                )
             assertFalse("Overlapping preload submission must be dropped", scheduledOverlap)
 
             releaseLatch.countDown()
             assertTrue("Expected predictive preload pass to complete", worker.awaitPredictivePreloadIdleForTest(3_000L))
             val drained = worker.drainQueuedPreloadIds()
-            assertEquals("Expected both outer-frustum and near-halo textures", setOf(peripheralTex, nearHaloTex), drained.toSet())
-            assertNotEquals("Predictive preload must execute off the calling thread", callingThread, workerThreadRef.get())
+            assertEquals(
+                "Expected both outer-frustum and near-halo textures",
+                setOf(peripheralTex, nearHaloTex),
+                drained.toSet(),
+            )
+            assertNotEquals(
+                "Predictive preload must execute off the calling thread",
+                callingThread,
+                workerThreadRef.get(),
+            )
             assertTrue("Draining again without new work must return empty", worker.drainQueuedPreloadIds().isEmpty())
         } finally {
             releaseLatch.countDown()
             worker.shutdown()
         }
-        assertTrue("Worker thread must terminate cleanly on shutdown without leaks", worker.awaitTerminationForTest(3_000L))
+        assertTrue(
+            "Worker thread must terminate cleanly on shutdown without leaks",
+            worker.awaitTerminationForTest(3_000L),
+        )
     }
 
     @Test
@@ -438,10 +576,11 @@ class AdaptiveOptimizationPipelineTest {
                     localId = i.toLong(),
                     fullId = UUID(0L, i.toLong()),
                     position = Vec3(rng.nextFloat() * 256f, rng.nextFloat() * 256f, 20f + rng.nextFloat() * 30f),
-                    textures = TextureEntry(
-                        default = FaceAppearance(UUID(1L, i.toLong()), floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
-                        faces = emptyMap(),
-                    ),
+                    textures =
+                        TextureEntry(
+                            default = FaceAppearance(UUID(1L, i.toLong()), floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                            faces = emptyMap(),
+                        ),
                 ),
             )
         }
@@ -455,22 +594,23 @@ class AdaptiveOptimizationPipelineTest {
         try {
             // Prove schedulePredictivePreload hands off asynchronously and returns immediately
             // on the calling thread even while the worker is paused inside requestMip on a latch.
-            val scheduled = worker.schedulePredictivePreload(
-                preloader = preloader,
-                pose = pose,
-                aspect = 1.6f,
-                viewportFovDegrees = 60f,
-                drawDistanceMeters = 96f,
-                scene = scene,
-                selfId = null,
-                nowMs = 1_000L,
-                requestMip = { _, _ ->
-                    workerThreadRef.compareAndSet(null, Thread.currentThread())
-                    workerEntered.countDown()
-                    releaseWorker.await(5, TimeUnit.SECONDS)
-                    true
-                },
-            )
+            val scheduled =
+                worker.schedulePredictivePreload(
+                    preloader = preloader,
+                    pose = pose,
+                    aspect = 1.6f,
+                    viewportFovDegrees = 60f,
+                    drawDistanceMeters = 96f,
+                    scene = scene,
+                    selfId = null,
+                    nowMs = 1_000L,
+                    requestMip = { _, _ ->
+                        workerThreadRef.compareAndSet(null, Thread.currentThread())
+                        workerEntered.countDown()
+                        releaseWorker.await(5, TimeUnit.SECONDS)
+                        true
+                    },
+                )
             assertTrue("Initial preload submission must succeed without blocking caller", scheduled)
             assertTrue("Worker thread must enter predictive preload pass", workerEntered.await(5, TimeUnit.SECONDS))
             assertEquals("Worker must still be paused on latch when caller continues", 1L, releaseWorker.count)
@@ -478,22 +618,29 @@ class AdaptiveOptimizationPipelineTest {
 
             // While the worker is still blocked on the latch, overlapping submissions must be dropped
             // non-blockingly and return false.
-            val overlapping = worker.schedulePredictivePreload(
-                preloader = preloader,
-                pose = pose,
-                aspect = 1.6f,
-                viewportFovDegrees = 60f,
-                drawDistanceMeters = 96f,
-                scene = scene,
-                selfId = null,
-                nowMs = 1_500L,
-                requestMip = { _, _ -> true },
-            )
+            val overlapping =
+                worker.schedulePredictivePreload(
+                    preloader = preloader,
+                    pose = pose,
+                    aspect = 1.6f,
+                    viewportFovDegrees = 60f,
+                    drawDistanceMeters = 96f,
+                    scene = scene,
+                    selfId = null,
+                    nowMs = 1_500L,
+                    requestMip = { _, _ -> true },
+                )
             assertFalse("Overlapping submission while worker is paused must be dropped", overlapping)
-            assertTrue("Queued preload IDs stay empty until worker pass finishes", worker.drainQueuedPreloadIds().isEmpty())
+            assertTrue(
+                "Queued preload IDs stay empty until worker pass finishes",
+                worker.drainQueuedPreloadIds().isEmpty(),
+            )
 
             releaseWorker.countDown()
-            assertTrue("Worker pass should finish after latch release", worker.awaitPredictivePreloadIdleForTest(5_000L))
+            assertTrue(
+                "Worker pass should finish after latch release",
+                worker.awaitPredictivePreloadIdleForTest(5_000L),
+            )
             val drained = worker.drainQueuedPreloadIds()
             assertTrue("Completed 15,000-object preload pass should enqueue texture IDs", drained.isNotEmpty())
         } finally {
@@ -505,13 +652,24 @@ class AdaptiveOptimizationPipelineTest {
 
     @Test
     fun `concurrent isResidentFull checks on GpuTextures and GlesTextureCache are thread-safe`() {
-        val dummyHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+        val dummyHttp =
+            object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
 
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
-        }
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val fetcher = TextureFetcher(dummyHttp, scope, { null })
@@ -526,35 +684,37 @@ class AdaptiveOptimizationPipelineTest {
             val errors = CopyOnWriteArrayList<Throwable>()
             val startLatch = CountDownLatch(1)
 
-            val writer = Thread {
-                try {
-                    startLatch.await()
-                    repeat(50) { round ->
-                        for (id in ids) {
-                            val add = (round % 2 == 0)
-                            glesCache.markResidentFullForTest(id, add)
-                            gpuTextures.markResidentFullForTest(id, add)
-                        }
-                    }
-                } catch (t: Throwable) {
-                    errors.add(t)
-                }
-            }
-            val readers = (0 until 4).map {
+            val writer =
                 Thread {
                     try {
                         startLatch.await()
-                        repeat(50) {
+                        repeat(50) { round ->
                             for (id in ids) {
-                                glesCache.isResidentFull(id)
-                                gpuTextures.isResidentFull(id)
+                                val add = (round % 2 == 0)
+                                glesCache.markResidentFullForTest(id, add)
+                                gpuTextures.markResidentFullForTest(id, add)
                             }
                         }
                     } catch (t: Throwable) {
                         errors.add(t)
                     }
                 }
-            }
+            val readers =
+                (0 until 4).map {
+                    Thread {
+                        try {
+                            startLatch.await()
+                            repeat(50) {
+                                for (id in ids) {
+                                    glesCache.isResidentFull(id)
+                                    gpuTextures.isResidentFull(id)
+                                }
+                            }
+                        } catch (t: Throwable) {
+                            errors.add(t)
+                        }
+                    }
+                }
 
             writer.start()
             readers.forEach { it.start() }
@@ -593,33 +753,41 @@ class AdaptiveOptimizationPipelineTest {
         )
         val cam = Vec3(128f, 120f, 25f)
         val filter = RenderDebugFilter()
-        val culler = FrustumCuller.fromCamera(
-            CameraPose(cam, Vec3(128f, 140f, 25f), fovYDegrees = 60f),
-            aspect = 1.5f,
-            near = 0.1f,
-            far = 64f,
-        )
+        val culler =
+            FrustumCuller.fromCamera(
+                CameraPose(cam, Vec3(128f, 140f, 25f), fovYDegrees = 60f),
+                aspect = 1.5f,
+                near = 0.1f,
+                far = 64f,
+            )
         val worker = BackgroundFramePrepWorker("test-motion-prep")
         val drawCache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
         val sharedTx = FloatArray(16)
-        val opaqueItem = GlesDrawItem(
-            localId = primId,
-            mesh = "prim_mesh",
-            modelMatrix = sharedTx,
-            textureGlId = 7,
-            colorR = 1f, colorG = 1f, colorB = 1f, colorA = 1f,
-            isTransparent = false,
-            distSq = 100f,
-        )
+        val opaqueItem =
+            GlesDrawItem(
+                localId = primId,
+                mesh = "prim_mesh",
+                modelMatrix = sharedTx,
+                textureGlId = 7,
+                colorR = 1f,
+                colorG = 1f,
+                colorB = 1f,
+                colorA = 1f,
+                isTransparent = false,
+                distSq = 100f,
+            )
 
         try {
             // Prime RetainedGlesDrawCache once on initial structuralVersion.
-            val initialBuckets = drawCache.getOrRebuild(
-                sceneVersion = scene.structuralVersion,
-                glowOn = true,
-                camX = cam.x, camY = cam.y, camZ = cam.z,
-                hasPendingTextures = false,
-            ) { listOf(opaqueItem) }
+            val initialBuckets =
+                drawCache.getOrRebuild(
+                    sceneVersion = scene.structuralVersion,
+                    glowOn = true,
+                    camX = cam.x,
+                    camY = cam.y,
+                    camZ = cam.z,
+                    hasPendingTextures = false,
+                ) { listOf(opaqueItem) }
             assertEquals(1L, drawCache.rebuildCount)
 
             // Prime BackgroundFramePrepWorker once on initial structuralVersion.
@@ -635,14 +803,37 @@ class AdaptiveOptimizationPipelineTest {
                 isJellyDolledSnapshot = emptySet(),
             )
             // Wait deterministically for background job to publish its PreparedScene.
-            assertTrue("BackgroundFramePrepWorker should become idle after initial schedule", worker.awaitIdleForTest(3_000L))
+            assertTrue(
+                "BackgroundFramePrepWorker should become idle after initial schedule",
+                worker.awaitIdleForTest(3_000L),
+            )
 
-            fun tersePacket(localId: Long, pos: Vec3): ByteArray {
+            fun tersePacket(
+                localId: Long,
+                pos: Vec3,
+            ): ByteArray {
                 val d = WireWriter().u32(localId).u8(0).u8(0)
-                d.vec3(pos.x, pos.y, pos.z).u16(32768).u16(32768).u16(32768).u16(32768).u16(32768).u16(32768)
-                d.u16(32768).u16(32768).u16(32768).u16(65535)
+                d
+                    .vec3(pos.x, pos.y, pos.z)
+                    .u16(32768)
+                    .u16(32768)
+                    .u16(32768)
+                    .u16(32768)
+                    .u16(32768)
+                    .u16(32768)
+                d
+                    .u16(32768)
+                    .u16(32768)
+                    .u16(32768)
+                    .u16(65535)
                 d.u16(32768).u16(32768).u16(32768)
-                return WireWriter().u64(0).u16(0).u8(1).bin1(d.toByteArray()).bin2(ByteArray(0)).toByteArray()
+                return WireWriter()
+                    .u64(0)
+                    .u16(0)
+                    .u8(1)
+                    .bin1(d.toByteArray())
+                    .bin2(ByteArray(0))
+                    .toByteArray()
             }
 
             val initialStructural = scene.structuralVersion
@@ -655,12 +846,15 @@ class AdaptiveOptimizationPipelineTest {
                     ),
                 )
                 assertEquals(initialStructural, scene.structuralVersion)
-                val buckets = drawCache.getOrRebuild(
-                    sceneVersion = scene.structuralVersion,
-                    glowOn = true,
-                    camX = cam.x, camY = cam.y, camZ = cam.z,
-                    hasPendingTextures = false,
-                ) { error("RetainedGlesDrawCache should not rebuild on pure opaque motion") }
+                val buckets =
+                    drawCache.getOrRebuild(
+                        sceneVersion = scene.structuralVersion,
+                        glowOn = true,
+                        camX = cam.x,
+                        camY = cam.y,
+                        camZ = cam.z,
+                        hasPendingTextures = false,
+                    ) { error("RetainedGlesDrawCache should not rebuild on pure opaque motion") }
                 assertSame(initialBuckets, buckets)
             }
 
@@ -669,14 +863,15 @@ class AdaptiveOptimizationPipelineTest {
             assertEquals(1L, drawCache.rebuildCount)
 
             // Prepared culling snapshot from before the 200 pure motion packets is still fresh!
-            val consumed = worker.consumeIfFresh(
-                sceneVersion = scene.structuralVersion,
-                camPos = cam,
-                drawDistanceMeters = 64f,
-                isMouselook = false,
-                filter = filter,
-                selfLocalId = null,
-            )
+            val consumed =
+                worker.consumeIfFresh(
+                    sceneVersion = scene.structuralVersion,
+                    camPos = cam,
+                    drawDistanceMeters = 64f,
+                    isMouselook = false,
+                    filter = filter,
+                    selfLocalId = null,
+                )
             assertNotNull("BackgroundFramePrepWorker must hit after 200 pure motion packets", consumed)
             assertEquals(listOf(primId), consumed!!.candidates.map { it.obj.localId })
         } finally {
