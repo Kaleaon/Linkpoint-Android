@@ -12,7 +12,6 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
-import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http

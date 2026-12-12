@@ -737,10 +737,7 @@ object AvatarRig {
         val clampedH = (baseH * morphHeightScale).coerceIn(0.6f, 4.0f)
         val hScale = clampedH / REST_HEIGHT
         val fallbackZScale = if (visualParamsDriveHeight) 1f else hScale
-        val resolvedHover = when {
-            hoverZ.isFinite() && kotlin.math.abs(hoverZ) > 1e-4f -> hoverZ
-            else -> shapeMorph?.extraHoverZ?.takeIf { it.isFinite() } ?: 0f
-        }.coerceIn(-2f, 2f)
+        val resolvedHover = if (hoverZ.isFinite()) hoverZ.coerceIn(-2f, 2f) else 0f
 
         val count = JOINTS.size
         val parentIndex = PARENT_INDEX

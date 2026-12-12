@@ -2199,6 +2199,8 @@ object Messages {
 
     // ---- Avatar Appearance & Wearables ----
 
+    private val DEFAULT_AVATAR_BOUNDING_SIZE = Vec3(0.45f, 0.6f, 1.75f)
+
     fun agentSetAppearance(
         agentId: UUID,
         sessionId: UUID,
@@ -2208,7 +2210,16 @@ object Messages {
         textureEntry: ByteArray = ByteArray(0),
         wearableData: List<Pair<Int, UUID>> = emptyList(),
     ): Outgoing {
-        val resolvedSize = size ?: VisualParams.computeAvatarSize(visualParams)
+        val candidateSize = size ?: VisualParams.computeAvatarSize(visualParams)
+        val resolvedSize = if (
+            candidateSize.x.isFinite() && candidateSize.x > 0.01f &&
+            candidateSize.y.isFinite() && candidateSize.y > 0.01f &&
+            candidateSize.z.isFinite() && candidateSize.z > 0.01f
+        ) {
+            candidateSize
+        } else {
+            DEFAULT_AVATAR_BOUNDING_SIZE
+        }
         val wearableList = wearableData.take(255)
         val count = visualParams.size.coerceAtMost(255)
         val w = agentData(agentId, sessionId)

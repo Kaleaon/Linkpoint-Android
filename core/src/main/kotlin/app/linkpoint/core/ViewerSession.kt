@@ -8005,6 +8005,23 @@ class ViewerSession(
     }
 
     @Volatile private var localHoverHeightOverride: Float? = null
+    @Volatile private var hoverPreferencesJob: Job? = null
+
+    private fun selfAvatarBoundingSize(visualParams: ByteArray? = null): app.linkpoint.core.scene.Vec3 {
+        val scale = selfId?.let { scene.findByFullId(it) }?.scale
+        return if (
+            scale != null &&
+            scale.x.isFinite() && scale.x > 0.01f &&
+            scale.y.isFinite() && scale.y > 0.01f &&
+            scale.z.isFinite() && scale.z > 0.01f
+        ) {
+            scale
+        } else if (visualParams != null) {
+            VisualParams.computeAvatarSize(visualParams)
+        } else {
+            app.linkpoint.core.scene.Vec3(0.45f, 0.6f, 1.75f)
+        }
+    }
 
     private val _appearanceEditingDirty = MutableStateFlow(false)
 
@@ -8143,7 +8160,7 @@ class ViewerSession(
             _appearanceSyncState.value = AppearanceSyncState.Baking("Syncing body shape to grid…")
             return try {
                 val cachedTextureEntry = scene.avatarAppearance(selfId)?.textureEntryBytes ?: ByteArray(0)
-                val avatarSize = VisualParams.computeAvatarSize(visualParams)
+                val avatarSize = selfAvatarBoundingSize(visualParams)
                 val serial = appearanceSerial.getAndIncrement()
                 circuit?.send(
                     Messages.agentSetAppearance(
@@ -8360,7 +8377,7 @@ class ViewerSession(
             }
         } else {
             val cachedTextureEntry = scene.avatarAppearance(selfId)?.textureEntryBytes ?: ByteArray(0)
-            val avatarSize = VisualParams.computeAvatarSize(visualParams)
+            val avatarSize = selfAvatarBoundingSize(visualParams)
             val serial = appearanceSerial.getAndIncrement()
             circuit?.send(
                 Messages.agentSetAppearance(
@@ -8653,38 +8670,35 @@ class ViewerSession(
 
     /**
      * Immediately apply a quick hover-height adjustment (in meters, clamped to [-0.50, +0.50])
-     * to the local avatar in the scene and optionally sync `VisualParams.IDX_HOVER` to the grid.
+     * to the local avatar in the scene and optionally persist `hover_height` via the
+     * `AgentPreferences` capability (matching `LLVOAvatarSelf::sendHoverHeight`).
+     *
+     * Never mutates `VisualParam` bytes or sends `AgentSetAppearance`.
      */
     fun setLocalHoverHeight(zMeters: Float, syncToGrid: Boolean = true) {
         val clamped = zMeters.coerceIn(-0.5f, 0.5f)
         localHoverHeightOverride = clamped
         val myId = selfId ?: return
         scene.setAvatarHoverHeight(myId, clamped)
-        if (!syncToGrid || _state.value != ConnectionState.CONNECTED || circuit == null) return
-        val existingParams = scene.avatarAppearance(myId)?.visualParams
-        val params = if (existingParams != null && existingParams.size >= VisualParams.STANDARD_PARAM_COUNT) {
-            existingParams.copyOf()
-        } else {
-            VisualParams.defaultParams().also { padded ->
-                if (existingParams != null && existingParams.isNotEmpty()) {
-                    existingParams.copyInto(padded, endIndex = minOf(existingParams.size, padded.size))
-                }
+        if (!syncToGrid || _state.value != ConnectionState.CONNECTED) return
+        val capUrl = _capabilities.value["AgentPreferences"] ?: return
+        val payload = Llsd.toXml(mapOf("hover_height" to clamped.toDouble())).toByteArray()
+        hoverPreferencesJob?.cancel()
+        hoverPreferencesJob = scope.launch(Dispatchers.IO) {
+            try {
+                http.post(
+                    url = capUrl,
+                    body = payload,
+                    contentType = "application/llsd+xml",
+                    headers = mapOf("Accept" to "application/llsd+xml"),
+                    timeoutMs = 15_000,
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort AgentPreferences sync; local scene hover offset remains active.
             }
         }
-        // Map [-2.00m, +2.00m] (avatar_lad.xml param 11001) linearly onto [0, 255] with 0.00m -> 128.
-        val normalized = ((clamped + 2.0f) / 4.0f).coerceIn(0f, 1f)
-        params[VisualParams.IDX_HOVER] = kotlin.math.round(normalized * 255f).toInt().coerceIn(0, 255).toByte()
-        val cachedTextureEntry = scene.avatarAppearance(myId)?.textureEntryBytes ?: ByteArray(0)
-        val serial = appearanceSerial.getAndIncrement()
-        circuit?.send(
-            Messages.agentSetAppearance(
-                agentId = agentId,
-                sessionId = sessionId,
-                serialNum = serial,
-                visualParams = params,
-                textureEntry = cachedTextureEntry,
-            ),
-        )
     }
 
     /** Fetch & decode a Second Life notecard asset (`AssetType = 7`) via `ViewerAsset`. */
@@ -14341,6 +14355,9 @@ class ViewerSession(
         _wornWearables.value = emptyMap()
         _appearanceSyncState.value = AppearanceSyncState.Idle
         wearableSerial.set(1L)
+        hoverPreferencesJob?.cancel()
+        hoverPreferencesJob = null
+        localHoverHeightOverride = null
         appearanceBakeJob.getAndSet(null)?.cancel()
         cachedTextureWaits.values.forEach { it.cancel() }; cachedTextureWaits.clear()
         lastBakedTextures.clear(); lastBakeCacheHashes.clear(); cachedTextureSerial.set(1)
