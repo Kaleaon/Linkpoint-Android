@@ -3669,7 +3669,7 @@ fun WorldScreen(
                                                             onClick = {
                                                                 activeTool = ActiveWorldTool.NONE
                                                                 if (isSplitCockpitDocked && onOpenDockedPane != null) {
-                                                                    onOpenDockedPane(SplitCockpitPane.SEARCH)
+                                                                    onOpenDockedPane(SplitCockpitPane.OBJECTS)
                                                                 } else {
                                                                     onOpenMoreDestination("AREA_SEARCH")
                                                                 }
@@ -3801,8 +3801,12 @@ fun WorldScreen(
                                                         // Last selected prim is root; ObjectLink expects root prim first.
                                                         val rootId = buildMultiSelectedIds.last()
                                                         val ordered = listOf(rootId) + buildMultiSelectedIds.dropLast(1)
-                                                        host.session.linkObjects(ordered)
-                                                        buildMultiSelectedIds = listOf(rootId)
+                                                        if (runConnectedSessionAction(host.session) {
+                                                                host.session.linkObjects(ordered)
+                                                            }
+                                                        ) {
+                                                            buildMultiSelectedIds = listOf(rootId)
+                                                        }
                                                     }
                                                 },
                                                 onClearMultiSelect = {
