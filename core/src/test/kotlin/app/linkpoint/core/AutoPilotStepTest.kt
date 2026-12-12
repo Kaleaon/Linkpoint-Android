@@ -35,7 +35,7 @@ class AutoPilotStepTest {
 
     private suspend fun connectSession(sim: FakeSim): Pair<ViewerSession, CoroutineScope> {
         val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val s = ViewerSession(noHttp, sc)
+        val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         s.connect(
             LoginResult(
                 agentId = sim.agent.toString(),

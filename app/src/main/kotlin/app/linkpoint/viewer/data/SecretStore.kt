@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.core.content.edit
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -35,22 +36,20 @@ class SecretStore(private val sp: SharedPreferences, private val alias: String =
             val c = Cipher.getInstance(TRANSFORMATION)
             c.init(Cipher.ENCRYPT_MODE, secretKey())
             val blob = c.iv + c.doFinal(value.toByteArray(Charsets.UTF_8))
-            sp.edit().putString(key, Base64.encodeToString(blob, Base64.NO_WRAP)).apply()
+            sp.edit { putString(key, Base64.encodeToString(blob, Base64.NO_WRAP)) }
         } catch (_: Exception) { remove(key) }
     }
 
-    fun remove(key: String) = sp.edit().remove(key).apply()
+    fun remove(key: String) = sp.edit { remove(key) }
 
     fun removeWithPrefix(prefix: String) {
-        val editor = sp.edit()
-        var touched = false
-        for (storedKey in sp.all.keys) {
-            if (storedKey.startsWith(prefix)) {
-                editor.remove(storedKey)
-                touched = true
+        val matchingKeys = sp.all.keys.filter { it.startsWith(prefix) }
+        if (matchingKeys.isEmpty()) return
+        sp.edit {
+            for (storedKey in matchingKeys) {
+                remove(storedKey)
             }
         }
-        if (touched) editor.apply()
     }
 
     fun countWithPrefix(prefix: String): Int = sp.all.keys.count { it.startsWith(prefix) }
