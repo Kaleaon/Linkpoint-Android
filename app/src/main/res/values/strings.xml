@@ -18,7 +18,10 @@
     <string name="inventory_tab_inbox">Inbox</string>
     <string name="inventory_tab_inbox_count">Inbox (%1$d)</string>
     <string name="inventory_search_placeholder">Search all inventory…</string>
-    <string name="inventory_indexed_count">%1$d items indexed</string>
+    <plurals name="inventory_indexed_count">
+        <item quantity="one">%1$d item indexed</item>
+        <item quantity="other">%1$d items indexed</item>
+    </plurals>
     <string name="inventory_indexing_progress">Indexing folders (%1$d/%2$d)…</string>
     <string name="inventory_section_received_items">Received Items</string>
     <string name="inventory_section_recent">Recent Acquisitions</string>

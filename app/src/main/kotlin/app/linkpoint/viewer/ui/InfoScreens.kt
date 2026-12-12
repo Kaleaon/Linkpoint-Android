@@ -429,12 +429,13 @@ fun InventoryScreen(host: ViewerHost) {
                     )
                 } else if (isLoaded) {
                     val baseCount = pluralStringResource(R.plurals.inventory_folder_item_count, totalCount, totalCount)
+                    val indexedLabel = pluralStringResource(R.plurals.inventory_indexed_count, indexedCount, indexedCount)
                     val countAnnouncement = if (filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch) {
                         baseCount
                     } else if (visible.isGlobalSearch && filterQuery.isNotBlank()) {
-                        "$baseCount · ${stringResource(R.string.inventory_indexed_count, indexedCount)}"
+                        "$baseCount · $indexedLabel"
                     } else {
-                        stringResource(R.string.inventory_indexed_count, indexedCount)
+                        indexedLabel
                     }
                     Text(
                         text = countAnnouncement,
