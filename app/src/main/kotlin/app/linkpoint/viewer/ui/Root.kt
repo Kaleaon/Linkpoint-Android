@@ -159,6 +159,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -528,6 +529,105 @@ private fun Main(
                         if (!isZen) {
                             LovenseConsentBanner(host)
                         }
+                        val shellSubViewSelections by host.subViews.activeSubViews.collectAsState()
+                        val shellActiveMore by host.activeMoreSubscreen.collectAsState()
+                        val shellActiveWorldTool by host.activeWorldToolName.collectAsState()
+                        val shellActivePeopleHubTab by host.activePeopleHubTab.collectAsState()
+                        val shellSubViewKey = resolveSubViewKey(
+                            destination = currentDestination,
+                            activeMoreSubscreen = shellActiveMore,
+                            activeWorldToolName = shellActiveWorldTool,
+                            activePeopleHubTab = shellActivePeopleHubTab,
+                        )
+                        if (!isZen &&
+                            shellSubViewKey != null &&
+                            shellSubViewKey != ScreenSubViewRegistry.SCREEN_WORLD &&
+                            shellSubViewKey != ScreenSubViewRegistry.SCREEN_BUILD
+                        ) {
+                            val subEntries = remember(shellSubViewKey) { host.subViews.entriesFor(shellSubViewKey) }
+                            if (subEntries.isNotEmpty()) {
+                                val activeSubId = shellSubViewSelections[shellSubViewKey] ?: subEntries.first().id
+                                val chatUnread by session.chatUnreadState.collectAsState()
+                                val unreadNotices by session.unreadNoticeCount.collectAsState()
+                                val unreadLocal = chatUnread.localCount
+                                val unreadImTotal = chatUnread.imTotal
+                                val unreadGroupTotal = chatUnread.groupTotal + unreadNotices
+                                ThemedSegmentedSubViewBar(
+                                    entries = subEntries,
+                                    selectedId = activeSubId,
+                                    onSelect = { selected ->
+                                        host.subViews.select(shellSubViewKey, selected)
+                                        if (shellSubViewKey == ScreenSubViewRegistry.SCREEN_CHAT && selected == "local") {
+                                            session.markLocalChatRead()
+                                        }
+                                    },
+                                    labelProvider = { entry ->
+                                        when (shellSubViewKey) {
+                                            ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
+                                                "local" -> stringResource(R.string.social_chat_local)
+                                                "im" -> stringResource(R.string.social_chat_messages)
+                                                else -> stringResource(R.string.social_chat_groups)
+                                            }
+
+                                            ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
+                                                "outfits" -> stringResource(R.string.settings_outfits_appearance_outfits)
+                                                "shape" -> stringResource(R.string.settings_outfits_appearance_shape_tab)
+                                                "appearance" -> stringResource(R.string.settings_outfits_appearance_body_shape)
+                                                else -> stringResource(R.string.settings_outfits_appearance_body_shape_studio)
+                                            }
+
+                                            else -> entry.label
+                                        }
+                                    },
+                                    badgeCountProvider = { entry ->
+                                        if (shellSubViewKey == ScreenSubViewRegistry.SCREEN_CHAT) {
+                                            when (entry.id) {
+                                                "local" -> unreadLocal
+                                                "im" -> unreadImTotal
+                                                else -> unreadGroupTotal
+                                            }
+                                        } else {
+                                            0
+                                        }
+                                    },
+                                    badgeTagProvider = { entry ->
+                                        if (shellSubViewKey == ScreenSubViewRegistry.SCREEN_CHAT) {
+                                            when (entry.id) {
+                                                "local" -> "chat_tab_local_badge"
+                                                "im" -> "chat_tab_messages_badge"
+                                                else -> "chat_tab_groups_badge"
+                                            }
+                                        } else {
+                                            null
+                                        }
+                                    },
+                                    testTagProvider = { entry ->
+                                        when (shellSubViewKey) {
+                                            ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
+                                                "local" -> "chat_tab_local"
+                                                "im" -> "chat_tab_messages"
+                                                else -> "chat_tab_groups"
+                                            }
+
+                                            ScreenSubViewRegistry.SCREEN_PEOPLE -> "people_tab_${entry.id}"
+
+                                            ScreenSubViewRegistry.SCREEN_RADAR -> "radar_tab_${entry.id}"
+
+                                            ScreenSubViewRegistry.SCREEN_MAP -> "map_tab_${entry.id}"
+
+                                            ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
+                                                "outfits" -> "outfits_tab_outfits"
+                                                "shape" -> "outfits_tab_shape"
+                                                "appearance" -> "outfits_tab_appearance"
+                                                else -> "outfits_tab_shape_studio"
+                                            }
+
+                                            else -> "subview_tab_${shellSubViewKey.lowercase()}_${entry.id}"
+                                        }
+                                    },
+                                )
+                            }
+                        }
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                             val availWidth = maxWidth
                             val canSplit = availWidth >= 840.dp
@@ -706,8 +806,13 @@ private fun Main(
                     }
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val isWide = maxWidth >= 680.dp
+                    val isConnected = state == ConnectionState.CONNECTED
                     val onOpenBalancePill: () -> Unit = {
-                        session.refreshBalance()
+                        if (isConnected) {
+                            val _ = runConnectedSessionAction(session) {
+                                session.refreshBalance()
+                            }
+                        }
                         showBalanceDialog = true
                     }
                     val chromeState =
@@ -2377,6 +2482,7 @@ private fun LcarsSplitFrameShell(
                     val subViewSelections by host.subViews.activeSubViews.collectAsState()
                     val activeMoreSubscreen by host.activeMoreSubscreen.collectAsState()
                     val activeWorldToolName by host.activeWorldToolName.collectAsState()
+                    val activePeopleHubTab by host.activePeopleHubTab.collectAsState()
                     NavDestination.ALL_ITEMS.forEachIndexed { idx, dest ->
                         val active = state.selectedDestination == dest
                         val badgeCount = state.badgeCount(dest)
@@ -2437,20 +2543,18 @@ private fun LcarsSplitFrameShell(
                             )
                         }
                         if (active) {
-                            val subViewKey = when {
-                                dest == NavDestination.OUTFITS ||
-                                    (dest == NavDestination.MORE && activeMoreSubscreen == "OUTFITS") ->
-                                    ScreenSubViewRegistry.SCREEN_OUTFITS
-
-                                dest == NavDestination.WORLD && activeWorldToolName == "BUILD_STUDIO" ->
-                                    ScreenSubViewRegistry.SCREEN_BUILD
-
-                                dest == NavDestination.FRIENDS -> ScreenSubViewRegistry.SCREEN_PEOPLE
-
-                                else -> dest.name
+                            val subViewKey = resolveSubViewKey(
+                                destination = dest,
+                                activeMoreSubscreen = activeMoreSubscreen,
+                                activeWorldToolName = activeWorldToolName,
+                                activePeopleHubTab = activePeopleHubTab,
+                            )
+                            val subEntries = if (subViewKey != null) {
+                                host.subViews.entriesFor(subViewKey)
+                            } else {
+                                emptyList()
                             }
-                            val subEntries = host.subViews.entriesFor(subViewKey)
-                            if (subEntries.isNotEmpty()) {
+                            if (subViewKey != null && subEntries.isNotEmpty()) {
                                 val selectedSubId = subViewSelections[subViewKey] ?: subEntries.first().id
                                 val activeSubBg = cs.primaryContainer
                                 val activeSubFg =
@@ -3476,5 +3580,62 @@ fun ScriptDialogCard(host: ViewerHost) {
                 }
             }
         }
+    }
+}
+
+/**
+ * Resolves the canonical [ScreenSubViewRegistry] key for the active navigation destination,
+ * shared between the LCARS spine rail and the unified shell-hosted [ThemedSegmentedSubViewBar].
+ */
+internal fun resolveSubViewKey(
+    destination: NavDestination,
+    activeMoreSubscreen: String?,
+    activeWorldToolName: String?,
+    activePeopleHubTab: String? = null,
+): String? = when (destination) {
+    NavDestination.CHAT -> ScreenSubViewRegistry.SCREEN_CHAT
+
+    NavDestination.FRIENDS -> when (activePeopleHubTab) {
+        PeopleHubTab.NEARBY.name -> ScreenSubViewRegistry.SCREEN_RADAR
+        PeopleHubTab.GROUPS.name -> ScreenSubViewRegistry.SCREEN_GROUPS
+        else -> ScreenSubViewRegistry.SCREEN_PEOPLE
+    }
+
+    NavDestination.RADAR -> ScreenSubViewRegistry.SCREEN_RADAR
+
+    NavDestination.MAP -> ScreenSubViewRegistry.SCREEN_MAP
+
+    NavDestination.WORLD -> if (activeWorldToolName == "BUILD_STUDIO") {
+        ScreenSubViewRegistry.SCREEN_BUILD
+    } else {
+        ScreenSubViewRegistry.SCREEN_WORLD
+    }
+
+    NavDestination.INVENTORY -> ScreenSubViewRegistry.SCREEN_INVENTORY
+
+    NavDestination.OUTFITS -> ScreenSubViewRegistry.SCREEN_OUTFITS
+
+    NavDestination.OBJECTS -> ScreenSubViewRegistry.SCREEN_OBJECTS
+
+    NavDestination.PARCEL -> ScreenSubViewRegistry.SCREEN_PARCEL
+
+    NavDestination.TRANSACTIONS -> ScreenSubViewRegistry.SCREEN_TRANSACTIONS
+
+    NavDestination.MUTE_LIST -> ScreenSubViewRegistry.SCREEN_MUTE_LIST
+
+    NavDestination.MORE -> when (activeMoreSubscreen) {
+        "INVENTORY" -> ScreenSubViewRegistry.SCREEN_INVENTORY
+        "OUTFITS" -> ScreenSubViewRegistry.SCREEN_OUTFITS
+        "GRID_SEARCH" -> ScreenSubViewRegistry.SCREEN_SEARCH
+        "AREA_SEARCH" -> ScreenSubViewRegistry.SCREEN_OBJECTS
+        "PARCEL" -> ScreenSubViewRegistry.SCREEN_PARCEL
+        "TRANSACTIONS" -> ScreenSubViewRegistry.SCREEN_TRANSACTIONS
+        "TELEPORT" -> ScreenSubViewRegistry.SCREEN_TELEPORT
+        "BLOCKED" -> ScreenSubViewRegistry.SCREEN_MUTE_LIST
+        "SETTINGS" -> ScreenSubViewRegistry.SCREEN_SETTINGS
+        "DIAGNOSTICS" -> ScreenSubViewRegistry.SCREEN_DIAGNOSTICS
+        "OFFLINE_GRID" -> ScreenSubViewRegistry.SCREEN_OFFLINE_GRID
+        "GRID_CONSOLE" -> ScreenSubViewRegistry.SCREEN_GRID_CONSOLE
+        else -> null
     }
 }
