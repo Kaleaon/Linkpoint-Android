@@ -20,7 +20,10 @@
     <string name="shell_root_theme_and_layout">Theme and layout</string>
     <string name="shell_root_account_menu">Account menu (%1$s)</string>
     <string name="shell_root_teleport_history">Teleport History</string>
-    <string name="shell_root_saved_accounts_ready">%1$d saved accounts ready</string>
+    <plurals name="shell_root_saved_accounts_ready">
+        <item quantity="one">%1$d saved account ready</item>
+        <item quantity="other">%1$d saved accounts ready</item>
+    </plurals>
     <string name="shell_root_manage_saved_accounts">Manage saved accounts &amp; instant switching</string>
     <string name="shell_root_unblock_object">Unblock object</string>
     <string name="shell_root_block_object">Block object</string>
