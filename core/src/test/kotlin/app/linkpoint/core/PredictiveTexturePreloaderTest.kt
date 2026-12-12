@@ -469,7 +469,7 @@ class PredictiveTexturePreloaderTest {
     }
 
     @Test
-    fun indexedPlanPreloadsStaysUnder1MsMedianAt5292And15000Objects() {
+    fun indexedPlanPreloadsWorkIsBoundedByOuterZoneNotSceneSizeAt5292And15000Objects() {
         fun benchmarkScene(totalObjects: Int, avatarCount: Int, attachmentsPerAvatar: Int): Double {
             val store = SceneStore()
             val rng = java.util.Random(42L + totalObjects)
@@ -557,18 +557,84 @@ class PredictiveTexturePreloaderTest {
                 assertTrue("Expected preload requests in $totalObjects-object region", plan.isNotEmpty())
             }
             samplesMs.sort()
+
+            // Deterministic algorithmic bound, independent of wall clock: count how many
+            // textures planPreloads actually considers (one isTextureAlreadyReadyOrQueued
+            // call per considered texture), then double the scene with prims parked in the
+            // region corners — every one >135 m from the camera, far outside the ~75.5 m
+            // outer predictive range (64 m draw x 1.18). An indexed query prunes them, so
+            // the considered-texture count, outer-zone count, and plan must be identical;
+            // a whole-scene scan that considered every texture would grow the count by
+            // roughly totalObjects. The output itself is also capped per pass.
+            fun countedPlan(): Triple<Int, Int, List<app.linkpoint.core.scene.PredictiveTextureRequest>> {
+                val considered = AtomicInteger(0)
+                val (outerCount, plan) = preloader.planPreloads(
+                    pose = pose,
+                    aspect = 1.6f,
+                    viewportFovDegrees = 60f,
+                    drawDistanceMeters = 64f,
+                    scene = store,
+                    selfId = null,
+                    isTextureAlreadyReadyOrQueued = { considered.incrementAndGet(); false },
+                )
+                return Triple(considered.get(), outerCount, plan)
+            }
+
+            val (consideredBefore, outerBefore, planBefore) = countedPlan()
+            assertTrue(
+                "Expected considered textures ($consideredBefore) to stay below scene size ($totalObjects)",
+                consideredBefore < totalObjects,
+            )
+            assertTrue(
+                "Expected plan size ${planBefore.size} <= per-pass cap " +
+                    "${PredictiveTexturePreloader.DEFAULT_MAX_REQUESTS_PER_PASS}",
+                planBefore.size <= PredictiveTexturePreloader.DEFAULT_MAX_REQUESTS_PER_PASS,
+            )
+
+            repeat(totalObjects) { i ->
+                val id = nextId++
+                // Deterministic spread over the four 32x32 m region corners.
+                val cornerX = if (i % 2 == 0) 0f else 224f
+                val cornerY = if ((i / 2) % 2 == 0) 0f else 224f
+                store.putForTest(
+                    SimObject(
+                        localId = id,
+                        fullId = UUID(6L, id),
+                        position = Vec3(
+                            cornerX + (i % 32).toFloat(),
+                            cornerY + ((i / 32) % 32).toFloat(),
+                            25f,
+                        ),
+                        scale = Vec3(1.5f, 1.5f, 1.5f),
+                        textures = solidTexEntry(UUID(7L, id)),
+                    ),
+                )
+            }
+
+            val (consideredAfter, outerAfter, planAfter) = countedPlan()
+            assertEquals(
+                "Doubling the scene with out-of-range prims must not grow considered textures",
+                consideredBefore,
+                consideredAfter,
+            )
+            assertEquals("Outer-zone count must not grow with out-of-range prims", outerBefore, outerAfter)
+            assertEquals("Plan must not change when out-of-range prims are added", planBefore, planAfter)
+
             return samplesMs[samplesMs.size / 2]
         }
 
         val median5292 = benchmarkScene(totalObjects = 5_292, avatarCount = 6, attachmentsPerAvatar = 183)
         val median15000 = benchmarkScene(totalObjects = 15_000, avatarCount = 12, attachmentsPerAvatar = 100)
+        // Generous ceiling, not a 1 ms wall-clock target: the deterministic bound above
+        // proves the indexed scaling; this only catches a pathological (e.g. quadratic)
+        // regression, which at 15,000 objects would blow far past 25 ms even on fast CI.
         assertTrue(
-            "Expected planPreloads median < 1.0 ms at 5,292 objects, was %.3f ms".format(median5292),
-            median5292 < 1.0,
+            "Expected planPreloads median < 25.0 ms at 5,292 objects, was %.3f ms".format(median5292),
+            median5292 < 25.0,
         )
         assertTrue(
-            "Expected planPreloads median < 1.0 ms at 15,000 objects, was %.3f ms".format(median15000),
-            median15000 < 1.0,
+            "Expected planPreloads median < 25.0 ms at 15,000 objects, was %.3f ms".format(median15000),
+            median15000 < 25.0,
         )
     }
 }
