@@ -13,7 +13,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.xml.sax.Attributes
+import org.xml.sax.InputSource
 import org.xml.sax.SAXParseException
+import org.xml.sax.helpers.DefaultHandler
+import java.io.StringReader
 
 class XmlSupportTest {
 
@@ -88,6 +92,39 @@ class XmlSupportTest {
         assertThrows(SAXParseException::class.java) {
             XmlSupport.parseDocument(simpleDoctype.toByteArray(Charsets.UTF_8))
         }
+    }
+
+    @Test
+    fun newHardenedSaxParserFactoryEnforcesXxeHardeningAndParsesValidXml() {
+        val factory = XmlSupport.newHardenedSaxParserFactory()
+        assertFalse(factory.isNamespaceAware)
+        assertTrue(factory.getFeature("http://apache.org/xml/features/disallow-doctype-decl"))
+        assertFalse(factory.getFeature("http://xml.org/sax/features/external-general-entities"))
+        assertFalse(factory.getFeature("http://xml.org/sax/features/external-parameter-entities"))
+        assertFalse(factory.getFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd"))
+
+        assertThrows(SAXParseException::class.java) {
+            factory.newSAXParser().parse(InputSource(StringReader(xxeLlsdPayload)), DefaultHandler())
+        }
+        assertThrows(SAXParseException::class.java) {
+            factory.newSAXParser().parse(InputSource(StringReader("<!DOCTYPE root><root/>")), DefaultHandler())
+        }
+
+        val seenTags = ArrayList<String>()
+        factory.newSAXParser().parse(
+            InputSource(StringReader("<root><child>ok</child></root>")),
+            object : DefaultHandler() {
+                override fun startElement(
+                    uri: String?,
+                    localName: String?,
+                    qName: String?,
+                    attributes: Attributes?,
+                ) {
+                    seenTags += qName.orEmpty().ifEmpty { localName.orEmpty() }
+                }
+            },
+        )
+        assertEquals(listOf("root", "child"), seenTags)
     }
 
     @Test
