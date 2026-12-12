@@ -30,7 +30,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -69,6 +68,8 @@ import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -274,7 +275,7 @@ fun SnapshotPreviewSheet(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.55f))
+            .background(LocalLinkpoint.current.overlayScrim.copy(alpha = 0.55f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -298,7 +299,7 @@ fun SnapshotPreviewSheet(
                     onClick = {},
                 )
                 .testTag("snapshot_preview_sheet"),
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            shape = LocalLinkpointLayout.current.topSheetShape(),
             color = cs.surfaceContainer.copy(alpha = 0.96f),
             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
             shadowElevation = 16.dp,
@@ -391,9 +392,9 @@ fun SnapshotPreviewSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(MaterialTheme.shapes.medium)
                             .background(cs.surfaceContainerLowest)
-                            .border(1.dp, cs.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(12.dp)),
+                            .border(1.dp, cs.outlineVariant.copy(alpha = 0.5f), MaterialTheme.shapes.medium),
                         contentAlignment = Alignment.Center,
                     ) {
                         val displayBmp = framedPreviewBitmap ?: rawBitmap
@@ -644,7 +645,7 @@ fun SnapshotPreviewSheet(
                             .fillMaxWidth()
                             .linkpointPoliteStatus()
                             .testTag("snapshot_preview_status"),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = MaterialTheme.shapes.small,
                         color = if (inlineStatusIsError) {
                             cs.errorContainer.copy(alpha = 0.7f)
                         } else {

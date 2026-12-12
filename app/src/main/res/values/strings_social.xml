@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <plurals name="chat_group_notice_count">
         <item quantity="one">%1$d notice</item>
         <item quantity="other">%1$d notices</item>
@@ -152,9 +152,9 @@
     <string name="social_voice_pill_mod_muted">Mod Muted</string>
     <string name="social_voice_pill_ptt">PTT</string>
     <string name="social_voice_pill_mixer">Mixer</string>
-    <string name="social_voice_status_spatial_connected">Spatial Voice Connected · %1$d active</string>
-    <string name="social_voice_status_group_connected">Group Call Connected · %1$d active</string>
-    <string name="social_voice_status_call_connected">Voice Call Connected · %1$d active</string>
+    <string name="social_voice_status_spatial_connected" tools:ignore="PluralsCandidate">Spatial Voice Connected · %1$d active</string>
+    <string name="social_voice_status_group_connected" tools:ignore="PluralsCandidate">Group Call Connected · %1$d active</string>
+    <string name="social_voice_status_call_connected" tools:ignore="PluralsCandidate">Voice Call Connected · %1$d active</string>
     <string name="social_voice_status_suffix_listen_only"> · Listen-only</string>
     <string name="social_voice_status_suffix_mod_muted"> · Moderator muted</string>
     <string name="social_voice_status_connecting">Negotiating WebRTC SDP &amp; ICE…</string>
@@ -218,7 +218,6 @@
     <string name="social_info_outfit_items_in_folder">Outfit items in folder</string>
     <string name="social_info_inside_folder">Inside: %1$s</string>
     <string name="social_info_move_named">Move \"%1$s\"</string>
-    <string name="social_info_no_matching_destination_folders">No matching destination folders.</string>
     <string name="social_info_copy_named">Copy \"%1$s\"</string>
     <string name="social_info_permanently_delete_named">Permanently delete \"%1$s\"? This cannot be undone.</string>
     <string name="social_info_landmark_no_destination_asset">This landmark has no destination asset ID.</string>

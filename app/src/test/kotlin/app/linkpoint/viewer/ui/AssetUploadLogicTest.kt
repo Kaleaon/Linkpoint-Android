@@ -434,6 +434,10 @@ class AssetUploadLogicTest {
 
         val worldScreenSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()
         assertTrue("WorldScreen must wire onUploadSnapshotToSl", worldScreenSrc.contains("onUploadSnapshotToSl = { triggerUploadSnapshotToSl() }"))
-        assertTrue("WorldScreen snapshot upload must open AssetUploadFee confirmation modal", worldScreenSrc.contains("PaymentTarget.AssetUploadFee("))
+        assertTrue("WorldScreen snapshot upload must open SnapshotPreviewSheet", worldScreenSrc.contains("SnapshotPreviewSheet("))
+
+        val snapshotSheetSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt").readText()
+        assertTrue("SnapshotPreviewSheet must request dynamic snapshot upload quote", snapshotSheetSrc.contains("requestSnapshotUploadQuote("))
+        assertTrue("SnapshotPreviewSheet must confirm upload only after explicit confirmation", snapshotSheetSrc.contains("confirmAssetUpload("))
     }
 }

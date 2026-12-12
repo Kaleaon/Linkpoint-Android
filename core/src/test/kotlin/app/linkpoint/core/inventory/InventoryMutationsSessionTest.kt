@@ -966,8 +966,8 @@ class InventoryMutationsSessionTest {
                         timeoutMs: Int,
                         maxResponseBytes: Int,
                     ): HttpResponse {
-                        if (method == "POST" && url == "http://sim.test/ais/category/$userFolderId") {
-                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), headers)
+                        if (method == "POST" && url.startsWith("http://sim.test/ais/category/$userFolderId")) {
+                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
                             return HttpResponse(
                                 201,
                                 """{"_embedded":{"links":[{"item_id":"$serverLinkId","target_id":"$notecardItemId"}]}}"""
