@@ -381,6 +381,7 @@ class MockGrid(
                 if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
                 when (p.messageId) {
                     Msg.CompleteAgentMovement -> if (scenario == null) scenario = Thread({ runScenario() }, "mockgrid-scenario").apply { isDaemon = true; start() }
+                    Msg.AgentWearablesRequest -> send(Msg.AgentWearablesUpdate, WireWriter().uuid(agent).uuid(session).u32(1).u8(0).toByteArray())
                     Msg.ChatFromViewer -> {
                         val r = WireReader(p.body); r.uuid(); r.uuid(); val text = r.str2(); r.u8(); val channel = r.s32()
                         chatReceived += text

@@ -8,6 +8,7 @@ import app.linkpoint.core.mock.MockGrid
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.sim.LocalGridServer
 import java.nio.file.Files
@@ -212,6 +213,11 @@ class InventoryBatchFetchTest {
                 val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
                 awaitCapabilities(session)
+                val wearablesDeadline = System.currentTimeMillis() + 3_000L
+                while (Msg.AgentWearablesRequest !in grid.packetsReceived && System.currentTimeMillis() < wearablesDeadline) {
+                    delay(15)
+                }
+                delay(50)
                 grid.inventoryFetchBatchRequests.clear()
 
                 assertTrue(session.wearOutfitFolder(outfitId, replace = true))
