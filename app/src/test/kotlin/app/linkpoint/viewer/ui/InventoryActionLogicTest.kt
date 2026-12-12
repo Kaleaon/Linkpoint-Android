@@ -107,6 +107,13 @@ class InventoryActionLogicTest {
             InventoryPrimaryTapDecision.OPEN_ACTION_SHEET,
             InventoryActionLogic.primaryTapDecision(objectItem),
         )
+        val scriptItem = trashedItem.copy(name = "Door Script", assetType = InventoryActionLogic.ASSET_SCRIPT, invType = 10)
+        assertEquals(10, InventoryActionLogic.ASSET_SCRIPT)
+        assertEquals("Script", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_SCRIPT))
+        assertEquals(
+            InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR,
+            InventoryActionLogic.primaryTapDecision(scriptItem),
+        )
     }
 
     @Test
@@ -388,5 +395,245 @@ class InventoryActionLogicTest {
             items = baseState.items + (cofId to listOf(cofLink)),
         )
         assertTrue(InventoryActionLogic.isItemAttached(jacket, stateWithCof, emptySet()))
+    }
+
+    @Test
+    fun meshItemsFolderLinksAndShapeLinksAreHandledConsistently() {
+        val state = sampleState()
+        val meshItem = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000010"),
+            parentId = customFolderId,
+            name = "Mesh Jacket",
+            assetType = InventoryActionLogic.ASSET_MESH,
+            invType = 22,
+            description = "",
+            assetId = UUID.fromString("90000000-0000-4000-8000-000000000010"),
+        )
+        val unloadedMeshLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000011"),
+            parentId = customFolderId,
+            name = "Mesh Jacket Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 22,
+            description = "",
+            assetId = UUID.fromString("90000000-0000-4000-8000-000000000011"),
+        )
+        val unloadedShapeLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000012"),
+            parentId = customFolderId,
+            name = "Avatar Shape Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            assetId = UUID.fromString("90000000-0000-4000-8000-000000000012"),
+            flags = 0,
+        )
+        val loadedLandmarkLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000013"),
+            parentId = customFolderId,
+            name = "Landmark Shortcut",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 3,
+            description = "",
+            assetId = landmarkItem.id,
+        )
+        val loadedTextureLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000014"),
+            parentId = customFolderId,
+            name = "Texture Shortcut",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = trashedItem.id,
+        )
+        val validFolderLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000015"),
+            parentId = customFolderId,
+            name = "Skyboxes Shortcut",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 8,
+            description = "",
+            assetId = nestedCustomId,
+        )
+        val missingFolderLink = validFolderLink.copy(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000016"),
+            assetId = UUID.fromString("99999999-0000-4000-8000-000000000016"),
+        )
+
+        assertTrue(InventoryActionLogic.isWearableOrAttachable(state, meshItem))
+        assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedMeshLink))
+        assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedShapeLink))
+        assertEquals("Mesh", InventoryActionLogic.assetTypeLabel(state, meshItem))
+        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabel(state, unloadedMeshLink))
+        assertEquals("Body part link", InventoryActionLogic.assetTypeLabel(state, unloadedShapeLink))
+        assertEquals("Folder link", InventoryActionLogic.assetTypeLabel(state, validFolderLink))
+
+        assertEquals(
+            InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM,
+            InventoryActionLogic.primaryTapDecision(state, loadedLandmarkLink),
+        )
+        assertEquals(
+            InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW,
+            InventoryActionLogic.primaryTapDecision(state, loadedTextureLink),
+        )
+        assertEquals(
+            InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER,
+            InventoryActionLogic.primaryTapDecision(state, validFolderLink),
+        )
+        assertEquals(
+            InventoryPrimaryTapDecision.OPEN_ACTION_SHEET,
+            InventoryActionLogic.primaryTapDecision(state, missingFolderLink),
+        )
+    }
+
+    @Test
+    fun reconcileNavigationPathValidatesFullAncestryAcrossMovesDeletesAndOrphans() {
+        val state = sampleState()
+        val initialPath = listOf(customFolderId, nestedCustomId)
+
+        // Valid chain is preserved verbatim
+        assertEquals(initialPath, InventoryActionLogic.reconcileNavigationPath(state, initialPath))
+
+        // Moving leaf folder under Notecards reconciles to its new ancestry
+        val movedLeafState = state.copy(
+            folders = state.folders + (nestedCustomId to state.folders[nestedCustomId]!!.copy(parentId = notecardsId)),
+        )
+        assertEquals(
+            listOf(notecardsId, nestedCustomId),
+            InventoryActionLogic.reconcileNavigationPath(movedLeafState, initialPath),
+        )
+
+        // Moving ancestor folder under Notecards reconciles full path
+        val movedAncestorState = state.copy(
+            folders = state.folders + (customFolderId to state.folders[customFolderId]!!.copy(parentId = notecardsId)),
+        )
+        assertEquals(
+            listOf(notecardsId, customFolderId, nestedCustomId),
+            InventoryActionLogic.reconcileNavigationPath(movedAncestorState, initialPath),
+        )
+
+        // Deleting leaf truncates to parent
+        val deletedLeafState = state.copy(folders = state.folders - nestedCustomId)
+        assertEquals(
+            listOf(customFolderId),
+            InventoryActionLogic.reconcileNavigationPath(deletedLeafState, initialPath),
+        )
+
+        // Deleting parent while leaf remains orphaned resets safely to root
+        val orphanedLeafState = state.copy(folders = state.folders - customFolderId)
+        assertEquals(
+            emptyList<UUID>(),
+            InventoryActionLogic.reconcileNavigationPath(orphanedLeafState, initialPath),
+        )
+    }
+
+    @Test
+    fun searchFiltersByAssetTypeAndExcludesTrashByDefault() {
+        val state = sampleState()
+
+        // Default search excludes Trash folders and Trash items
+        val defaultFolderSearch = InventoryActionLogic.resolveVisibleEntries(state, rootId, "Builds")
+        assertEquals(listOf("Builds"), defaultFolderSearch.folders.map { it.name })
+
+        val defaultTrashItemSearch = InventoryActionLogic.resolveVisibleEntries(state, rootId, "Discarded")
+        assertTrue(defaultTrashItemSearch.items.isEmpty())
+
+        // Enabling includeTrash surfaces trashed folders and items
+        val includeTrashFolderSearch = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "Builds",
+            includeTrash = true,
+        )
+        assertEquals(listOf("Builds", "Old Builds"), includeTrashFolderSearch.folders.map { it.name })
+
+        val includeTrashTextureSearch = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "Discarded",
+            assetFilter = InventoryAssetFilter.TEXTURES,
+            includeTrash = true,
+        )
+        assertTrue("Asset filter omits folders from results", includeTrashTextureSearch.folders.isEmpty())
+        assertEquals(listOf("Discarded Texture"), includeTrashTextureSearch.items.map { it.name })
+
+        // Non-matching asset filter hides notecard when filtering for landmarks
+        val mismatchedFilter = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "Builder",
+            assetFilter = InventoryAssetFilter.LANDMARKS,
+        )
+        assertTrue(mismatchedFilter.folders.isEmpty())
+        assertTrue(mismatchedFilter.items.isEmpty())
+
+        val matchingFilter = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "Builder",
+            assetFilter = InventoryAssetFilter.NOTECARDS,
+        )
+        assertTrue(matchingFilter.folders.isEmpty())
+        assertEquals(listOf("Builder Notes"), matchingFilter.items.map { it.name })
+    }
+
+    @Test
+    fun trashSubtreeBlocksSubfolderCreationAndExposesLinkRestoreAndOutfitCapabilities() {
+        val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000047")
+        val outfitFolder = InventoryFolder(outfitFolderId, rootId, "Evening Wear", 47, 1)
+        val base = sampleState()
+        val state = base.copy(folders = base.folders + (outfitFolderId to outfitFolder))
+
+        // Nested Trash subfolder blocks subfolder creation and offers Restore from Trash
+        val trashedFolderCaps = InventoryActionLogic.capabilitiesFor(
+            state,
+            InventoryTarget.Folder(state.folders[trashedSubfolderId]!!),
+        )
+        assertFalse("Nested Trash folder must not allow creating subfolders", trashedFolderCaps.canCreateSubfolder)
+        assertTrue("Nested Trash folder must offer Restore from Trash", trashedFolderCaps.canRestoreFromTrash)
+        assertFalse(trashedFolderCaps.canCreateLink)
+
+        // Trash root blocks subfolder creation and does not offer Restore
+        val trashRootCaps = InventoryActionLogic.capabilitiesFor(
+            state,
+            InventoryTarget.Folder(state.folders[trashId]!!),
+        )
+        assertFalse(trashRootCaps.canCreateSubfolder)
+        assertFalse(trashRootCaps.canRestoreFromTrash)
+
+        // Custom outfit folder (typeDefault == 47) is mutable
+        val outfitCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(outfitFolder))
+        assertFalse(outfitCaps.isProtectedSystemFolder)
+        assertTrue(outfitCaps.canRename)
+        assertTrue(outfitCaps.canMove)
+        assertTrue(outfitCaps.canMoveToTrash)
+        assertTrue(outfitCaps.canCreateSubfolder)
+
+        // Active item supports Copy and Create Link, not Restore
+        val activeItemCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(notecardItem))
+        assertTrue(activeItemCaps.canCopy)
+        assertTrue(activeItemCaps.canCreateLink)
+        assertFalse(activeItemCaps.canRestoreFromTrash)
+
+        // Trashed item supports Restore, not Copy or Create Link
+        val trashedItemCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(trashedItem))
+        assertFalse(trashedItemCaps.canCopy)
+        assertFalse(trashedItemCaps.canCreateLink)
+        assertTrue(trashedItemCaps.canRestoreFromTrash)
+
+        // Link item does not support Copy or Create Link
+        val linkItem = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000088"),
+            parentId = customFolderId,
+            name = "Builder Notes Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            description = "",
+            assetId = notecardItem.id,
+        )
+        val linkCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(linkItem))
+        assertFalse(linkCaps.canCopy)
+        assertFalse(linkCaps.canCreateLink)
+        assertFalse(linkCaps.canRestoreFromTrash)
     }
 }
