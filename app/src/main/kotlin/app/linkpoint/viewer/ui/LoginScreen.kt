@@ -76,6 +76,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
@@ -1289,7 +1291,7 @@ fun LoginScreen(host: ViewerHost) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (grid.termsUrl.isNotBlank()) {
                         ThemedButton(
-                            onClick = { runCatching { uriHandler.openUri(grid.termsUrl) } },
+                            onClick = { val _ = runCatching { uriHandler.openUri(grid.termsUrl) } },
                             enabled = !working,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1408,7 +1410,7 @@ fun LoginScreen(host: ViewerHost) {
                                 ) {
                                     if (showResetInError && passwordUrl != null) {
                                         ThemedButton(
-                                            onClick = { runCatching { uriHandler.openUri(passwordUrl) } },
+                                            onClick = { val _ = runCatching { uriHandler.openUri(passwordUrl) } },
                                             enabled = !working,
                                             colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
                                             modifier = Modifier
@@ -1421,7 +1423,7 @@ fun LoginScreen(host: ViewerHost) {
                                     }
                                     if (showHelpInError && helpUrl != null) {
                                         ThemedButton(
-                                            onClick = { runCatching { uriHandler.openUri(helpUrl) } },
+                                            onClick = { val _ = runCatching { uriHandler.openUri(helpUrl) } },
                                             enabled = !working,
                                             colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
                                             modifier = Modifier
@@ -1453,10 +1455,14 @@ fun LoginScreen(host: ViewerHost) {
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("login_submit_button"),
                     ) {
-                        CrystalLoader(modifier = Modifier.size(18.dp), variant = CrystalLoaderVariant.Inline)
-                        Spacer(Modifier.width(8.dp))
                         val connectingLabel = stringResource(R.string.shell_login_connecting)
-                        Text(if (layout.uppercaseHeaders) connectingLabel.uppercase() else connectingLabel)
+                        LinkpointLoadingState(
+                            layout = LinkpointLoadingLayout.Inline,
+                            size = 18.dp,
+                            label = if (layout.uppercaseHeaders) connectingLabel.uppercase() else connectingLabel,
+                            contentPadding = PaddingValues(0.dp),
+                            labelColor = LocalContentColor.current,
+                        )
                     }
                     ThemedButton(
                         onClick = { host.cancelLogin() },
@@ -1523,7 +1529,7 @@ fun LoginScreen(host: ViewerHost) {
                 ) {
                     if (registerUrl != null) {
                         ThemedButton(
-                            onClick = { runCatching { uriHandler.openUri(registerUrl) } },
+                            onClick = { val _ = runCatching { uriHandler.openUri(registerUrl) } },
                             enabled = !working,
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
@@ -1541,7 +1547,7 @@ fun LoginScreen(host: ViewerHost) {
                     }
                     if (helpUrl != null) {
                         ThemedButton(
-                            onClick = { runCatching { uriHandler.openUri(helpUrl) } },
+                            onClick = { val _ = runCatching { uriHandler.openUri(helpUrl) } },
                             enabled = !working,
                             modifier = Modifier
                                 .weight(1f)

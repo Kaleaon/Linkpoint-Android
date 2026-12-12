@@ -239,6 +239,8 @@
     <string name="world_phototools_saved_camera_presets">Saved Camera Presets</string>
     <string name="world_poser_save_pose_name">Save Pose Name</string>
     <string name="world_poser_save">Save</string>
+    <string name="world_quick_prefs_hover_height">Hover Height · %1$s</string>
+    <string name="world_quick_prefs_reset_0_00m">Reset 0.00m</string>
     <string name="world_sound_stream_status">Stream status: %1$s</string>
     <string name="world_sound_custom_stream_url_override_optional">Custom stream URL override (optional)</string>
     <string name="world_sound_https_stream_example_com_listen">https://stream.example.com/listen.pls</string>

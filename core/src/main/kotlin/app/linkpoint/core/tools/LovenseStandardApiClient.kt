@@ -390,7 +390,7 @@ class LovenseStandardApiClient(
             stream?.use { it.copyTo(out) }
             HttpResponse(status, out.toByteArray())
         } finally {
-            runCatching { conn.disconnect() }.getOrNull()
+            val _ = runCatching { conn.disconnect() }
         }
     }
 

@@ -13,6 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -97,6 +98,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -114,6 +116,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -134,7 +137,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -167,6 +172,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -521,6 +527,21 @@ fun WorldScreen(
     val doNotDisturb by host.session.doNotDisturb.collectAsState()
     val aoRuntime by host.aoRuntime.collectAsState()
     var touchJoystickState by remember { mutableStateOf(TouchJoystickState.NEUTRAL) }
+    val activeDrawerFocusRequester = remember { FocusRequester() }
+    val quickPrefsTriggerFocusRequester = remember { FocusRequester() }
+    val toolsMenuTriggerFocusRequester = remember { FocusRequester() }
+    val mcpKillChipFocusRequester = remember { FocusRequester() }
+    var lastToolTriggerFocus by remember { mutableStateOf<FocusRequester?>(null) }
+    var prevActiveTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
+    LaunchedEffect(activeTool) {
+        if (activeTool != ActiveWorldTool.NONE) {
+            val _ = runCatching { activeDrawerFocusRequester.requestFocus() }
+        } else if (prevActiveTool != ActiveWorldTool.NONE) {
+            val restoreTarget = lastToolTriggerFocus ?: toolsMenuTriggerFocusRequester
+            val _ = runCatching { restoreTarget.requestFocus() }
+        }
+        prevActiveTool = activeTool
+    }
     var camControlsExpanded by remember { mutableStateOf(false) }
     var movementPadRevealed by remember { mutableStateOf(false) }
     var showToolsTeleports by remember { mutableStateOf(false) }
@@ -1095,7 +1116,7 @@ fun WorldScreen(
                             android.Manifest.permission.RECORD_AUDIO,
                         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                         if (hasMic) {
-                            launch { runCatching { voice.rejoinActiveWithMicrophone() } }
+                            launch { val _ = runCatching { voice.rejoinActiveWithMicrophone() } }
                         } else {
                             activeTool = ActiveWorldTool.VOICE_MIXER
                         }
@@ -1650,10 +1671,12 @@ fun WorldScreen(
                             onClick = {
                                 selectedPick = null
                                 camControlsExpanded = false
+                                lastToolTriggerFocus = quickPrefsTriggerFocusRequester
                                 activeTool = if (activeTool == ActiveWorldTool.QUICK_PREFS) ActiveWorldTool.NONE else ActiveWorldTool.QUICK_PREFS
                             },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
+                                .focusRequester(quickPrefsTriggerFocusRequester)
                                 .testTag("world_quick_prefs_chip"),
                         )
                         ThemedHudChip(
@@ -1664,10 +1687,12 @@ fun WorldScreen(
                             onClick = {
                                 selectedPick = null
                                 camControlsExpanded = false
+                                lastToolTriggerFocus = toolsMenuTriggerFocusRequester
                                 activeTool = if (activeTool == ActiveWorldTool.TOOLS_MENU) ActiveWorldTool.NONE else ActiveWorldTool.TOOLS_MENU
                             },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
+                                .focusRequester(toolsMenuTriggerFocusRequester)
                                 .testTag("world_tools_menu_chip"),
                         )
                         if (stereoEnabled) {
@@ -1783,11 +1808,13 @@ fun WorldScreen(
                         onKillSwitch = { host.triggerMcpKillSwitch("World HUD") },
                         onOpenCenter = {
                             selectedPick = null
+                            lastToolTriggerFocus = mcpKillChipFocusRequester
                             if (zenMode) {
                                 onToggleZen()
                             }
                             onOpenMoreDestination("MCP_AGENT")
                         },
+                        modifier = Modifier.focusRequester(mcpKillChipFocusRequester),
                     )
                 }
                 if (zenMode) {
@@ -2006,12 +2033,14 @@ fun WorldScreen(
                                 }
                             }
                             TopCenterBannerKind.MCP_APPROVAL -> {
+                                val mcpChipVisible = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged
                                 mcpPendingApprovals.firstOrNull()?.let { pendingApproval ->
                                     McpApprovalOverlayCard(
                                         pending = pendingApproval,
                                         queueCount = mcpPendingApprovals.size,
                                         onDecision = host::resolveMcpApproval,
                                         onKillSwitch = { host.triggerMcpKillSwitch("Approval Card") },
+                                        restoreFocusRequester = if (mcpChipVisible) mcpKillChipFocusRequester else null,
                                     )
                                 }
                             }
@@ -2716,6 +2745,7 @@ fun WorldScreen(
                                 Text(
                                     text = banner.second,
                                     style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.linkpointPoliteStatus(),
                                 )
                                 ThemedButton(
                                     onClick = {
@@ -2778,11 +2808,13 @@ fun WorldScreen(
                     rlvaEnabled = rlvaEnabled,
                     showMinimap = !anyBottomSheetExpanded,
                     topClearance = hudTopClearance,
+                    minimapRestoreFocusRequester = toolsMenuTriggerFocusRequester,
                 )
             }
 
             // Bottom Sheet: Camera Modes, Presets, Zoom/Pitch & Hover Height (replaces floating 336dp/300dp overlays)
             if (!zenMode && pick == null && camControlsExpanded) {
+                val camSheetTitle = stringResource(R.string.world_cam_sheet_title)
                 val camSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                 ModalBottomSheet(
                     onDismissRequest = { camControlsExpanded = false },
@@ -2791,7 +2823,9 @@ fun WorldScreen(
                     contentColor = cs.onSurface,
                     shape = MaterialTheme.shapes.large,
                     dragHandle = { BottomSheetDefaults.DragHandle(color = cs.outlineVariant) },
-                    modifier = Modifier.testTag("world_cam_bottom_sheet"),
+                    modifier = Modifier
+                        .semantics { paneTitle = camSheetTitle }
+                        .testTag("world_cam_bottom_sheet"),
                 ) {
                     Column(
                         modifier = Modifier
@@ -2808,11 +2842,13 @@ fun WorldScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = "${stringResource(R.string.world_cam_sheet_title)} · $camModeLabel",
+                                text = "$camSheetTitle · $camModeLabel",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = cs.onSurface,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .semantics { heading() },
                             )
                             ThemedButton(
                                 onClick = {
@@ -3196,6 +3232,7 @@ fun WorldScreen(
                             .navigationBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 4.dp),
                     ) {
+                        CompositionLocalProvider(LocalPanelHeaderFocusRequester provides activeDrawerFocusRequester) {
                         when (activeTool) {
                             ActiveWorldTool.TOOLS_MENU -> {
                                 val hasSafetyIntegrations = rlvaEnabled ||
@@ -3638,6 +3675,7 @@ fun WorldScreen(
                             }
                             ActiveWorldTool.NONE -> Unit
                         }
+                        }
                     }
                 }
                 }
@@ -3810,6 +3848,7 @@ private fun BoxScope.WorldMinimapHud(
     rlvaEnabled: Boolean,
     showMinimap: Boolean,
     topClearance: Dp,
+    minimapRestoreFocusRequester: FocusRequester? = null,
 ) {
     val rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap()
     val rlvaCanShowLocation = !rlvaEnabled || host.session.rlva.canShowLocation()
@@ -3834,6 +3873,7 @@ private fun BoxScope.WorldMinimapHud(
         onCycleZoom = host::cycleMiniMapZoom,
         onToggleRotate = host::toggleMiniMapRotation,
         onClose = { host.setMiniMapVisible(false) },
+        restoreFocusRequester = minimapRestoreFocusRequester,
         modifier = Modifier
             .align(Alignment.TopEnd)
             .padding(top = topClearance, end = 10.dp),
