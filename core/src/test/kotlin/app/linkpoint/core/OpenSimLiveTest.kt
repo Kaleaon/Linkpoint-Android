@@ -30,16 +30,15 @@ class OpenSimLiveTest {
         throw AssertionError("timed out waiting for $what")
     }
 
-    private suspend fun login(http: UrlConnectionHttp, url: String): LoginResult =
-        LoginClient.login(
-            http,
-            LoginRequest(
-                Grid("opensim-local", "Local OpenSim", url),
-                System.getenv("OPENSIM_USER") ?: "Linky Tester",
-                System.getenv("OPENSIM_PASSWORD") ?: "testpass1",
-                deviceId = "live-test",
-            ),
-        )
+    private suspend fun login(http: UrlConnectionHttp, url: String): LoginResult = LoginClient.login(
+        http,
+        LoginRequest(
+            Grid("opensim-local", "Local OpenSim", url),
+            System.getenv("OPENSIM_USER") ?: "Linky Tester",
+            System.getenv("OPENSIM_PASSWORD") ?: "testpass1",
+            deviceId = "live-test",
+        ),
+    )
 
     /** OpenSim answers "already logged in" for about a minute after a session ended without a logout. */
     private suspend fun loginPatiently(http: UrlConnectionHttp, url: String): LoginResult {

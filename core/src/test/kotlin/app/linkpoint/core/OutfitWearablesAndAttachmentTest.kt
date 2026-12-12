@@ -1311,11 +1311,9 @@ class OutfitWearablesAndAttachmentTest {
 
         val fetchInventory2Requests = mutableListOf<List<UUID>>()
         val httpWithFetch2 = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                request("GET", url, null, null, headers, timeoutMs)
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
 
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                request("POST", url, body, contentType, headers, timeoutMs)
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs)
 
             override suspend fun request(
                 method: String,
@@ -1335,6 +1333,7 @@ class OutfitWearablesAndAttachmentTest {
                         ),
                     ).toByteArray(),
                 )
+
                 "http://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
@@ -1350,6 +1349,7 @@ class OutfitWearablesAndAttachmentTest {
                                 "asset_id" to shapeTargetId,
                             ),
                         )
+
                         casualOutfitId -> listOf(
                             // Link with flags == 0 whose real target is a Shirt (assetType 5, flags 4)
                             mapOf(
@@ -1371,6 +1371,7 @@ class OutfitWearablesAndAttachmentTest {
                                 "asset_id" to tattooTargetId,
                             ),
                         )
+
                         myOutfitsId -> listOf(
                             mapOf(
                                 "item_id" to pantsLinkId,
@@ -1382,6 +1383,7 @@ class OutfitWearablesAndAttachmentTest {
                                 "asset_id" to pantsTargetId,
                             ),
                         )
+
                         else -> emptyList()
                     }
                     val resp = mapOf(
@@ -1398,6 +1400,7 @@ class OutfitWearablesAndAttachmentTest {
                     )
                     HttpResponse(200, Llsd.toXml(resp).toByteArray())
                 }
+
                 "http://sim.test/fetch_items" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val requestedIds = (req["items"] as List<*>).map { (it as Map<*, *>)["item_id"] as UUID }
@@ -1452,6 +1455,7 @@ class OutfitWearablesAndAttachmentTest {
                     val returnedItems = requestedIds.mapNotNull { catalog[it] }
                     HttpResponse(200, Llsd.toXml(mapOf("items" to returnedItems)).toByteArray())
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -1707,11 +1711,9 @@ class OutfitWearablesAndAttachmentTest {
         val missingTargetId = UUID.fromString("10000000-0000-4000-8000-000000000099")
 
         val brokenHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                request("GET", url, null, null, headers, timeoutMs)
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
 
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                request("POST", url, body, contentType, headers, timeoutMs)
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs)
 
             override suspend fun request(
                 method: String,
@@ -1731,6 +1733,7 @@ class OutfitWearablesAndAttachmentTest {
                         ),
                     ).toByteArray(),
                 )
+
                 "http://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
                     val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
@@ -1767,8 +1770,10 @@ class OutfitWearablesAndAttachmentTest {
                         ).toByteArray(),
                     )
                 }
+
                 // Deleted target on grid: FetchInventory2 returns empty items list
                 "http://sim.test/fetch_items" -> HttpResponse(200, Llsd.toXml(mapOf("items" to emptyList<Any>())).toByteArray())
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
