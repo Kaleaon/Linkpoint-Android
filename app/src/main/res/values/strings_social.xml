@@ -107,6 +107,7 @@
     <string name="social_people_message">Message</string>
     <string name="social_people_offer_teleport">Offer Teleport</string>
     <string name="social_people_request_teleport">Request Teleport</string>
+    <string name="social_people_locate_on_map">Locate on Map</string>
     <string name="social_people_save_contact">Save Contact</string>
     <string name="social_people_saved_contact">Saved</string>
     <string name="social_chat_message_actions">Message Actions</string>

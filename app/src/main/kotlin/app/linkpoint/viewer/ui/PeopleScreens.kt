@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
@@ -110,6 +111,9 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+/** True when [friend] is online, not the local resident, and has granted map location permission. */
+internal fun canLocateFriendOnMap(friend: Friend, selfId: UUID?): Boolean = friend.id != selfId && friend.online == true && (friend.rightsHas and FriendRights.MAP) != 0
 
 internal enum class RadarMarkerKind {
     FRIEND,
@@ -637,6 +641,22 @@ fun FriendsScreen(host: ViewerHost) {
                         ),
                         onClick = { host.session.requestTeleport(f.id) },
                         modifier = Modifier.testTag("friend_request_tp_${f.id}"),
+                    )
+                    val locateOnMapLabel = stringResource(R.string.social_people_locate_on_map)
+                    ThemedHudChip(
+                        label = locateOnMapLabel,
+                        icon = Icons.Filled.MyLocation,
+                        enabled = canLocateFriendOnMap(f, host.session.selfId),
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            locateOnMapLabel,
+                            f.name,
+                            "resident",
+                        ),
+                        onClick = {
+                            onClose()
+                            host.locateFriendOnMap(f.id)
+                        },
+                        modifier = Modifier.testTag("friend_locate_map_${f.id}"),
                     )
                     val payLabel = stringResource(R.string.social_people_pay_linden)
                     ThemedHudChip(

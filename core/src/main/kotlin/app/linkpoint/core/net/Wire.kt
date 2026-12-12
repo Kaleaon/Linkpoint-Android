@@ -212,6 +212,9 @@ object Msg {
     val LogoutReply = low(253)
     val ImprovedInstantMessage = low(254)
     val RetrieveInstantMessages = low(255)
+
+    /** FindAgent: Low 256, NotTrusted, Unencoded (message_template.msg). Request/reply a friend's global X/Y map coordinates. */
+    val FindAgent = low(256)
     val EstateOwnerMessage = low(260)
     val GenericMessage = low(261)
     val MuteListRequest = low(262)
