@@ -287,4 +287,17 @@
     <string name="settings_lovense_no_toys_yet">No toys discovered yet. Use Settings → Lovense Haptics → Discover Toys (GetToys).</string>
     <string name="settings_lovense_active_objects_header">Active Scripted Objects (%1$d)</string>
     <string name="settings_lovense_disable_action">Disable Lovense</string>
+    <string name="settings_notification_channel_shortcut">Android channel settings (%1$s)</string>
+    <string name="settings_notify_private_im_title">Private IM Notifications in Background</string>
+    <string name="settings_notify_private_im_summary_on">Active — direct IMs and object IMs notify on the Private IMs channel while backgrounded</string>
+    <string name="settings_notify_private_im_summary_off">Off — private IMs stay quiet while backgrounded</string>
+    <string name="settings_notify_group_chat_title">Group Chat Notifications in Background</string>
+    <string name="settings_notify_group_chat_summary_on">Active — incoming group chat notifies on the Group Chat channel while backgrounded</string>
+    <string name="settings_notify_group_chat_summary_off">Off — group chat stays quiet while backgrounded</string>
+    <string name="settings_notify_local_chat_title">Local Chat Notifications in Background</string>
+    <string name="settings_notify_local_chat_summary_on">Active — nearby local chat notifies on the Local Chat channel while backgrounded</string>
+    <string name="settings_notify_local_chat_summary_off">Off — nearby chat stays quiet in the background</string>
+    <string name="settings_notify_world_alerts_title">World Alert Notifications in Background</string>
+    <string name="settings_notify_world_alerts_summary_on">Active — teleport lures, friend requests, offers, and script dialogs notify unless Do Not Disturb is on</string>
+    <string name="settings_notify_world_alerts_summary_off">Off — world alerts stay inside the Notification Center drawer</string>
 </resources>
