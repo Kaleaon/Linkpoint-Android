@@ -20,8 +20,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dangerous
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -35,12 +33,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpRelayProtocol
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import kotlinx.coroutines.delay
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -59,37 +61,25 @@ fun McpHudKillSwitchChip(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        onClick = if (killSwitchEngaged) onOpenCenter else onKillSwitch,
-        color = if (killSwitchEngaged) cs.errorContainer else cs.error,
-        contentColor = if (killSwitchEngaged) cs.onErrorContainer else cs.onError,
-        shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, cs.error),
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag("world_mcp_kill_switch_chip"),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Dangerous,
-                contentDescription = if (killSwitchEngaged) "MCP Halted" else "MCP Emergency Kill Switch",
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = when {
-                    killSwitchEngaged -> "MCP Halted"
-                    pendingCount > 0 -> "Kill MCP ($pendingCount)"
-                    else -> "Kill MCP"
-                },
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-            )
-        }
+    val label = when {
+        killSwitchEngaged -> "MCP Halted"
+        pendingCount > 0 -> "Kill MCP ($pendingCount)"
+        else -> "Kill MCP"
     }
+    val contentDesc = if (killSwitchEngaged) "MCP Halted" else "MCP Emergency Kill Switch"
+    ThemedHudChip(
+        label = label,
+        icon = Icons.Filled.Dangerous,
+        active = !killSwitchEngaged,
+        stateDescription = if (killSwitchEngaged) "Halted" else "Active",
+        accent = cs.error,
+        onClick = if (killSwitchEngaged) onOpenCenter else onKillSwitch,
+        modifier = modifier
+            .widthIn(min = 48.dp)
+            .defaultMinSize(minHeight = 48.dp)
+            .semantics { contentDescription = contentDesc }
+            .testTag("world_mcp_kill_switch_chip"),
+    )
 }
 
 /**
@@ -123,14 +113,15 @@ fun McpApprovalOverlayCard(
         pending.category.label,
     )
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerHigh),
-        border = BorderStroke(1.5.dp, cs.primary),
+    ThemedHudSurface(
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 460.dp)
             .linkpointAssertiveAlert(announcement = "$alertTitle. $alertBody")
             .testTag("mcp_approval_card"),
+        accentColor = if (remainingSec <= 10L) cs.error else cs.primary,
+        borderOverride = BorderStroke(1.5.dp, if (remainingSec <= 10L) cs.error else cs.primary),
+        showTopStrip = true,
     ) {
         Column(
             modifier = Modifier.padding(14.dp),

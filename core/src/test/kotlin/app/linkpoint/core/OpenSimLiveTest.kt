@@ -52,9 +52,9 @@ class OpenSimLiveTest {
 
     @Test fun logsInAndStreamsTheRegion() = runBlocking {
         val url = System.getenv("OPENSIM_LOGIN_URL"); assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
-        val http = UrlConnectionHttp()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val s = ViewerSession(http, scope)
+        val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             val result = loginPatiently(http, url!!)
             s.connect(result)
@@ -80,9 +80,9 @@ class OpenSimLiveTest {
     /** Needs content in the region, e.g. the OAR from `./gradlew :mockgrid:runOar` or any downloaded one. */
     @Test fun streamsAndDecodesRegionContent() = runBlocking {
         val url = System.getenv("OPENSIM_LOGIN_URL"); assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
-        val http = UrlConnectionHttp()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val s = ViewerSession(http, scope)
+        val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val failures = ArrayList<String>()
         try {
             val result = loginPatiently(http, url!!)
@@ -130,9 +130,9 @@ class OpenSimLiveTest {
         val url = System.getenv("OPENSIM_LOGIN_URL"); assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
         assumeTrue("OPENSIM_BIG not set", System.getenv("OPENSIM_BIG") != null)
         fun lim(n: String, d: Int) = System.getenv(n)?.toIntOrNull() ?: d
-        val http = UrlConnectionHttp()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val s = ViewerSession(http, scope)
+        val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val geoFail = ArrayList<String>()
         try {
             val result = loginPatiently(http, url!!)

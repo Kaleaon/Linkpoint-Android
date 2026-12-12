@@ -68,9 +68,9 @@ class MaterialIdsOpenSimLiveTest {
             "OPENSIM_PROBE_MATERIALS=1 not set (experimental 0x80 probe is opt-in; pass --include-probes to tools/opensim/live.py)",
             System.getenv("OPENSIM_PROBE_MATERIALS") == "1",
         )
-        val http = UrlConnectionHttp()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val s = ViewerSession(http, scope)
+        val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val result = loginPatiently(http)
         val agentId = UUID.fromString(result.agentId)
         val sessionId = UUID.fromString(result.sessionId)
