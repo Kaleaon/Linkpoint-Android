@@ -143,5 +143,6 @@ interface WorldRenderEngine {
     fun attach(sv: WorldSurfaceView)
     fun start()
     fun stop()
+    fun trimMemory(aggressive: Boolean)
     fun destroy()
 }
