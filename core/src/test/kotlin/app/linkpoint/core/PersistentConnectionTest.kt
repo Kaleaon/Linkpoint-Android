@@ -8,6 +8,7 @@ import app.linkpoint.core.net.AutoReconnectController
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.Circuit
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.EventQueue
 import app.linkpoint.core.net.EventQueueExit
@@ -99,6 +100,7 @@ class PersistentConnectionTest {
                 pingIntervalMs = 120L,
                 pingTimeoutMs = 150L,
                 maxMissedPings = 3,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
@@ -132,6 +134,7 @@ class PersistentConnectionTest {
                 pingIntervalMs = 80L,
                 pingTimeoutMs = 80L,
                 maxMissedPings = 3,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             val notices = CopyOnWriteArrayList<ViewerNotice>()
             val sawReconnecting = AtomicInteger(0)
@@ -173,6 +176,7 @@ class PersistentConnectionTest {
                 pingIntervalMs = 80L,
                 pingTimeoutMs = 100L,
                 maxMissedPings = 3,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             val timeouts = CopyOnWriteArrayList<Int>()
             val timeoutJob = sc.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -218,6 +222,7 @@ class PersistentConnectionTest {
                 backgroundPauseDelayMs = 200L,
                 agentUpdateIdleIntervalMs = 80L,
                 agentUpdatePausedIntervalMs = 120L,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
@@ -398,6 +403,7 @@ class PersistentConnectionTest {
                 networkMonitor = monitor,
                 errorRecoveryManager = recovery,
                 eventQueueBaseBackoffMs = 5L,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))

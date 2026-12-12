@@ -113,7 +113,7 @@ class UnreadAndPeerNameTest {
     fun localChatUnreadIncrementsSkipsSelfAndResetsOnRead() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
 
             // Wait for FakeSim's initial welcome message, then clear baseline unread count
@@ -142,7 +142,7 @@ class UnreadAndPeerNameTest {
     fun imUnreadCountsTrackPerPeerSuppressMutedAndReset() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             eventually { s.chat.value.firstOrNull { it.text == "welcome" } }
 
@@ -176,7 +176,7 @@ class UnreadAndPeerNameTest {
     fun groupChatAndNoticeUnreadCountsIncrementAndReset() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             eventually { s.chat.value.firstOrNull { it.text == "welcome" } }
 
@@ -230,7 +230,7 @@ class UnreadAndPeerNameTest {
     fun sendInstantMessageRecordsPeerNameAndBackfillsFromUuidNames() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
-            val s = ViewerSession(noHttp, sc)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             eventually { s.chat.value.firstOrNull { it.text == "welcome" } }
 

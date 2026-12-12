@@ -76,6 +76,7 @@ import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AvatarRenderOverride
@@ -212,7 +213,16 @@ class ViewerHost(
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
     /** GitHub-release self-updater: launch popup + the Settings manual check. */
     val updates: UpdateController by lazy { UpdateController(app, prefs, scope) }
-    private val http: Http = OkHttpViewerHttp()
+    private val activeEndpointPolicy = java.util.concurrent.atomic.AtomicReference(EndpointPolicy.PUBLIC_ONLY)
+    private val endpointPolicy = EndpointPolicy.dynamic { activeEndpointPolicy.get() }
+    private val http: Http = OkHttpViewerHttp(endpointPolicy = endpointPolicy)
+
+    internal fun endpointPolicyForGrid(grid: Grid): EndpointPolicy =
+        if (grid.key == Grid.LOCAL.key || (grid.isCustom && EndpointPolicy.isExplicitLocalUrl(grid.loginUrl))) {
+            EndpointPolicy.ALLOW_LOCAL
+        } else {
+            EndpointPolicy.PUBLIC_ONLY
+        }
     val hasExternalCacheDir: Boolean get() = app.externalCacheDir != null
     private fun resolveCacheRoot(external: Boolean): File {
         val base = if (external) (app.externalCacheDir ?: app.cacheDir) else app.cacheDir
@@ -303,6 +313,7 @@ class ViewerHost(
         assetDiskCache = caches.meshesAssets,
         networkMonitor = networkMonitor,
         errorRecoveryManager = errorRecoveryManager,
+        endpointPolicy = endpointPolicy,
         initialDisplayNameFormat = prefs.displayNameFormat,
     )
     /** Controls the top-level slide-over Notification Center drawer across all shells and Zen mode. */
@@ -1266,6 +1277,7 @@ class ViewerHost(
         retainedGrid = grid
         retainedName = name
         retainedSecret = if (localSecret != null) "" else password
+        activeEndpointPolicy.set(endpointPolicyForGrid(grid))
         loginUi.value = LoginUi.Working
         lastDisconnectNotice.value = null
         userInitiatedLogout = false
@@ -2917,11 +2929,24 @@ class ViewerHost(
     }
 
     suspend fun fetchGridLiveInfo(grid: Grid): GridLiveInfo = withContext(Dispatchers.IO) {
-        GridInfoClient.fetchLiveInfo(http, grid)
+        val gridPolicy = endpointPolicyForGrid(grid)
+        val gridHttp: Http = if (gridPolicy.allowsLocal) {
+            OkHttpViewerHttp(endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        } else {
+            OkHttpViewerHttp(endpointPolicy = EndpointPolicy.PUBLIC_ONLY)
+        }
+        GridInfoClient.fetchLiveInfo(gridHttp, grid)
     }
 
     suspend fun addCustomGrid(rawUri: String, customLabel: String = ""): Grid = withContext(Dispatchers.IO) {
-        val grid = LoginClient.resolveCustomGrid(http, rawUri, customLabel)
+        val normalized = LoginClient.normalizeLoginUri(rawUri)
+        val probePolicy = if (EndpointPolicy.isExplicitLocalUrl(normalized)) {
+            EndpointPolicy.ALLOW_LOCAL
+        } else {
+            EndpointPolicy.PUBLIC_ONLY
+        }
+        val probeHttp = OkHttpViewerHttp(endpointPolicy = probePolicy)
+        val grid = LoginClient.resolveCustomGrid(probeHttp, rawUri, customLabel)
         val updated = prefs.addCustomGrid(grid)
         customGrids.value = updated
         prefs.gridKey = grid.key
