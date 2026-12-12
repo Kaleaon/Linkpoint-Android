@@ -7063,11 +7063,15 @@ class ViewerSession(
         return true
     }
 
-    /** Request to sit on the ground. Respects RLVa `@sit=n`. */
+    /** Request to sit on the ground. Respects RLVa `@sit=n` and `@unsit=n` while seated. */
     fun sitOnGround(): Boolean {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) return false
         if (!rlva.canSit()) {
             _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa"))
+            return false
+        }
+        if (_isSeated.value && !rlva.canUnsit()) {
+            _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
             return false
         }
         cancelPendingSit(stopWalkToSitAutoPilot = true)
@@ -15517,7 +15521,7 @@ class ViewerSession(
      * child-circuit settling, and any loading overlay while preserving all GPU/scene state.
      */
     fun teleportLocal(x: Float, y: Float, z: Float, recordHistory: Boolean = true): Boolean {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) return false
         if (!rlva.canTeleportLocation()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
             return false
@@ -15804,7 +15808,7 @@ class ViewerSession(
         stopDistanceMeters: Float = 2.0f,
         announce: Boolean = true,
     ): Boolean {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) return false
         val curPos = _agentPosition.value
         val myX = curPos?.x ?: 128f
         val myY = curPos?.y ?: 128f
