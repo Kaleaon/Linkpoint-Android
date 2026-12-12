@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Badge
@@ -714,6 +715,10 @@ fun InventoryScreen(host: ViewerHost) {
             onUnpackBox = { item ->
                 activeSheetTarget = null
                 host.unpackBoxItem(item)
+            },
+            onRezItem = { item ->
+                activeSheetTarget = null
+                host.session.rezInventoryItem(item)
             },
             onAddAnimationToAo = { item ->
                 activeSheetTarget = null
@@ -1575,6 +1580,7 @@ private fun InventoryActionBottomSheet(
     onNewNotecard: (UUID) -> Unit,
     onWearFolderOutfit: (InventoryFolder) -> Unit,
     onUnpackBox: (InventoryItem) -> Unit,
+    onRezItem: (InventoryItem) -> Unit,
     onAddAnimationToAo: (InventoryItem) -> Unit,
     onCreateSubfolder: (UUID) -> Unit,
     onRename: (InventoryTarget) -> Unit,
@@ -1733,6 +1739,19 @@ private fun InventoryActionBottomSheet(
                     InventoryActionLogic.ASSET_OBJECT,
                     InventoryActionLogic.ASSET_MESH -> {
                         SafeListItem(
+                            headlineContent = {
+                                Text(
+                                    text = stringResource(R.string.world_inventory_rez_in_world),
+                                    modifier = Modifier.testTag("inventory_sheet_rez_in_world"),
+                                )
+                            },
+                            supportingContent = { Text(stringResource(R.string.world_inventory_rez_in_world_desc)) },
+                            leadingContent = { Icon(Icons.Filled.AddBox, contentDescription = null) },
+                            modifier = Modifier
+                                .clickable(role = Role.Button) { onRezItem(item) }
+                                .testTag("inventory_sheet_rez_item"),
+                        )
+                        SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_wear_attach)) },
                             leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                             modifier = Modifier.clickable(role = Role.Button) {
@@ -1776,21 +1795,6 @@ private fun InventoryActionBottomSheet(
                                     host.session.detachInventoryItem(targetId, pointName)
                                 }
                                 .testTag("inventory_sheet_detach_item"),
-                        )
-                        SafeListItem(
-                            headlineContent = {
-                                Text(
-                                    text = stringResource(R.string.social_info_rez_in_world),
-                                    modifier = Modifier.testTag("inventory_sheet_rez_in_world"),
-                                )
-                            },
-                            leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
-                            modifier = Modifier
-                                .clickable(role = Role.Button) {
-                                    onDismiss()
-                                    host.session.rezInventoryItem(item)
-                                }
-                                .testTag("inventory_sheet_rez_item"),
                         )
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_unpack_box_rez_copy_contents)) },
