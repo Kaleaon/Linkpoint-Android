@@ -117,6 +117,7 @@ internal object ControllerMappingLabels {
         WorldAction.ORBIT_RIGHT -> "Orbit Right"
         WorldAction.INTERACT_RETICLE -> "Interact"
         WorldAction.SIT_OR_STAND -> "Sit / Stand"
+        WorldAction.SIT_ON_GROUND -> "Ground Sit"
         WorldAction.TOGGLE_VOICE_MUTE -> "Voice Mic"
         WorldAction.FOCUS_CHAT -> "Local Chat"
         WorldAction.TOGGLE_ZEN_HUD -> "Hide HUD"
