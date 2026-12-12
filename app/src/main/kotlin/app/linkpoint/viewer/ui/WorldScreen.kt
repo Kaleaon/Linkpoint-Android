@@ -1076,7 +1076,7 @@ fun WorldScreen(
     LaunchedEffect(host.worldInput, isActive, renderer) {
         if (!isActive) return@LaunchedEffect
         host.worldInput.movementPulses.collect { action ->
-            when (action) {
+            when (remapHardwareMovementPulseForCameraMode(renderer.cameraRig.mode, action)) {
                 WorldAction.MOVE_FORWARD -> pulseForwardStep(1, durationMs = KEY_TAP_PULSE_MS)
                 WorldAction.MOVE_BACKWARD -> pulseForwardStep(-1, durationMs = KEY_TAP_PULSE_MS)
                 WorldAction.STRAFE_LEFT -> pulseStrafeStep(1, durationMs = KEY_TAP_PULSE_MS)
@@ -2650,8 +2650,10 @@ fun WorldScreen(
                                 ThemedChip(
                                     selected = false,
                                     onClick = {
-                                        performHaptic(HapticEffect.CHIP_TAP)
-                                        host.session.sitOnGround()
+                                        if (host.session.state.value == ConnectionState.CONNECTED) {
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            host.session.sitOnGround()
+                                        }
                                     },
                                     shape = MaterialTheme.shapes.small,
                                     label = { Text(stringResource(R.string.world_world_sit)) },
@@ -4018,10 +4020,14 @@ private fun BoxScope.WorldMinimapHud(
         rlvaCanShowMinimap = rlvaCanShowMinimap,
         rlvaCanShowLocation = rlvaCanShowLocation,
         onTapWalk = { x, y ->
-            host.startWalkToWaypoint(x, y, z = null, label = "Mini-Map")
+            if (host.session.state.value == ConnectionState.CONNECTED) {
+                host.startWalkToWaypoint(x, y, z = null, label = "Mini-Map")
+            }
         },
         onLongPressTeleport = { x, y ->
-            host.session.teleportLocal(x, y, selfPosVec.z)
+            if (host.session.state.value == ConnectionState.CONNECTED) {
+                host.session.teleportLocal(x, y, selfPosVec.z)
+            }
         },
         onCycleZoom = host::cycleMiniMapZoom,
         onToggleRotate = host::toggleMiniMapRotation,
@@ -4232,6 +4238,19 @@ internal fun remapHardwareMoveAxesForCameraMode(
         strafeAxis = moveStrafe,
         turnAxis = turnYaw,
     )
+}
+
+internal fun remapHardwareMovementPulseForCameraMode(
+    mode: CameraMode,
+    action: WorldAction,
+): WorldAction = if (mode == CameraMode.MOUSELOOK) {
+    when (action) {
+        WorldAction.TURN_LEFT -> WorldAction.STRAFE_LEFT
+        WorldAction.TURN_RIGHT -> WorldAction.STRAFE_RIGHT
+        else -> action
+    }
+} else {
+    action
 }
 
 internal fun shouldShowReleaseKeysChip(scriptControls: ScriptControlState): Boolean = scriptControls.hasCapturedControls
