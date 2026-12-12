@@ -99,8 +99,14 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.DateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
+
+private val chatLogTimeFmt: DateTimeFormatter =
+    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
 
 /** Returns the Material icon representing [PresenceStatus]. */
 internal fun PresenceStatus.icon(): ImageVector = when (this) {
@@ -337,7 +343,6 @@ fun ChatLogHistorySheet(
         remember(allRecords, searchQuery, selectedChannel) {
             ChatLogStore.filter(allRecords, searchQuery, selectedChannel).asReversed()
         }
-    val timeFmt = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
 
     LaunchedEffect(Unit) {
         loading = true
@@ -618,8 +623,12 @@ fun ChatLogHistorySheet(
                                                     ),
                                                 ),
                                         )
+                                        val entryTime =
+                                            Instant.ofEpochMilli(entry.timestampMs)
+                                                .atZone(ZoneId.systemDefault())
+                                                .format(chatLogTimeFmt.withLocale(Locale.getDefault()))
                                         Text(
-                                            text = "${entry.channelLabel} · ${timeFmt.format(Date(entry.timestampMs))}",
+                                            text = "${entry.channelLabel} · $entryTime",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = cs.onSurfaceVariant,
                                             maxLines = 1,

@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
@@ -77,6 +78,7 @@ import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -85,6 +87,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import coil3.compose.AsyncImage
@@ -404,6 +407,10 @@ fun MapScreen(host: ViewerHost) {
     val layout = LocalLinkpointLayout.current
     val okColor = lp.ok
     val density = LocalDensity.current
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val activeMapSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_MAP] ?: "world"
+    val isMiniMap = activeMapSubView == "mini"
+    val agentPos by host.session.agentPosition.collectAsState()
     val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
     val tileBitmapCache = remember(activeGridCacheKey) { MapTileBitmapLruCache<ImageBitmap>(maxEntries = 64) }
 
@@ -1516,15 +1523,179 @@ fun MapScreen(host: ViewerHost) {
     BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp)) {
         val availW = maxWidth
         val availH = maxHeight
-        if (availW >= 600.dp) {
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (isMiniMap) {
+            val miniTileUrl = remember(r.gridX, r.gridY, mapServerUrl) {
+                MapTiles.tileUrl(r.gridX, r.gridY, mapServerUrl)
+            }
+            val posX = (agentPos?.x ?: 128f).roundToInt().coerceIn(0, 255)
+            val posY = (agentPos?.y ?: 128f).roundToInt().coerceIn(0, 255)
+            val posZ = (agentPos?.z ?: 30f).roundToInt()
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .testTag("map_mini_view"),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ThemedToolPanel(
+                    title = stringResource(R.string.world_map_mini_title, r.name.orEmpty()),
+                    subtitle = stringResource(R.string.world_map_mini_coords, posX, posY, posZ),
+                    accentColor = cs.primary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 560.dp),
+                ) {
+                    val miniSize = minOf(availW - 48.dp, 320.dp).coerceAtLeast(200.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(miniSize)
+                            .align(Alignment.CenterHorizontally)
+                            .clip(MaterialTheme.shapes.medium)
+                            .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.medium)
+                            .background(Color(MapTiles.WATER_COLOR))
+                            .testTag("map_mini_canvas"),
+                    ) {
+                        when {
+                            miniTileUrl != null -> {
+                                AsyncImage(
+                                    model = miniTileUrl,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+
+                            localTerrainTile != null -> {
+                                Image(
+                                    bitmap = localTerrainTile,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+
+                            else -> {
+                                Box(Modifier.fillMaxSize().background(cs.surfaceContainerHigh))
+                            }
+                        }
+                        val reticleHalo = cs.surface
+                        val reticleInk = cs.primary
+                        Canvas(Modifier.fillMaxSize()) {
+                            val cw = size.width
+                            val ch = size.height
+                            for (a in nearby) {
+                                val ax = (a.x / 256f).coerceIn(0f, 1f) * cw
+                                val ay = (1f - (a.y / 256f).coerceIn(0f, 1f)) * ch
+                                drawCircle(reticleHalo, radius = 5.5f, center = Offset(ax, ay))
+                                drawCircle(okColor, radius = 3.8f, center = Offset(ax, ay))
+                            }
+                            val sx = (posX / 256f).coerceIn(0f, 1f) * cw
+                            val sy = (1f - (posY / 256f).coerceIn(0f, 1f)) * ch
+                            val selfPt = Offset(sx, sy)
+                            drawCircle(reticleHalo, radius = 10f, center = selfPt, style = Stroke(width = 3.5f))
+                            drawCircle(reticleInk, radius = 10f, center = selfPt, style = Stroke(width = 2f))
+                            drawCircle(reticleInk, radius = 3f, center = selfPt)
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(6.dp),
+                            shape = MaterialTheme.shapes.extraSmall,
+                            color = lp.overlayScrim.copy(alpha = 0.78f),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.world_map_mini_north),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = lp.onOverlayScrim,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(6.dp),
+                            shape = MaterialTheme.shapes.extraSmall,
+                            color = cs.surface.copy(alpha = 0.90f),
+                            border = BorderStroke(1.dp, cs.outlineVariant),
+                        ) {
+                            Text(
+                                text = pluralStringResource(R.plurals.world_map_mini_status, nearby.size, nearby.size),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    ThemedFlowActionRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
+                    ) {
+                        ThemedButton(
+                            onClick = {
+                                viewport = WorldMapViewport(
+                                    centerGridX = r.gridX + 0.5f,
+                                    centerGridY = r.gridY + 0.5f,
+                                    tileSizePx = WorldMapViewport.DEFAULT_TILE_SIZE_PX,
+                                )
+                                selectedTarget = null
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("map_mini_recenter_button"),
+                            variant = ThemedButtonVariant.TONAL,
+                        ) {
+                            Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.world_map_mini_recenter))
+                        }
+                        ThemedButton(
+                            onClick = { host.session.teleportHome() },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("map_mini_home_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Icon(Icons.Filled.Home, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.world_map_mini_home))
+                        }
+                        ThemedButton(
+                            onClick = {
+                                bookmarkNameInput = r.name.orEmpty()
+                                showBookmarkDialog = true
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("map_mini_bookmark_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.world_map_mini_bookmark))
+                        }
+                    }
+                }
+                SnackbarHost(snack)
+            }
+        } else if (availW >= 600.dp) {
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .testTag("map_world_view"),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
                 worldMapCanvas(Modifier.weight(1.15f).fillMaxHeight())
                 activeInspectorSheet(Modifier.weight(0.85f).verticalScroll(rememberScrollState()))
             }
         } else {
             val mapHeight = (availH * 0.52f).coerceAtLeast(240.dp)
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .testTag("map_world_view"),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 worldMapCanvas(Modifier.fillMaxWidth().height(mapHeight))

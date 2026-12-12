@@ -4,10 +4,8 @@ import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.KnownSkies
 import app.linkpoint.core.env.RegionEnvironment
-import app.linkpoint.core.env.Windlight
 import app.linkpoint.core.env.resolveEnvironment
 import app.linkpoint.core.net.HttpResponse
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,6 +16,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 /**
  * Fixed sky (design §6, W-5; session 218). Pins the known-sky asset ids, the selection
@@ -64,7 +63,7 @@ class FixedEnvironmentTest {
     }
 
     @Test fun fixedSampleIgnoresTime() {
-        val sky = Windlight.sky(0.5).first
+        val sky = Env.normalizeSky(mapOf("sunlight_color" to listOf(0.9, 0.8, 0.7)))
         val fixed = RegionEnvironment.fixed(sky, Env.DEFAULT_WATER)
         assertTrue(fixed.isFixed)
         assertFalse(fixed.estimated)
@@ -97,7 +96,7 @@ class FixedEnvironmentTest {
             assertFalse(s.environment.value.isFixed)
             assertNull(s.fixedSkyAssetId.value)
 
-            val sky = Windlight.sky(0.25).first
+            val sky = Env.normalizeSky(mapOf("ambient" to listOf(0.4, 0.3, 0.2)))
             s.setFixedEnvironment(sky, Env.DEFAULT_WATER, KnownSkies.SUNRISE)
             assertEquals(EnvironmentSelection.LOCAL, s.environmentSelection.value)
             assertTrue(s.environment.value.isFixed)
