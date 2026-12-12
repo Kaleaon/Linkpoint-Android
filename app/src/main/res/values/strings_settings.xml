@@ -170,7 +170,6 @@
     <string name="settings_outfits_appearance_delete">Delete \"%1$s\"?</string>
     <string name="settings_outfits_appearance_removes_this_outfit_folder_and">Removes this outfit folder and its links from My Outfits.</string>
     <string name="settings_outfits_appearance_delete_2">Delete</string>
-    <string name="settings_outfits_appearance_reset_neutral">Reset Neutral</string>
     <string name="settings_outfits_appearance_revert">Revert</string>
     <string name="settings_outfits_appearance_sync_to_grid">Sync to Grid</string>
     <string name="settings_outfits_appearance_live_shape_morphs">Live Shape Morphs</string>
