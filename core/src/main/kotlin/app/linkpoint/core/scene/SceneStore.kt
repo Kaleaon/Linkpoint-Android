@@ -102,16 +102,22 @@ class SceneStore(
     private val motionStates = ConcurrentHashMap<Long, MotionState>()
     private val activeMovingIds = ConcurrentHashMap.newKeySet<Long>()
     private val motionQueues = Array(MotionConsumer.entries.size) { BoundedMotionQueue(MAX_DIRTY_MOTION_IDS) }
-    @Volatile var version: Long = 0; private set
-    @Volatile var structuralVersion: Long = 0; private set
+
+    @Volatile var version: Long = 0
+        private set
+
+    @Volatile var structuralVersion: Long = 0
+        private set
 
     val size: Int get() = objects.size
     fun get(localId: Long): SimObject? = objects[localId]
     fun snapshot(): List<SimObject> = objects.values.toList()
+
     /** Iterate live scene objects without allocating a snapshot list copy. */
     fun forEachObject(action: (SimObject) -> Unit) {
         for (obj in objects.values) action(obj)
     }
+
     /** Objects that currently have a sound, without copying the whole scene ($O(\text{sounds})$). */
     fun withSound(): List<SimObject> {
         if (soundIds.isEmpty()) return emptyList()
@@ -122,6 +128,7 @@ class SceneStore(
         }
         return out
     }
+
     /** The object with this full id (e.g. our own avatar), in O(1) without scanning the whole scene. */
     fun findByFullId(id: java.util.UUID): SimObject? {
         val localId = fullIdToLocalId[id] ?: return null
@@ -234,8 +241,7 @@ class SceneStore(
     }
 
     /** Drain bounded moved `localId`s for [consumer] since the last drain. */
-    fun drainMotionDirty(consumer: MotionConsumer): MotionDirtyBatch =
-        motionQueues[consumer.ordinal].drain()
+    fun drainMotionDirty(consumer: MotionConsumer): MotionDirtyBatch = motionQueues[consumer.ordinal].drain()
 
     /** Discard any queued moved `localId`s for [consumer] (e.g. after a full structural sync). */
     fun clearMotionDirty(consumer: MotionConsumer) {
@@ -322,10 +328,14 @@ class SceneStore(
     private val avatarStates = ConcurrentHashMap<java.util.UUID, AvatarAppearanceState>()
 
     /** The latest appearance and animation state for [avatarId], or null when none has arrived. */
-    fun avatarAppearance(avatarId: java.util.UUID?): AvatarAppearanceState? =
-        if (avatarId == null) null else avatarStates[avatarId]
+    fun avatarAppearance(avatarId: java.util.UUID?): AvatarAppearanceState? = if (avatarId == null) null else avatarStates[avatarId]
 
-    /** Apply one `AvatarAppearance` (Low 158) update and bump [version]. */
+    /**
+     * Apply one `AvatarAppearance` (Low 158) update and bump [version].
+     * When [enforceMonotonicCofVersion] is true (used for the local avatar), out-of-order packets
+     * with a strictly lower [cofVersion] than the already-applied state are dropped without
+     * rolling back rendered textures or bumping [version]. Returns true when applied.
+     */
     fun applyAvatarAppearance(
         avatarId: java.util.UUID,
         textureEntryBytes: ByteArray,
@@ -333,9 +343,16 @@ class SceneStore(
         appearanceVersion: Int,
         cofVersion: Int,
         hoverHeight: Vec3,
-    ) {
+        enforceMonotonicCofVersion: Boolean = false,
+    ): Boolean {
         val parsedTe = runCatching { TextureEntry.parse(textureEntryBytes) }.getOrNull()
+        var applied = false
         avatarStates.compute(avatarId) { _, prev ->
+            if (enforceMonotonicCofVersion && prev != null && cofVersion < prev.cofVersion) {
+                applied = false
+                return@compute prev
+            }
+            applied = true
             val nextRev = (prev?.revision ?: 0L) + 1L
             val mergedTe = AvatarAppearanceResolver.mergeTextureEntries(
                 previous = prev?.textures,
@@ -352,8 +369,11 @@ class SceneStore(
                 revision = nextRev,
             )
         }
-        structuralVersion++
-        version++
+        if (applied) {
+            structuralVersion++
+            version++
+        }
+        return applied
     }
 
     /**
@@ -420,7 +440,10 @@ class SceneStore(
      */
     fun applyObjectMedia(fullId: java.util.UUID, entries: List<MediaEntry?>, version: String) {
         val obj = findByFullId(fullId)
-        if (obj == null) { pendingMedia[fullId] = PendingMedia(entries, version); return }
+        if (obj == null) {
+            pendingMedia[fullId] = PendingMedia(entries, version)
+            return
+        }
         applyMediaTo(obj, entries, version)
     }
 
@@ -502,6 +525,7 @@ class SceneStore(
                         if (pending.version == incoming.mediaVersion) applyMediaTo(incoming, pending.entries, pending.version)
                     }
                 }
+
                 is ObjectChange.Motion -> {
                     if (c.textures != null) structuralChanged = true
                     var prevObj: SimObject? = null
@@ -544,6 +568,7 @@ class SceneStore(
                         need.add(c.localId) // motion for an object we never heard of: ask for it
                     }
                 }
+
                 is ObjectChange.Killed -> {
                     val removed = objects.remove(c.localId)
                     motionStates.remove(c.localId)
@@ -559,6 +584,7 @@ class SceneStore(
                         }
                     }
                 }
+
                 is ObjectChange.NeedsFull -> need.addAll(c.localIds.filter { !objects.containsKey(it) })
             }
         }
@@ -765,7 +791,10 @@ class SceneStore(
     fun root(o: SimObject): SimObject? {
         var cur = o
         var depth = 0
-        while (cur.parentId != 0L) { cur = objects[cur.parentId] ?: return null; if (++depth > 8) return null }
+        while (cur.parentId != 0L) {
+            cur = objects[cur.parentId] ?: return null
+            if (++depth > 8) return null
+        }
         return cur
     }
 

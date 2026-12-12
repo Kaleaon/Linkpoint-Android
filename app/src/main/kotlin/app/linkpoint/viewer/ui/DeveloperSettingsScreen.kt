@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -43,10 +41,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.BugReportExporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
@@ -54,11 +54,11 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 
 /**
  * Dedicated Developer Settings screen under the main Settings menu.
@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 internal fun DeveloperSettingsScreen(
     host: ViewerHost,
     onOpenBugReports: () -> Unit = {},
+    onOpenMcpAgent: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -125,10 +126,12 @@ internal fun DeveloperSettingsScreen(
             is BugReportSaveResult.Saved -> {
                 exportFeedback = "Saved to ${res.locationLabel}"
             }
+
             is BugReportSaveResult.NeedsDocumentPicker -> {
                 pendingSafExport = res
                 createDocLauncher.launch(res.suggestedFileName)
             }
+
             is BugReportSaveResult.Failed -> {
                 exportFeedback = "Export failed: ${res.reason}"
             }
@@ -181,6 +184,21 @@ internal fun DeveloperSettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
+                    ThemedButton(
+                        onClick = onOpenMcpAgent,
+                        shape = buttonShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics { contentDescription = "Open MCP Agent Server control center" }
+                            .testTag("dev_settings_open_mcp_agent_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(Icons.Filled.SmartToy, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(text = "MCP Agent Server")
+                    }
                 }
             }
 

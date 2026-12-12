@@ -3,27 +3,27 @@ package app.linkpoint.viewer.world
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
-import androidx.core.graphics.scale
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.util.Base64
 import android.view.PixelCopy
 import android.view.SurfaceView
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import app.linkpoint.core.image.EquirectangularStitcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.coroutines.resume
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
-
-import android.net.Uri
-import android.graphics.BitmapFactory
-import android.util.Base64
 import kotlin.math.roundToInt
 
 enum class SnapshotFormat(val label: String, val mime: String, val ext: String) {
@@ -61,7 +61,7 @@ object SnapshotCapture {
         val srcW = surfaceView.width
         val srcH = surfaceView.height
         if (srcW <= 0 || srcH <= 0 || !surfaceView.holder.surface.isValid) return null
-        val bmp = Bitmap.createBitmap(srcW, srcH, Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(srcW, srcH)
         val ok = suspendCancellableCoroutine<Boolean> { cont ->
             try {
                 PixelCopy.request(
@@ -372,6 +372,5 @@ object SnapshotCapture {
         return fileName
     }
 
-    private fun timestamp(): String =
-        SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+    private fun timestamp(): String = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
 }

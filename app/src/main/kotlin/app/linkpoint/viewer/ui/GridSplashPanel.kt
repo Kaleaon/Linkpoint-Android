@@ -6,7 +6,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -42,6 +41,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.net.toUri
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
@@ -49,14 +49,14 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -67,14 +67,12 @@ enum class GridSplashTab(val label: String) {
 }
 
 /** Returns the first candidate URL that is a valid `https://` URL without userinfo, or empty string. */
-internal fun selectHttpsSplashUrl(vararg candidates: String?): String =
-    candidates.firstNotNullOfOrNull { raw ->
-        raw?.let { LoginClient.sanitizeOptionalHttpsUrl(it) }?.takeIf { it.isNotEmpty() }
-    }.orEmpty()
+internal fun selectHttpsSplashUrl(vararg candidates: String?): String = candidates.firstNotNullOfOrNull { raw ->
+    raw?.let { LoginClient.sanitizeOptionalHttpsUrl(it) }?.takeIf { it.isNotEmpty() }
+}.orEmpty()
 
 /** Returns true when a WebView navigation target must be blocked (anything other than valid `https://`). */
-internal fun shouldBlockSplashNavigation(target: String): Boolean =
-    LoginClient.sanitizeOptionalHttpsUrl(target).isEmpty()
+internal fun shouldBlockSplashNavigation(target: String): Boolean = LoginClient.sanitizeOptionalHttpsUrl(target).isEmpty()
 
 /**
  * Theme-matched startup Grid Splash, Destinations Guide & live Grid Info panel.
@@ -224,6 +222,7 @@ fun GridSplashPanel(
                     )
                 }
             }
+
             GridSplashTab.DESTINATIONS -> {
                 if (destinationsTargetUrl.isBlank()) {
                     Text(
@@ -248,6 +247,7 @@ fun GridSplashPanel(
                     )
                 }
             }
+
             GridSplashTab.INFO -> {
                 GridInfoDetails(
                     grid = grid,
@@ -542,11 +542,12 @@ private fun SlurlWebView(
                             linkCopied = false
                             runCatching {
                                 context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                                 )
                             }.onFailure { err ->
                                 browserLaunchError = when (err) {
                                     is ActivityNotFoundException -> "No browser app is available to open this link."
+
                                     else -> err.message?.takeIf { it.isNotBlank() }
                                         ?: "Could not open link in an external browser."
                                 }

@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.core.content.edit
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -23,7 +24,10 @@ class SecretStore(private val sp: SharedPreferences, private val alias: String =
             val c = Cipher.getInstance(TRANSFORMATION)
             c.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, blob, 0, IV))
             String(c.doFinal(blob, IV, blob.size - IV), Charsets.UTF_8)
-        } catch (_: Exception) { remove(key); "" }
+        } catch (_: Exception) {
+            remove(key)
+            ""
+        }
     }
 
     fun put(key: String, value: String) {
@@ -35,22 +39,22 @@ class SecretStore(private val sp: SharedPreferences, private val alias: String =
             val c = Cipher.getInstance(TRANSFORMATION)
             c.init(Cipher.ENCRYPT_MODE, secretKey())
             val blob = c.iv + c.doFinal(value.toByteArray(Charsets.UTF_8))
-            sp.edit().putString(key, Base64.encodeToString(blob, Base64.NO_WRAP)).apply()
-        } catch (_: Exception) { remove(key) }
+            sp.edit { putString(key, Base64.encodeToString(blob, Base64.NO_WRAP)) }
+        } catch (_: Exception) {
+            remove(key)
+        }
     }
 
-    fun remove(key: String) = sp.edit().remove(key).apply()
+    fun remove(key: String) = sp.edit { remove(key) }
 
     fun removeWithPrefix(prefix: String) {
-        val editor = sp.edit()
-        var touched = false
-        for (storedKey in sp.all.keys) {
-            if (storedKey.startsWith(prefix)) {
-                editor.remove(storedKey)
-                touched = true
+        val matchingKeys = sp.all.keys.filter { it.startsWith(prefix) }
+        if (matchingKeys.isEmpty()) return
+        sp.edit {
+            for (storedKey in matchingKeys) {
+                remove(storedKey)
             }
         }
-        if (touched) editor.apply()
     }
 
     fun countWithPrefix(prefix: String): Int = sp.all.keys.count { it.startsWith(prefix) }
@@ -59,10 +63,15 @@ class SecretStore(private val sp: SharedPreferences, private val alias: String =
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey(alias, null) as? SecretKey)?.let { return it }
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        gen.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build())
+        gen.init(
+            KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build(),
+        )
         return gen.generateKey()
     }
 
-    private companion object { const val TRANSFORMATION = "AES/GCM/NoPadding"; const val IV = 12 }
+    private companion object {
+        const val TRANSFORMATION = "AES/GCM/NoPadding"
+        const val IV = 12
+    }
 }

@@ -1,9 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -48,6 +44,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
@@ -63,14 +61,20 @@ import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
-import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import coil3.compose.AsyncImage
 import java.util.UUID
 import kotlin.math.PI
@@ -81,9 +85,6 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 
 internal object RadarAccessibility {
     const val EMPTY_SUMMARY = "Region radar: 0 other avatars nearby"
@@ -248,8 +249,10 @@ fun AutoPilotStatusBanner(
                 val label = when (autoPilot) {
                     is AutoPilotState.Following ->
                         "Following ${autoPilot.targetName} · ${"%.1f".format(autoPilot.distanceMeters)} m"
+
                     is AutoPilotState.WalkingTo ->
                         "Walking to ${autoPilot.label} · ${"%.1f".format(autoPilot.distanceMeters)} m"
+
                     AutoPilotState.Idle -> ""
                 }
                 Text(
@@ -368,6 +371,9 @@ fun FriendsScreen(host: ViewerHost) {
     val friends by host.session.friends.collectAsState()
     val contacts by host.contacts.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val peopleEntries = remember { host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_PEOPLE) }
+    val activePeopleSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_PEOPLE] ?: "all"
     var profileOf by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmRemoveFriend by remember { mutableStateOf<Friend?>(null) }
     var moreActionsFriend by remember { mutableStateOf<Friend?>(null) }
@@ -525,8 +531,11 @@ fun FriendsScreen(host: ViewerHost) {
                 Surface(
                     onClick = {
                         val label = friend.name.orEmpty()
-                        if (blocked) host.session.unmuteEntity(friend.id, label)
-                        else host.session.muteEntity(friend.id, label, isObject = false)
+                        if (blocked) {
+                            host.session.unmuteEntity(friend.id, label)
+                        } else {
+                            host.session.muteEntity(friend.id, label, isObject = false)
+                        }
                         moreActionsFriend = null
                     },
                     color = Color.Transparent,
@@ -576,13 +585,32 @@ fun FriendsScreen(host: ViewerHost) {
                 Text(stringResource(R.string.social_people_my_profile))
             }
         }
+        ThemedSegmentedSubViewBar(
+            entries = peopleEntries,
+            selectedId = activePeopleSubView,
+            onSelect = { host.subViews.select(ScreenSubViewRegistry.SCREEN_PEOPLE, it) },
+            testTagProvider = { entry -> "people_tab_${entry.id}" },
+        )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        if (friends.isEmpty()) {
+        val filteredFriends = remember(friends, activePeopleSubView) {
+            when (activePeopleSubView) {
+                "online" -> friends.filter { it.online == true }
+                "offline" -> friends.filter { it.online != true }
+                else -> friends
+            }
+        }
+        if (filteredFriends.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                Empty("The grid sent no friends list.")
+                Empty(
+                    when (activePeopleSubView) {
+                        "online" -> "No friends online right now."
+                        "offline" -> "No offline friends."
+                        else -> "The grid sent no friends list."
+                    },
+                )
             }
         } else {
-            val sorted = friends.sortedWith(compareByDescending<Friend> { it.online == true }.thenBy { it.name ?: "~" })
+            val sorted = filteredFriends.sortedWith(compareByDescending<Friend> { it.online == true }.thenBy { it.name ?: "~" })
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(vertical = 4.dp),
@@ -640,8 +668,11 @@ fun FriendsScreen(host: ViewerHost) {
                                             .size(11.dp)
                                             .clip(CircleShape)
                                             .background(
-                                                if (f.online == true) LocalLinkpoint.current.ok
-                                                else MaterialTheme.colorScheme.outlineVariant,
+                                                if (f.online == true) {
+                                                    LocalLinkpoint.current.ok
+                                                } else {
+                                                    MaterialTheme.colorScheme.outlineVariant
+                                                },
                                             ),
                                     )
                                 }
@@ -750,9 +781,20 @@ fun FriendsScreen(host: ViewerHost) {
 
 @Composable
 fun RadarScreen(host: ViewerHost) {
-    val nearby by host.session.nearby.collectAsState()
+    val rawNearby by host.session.nearby.collectAsState()
     val region by host.session.region.collectAsState()
     val friends by host.session.friends.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val radarEntries = remember { host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_RADAR) }
+    val activeRadarSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_RADAR] ?: "nearby"
+    val nearby = remember(rawNearby, friends, activeRadarSubView) {
+        if (activeRadarSubView == "friends") {
+            val friendIds = friends.mapTo(HashSet()) { it.id }
+            rawNearby.filter { it.id in friendIds }
+        } else {
+            rawNearby
+        }
+    }
     val mutedIds by host.session.mutedIds.collectAsState()
     val autoPilot by host.session.autoPilot.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
@@ -1011,6 +1053,7 @@ fun RadarScreen(host: ViewerHost) {
                                     )
                                 }
                             }
+
                             NavChrome.STARGATE_COMMAND -> {
                                 // 7-chevron Stargate dial perimeter ring + angular corner brackets
                                 drawCircle(
@@ -1044,6 +1087,7 @@ fun RadarScreen(host: ViewerHost) {
                                     drawLine(primary, corner, legs.second, strokeWidth = 2.5f)
                                 }
                             }
+
                             NavChrome.LIQUID_GLASS -> {
                                 // Clamped outer halo ring
                                 drawCircle(
@@ -1059,6 +1103,7 @@ fun RadarScreen(host: ViewerHost) {
                                     style = Stroke(width = 1.5f),
                                 )
                             }
+
                             NavChrome.M3_EXPRESSIVE -> {
                                 // Crisp elevated tonal ring
                                 drawCircle(
@@ -1073,6 +1118,7 @@ fun RadarScreen(host: ViewerHost) {
                                     style = Stroke(width = 2f),
                                 )
                             }
+
                             NavChrome.WINAMP_CLASSIC -> {
                                 // Sunken LED oscilloscope grid lines + crisp phosphor perimeter
                                 val step = 8
@@ -1084,16 +1130,19 @@ fun RadarScreen(host: ViewerHost) {
                                 }
                                 drawCircle(primary.copy(alpha = 0.55f), radius = scopeRadius, center = scopeCenter, style = Stroke(width = 1.5f))
                             }
+
                             NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA -> {
                                 // Glossy optical concentric glass rings
                                 drawCircle(primary.copy(alpha = 0.20f), radius = scopeRadius, center = scopeCenter, style = Stroke(width = 3.5f))
                                 drawCircle(specularHighlight.copy(alpha = 0.35f), radius = scopeRadius * 0.66f, center = scopeCenter, style = Stroke(width = 1.2f))
                             }
+
                             NavChrome.PSP_XMB -> {
                                 // Luminous minimal orbital rings
                                 drawCircle(primary.copy(alpha = 0.42f), radius = scopeRadius, center = scopeCenter, style = Stroke(width = 1.25f))
                                 drawCircle(primary.copy(alpha = 0.22f), radius = scopeRadius * 0.5f, center = scopeCenter, style = Stroke(width = 1f))
                             }
+
                             else -> Unit
                         }
 
@@ -1427,8 +1476,11 @@ fun RadarScreen(host: ViewerHost) {
                             ThemedChip(
                                 onClick = {
                                     val label = target.name.orEmpty()
-                                    if (isBlocked) host.session.unmuteEntity(target.id, label)
-                                    else host.session.muteEntity(target.id, label, isObject = false)
+                                    if (isBlocked) {
+                                        host.session.unmuteEntity(target.id, label)
+                                    } else {
+                                        host.session.muteEntity(target.id, label, isObject = false)
+                                    }
                                 },
                                 leadingIcon = {
                                     Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1501,8 +1553,11 @@ fun RadarScreen(host: ViewerHost) {
                                 IconButton(
                                     onClick = {
                                         val label = a.name.orEmpty()
-                                        if (blocked) host.session.unmuteEntity(a.id, label)
-                                        else host.session.muteEntity(a.id, label, isObject = false)
+                                        if (blocked) {
+                                            host.session.unmuteEntity(a.id, label)
+                                        } else {
+                                            host.session.muteEntity(a.id, label, isObject = false)
+                                        }
                                     },
                                     modifier = Modifier.testTag("radar_block_${a.id}"),
                                 ) {
@@ -1526,21 +1581,29 @@ fun RadarScreen(host: ViewerHost) {
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val availW = maxWidth
-        val availH = maxHeight
-        if (availW >= 600.dp) {
-            Row(Modifier.fillMaxSize()) {
-                val plotSize = minOf(availH, availW * 0.45f)
-                radarPlot(Modifier.size(plotSize).align(Alignment.CenterVertically))
-                VerticalDivider(color = cs.outlineVariant)
-                nearbyList(Modifier.weight(1f).fillMaxHeight())
-            }
-        } else {
-            val plotSize = minOf(availW, availH * 0.42f)
-            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                radarPlot(Modifier.size(plotSize))
-                nearbyList(Modifier.weight(1f).fillMaxWidth())
+    Column(Modifier.fillMaxSize()) {
+        ThemedSegmentedSubViewBar(
+            entries = radarEntries,
+            selectedId = activeRadarSubView,
+            onSelect = { host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, it) },
+            testTagProvider = { entry -> "radar_tab_${entry.id}" },
+        )
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val availW = maxWidth
+            val availH = maxHeight
+            if (availW >= 600.dp) {
+                Row(Modifier.fillMaxSize()) {
+                    val plotSize = minOf(availH, availW * 0.45f)
+                    radarPlot(Modifier.size(plotSize).align(Alignment.CenterVertically))
+                    VerticalDivider(color = cs.outlineVariant)
+                    nearbyList(Modifier.weight(1f).fillMaxHeight())
+                }
+            } else {
+                val plotSize = minOf(availW, availH * 0.42f)
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    radarPlot(Modifier.size(plotSize))
+                    nearbyList(Modifier.weight(1f).fillMaxWidth())
+                }
             }
         }
     }

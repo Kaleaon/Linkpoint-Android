@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -50,18 +51,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.annotation.StringRes
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.model.DisplayNameFormat
 import app.linkpoint.core.model.MuteEntry
@@ -81,16 +82,20 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
@@ -99,15 +104,11 @@ import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
+import kotlinx.coroutines.launch
 import java.io.File
 import java.time.*
 import java.time.format.DateTimeParseException
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import java.util.UUID
-import kotlinx.coroutines.launch
 
 private enum class MoreSection(@param:StringRes val titleRes: Int) {
     AVATAR_CREATION(R.string.more_section_avatar_creation),
@@ -119,8 +120,7 @@ private enum class MoreSection(@param:StringRes val titleRes: Int) {
 object MoreRouteStack {
     data class Step<T : Enum<T>>(val stack: List<T>, val restoredTab: Tab?)
 
-    fun <T : Enum<T>> push(stack: List<T>, route: T): List<T> =
-        if (stack.lastOrNull() == route) stack else stack + route
+    fun <T : Enum<T>> push(stack: List<T>, route: T): List<T> = if (stack.lastOrNull() == route) stack else stack + route
 
     fun <T : Enum<T>> stepBack(stack: List<T>, returnTab: Tab?): Step<T> = when {
         stack.isEmpty() -> Step(emptyList(), null)
@@ -130,8 +130,7 @@ object MoreRouteStack {
 
     fun <T : Enum<T>> encode(stack: List<T>): List<String> = stack.map { it.name }
 
-    fun <T : Enum<T>> decode(names: List<String>, entries: List<T>): List<T> =
-        names.mapNotNull { name -> entries.firstOrNull { it.name == name } }
+    fun <T : Enum<T>> decode(names: List<String>, entries: List<T>): List<T> = names.mapNotNull { name -> entries.firstOrNull { it.name == name } }
 }
 
 private enum class MoreScreen(
@@ -489,8 +488,11 @@ fun MoreScreen(
                                                         },
                                                     )
                                                     .background(
-                                                        if (navChrome == NavChrome.PIP_BOY) cs.primary.copy(alpha = 0.16f)
-                                                        else cs.primaryContainer.copy(alpha = 0.72f),
+                                                        if (navChrome == NavChrome.PIP_BOY) {
+                                                            cs.primary.copy(alpha = 0.16f)
+                                                        } else {
+                                                            cs.primaryContainer.copy(alpha = 0.72f)
+                                                        },
                                                     ),
                                                 contentAlignment = Alignment.Center,
                                             ) {
@@ -621,27 +623,42 @@ fun MoreScreen(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         when (s) {
             MoreScreen.GRID_SEARCH -> GridSearchScreen(host)
+
             MoreScreen.OUTFITS -> OutfitsAppearanceScreen(host)
+
             MoreScreen.INVENTORY -> InventoryScreen(host)
+
             MoreScreen.ASSET_UPLOAD -> AssetUploadScreen(host)
+
             MoreScreen.GESTURES -> GesturesScreen(host)
+
             MoreScreen.AREA_SEARCH -> Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
+
             MoreScreen.CONTROLS -> ControlsSettingsScreen(host)
+
             MoreScreen.PARCEL -> ParcelAdminScreen(host)
+
             MoreScreen.SOUND -> SoundScreen(host)
+
             MoreScreen.BLOCKED -> BlockedListScreen(host)
+
             MoreScreen.CALENDAR -> CalendarScreen()
+
             MoreScreen.SETTINGS -> SettingsScreen(
                 host = host,
                 onOpenControls = { openRoute(MoreScreen.CONTROLS, pushCurrent = true) },
                 onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
                 onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, pushCurrent = true) },
             )
+
             MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
                 host = host,
                 onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
+                onOpenMcpAgent = { openRoute(MoreScreen.MCP_AGENT, pushCurrent = true) },
             )
+
             MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
+
             MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
         }
     }
@@ -652,9 +669,18 @@ internal fun ContactsScreen(host: ViewerHost) {
     val contacts by host.contacts.collectAsState()
     var editing by remember { mutableStateOf<Contact?>(null) }
     val ctx = LocalContext.current
-    if (contacts.isEmpty()) { Empty("Save friends from the People tab to keep them here."); return }
+    if (contacts.isEmpty()) {
+        Empty("Save friends from the People tab to keep them here.")
+        return
+    }
     val e = editing
-    if (e != null) { ContactEditor(e, onSave = { host.saveContact(it); editing = null }, onCancel = { editing = null }); return }
+    if (e != null) {
+        ContactEditor(e, onSave = {
+            host.saveContact(it)
+            editing = null
+        }, onCancel = { editing = null })
+        return
+    }
     LazyColumn(Modifier.fillMaxSize()) {
         items(contacts.sortedBy { it.name.lowercase() }, key = { it.id }) { c ->
             val contactUuid = remember(c.id) { runCatching { java.util.UUID.fromString(c.id) }.getOrNull() }
@@ -701,10 +727,12 @@ internal fun ContactsScreen(host: ViewerHost) {
                 modifier = Modifier.clickable(role = Role.Button) { editing = c },
             )
             Row(Modifier.padding(start = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (l in c.links.filter { it.url != null }) ThemedChip(onClick = {
-                    // Only validated http(s) links are ever stored, so this cannot open anything else.
-                    ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(l.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }, label = { Text(l.label) })
+                for (l in c.links.filter { it.url != null }) {
+                    ThemedChip(onClick = {
+                        // Only validated http(s) links are ever stored, so this cannot open anything else.
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW, checkNotNull(l.url).toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }, label = { Text(l.label) })
+                }
             }
         }
     }
@@ -721,9 +749,11 @@ private fun ContactEditor(c: Contact, onSave: (Contact) -> Unit, onCancel: () ->
         Text(c.name, style = MaterialTheme.typography.titleLarge)
         ThemedTextField(note, { note = it.take(Contacts.MAX_NOTE) }, label = { Text(stringResource(R.string.shell_more_note)) }, modifier = Modifier.fillMaxWidth())
         Text(stringResource(R.string.shell_more_links), style = MaterialTheme.typography.labelLarge)
-        for (l in links) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${l.service.name.lowercase()}: ${l.label}", Modifier.weight(1f))
-            ThemedButton({ links = links - l }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.shell_more_remove)) }
+        for (l in links) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${l.service.name.lowercase()}: ${l.label}", Modifier.weight(1f))
+                ThemedButton({ links = links - l }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.shell_more_remove)) }
+            }
         }
         Row(
             modifier = Modifier.selectableGroup(),
@@ -733,7 +763,10 @@ private fun ContactEditor(c: Contact, onSave: (Contact) -> Unit, onCancel: () ->
         }
         ThemedTextField(
             value = input,
-            onValueChange = { input = it; error = null },
+            onValueChange = {
+                input = it
+                error = null
+            },
             label = { Text(stringResource(R.string.shell_more_username_id_or_address)) },
             singleLine = true,
             isError = error != null,
@@ -746,7 +779,11 @@ private fun ContactEditor(c: Contact, onSave: (Contact) -> Unit, onCancel: () ->
         )
         ThemedButton({
             when (val r = Contacts.normalizeLink(service, input)) {
-                is LinkResult.Ok -> { links = links.filter { it.service != service } + r.link; input = "" }
+                is LinkResult.Ok -> {
+                    links = links.filter { it.service != service } + r.link
+                    input = ""
+                }
+
                 is LinkResult.Error -> error = r.message
             }
         }, variant = ThemedButtonVariant.OUTLINED) { Text(stringResource(R.string.shell_more_add_link)) }
@@ -769,7 +806,10 @@ private fun CalendarScreen() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(stringResource(R.string.shell_more_turn_an_event_you_read), style = MaterialTheme.typography.bodyMedium)
         ThemedTextField(title, { title = it }, label = { Text(stringResource(R.string.shell_more_title)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        ThemedTextField(start, { start = it; error = null }, label = { Text(stringResource(R.string.shell_more_start_local_e_g_2026)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        ThemedTextField(start, {
+            start = it
+            error = null
+        }, label = { Text(stringResource(R.string.shell_more_start_local_e_g_2026)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         ThemedTextField(minutes, { minutes = it.filter(Char::isDigit).take(4) }, label = { Text(stringResource(R.string.shell_more_length_in_minutes)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         ThemedTextField(where, { where = it }, label = { Text(stringResource(R.string.shell_more_where_region_slurl)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         ThemedTextField(details, { details = it }, label = { Text(stringResource(R.string.shell_bug_report_details)) }, modifier = Modifier.fillMaxWidth())
@@ -786,8 +826,11 @@ private fun CalendarScreen() {
                 val len = minutes.toLongOrNull()?.takeIf { it > 0 } ?: throw IllegalArgumentException("Enter a length in minutes.")
                 val ics = Ics.build(IcsEvent(java.util.UUID.randomUUID().toString() + "@linkpoint", title.trim(), startAt, startAt.plusSeconds(len * 60), details.ifBlank { null }, where.ifBlank { null }, reminders = listOf(15)))
                 shareCalendarIcs(ctx, Ics.fileName(title), ics)
-            } catch (e: DateTimeParseException) { error = "Use the form 2026-11-05 19:30."
-            } catch (e: IllegalArgumentException) { error = e.message }
+            } catch (e: DateTimeParseException) {
+                error = "Use the form 2026-11-05 19:30."
+            } catch (e: IllegalArgumentException) {
+                error = e.message
+            }
         }) { Text(stringResource(R.string.shell_more_create_and_share_ics)) }
     }
 }
@@ -1024,8 +1067,11 @@ internal fun SettingsScreen(
                 ) {
                     ThemedSwitchRow(
                         title = "Enable RLVa (RestrainedLove API)",
-                        summary = if (rlvaEnabled) "Active (${rlvaRestrictions.size} restrictions) — objects you wear can issue @commands"
-                        else "Off by default — all scripted viewer restrictions are ignored",
+                        summary = if (rlvaEnabled) {
+                            "Active (${rlvaRestrictions.size} restrictions) — objects you wear can issue @commands"
+                        } else {
+                            "Off by default — all scripted viewer restrictions are ignored"
+                        },
                         checked = rlvaEnabled,
                         onCheckedChange = { host.setRlvaEnabled(it) },
                         modifier = Modifier.testTag("settings_rlva_toggle"),
@@ -1067,8 +1113,10 @@ internal fun SettingsScreen(
                             text = when (rlvaOwnerVerificationMode) {
                                 RlvaOwnerVerificationMode.OWNER_ONLY ->
                                     stringResource(R.string.settings_rlva_mode_owner_only_desc)
+
                                 RlvaOwnerVerificationMode.TRUSTED_OWNERS ->
                                     stringResource(R.string.settings_rlva_mode_trusted_owners_desc)
+
                                 RlvaOwnerVerificationMode.ALLOW_ALL ->
                                     stringResource(R.string.settings_rlva_mode_allow_all_desc)
                             },
@@ -1354,8 +1402,11 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
         )
         ThemedSwitchRow(
             title = "Run local region",
-            summary = if (effectiveEnabled) "A foreground notification keeps the region available while Linkpoint runs"
-            else "Start or stop the simulator on this device",
+            summary = if (effectiveEnabled) {
+                "A foreground notification keeps the region available while Linkpoint runs"
+            } else {
+                "Start or stop the simulator on this device"
+            },
             checked = effectiveEnabled,
             onCheckedChange = { applySettings(it, shareable) },
             modifier = Modifier.testTag("settings_local_region_toggle"),
@@ -1365,8 +1416,11 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
             listOf(false to "Device only", true to "Share on Wi-Fi/LAN").forEach { (lan, label) ->
                 ThemedRadioRow(
                     title = label,
-                    summary = if (lan) "Other Linkpoint viewers on the same local network can visit"
-                    else "Only this app on this device can connect",
+                    summary = if (lan) {
+                        "Other Linkpoint viewers on the same local network can visit"
+                    } else {
+                        "Only this app on this device can connect"
+                    },
                     selected = shareable == lan,
                     onClick = { applySettings(effectiveEnabled, lan) },
                     modifier = Modifier.testTag(if (lan) "settings_local_region_lan" else "settings_local_region_device"),
@@ -1501,8 +1555,11 @@ internal fun BlockedListScreen(host: ViewerHost) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (filtered.isEmpty()) {
             Empty(
-                if (entries.isEmpty()) "Nobody and nothing is blocked."
-                else "No blocked entries match the current filter.",
+                if (entries.isEmpty()) {
+                    "Nobody and nothing is blocked."
+                } else {
+                    "No blocked entries match the current filter."
+                },
             )
         } else {
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
@@ -1581,14 +1638,20 @@ private fun AddBlockDialog(
                     for (t in listOf(MuteType.AGENT, MuteType.OBJECT, MuteType.BY_NAME)) {
                         ThemedChip(
                             selected = selectedType == t,
-                            onClick = { selectedType = t; error = null },
+                            onClick = {
+                                selectedType = t
+                                error = null
+                            },
                             label = { Text(t.label) },
                         )
                     }
                 }
                 ThemedTextField(
                     value = name,
-                    onValueChange = { name = it; error = null },
+                    onValueChange = {
+                        name = it
+                        error = null
+                    },
                     label = { Text(if (selectedType == MuteType.BY_NAME) "Exact object/resident name" else "Display name (optional)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -1596,7 +1659,10 @@ private fun AddBlockDialog(
                 if (selectedType != MuteType.BY_NAME) {
                     ThemedTextField(
                         value = uuidInput,
-                        onValueChange = { uuidInput = it; error = null },
+                        onValueChange = {
+                            uuidInput = it
+                            error = null
+                        },
                         label = { Text("UUID") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -1637,4 +1703,3 @@ private fun AddBlockDialog(
         },
     )
 }
-

@@ -1,10 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import android.content.Intent
-import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,11 +42,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
+import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -62,19 +60,20 @@ import app.linkpoint.core.audio.StreamUrlResolver
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.model.MediaState
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /**
  * Full Second Life-grade Audio, Streaming, Media & Local Sounds mixer styled natively for all
@@ -142,7 +141,7 @@ fun SoundScreen(host: ViewerHost) {
                     title = "Parcel Music & Live Radio",
                     subtitle = buildString {
                         append(statusText(audio.music, audio.musicMessage, cfg.effectiveMusicOn))
-                        meta.bitrateKbps?.let { append(" · ${it} kbps") }
+                        meta.bitrateKbps?.let { append(" · $it kbps") }
                     },
                     accentColor = MaterialTheme.colorScheme.secondary,
                 ) {
@@ -274,8 +273,11 @@ fun SoundScreen(host: ViewerHost) {
                     )
                     ThemedSwitchRow(
                         title = "Spatialize from Camera (Ears at Camera)",
-                        summary = if (cfg.earsAtCamera) "3D panning follows your camera position & look direction"
-                        else "3D panning follows your avatar body position & facing",
+                        summary = if (cfg.earsAtCamera) {
+                            "3D panning follows your camera position & look direction"
+                        } else {
+                            "3D panning follows your avatar body position & facing"
+                        },
                         checked = cfg.earsAtCamera,
                         onCheckedChange = { on -> host.setAudio { it.copy(earsAtCamera = on) } },
                         modifier = Modifier.testTag("sound_ears_camera_switch"),
@@ -436,7 +438,7 @@ fun SoundScreen(host: ViewerHost) {
                                 ThemedButton(
                                     onClick = {
                                         runCatching {
-                                            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(media.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                            ctx.startActivity(Intent(Intent.ACTION_VIEW, media.url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                         }
                                     },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
@@ -519,7 +521,7 @@ private fun ParcelVideoPlayerDialog(host: ViewerHost, url: String, volume: Float
                         }
                     }
                 })
-                setMediaItem(MediaItem.fromUri(Uri.parse(url)))
+                setMediaItem(MediaItem.fromUri(url.toUri()))
                 playWhenReady = true
                 prepare()
             }
