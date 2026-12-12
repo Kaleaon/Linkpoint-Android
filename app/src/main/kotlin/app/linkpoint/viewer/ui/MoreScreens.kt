@@ -87,13 +87,17 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -1605,12 +1609,29 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
     val status by LocalGridRuntime.status.collectAsState()
     var enabled by remember { mutableStateOf(prefs.localGridEnabled) }
     var shareable by remember { mutableStateOf(prefs.localGridShareable) }
+    var previousStatus by remember { mutableStateOf<LocalGridStatus?>(null) }
+    var statusLiveAnnouncement by remember { mutableStateOf<String?>(null) }
+    var clipboardNotice by remember { mutableStateOf<String?>(null) }
     val loginUrl = (status as? LocalGridStatus.Hosting)?.loginUrl
     val inviteCode = (status as? LocalGridStatus.Hosting)?.inviteCode
     val effectiveEnabled = enabled || status is LocalGridStatus.Starting || status is LocalGridStatus.Hosting
 
-    LaunchedEffect(status) {
+    LaunchedEffect(status, shareable) {
         if (status is LocalGridStatus.Failed) enabled = false
+        val prev = previousStatus
+        if (prev != null && prev != status) {
+            statusLiveAnnouncement = when (status) {
+                is LocalGridStatus.Starting -> "Starting local region simulator"
+                is LocalGridStatus.Hosting -> if (shareable) {
+                    "Local region running and shared on Wi-Fi or LAN"
+                } else {
+                    "Local region running on this device only"
+                }
+                is LocalGridStatus.Stopped -> "Local region simulator stopped"
+                is LocalGridStatus.Failed -> null
+            }
+        }
+        previousStatus = status
     }
 
     fun applySettings(run: Boolean, lan: Boolean) {
@@ -1666,37 +1687,47 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
                 )
             }
         }
+        if (!statusLiveAnnouncement.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .size(1.dp)
+                    .linkpointPoliteStatus(announcement = statusLiveAnnouncement)
+                    .testTag("settings_local_region_live_status"),
+            )
+        }
         if (loginUrl != null && status is LocalGridStatus.Hosting) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(loginUrl, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                ThemedButton(
+                ThemedEntityActionButton(
+                    actionLabel = stringResource(R.string.shell_more_copy),
+                    entityName = "Login URL",
+                    style = EntityActionButtonStyle.TEXT,
                     onClick = {
                         scope.launch {
                             clipboard.setClipEntry(
                                 ClipData.newPlainText("Local region login URL", loginUrl).toClipEntry(),
                             )
+                            clipboardNotice = "Copied local region login URL to clipboard"
                         }
                     },
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.shell_more_copy))
-                }
+                )
             }
             if (shareable && inviteCode != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.shell_more_invite_code, inviteCode), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    ThemedButton(
+                    ThemedEntityActionButton(
+                        actionLabel = stringResource(R.string.shell_more_copy),
+                        entityName = "Invite code",
+                        style = EntityActionButtonStyle.TEXT,
                         onClick = {
                             scope.launch {
                                 clipboard.setClipEntry(
                                     ClipData.newPlainText("Local region invite code", inviteCode).toClipEntry(),
                                 )
+                                clipboardNotice = "Copied local region invite code to clipboard"
                             }
                         },
-                        variant = ThemedButtonVariant.TEXT,
-                    ) {
-                        Text(stringResource(R.string.shell_more_copy))
-                    }
+                    )
                 }
                 Text(
                     stringResource(R.string.shell_more_add_this_login_url_as),
@@ -1704,11 +1735,25 @@ private fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.C
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            val copiedMessage = clipboardNotice
+            if (!copiedMessage.isNullOrBlank()) {
+                Text(
+                    text = copiedMessage,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("settings_local_region_clipboard_status"),
+                )
+            }
         } else if (status is LocalGridStatus.Failed) {
             Text(
                 (status as LocalGridStatus.Failed).message,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
+                modifier = Modifier
+                    .linkpointAssertiveAlert()
+                    .testTag("settings_local_region_error"),
             )
         } else if (shareable && effectiveEnabled) {
             Text(
