@@ -728,7 +728,7 @@ class SceneStore(
                 motionStates.remove(id)
                 continue
             }
-            if (!obj.hasNonZeroKinematics()) {
+            if (!hasActiveLocalKinematics(obj)) {
                 val st = motionStates[id]
                 val elapsedSec = if (st != null) ((nowNanos - st.timestampNanos) * 1e-9).toFloat() else Float.MAX_VALUE
                 if (st == null || !st.hasError || elapsedSec >= ERROR_SETTLE_SECONDS) {
@@ -768,21 +768,32 @@ class SceneStore(
         }
     }
 
+    private fun hasActiveLocalLinearKinematics(o: SimObject): Boolean = o.parentId == 0L && (
+        o.velocity.dot(o.velocity) > KINEMATICS_EPS_SQ ||
+            o.acceleration.dot(o.acceleration) > KINEMATICS_EPS_SQ
+        )
+
+    private fun hasActiveLocalAngularKinematics(o: SimObject): Boolean = (o.parentId == 0L || !o.isAvatar) &&
+        o.angularVelocity.dot(o.angularVelocity) > KINEMATICS_EPS_SQ
+
+    private fun hasActiveLocalKinematics(o: SimObject): Boolean = hasActiveLocalLinearKinematics(o) || hasActiveLocalAngularKinematics(o)
+
     private fun interpolatedLocalTransform(o: SimObject, nowNanos: Long): Pair<Vec3, Quat> {
         val st = motionStates[o.localId]
-        val hasKinematics = o.hasNonZeroKinematics()
-        if (!hasKinematics && (st == null || !st.hasError)) {
+        val hasLinear = hasActiveLocalLinearKinematics(o)
+        val hasAngular = hasActiveLocalAngularKinematics(o)
+        if (!hasLinear && !hasAngular && (st == null || !st.hasError)) {
             return o.position to o.rotation
         }
         val ts = st?.timestampNanos ?: o.motionTimestampNanos
         val rawDt = if (ts > 0L) ((nowNanos - ts) * 1e-9).toFloat().coerceAtLeast(0f) else 0f
         val dt = rawDt.coerceAtMost(MAX_EXTRAPOLATION_SECONDS)
-        val extrapPos = if (hasKinematics && dt > 0f) {
+        val extrapPos = if (hasLinear && dt > 0f) {
             o.position + o.velocity * dt + o.acceleration * (0.5f * dt * dt)
         } else {
             o.position
         }
-        val extrapRot = if (hasKinematics && dt > 0f && o.angularVelocity.dot(o.angularVelocity) > 1e-6f) {
+        val extrapRot = if (hasAngular && dt > 0f) {
             o.rotation.stepAngularVelocity(o.angularVelocity, dt)
         } else {
             o.rotation
@@ -801,7 +812,7 @@ class SceneStore(
     }
 
     private fun recordMotionState(prev: SimObject?, next: SimObject, nowNanos: Long) {
-        val hasKinematics = next.hasNonZeroKinematics()
+        val hasKinematics = hasActiveLocalKinematics(next)
         if (prev == null || prev.parentId != next.parentId) {
             motionStates.remove(next.localId)
             if (hasKinematics) activeMovingIds.add(next.localId) else activeMovingIds.remove(next.localId)
@@ -1121,6 +1132,7 @@ class SceneStore(
         const val MAX_SMOOTH_ERROR_METERS = 5.0f
         private const val POS_ERROR_EPS = 1e-4f
         private const val ROT_ERROR_EPS = 1e-6f
+        private const val KINEMATICS_EPS_SQ = 1e-6f
         private val EMPTY_LONG_ARRAY = LongArray(0)
     }
 }
