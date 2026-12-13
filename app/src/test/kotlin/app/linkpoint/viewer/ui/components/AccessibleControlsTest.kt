@@ -1594,6 +1594,89 @@ class AccessibleControlsTest {
     }
 
     @Test
+    fun uiDirectoryHasZeroBareFocusableCallsAndWiresSharedFocusIndicators() {
+        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertTrue("Expected viewer/ui directory to exist", uiDir.isDirectory)
+
+        val bareFocusablePattern = Regex("""\.focusable\(\s*\)""")
+        val violations = mutableListOf<String>()
+
+        uiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.path }
+            .forEach { file ->
+                val rel = uiDir.toPath().relativize(file.toPath()).toString().replace('\\', '/')
+                file.readLines().forEachIndexed { idx, line ->
+                    val trimmed = line.trim()
+                    if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+                    val codeOnly = line.substringBefore("//")
+                    if (bareFocusablePattern.containsMatchIn(codeOnly)) {
+                        violations += "$rel:${idx + 1}: $trimmed"
+                    }
+                }
+            }
+
+        assertTrue(
+            "Found bare .focusable() calls under viewer/ui/ " +
+                "(use Modifier.linkpointFocusable or Modifier.linkpointFocusableHeader instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+
+        val skinNative = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt").readText()
+        val skinSliderBody = skinNative.substringAfter("fun SkinSlider(").substringBefore("track = {")
+        assertTrue(
+            "SkinSlider must accept MutableInteractionSource and forward it to Slider",
+            skinSliderBody.contains("interactionSource: MutableInteractionSource") &&
+                skinSliderBody.contains("interactionSource = interactionSource"),
+        )
+        assertTrue(
+            "SkinSlider must apply linkpointFocusRing across all NavChrome thumb branches",
+            Regex("""\.linkpointFocusRing\(""").findAll(skinSliderBody).count() >= 16,
+        )
+
+        val texturePreview = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt").readText()
+        assertTrue(
+            "texture_preview_surface must use linkpointFocusable",
+            texturePreview.contains(".linkpointFocusable(shape = MaterialTheme.shapes.medium)"),
+        )
+
+        val people = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
+        assertTrue(
+            "radar_canvas must use linkpointFocusable",
+            people.contains(".linkpointFocusable(shape = radarShape)"),
+        )
+
+        val minimap = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt").readText()
+        assertTrue(
+            "WorldMinimapOverlay header must use linkpointFocusableHeader",
+            minimap.contains(".linkpointFocusableHeader(headerFocusRequester)"),
+        )
+        assertTrue(
+            "minimap_canvas must use linkpointFocusable",
+            minimap.contains(".linkpointFocusable(shape = look.tileShape)"),
+        )
+
+        val mcpHud = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/McpHudOverlays.kt").readText()
+        assertTrue(
+            "McpApprovalOverlayCard header must use linkpointFocusableHeader",
+            mcpHud.contains(".linkpointFocusableHeader(headerFocusRequester)"),
+        )
+
+        val root = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
+        assertTrue(
+            "ScriptDialogCard header must use linkpointFocusableHeader",
+            root.contains(".linkpointFocusableHeader(headerFocusRequester)"),
+        )
+
+        val toolChrome = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt").readText()
+        assertTrue(
+            "ThemedToolPanel header must use linkpointFocusableHeader",
+            toolChrome.contains(".linkpointFocusableHeader(headerFocusRequester)"),
+        )
+    }
+
+    @Test
     fun shouldRunDecorativeAnimationRespectsRequestAndReducedMotion() {
         assertTrue(
             AccessibleControlsDefaults.shouldRunDecorativeAnimation(
