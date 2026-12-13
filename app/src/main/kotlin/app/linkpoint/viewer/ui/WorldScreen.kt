@@ -429,6 +429,8 @@ fun WorldScreen(
     val maxArc by host.maxAvatarComplexity.collectAsState()
     val avatarOverrides by host.avatarOverrides.collectAsState()
     LaunchedEffect(renderer, maxArc, avatarOverrides) { renderer.setAvatarComplexitySettings(maxArc, avatarOverrides) }
+    val assetBlacklist by host.assetBlacklist.collectAsState()
+    LaunchedEffect(renderer, assetBlacklist) { renderer.setAssetBlacklist(assetBlacklist) }
     val stereoEnabled by host.stereoPreviewEnabled.collectAsState()
     LaunchedEffect(renderer, stereoEnabled) { renderer.stereoPreviewEnabled = stereoEnabled }
     val gpuSkinning by host.gpuSkinningEnabled.collectAsState()
@@ -3933,6 +3935,14 @@ fun WorldScreen(
                                                                 }
                                                             },
                                                             modifier = Modifier.testTag("world_area_search_chip"),
+                                                        )
+                                                        WorldToolMoreLinkPill(
+                                                            label = stringResource(R.string.world_tools_more_asset_blacklist),
+                                                            onClick = {
+                                                                activeTool = ActiveWorldTool.NONE
+                                                                onOpenMoreDestination("ASSET_BLACKLIST")
+                                                            },
+                                                            modifier = Modifier.testTag("world_asset_blacklist_chip"),
                                                         )
                                                         WorldToolMoreLinkPill(
                                                             label = stringResource(R.string.world_tools_more_mcp_agent),
