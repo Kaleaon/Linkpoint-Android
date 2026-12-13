@@ -1009,18 +1009,26 @@ class ViewerHost(
         val gridLabel = activeGridLabel()
         val regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName
         val resolvedStatus = statusOverride?.takeIf { it.isNotBlank() }
+        val resolvedNowPlaying = pa.nowPlayingBanner?.takeIf { it.isNotBlank() }
+        val resolvedVoiceCallLabel = session.voice.activeCallLabel.value?.takeIf { it.isNotBlank() }
         if (ViewerService.isRunning) {
             scope.launch(Dispatchers.Main) {
                 ViewerService.updateNotification(
                     context = app,
                     statusText = resolvedStatus,
+                    clearStatusText = resolvedStatus == null,
                     voiceActive = voiceActive,
                     mediaActive = mediaActive,
-                    nowPlaying = pa.nowPlayingBanner,
+                    nowPlaying = resolvedNowPlaying,
+                    clearNowPlaying = resolvedNowPlaying == null,
                     connectionState = st,
                     gridName = gridLabel,
                     regionName = regionName,
                     masterMuted = audioSettings.value.masterMuted,
+                    voiceConnecting = vs == VoiceSessionState.CONNECTING,
+                    voiceMuted = session.voice.microphoneMuted.value,
+                    voiceCallLabel = resolvedVoiceCallLabel,
+                    clearVoiceCallLabel = resolvedVoiceCallLabel == null,
                 )
             }
             return
@@ -1065,6 +1073,8 @@ class ViewerHost(
     @Volatile private var retainedName: String = ""
 
     @Volatile private var retainedSecret: String = ""
+
+    @Volatile private var retainedRemember: Boolean = false
 
     @Volatile private var wasConnected = false
 
@@ -1415,7 +1425,7 @@ class ViewerHost(
                     connectivityObserver.start()
                     powerAndWifiLocks.syncWifiLock(keepWifiOn = keepWifiOn.value, sessionActive = true)
                     powerAndWifiLocks.acquireHandshakeWakeLock("session_reconnecting")
-                    syncForegroundService()
+                    syncForegroundService(statusOverride = "Reconnecting…")
                 }
                 if (st == ConnectionState.CONNECTED) {
                     powerAndWifiLocks.releaseHandshakeWakeLock("session_reconnecting")
@@ -1426,11 +1436,7 @@ class ViewerHost(
                     lastDisconnectWasKick = false
                     autoReconnectController.cancel()
                     lastDisconnectNotice.value = null
-                    updateForegroundServiceStatus("Connected")
                     bugReporter.onLoginCompleted()
-                    if (ViewerService.isRunning) {
-                        ViewerService.updateNotification(context = app, statusText = "Connected")
-                    }
                     val selfId = session.selfId
                     if (selfId != null) {
                         val savedHover = prefs.avatarHoverHeight(selfId)
@@ -1443,9 +1449,6 @@ class ViewerHost(
                     aoProfile.value = prefs.loadAoProfile(activeAccountKey())
                     evaluateAoNow()
                     syncForegroundService()
-                }
-                if (st == ConnectionState.RECONNECTING) {
-                    updateForegroundServiceStatus("Reconnecting…")
                 }
                 if (st == ConnectionState.DISCONNECTED) {
                     powerAndWifiLocks.releaseHandshakeWakeLock("session_reconnecting")
@@ -1730,6 +1733,9 @@ class ViewerHost(
                         bugReporter.recordBreadcrumb("session", "Disconnected: ${notice.reason}")
                         if (notice.kicked) {
                             lastDisconnectWasKick = true
+                            userWantsConnected = false
+                            autoReconnectController.cancel()
+                            stopViewerService()
                         }
                         if (!userInitiatedLogout) {
                             lastDisconnectNotice.value = DisconnectNotice(
@@ -1937,6 +1943,7 @@ class ViewerHost(
         retainedGrid = grid
         retainedName = name
         retainedSecret = if (isLocalGrid) "" else password
+        retainedRemember = remember
         activeEndpointPolicy.set(endpointPolicyForGrid(grid))
         loginUi.value = LoginUi.Working
         lastDisconnectNotice.value = null
@@ -2021,9 +2028,6 @@ class ViewerHost(
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(grid.key)
                 session.connect(result, grid)
                 loginUi.value = LoginUi.Idle
-                withContext(Dispatchers.Main) {
-                    startOrUpdateViewerService(statusText = "Connected")
-                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 loginUi.value = LoginUi.Idle
                 throw e
@@ -2361,7 +2365,13 @@ class ViewerHost(
     private fun canAutoReconnect(): Boolean {
         val grid = retainedGrid ?: return false
         val secret = retainedSecret.ifEmpty { prefs.savedPassword(grid.key, retainedName) }
-        return retainedName.isNotBlank() && secret.isNotEmpty()
+        val hasLocalSecret = grid.key == Grid.LOCAL.key && LocalGridRuntime.activeSecret() != null
+        return canAutoReconnectCredentials(
+            grid = grid,
+            name = retainedName,
+            secret = secret,
+            hasLocalSecret = hasLocalSecret,
+        )
     }
 
     private fun isAutoReconnectActive(): Boolean = autoReconnectState.value.let { it != AutoReconnectState.Idle && it !is AutoReconnectState.Exhausted }
@@ -2377,45 +2387,7 @@ class ViewerHost(
     }
 
     private fun startOrUpdateViewerService(statusText: String = "Connected") {
-        val st = session.state.value
-        val vs = session.voice.state.value
-        val pa = parcelAudio.state.value
-        val voiceActive = vs == VoiceSessionState.CONNECTED || vs == VoiceSessionState.CONNECTING
-        val mediaActive = pa.isAnyStreamActive
-        val gridLabel = activeGridLabel()
-        val regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName
-        if (ViewerService.isRunning) {
-            ViewerService.updateNotification(
-                context = app,
-                statusText = statusText,
-                voiceActive = voiceActive,
-                mediaActive = mediaActive,
-                nowPlaying = pa.nowPlayingBanner,
-                connectionState = st,
-                gridName = gridLabel,
-                regionName = regionName,
-            )
-            return
-        }
-        val intent = Intent(app, ViewerService::class.java)
-            .putExtra(ViewerService.EXTRA_ACTIVE_SESSION, true)
-            .putExtra(ViewerService.EXTRA_STATE, st.name)
-            .putExtra(ViewerService.EXTRA_GRID_NAME, gridLabel)
-            .putExtra(ViewerService.EXTRA_REGION_NAME, regionName)
-            .putExtra(ViewerService.EXTRA_VOICE_ACTIVE, voiceActive)
-            .putExtra(ViewerService.EXTRA_MEDIA_ACTIVE, mediaActive)
-            .putExtra(ViewerService.EXTRA_NOW_PLAYING, pa.nowPlayingBanner)
-            .putExtra(ViewerService.EXTRA_STATUS, statusText)
-            .putExtra(ViewerService.EXTRA_FOREGROUND_ELIGIBLE, appInForeground.value)
-        val started = runCatching {
-            ContextCompat.startForegroundService(app, intent)
-        }
-        started.onFailure { err ->
-            bugReporter.recordBreadcrumb(
-                "service",
-                "ViewerService start deferred/blocked (${err::class.simpleName}): ${err.message}",
-            )
-        }
+        syncForegroundService(statusOverride = statusText)
     }
 
     /**
@@ -2428,8 +2400,9 @@ class ViewerHost(
         val grid = retainedGrid ?: return
         val name = retainedName
         val secret = retainedSecret.ifEmpty { prefs.savedPassword(grid.key, name) }
+        val remember = retainedRemember
         val hasLocalSecret = grid.key == Grid.LOCAL.key && LocalGridRuntime.activeSecret() != null
-        if (name.isBlank() || (secret.isEmpty() && !hasLocalSecret)) return
+        if (!canAutoReconnectCredentials(grid, name, secret, hasLocalSecret)) return
         connectivityObserver.start()
         autoReconnectController.start(
             shouldContinue = {
@@ -2453,33 +2426,24 @@ class ViewerHost(
                         grid = grid,
                         name = name,
                         password = secret,
-                        remember = true,
+                        remember = remember,
                         start = "last",
                         mfaToken = "",
                         savePassword = prefs.savePasswordEnabled,
                         tosAccepted = true,
                     )
-                    var waitedMs = 0L
-                    while (waitedMs < 45_000L && userWantsConnected) {
-                        if (session.state.value == ConnectionState.CONNECTED) {
-                            return@withWakeLock ReconnectAttemptResult.CONNECTED
-                        }
-                        val ui = loginUi.value
-                        if (ui is LoginUi.NeedsMfa) {
-                            stopViewerService()
-                            return@withWakeLock ReconnectAttemptResult.ABORT
-                        }
-                        if (ui is LoginUi.Failed && session.state.value == ConnectionState.DISCONNECTED) {
-                            return@withWakeLock ReconnectAttemptResult.RETRY
-                        }
-                        delay(500L)
-                        waitedMs += 500L
-                    }
-                    if (session.state.value == ConnectionState.CONNECTED) {
-                        ReconnectAttemptResult.CONNECTED
-                    } else {
-                        ReconnectAttemptResult.RETRY
-                    }
+                    awaitReconnectAttempt(
+                        isUserWantingConnected = { userWantsConnected },
+                        connectionState = { session.state.value },
+                        loginUiState = { loginUi.value },
+                        onNeedsMfa = { stopViewerService() },
+                        onTimeoutCleanup = {
+                            loginJob?.cancel()
+                            loginJob = null
+                            session.cancelConnection()
+                            loginUi.value = LoginUi.Idle
+                        },
+                    )
                 }
             },
             onExhausted = { attempts ->
@@ -2601,6 +2565,7 @@ class ViewerHost(
     fun logout() {
         userWantsConnected = false
         retainedSecret = ""
+        retainedRemember = false
         autoReconnectController.cancel()
         userInitiatedLogout = true
         lastDisconnectNotice.value = null
@@ -4420,6 +4385,7 @@ class ViewerHost(
     fun switchToSavedAccount(profile: SavedAccountProfile) {
         userWantsConnected = false
         retainedSecret = ""
+        retainedRemember = false
         autoReconnectController.cancel()
         scope.launch {
             notificationDrawerOpen.value = false
@@ -4869,4 +4835,58 @@ internal fun closeNotificationDrawerIfOpen(
     if (!drawerOpen.compareAndSet(expect = true, update = false)) return false
     onClosed()
     return true
+}
+
+/**
+ * Determines whether retained credentials are sufficient for background auto-reconnect,
+ * including hosted on-device [Grid.LOCAL] sessions authenticated via an active local secret.
+ */
+internal fun canAutoReconnectCredentials(
+    grid: Grid?,
+    name: String,
+    secret: String,
+    hasLocalSecret: Boolean,
+): Boolean {
+    if (grid == null || name.isBlank()) return false
+    return secret.isNotEmpty() || (grid.key == Grid.LOCAL.key && hasLocalSecret)
+}
+
+/**
+ * Waits up to [timeoutMs] for an in-flight auto-reconnect login attempt to reach
+ * [ConnectionState.CONNECTED], require MFA, fail cleanly, or time out.
+ *
+ * If the attempt times out (or user intent is revoked before connection completes), invokes
+ * [onTimeoutCleanup] to cancel the stalled login job, abort the session connection, and reset
+ * `loginUi` to [LoginUi.Idle] so the next retry starts cleanly from [ConnectionState.DISCONNECTED].
+ */
+internal suspend fun awaitReconnectAttempt(
+    isUserWantingConnected: () -> Boolean,
+    connectionState: () -> ConnectionState,
+    loginUiState: () -> LoginUi,
+    onNeedsMfa: () -> Unit,
+    onTimeoutCleanup: suspend () -> Unit,
+    timeoutMs: Long = 45_000L,
+    pollIntervalMs: Long = 500L,
+): ReconnectAttemptResult {
+    var waitedMs = 0L
+    while (waitedMs < timeoutMs && isUserWantingConnected()) {
+        if (connectionState() == ConnectionState.CONNECTED) {
+            return ReconnectAttemptResult.CONNECTED
+        }
+        val ui = loginUiState()
+        if (ui is LoginUi.NeedsMfa) {
+            onNeedsMfa()
+            return ReconnectAttemptResult.ABORT
+        }
+        if (ui is LoginUi.Failed && connectionState() == ConnectionState.DISCONNECTED) {
+            return ReconnectAttemptResult.RETRY
+        }
+        delay(pollIntervalMs)
+        waitedMs += pollIntervalMs
+    }
+    if (connectionState() == ConnectionState.CONNECTED) {
+        return ReconnectAttemptResult.CONNECTED
+    }
+    onTimeoutCleanup()
+    return ReconnectAttemptResult.RETRY
 }
