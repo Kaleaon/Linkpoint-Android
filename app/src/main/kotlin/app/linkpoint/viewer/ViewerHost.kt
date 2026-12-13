@@ -1565,6 +1565,7 @@ class ViewerHost(
                     pendingMapRegionQuery.value = null
                     notificationPresentation.reset()
                     backgroundNotifications.cancelAllBackgroundNotifications()
+                    VoiceCallNotifications.dismissIncomingCall(app)
                     subViews.reset()
                     unpackProgress.value = UnpackProgressState.Idle
                     miniMapState.update { it.copy(activeWaypoint = null) }
@@ -2674,34 +2675,42 @@ class ViewerHost(
         }
     }
 
+    private fun clearSessionTransientState(userInitiated: Boolean) {
+        if (userInitiated) {
+            userInitiatedLogout = true
+            lastDisconnectNotice.value = null
+        }
+        activeBeacon.value = null
+        paymentTarget.value = null
+        profileTarget.value = null
+        abuseReportTarget.value = null
+        groupTarget.value = null
+        groupNoticeTarget.value = null
+        peopleHubTab.value = null
+        pendingTeleportPrompt.value = null
+        pendingMapDestination.value = null
+        pendingChatCommandPrompt.value = null
+        groupInspectorJob?.cancel()
+        groupInspectorState.value = null
+        parcelInspectorJob?.cancel()
+        parcelInspectorState.value = null
+        notificationDrawerOpen.value = false
+        placesDrawerOpen.value = false
+        assetBlacklistStore.clearTemporary()
+        pendingMapRegionQuery.value = null
+        notificationPresentation.reset()
+        backgroundNotifications.cancelAllBackgroundNotifications()
+        VoiceCallNotifications.dismissIncomingCall(app)
+        subViews.reset()
+    }
+
     fun logout() {
         userWantsConnected = false
         retainedSecret = ""
         retainedRemember = false
         autoReconnectController.cancel()
-        userInitiatedLogout = true
-        lastDisconnectNotice.value = null
-        backgroundNotifications.cancelAllBackgroundNotifications()
+        clearSessionTransientState(userInitiated = true)
         scope.launch {
-            activeBeacon.value = null
-            paymentTarget.value = null
-            profileTarget.value = null
-            abuseReportTarget.value = null
-            peopleHubTab.value = null
-            pendingTeleportPrompt.value = null
-            pendingMapDestination.value = null
-            pendingChatCommandPrompt.value = null
-            groupInspectorJob?.cancel()
-            groupInspectorState.value = null
-            parcelInspectorJob?.cancel()
-            parcelInspectorState.value = null
-            notificationDrawerOpen.value = false
-            placesDrawerOpen.value = false
-            assetBlacklistStore.clearTemporary()
-            pendingMapRegionQuery.value = null
-            notificationPresentation.reset()
-            VoiceCallNotifications.dismissIncomingCall(app)
-            subViews.reset()
             session.logout()
             stopSessionForegroundService()
         }
@@ -4584,26 +4593,9 @@ class ViewerHost(
         retainedSecret = ""
         retainedRemember = false
         autoReconnectController.cancel()
+        clearSessionTransientState(userInitiated = true)
         scope.launch {
-            notificationDrawerOpen.value = false
-            placesDrawerOpen.value = false
-            pendingMapRegionQuery.value = null
-            notificationPresentation.reset()
-            subViews.reset()
-            pendingChatCommandPrompt.value = null
-            groupInspectorJob?.cancel()
-            groupInspectorState.value = null
-            parcelInspectorJob?.cancel()
-            parcelInspectorState.value = null
-            backgroundNotifications.cancelAllBackgroundNotifications()
-            peopleHubTab.value = null
             if (session.state.value != ConnectionState.DISCONNECTED) {
-                activeBeacon.value = null
-                paymentTarget.value = null
-                profileTarget.value = null
-                abuseReportTarget.value = null
-                pendingTeleportPrompt.value = null
-                pendingMapDestination.value = null
                 session.logout()
                 stopSessionForegroundService()
                 repeat(40) {
