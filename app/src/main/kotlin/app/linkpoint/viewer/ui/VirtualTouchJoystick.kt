@@ -1,11 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -44,8 +44,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
-import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -339,7 +339,6 @@ fun VirtualTouchJoystick(
     onSwitchToDpad: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -355,7 +354,6 @@ fun VirtualTouchJoystick(
     var knobNormY by remember { mutableFloatStateOf(0f) }
     var isPressed by remember { mutableStateOf(false) }
     var isRunDetent by remember { mutableStateOf(false) }
-    var isFocused by remember { mutableStateOf(false) }
     val pressedDirections = remember { mutableSetOf<JoystickDirection>() }
     var stepPulseJob by remember { mutableStateOf<Job?>(null) }
 
@@ -436,12 +434,11 @@ fun VirtualTouchJoystick(
         modifier = modifier
             .size(diameter)
             .onFocusChanged { focusState ->
-                isFocused = focusState.isFocused
                 if (!focusState.isFocused && (pressedDirections.isNotEmpty() || isPressed)) {
                     resetToNeutral()
                 }
             }
-            .focusable()
+            .linkpointFocusable(shape = CircleShape)
             .onKeyEvent { event ->
                 VirtualJoystickAccessibility.handleJoystickKeyEvent(
                     key = event.key,
@@ -524,29 +521,11 @@ fun VirtualTouchJoystick(
                 }
             },
     ) {
-        val focusRingColor = if (isFocused) {
-            VirtualJoystickAccessibility.resolveFocusRingColor(
-                preferredFocusColor = look.inputFocusedBorder,
-                surface = cs.surface,
-            )
-        } else {
-            Color.Transparent
-        }
         Canvas(modifier = Modifier.size(diameter)) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val outerRadius = size.minDimension * 0.46f
             val runRingRadius = VirtualJoystickMath.runRingRadiusPx(maxRadiusPx)
             val strokePx = layout.borderWidth.coerceAtLeast(1.dp).toPx()
-
-            // Contrast-verified focus indicator ring for keyboard / Switch Access focus (WCAG 2.2 SC 2.4.7)
-            if (isFocused) {
-                drawCircle(
-                    color = focusRingColor,
-                    radius = size.minDimension * 0.49f,
-                    center = center,
-                    style = Stroke(width = (strokePx + 2.dp.toPx()).coerceAtLeast(3.dp.toPx())),
-                )
-            }
 
             // Translucent themed base ring
             drawCircle(

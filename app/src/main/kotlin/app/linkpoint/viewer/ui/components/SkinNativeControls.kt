@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -887,6 +889,7 @@ fun SkinSlider(
     steps: Int = 0,
     enabled: Boolean = true,
     onValueChangeFinished: (() -> Unit)? = null,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     val navChrome = LocalLinkpointLayout.current.navChrome
     val resolved = LocalLinkpointLook.current
@@ -900,15 +903,18 @@ fun SkinSlider(
         steps = steps,
         onValueChangeFinished = onValueChangeFinished,
         enabled = enabled,
+        interactionSource = interactionSource,
         modifier = modifier,
         thumb = {
             when (navChrome) {
                 NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL -> {
+                    val shape = RoundedCornerShape(1.dp)
                     Box(
                         modifier = Modifier
                             .size(width = 12.dp, height = 20.dp)
-                            .background(cs.primary, RoundedCornerShape(1.dp))
-                            .border(1.dp, cs.onPrimary.copy(alpha = 0.7f), RoundedCornerShape(1.dp)),
+                            .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
+                            .background(cs.primary, shape)
+                            .border(1.dp, cs.onPrimary.copy(alpha = 0.7f), shape),
                     )
                 }
 
@@ -916,27 +922,32 @@ fun SkinSlider(
                     Box(
                         modifier = Modifier
                             .size(width = 10.dp, height = 22.dp)
+                            .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
                             .background(cs.onSurface, RectangleShape),
                     )
                 }
 
                 NavChrome.LCARS_SPLIT_FRAME -> {
+                    val shape = RoundedCornerShape(999.dp)
                     Box(
                         modifier = Modifier
                             .size(width = 16.dp, height = 20.dp)
-                            .clip(RoundedCornerShape(999.dp))
+                            .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
+                            .clip(shape)
                             .background(cs.primary)
-                            .border(1.5.dp, cs.background, RoundedCornerShape(999.dp)),
+                            .border(1.5.dp, cs.background, shape),
                     )
                 }
 
                 NavChrome.STARGATE_COMMAND -> {
+                    val shape = ChamferedCornerShape(3.dp)
                     Box(
                         modifier = Modifier
                             .size(width = 14.dp, height = 20.dp)
-                            .clip(ChamferedCornerShape(3.dp))
+                            .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
+                            .clip(shape)
                             .background(cs.primary)
-                            .border(1.dp, cs.onPrimary.copy(alpha = 0.65f), ChamferedCornerShape(3.dp)),
+                            .border(1.dp, cs.onPrimary.copy(alpha = 0.65f), shape),
                     )
                 }
 
@@ -945,6 +956,7 @@ fun SkinSlider(
                     Box(
                         modifier = Modifier
                             .size(width = 14.dp, height = 22.dp)
+                            .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
                             .bevel3DFrame(raised = true, thickness = 1.5.dp)
                             .background(cs.surfaceContainerHighest),
                         contentAlignment = Alignment.Center,
@@ -962,6 +974,7 @@ fun SkinSlider(
                     Box(
                         modifier = Modifier
                             .size(width = 12.dp, height = 22.dp)
+                            .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
                             .bevel3DFrame(raised = true, thickness = 1.5.dp)
                             .background(cs.surfaceContainer),
                     )
@@ -971,6 +984,7 @@ fun SkinSlider(
                     Box(
                         modifier = Modifier
                             .size(20.dp)
+                            .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
                             .clip(CircleShape)
                             .background(
                                 Brush.verticalGradient(
@@ -985,6 +999,7 @@ fun SkinSlider(
                     Box(
                         modifier = Modifier
                             .size(16.dp)
+                            .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
                             .clip(CircleShape)
                             .background(cs.primary)
                             .border(1.5.dp, lp.specularHighlight.copy(alpha = 0.9f), CircleShape),
@@ -996,28 +1011,33 @@ fun SkinSlider(
                         modifier = Modifier
                             .size(16.dp)
                             .rotate(45f)
+                            .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
                             .background(resolved.controlTrackOn)
                             .border(1.5.dp, resolved.controlThumbOn),
                     )
                 }
 
                 NavChrome.BOTTOM_EDITORIAL -> {
+                    val shape = RoundedCornerShape(2.dp)
                     Box(
                         modifier = Modifier
                             .size(width = 12.dp, height = 20.dp)
-                            .clip(RoundedCornerShape(2.dp))
+                            .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
+                            .clip(shape)
                             .background(cs.onSurface)
-                            .border(1.dp, cs.surface, RoundedCornerShape(2.dp)),
+                            .border(1.dp, cs.surface, shape),
                     )
                 }
 
                 NavChrome.M3_EXPRESSIVE -> {
+                    val shape = RoundedCornerShape(999.dp)
                     Box(
                         modifier = Modifier
                             .size(width = 8.dp, height = 26.dp)
-                            .clip(RoundedCornerShape(999.dp))
+                            .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
+                            .clip(shape)
                             .background(resolved.controlTrackOn)
-                            .border(1.5.dp, cs.surface, RoundedCornerShape(999.dp)),
+                            .border(1.5.dp, cs.surface, shape),
                     )
                 }
 
@@ -1025,6 +1045,7 @@ fun SkinSlider(
                     Box(
                         modifier = Modifier
                             .size(width = 10.dp, height = 20.dp)
+                            .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                             .clip(resolved.controlThumbShape)
                             .background(resolved.controlTrackOn)
                             .border(1.dp, resolved.controlBorder, resolved.controlThumbShape),
@@ -1035,6 +1056,7 @@ fun SkinSlider(
                     Box(
                         modifier = Modifier
                             .size(width = 12.dp, height = 22.dp)
+                            .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                             .clip(resolved.controlThumbShape)
                             .background(resolved.controlTrackOn)
                             .border(resolved.controlBorderWidth, resolved.controlBorder, resolved.controlThumbShape),
@@ -1045,6 +1067,7 @@ fun SkinSlider(
                     Box(
                         modifier = Modifier
                             .size(20.dp)
+                            .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                             .clip(resolved.controlThumbShape)
                             .background(
                                 Brush.verticalGradient(
@@ -1059,6 +1082,7 @@ fun SkinSlider(
                     Box(
                         modifier = Modifier
                             .size(width = 14.dp, height = 20.dp)
+                            .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                             .clip(resolved.controlThumbShape)
                             .background(cs.primary)
                             .border(1.dp, cs.onPrimary.copy(alpha = 0.7f), resolved.controlThumbShape),
@@ -1069,6 +1093,7 @@ fun SkinSlider(
                     Box(
                         modifier = Modifier
                             .size(18.dp)
+                            .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                             .clip(resolved.controlThumbShape)
                             .background(resolved.controlTrackOn)
                             .border(1.5.dp, resolved.controlThumbOn, resolved.controlThumbShape),

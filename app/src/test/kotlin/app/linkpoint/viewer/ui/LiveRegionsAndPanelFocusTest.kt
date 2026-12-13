@@ -134,7 +134,10 @@ class LiveRegionsAndPanelFocusTest {
         val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
 
         assertTrue("McpApprovalOverlayCard must set paneTitle", mcpHud.contains("paneTitle ="))
-        assertTrue("McpApprovalOverlayCard must mark header as heading()", mcpHud.contains("heading()"))
+        assertTrue(
+            "McpApprovalOverlayCard must mark header as focusable heading",
+            mcpHud.contains("linkpointFocusableHeader(headerFocusRequester)") || mcpHud.contains("heading()"),
+        )
         assertTrue("McpApprovalOverlayCard must use NonModalPanelFocusEffect", mcpHud.contains("NonModalPanelFocusEffect("))
         assertTrue("McpApprovalOverlayCard must use linkpointAssertiveAlert", mcpHud.contains("linkpointAssertiveAlert("))
         assertTrue("McpApprovalOverlayCard must use McpApprovalExpiryTracker", mcpHud.contains("McpApprovalExpiryTracker()"))
@@ -166,7 +169,12 @@ class LiveRegionsAndPanelFocusTest {
         assertTrue("SlurlWebView error card must use linkpointAssertiveAlert", gridSplash.contains("linkpointAssertiveAlert()") && gridSplash.contains("slurl_webview_error_alert"))
         assertTrue("LoginUi.Working must adopt LinkpointLoadingState", loginScreen.contains("LinkpointLoadingState("))
         assertTrue("ConnectingScreen must adopt LinkpointLoadingState", root.contains("LinkpointLoadingState("))
-        assertTrue("ScriptDialogCard must set paneTitle, heading, focusRequester, and linkpointPoliteStatus", root.contains("paneTitle = \"Script dialog from \$objectLabel\"") && root.contains("script_dialog_live_status") && root.contains("focusRequester(headerFocusRequester)"))
+        assertTrue(
+            "ScriptDialogCard must set paneTitle, heading, focusRequester, and linkpointPoliteStatus",
+            root.contains("paneTitle = \"Script dialog from \$objectLabel\"") &&
+                root.contains("script_dialog_live_status") &&
+                (root.contains("linkpointFocusableHeader(headerFocusRequester)") || root.contains("focusRequester(headerFocusRequester)")),
+        )
         assertTrue("settings_render_engine_status must use linkpointPoliteStatus", graphics.contains("linkpointPoliteStatus(mergeDescendants = true)"))
         assertTrue("LocalGridStatus.Failed must use linkpointAssertiveAlert", more.contains("settings_local_region_error") && more.contains("linkpointAssertiveAlert()"))
         assertTrue("LocalRegionSettingsPanel must announce simulator status and clipboard copies politely", more.contains("settings_local_region_live_status") && more.contains("settings_local_region_clipboard_status"))
