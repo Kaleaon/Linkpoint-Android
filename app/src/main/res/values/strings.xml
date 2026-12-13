@@ -322,7 +322,20 @@
     <string name="settings_pip_summary_off">Off — leaving Linkpoint backgrounds the app without opening a floating Picture-in-Picture window</string>
     <string name="presence_widget_label">Linkpoint Presence</string>
     <string name="presence_widget_description">Shows your Second Life region, online friends, unread IMs, and quick links to World, Chat, and People.</string>
+    <string name="presence_status_offline">Offline</string>
+    <string name="presence_status_online">Online</string>
+    <string name="presence_status_away">Away</string>
+    <string name="presence_status_busy">Busy</string>
+    <plurals name="presence_widget_friends_online">
+        <item quantity="one">%1$d friend online</item>
+        <item quantity="other">%1$d friends online</item>
+    </plurals>
+    <string name="presence_widget_unread_im_badge">%1$s IM</string>
+    <string name="presence_widget_quick_link_with_badge">%1$s (%2$s)</string>
     <string name="qs_tile_voice_mute_label">Linkpoint Voice</string>
+    <string name="qs_tile_voice_off">Voice off</string>
+    <string name="qs_tile_voice_mic_live">Mic live</string>
     <string name="qs_tile_away_label">Linkpoint Away</string>
+    <string name="qs_tile_busy_label">Linkpoint Busy</string>
 </resources>
 
