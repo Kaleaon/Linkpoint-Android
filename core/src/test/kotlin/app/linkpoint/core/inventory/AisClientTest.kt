@@ -696,4 +696,52 @@ class AisClientTest {
             }
         }
     }
+
+    @Test
+    fun testUpdateItemPropertiesSendsLlsdXmlWithAllFields() = runBlocking {
+        val itemId = "11111111-2222-3333-4444-555555555555"
+        val groupId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
+        var capturedMethod = ""
+        var capturedUrl = ""
+        var capturedBody: String? = null
+        var capturedHeaders: Map<String, String> = emptyMap()
+        val transport = OkHttpAisTransport { method, url, body, headers ->
+            capturedMethod = method
+            capturedUrl = url
+            capturedBody = body
+            capturedHeaders = headers
+            AisHttpResponse(200, """{"item_id":"$itemId"}""")
+        }
+        val client = AisClient(transport, "http://grid.example/ais/")
+        val update = app.linkpoint.core.model.InventoryItemPropertiesUpdate(
+            name = "Mesh Jacket <v2> & Trim",
+            description = "Tailored jacket",
+            nextOwnerMask = 0x00082000L,
+            groupMask = 0x00008000L,
+            everyoneMask = 0L,
+            saleType = 2,
+            salePrice = 250,
+            groupId = groupId,
+            groupOwned = true,
+        )
+
+        val result = client.updateItemProperties(itemId, update)
+
+        assertEquals(itemId, result)
+        assertEquals("PATCH", capturedMethod)
+        assertEquals("http://grid.example/ais/item/$itemId", capturedUrl)
+        assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, capturedHeaders["Content-Type"])
+        val parsed = Llsd.parseXml(capturedBody!!).asLlsdMap()!!
+        assertEquals("Mesh Jacket <v2> & Trim", parsed["name"])
+        assertEquals("Tailored jacket", parsed["desc"])
+        val perms = parsed["permissions"].asLlsdMap()!!
+        assertEquals(0x00082000, perms["next_owner_mask"])
+        assertEquals(0x00008000, perms["group_mask"])
+        assertEquals(0, perms["everyone_mask"])
+        assertEquals(groupId, perms["group_id"])
+        assertEquals(true, perms["is_owner_group"])
+        val saleInfo = parsed["sale_info"].asLlsdMap()!!
+        assertEquals(2, saleInfo["sale_type"])
+        assertEquals(250, saleInfo["sale_price"])
+    }
 }

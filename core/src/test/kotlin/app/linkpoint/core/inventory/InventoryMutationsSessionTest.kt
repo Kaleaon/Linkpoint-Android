@@ -706,23 +706,44 @@ class InventoryMutationsSessionTest {
     }
 
     @Test
-    fun aisV3Http400And415AutomaticallyFallBackToUdpPackets(): Unit = runBlocking {
-        for (status in listOf(400, 415)) {
-            FakeSim().use { sim ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-                try {
-                    val calls = CopyOnWriteArrayList<RecordedHttpCall>()
-                    val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = status, calls = calls)
-                    val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                    session.connect(buildLogin(sim, "http://sim.test/seed"))
-                    eventually { session.capabilities.value["InventoryAPIv3"] }
+    fun aisV3Http415FallsBackToUdpWhileHttp400PropagatesWithoutFallback(): Unit = runBlocking {
+        // HTTP 415 falls back to UDP
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 415, calls = calls)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                eventually { session.capabilities.value["InventoryAPIv3"] }
 
+                session.moveInventoryFolderAsync(childFolderId, rootId)
+                assertEquals(rootId, session.inventory.value.folders[childFolderId]?.parentId)
+                eventually { sim.received.firstOrNull { it == Msg.MoveInventoryFolder } }
+            } finally {
+                scope.cancel()
+            }
+        }
+
+        // HTTP 400 is a resource error: propagates without falling back to UDP
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 400, calls = calls)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                eventually { session.capabilities.value["InventoryAPIv3"] }
+
+                try {
                     session.moveInventoryFolderAsync(childFolderId, rootId)
-                    assertEquals(rootId, session.inventory.value.folders[childFolderId]?.parentId)
-                    eventually { sim.received.firstOrNull { it == Msg.MoveInventoryFolder } }
-                } finally {
-                    scope.cancel()
+                    fail("Expected HTTP 400 resource error to propagate without UDP fallback")
+                } catch (e: AisHttpException) {
+                    assertEquals(400, e.statusCode)
                 }
+                assertTrue("HTTP 400 must not send UDP MoveInventoryFolder", Msg.MoveInventoryFolder !in sim.received)
+            } finally {
+                scope.cancel()
             }
         }
     }
@@ -853,66 +874,12 @@ class InventoryMutationsSessionTest {
     }
 
     @Test
-    fun copyInventoryItemUsesAisV3HttpCopyAndFallsBackToUdpCopyInventoryItem(): Unit = runBlocking {
-        // 1. AISv3 path: HTTP COPY on /item/{id} with Destination header, keeps original and adds copy to target folder
+    fun copyInventoryItemRoutesDirectlyToUdpWithoutDisablingAisV3(): Unit = runBlocking {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
-                val serverCopiedId = UUID.fromString("10000000-0000-4000-8000-000000000099")
-                val baseHttp = buildTestHttp(includeAis = true, calls = calls)
-                val http = object : Http by baseHttp {
-                    override suspend fun request(
-                        method: String,
-                        url: String,
-                        body: ByteArray?,
-                        contentType: String?,
-                        headers: Map<String, String>,
-                        timeoutMs: Int,
-                        maxResponseBytes: Int,
-                    ): HttpResponse {
-                        if (method == "COPY" && url == "http://sim.test/ais/item/$notecardItemId") {
-                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
-                            return HttpResponse(
-                                200,
-                                """{"_embedded":{"items":[{"item_id":"$serverCopiedId","name":"Welcome Guide"}]}}"""
-                                    .toByteArray(Charsets.UTF_8),
-                            )
-                        }
-                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
-                    }
-                }
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
-
-                session.fetchInventoryFolder(notecardsId)
-                val copiedId = session.copyInventoryItemAsync(notecardItemId, userFolderId)
-
-                assertEquals(serverCopiedId, copiedId)
-                assertTrue(
-                    "Original item must remain in its source folder after copy",
-                    session.inventory.value.items[notecardsId].orEmpty().any { it.id == notecardItemId },
-                )
-                assertTrue(
-                    "Copied item must be added to the target folder",
-                    session.inventory.value.items[userFolderId].orEmpty().any { it.id == serverCopiedId && it.name == "Welcome Guide" },
-                )
-                val copyCall = calls.firstOrNull { it.method == "COPY" && it.url.endsWith("/item/$notecardItemId") }
-                assertNotNull("Expected AISv3 HTTP COPY call", copyCall)
-                assertEquals("http://sim.test/ais/category/$userFolderId", copyCall!!.headers["Destination"])
-                assertTrue("AISv3 copy must not send UDP CopyInventoryItem", Msg.CopyInventoryItem !in sim.received)
-            } finally {
-                scope.cancel()
-            }
-        }
-
-        // 2. UDP fallback path when AISv3 returns 405 Method Not Allowed
-        FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            try {
-                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
-                val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 405, calls = calls)
+                val http = buildTestHttp(includeAis = true, calls = calls)
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
@@ -921,9 +888,28 @@ class InventoryMutationsSessionTest {
                 val copiedId = session.copyInventoryItemAsync(notecardItemId, userFolderId)
 
                 assertNotEquals("Copied item must have a distinct UUID from original", notecardItemId, copiedId)
-                assertTrue(session.inventory.value.items[notecardsId].orEmpty().any { it.id == notecardItemId })
-                assertTrue(session.inventory.value.items[userFolderId].orEmpty().any { it.id == copiedId && it.name == "Welcome Guide" })
+                assertTrue(
+                    "Original item must remain in its source folder after copy",
+                    session.inventory.value.items[notecardsId].orEmpty().any { it.id == notecardItemId },
+                )
+                assertTrue(
+                    "Copied item must be added to the target folder",
+                    session.inventory.value.items[userFolderId].orEmpty().any { it.id == copiedId && it.name == "Welcome Guide" },
+                )
                 eventually { sim.received.firstOrNull { it == Msg.CopyInventoryItem } }
+                assertTrue(
+                    "copyInventoryItemAsync must not send WebDAV COPY over AISv3",
+                    calls.none { it.method == "COPY" },
+                )
+
+                // Subsequent folder mutation must still use AISv3 without falling back to UDP
+                session.renameInventoryFolderAsync(childFolderId, "Still On AIS")
+                assertEquals("Still On AIS", session.inventory.value.folders[childFolderId]?.name)
+                assertTrue(
+                    "AISv3 must remain active after copyItem",
+                    calls.any { it.method == "PATCH" && it.url.endsWith("/category/$childFolderId") },
+                )
+                assertTrue("AISv3 rename must not send UDP UpdateInventoryFolder", Msg.UpdateInventoryFolder !in sim.received)
             } finally {
                 scope.cancel()
             }
@@ -1213,20 +1199,25 @@ class InventoryMutationsSessionTest {
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
 
-                // First mutation attempts AISv3, gets 500, falls back to UDP, and trips circuit breaker.
+                // Consecutive HTTP 500 faults up to threshold fall back to UDP and open the circuit breaker.
+                repeat(InventoryRepository.DEFAULT_FAILURE_THRESHOLD) { idx ->
+                    session.renameInventoryFolderAsync(childFolderId, "Fault Rename $idx")
+                }
+                eventually {
+                    sim.received.count { it == Msg.UpdateInventoryFolder }
+                        .takeIf { it >= InventoryRepository.DEFAULT_FAILURE_THRESHOLD }
+                }
+                val aisCountAtTrip = calls.count { it.url.startsWith("http://sim.test/ais/") }
+                assertEquals(InventoryRepository.DEFAULT_FAILURE_THRESHOLD, aisCountAtTrip)
+
+                // Subsequent mutation during cooldown goes straight to UDP without retrying AISv3.
                 session.moveInventoryFolderAsync(childFolderId, rootId)
                 eventually { sim.received.firstOrNull { it == Msg.MoveInventoryFolder } }
-                val aisCountAfterFirst = calls.count { it.url.startsWith("http://sim.test/ais/") }
-                assertEquals(1, aisCountAfterFirst)
-
-                // Second mutation must go straight to UDP without retrying the broken AISv3 endpoint.
-                session.renameInventoryFolderAsync(childFolderId, "UDP Direct Rename")
-                eventually { sim.received.firstOrNull { it == Msg.UpdateInventoryFolder } }
-                val aisCountAfterSecond = calls.count { it.url.startsWith("http://sim.test/ais/") }
+                val aisCountAfterOpen = calls.count { it.url.startsWith("http://sim.test/ais/") }
                 assertEquals(
-                    "Cached repository must not retry AISv3 in the same region after tripping",
-                    1,
-                    aisCountAfterSecond,
+                    "Cached repository must not retry AISv3 during circuit-breaker cooldown",
+                    InventoryRepository.DEFAULT_FAILURE_THRESHOLD,
+                    aisCountAfterOpen,
                 )
             } finally {
                 scope.cancel()

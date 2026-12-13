@@ -12,13 +12,11 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
-import kotlinx.serialization.json.put
 import java.util.UUID
 
 open class AisHttpException(
@@ -275,7 +273,7 @@ class HttpAisTransport(
 class AisClient(
     private val transport: AisTransport,
     capabilityUrl: String,
-    private val maxLinksPerBatch: Int = MAX_LINKS_PER_BATCH,
+    internal val maxLinksPerBatch: Int = MAX_LINKS_PER_BATCH,
     private val onFolderVersionsUpdated: ((Map<String, Int>) -> Unit)? = null,
 ) : AisOperations {
     init {
@@ -364,44 +362,40 @@ class AisClient(
         itemId: String,
         update: InventoryItemPropertiesUpdate,
     ): String {
-        val bodyPayload =
-            buildJsonObject {
-                update.name?.let { put("name", it) }
-                update.description?.let { put("desc", it) }
-                if (
-                    update.nextOwnerMask != null ||
-                    update.groupMask != null ||
-                    update.everyoneMask != null ||
-                    update.groupId != null ||
-                    update.groupOwned != null
-                ) {
-                    put(
-                        "permissions",
-                        buildJsonObject {
-                            update.nextOwnerMask?.let { put("next_owner_mask", it) }
-                            update.groupMask?.let { put("group_mask", it) }
-                            update.everyoneMask?.let { put("everyone_mask", it) }
-                            update.groupId?.let { put("group_id", it.toString()) }
-                            update.groupOwned?.let { put("is_owner_group", it) }
-                        },
-                    )
+        val fields = LinkedHashMap<String, Any>().apply {
+            update.name?.let { put("name", it) }
+            update.description?.let { put("desc", it) }
+            if (
+                update.nextOwnerMask != null ||
+                update.groupMask != null ||
+                update.everyoneMask != null ||
+                update.groupId != null ||
+                update.groupOwned != null
+            ) {
+                val permissions = LinkedHashMap<String, Any>().apply {
+                    update.nextOwnerMask?.let { put("next_owner_mask", it) }
+                    update.groupMask?.let { put("group_mask", it) }
+                    update.everyoneMask?.let { put("everyone_mask", it) }
+                    update.groupId?.let { put("group_id", it) }
+                    update.groupOwned?.let { put("is_owner_group", it) }
                 }
-                if (update.saleType != null || update.salePrice != null) {
-                    put(
-                        "sale_info",
-                        buildJsonObject {
-                            update.saleType?.let { put("sale_type", it) }
-                            update.salePrice?.let { put("sale_price", it) }
-                        },
-                    )
+                put("permissions", permissions)
+            }
+            if (update.saleType != null || update.salePrice != null) {
+                val saleInfo = LinkedHashMap<String, Any>().apply {
+                    update.saleType?.let { put("sale_type", it) }
+                    update.salePrice?.let { put("sale_price", it) }
                 }
-            }.toString()
+                put("sale_info", saleInfo)
+            }
+        }
+        val bodyPayload = Llsd.toXml(fields)
         val response =
             transport.execute(
                 method = "PATCH",
                 url = "$baseUrl/item/$itemId",
                 body = bodyPayload,
-                headers = mapOf("Content-Type" to "application/json"),
+                headers = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML),
             )
         notifyFolderVersions(response.body)
         return extractIdFromResponse(response.body, itemId)
