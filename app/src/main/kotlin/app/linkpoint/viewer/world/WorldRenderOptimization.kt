@@ -756,14 +756,18 @@ object WorldRenderOptimization {
      * Map [resolvedAlpha] plus [fullbright], [glow], [hud], and [allowLitBlend] to the exact
      * Filament shader path.
      *
+     * Static and GPU-skinned faces share the same canonical core materials (`prim_lit`,
+     * `prim_lit_mask`, `prim_lit_blend`, `prim`, `prim_blend`) because Filament compiles GPU
+     * skinning variants into every `vertexDomain : object` material automatically.
+     *
      * - HUD faces always use the unlit HUD path (`prim` or `prim_blend`).
-     * - `HIDDEN` faces use masked discard (`prim_lit_skinned_mask` / `prim_lit_mask`).
-     * - `OPAQUE` faces use `prim_lit` / `prim_lit_skinned` unless `fullbright` forces unlit opaque.
-     * - `MASK` faces use `prim_lit_mask` / `prim_lit_skinned_mask` unless `fullbright` or `glow > 0f`
-     *   routes them to the unlit blend shader (matching `LitMaterial.litVariant` / `canRenderAsMask`).
-     * - `BLEND` faces route to `prim_lit_blend` / `prim_lit_skinned_blend` when not `fullbright` and
-     *   [allowLitBlend] is true, falling back to `prim_blend` / `prim_unlit_skinned` otherwise
-     *   (e.g. fullbright faces or Battery Saver / Low-tier overdraw budget override).
+     * - `HIDDEN` faces use masked discard (`prim_lit_mask`).
+     * - `OPAQUE` faces use `prim_lit` unless `fullbright` forces unlit opaque (`prim`).
+     * - `MASK` faces use `prim_lit_mask` (including glowing masks via `uGlow` emissive additive)
+     *   unless `fullbright` routes them to the unlit blend shader (`prim_blend`).
+     * - `BLEND` faces route to `prim_lit_blend` when not `fullbright` and [allowLitBlend] is true,
+     *   falling back to `prim_blend` otherwise (e.g. fullbright faces or Battery Saver / Low-tier
+     *   overdraw budget override).
      */
     fun selectFilamentFaceShader(
         resolvedAlpha: ResolvedFaceAlpha,
@@ -782,7 +786,7 @@ object WorldRenderOptimization {
                 if (fullbright) FilamentFaceShader.UNLIT_OPAQUE else FilamentFaceShader.OPAQUE_LIT
 
             ResolvedAlphaKind.MASK ->
-                if (fullbright || glow > 0f) FilamentFaceShader.UNLIT_BLEND else FilamentFaceShader.MASKED_LIT
+                if (fullbright) FilamentFaceShader.UNLIT_BLEND else FilamentFaceShader.MASKED_LIT
 
             ResolvedAlphaKind.BLEND ->
                 if (!fullbright && allowLitBlend) FilamentFaceShader.BLEND_LIT else FilamentFaceShader.UNLIT_BLEND

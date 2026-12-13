@@ -440,7 +440,7 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("stereo_preview_enabled", false)
         set(v) = sp.edit { putBoolean("stereo_preview_enabled", v) }
 
-    /** Hardware GPU bone skinning via Filament `prim_lit_skinned.filamat` (on by default). */
+    /** Hardware GPU bone skinning via Filament's skinning variant of core prim materials (on by default). */
     var gpuSkinningEnabled: Boolean
         get() = sp.getBoolean("gpu_skinning_enabled", true)
         set(v) = sp.edit { putBoolean("gpu_skinning_enabled", v) }

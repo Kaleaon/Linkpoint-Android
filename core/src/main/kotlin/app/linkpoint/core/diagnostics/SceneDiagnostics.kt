@@ -343,29 +343,39 @@ object SceneDiagnosticsAnalyzer {
         return when (category) {
             SceneObjectCategory.SELF_AVATAR ->
                 "You (${labelCore ?: "Avatar #$localId"})"
+
             SceneObjectCategory.OTHER_AVATAR ->
                 "Avatar: ${labelCore ?: "#$localId"}"
+
             SceneObjectCategory.SELF_ATTACHMENT -> {
                 val pt = attachmentPointName ?: "Body"
                 if (labelCore != null) "Worn [$pt]: $labelCore" else "Worn [$pt] #$localId"
             }
+
             SceneObjectCategory.OTHER_ATTACHMENT -> {
                 val pt = attachmentPointName ?: "Body"
                 val owner = ownerName?.let { "$it · " } ?: ""
-                if (labelCore != null) "${owner}[$pt]: $labelCore" else "${owner}Att [$pt] #$localId"
+                if (labelCore != null) "$owner[$pt]: $labelCore" else "${owner}Att [$pt] #$localId"
             }
+
             SceneObjectCategory.PARTICLE_EMITTER ->
                 if (labelCore != null) "Particles: $labelCore" else "Particle Emitter #$localId"
+
             SceneObjectCategory.WATER_PRIM ->
                 if (labelCore != null) "Water Prim: $labelCore" else "Water Prim #$localId"
+
             SceneObjectCategory.WORLD_SCULPT ->
                 if (labelCore != null) "Sculpt: $labelCore" else "Sculpt Prim #$localId"
+
             SceneObjectCategory.WORLD_MESH ->
                 if (labelCore != null) "Mesh: $labelCore" else "Mesh Obj #$localId"
+
             SceneObjectCategory.WORLD_PRIM -> {
                 val shapeHint = if (labelCore == null && params != null) {
                     " (c=${params.pathCurve}/p=${params.profileCurve})"
-                } else ""
+                } else {
+                    ""
+                }
                 if (labelCore != null) labelCore else "$geometryKind #$localId$shapeHint"
             }
         }
@@ -407,6 +417,7 @@ object SceneDiagnosticsAnalyzer {
 
         when (category) {
             SceneObjectCategory.SELF_AVATAR -> labels += SceneDiagnosticLabel.SELF_AVATAR_OR_ATTACHMENT
+
             SceneObjectCategory.SELF_ATTACHMENT -> {
                 labels += SceneDiagnosticLabel.SELF_AVATAR_OR_ATTACHMENT
                 labels += if (skinningMode == "GPU" || skinningMode == "CPU") {
@@ -415,7 +426,9 @@ object SceneDiagnosticsAnalyzer {
                     SceneDiagnosticLabel.STATIC_ATTACHMENT
                 }
             }
+
             SceneObjectCategory.OTHER_AVATAR -> labels += SceneDiagnosticLabel.OTHER_AVATAR_OR_ATTACHMENT
+
             SceneObjectCategory.OTHER_ATTACHMENT -> {
                 labels += SceneDiagnosticLabel.OTHER_AVATAR_OR_ATTACHMENT
                 labels += if (skinningMode == "GPU" || skinningMode == "CPU") {
@@ -424,10 +437,15 @@ object SceneDiagnosticsAnalyzer {
                     SceneDiagnosticLabel.STATIC_ATTACHMENT
                 }
             }
+
             SceneObjectCategory.PARTICLE_EMITTER -> labels += SceneDiagnosticLabel.PARTICLE_EMITTER
+
             SceneObjectCategory.WATER_PRIM -> labels += SceneDiagnosticLabel.WATER_PRIM_SURFACE
+
             SceneObjectCategory.WORLD_SCULPT -> labels += SceneDiagnosticLabel.SCULPT_PRIM
+
             SceneObjectCategory.WORLD_MESH -> labels += SceneDiagnosticLabel.MESH_ASSET
+
             SceneObjectCategory.WORLD_PRIM -> labels += SceneDiagnosticLabel.PROCEDURAL_PRIM
         }
 
@@ -461,7 +479,7 @@ object SceneDiagnosticsAnalyzer {
             if (f.pbrAlphaMode != null) labels += SceneDiagnosticLabel.PBR_MATERIAL
             if (f.isInvisibleTexUuid) labels += SceneDiagnosticLabel.INVISIBLE_TEX_UUID
             if (isDrawnFace &&
-                (f.shaderPath == "prim" || f.shaderPath == "prim_blend" || f.shaderPath == "prim_lit") &&
+                (f.shaderPath == "prim" || f.shaderPath == "prim_blend" || f.shaderPath == "prim_lit" || f.shaderPath == "prim_lit_blend") &&
                 f.textureId == null &&
                 f.colorR > 0.90f && f.colorG > 0.90f && f.colorB > 0.90f && f.alpha > 0.25f
             ) {
@@ -560,7 +578,11 @@ object SceneDiagnosticsAnalyzer {
             val invD = 1f / d
             var t1 = (-h - o) * invD
             var t2 = (h - o) * invD
-            if (t1 > t2) { val tmp = t1; t1 = t2; t2 = tmp }
+            if (t1 > t2) {
+                val tmp = t1
+                t1 = t2
+                t2 = tmp
+            }
             if (t1 > tMin) tMin = t1
             if (t2 < tMax) tMax = t2
             return tMin <= tMax
@@ -601,16 +623,24 @@ object SceneDiagnosticsAnalyzer {
                 val b = idx[i + 1] * 3
                 val c = idx[i + 2] * 3
                 if (a + 2 < pos.size && b + 2 < pos.size && c + 2 < pos.size) {
-                    val v0x = pos[a]; val v0y = pos[a + 1]; val v0z = pos[a + 2]
-                    val e1x = pos[b] - v0x; val e1y = pos[b + 1] - v0y; val e1z = pos[b + 2] - v0z
-                    val e2x = pos[c] - v0x; val e2y = pos[c + 1] - v0y; val e2z = pos[c + 2] - v0z
+                    val v0x = pos[a]
+                    val v0y = pos[a + 1]
+                    val v0z = pos[a + 2]
+                    val e1x = pos[b] - v0x
+                    val e1y = pos[b + 1] - v0y
+                    val e1z = pos[b + 2] - v0z
+                    val e2x = pos[c] - v0x
+                    val e2y = pos[c + 1] - v0y
+                    val e2z = pos[c + 2] - v0z
                     val px = dy * e2z - dz * e2y
                     val py = dz * e2x - dx * e2z
                     val pz = dx * e2y - dy * e2x
                     val det = e1x * px + e1y * py + e1z * pz
                     if (abs(det) >= 1e-8f) {
                         val inv = 1f / det
-                        val tx = ox - v0x; val ty = oy - v0y; val tz = oz - v0z
+                        val tx = ox - v0x
+                        val ty = oy - v0y
+                        val tz = oz - v0z
                         val bu = (tx * px + ty * py + tz * pz) * inv
                         if (bu >= -1e-5f && bu <= 1f + 1e-5f) {
                             val qx = ty * e1z - tz * e1y
@@ -639,8 +669,7 @@ object SceneDiagnosticsFormatter {
     private fun f2(v: Float): String = String.format(Locale.US, "%.2f", v)
     private fun f3(v: Float): String = String.format(Locale.US, "%.3f", v)
 
-    fun toFullSceneMarkdown(snapshot: SceneDiagnosticsSnapshot): String =
-        toMarkdown(snapshot = snapshot, maxDetailedObjects = Int.MAX_VALUE, fullScene = true)
+    fun toFullSceneMarkdown(snapshot: SceneDiagnosticsSnapshot): String = toMarkdown(snapshot = snapshot, maxDetailedObjects = Int.MAX_VALUE, fullScene = true)
 
     fun toMarkdown(
         snapshot: SceneDiagnosticsSnapshot,

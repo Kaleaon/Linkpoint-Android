@@ -48,13 +48,13 @@ class LitMaterialTest {
     }
 
     @Test
-    fun glowingMaskFaceStaysUnlit() {
-        // canRenderAsMask (llface.cpp:1192–1194): "glowing masks are hard to
-        // implement - don't mask". The viewer routes a glowing mask to the
-        // alpha list (llvovolume.cpp:5972–5994); the trunk routes it UNLIT,
-        // where prim_blend already carries uGlow.
-        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(glow = 0.5f), blend = false, AlphaMode.MASK))
-        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(glow = 0.5f), blend = true, AlphaMode.MASK))
+    fun glowingMaskFaceStaysMaskedLit() {
+        // prim_lit_mask.mat now carries uGlow as an emissive additive, so
+        // glowing MASK faces keep lit PBR shading + alpha cutout instead of
+        // falling back to UNLIT. Fullbright still routes UNLIT.
+        assertEquals(LitVariant.MASKED, LitMaterial.litVariant(app(glow = 0.5f), blend = false, AlphaMode.MASK))
+        assertEquals(LitVariant.MASKED, LitMaterial.litVariant(app(glow = 0.5f), blend = true, AlphaMode.MASK))
+        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(glow = 0.5f, fullbright = true), blend = false, AlphaMode.MASK))
         // No glow, no exclusion: a plain mask is still masked-lit.
         assertEquals(LitVariant.MASKED, LitMaterial.litVariant(app(glow = 0f), blend = false, AlphaMode.MASK))
     }
@@ -71,12 +71,16 @@ class LitMaterialTest {
     }
 
     @Test
-    fun transparentFaceStaysUnlit() {
-        assertFalse(LitMaterial.shouldUseLit(app(color = floatArrayOf(1f, 1f, 1f, 0.5f)), blend = false))
-        assertFalse(LitMaterial.shouldUseLit(app(), blend = true))
-        // Alpha just under the opaque threshold stays unlit; exactly at it is lit.
-        assertFalse(LitMaterial.shouldUseLit(app(color = floatArrayOf(1f, 1f, 1f, 0.98f)), blend = false))
-        assertTrue(LitMaterial.shouldUseLit(app(color = floatArrayOf(1f, 1f, 1f, 0.99f)), blend = false))
+    fun transparentFaceUsesLitBlendUnlessDisabled() {
+        assertEquals(LitVariant.BLEND, LitMaterial.litVariant(app(color = floatArrayOf(1f, 1f, 1f, 0.5f)), blend = false))
+        assertEquals(LitVariant.BLEND, LitMaterial.litVariant(app(), blend = true))
+        assertTrue(LitMaterial.shouldUseLit(app(color = floatArrayOf(1f, 1f, 1f, 0.5f)), blend = false))
+        assertTrue(LitMaterial.shouldUseLit(app(), blend = true))
+        // Alpha just under the opaque threshold routes to lit BLEND; exactly at it is lit OPAQUE.
+        assertEquals(LitVariant.BLEND, LitMaterial.litVariant(app(color = floatArrayOf(1f, 1f, 1f, 0.98f)), blend = false))
+        assertEquals(LitVariant.OPAQUE, LitMaterial.litVariant(app(color = floatArrayOf(1f, 1f, 1f, 0.99f)), blend = false))
+        // Battery Saver / Low-tier override falls back to UNLIT.
+        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(color = floatArrayOf(1f, 1f, 1f, 0.5f)), blend = false, allowLitBlend = false))
     }
 
     @Test
@@ -101,11 +105,10 @@ class LitMaterialTest {
 
     @Test
     fun maskExclusionsStillApply() {
-        // Fullbright is checked before the alpha mode, and a glowing mask is
-        // excluded by the canRenderAsMask glow leg (llface.cpp:1192–1194) —
-        // both stay unlit even for MASK.
+        // Fullbright is checked before the alpha mode and stays unlit; glowing
+        // MASK faces stay on LitVariant.MASKED because prim_lit_mask declares uGlow.
         assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(fullbright = true), blend = false, AlphaMode.MASK))
-        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(glow = 0.5f), blend = false, AlphaMode.MASK))
+        assertEquals(LitVariant.MASKED, LitMaterial.litVariant(app(glow = 0.5f), blend = false, AlphaMode.MASK))
     }
 
     @Test
@@ -122,10 +125,15 @@ class LitMaterialTest {
     }
 
     @Test
-    fun opaqueVariantKeepsTheOldRule() {
+    fun opaqueVariantRoutesSemiTransparentToLitBlendWhenAllowed() {
         assertEquals(LitVariant.OPAQUE, LitMaterial.litVariant(app(), blend = false, AlphaMode.OPAQUE))
-        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(), blend = true, AlphaMode.OPAQUE))
-        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(color = floatArrayOf(1f, 1f, 1f, 0.5f)), blend = false, AlphaMode.OPAQUE))
+        assertEquals(LitVariant.BLEND, LitMaterial.litVariant(app(), blend = true, AlphaMode.OPAQUE))
+        assertEquals(LitVariant.BLEND, LitMaterial.litVariant(app(color = floatArrayOf(1f, 1f, 1f, 0.5f)), blend = false, AlphaMode.OPAQUE))
+        assertEquals(LitVariant.UNLIT, LitMaterial.litVariant(app(), blend = true, AlphaMode.OPAQUE, allowLitBlend = false))
+        assertEquals(
+            LitVariant.UNLIT,
+            LitMaterial.litVariant(app(color = floatArrayOf(1f, 1f, 1f, 0.5f)), blend = false, AlphaMode.OPAQUE, allowLitBlend = false),
+        )
     }
 
     @Test

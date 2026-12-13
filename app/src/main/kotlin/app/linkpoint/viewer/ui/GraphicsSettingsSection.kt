@@ -736,7 +736,7 @@ internal fun GraphicsSettingsPanel(
                 ThemedSwitchRow(
                     title = "Hardware Bone Skinning (GPU)",
                     summary = if (gpuSkinning) {
-                        "Rigged avatars & Animesh skin on GPU via mobile-compiled prim_lit_skinned"
+                        "Rigged avatars & Animesh skin on GPU via Filament's core prim materials"
                     } else {
                         "Off — CPU vertex skinning fallback for all rigged meshes"
                     },

@@ -172,9 +172,11 @@ class FilamentSharedCoreTest {
         val unlitGlow = UnlitMaterialKey.of(faceGlow, textureNative = 42L, blend = false)
 
         assertEquals(unlitA, unlitB)
+        val unlitDoubleSided = UnlitMaterialKey.of(faceA, textureNative = 42L, blend = false, doubleSided = true)
         assertEquals(unlitA.hashCode(), unlitB.hashCode())
         assertNotEquals(unlitA, unlitBlend)
         assertNotEquals(unlitA, unlitGlow)
+        assertNotEquals(unlitA, unlitDoubleSided)
 
         val pbr = ResolvedPbr.resolve(null, null)
         val xform = TextureTransform()
@@ -183,21 +185,15 @@ class FilamentSharedCoreTest {
         val opaqueB = LitMaterialKey.ofOpaque(faceB, 10L, pbr, xform, 0L, xform, 0L, xform, 0L, xform)
         val opaqueShifted = LitMaterialKey.ofOpaque(faceA, 10L, pbr, shiftedXform, 0L, xform, 0L, xform, 0L, xform)
         val masked = LitMaterialKey.ofMasked(faceA, 10L, pbr, xform, 0L, xform, 0L, xform, 0L, xform, cutoff = 0.5f)
+        val maskedGlow = LitMaterialKey.ofMasked(faceGlow, 10L, pbr, xform, 0L, xform, 0L, xform, 0L, xform, cutoff = 0.5f)
         val blended = LitMaterialKey.ofBlend(faceA, 10L, pbr, xform, 0L, xform, 0L, xform, 0L, xform)
 
         assertEquals(opaqueA, opaqueB)
         assertNotEquals(opaqueA, opaqueShifted)
         assertNotEquals(opaqueA, masked)
+        assertNotEquals(masked, maskedGlow)
         assertNotEquals(opaqueA, blended)
         assertNotEquals(masked, blended)
-
-        val skinnedA = LitSkinnedMaterialKey.of(faceA, 10L, pbr, 1L, 2L, 3L)
-        val skinnedB = LitSkinnedMaterialKey.of(faceB, 10L, pbr, 1L, 2L, 3L)
-        val skinnedDiff = LitSkinnedMaterialKey.of(faceA, 10L, pbr, 99L, 2L, 3L)
-        val skinnedBlend = LitSkinnedMaterialKey.ofBlend(faceA, 10L, pbr, 1L, 2L, 3L)
-        assertEquals(skinnedA, skinnedB)
-        assertNotEquals(skinnedA, skinnedDiff)
-        assertNotEquals(skinnedA, skinnedBlend)
     }
 
     @Test

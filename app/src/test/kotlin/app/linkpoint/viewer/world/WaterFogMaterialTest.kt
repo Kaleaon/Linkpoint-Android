@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.MatFileParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -37,13 +38,18 @@ class WaterFogMaterialTest {
     }
 
     private fun mat(name: String): String {
-        val f = File(materialsDir(), name)
-        assertTrue("$name missing under ${materialsDir()}", f.isFile)
-        return f.readText()
+        val dir = materialsDir()
+        val f = File(dir, name)
+        assertTrue("$name missing under $dir", f.isFile)
+        return MatFileParser.expandIncludes(f.readText()) { includePath ->
+            File(File(dir, "include"), includePath).takeIf { it.isFile }?.readText()
+                ?: File(dir, includePath).takeIf { it.isFile }?.readText()
+        }
     }
 
     private val blend get() = mat("prim_blend.mat")
     private val masked get() = mat("prim_lit_mask.mat")
+    private val litBlend get() = mat("prim_lit_blend.mat")
     private val opaqueLit get() = mat("prim_lit.mat")
     private val opaqueUnlit get() = mat("prim.mat")
 
@@ -58,7 +64,7 @@ class WaterFogMaterialTest {
     )
 
     @Test fun fogParametersDeclaredInBothFoggedMaterials() {
-        for ((name, src) in listOf("prim_blend.mat" to blend, "prim_lit_mask.mat" to masked)) {
+        for ((name, src) in listOf("prim_blend.mat" to blend, "prim_lit_mask.mat" to masked, "prim_lit_blend.mat" to litBlend)) {
             assertTrue("$name: fog colour", src.contains("{ type : float3, name : uWaterFogColor }"))
             assertTrue("$name: density", src.contains("{ type : float,  name : uWaterFogDensity }"))
             assertTrue("$name: KS", src.contains("{ type : float,  name : uWaterFogKS }"))
@@ -72,11 +78,12 @@ class WaterFogMaterialTest {
         for (line in noClipLines) {
             assertTrue("prim_blend.mat: $line", blend.contains(line))
             assertTrue("prim_lit_mask.mat: $line", masked.contains(line))
+            assertTrue("prim_lit_blend.mat: $line", litBlend.contains(line))
         }
     }
 
     @Test fun planeGateAndEyeTermsInBothFoggedMaterials() {
-        for ((name, src) in listOf("prim_blend.mat" to blend, "prim_lit_mask.mat" to masked)) {
+        for ((name, src) in listOf("prim_blend.mat" to blend, "prim_lit_mask.mat" to masked, "prim_lit_blend.mat" to litBlend)) {
             assertTrue("$name: plane gate", src.contains("fragPos.z > materialParams.uWaterHeight"))
             assertTrue("$name: es", src.contains("float es = -view.z;"))
             assertTrue("$name: e0", src.contains("float e0 = max(materialParams.uWaterHeight - eyePos.z, 0.0);"))
@@ -131,9 +138,18 @@ class WaterFogMaterialTest {
 
     @Test fun maskedFogIsAPostLightingHookOnTheLinearColour() {
         // The lit colour is linear pre-tone-mapping, so the viewer formula
-        // applies verbatim — multiply by D, add the linear fog colour × L.
-        assertTrue(masked.contains("void postLighting(inout vec4 color, vec2 uv) {"))
-        assertTrue(masked.contains("color.rgb = color.rgb * D + srgbToLinear(materialParams.uWaterFogColor) * L;"))
+        // applies verbatim — multiply by D, add the linear fog colour × L
+        // (scaled by color.a on prim_lit_blend for premultiplied transparent blending).
+        assertTrue("prim_lit_mask.mat: postLighting hook", masked.contains("void postLighting(inout vec4 color, vec2 uv) {"))
+        assertTrue(
+            "prim_lit_mask.mat: linear fog blend",
+            masked.contains("color.rgb = color.rgb * D + srgbToLinear(materialParams.uWaterFogColor) * L;"),
+        )
+        assertTrue("prim_lit_blend.mat: postLighting hook", litBlend.contains("void postLighting(inout vec4 color, vec2 uv) {"))
+        assertTrue(
+            "prim_lit_blend.mat: premultiplied linear fog blend",
+            litBlend.contains("color.rgb = color.rgb * D + srgbToLinear(materialParams.uWaterFogColor) * L * color.a;"),
+        )
     }
 
     @Test fun opaqueMaterialsCarryNoFogTerm() {

@@ -139,14 +139,17 @@ object LitMaterial {
     ): LitVariant {
         if (app.fullbright) return LitVariant.UNLIT
         return when (alphaMode) {
-            // Glowing masks are hard to implement — don't mask (llface.cpp:1192–1194).
-            // The viewer routes them to the alpha list (llvovolume.cpp:5972–5994);
-            // the trunk routes them UNLIT, where prim_blend already carries uGlow.
-            AlphaMode.MASK -> if (app.glow > 0f) LitVariant.UNLIT else LitVariant.MASKED
+            // prim_lit_mask carries uGlow as an emissive additive, so glowing MASK faces
+            // retain PBR lighting and trigger bloom without falling back to prim_blend.
+            AlphaMode.MASK -> LitVariant.MASKED
 
             AlphaMode.BLEND -> if (allowLitBlend) LitVariant.BLEND else LitVariant.UNLIT
 
-            AlphaMode.OPAQUE -> if (!blend && app.color[3] >= 0.99f) LitVariant.OPAQUE else LitVariant.UNLIT
+            AlphaMode.OPAQUE -> when {
+                !blend && app.color[3] >= 0.99f -> LitVariant.OPAQUE
+                allowLitBlend -> LitVariant.BLEND
+                else -> LitVariant.UNLIT
+            }
         }
     }
 
@@ -345,22 +348,6 @@ class Materials(
     var beacon: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "beacon", targetApi = targetApi)
         private set
 
-    /** GPU-skinned PBR lit material (precompiled .filamat asset, with runtime compiler fallback). */
-    var primLitSkinned: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned", targetApi = targetApi)
-        private set
-
-    /** GPU-skinned PBR lit masked material for alpha-cutout, BoM cutout, and hidden faces. */
-    var primLitSkinnedMask: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned_mask", targetApi = targetApi)
-        private set
-
-    /** GPU-skinned PBR lit transparent material for rigged translucent hair and garments. */
-    var primLitSkinnedBlend: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned_blend", targetApi = targetApi)
-        private set
-
-    /** GPU-skinned unlit transparent material for alpha-blended and fullbright rigged faces. */
-    var primUnlitSkinned: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "prim_unlit_skinned", targetApi = targetApi)
-        private set
-
     /** Night/twilight sky aurora curtains (precompiled .filamat asset, with runtime compiler fallback). */
     var auroraSky: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "aurora_sky", targetApi = targetApi)
         private set
@@ -381,10 +368,6 @@ class Materials(
         if (destroyed) return false
         val alreadyLoaded = when (name) {
             "beacon" -> beacon != null
-            "prim_lit_skinned" -> primLitSkinned != null
-            "prim_lit_skinned_mask" -> primLitSkinnedMask != null
-            "prim_lit_skinned_blend" -> primLitSkinnedBlend != null
-            "prim_unlit_skinned" -> primUnlitSkinned != null
             "aurora_sky" -> auroraSky != null
             "god_rays" -> godRays != null
             "weather_precip" -> weatherPrecip != null
@@ -394,10 +377,6 @@ class Materials(
         val mat = MobileMaterialCompiler.buildPreparedMaterial(engine, payload) ?: return false
         when (name) {
             "beacon" -> beacon = mat
-            "prim_lit_skinned" -> primLitSkinned = mat
-            "prim_lit_skinned_mask" -> primLitSkinnedMask = mat
-            "prim_lit_skinned_blend" -> primLitSkinnedBlend = mat
-            "prim_unlit_skinned" -> primUnlitSkinned = mat
             "aurora_sky" -> auroraSky = mat
             "god_rays" -> godRays = mat
             "weather_precip" -> weatherPrecip = mat
@@ -436,7 +415,7 @@ class Materials(
      */
     val clampLinearSampler = TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)
 
-    private enum class CacheKind { UNLIT, LIT, LIT_MASKED, LIT_BLEND, LIT_SKINNED, LIT_SKINNED_MASKED, LIT_SKINNED_BLEND, UNLIT_SKINNED }
+    private enum class CacheKind { UNLIT, LIT, LIT_MASKED, LIT_BLEND }
 
     private data class BoundTextureSlot(
         val instance: MaterialInstance,
@@ -465,26 +444,6 @@ class Materials(
     /** Transparent lit instances backed by `prim_lit_blend.filamat` for AlphaMode.BLEND PBR faces. */
     private val litBlendInstances = BoundedMaterialCache<LitMaterialKey, MaterialInstance>(DEFAULT_MAX_LIT_BLEND_INSTANCES) { key, mi ->
         retireFromCache(CacheKind.LIT_BLEND, key, mi, alreadyRemoved = true)
-    }
-
-    /** GPU hardware-skinned lit instances backed by mobile-compiled `prim_lit_skinned.filamat`. */
-    private val litSkinnedInstances = BoundedMaterialCache<LitSkinnedMaterialKey, MaterialInstance>(DEFAULT_MAX_LIT_SKINNED_INSTANCES) { key, mi ->
-        retireFromCache(CacheKind.LIT_SKINNED, key, mi, alreadyRemoved = true)
-    }
-
-    /** GPU hardware-skinned masked lit instances backed by `prim_lit_skinned_mask`. */
-    private val litSkinnedMaskedInstances = BoundedMaterialCache<LitSkinnedMaterialKey, MaterialInstance>(DEFAULT_MAX_LIT_SKINNED_MASKED_INSTANCES) { key, mi ->
-        retireFromCache(CacheKind.LIT_SKINNED_MASKED, key, mi, alreadyRemoved = true)
-    }
-
-    /** GPU hardware-skinned transparent lit instances backed by `prim_lit_skinned_blend`. */
-    private val litSkinnedBlendInstances = BoundedMaterialCache<LitSkinnedMaterialKey, MaterialInstance>(DEFAULT_MAX_LIT_SKINNED_BLEND_INSTANCES) { key, mi ->
-        retireFromCache(CacheKind.LIT_SKINNED_BLEND, key, mi, alreadyRemoved = true)
-    }
-
-    /** GPU hardware-skinned unlit/transparent instances backed by `prim_unlit_skinned`. */
-    private val unlitSkinnedInstances = BoundedMaterialCache<UnlitSkinnedMaterialKey, MaterialInstance>(DEFAULT_MAX_UNLIT_SKINNED_INSTANCES) { key, mi ->
-        retireFromCache(CacheKind.UNLIT_SKINNED, key, mi, alreadyRemoved = true)
     }
 
     /** Reverse index from each bound non-placeholder [Texture] to the [MaterialInstance] slots referencing it. */
@@ -540,10 +499,6 @@ class Materials(
                 CacheKind.LIT -> key is LitMaterialKey && litInstances.removeIfSame(key, mi)
                 CacheKind.LIT_MASKED -> key is LitMaterialKey && litMaskedInstances.removeIfSame(key, mi)
                 CacheKind.LIT_BLEND -> key is LitMaterialKey && litBlendInstances.removeIfSame(key, mi)
-                CacheKind.LIT_SKINNED -> key is LitSkinnedMaterialKey && litSkinnedInstances.removeIfSame(key, mi)
-                CacheKind.LIT_SKINNED_MASKED -> key is LitSkinnedMaterialKey && litSkinnedMaskedInstances.removeIfSame(key, mi)
-                CacheKind.LIT_SKINNED_BLEND -> key is LitSkinnedMaterialKey && litSkinnedBlendInstances.removeIfSame(key, mi)
-                CacheKind.UNLIT_SKINNED -> key is UnlitSkinnedMaterialKey && unlitSkinnedInstances.removeIfSame(key, mi)
             }
         }
         if (removed) {
@@ -559,10 +514,6 @@ class Materials(
                 CacheKind.LIT_MASKED -> retiredLitMaskedInstances.add(mi)
 
                 CacheKind.LIT_BLEND -> retiredLitBlendInstances.add(mi)
-
-                CacheKind.LIT_SKINNED, CacheKind.LIT_SKINNED_MASKED, CacheKind.LIT_SKINNED_BLEND -> Unit
-
-                CacheKind.UNLIT_SKINNED -> retiredUnlitInstances.add(mi)
             }
         }
     }
@@ -579,19 +530,11 @@ class Materials(
             litInstances.evictAll()
             litMaskedInstances.evictAll()
             litBlendInstances.evictAll()
-            litSkinnedInstances.evictAll()
-            litSkinnedMaskedInstances.evictAll()
-            litSkinnedBlendInstances.evictAll()
-            unlitSkinnedInstances.evictAll()
         } else {
             instances.evictOldestTo(instances.maxEntries / 2)
             litInstances.evictOldestTo(litInstances.maxEntries / 2)
             litMaskedInstances.evictOldestTo(litMaskedInstances.maxEntries / 2)
             litBlendInstances.evictOldestTo(litBlendInstances.maxEntries / 2)
-            litSkinnedInstances.evictOldestTo(litSkinnedInstances.maxEntries / 2)
-            litSkinnedMaskedInstances.evictOldestTo(litSkinnedMaskedInstances.maxEntries / 2)
-            litSkinnedBlendInstances.evictOldestTo(litSkinnedBlendInstances.maxEntries / 2)
-            unlitSkinnedInstances.evictOldestTo(unlitSkinnedInstances.maxEntries / 2)
         }
     }
 
@@ -701,10 +644,16 @@ class Materials(
         for (mi in retiredLitBlendInstances) action(mi)
     }
 
-    /** A shared material instance for one face appearance (colour, glow, texture and its transform). */
-    fun face(app: FaceAppearance, texture: Texture?, blend: Boolean, light: Lighting): MaterialInstance {
+    /** A shared material instance for one face appearance (colour, glow, texture, transform, and culling). */
+    fun face(
+        app: FaceAppearance,
+        texture: Texture?,
+        blend: Boolean,
+        light: Lighting,
+        doubleSided: Boolean = false,
+    ): MaterialInstance {
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val key = UnlitMaterialKey.of(app, safeTextureNativeObject(validTex), blend)
+        val key = UnlitMaterialKey.of(app, safeTextureNativeObject(validTex), blend, doubleSided)
         return instances.getOrPut(key) {
             (if (blend) primBlend else prim).createInstance().also { mi ->
                 mi.setParameter("uColor", app.color[0], app.color[1], app.color[2], app.color[3])
@@ -714,6 +663,7 @@ class Materials(
                 mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
                 mi.setParameter("uRotation", app.rotation)
                 mi.setParameter("uTexture", validTex ?: white, sampler)
+                mi.setDoubleSided(doubleSided)
                 trackTextureBinding(validTex, mi, CacheKind.UNLIT, key, "uTexture", "uUseTexture")
                 applyLight(mi, light)
                 if (blend && fogStateCache.ready) {
@@ -852,6 +802,7 @@ class Materials(
         return litMaskedInstances.getOrPut(key) {
             primLitMask.createInstance().also { mi ->
                 applyLitParams(mi, CacheKind.LIT_MASKED, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive)
+                mi.setParameter("uGlow", app.glow)
                 mi.setMaskThreshold(cutoff)
                 applyCachedLitGlobals(mi, includeFog = true)
             }
@@ -979,7 +930,6 @@ class Materials(
     /** Re-apply the lighting to every cached face instance (when the environment changes). */
     fun relight(l: Lighting) {
         for (mi in instances.values) applyLight(mi, l)
-        for (mi in unlitSkinnedInstances.values) applyLight(mi, l)
         for (mi in retiredUnlitInstances) applyLight(mi, l)
     }
 
@@ -1154,203 +1104,6 @@ class Materials(
         }
     }
 
-    /**
-     * A shared GPU-skinned lit material instance backed by the mobile-compiled `prim_lit_skinned`
-     * shader. Returns null if `prim_lit_skinned` failed to compile so callers seamlessly fall back
-     * to CPU skinning.
-     */
-    fun faceLitSkinned(
-        app: FaceAppearance,
-        texture: Texture?,
-        pbr: ResolvedPbr? = null,
-        normalTexture: Texture? = null,
-        mrTexture: Texture? = null,
-        emissiveTexture: Texture? = null,
-    ): MaterialInstance? {
-        val mat = primLitSkinned ?: return null
-        val resolved = pbr ?: ResolvedPbr.resolve(null, null)
-        val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val validNormal = normalTexture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val validMr = mrTexture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val validEmissive = emissiveTexture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val key = LitSkinnedMaterialKey.of(
-            app = app,
-            textureNative = safeTextureNativeObject(validTex),
-            resolved = resolved,
-            normalNative = safeTextureNativeObject(validNormal),
-            mrNative = safeTextureNativeObject(validMr),
-            emissiveNative = safeTextureNativeObject(validEmissive),
-        )
-        return litSkinnedInstances.getOrPut(key) {
-            createLitSkinnedInstance(
-                mat = mat,
-                cacheKind = CacheKind.LIT_SKINNED,
-                key = key,
-                app = app,
-                texture = validTex,
-                resolved = resolved,
-                normalTexture = validNormal,
-                mrTexture = validMr,
-                emissiveTexture = validEmissive,
-            )
-        }
-    }
-
-    /**
-     * A shared GPU-skinned masked lit material instance backed by `prim_lit_skinned_mask`.
-     * Supports alpha-cutout hair/eyelashes, BoM cutouts, PBR `AlphaMode.MASK`, and hidden
-     * (`INVISIBLE_APPEARANCE`, `cutoff = 1.0f`) faces without falling back to CPU skinning.
-     */
-    fun faceLitSkinnedMasked(
-        app: FaceAppearance,
-        texture: Texture?,
-        pbr: ResolvedPbr? = null,
-        normalTexture: Texture? = null,
-        mrTexture: Texture? = null,
-        emissiveTexture: Texture? = null,
-        cutoff: Float = 0.5f,
-    ): MaterialInstance? {
-        val mat = primLitSkinnedMask ?: return null
-        val resolved = pbr ?: ResolvedPbr.resolve(null, null)
-        val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val validNormal = normalTexture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val validMr = mrTexture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val validEmissive = emissiveTexture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val key = LitSkinnedMaterialKey.ofMasked(
-            app = app,
-            textureNative = safeTextureNativeObject(validTex),
-            resolved = resolved,
-            normalNative = safeTextureNativeObject(validNormal),
-            mrNative = safeTextureNativeObject(validMr),
-            emissiveNative = safeTextureNativeObject(validEmissive),
-            cutoff = cutoff,
-        )
-        return litSkinnedMaskedInstances.getOrPut(key) {
-            createLitSkinnedInstance(
-                mat = mat,
-                cacheKind = CacheKind.LIT_SKINNED_MASKED,
-                key = key,
-                app = app,
-                texture = validTex,
-                resolved = resolved,
-                normalTexture = validNormal,
-                mrTexture = validMr,
-                emissiveTexture = validEmissive,
-            ).also { mi ->
-                mi.setMaskThreshold(cutoff)
-            }
-        }
-    }
-
-    /**
-     * A shared GPU-skinned transparent lit material instance backed by `prim_lit_skinned_blend`.
-     * Supports rigged translucent hair and garments with PBR IBL reflections and directional lighting.
-     */
-    fun faceLitSkinnedBlend(
-        app: FaceAppearance,
-        texture: Texture?,
-        pbr: ResolvedPbr? = null,
-        normalTexture: Texture? = null,
-        mrTexture: Texture? = null,
-        emissiveTexture: Texture? = null,
-    ): MaterialInstance? {
-        val mat = primLitSkinnedBlend ?: return null
-        val resolved = pbr ?: ResolvedPbr.resolve(null, null)
-        val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val validNormal = normalTexture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val validMr = mrTexture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val validEmissive = emissiveTexture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val key = LitSkinnedMaterialKey.ofBlend(
-            app = app,
-            textureNative = safeTextureNativeObject(validTex),
-            resolved = resolved,
-            normalNative = safeTextureNativeObject(validNormal),
-            mrNative = safeTextureNativeObject(validMr),
-            emissiveNative = safeTextureNativeObject(validEmissive),
-        )
-        return litSkinnedBlendInstances.getOrPut(key) {
-            createLitSkinnedInstance(
-                mat = mat,
-                cacheKind = CacheKind.LIT_SKINNED_BLEND,
-                key = key,
-                app = app,
-                texture = validTex,
-                resolved = resolved,
-                normalTexture = validNormal,
-                mrTexture = validMr,
-                emissiveTexture = validEmissive,
-            )
-        }
-    }
-
-    private fun createLitSkinnedInstance(
-        mat: Material,
-        cacheKind: CacheKind,
-        key: LitSkinnedMaterialKey,
-        app: FaceAppearance,
-        texture: Texture?,
-        resolved: ResolvedPbr,
-        normalTexture: Texture?,
-        mrTexture: Texture?,
-        emissiveTexture: Texture?,
-    ): MaterialInstance = mat.createInstance().also { mi ->
-        mi.setParameter("baseColorMap", texture ?: white, sampler)
-        mi.setParameter("useBaseColorMap", if (texture != null) 1f else 0f)
-        trackTextureBinding(texture, mi, cacheKind, key, "baseColorMap", "useBaseColorMap")
-        mi.setParameter(
-            "baseColorFactor",
-            app.color[0] * resolved.baseColor[0],
-            app.color[1] * resolved.baseColor[1],
-            app.color[2] * resolved.baseColor[2],
-            app.color[3] * resolved.baseColor[3],
-        )
-        mi.setParameter("metallicFactor", resolved.metallic)
-        mi.setParameter("roughnessFactor", resolved.roughness)
-        mi.setParameter("emissiveFactor", resolved.emissive[0], resolved.emissive[1], resolved.emissive[2])
-        mi.setParameter("glowStrength", app.glow)
-        mi.setParameter("uvTransform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
-        mi.setParameter("uvRotation", app.rotation)
-        mi.setParameter("useNormalMap", if (normalTexture != null) 1f else 0f)
-        mi.setParameter("normalMap", normalTexture ?: white, sampler)
-        trackTextureBinding(normalTexture, mi, cacheKind, key, "normalMap", "useNormalMap")
-        mi.setParameter("useMrMap", if (mrTexture != null) 1f else 0f)
-        mi.setParameter("mrMap", mrTexture ?: white, sampler)
-        trackTextureBinding(mrTexture, mi, cacheKind, key, "mrMap", "useMrMap")
-        mi.setParameter("useEmissiveMap", if (emissiveTexture != null) 1f else 0f)
-        mi.setParameter("emissiveMap", emissiveTexture ?: white, sampler)
-        trackTextureBinding(emissiveTexture, mi, cacheKind, key, "emissiveMap", "useEmissiveMap")
-        mi.setDoubleSided(resolved.doubleSided)
-    }
-
-    /**
-     * A shared GPU-skinned unlit/transparent material instance backed by `prim_unlit_skinned`.
-     * Supports alpha-blended rigged hair/clothing/accessories and fullbright rigged faces.
-     */
-    fun faceUnlitSkinned(
-        app: FaceAppearance,
-        texture: Texture?,
-        light: Lighting,
-        doubleSided: Boolean = false,
-    ): MaterialInstance? {
-        val mat = primUnlitSkinned ?: return null
-        val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val key = UnlitSkinnedMaterialKey.of(app, safeTextureNativeObject(validTex), doubleSided)
-        return unlitSkinnedInstances.getOrPut(key) {
-            mat.createInstance().also { mi ->
-                mi.setParameter("uColor", app.color[0], app.color[1], app.color[2], app.color[3])
-                mi.setParameter("uGlow", app.glow)
-                mi.setParameter("uFullbright", if (app.fullbright) 1f else 0f)
-                mi.setParameter("uUseTexture", if (validTex != null) 1f else 0f)
-                mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
-                mi.setParameter("uRotation", app.rotation)
-                mi.setParameter("uTexture", validTex ?: white, sampler)
-                trackTextureBinding(validTex, mi, CacheKind.UNLIT_SKINNED, key, "uTexture", "uUseTexture")
-                applyLight(mi, light)
-                mi.setDoubleSided(doubleSided)
-            }
-        }
-    }
-
     /** Create an animated sky-beam instance backed by the mobile-compiled `beacon.filamat` shader. */
     fun createBeaconInstance(r: Float = 0.15f, g: Float = 0.92f, b: Float = 1.0f, a: Float = 0.75f): MaterialInstance? {
         val mat = beacon ?: return null
@@ -1369,10 +1122,6 @@ class Materials(
         allInstances.addAll(litInstances.values)
         allInstances.addAll(litMaskedInstances.values)
         allInstances.addAll(litBlendInstances.values)
-        allInstances.addAll(litSkinnedInstances.values)
-        allInstances.addAll(litSkinnedMaskedInstances.values)
-        allInstances.addAll(litSkinnedBlendInstances.values)
-        allInstances.addAll(unlitSkinnedInstances.values)
         allInstances.addAll(retiredInstances)
         for (mi in allInstances) {
             if (safeMaterialNativeObject(mi) != 0L) {
@@ -1383,10 +1132,6 @@ class Materials(
         litInstances.clear()
         litMaskedInstances.clear()
         litBlendInstances.clear()
-        litSkinnedInstances.clear()
-        litSkinnedMaskedInstances.clear()
-        litSkinnedBlendInstances.clear()
-        unlitSkinnedInstances.clear()
         retiredInstances.clear()
         retiredLitInstances.clear()
         retiredLitMaskedInstances.clear()
@@ -1397,18 +1142,10 @@ class Materials(
         engine.destroyTexture(whiteCubemap)
         for (m in listOf(prim, primBlend, primLit, primLitMask, primLitBlend, particle, particleAdd, flat, terrain, sky, water, underwater, clouds, stars)) engine.destroyMaterial(m)
         beacon?.let { engine.destroyMaterial(it) }
-        primLitSkinned?.let { engine.destroyMaterial(it) }
-        primLitSkinnedMask?.let { engine.destroyMaterial(it) }
-        primLitSkinnedBlend?.let { engine.destroyMaterial(it) }
-        primUnlitSkinned?.let { engine.destroyMaterial(it) }
         auroraSky?.let { engine.destroyMaterial(it) }
         godRays?.let { engine.destroyMaterial(it) }
         weatherPrecip?.let { engine.destroyMaterial(it) }
         beacon = null
-        primLitSkinned = null
-        primLitSkinnedMask = null
-        primLitSkinnedBlend = null
-        primUnlitSkinned = null
         auroraSky = null
         godRays = null
         weatherPrecip = null
@@ -1436,10 +1173,6 @@ class Materials(
         /** Optional materials compiled/loaded asynchronously and attached incrementally. */
         val OPTIONAL_MATERIAL_NAMES: List<String> = listOf(
             "beacon",
-            "prim_lit_skinned",
-            "prim_lit_skinned_mask",
-            "prim_lit_skinned_blend",
-            "prim_unlit_skinned",
             "aurora_sky",
             "god_rays",
             "weather_precip",
@@ -1449,9 +1182,5 @@ class Materials(
         const val DEFAULT_MAX_LIT_INSTANCES: Int = 512
         const val DEFAULT_MAX_LIT_MASKED_INSTANCES: Int = 256
         const val DEFAULT_MAX_LIT_BLEND_INSTANCES: Int = 256
-        const val DEFAULT_MAX_LIT_SKINNED_INSTANCES: Int = 256
-        const val DEFAULT_MAX_LIT_SKINNED_MASKED_INSTANCES: Int = 128
-        const val DEFAULT_MAX_LIT_SKINNED_BLEND_INSTANCES: Int = 128
-        const val DEFAULT_MAX_UNLIT_SKINNED_INSTANCES: Int = 128
     }
 }

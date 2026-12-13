@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.MatFileParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -46,13 +47,16 @@ class SrgbDecodeTest {
     }
 
     private fun mat(name: String): String {
-        val f = File(materialsDir(), name)
-        assertTrue("$name missing under ${materialsDir()}", f.isFile)
-        return f.readText()
+        val dir = materialsDir()
+        val f = File(dir, name)
+        assertTrue("$name missing under $dir", f.isFile)
+        return MatFileParser.expandIncludes(f.readText()) { includePath ->
+            File(File(dir, "include"), includePath).takeIf { it.isFile }?.readText()
+                ?: File(dir, includePath).takeIf { it.isFile }?.readText()
+        }
     }
 
-    private fun litMats(): List<Pair<String, String>> =
-        listOf("prim_lit.mat", "prim_lit_mask.mat").map { it to mat(it) }
+    private fun litMats(): List<Pair<String, String>> = listOf("prim_lit.mat", "prim_lit_mask.mat", "prim_lit_blend.mat").map { it to mat(it) }
 
     @Test
     fun decodeHelperUsesTheStandardSrgbEotf() {
@@ -69,13 +73,17 @@ class SrgbDecodeTest {
     @Test
     fun baseColourRgbIsDecodedAndAlphaIsNot() {
         for ((name, src) in litMats()) {
-            assertTrue("$name: base-colour RGB must be decoded after sampling",
-                src.contains("tex.rgb = srgbToLinear(tex.rgb);"))
+            assertTrue(
+                "$name: base-colour RGB must be decoded after sampling",
+                src.contains("tex.rgb = srgbToLinear(tex.rgb);"),
+            )
             // No decode may ever touch alpha: the viewer's discard tests
             // basecolor.a after an RGB-only decode.
-            assertFalse("$name: alpha must never be decoded",
+            assertFalse(
+                "$name: alpha must never be decoded",
                 src.contains("srgbToLinear(tex.a)") || src.contains("srgbToLinear(base.a") ||
-                    src.contains("tex.a = srgbToLinear"))
+                    src.contains("tex.a = srgbToLinear"),
+            )
             // The decode must happen before the face-colour multiply (the
             // viewer decodes, then multiplies by vertex colour).
             val decodeAt = src.indexOf("tex.rgb = srgbToLinear(tex.rgb);")
@@ -87,8 +95,10 @@ class SrgbDecodeTest {
     @Test
     fun emissiveRgbIsDecoded() {
         for ((name, src) in litMats()) {
-            assertTrue("$name: emissive RGB must be decoded after sampling",
-                src.contains("emissive *= srgbToLinear(texture(materialParams_uEmissiveMap, euv).rgb);"))
+            assertTrue(
+                "$name: emissive RGB must be decoded after sampling",
+                src.contains("emissive *= srgbToLinear(texture(materialParams_uEmissiveMap, euv).rgb);"),
+            )
         }
     }
 
@@ -117,8 +127,10 @@ class SrgbDecodeTest {
         for ((name, src) in litMats()) {
             for (line in src.lines()) {
                 if (line.contains("SRGB8")) {
-                    assertTrue("$name: SRGB8 may only appear in a comment, never code: $line",
-                        line.trimStart().startsWith("//"))
+                    assertTrue(
+                        "$name: SRGB8 may only appear in a comment, never code: $line",
+                        line.trimStart().startsWith("//"),
+                    )
                 }
             }
         }
