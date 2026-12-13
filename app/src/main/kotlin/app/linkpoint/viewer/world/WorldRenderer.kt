@@ -611,6 +611,16 @@ class WorldRenderer(
         avatarRenderer.avatarOverrides = overrides
     }
 
+    @Volatile private var assetBlacklist: AssetBlacklistSnapshot = AssetBlacklistSnapshot.EMPTY
+    private val blacklistVersion = AtomicLong(0L)
+
+    override fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot) {
+        if (assetBlacklist == snapshot) return
+        assetBlacklist = snapshot
+        blacklistVersion.incrementAndGet()
+        forceSync = true
+    }
+
     override fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport? = avatarRenderer.complexityReportFor(avatarId)
 
     private var lastAppliedFov = 60.0
@@ -1150,6 +1160,7 @@ class WorldRenderer(
                 fovYDegrees = fov,
                 aspect = eyeMap.aspect,
             )
+            val blacklist = assetBlacklist
             val hit = WorldPicker.pick(
                 ray = ray,
                 scene = session.scene,
@@ -1157,6 +1168,8 @@ class WorldRenderer(
                 geometryProvider = ::cpuFacesForPick,
                 transformProvider = ::pickTransformForObject,
                 isRiggedProvider = ::isRiggedMeshObject,
+                derenderedIds = blacklist.objectAndAvatarIds,
+                selfAvatarId = session.selfId,
             )
             if (hit != null && !destroyed && pickGeneration.get() == gen) {
                 hostView.post {
@@ -1514,6 +1527,7 @@ class WorldRenderer(
             fovYDegrees = fovDegrees,
             aspect = eyeMap.aspect,
         )
+        val blacklist = assetBlacklist
         return WorldPicker.pick(
             ray = ray,
             scene = session.scene,
@@ -1521,6 +1535,8 @@ class WorldRenderer(
             geometryProvider = ::cpuFacesForPick,
             transformProvider = ::pickTransformForObject,
             isRiggedProvider = ::isRiggedMeshObject,
+            derenderedIds = blacklist.objectAndAvatarIds,
+            selfAvatarId = session.selfId,
         )
     }
 
@@ -1541,6 +1557,7 @@ class WorldRenderer(
             aspect.toFloat()
         }.coerceAtLeast(0.2f)
         val ray = WorldPicker.centerRay(pose.eye, pose.center, fovDegrees, pickAspect)
+        val blacklist = assetBlacklist
         return WorldPicker.pick(
             ray = ray,
             scene = session.scene,
@@ -1548,6 +1565,8 @@ class WorldRenderer(
             geometryProvider = ::cpuFacesForPick,
             transformProvider = ::pickTransformForObject,
             isRiggedProvider = ::isRiggedMeshObject,
+            derenderedIds = blacklist.objectAndAvatarIds,
+            selfAvatarId = session.selfId,
         )
     }
 
@@ -1877,6 +1896,9 @@ class WorldRenderer(
         val maxObjects = maxDrawnObjects
         val selfLocalId = ownLocalId
         val sceneVersion = session.scene.structuralVersion
+        val blacklist = assetBlacklist
+        val blVer = blacklistVersion.get()
+        val derenderedIds = blacklist.objectAndAvatarIds
         val culling = bgPrepWorker.consumeIfFresh(
             sceneVersion = sceneVersion,
             camPos = camVec,
@@ -1884,6 +1906,7 @@ class WorldRenderer(
             isMouselook = isMouselook,
             filter = filter,
             selfLocalId = selfLocalId,
+            blacklistVersion = blVer,
         ) ?: SharedSceneCuller.collectCandidates(
             scene = session.scene,
             camX = camPos[0],
@@ -1897,6 +1920,8 @@ class WorldRenderer(
             // Water prims stay in `drawn` with hidden faces so touch/edit picking continues working.
             waterHiddenLocalIds = emptySet(),
             isJellyDolled = avatarRenderer::isJellyDolled,
+            derenderedIds = derenderedIds,
+            selfAvatarId = me,
         )
         val jellySnapshot = HashSet<Long>()
         for (av in session.scene.avatars()) {
@@ -1912,6 +1937,9 @@ class WorldRenderer(
             isMouselook = isMouselook,
             waterHiddenLocalIds = emptySet(),
             isJellyDolledSnapshot = jellySnapshot,
+            derenderedIds = derenderedIds,
+            selfAvatarId = me,
+            blacklistVersion = blVer,
         )
         val candidates = culling.candidates
         val avatars = culling.avatarsCount
@@ -4299,10 +4327,15 @@ class WorldRenderer(
         val divisor = budget.particleStepDivisor.coerceAtLeast(1)
         particleStepCounter++
         var totalBudgeted = 0
+        val blacklist = assetBlacklist
+        val derenderedIds = blacklist.objectAndAvatarIds
+        val blacklistedTexIds = blacklist.textureIds
         if ((filter.showParticles || isolatedId != null) && budget.maxParticles > 0) {
             for (o in session.scene.particleObjects()) {
                 val p = o.particles ?: continue
                 if (AvatarTextureSlots.isInvisibleTexture(p.textureId)) continue
+                if (blacklistedTexIds.isNotEmpty() && p.textureId in blacklistedTexIds) continue
+                if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(o, session.scene, derenderedIds, selfUuid)) continue
                 val attachRoot = if (!o.isAvatar) session.scene.attachmentRoot(o) else null
                 if (attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint)) continue
                 val ownerAvatar = if (attachRoot != null) {

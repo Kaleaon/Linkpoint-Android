@@ -280,9 +280,18 @@ class SnapshotPreviewFlowTest {
             "triggerUploadSnapshotToSl must dismiss activeTool when opening SnapshotPreviewSheet",
             triggerUploadBody.contains("activeTool = ActiveWorldTool.NONE"),
         )
+        val modalGate =
+            "if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET)"
         assertTrue(
             "WorldScreen must gate tool ModalBottomSheet on !showSnapshotPreview",
-            worldSrc.contains("if (!showSnapshotPreview && activeTool != ActiveWorldTool.NONE)"),
+            worldSrc.contains(modalGate),
+        )
+        val dockedGate = worldSrc
+            .substringAfter("val dockedToolActive =")
+            .substringBefore("if (!zenMode")
+        assertTrue(
+            "WorldScreen must gate docked tool host on !showSnapshotPreview",
+            dockedGate.contains("!showSnapshotPreview"),
         )
         assertTrue(
             "WorldScreen must not restore tool trigger focus while SnapshotPreviewSheet is open",

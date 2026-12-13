@@ -7,6 +7,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.io.IOException
@@ -58,6 +61,7 @@ internal class CapabilityAssetCache<T>(
     private val priorityGate = Semaphore((maxConcurrent / 2).coerceAtLeast(2))
     private val cache = ConcurrentHashMap<UUID, Deferred<Result<T>>>()
     private val completionCounter = AtomicLong(0L)
+    private val _completionRevision = MutableStateFlow(0L)
     private val lruLock = Any()
     private val lruBytes = LinkedHashMap<UUID, Long>(64, 0.75f, true)
     private var totalCachedBytes = 0L
@@ -65,6 +69,13 @@ internal class CapabilityAssetCache<T>(
 
     /** Monotonic counter incremented after each asset completes or is evicted/cleared. */
     val completionVersion: Long get() = completionCounter.get()
+
+    /** Reactive stream of [completionVersion] for UI observers. */
+    val completionRevision: StateFlow<Long> = _completionRevision.asStateFlow()
+
+    private fun bumpCompletionVersion() {
+        _completionRevision.value = completionCounter.incrementAndGet()
+    }
 
     fun peek(id: UUID): T? {
         val value = cache[id]?.completedValueOrNull() ?: return null
@@ -89,7 +100,7 @@ internal class CapabilityAssetCache<T>(
         val d = cache[id] ?: return
         if (d.isCompletedSuccess()) {
             if (cache.remove(id, d)) {
-                completionCounter.incrementAndGet()
+                bumpCompletionVersion()
             }
             synchronized(lruLock) {
                 lruBytes.remove(id)?.let { totalCachedBytes = (totalCachedBytes - it).coerceAtLeast(0L) }
@@ -106,7 +117,7 @@ internal class CapabilityAssetCache<T>(
                 removedAny = true
             }
         }
-        if (removedAny) completionCounter.incrementAndGet()
+        if (removedAny) bumpCompletionVersion()
         synchronized(lruLock) {
             lruBytes.clear()
             totalCachedBytes = 0L
@@ -170,7 +181,7 @@ internal class CapabilityAssetCache<T>(
         }
         job.invokeOnCompletion { cause ->
             if (cause == null && job.isCompletedSuccess()) {
-                completionCounter.incrementAndGet()
+                bumpCompletionVersion()
             }
         }
         job.start()
@@ -206,7 +217,7 @@ internal class CapabilityAssetCache<T>(
         generation.incrementAndGet()
         val snapshot = cache.values.toList()
         cache.clear()
-        if (snapshot.isNotEmpty()) completionCounter.incrementAndGet()
+        if (snapshot.isNotEmpty()) bumpCompletionVersion()
         for (deferred in snapshot) {
             if (!deferred.isCompleted) deferred.cancel()
         }

@@ -62,6 +62,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -286,6 +287,12 @@ private enum class MoreScreen(
         icon = Icons.Filled.Block,
         section = MoreSection.WORLD_SOCIAL,
     ),
+    ASSET_BLACKLIST(
+        labelRes = R.string.more_asset_blacklist_label,
+        subtitleRes = R.string.more_asset_blacklist_subtitle,
+        icon = Icons.Filled.VisibilityOff,
+        section = MoreSection.WORLD_SOCIAL,
+    ),
     CALENDAR(
         labelRes = R.string.more_calendar_label,
         subtitleRes = R.string.more_calendar_subtitle,
@@ -378,6 +385,7 @@ fun MoreScreen(
     }
     LaunchedEffect(screen) {
         host.reportMoreSubscreen(screen?.name)
+        host.setLayoutPanelVisible("blacklist", screen == MoreScreen.ASSET_BLACKLIST)
     }
     val s = screen
     val navigateBack: () -> Unit = {
@@ -873,6 +881,8 @@ fun MoreScreen(
             MoreScreen.SOUND -> SoundScreen(host)
 
             MoreScreen.BLOCKED -> BlockedListScreen(host)
+
+            MoreScreen.ASSET_BLACKLIST -> AssetBlacklistScreen(host)
 
             MoreScreen.CALENDAR -> CalendarScreen()
 

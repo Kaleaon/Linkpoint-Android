@@ -3,7 +3,6 @@ package app.linkpoint.core
 import app.linkpoint.core.appearance.AvatarLayerCompositor
 import app.linkpoint.core.appearance.BakedTextureLayer
 import app.linkpoint.core.appearance.LegacyBakeHasher
-import app.linkpoint.core.appearance.WearableAssetParser
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.J2kImage
@@ -30,6 +29,7 @@ import app.linkpoint.core.net.UdpAssetUploader
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
@@ -64,7 +64,7 @@ class AppearanceBakingPipelineTest {
 
     private class BakingFakeSim(
         private val onCachedTexture: ((BakingFakeSim, Int, List<Pair<Int, UUID>>) -> Unit)? = null,
-        private val onAssetUpload: ((BakingFakeSim, UUID, ByteArray) -> Unit)? = null,
+        private val onAssetUpload: ((BakingFakeSim, UUID, Int, ByteArray) -> Unit)? = null,
     ) : AutoCloseable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
         val agent: UUID = UUID.randomUUID()
@@ -174,15 +174,7 @@ class AppearanceBakingPipelineTest {
                         r.bool() // tempfile
                         r.bool() // storeLocal
                         val inlineData = r.bin2()
-                        val derivedAssetId = UdpAssetUploader.deriveAssetId(txId, Messages.NULL_UUID)
-                        onAssetUpload?.invoke(this, derivedAssetId, inlineData)
-                        send(
-                            Outgoing(
-                                Msg.AssetUploadComplete,
-                                WireWriter().uuid(derivedAssetId).u8(assetType).bool(true).toByteArray(),
-                                true,
-                            ),
-                        )
+                        onAssetUpload?.invoke(this, txId, assetType, inlineData)
                     }
 
                     Msg.LogoutRequest -> {
@@ -222,6 +214,7 @@ class AppearanceBakingPipelineTest {
         rootId: UUID,
         cofId: UUID,
         cofVersion: Int = 1,
+        secureSessionId: UUID = UUID.randomUUID(),
     ): LoginResult {
         val skeleton = listOf(
             InventoryFolder(rootId, null, "My Inventory", 8, 1),
@@ -230,7 +223,7 @@ class AppearanceBakingPipelineTest {
         return LoginResult(
             agentId = sim.agent.toString(),
             sessionId = sim.sessionId.toString(),
-            secureSessionId = "",
+            secureSessionId = secureSessionId.toString(),
             circuitCode = 99,
             simIp = "127.0.0.1",
             simPort = sim.socket.localPort,
@@ -539,14 +532,15 @@ class AppearanceBakingPipelineTest {
             Red Legacy Shirt
             type 4
             parameters 0
-            textures 1
+            textures 2
             ${AvatarTextureSlots.UPPER_SHIRT} $shirtTexId
+            ${AvatarTextureSlots.LOWER_PANTS} ${Messages.NULL_UUID}
         """.trimIndent().toByteArray()
 
-        // Verify parser extracts wearable texture slot AvatarTextureSlots.UPPER_SHIRT
-        val parsedWearable = WearableAssetParser.parse(shirtWearableText)
-        assertNotNull(parsedWearable)
-        assertEquals(shirtTexId, parsedWearable!!.textures[AvatarTextureSlots.UPPER_SHIRT])
+        // Verify canonical parser extracts wearable texture slots including NULL_UUID
+        val parsedWearable = LLWearable.parse(shirtWearableText)
+        assertEquals(shirtTexId, parsedWearable.textures[AvatarTextureSlots.UPPER_SHIRT])
+        assertEquals(Messages.NULL_UUID, parsedWearable.textures[AvatarTextureSlots.LOWER_PANTS])
 
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
@@ -1062,6 +1056,7 @@ class AppearanceBakingPipelineTest {
         val cofId = UUID.randomUUID()
         val shirtItemId = UUID.randomUUID()
         val oldShirtAssetId = UUID.randomUUID()
+        val secureSessionId = UUID.randomUUID()
         val uploadedShirtAssetId = AtomicReference<UUID?>(null)
         val shirtTexId = UUID.randomUUID()
         val staleUpperBakeId = UUID.randomUUID()
@@ -1135,15 +1130,18 @@ class AppearanceBakingPipelineTest {
                 }
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
-            onAssetUpload = { _, assetId, payload ->
+            onAssetUpload = { sim, txId, assetType, payload ->
+                val derivedAsset = UdpAssetUploader.deriveAssetId(txId, secureSessionId)
                 latestSavedWearableBytes.set(payload.copyOf())
-                uploadedShirtAssetId.set(assetId)
+                uploadedShirtAssetId.set(derivedAsset)
+                val reply = WireWriter().uuid(derivedAsset).u8(assetType).bool(true).toByteArray()
+                sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
             },
         ).use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
-                session.connect(loginResult(sim, rootId, cofId))
+                session.connect(loginResult(sim, rootId, cofId, secureSessionId = secureSessionId))
                 injectCaps(
                     session,
                     mapOf(
@@ -1254,7 +1252,7 @@ class AppearanceBakingPipelineTest {
             802 1.0000
             textures 0
         """.trimIndent()
-        val parsed = WearableAssetParser.parse(wearableText)!!
+        val parsed = LLWearable.parse(wearableText)
         val (tr, tg, tb) = AvatarLayerCompositor.extractWearableTint(WearableType.SHIRT, parsed.parameters)
         assertEquals(0.5f, tr, 0.001f)
         assertEquals(0.25f, tg, 0.001f)

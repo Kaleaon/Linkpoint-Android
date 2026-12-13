@@ -223,6 +223,9 @@
     <string name="settings_outfits_appearance_collapse_sheet">Collapse shape sheet</string>
     <string name="settings_outfits_appearance_expand_sheet">Expand shape sheet</string>
     <string name="settings_outfits_appearance_close_sheet">Close Body Shape Studio</string>
+    <string name="settings_outfits_appearance_wearable_load_failed">Could not load worn wearable from grid. Save is disabled to protect your asset.</string>
+    <string name="settings_outfits_appearance_showing_female_sliders">Showing female sliders</string>
+    <string name="settings_outfits_appearance_showing_male_sliders">Showing male sliders</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Waiting for parcel data from the region…</string>
     <string name="settings_parcel_admin_owner_uuid">Owner: %1$s</string>
     <string name="settings_parcel_admin_parcel_name">Parcel Name</string>
