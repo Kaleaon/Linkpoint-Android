@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
@@ -442,6 +443,51 @@ private fun OutfitsAndWornTab(
                 onOpenBodyShape = onOpenBodyShape,
                 onStatusMessage = { status = it },
             )
+        }
+
+        item(key = "avatar_health_shortcut") {
+            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.HealthAndSafety,
+                        contentDescription = null,
+                        tint = cs.primary,
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.world_avatar_health_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = cs.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.outfits_avatar_health_card_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                    ThemedButton(
+                        onClick = {
+                            host.requestAppNavigation(
+                                tab = "WORLD",
+                                clearMoreScreen = true,
+                                worldTool = "AVATAR_HEALTH",
+                            )
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("outfits_open_avatar_health_button"),
+                    ) {
+                        Text(stringResource(R.string.outfits_avatar_health_open_button))
+                    }
+                }
+            }
         }
 
         item(key = "sec_saved_outfits") {

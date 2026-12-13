@@ -122,6 +122,7 @@ class BoundedRenderCachesTest {
         override fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>) = Unit
         override fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot) = Unit
         override fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport? = null
+        override fun resetAvatarSkeleton(ownAvatarId: UUID?) = Unit
         override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) = Unit
         override fun resetRenderDebugFilter(preserveMouselookPref: Boolean) = Unit
         override fun selectHud(id: Long?) = Unit

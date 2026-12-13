@@ -469,4 +469,34 @@
     <string name="world_phototools_quality_ssr_summary">Boosts reflections for snapshots (requires Dynamic Sky IBL)</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, and SSR are paused while Battery Saver is active.</string>
     <string name="world_phototools_quality_gles_note">Filament PBR is required for SSAO, TAA/MSAA, and SSR overrides.</string>
+    <string name="world_tools_avatar_health">Avatar Health</string>
+    <string name="world_avatar_health_title">Avatar Health</string>
+    <string name="world_avatar_health_close_cd">Close Avatar Health</string>
+    <plurals name="world_avatar_health_active_animations">
+        <item quantity="one">Active animation</item>
+        <item quantity="other">Active animations</item>
+    </plurals>
+    <plurals name="world_avatar_health_animating_objects">
+        <item quantity="one">Animating object</item>
+        <item quantity="other">Animating objects</item>
+    </plurals>
+    <plurals name="world_avatar_health_captured_controls">
+        <item quantity="one">Captured control</item>
+        <item quantity="other">Captured controls</item>
+    </plurals>
+    <string name="world_avatar_health_stop_anims_title">Stop Avatar Animations</string>
+    <string name="world_avatar_health_stop_anims_subtitle">Stop all currently playing animations on your avatar</string>
+    <string name="world_avatar_health_stop_revoke_title">Stop Animations &amp; Revoke Permissions</string>
+    <string name="world_avatar_health_stop_revoke_subtitle">Stop animations, revoke script permissions, and release controls</string>
+    <string name="world_avatar_health_reset_skeleton_title">Reset Skeleton &amp; Undeform</string>
+    <string name="world_avatar_health_reset_skeleton_subtitle">Clear poser offsets and restore avatar joints to rest pose</string>
+    <string name="world_avatar_health_refresh_attachments_title">Refresh Attachments</string>
+    <string name="world_avatar_health_refresh_attachments_subtitle">Resync worn mesh and scripted attachments with the region</string>
+    <string name="world_avatar_health_force_appearance_title">Force Appearance Update</string>
+    <string name="world_avatar_health_force_appearance_subtitle">Rebake Bakes on Mesh layers and classic wearables</string>
+    <string name="world_avatar_health_full_reset_button">Full Avatar Reset</string>
+    <string name="world_avatar_health_skeleton_reset_status">Cleared poser offsets and restored avatar skeleton</string>
+    <string name="world_avatar_health_offline_hint">Offline — skeleton reset is local; connect to revoke scripts or rebake</string>
+    <string name="outfits_avatar_health_card_subtitle">Stop stuck animations, revoke script permissions, or reset deformed skeleton</string>
+    <string name="outfits_avatar_health_open_button">Open</string>
 </resources>

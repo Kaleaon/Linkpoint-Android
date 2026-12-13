@@ -67,6 +67,7 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Gamepad
+import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyOff
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -245,6 +246,7 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     VOICE_MIXER(WorldToolPresentationMode.MODAL_SHEET),
     RLVA_AUDIT(WorldToolPresentationMode.MODAL_SHEET),
     LOVENSE_CONTROL(WorldToolPresentationMode.MODAL_SHEET),
+    AVATAR_HEALTH(WorldToolPresentationMode.MODAL_SHEET),
     BUILD_STUDIO(WorldToolPresentationMode.DOCKED_VIEWPORT),
 }
 
@@ -1855,6 +1857,7 @@ fun WorldScreen(
                             ActiveWorldTool.AO,
                             ActiveWorldTool.RLVA_AUDIT,
                             ActiveWorldTool.LOVENSE_CONTROL,
+                            ActiveWorldTool.AVATAR_HEALTH,
                         ) || quickTouch || showRenderStats || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -3983,7 +3986,24 @@ fun WorldScreen(
                                                                 }
                                                                 .testTag("world_stats_toggle_chip"),
                                                         )
-                                                        if (developerMode) {
+                                                        WorldToolGridChip(
+                                                            label = stringResource(R.string.world_tools_avatar_health),
+                                                            icon = Icons.Filled.HealthAndSafety,
+                                                            selected = activeTool == ActiveWorldTool.AVATAR_HEALTH,
+                                                            onClick = {
+                                                                selectedPick = null
+                                                                activeTool = ActiveWorldTool.AVATAR_HEALTH
+                                                            },
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .testTag("world_avatar_health_chip"),
+                                                        )
+                                                    }
+                                                    if (developerMode) {
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                        ) {
                                                             WorldToolGridChip(
                                                                 label = stringResource(R.string.world_world_diagnostics_inspect),
                                                                 icon = Icons.Filled.CenterFocusWeak,
@@ -4188,6 +4208,17 @@ fun WorldScreen(
 
                                         ActiveWorldTool.LOVENSE_CONTROL -> LovenseControlSheet(
                                             host = host,
+                                            onClose = { activeTool = ActiveWorldTool.NONE },
+                                            embeddedInSheet = true,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+
+                                        ActiveWorldTool.AVATAR_HEALTH -> AvatarHealthSheet(
+                                            host = host,
+                                            onResetSkeleton = {
+                                                host.resetAvatarPose()
+                                                renderer.resetAvatarSkeleton(host.session.selfId)
+                                            },
                                             onClose = { activeTool = ActiveWorldTool.NONE },
                                             embeddedInSheet = true,
                                             modifier = Modifier.fillMaxWidth(),

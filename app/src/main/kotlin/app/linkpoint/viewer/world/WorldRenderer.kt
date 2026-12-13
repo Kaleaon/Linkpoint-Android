@@ -744,6 +744,12 @@ class WorldRenderer(
             }
         }
 
+    override fun resetAvatarSkeleton(ownAvatarId: UUID?) {
+        avatarPoseState = AvatarPoseState.INACTIVE
+        avatarRenderer.resetAvatarSkeleton(ownAvatarId)
+        forceSync = true
+    }
+
     @Volatile override var latestWeatherFrame: WeatherFrame = WeatherFrame.CLEAR
         private set
 
