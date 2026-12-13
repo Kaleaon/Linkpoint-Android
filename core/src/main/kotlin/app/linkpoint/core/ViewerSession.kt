@@ -306,11 +306,10 @@ class ViewerSession(
     @Volatile private var currentCircuitCode: Int = 0
 
     @Volatile private var lastRebindStartedAt: Long = 0L
-    private val handoverInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
-    private val handoverPending = java.util.concurrent.atomic.AtomicBoolean(false)
-    private val recoveryInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val transportRecoveryCoordinator = TransportRecoveryCoordinator()
     private var teleportDeadlineJob: Job? = null
     private var teleportHandoffJob: Job? = null
+    private var regionCrossingJob: Job? = null
 
     @Volatile private var teleportCancelled: Boolean = false
 
@@ -2327,17 +2326,26 @@ class ViewerSession(
         } catch (e: TimeoutCancellationException) {
             fresh.close()
             circuitJobs.forEach { it.cancel() }
+            if (movementDone === done) movementDone = null
             // Go back to listening to the old simulator, if there was one.
-            circuit = previous
-            circuitJobs = if (previous != null) {
-                mutableListOf(
-                    scope.launch(start = CoroutineStart.UNDISPATCHED) { previous.messages.collect { onMessage(it) } },
-                    scope.launch(start = CoroutineStart.UNDISPATCHED) { previous.timedOut.collect { circuitTimeoutSignal.trySend(previous) } },
-                )
-            } else {
-                mutableListOf()
-            }
+            restorePreviousCircuit(previous)
             throw java.io.IOException("The simulator did not complete the handshake in ${timeoutMs / 1000.0} seconds".replace(".0 ", " "))
+        } catch (ce: CancellationException) {
+            withContext(NonCancellable) {
+                fresh.close()
+                circuitJobs.forEach { it.cancel() }
+                if (movementDone === done) movementDone = null
+                val shouldRestorePrevious = previous != null &&
+                    _state.value != ConnectionState.DISCONNECTED &&
+                    _state.value != ConnectionState.LOGGING_OUT
+                if (shouldRestorePrevious) {
+                    restorePreviousCircuit(previous)
+                } else {
+                    if (circuit === fresh) circuit = null
+                    circuitJobs = mutableListOf()
+                }
+            }
+            throw ce
         }
         previous?.close()
         teleportAskedAt = 0
@@ -2420,11 +2428,49 @@ class ViewerSession(
                 }
             }
 
-            seed.isNotBlank() && !seedCapabilityConsumed && capsJob?.isActive != true -> {
+            seed.isNotBlank() && !seedCapabilityConsumed -> {
+                // Cancel any in-flight initial seed fetch stuck on a stale socket from the old
+                // network interface and restart it immediately. Single-use seed semantics are
+                // preserved because seedCapabilityConsumed is still false.
                 startCaps(seed, preserveEnvironment = true)
             }
         }
         true
+    }
+
+    private fun restorePreviousCircuit(previous: Circuit?) {
+        circuit = previous
+        circuitJobs = if (previous != null) {
+            mutableListOf(
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    previous.messages.collect { rx ->
+                        if (_state.value == ConnectionState.RECONNECTING) {
+                            _state.value = ConnectionState.CONNECTED
+                            errorRecoveryManager?.clearActiveError()
+                            syncAgentPauseOnConnected()
+                        }
+                        onMessage(rx)
+                    }
+                },
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    previous.timedOut.collect { circuitTimeoutSignal.trySend(previous) }
+                },
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    previous.pingTimeout.collect { missed ->
+                        if (_state.value == ConnectionState.CONNECTED && circuit === previous) {
+                            errorRecoveryManager?.logTelemetry(
+                                "session",
+                                "PING_TIMEOUT",
+                                "Simulator did not answer $missed consecutive keepalive pings",
+                            )
+                            circuitTimeoutSignal.trySend(previous)
+                        }
+                    }
+                },
+            )
+        } else {
+            mutableListOf()
+        }
     }
 
     /**
@@ -2434,83 +2480,198 @@ class ViewerSession(
      * acquires a fresh circuit and seed capability) if the simulator dropped our circuit.
      */
     suspend fun probeOrReconnectAfterHandover() {
-        if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) return
-        handoverPending.set(true)
-        while (handoverPending.get()) {
-            if (!handoverInProgress.compareAndSet(false, true)) return
-            try {
-                while (handoverPending.getAndSet(false)) {
-                    if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) break
-                    val c = circuit ?: break
-                    if (!rebindActiveTransport()) break
-                    // Answer detection keys on the current-socket stamp, which the rebind reset:
-                    // a stale pre-handover datagram processed late (or a buffered message flipping
-                    // RECONNECTING back to CONNECTED) must not read as the simulator answering on
-                    // the new socket, or a dropped circuit would never escalate from here.
-                    val deadline = monotonicClock() + reconnectProbeMs
-                    while (
-                        !handoverPending.get() &&
-                        monotonicClock() < deadline &&
-                        (_state.value == ConnectionState.CONNECTED || _state.value == ConnectionState.RECONNECTING) &&
-                        c.lastReceivedOnCurrentSocketAt == 0L
-                    ) {
-                        delay(50)
-                    }
-                    if (handoverPending.get()) continue
-                    if (c.lastReceivedOnCurrentSocketAt != 0L) {
-                        if (_state.value == ConnectionState.RECONNECTING) {
-                            _state.value = ConnectionState.CONNECTED
-                            errorRecoveryManager?.clearActiveError()
-                            syncAgentPauseOnConnected()
-                        }
-                        continue
-                    }
-                    if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) break
+        requestTransportRecovery(TransportRecoveryTrigger.HANDOVER)
+    }
 
-                    // Simulator did not respond on the rebound socket: enter RECONNECTING, try one quick
-                    // follow-up probe, and otherwise tear down cleanly for a full login reconnect.
-                    _state.value = ConnectionState.RECONNECTING
+    /**
+     * Submits a transport recovery request to the single-owner [TransportRecoveryCoordinator].
+     * Concurrent handover, watchdog, and manual triggers are serialized and coalesced so an
+     * active probe window never has its socket stamp reset by a second concurrent rebind.
+     */
+    suspend fun requestTransportRecovery(trigger: TransportRecoveryTrigger) {
+        if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) return
+        transportRecoveryCoordinator.requestRecovery(
+            trigger = trigger,
+            targetCircuit = null,
+            runCycle = ::executeTransportRecoveryCycle,
+        )
+    }
+
+    private suspend fun executeTransportRecoveryCycle(
+        trigger: TransportRecoveryTrigger,
+        targetCircuit: Circuit?,
+    ): TransportRecoveryCycleResult {
+        if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) {
+            return TransportRecoveryCycleResult.DISCONNECTED
+        }
+        val c = circuit ?: return TransportRecoveryCycleResult.DISCONNECTED
+        if (targetCircuit != null && c !== targetCircuit) {
+            return TransportRecoveryCycleResult.RECOVERED
+        }
+
+        if (trigger == TransportRecoveryTrigger.WATCHDOG) {
+            val recovery = errorRecoveryManager
+            if (recovery == null) {
+                teardown(preserveVoiceIntent = true)
+                _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
+                return TransportRecoveryCycleResult.DISCONNECTED
+            }
+            _state.value = ConnectionState.RECONNECTING
+            if (!recovery.isOnline.value) {
+                val onlineDeadline = monotonicClock() + silenceTimeoutMs
+                while (
+                    !recovery.isOnline.value &&
+                    !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
+                    monotonicClock() < onlineDeadline &&
+                    _state.value == ConnectionState.RECONNECTING
+                ) {
+                    delay(50)
+                }
+            }
+            if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) {
+                return TransportRecoveryCycleResult.INTERRUPTED
+            }
+            if (_state.value == ConnectionState.CONNECTED) {
+                return TransportRecoveryCycleResult.RECOVERED
+            }
+            if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
+                return TransportRecoveryCycleResult.DISCONNECTED
+            }
+            if (recovery.isOnline.value) {
+                for (attempt in 1..2) {
+                    if (_state.value == ConnectionState.CONNECTED) {
+                        return TransportRecoveryCycleResult.RECOVERED
+                    }
+                    if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
+                        return TransportRecoveryCycleResult.DISCONNECTED
+                    }
+                    val _ = recovery.logTelemetry(
+                        "session",
+                        "CIRCUIT_TIMEOUT_ATTEMPT",
+                        "Reconnecting to region simulator (attempt $attempt/2)",
+                        mapOf("attempt" to attempt),
+                    )
                     val rebound = rebindActiveTransport()
                     if (rebound) {
-                        val retryDeadline = monotonicClock() + reconnectProbeMs
+                        val deadline = monotonicClock() + reconnectProbeMs
                         while (
-                            !handoverPending.get() &&
-                            monotonicClock() < retryDeadline &&
-                            c.lastReceivedOnCurrentSocketAt == 0L &&
-                            _state.value != ConnectionState.DISCONNECTED &&
-                            _state.value != ConnectionState.LOGGING_OUT
+                            !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
+                            monotonicClock() < deadline &&
+                            _state.value == ConnectionState.RECONNECTING &&
+                            c.lastReceivedOnCurrentSocketAt == 0L
                         ) {
                             delay(50)
                         }
                     }
-                    if (handoverPending.get()) continue
+                    if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) {
+                        return TransportRecoveryCycleResult.INTERRUPTED
+                    }
                     if (rebound && c.lastReceivedOnCurrentSocketAt != 0L) {
                         _state.value = ConnectionState.CONNECTED
-                        errorRecoveryManager?.clearActiveError()
+                        recovery.clearActiveError()
                         syncAgentPauseOnConnected()
-                        continue
-                    }
-                    if (_state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
-                        errorRecoveryManager?.logTelemetry(
+                        val _ = recovery.logTelemetry(
                             "session",
-                            "HANDOVER_RECONNECT_ESCALATED",
-                            "Simulator did not answer after network handover; escalating to full reconnect",
+                            "CIRCUIT_TIMEOUT_SUCCESS",
+                            "Reconnected to region simulator",
                         )
-                        teardown(preserveVoiceIntent = true)
-                        _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
+                        return TransportRecoveryCycleResult.RECOVERED
                     }
-                    break
+                    if (_state.value == ConnectionState.CONNECTED) {
+                        return TransportRecoveryCycleResult.RECOVERED
+                    }
+                    if (!recovery.isOnline.value) break
                 }
-            } finally {
-                handoverInProgress.set(false)
+            }
+            if (_state.value == ConnectionState.CONNECTED) {
+                return TransportRecoveryCycleResult.RECOVERED
+            }
+            if (_state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
+                val _ = recovery.logTelemetry(
+                    "session",
+                    "CIRCUIT_TIMEOUT_EXHAUSTED",
+                    "Simulator did not respond after bounded watchdog recovery",
+                )
+                teardown(preserveVoiceIntent = true)
+                _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
+            }
+            return TransportRecoveryCycleResult.DISCONNECTED
+        }
+
+        // HANDOVER or MANUAL trigger: rebind once, probe on the current socket, and if silent
+        // enter RECONNECTING for one follow-up probe before escalating to a clean disconnect.
+        if (!rebindActiveTransport()) {
+            return TransportRecoveryCycleResult.DISCONNECTED
+        }
+        val deadline = monotonicClock() + reconnectProbeMs
+        while (
+            !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
+            monotonicClock() < deadline &&
+            (_state.value == ConnectionState.CONNECTED || _state.value == ConnectionState.RECONNECTING) &&
+            c.lastReceivedOnCurrentSocketAt == 0L
+        ) {
+            delay(50)
+        }
+        if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) {
+            return TransportRecoveryCycleResult.INTERRUPTED
+        }
+        if (c.lastReceivedOnCurrentSocketAt != 0L) {
+            if (_state.value == ConnectionState.RECONNECTING) {
+                _state.value = ConnectionState.CONNECTED
+                errorRecoveryManager?.clearActiveError()
+                syncAgentPauseOnConnected()
+            }
+            return TransportRecoveryCycleResult.RECOVERED
+        }
+        if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) {
+            return TransportRecoveryCycleResult.DISCONNECTED
+        }
+
+        // Simulator did not respond on the rebound socket: enter RECONNECTING, try one quick
+        // follow-up probe, and otherwise tear down cleanly for a full login reconnect.
+        _state.value = ConnectionState.RECONNECTING
+        val rebound = rebindActiveTransport()
+        if (rebound) {
+            val retryDeadline = monotonicClock() + reconnectProbeMs
+            while (
+                !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
+                monotonicClock() < retryDeadline &&
+                c.lastReceivedOnCurrentSocketAt == 0L &&
+                _state.value != ConnectionState.DISCONNECTED &&
+                _state.value != ConnectionState.LOGGING_OUT
+            ) {
+                delay(50)
             }
         }
+        if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) {
+            return TransportRecoveryCycleResult.INTERRUPTED
+        }
+        if (rebound && c.lastReceivedOnCurrentSocketAt != 0L) {
+            _state.value = ConnectionState.CONNECTED
+            errorRecoveryManager?.clearActiveError()
+            syncAgentPauseOnConnected()
+            return TransportRecoveryCycleResult.RECOVERED
+        }
+        if (_state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
+            errorRecoveryManager?.logTelemetry(
+                "session",
+                if (trigger == TransportRecoveryTrigger.MANUAL) "MANUAL_RECONNECT_ESCALATED" else "HANDOVER_RECONNECT_ESCALATED",
+                "Simulator did not answer after network handover; escalating to full reconnect",
+            )
+            teardown(preserveVoiceIntent = true)
+            _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
+        }
+        return TransportRecoveryCycleResult.DISCONNECTED
     }
 
     private var capsJob: Job? = null
 
     internal fun cancelCapsJobForTesting() {
         capsJob?.cancel()
+    }
+
+    internal fun cancelRegionCrossingForTesting() {
+        regionCrossingJob?.cancel()
     }
 
     private fun startCaps(seed: String, preserveEnvironment: Boolean = false, reuseExistingCaps: Boolean = false) {
@@ -3772,15 +3933,13 @@ class ViewerSession(
             }
 
             is Incoming.CrossedRegion -> {
-                scope.launch {
-                    handleCrossedRegion(
-                        ip = m.ip,
-                        port = m.port,
-                        seedCapability = m.seedCap,
-                        initialPosition = m.position,
-                        initialLookAt = m.lookAt,
-                    )
-                }
+                handleCrossedRegion(
+                    ip = m.ip,
+                    port = m.port,
+                    seedCapability = m.seedCap,
+                    initialPosition = m.position,
+                    initialLookAt = m.lookAt,
+                )
             }
 
             is Incoming.MapBlocks -> {
@@ -16617,6 +16776,8 @@ class ViewerSession(
         }
         teleportDeadlineJob?.cancel()
         teleportHandoffJob?.cancel()
+        regionCrossingJob?.cancel()
+        regionCrossingJob = null
         teleportCancelled = false
         pauseSerial.set(0)
         teleportAskedAt = 0L
@@ -16638,7 +16799,7 @@ class ViewerSession(
         eventQueuePollCount.set(0L)
         currentCircuitCode = 0
         lastRebindStartedAt = 0L
-        handoverPending.set(false)
+        transportRecoveryCoordinator.reset()
         // Capability URLs belong to the dead sim session; never let a later
         // login (or a still-running fetch) reuse them before fresh caps arrive.
         _capabilities.value = emptyMap()
@@ -16908,26 +17069,30 @@ class ViewerSession(
         }
     }
 
-    private suspend fun handleCrossedRegion(
+    private fun handleCrossedRegion(
         ip: String,
         port: Int,
         seedCapability: String,
         initialPosition: FloatArray?,
         initialLookAt: FloatArray?,
     ) {
-        try {
-            enterSimulator(
-                ip = ip,
-                port = port,
-                seedCapability = seedCapability,
-                initialPosition = initialPosition,
-                initialLookAt = initialLookAt,
-                clearFlight = false,
-            )
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (ex: Exception) {
-            _notices.tryEmit(ViewerNotice.Error("Crossing into the next region failed: ${ex.message}"))
+        // Launch region crossing handoff on session scope rather than capsJob so cancelling the
+        // source region's EventQueue (e.g. during a handover rebind) cannot abort enterSimulator().
+        regionCrossingJob = scope.launch {
+            try {
+                enterSimulator(
+                    ip = ip,
+                    port = port,
+                    seedCapability = seedCapability,
+                    initialPosition = initialPosition,
+                    initialLookAt = initialLookAt,
+                    clearFlight = false,
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (ex: Exception) {
+                _notices.tryEmit(ViewerNotice.Error("Crossing into the next region failed: ${ex.message}"))
+            }
         }
     }
 
@@ -17589,7 +17754,7 @@ class ViewerSession(
 
     private suspend fun checkEventQueueLiveness() {
         if (_state.value != ConnectionState.CONNECTED) return
-        if (recoveryInProgress.get() || handoverInProgress.get() || eventQueueRecoveryPending.get()) return
+        if (transportRecoveryCoordinator.isActive || eventQueueRecoveryPending.get()) return
         if (networkMonitor?.isOnline?.value == false) return
 
         val seed = currentSeedCapability
@@ -17635,57 +17800,12 @@ class ViewerSession(
     }
 
     private suspend fun recoverFromUnresponsiveCircuit(c: Circuit) {
-        if (!recoveryInProgress.compareAndSet(false, true)) return
-        try {
-            if (_state.value != ConnectionState.CONNECTED || circuit !== c) return
-            val recovery = errorRecoveryManager
-            if (recovery == null) {
-                teardown(preserveVoiceIntent = true)
-                _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
-                return
-            }
-            _state.value = ConnectionState.RECONNECTING
-            if (!recovery.isOnline.value) {
-                withTimeoutOrNull(silenceTimeoutMs) {
-                    recovery.isOnline.first { it }
-                }
-            }
-            if (_state.value == ConnectionState.CONNECTED) return
-            if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) return
-
-            if (recovery.isOnline.value) {
-                recovery.enqueueRetry(
-                    category = "session",
-                    code = "CIRCUIT_TIMEOUT",
-                    description = "Reconnecting to region simulator",
-                    maxRetries = 2,
-                    reportErrorOnFailure = false,
-                ) {
-                    if (_state.value == ConnectionState.CONNECTED) return@enqueueRetry
-                    // Same current-socket stamp as the handover probe: a stale
-                    // pre-rebind datagram processed late is not an answer.
-                    val rebound = rebindActiveTransport()
-                    val deadline = monotonicClock() + reconnectProbeMs
-                    while (monotonicClock() < deadline && _state.value == ConnectionState.RECONNECTING && c.lastReceivedOnCurrentSocketAt == 0L) {
-                        delay(50)
-                    }
-                    if (rebound && c.lastReceivedOnCurrentSocketAt != 0L) {
-                        _state.value = ConnectionState.CONNECTED
-                        recovery.clearActiveError()
-                        syncAgentPauseOnConnected()
-                    } else {
-                        throw java.io.IOException("Simulator did not respond after rebind")
-                    }
-                }
-            }
-            if (_state.value == ConnectionState.CONNECTED) return
-            if (_state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
-                teardown(preserveVoiceIntent = true)
-                _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
-            }
-        } finally {
-            recoveryInProgress.set(false)
-        }
+        if (_state.value != ConnectionState.CONNECTED || circuit !== c) return
+        transportRecoveryCoordinator.requestRecovery(
+            trigger = TransportRecoveryTrigger.WATCHDOG,
+            targetCircuit = c,
+            runCycle = ::executeTransportRecoveryCycle,
+        )
     }
 
     /** True when the current region advertises `SendUserReportWithScreenshot` for screenshot-backed abuse reports. */
