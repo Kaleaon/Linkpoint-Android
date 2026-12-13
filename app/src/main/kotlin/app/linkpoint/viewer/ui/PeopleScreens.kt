@@ -92,6 +92,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -846,12 +847,13 @@ fun FriendsScreen(host: ViewerHost) {
                 }
                 if (filteredFriends.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        Empty(
-                            when (activePeopleSubView) {
+                        LinkpointStateBlock(
+                            message = when (activePeopleSubView) {
                                 "online" -> "No friends online right now."
                                 "offline" -> "No offline friends."
                                 else -> "The grid sent no friends list."
                             },
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
                 } else {

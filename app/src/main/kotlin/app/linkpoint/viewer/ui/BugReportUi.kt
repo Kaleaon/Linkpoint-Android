@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ClipData
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -63,8 +64,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -576,6 +579,8 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
     val connState by session.state.collectAsState()
     val region by session.region.collectAsState()
     val caps by session.capabilities.collectAsState()
+    val simTelemetry by session.simTelemetry.collectAsState()
+    val clipboard = LocalClipboard.current
     val reports by host.bugReporter.reports.collectAsState()
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsState()
     val autoUpload by host.bugReporter.autoUploadEnabled.collectAsState()
@@ -665,6 +670,92 @@ fun DiagnosticsAndBugReportsContent(host: ViewerHost) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item(key = "live_sim_telemetry") {
+                val fpsText = simTelemetry.simFps?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "—"
+                val dilationText = simTelemetry.timeDilation?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "—"
+                val liveRtt = simTelemetry.pingRttMs ?: session.currentCircuit?.lastPingRttMs?.takeIf { it >= 0L }
+                val pingText = liveRtt?.let { "$it ms" } ?: "—"
+                val liveLoss = if (simTelemetry.hasLiveSample) {
+                    simTelemetry.packetLossRatio
+                } else {
+                    session.currentCircuit?.packetLossRatio ?: 0f
+                }
+                val lossText = String.format(java.util.Locale.US, "%.1f%%", (liveLoss * 100f).coerceIn(0f, 100f))
+                val fpsHealthy = (simTelemetry.simFps ?: 45f) >= 35f
+                val dilationHealthy = (simTelemetry.timeDilation ?: 1f) >= 0.85f
+                val pingHealthy = (liveRtt ?: 0L) <= 250L
+                val lossHealthy = liveLoss <= 0.02f
+                val telemetryCopiedMsg = stringResource(R.string.diagnostics_telemetry_copied)
+
+                ThemedToolPanel(
+                    title = stringResource(R.string.diagnostics_live_telemetry_title),
+                    subtitle = stringResource(R.string.diagnostics_live_telemetry_subtitle),
+                    accentColor = cs.primary,
+                    modifier = Modifier.testTag("diagnostics_live_telemetry_panel"),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TelemetryMetricTile(
+                            label = stringResource(R.string.diagnostics_sim_fps_label),
+                            value = fpsText,
+                            accent = if (fpsHealthy) extra.ok else extra.warn,
+                            modifier = Modifier.weight(1f).testTag("diagnostics_metric_fps"),
+                        )
+                        TelemetryMetricTile(
+                            label = stringResource(R.string.diagnostics_time_dilation_label),
+                            value = dilationText,
+                            accent = if (dilationHealthy) extra.ok else extra.warn,
+                            modifier = Modifier.weight(1f).testTag("diagnostics_metric_dilation"),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TelemetryMetricTile(
+                            label = stringResource(R.string.diagnostics_ping_rtt_label),
+                            value = pingText,
+                            accent = if (pingHealthy) cs.primary else extra.warn,
+                            modifier = Modifier.weight(1f).testTag("diagnostics_metric_ping"),
+                        )
+                        TelemetryMetricTile(
+                            label = stringResource(R.string.diagnostics_packet_loss_label),
+                            value = lossText,
+                            accent = if (lossHealthy) extra.ok else cs.error,
+                            modifier = Modifier.weight(1f).testTag("diagnostics_metric_loss"),
+                        )
+                    }
+                    ThemedButton(
+                        onClick = {
+                            val snapshot = simTelemetry.copy(
+                                pingRttMs = liveRtt,
+                                packetLossRatio = liveLoss,
+                            ).formatSnapshot(region?.name)
+                            scope.launch {
+                                clipboard.setClipEntry(
+                                    ClipData.newPlainText("Linkpoint Telemetry", snapshot).toClipEntry(),
+                                )
+                                statusNotice = telemetryCopiedMsg
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("diagnostics_copy_telemetry_btn"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ContentCopy,
+                            contentDescription = null,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.diagnostics_copy_telemetry))
+                    }
+                }
+            }
+
             item(key = "session_diagnostics") {
                 val context = LocalContext.current
                 val appVersion = remember(context) { app.linkpoint.viewer.AppVersion.read(context) }
@@ -2075,6 +2166,45 @@ private fun MeshAssetReportRow(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TelemetryMetricTile(
+    label: String,
+    value: String,
+    accent: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

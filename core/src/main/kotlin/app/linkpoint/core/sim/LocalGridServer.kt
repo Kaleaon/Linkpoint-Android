@@ -5,6 +5,7 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.XmlRpc
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.SimStatId
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
@@ -20,6 +21,8 @@ import app.linkpoint.core.tools.MapTiles
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -32,6 +35,7 @@ import java.util.Properties
 import java.util.UUID
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -121,6 +125,7 @@ class LocalGridServer(
         val first: String,
         val last: String,
         val root: UUID,
+        val passwordHash: String? = null,
         val inventory: AccountInventory = AccountInventory(id, root),
     )
 
@@ -152,8 +157,11 @@ class LocalGridServer(
     private val peerByAgent = ConcurrentHashMap<UUID, Peer>()
     private val capabilityOwners = ConcurrentHashMap<String, Account>()
     private val loginFailures = ConcurrentHashMap<String, AuthFailureBucket>()
+    private val sceneObjects = CopyOnWriteArrayList<LocalScenePrim>(DEFAULT_SCENE_PRIMS)
     private val sequence = AtomicInteger()
     private val httpWorkerIds = AtomicInteger()
+
+    @Volatile private var lastSimStatsSentAtMs: Long = 0L
     private val localMapTilePng: ByteArray by lazy { generateTerrainMapTilePng() }
     private val workers: ExecutorService = ThreadPoolExecutor(
         MAX_HTTP_WORKERS,
@@ -221,6 +229,71 @@ class LocalGridServer(
         return this
     }
 
+    /** Lists all persisted local resident accounts. */
+    fun listAccounts(): List<LocalGridAccountInfo> = accountByName.values
+        .map { LocalGridAccountInfo(it.id, it.root, it.first, it.last, it.passwordHash) }
+        .sortedBy { it.fullName.lowercase() }
+
+    /** Creates a new local resident account with an optional per-account password and persists it. */
+    fun createAccount(first: String, last: String, password: String? = null): LocalGridAccountInfo {
+        val created = LocalGridAccountStore.createAccount(storageFile, first, last, password)
+        val key = LocalGridAccountStore.accountKey(created.firstName, created.lastName)
+        accountByName[key] = Account(
+            id = created.id,
+            first = created.firstName,
+            last = created.lastName,
+            root = created.rootFolderId,
+            passwordHash = created.passwordHash,
+        )
+        return created
+    }
+
+    /** Resets the password for an existing local resident account and persists it. */
+    fun resetPassword(first: String, last: String, newPassword: String): LocalGridAccountInfo {
+        val updated = LocalGridAccountStore.resetPassword(storageFile, first, last, newPassword)
+        val key = LocalGridAccountStore.accountKey(updated.firstName, updated.lastName)
+        accountByName.compute(key) { _, prev ->
+            if (prev != null) {
+                prev.copy(passwordHash = updated.passwordHash)
+            } else {
+                Account(
+                    id = updated.id,
+                    first = updated.firstName,
+                    last = updated.lastName,
+                    root = updated.rootFolderId,
+                    passwordHash = updated.passwordHash,
+                )
+            }
+        }
+        return updated
+    }
+
+    /** Returns a snapshot of the local region's hosted scene prims. */
+    fun sceneObjectsSnapshot(): List<LocalScenePrim> = sceneObjects.toList()
+
+    /** Exports the local region's current scene prims into a `.oar` archive stream. */
+    fun exportOar(output: OutputStream): OarExportResult = LocalGridOarCodec.exportOar(
+        regionName = REGION_NAME,
+        prims = sceneObjects.toList(),
+        output = output,
+    )
+
+    /** Imports scene prims from a `.oar` archive stream and broadcasts them to connected peers. */
+    fun importOar(input: InputStream): OarImportResult {
+        val result = LocalGridOarCodec.importOar(input)
+        if (result.prims.isNotEmpty()) {
+            sceneObjects.clear()
+            sceneObjects.addAll(result.prims)
+            val peers = peerByAgent.values.toList()
+            for (peer in peers) {
+                for (prim in result.prims) {
+                    send(peer, primitiveUpdate(prim))
+                }
+            }
+        }
+        return result
+    }
+
     private fun loadAccounts() {
         if (!storageFile.isFile) return
         val values = Properties()
@@ -229,14 +302,16 @@ class LocalGridServer(
             val name = key.toString()
             val display = value.toString()
             if (name.isBlank()) continue
-            val fields = display.split('|')
-            if (fields.size == 4) {
-                val id = runCatching { UUID.fromString(fields[0]) }.getOrNull()
-                val root = runCatching { UUID.fromString(fields[1]) }.getOrNull()
-                if (id != null && root != null && fields[2].isNotBlank() && fields[3].isNotBlank()) {
-                    accountByName[name] = Account(id = id, first = fields[2], last = fields[3], root = root)
-                    continue
-                }
+            val parsed = LocalGridAccountStore.parseLine(display)
+            if (parsed != null) {
+                accountByName[name] = Account(
+                    id = parsed.id,
+                    first = parsed.firstName,
+                    last = parsed.lastName,
+                    root = parsed.rootFolderId,
+                    passwordHash = parsed.passwordHash,
+                )
+                continue
             }
             val parts = display.split(' ', limit = 2)
             if (parts.size == 2) {
@@ -248,12 +323,16 @@ class LocalGridServer(
     private fun persistAccounts() {
         storageFile.parentFile?.mkdirs()
         val values = Properties()
-        accountByName.forEach { (key, user) -> values[key] = "${user.id}|${user.root}|${user.first}|${user.last}" }
+        accountByName.forEach { (key, user) ->
+            values[key] = LocalGridAccountStore.formatLine(
+                LocalGridAccountInfo(user.id, user.root, user.first, user.last, user.passwordHash),
+            )
+        }
         val tmp = File(storageFile.parentFile, "${storageFile.name}.tmp")
         tmp.outputStream().use { values.store(it, "Linkpoint local region residents") }
         if (!tmp.renameTo(storageFile)) {
             tmp.copyTo(storageFile, overwrite = true)
-            tmp.delete()
+            val _ = tmp.delete()
         }
     }
 
@@ -449,6 +528,23 @@ class LocalGridServer(
         val first = normalizeName(params["first"]?.toString(), "Resident")
         val last = normalizeName(params["last"]?.toString(), "Visitor")
         val user = account(first, last)
+        val customHash = user.passwordHash
+        if (customHash != null) {
+            val supplied = params["passwd"]?.toString()?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
+            val expected = customHash.toByteArray(Charsets.UTF_8)
+            if (!MessageDigest.isEqual(supplied, expected)) {
+                recordLoginFailure(remoteIp)
+                return xmlRpc(
+                    XmlRpc.methodResponse(
+                        mapOf(
+                            "login" to "false",
+                            "reason" to "key",
+                            "message" to "The local account password is not correct.",
+                        ),
+                    ),
+                )
+            }
+        }
         persistAccounts()
         peerByAgent.remove(user.id)?.let { old ->
             peerByCircuit.remove(old.circuitCode, old)
@@ -1192,6 +1288,25 @@ class LocalGridServer(
                 }
             }
         }
+        val now = clock()
+        if (peers.isNotEmpty() && now - lastSimStatsSentAtMs >= SimStatId.MIN_TELEMETRY_INTERVAL_MS) {
+            lastSimStatsSentAtMs = now
+            val statsMsg = Messages.simStats(
+                regionX = REGION_X.toLong(),
+                regionY = REGION_Y.toLong(),
+                objectCapacity = 15_000L,
+                stats = mapOf(
+                    SimStatId.TIME_DILATION to 1.0f,
+                    SimStatId.SIM_FPS to 45.0f,
+                    SimStatId.PHYSICS_FPS to (1f / LocalSimPhysics.FIXED_DT),
+                    SimStatId.AGENTS to peers.size.toFloat(),
+                    SimStatId.ACTIVE_SCRIPTS to 0f,
+                ),
+            )
+            for (recipient in peers) {
+                send(recipient, statsMsg)
+            }
+        }
     }
 
     private fun sendInitialRegion(peer: Peer, spawn: LocalSimPhysics.AvatarPhysicsState) {
@@ -1214,7 +1329,7 @@ class LocalGridServer(
         repeat(4) { handshake.f32(0f) }
         send(peer, Outgoing(Msg.RegionHandshake, handshake.toByteArray(), true))
 
-        for (sceneObject in SCENE_OBJECTS) send(peer, primitiveUpdate(sceneObject))
+        for (sceneObject in sceneObjects) send(peer, primitiveUpdate(sceneObject))
         send(peer, avatarUpdate(peer, spawn))
         for (py in 0 until 16) {
             for (px in 0 until 16) {
@@ -1231,9 +1346,7 @@ class LocalGridServer(
         }
     }
 
-    private data class SceneObject(val localId: Long, val x: Float, val y: Float, val z: Float, val sx: Float, val sy: Float, val sz: Float)
-
-    private fun primitiveUpdate(obj: SceneObject): Outgoing {
+    private fun primitiveUpdate(obj: LocalScenePrim): Outgoing {
         val q = intArrayOf(0, 0, 100, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
         val body = WireWriter().u64(0).u16(0).u8(1)
             .u32(obj.localId).u8(0).uuid(UUID(0x1234, obj.localId)).u32(0).u8(9).u8(0).u8(0)
@@ -1383,7 +1496,7 @@ class LocalGridServer(
 
     private fun generateTerrainMapTilePng(size: Int = 128): ByteArray {
         val heights = FloatArray(256 * 256) { TERRAIN_HEIGHT }
-        val footprints = SCENE_OBJECTS.map { obj ->
+        val footprints = sceneObjects.map { obj ->
             Triple(obj.x, obj.y, maxOf(obj.sx, obj.sy) * 1.5f)
         }
         val pixels = MapTiles.renderTerrainTileArgb(
@@ -1514,13 +1627,13 @@ class LocalGridServer(
         private const val EVENT_QUEUE_POLL_MS = 8_000L
         private val MAP_TILE_REGEX = Regex("""map-(\d+)-(\d+)-(\d+)-objects\.jpg""")
         private val REGION_ID = UUID.nameUUIDFromBytes("linkpoint-local-region".toByteArray(Charsets.UTF_8))
-        private val SCENE_OBJECTS = listOf(
-            SceneObject(1, 128f, 122f, TERRAIN_HEIGHT + 1f, 2f, 2f, 2f),
-            SceneObject(2, 134f, 128f, TERRAIN_HEIGHT + 1.5f, 2f, 2f, 3f),
-            SceneObject(3, 122f, 128f, TERRAIN_HEIGHT + 1f, 3f, 3f, 2f),
-            SceneObject(4, 128f, 134f, TERRAIN_HEIGHT + 1f, 3f, 3f, 2f),
+        private val DEFAULT_SCENE_PRIMS = listOf(
+            LocalScenePrim(1, "Welcome Monolith", 128f, 122f, TERRAIN_HEIGHT + 1f, 2f, 2f, 2f),
+            LocalScenePrim(2, "East Pillar", 134f, 128f, TERRAIN_HEIGHT + 1.5f, 2f, 2f, 3f),
+            LocalScenePrim(3, "West Platform", 122f, 128f, TERRAIN_HEIGHT + 1f, 3f, 3f, 2f),
+            LocalScenePrim(4, "North Marker", 128f, 134f, TERRAIN_HEIGHT + 1f, 3f, 3f, 2f),
         )
-        internal val SCENE_COLLIDERS: List<LocalSimPhysics.PrimCollider> = SCENE_OBJECTS.map {
+        internal val SCENE_COLLIDERS: List<LocalSimPhysics.PrimCollider> = DEFAULT_SCENE_PRIMS.map {
             LocalSimPhysics.PrimCollider(it.localId, it.x, it.y, it.z, it.sx, it.sy, it.sz)
         }
 

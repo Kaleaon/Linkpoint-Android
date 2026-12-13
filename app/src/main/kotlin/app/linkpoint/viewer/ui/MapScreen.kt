@@ -88,6 +88,10 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.SkeletonCardList
+import app.linkpoint.viewer.ui.components.SkeletonDetail
+import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -448,7 +452,11 @@ fun MapScreen(host: ViewerHost) {
     }
     val r = region
     if (r == null || r.handle == 0L) {
-        Empty("Waiting for region data.")
+        LinkpointStateBlock(
+            message = "Waiting for region data.",
+            kind = StateBlockKind.LOADING,
+            modifier = Modifier.fillMaxSize(),
+        )
         return
     }
     if (hideLocation) {
@@ -1269,7 +1277,10 @@ fun MapScreen(host: ViewerHost) {
                                 }
                             }
                             if (friendLoc.status == TrackedFriendLocation.Status.SEARCHING) {
-                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                SkeletonDetail(
+                                    contentDescription = stringResource(R.string.world_map_searching_regions),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                             } else if (friendLoc.status == TrackedFriendLocation.Status.LOCATED) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -1406,7 +1417,11 @@ fun MapScreen(host: ViewerHost) {
                             .testTag("map_search_loading"),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        SkeletonCardList(
+                            count = 2,
+                            contentDescription = stringResource(R.string.world_map_searching_regions),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                         Text(
                             text = stringResource(R.string.world_map_searching_regions),
                             style = MaterialTheme.typography.labelSmall,

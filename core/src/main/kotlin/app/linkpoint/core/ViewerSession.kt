@@ -1124,6 +1124,36 @@ class ViewerSession(
     /** The simulator's time from the last SimulatorViewerTimeMessage, or null before the first one. */
     val viewerTime: StateFlow<ViewerTime?> = _viewerTime
 
+    private val _simTelemetry = MutableStateFlow(SimTelemetry())
+
+    /** Live simulator and UDP circuit telemetry, throttled to at most 1 Hz to protect 3D frame pacing. */
+    val simTelemetry: StateFlow<SimTelemetry> = _simTelemetry
+
+    @Volatile private var lastSimTelemetryEmitAtMs: Long = 0L
+
+    internal fun onSimStats(stats: Map<Int, Float>, nowMs: Long = clock()): Boolean {
+        val last = lastSimTelemetryEmitAtMs
+        if (last > 0L && (nowMs - last) in 0L until SimStatId.MIN_TELEMETRY_INTERVAL_MS) {
+            return false
+        }
+        lastSimTelemetryEmitAtMs = nowMs
+        val c = circuit
+        val rtt = c?.lastPingRttMs?.takeIf { it >= 0L }
+        val loss = c?.packetLossRatio ?: 0f
+        val prev = _simTelemetry.value
+        _simTelemetry.value = SimTelemetry(
+            simFps = stats[SimStatId.SIM_FPS] ?: prev.simFps,
+            timeDilation = stats[SimStatId.TIME_DILATION]?.coerceIn(0f, 1f) ?: prev.timeDilation,
+            physicsFps = stats[SimStatId.PHYSICS_FPS] ?: prev.physicsFps,
+            pingRttMs = rtt ?: prev.pingRttMs,
+            packetLossRatio = loss,
+            activeAgents = stats[SimStatId.AGENTS]?.toInt() ?: prev.activeAgents,
+            activeScripts = stats[SimStatId.ACTIVE_SCRIPTS]?.toInt() ?: prev.activeScripts,
+            updatedAtMs = nowMs,
+        )
+        return true
+    }
+
     /** The simulator's space-time counter now, dead-reckoned from the last message; null before the first message. */
     fun spaceTimeUsecNow(): Long? = _viewerTime.value?.spaceTimeUsecAt(clock())
     private val _soundEvents = MutableSharedFlow<app.linkpoint.core.audio.SoundEvent>(extraBufferCapacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -3559,6 +3589,10 @@ class ViewerSession(
                 m.sunAngVelocity,
                 clock(),
             )
+
+            is Incoming.SimStats -> {
+                val _ = onSimStats(m.stats)
+            }
 
             is Incoming.OnlineStatus -> {
                 _friends.update { list ->
@@ -16606,6 +16640,8 @@ class ViewerSession(
         resetAgentPauseState(rescheduleIfBackgrounded = false)
         while (circuitTimeoutSignal.tryReceive().isSuccess) { /* drain stale signals */ }
         loginTimestampSecBacking = null
+        lastSimTelemetryEmitAtMs = 0L
+        _simTelemetry.value = SimTelemetry()
         stopInventoryCrawl()
         voice.onDisconnected(preserveIntent = preserveVoiceIntent)
         appearanceBakeCoordinator.onDisconnected()

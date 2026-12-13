@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.Transform
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -64,6 +63,7 @@ import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
@@ -193,13 +193,15 @@ internal fun ColladaToGltfPipelineCard(
             }
 
             if (stage == MeshConversionStage.CONVERTING_COLLADA_TO_GLTF) {
-                LinearProgressIndicator(
+                val convertDesc = stringResource(R.string.commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal)
+                SkeletonDetail(
+                    contentDescription = convertDesc,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("collada_conversion_progress"),
                 )
                 Text(
-                    text = stringResource(R.string.commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal),
+                    text = convertDesc,
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -955,7 +957,10 @@ internal fun ServerFeeQuoteTray(
             }
 
             if (quoting) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                SkeletonDetail(
+                    contentDescription = stringResource(R.string.loading_state_default),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
             if (quote != null && quote.landImpact != null) {

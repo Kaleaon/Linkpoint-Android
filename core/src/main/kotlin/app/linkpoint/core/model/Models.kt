@@ -2039,6 +2039,44 @@ class UploadQuoteExpiredException(
     message: String,
 ) : java.io.IOException(message)
 
+/** Standard Second Life `SimStats` (`LLStatID`) indices. */
+object SimStatId {
+    const val TIME_DILATION = 0
+    const val SIM_FPS = 1
+    const val PHYSICS_FPS = 2
+    const val AGENT_UPDATES = 3
+    const val FRAME_MS = 4
+    const val AGENTS = 13
+    const val ACTIVE_SCRIPTS = 15
+    const val MIN_TELEMETRY_INTERVAL_MS = 1_000L
+}
+
+/**
+ * Live simulator and circuit health snapshot combining `SimStats` UDP metrics with
+ * `Circuit.lastPingRttMs` and `Circuit.packetLossRatio`.
+ */
+data class SimTelemetry(
+    val simFps: Float? = null,
+    val timeDilation: Float? = null,
+    val physicsFps: Float? = null,
+    val pingRttMs: Long? = null,
+    val packetLossRatio: Float = 0f,
+    val activeAgents: Int? = null,
+    val activeScripts: Int? = null,
+    val updatedAtMs: Long = 0L,
+) {
+    val hasLiveSample: Boolean get() = updatedAtMs > 0L
+
+    fun formatSnapshot(regionName: String? = null): String {
+        val fpsText = simFps?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "—"
+        val dilationText = timeDilation?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "—"
+        val pingText = pingRttMs?.takeIf { it >= 0L }?.let { "$it ms" } ?: "—"
+        val lossText = String.format(java.util.Locale.US, "%.1f%%", (packetLossRatio * 100f).coerceIn(0f, 100f))
+        val regionLabel = regionName?.takeIf { it.isNotBlank() } ?: "—"
+        return "Region: $regionLabel | Sim FPS: $fpsText | Time Dilation: $dilationText | Ping RTT: $pingText | Packet Loss: $lossText"
+    }
+}
+
 /** Quick pre-modal availability check for enabling/disabling the Buy Land entry button. */
 sealed class ParcelBuyAvailability {
     data object Available : ParcelBuyAvailability()

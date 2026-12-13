@@ -124,6 +124,7 @@ import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
@@ -270,7 +271,10 @@ fun InventoryScreen(host: ViewerHost) {
         return
     }
     if (root == null) {
-        Empty("The grid sent no inventory.")
+        LinkpointStateBlock(
+            message = "The grid sent no inventory.",
+            modifier = Modifier.fillMaxSize(),
+        )
         return
     }
     if (showAssetUpload) {
@@ -1248,7 +1252,10 @@ fun InventoryScreen(host: ViewerHost) {
 
                     else -> stringResource(R.string.inventory_folder_empty)
                 }
-                Empty(emptyMessage)
+                LinkpointStateBlock(
+                    message = emptyMessage,
+                    modifier = Modifier.fillMaxSize(),
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier
@@ -3915,7 +3922,10 @@ fun GroupsScreen(host: ViewerHost) {
     val cs = MaterialTheme.colorScheme
 
     if (groups.isEmpty() && liveNotices.isEmpty()) {
-        Empty("The grid has not sent your groups (yet).")
+        LinkpointStateBlock(
+            message = "The grid has not sent your groups (yet).",
+            modifier = Modifier.fillMaxSize(),
+        )
         return
     }
 

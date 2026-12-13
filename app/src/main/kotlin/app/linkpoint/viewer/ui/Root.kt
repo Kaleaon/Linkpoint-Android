@@ -76,7 +76,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationRail
@@ -158,6 +157,7 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -1079,12 +1079,16 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
                         .widthIn(max = 460.dp)
                         .testTag("uri_group_inspector_dialog"),
                 ) {
+                    val loadingText = stringResource(R.string.uri_group_inspector_loading)
                     Text(
-                        text = stringResource(R.string.uri_group_inspector_loading),
+                        text = loadingText,
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurfaceVariant,
                     )
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    SkeletonDetail(
+                        contentDescription = loadingText,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
 
@@ -1228,12 +1232,16 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                         .widthIn(max = 460.dp)
                         .testTag("uri_parcel_inspector_dialog"),
                 ) {
+                    val loadingText = stringResource(R.string.uri_parcel_inspector_loading)
                     Text(
-                        text = stringResource(R.string.uri_parcel_inspector_loading),
+                        text = loadingText,
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurfaceVariant,
                     )
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    SkeletonDetail(
+                        contentDescription = loadingText,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
 
@@ -3787,6 +3795,9 @@ internal fun resolveSubViewKey(
         "TELEPORT" -> ScreenSubViewRegistry.SCREEN_TELEPORT
         "BLOCKED" -> ScreenSubViewRegistry.SCREEN_MUTE_LIST
         "SETTINGS" -> ScreenSubViewRegistry.SCREEN_SETTINGS
+        "CACHE" -> ScreenSubViewRegistry.SCREEN_CACHE
+        "NOTICES" -> ScreenSubViewRegistry.SCREEN_NOTICES
+        "PROFILE" -> ScreenSubViewRegistry.SCREEN_PROFILE
         "DIAGNOSTICS" -> ScreenSubViewRegistry.SCREEN_DIAGNOSTICS
         "OFFLINE_GRID" -> ScreenSubViewRegistry.SCREEN_OFFLINE_GRID
         "GRID_CONSOLE" -> ScreenSubViewRegistry.SCREEN_GRID_CONSOLE

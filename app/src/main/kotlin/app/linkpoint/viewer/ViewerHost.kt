@@ -457,6 +457,7 @@ class ScreenSubViewRegistry(
             SCREEN_TRANSACTIONS to listOf(
                 SubViewEntry(id = "all", label = "All", shortLabel = "ALL", code = "01"),
                 SubViewEntry(id = "payments", label = "Payments", shortLabel = "PAYMENTS", code = "02"),
+                SubViewEntry(id = "receipts", label = "Receipts", shortLabel = "RECEIPTS", code = "03"),
             ),
             SCREEN_MUTE_LIST to listOf(
                 SubViewEntry(id = "avatars", label = "Avatars", shortLabel = "AVATARS", code = "01"),
