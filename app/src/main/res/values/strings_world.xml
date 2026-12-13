@@ -235,6 +235,17 @@
     <string name="world_phototools_lightning_activity">Lightning Activity</string>
     <string name="world_phototools_cinematic_look_studio">Cinematic Look &amp; Studio</string>
     <string name="world_phototools_reset_look">Reset Look</string>
+    <string name="world_phototools_white_balance">White Balance</string>
+    <string name="world_phototools_temperature">Temperature</string>
+    <string name="world_phototools_tint">Tint</string>
+    <string name="world_phototools_three_way_color_grading">3-Way Color Grading</string>
+    <string name="world_phototools_shadows">Shadows</string>
+    <string name="world_phototools_midtones">Midtones</string>
+    <string name="world_phototools_highlights">Highlights</string>
+    <string name="world_phototools_saved_looks">Saved Looks</string>
+    <string name="world_phototools_look_name">Look Name</string>
+    <string name="world_phototools_save_look">Save Look</string>
+    <string name="world_phototools_delete_look">Delete Look</string>
     <string name="world_phototools_fov">Field of View (FOV)</string>
     <string name="world_phototools_camera_roll">Camera Roll</string>
     <string name="world_phototools_save_preset">Save Preset</string>
