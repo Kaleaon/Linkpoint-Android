@@ -89,9 +89,9 @@ class AttachmentUiControlsTest {
         assertTrue(infoSrc.contains("inventory_sheet_wear_attachment"))
         assertTrue(infoSrc.contains("attach_picker_mode_add"))
         assertTrue(infoSrc.contains("attach_picker_mode_wear"))
-        assertTrue(infoSrc.contains("attachInventoryItem(item, attachmentPt = 0, add = true)"))
-        assertTrue(infoSrc.contains("attachInventoryItem(item, attachmentPt = 0, add = false)"))
-        assertTrue(infoSrc.contains("attachInventoryItem(item, slotId, add = stackSlotAttachment)"))
+        assertTrue(infoSrc.contains("attachInventoryItemResult(item, attachmentPt = 0, add = true)"))
+        assertTrue(infoSrc.contains("attachInventoryItemResult(item, attachmentPt = 0, add = false)"))
+        assertTrue(infoSrc.contains("attachInventoryItemResult(item, slotId, add = stackSlotAttachment)"))
 
         assertTrue(worldSrc.contains("world_action_attach"))
         assertTrue(worldSrc.contains("world_action_detach"))

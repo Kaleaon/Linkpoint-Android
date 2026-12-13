@@ -1398,7 +1398,8 @@ fun InventoryScreen(host: ViewerHost) {
             },
             onRezItem = { item ->
                 activeSheetTarget = null
-                host.session.rezInventoryItem(item)
+                val result = host.session.rezInventoryItemResult(item)
+                outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { "Rezzed ${item.name}." }
             },
             onAddAnimationToAo = { item ->
                 activeSheetTarget = null
@@ -3056,9 +3057,10 @@ private fun InventoryActionBottomSheet(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clickable(role = Role.Button) {
                                         onDismiss()
-                                        if (host.session.attachInventoryItem(item, attachmentPt = 0, add = true)) {
-                                            onOutfitNotice("Added ${item.name}.")
-                                        }
+                                        val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = true)
+                                        onOutfitNotice(
+                                            InventoryActionLogic.formatOutfitActionResult(res) { "Added ${item.name}." },
+                                        )
                                     }
                                     .testTag("inventory_sheet_add_attachment"),
                             )
@@ -3070,9 +3072,10 @@ private fun InventoryActionBottomSheet(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clickable(role = Role.Button) {
                                         onDismiss()
-                                        if (host.session.attachInventoryItem(item, attachmentPt = 0, add = false)) {
-                                            onOutfitNotice("Attached ${item.name}.")
-                                        }
+                                        val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = false)
+                                        onOutfitNotice(
+                                            InventoryActionLogic.formatOutfitActionResult(res) { "Attached ${item.name}." },
+                                        )
                                     }
                                     .testTag("inventory_sheet_wear_attachment"),
                             )
@@ -3117,10 +3120,11 @@ private fun InventoryActionBottomSheet(
                                         selected = false,
                                         onClick = {
                                             onDismiss()
-                                            if (host.session.attachInventoryItem(item, slotId, add = stackSlotAttachment)) {
-                                                val verb = if (stackSlotAttachment) "Added" else "Attached"
-                                                onOutfitNotice("$verb ${item.name} to $slotName.")
-                                            }
+                                            val res = host.session.attachInventoryItemResult(item, slotId, add = stackSlotAttachment)
+                                            val verb = if (stackSlotAttachment) "Added" else "Attached"
+                                            onOutfitNotice(
+                                                InventoryActionLogic.formatOutfitActionResult(res) { "$verb ${item.name} to $slotName." },
+                                            )
                                         },
                                         label = { Text(slotName) },
                                         modifier = Modifier
@@ -3210,9 +3214,10 @@ private fun InventoryActionBottomSheet(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clickable(role = Role.Button) {
                                         onDismiss()
-                                        if (host.session.wearItem(item, replace = true)) {
-                                            onOutfitNotice("Wearing ${item.name}.")
-                                        }
+                                        val res = host.session.wearItemResult(item, replace = true)
+                                        onOutfitNotice(
+                                            InventoryActionLogic.formatOutfitActionResult(res) { "Wearing ${item.name}." },
+                                        )
                                     }
                                     .testTag("inventory_sheet_wear_item"),
                             )
@@ -3225,9 +3230,10 @@ private fun InventoryActionBottomSheet(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clickable(role = Role.Button) {
                                             onDismiss()
-                                            if (host.session.wearItem(item, replace = false)) {
-                                                onOutfitNotice("Added ${item.name}.")
-                                            }
+                                            val res = host.session.wearItemResult(item, replace = false)
+                                            onOutfitNotice(
+                                                InventoryActionLogic.formatOutfitActionResult(res) { "Added ${item.name}." },
+                                            )
                                         }
                                         .testTag("inventory_sheet_add_layer"),
                                 )
@@ -3256,9 +3262,10 @@ private fun InventoryActionBottomSheet(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clickable(enabled = !isMandatory, role = Role.Button) {
                                             onDismiss()
-                                            if (host.session.takeOffWearableItem(wornEntry.itemId)) {
-                                                onOutfitNotice("Took off ${item.name}.")
-                                            }
+                                            val res = host.session.takeOffWearableItemResult(wornEntry.itemId)
+                                            onOutfitNotice(
+                                                InventoryActionLogic.formatOutfitActionResult(res) { "Took off ${item.name}." },
+                                            )
                                         }
                                         .testTag("inventory_sheet_takeoff_item"),
                                 )

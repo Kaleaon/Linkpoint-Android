@@ -11166,21 +11166,35 @@ class ViewerSession(
 
     /**
      * Detach a worn attachment (such as a HUD) directly by [localId] without blocking on
-     * synchronous inventory fetches. Enforces RLVa `@detach=n` restrictions before sending
-     * `ObjectDetach`.
+     * synchronous inventory fetches, returning a typed [OutfitActionResult]. Enforces connection
+     * state and RLVa `@detach=n` restrictions before sending `ObjectDetach`.
      */
-    fun detachWornObject(localId: Long, attachmentPointName: String = ""): Boolean {
-        requireConnected()
+    fun detachWornObjectResult(localId: Long, attachmentPointName: String = ""): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
         val resolvedPointName = attachmentPointName.ifBlank {
             val pointId = scene.get(localId)?.attachmentPoint ?: 0
             AttachmentPoint.of(pointId)?.name.orEmpty()
         }
         if (!rlva.canDetach(resolvedPointName)) {
-            _notices.tryEmit(ViewerNotice.Error("Detaching is restricted by RLVa"))
-            return false
+            val msg = "Detaching is restricted by RLVa"
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            return OutfitActionResult.BlockedByRlva(msg)
         }
         circuit!!.send(Messages.objectDetach(agentId, sessionId, listOf(localId)))
-        return true
+        return OutfitActionResult.Success(itemCount = 1, detail = "Detached worn object #$localId")
+    }
+
+    /**
+     * Detach a worn attachment (such as a HUD) directly by [localId] without blocking on
+     * synchronous inventory fetches. Enforces RLVa `@detach=n` restrictions before sending
+     * `ObjectDetach`.
+     */
+    fun detachWornObject(localId: Long, attachmentPointName: String = ""): Boolean {
+        requireConnected()
+        return detachWornObjectResult(localId, attachmentPointName).isSuccess
     }
 
     private fun sendRezObjectPacket(resolved: InventoryItem): Vec3 {
