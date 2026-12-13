@@ -761,6 +761,8 @@ class ViewerSession(
     val parcelAllowedList: StateFlow<List<ParcelAccessEntry>> = _parcelAllowedList
     private val _parcelBannedList = MutableStateFlow<List<ParcelAccessEntry>>(emptyList())
     val parcelBannedList: StateFlow<List<ParcelAccessEntry>> = _parcelBannedList
+    private val _parcelObjectOwners = MutableStateFlow<List<ParcelObjectOwner>>(emptyList())
+    val parcelObjectOwners: StateFlow<List<ParcelObjectOwner>> = _parcelObjectOwners
     private val _activeGroupId = MutableStateFlow<UUID?>(null)
     val activeGroupId: StateFlow<UUID?> = _activeGroupId
     private val _groupProfiles = MutableStateFlow<Map<UUID, GroupProfile>>(emptyMap())
@@ -1691,6 +1693,7 @@ class ViewerSession(
         _gridSearch.value = GridSearchState()
         _parcelAllowedList.value = emptyList()
         _parcelBannedList.value = emptyList()
+        _parcelObjectOwners.value = emptyList()
         requestedObjectProps.clear()
         resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
         _activeGroupId.value = null
@@ -3203,8 +3206,16 @@ class ViewerSession(
                 }
                 val authBuyerId = (d["AuthBuyerID"] as? UUID)
                     ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+                val userLocation = parseLlsdVec3(d["UserLocation"])?.let { Vec3(it[0], it[1], it[2]) } ?: Vec3.ZERO
+                val userLookAt = parseLlsdVec3(d["UserLookAt"])?.let { Vec3(it[0], it[1], it[2]) } ?: Vec3(1f, 0f, 0f)
+                val otherCleanTime = int("OtherCleanTime") ?: 0
+                val prevLocalId = _parcel.value?.localId
+                val nextLocalId = int("LocalID") ?: -1
+                if (prevLocalId != null && prevLocalId != nextLocalId) {
+                    _parcelObjectOwners.value = emptyList()
+                }
                 _parcel.value = ParcelInfo(
-                    localId = int("LocalID") ?: -1,
+                    localId = nextLocalId,
                     name = d["Name"]?.toString() ?: "",
                     description = d["Desc"]?.toString() ?: "",
                     areaSqm = int("Area") ?: 0,
@@ -3223,6 +3234,9 @@ class ViewerSession(
                     authBuyerId = authBuyerId,
                     ownerIsGroup = ownerIsGroup,
                     isGroupOwned = ownerIsGroup || d["IsGroupOwned"] == true || (d["IsGroupOwned"] as? Number)?.toInt() == 1,
+                    userLocation = userLocation,
+                    userLookAt = userLookAt,
+                    otherCleanTime = otherCleanTime,
                 ).also { info ->
                     _parcelPropertiesRevision.update { it + 1L }
                     _parcelAllowsFly.value = (info.parcelFlags and ParcelFlags.ALLOW_FLY) != 0L
@@ -3614,6 +3628,9 @@ class ViewerSession(
                 backfillOutgoingImPeerNames()
                 _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
                 _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
+                _parcelObjectOwners.update { list ->
+                    list.map { o -> if (!o.isGroupOwned) names[o.ownerId]?.let { o.copy(name = it) } ?: o else o }
+                }
                 _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
                 _meanCollisions.update { list ->
                     list.map { ev ->
@@ -4049,6 +4066,20 @@ class ViewerSession(
                     _parcelAllowedList.value = resolved
                 }
                 requestNames(resolved.map { it.agentId })
+            }
+
+            is Incoming.ParcelObjectOwnersReply -> {
+                val resolved = m.owners
+                    .map { o ->
+                        val cachedName = if (o.isGroupOwned) resolveGroupNameOrNull(o.ownerId) else names[o.ownerId]
+                        if (!cachedName.isNullOrBlank()) o.copy(name = cachedName) else o
+                    }
+                    .sortedByDescending { it.count }
+                _parcelObjectOwners.value = resolved
+                val residentIds = resolved.filter { !it.isGroupOwned && it.name.isBlank() }.map { it.ownerId }
+                val groupIds = resolved.filter { it.isGroupOwned && it.name.isBlank() }.map { it.ownerId }
+                if (residentIds.isNotEmpty()) requestNames(residentIds)
+                if (groupIds.isNotEmpty()) requestGroupNames(groupIds)
             }
 
             is Incoming.MuteListUpdate -> onMuteListUpdate(m)
@@ -4998,6 +5029,9 @@ class ViewerSession(
         backfillOutgoingImPeerNames()
         _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
         _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
+        _parcelObjectOwners.update { list ->
+            list.map { o -> if (!o.isGroupOwned) names[o.ownerId]?.let { o.copy(name = it) } ?: o else o }
+        }
         _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
         coarse?.let { applyCoarse(it) }
     }
@@ -5013,6 +5047,9 @@ class ViewerSession(
         _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
         _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
         _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
+        _parcelObjectOwners.update { list ->
+            list.map { o -> if (!o.isGroupOwned) names[o.ownerId]?.let { o.copy(name = it) } ?: o else o }
+        }
         _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
         coarse?.let { applyCoarse(it) }
     }
@@ -5128,6 +5165,9 @@ class ViewerSession(
             list.map { n ->
                 if (updates.containsKey(n.groupId)) n.copy(groupName = updates.getValue(n.groupId)) else n
             }
+        }
+        _parcelObjectOwners.update { list ->
+            list.map { o -> if (o.isGroupOwned) updates[o.ownerId]?.let { o.copy(name = it) } ?: o else o }
         }
     }
 
@@ -5485,11 +5525,14 @@ class ViewerSession(
         salePrice: Int = _parcel.value?.salePrice ?: 0,
         passPrice: Int = _parcel.value?.passPrice ?: 0,
         passHours: Float = _parcel.value?.passHours ?: 0f,
+        updateFlags: Long = ParcelUpdateFlags.GENERAL or ParcelUpdateFlags.OPTIONS_FLAGS,
+        userLocation: Vec3 = _parcel.value?.userLocation ?: Vec3.ZERO,
+        userLookAt: Vec3 = _parcel.value?.userLookAt ?: Vec3(1f, 0f, 0f),
+        landingType: Int = _parcel.value?.landingType ?: 0,
     ): Boolean {
         val cur = _parcel.value ?: return false
         if (cur.localId < 0 || !canManageParcel(cur)) return false
         requireConnected()
-        val updateFlags = 0xFFFFFFFFL
         circuit!!.send(
             Messages.parcelPropertiesUpdate(
                 agentId = agentId,
@@ -5507,7 +5550,10 @@ class ViewerSession(
                 groupId = cur.groupId ?: UUID(0L, 0L),
                 passPrice = passPrice,
                 passHours = passHours,
-                landingType = cur.landingType,
+                landingType = landingType,
+                userLocation = userLocation,
+                userLookAt = userLookAt,
+                authBuyerId = cur.authBuyerId ?: UUID(0L, 0L),
             ),
         )
         return true
@@ -5531,15 +5577,36 @@ class ViewerSession(
         return true
     }
 
-    /** Return objects on the current parcel (returnType: 2=Owner, 4=Group, 8=Other). */
-    fun returnParcelObjects(returnType: Long): Boolean {
+    /** Return objects on the current parcel (returnType: 2=Owner, 4=Group, 8=Other, 16=Selected owner list). */
+    fun returnParcelObjects(returnType: Long, ownerIds: List<UUID> = emptyList()): Boolean {
         val cur = _parcel.value ?: return false
         if (cur.localId < 0 || !canManageParcel(cur)) return false
         requireConnected()
-        circuit!!.send(Messages.parcelReturnObjects(agentId, sessionId, cur.localId, returnType))
+        val effectiveReturnType = if (ownerIds.isNotEmpty()) 16L else returnType
+        circuit!!.send(Messages.parcelReturnObjects(agentId, sessionId, cur.localId, effectiveReturnType, ownerIds))
         system("Requested object return on parcel")
         return true
     }
+
+    /** Request per-owner prim counts for the current parcel (`ParcelObjectOwnersRequest`, Low 56). */
+    fun requestParcelObjectOwners() {
+        requireConnected()
+        val localId = _parcel.value?.localId ?: return
+        if (localId < 0) return
+        circuit!!.send(Messages.parcelObjectOwnersRequest(agentId, sessionId, localId))
+    }
+
+    /** Set the parcel's auto-return timer in minutes (`ParcelSetOtherCleanTime`, Low 200; 0 disables). */
+    fun setParcelAutoReturn(minutes: Int): Boolean {
+        val cur = _parcel.value ?: return false
+        if (cur.localId < 0 || !canManageParcel(cur)) return false
+        requireConnected()
+        circuit!!.send(Messages.parcelSetOtherCleanTime(agentId, sessionId, cur.localId, minutes.coerceAtLeast(0)))
+        return true
+    }
+
+    /** Unit forward look direction derived from the avatar's current body yaw. */
+    fun currentAvatarLookAt(): Vec3 = Vec3(kotlin.math.cos(bodyYaw), kotlin.math.sin(bodyYaw), 0f)
 
     /** Apply a terraform brush centered on our avatar's current region position. */
     fun terraformLand(action: TerraformAction, brushSize: Int = 1, seconds: Float = 0.25f, radiusMeters: Float = 4f) {
@@ -16682,6 +16749,7 @@ class ViewerSession(
         _gridSearch.value = GridSearchState()
         _parcelAllowedList.value = emptyList()
         _parcelBannedList.value = emptyList()
+        _parcelObjectOwners.value = emptyList()
         requestedObjectProps.clear()
         resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
         _activeGroupId.value = null
