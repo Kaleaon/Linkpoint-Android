@@ -117,7 +117,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.run_opensim == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: ${{ needs.changes.outputs.big_oar == 'true' && 120 || 60 }}
     steps:
       - name: Check out repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -157,7 +157,7 @@ jobs:
       - name: Run OpenSim helper unit tests
         run: python3 -m unittest discover -s tools/opensim
 
-      - name: Restore big real-world OAR cache
+      - name: Restore big real-world OAR archive and index from cache
         id: restore-big-oar
         if: needs.changes.outputs.big_oar == 'true'
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
@@ -165,22 +165,23 @@ jobs:
           path: |
             ~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz
             ~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz.ids
-          key: opensim-big-oar-furniture-vault-497ff7cb-ids
+          key: opensim-big-oar-furniture-vault-497ff7cb-with-ids
           restore-keys: |
             opensim-big-oar-furniture-vault-497ff7cb
 
       - name: Prepare big real-world OAR archive
         if: needs.changes.outputs.big_oar == 'true' && steps.restore-big-oar.outputs.cache-hit != 'true'
+        timeout-minutes: 15
         run: python3 tools/opensim/live.py --prepare-big-oar
 
-      - name: Save big real-world OAR cache
+      - name: Save big real-world OAR archive and index to cache
         if: needs.changes.outputs.big_oar == 'true' && steps.restore-big-oar.outputs.cache-hit != 'true'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |
             ~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz
             ~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz.ids
-          key: opensim-big-oar-furniture-vault-497ff7cb-ids
+          key: opensim-big-oar-furniture-vault-497ff7cb-with-ids
 
       - name: Run OpenSim live test suite
         id: run-opensim-live

@@ -5,7 +5,8 @@ Automated live tests against a REAL OpenSim, no manual steps.
     python3 tools/opensim/live.py                  # generated OAR: login, terrain, prims, mesh, sculpt, textures, particles
     python3 tools/opensim/live.py --include-probes # also run experimental simulator probes (e.g. MaterialIdsOpenSimLiveTest)
     python3 tools/opensim/live.py --big            # also downloads (cached) and loads a real-world OAR, then runs the big-content test
-    python3 tools/opensim/live.py --prepare-big-oar # download/verify the big real-world OAR and generate its .ids sidecar, then exit
+    python3 tools/opensim/live.py --prepare-big-oar  # download/verify the big real-world OAR and generate its .ids sidecar, then exit
+    python3 tools/opensim/live.py --prefetch-big-oar # alias for --prepare-big-oar
     python3 tools/opensim/live.py --keep           # leave OpenSim running afterwards (default port 9002), for poking at it
     python3 tools/opensim/live.py --oar PATH       # additionally load your own OAR (.oar / .tgz) and run the big-content test on it
 
@@ -37,6 +38,14 @@ BIG_OAR = os.environ.get("OPENSIM_BIG_OAR_URL", DEFAULT_BIG_OAR)
 BIG_OAR_SHA256 = os.environ.get(
     "OPENSIM_BIG_OAR_SHA256",
     "" if "OPENSIM_BIG_OAR_URL" in os.environ and os.environ["OPENSIM_BIG_OAR_URL"] != DEFAULT_BIG_OAR else DEFAULT_BIG_OAR_SHA256,
+)
+CURL_DOWNLOAD_FLAGS = (
+    "-fsSL",
+    "--connect-timeout", "30",
+    "--speed-limit", "102400",
+    "--speed-time", "60",
+    "-m", "600",
+    "--retry", "2",
 )
 LOGIN_PORT = int(os.environ.get("OPENSIM_LOGIN_PORT", "9002"))
 UDP_PORT = int(os.environ.get("OPENSIM_UDP_PORT", "9100"))
@@ -88,7 +97,7 @@ def download(url, dest, expected_sha256):
     # curl honours the proxy settings of sandboxes and CI (urllib can ignore them and hang).
     try:
         if shutil.which("curl"):
-            if subprocess.call(["curl", "-fsSL", "--retry", "3", "-m", "1800", "-o", tmp, url]) != 0:
+            if subprocess.call(["curl", *CURL_DOWNLOAD_FLAGS, "-o", tmp, url]) != 0:
                 sys.exit(f"download failed: {url}")
         else:
             with urllib.request.urlopen(url, timeout=120) as r, open(tmp, "wb") as f:
@@ -368,10 +377,16 @@ def oar_asset_ids(path, verified=False):
     return out
 
 def prepare_big_oar(cache=None):
+    """Download, SHA-256 verify, and build the .ids asset index for the big real-world OAR."""
     cache_dir = CACHE if cache is None else cache
     oar_path = download(BIG_OAR, os.path.join(cache_dir, BIG_OAR_FILENAME), expected_sha256=BIG_OAR_SHA256)
     ids_path = oar_asset_ids(oar_path, verified=True)
+    log(f"big OAR ready: {oar_path} (index {ids_path})")
     return oar_path, ids_path
+
+def prefetch_big_oar(cache=None):
+    """Alias for prepare_big_oar() retained for --prefetch-big-oar callers."""
+    return prepare_big_oar(cache=cache)
 
 def build_arg_parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -380,6 +395,7 @@ def build_arg_parser():
     ap.add_argument("--no-tests", action="store_true", help="only boot and populate OpenSim (implies --keep), for poking at it by hand")
     ap.add_argument("--prepare-big-oar", action="store_true", help="download/verify the big real-world OAR and generate its .ids sidecar, then exit")
     ap.add_argument("--big", action="store_true")
+    ap.add_argument("--prefetch-big-oar", action="store_true", help="download, SHA-256 verify, and index the big real-world OAR, then exit without starting OpenSim")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--oar")
     ap.add_argument("--login-port", type=int, default=LOGIN_PORT, help=f"OpenSim HTTP login port (default: {LOGIN_PORT}, env OPENSIM_LOGIN_PORT)")
@@ -393,8 +409,10 @@ def build_arg_parser():
 def main(argv=None):
     a = build_arg_parser().parse_args(argv)
     if a.prepare_big_oar:
-        oar_path, ids_path = prepare_big_oar()
-        log("prepared big OAR:", oar_path, "ids:", ids_path)
+        prepare_big_oar()
+        return 0
+    if a.prefetch_big_oar:
+        prefetch_big_oar(cache=CACHE)
         return 0
     validate_ports(a.login_port, a.udp_port, a.neighbour_udp_port)
     need("dotnet", ".NET 8 runtime, e.g. apt-get install -y dotnet-sdk-8.0"); need("java", "JDK 17+")

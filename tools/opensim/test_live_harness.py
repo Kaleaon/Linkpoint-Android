@@ -296,6 +296,24 @@ class LiveHarnessTest(unittest.TestCase):
             with open(ids_path, encoding="utf-8") as f:
                 self.assertEqual(f.read().strip(), "cccccccc-2222-3333-4444-555555555555")
 
+    def test_prefetch_big_oar_flag_runs_prefetch_without_starting_opensim_or_gradle(self):
+        default_args = live.build_arg_parser().parse_args([])
+        self.assertFalse(default_args.prefetch_big_oar)
+
+        prefetch_args = live.build_arg_parser().parse_args(["--prefetch-big-oar"])
+        self.assertTrue(prefetch_args.prefetch_big_oar)
+
+        with mock.patch.object(live, "prefetch_big_oar", return_value=("/tmp/oar.tgz", "/tmp/oar.tgz.ids")) as mock_prefetch, \
+             mock.patch.object(live, "need") as mock_need, \
+             mock.patch.object(live, "gradle") as mock_gradle, \
+             mock.patch.object(live, "OpenSim") as mock_opensim:
+            live.main(["--prefetch-big-oar"])
+
+        mock_prefetch.assert_called_once_with(cache=live.CACHE)
+        mock_need.assert_not_called()
+        mock_gradle.assert_not_called()
+        mock_opensim.assert_not_called()
+
 
 class ReportJunitTest(unittest.TestCase):
     def test_parses_failures_emits_annotations_and_writes_summary_with_log_tail(self):
