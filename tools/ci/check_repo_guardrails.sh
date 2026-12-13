@@ -14,7 +14,8 @@
 #      its artifact name with github.run_attempt (directly or via a step output)
 #      or sets overwrite: true so workflow reruns do not fail with HTTP 409.
 #   7. Validates .githooks/pre-commit, AGENTS.md, and docs parity against
-#      .github/workflows/reusable-verify.yml (SDK package and key Gradle tasks).
+#      .github/workflows/reusable-verify.yml (SDK package, key Gradle tasks,
+#      and unconditional tools/ci/check_repo_guardrails.sh execution in every job).
 #   8. Validates .github/workflows/publish.yml gates the build job behind
 #      needs: [verify], if: github.ref == 'refs/heads/main', and
 #      environment: production-release so unreviewed branches cannot access
@@ -496,7 +497,29 @@ end
 reusable_verify_path = File.join(repo_root, ".github", "workflows", "reusable-verify.yml")
 reusable_verify_text = File.read(reusable_verify_path, encoding: "UTF-8")
 reusable_verify = YAML.safe_load(reusable_verify_text, permitted_classes: [Symbol], aliases: true)
-ci_run_scripts = (reusable_verify["jobs"] || {}).values.flat_map do |job|
+reusable_jobs = reusable_verify.is_a?(Hash) && reusable_verify["jobs"].is_a?(Hash) ? reusable_verify["jobs"] : {}
+if reusable_jobs.empty?
+  errors << "reusable-verify.yml: must define at least one job"
+else
+  reusable_jobs.each do |job_id, job|
+    steps = job.is_a?(Hash) && job["steps"].is_a?(Array) ? job["steps"] : []
+    guardrail_steps = steps.each_with_index.select do |step, _idx|
+      step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/check_repo_guardrails.sh")
+    end
+    if guardrail_steps.empty?
+      errors << "reusable-verify.yml (job #{job_id}): must include an unconditional step running tools/ci/check_repo_guardrails.sh"
+    else
+      guardrail_steps.each do |step, idx|
+        if step.key?("if")
+          step_label = step["name"] || "step ##{idx + 1}"
+          errors << "reusable-verify.yml (job #{job_id}, #{step_label.inspect}): step running tools/ci/check_repo_guardrails.sh must not set an \"if\" condition (got #{step["if"].inspect})"
+        end
+      end
+    end
+  end
+end
+
+ci_run_scripts = reusable_jobs.values.flat_map do |job|
   next [] unless job.is_a?(Hash) && job["steps"].is_a?(Array)
 
   job["steps"].map { |step| step.is_a?(Hash) ? step["run"].to_s : "" }
