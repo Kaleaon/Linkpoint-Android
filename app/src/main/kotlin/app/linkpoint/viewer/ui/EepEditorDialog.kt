@@ -14,13 +14,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Water
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.AlertDialog
@@ -237,6 +237,8 @@ fun EepEditorDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     embeddedInSheet: Boolean = false,
+    collapsedOverride: Boolean? = null,
+    onToggleCollapsedOverride: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val parcel by host.session.parcel.collectAsState()
@@ -244,7 +246,15 @@ fun EepEditorDialog(
     val cs = MaterialTheme.colorScheme
 
     var activeTab by remember { mutableStateOf(EepTab.SKY) }
-    var collapsed by remember { mutableStateOf(false) }
+    var localCollapsed by remember { mutableStateOf(false) }
+    val collapsed = collapsedOverride ?: localCollapsed
+    val toggleCollapsed: () -> Unit = {
+        if (onToggleCollapsedOverride != null) {
+            onToggleCollapsedOverride()
+        } else {
+            localCollapsed = !localCollapsed
+        }
+    }
     var working by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf<String?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
@@ -329,13 +339,13 @@ fun EepEditorDialog(
         showBody = !collapsed,
         headerActions = {
             IconButton(
-                onClick = { collapsed = !collapsed },
+                onClick = toggleCollapsed,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("eep_peek_toggle"),
             ) {
                 Icon(
-                    imageVector = if (collapsed) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                    imageVector = if (collapsed) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                     contentDescription = stringResource(
                         if (collapsed) {
                             R.string.world_eep_editor_peek_expand

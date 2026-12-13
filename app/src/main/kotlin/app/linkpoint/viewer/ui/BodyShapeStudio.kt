@@ -638,9 +638,19 @@ fun BodyShapeStudioSheet(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     embeddedInSheet: Boolean = false,
+    collapsedOverride: Boolean? = null,
+    onToggleCollapsedOverride: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    var expanded by rememberSaveable { mutableStateOf(true) }
+    var localExpanded by rememberSaveable { mutableStateOf(true) }
+    val expanded = collapsedOverride?.let { !it } ?: localExpanded
+    val toggleExpanded: () -> Unit = {
+        if (onToggleCollapsedOverride != null) {
+            onToggleCollapsedOverride()
+        } else {
+            localExpanded = !localExpanded
+        }
+    }
     val sheetModifier = if (expanded) {
         modifier
             .fillMaxWidth()
@@ -661,7 +671,7 @@ fun BodyShapeStudioSheet(
         showBody = expanded,
         headerActions = {
             IconButton(
-                onClick = { expanded = !expanded },
+                onClick = toggleExpanded,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("shape_sheet_toggle"),

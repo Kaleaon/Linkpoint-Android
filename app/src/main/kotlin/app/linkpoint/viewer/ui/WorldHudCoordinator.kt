@@ -593,3 +593,126 @@ object WorldHudSlotLayout {
         return (totalChromeArea / viewportArea).coerceIn(0f, 1f)
     }
 }
+
+/**
+ * Three-detent vertical sizing model for the unified non-modal docked viewport host on [WorldScreen].
+ */
+internal enum class DockedViewportDetent {
+    /** Collapsed to header-only peek bar so almost the entire 3D viewport is unobstructed. */
+    PEEK,
+
+    /** Compact docked height (~36% of viewport height) for live tweaking while orbiting the 3D scene. */
+    COMPACT,
+
+    /** Expanded docked height (~56% of viewport height) for deeper editing without covering the upper viewport. */
+    EXPANDED,
+}
+
+/**
+ * Pure, JVM-testable detent math for the interactive vertical drag handle on the unified
+ * docked viewport host.
+ */
+internal object DockedViewportDetentMath {
+    const val COMPACT_HEIGHT_FRACTION: Float = 0.36f
+    const val EXPANDED_HEIGHT_FRACTION: Float = 0.56f
+    const val DEFAULT_PEEK_HEIGHT_DP: Float = 112f
+    const val MIN_COMPACT_HEIGHT_DP: Float = 180f
+    const val MIN_EXPANDED_HEIGHT_DP: Float = 240f
+    const val FLING_VELOCITY_THRESHOLD_PX_PER_SEC: Float = 600f
+
+    fun heightForDetent(
+        detent: DockedViewportDetent,
+        viewportHeight: Dp,
+        peekHeight: Dp = DEFAULT_PEEK_HEIGHT_DP.dp,
+    ): Dp {
+        val safePeek = peekHeight.coerceAtLeast(72.dp)
+        val expanded = if (viewportHeight > 0.dp) {
+            (viewportHeight * EXPANDED_HEIGHT_FRACTION).coerceAtLeast(MIN_EXPANDED_HEIGHT_DP.dp)
+        } else {
+            420.dp
+        }
+        val compact = if (viewportHeight > 0.dp) {
+            (viewportHeight * COMPACT_HEIGHT_FRACTION)
+                .coerceAtLeast(MIN_COMPACT_HEIGHT_DP.dp)
+                .coerceAtMost(expanded)
+        } else {
+            280.dp
+        }
+        return when (detent) {
+            DockedViewportDetent.PEEK -> safePeek.coerceAtMost(compact)
+            DockedViewportDetent.COMPACT -> compact
+            DockedViewportDetent.EXPANDED -> expanded
+        }
+    }
+
+    /**
+     * Snaps a vertical drag/fling to the target [DockedViewportDetent].
+     *
+     * Negative [velocityPxPerSec] means dragging upward (expanding the panel);
+     * positive [velocityPxPerSec] means dragging downward (collapsing the panel).
+     */
+    fun resolveSnapDetent(
+        currentHeight: Dp,
+        velocityPxPerSec: Float,
+        viewportHeight: Dp,
+        peekHeight: Dp = DEFAULT_PEEK_HEIGHT_DP.dp,
+    ): DockedViewportDetent {
+        val peekH = heightForDetent(DockedViewportDetent.PEEK, viewportHeight, peekHeight).value
+        val compactH = heightForDetent(DockedViewportDetent.COMPACT, viewportHeight, peekHeight).value
+        val expandedH = heightForDetent(DockedViewportDetent.EXPANDED, viewportHeight, peekHeight).value
+        val h = currentHeight.value
+
+        if (velocityPxPerSec <= -FLING_VELOCITY_THRESHOLD_PX_PER_SEC) {
+            return if (h < (peekH + compactH) * 0.5f) {
+                DockedViewportDetent.COMPACT
+            } else {
+                DockedViewportDetent.EXPANDED
+            }
+        }
+        if (velocityPxPerSec >= FLING_VELOCITY_THRESHOLD_PX_PER_SEC) {
+            return if (h > (compactH + expandedH) * 0.5f) {
+                DockedViewportDetent.COMPACT
+            } else {
+                DockedViewportDetent.PEEK
+            }
+        }
+
+        val peekMid = (peekH + compactH) * 0.5f
+        val compactMid = (compactH + expandedH) * 0.5f
+        return when {
+            h < peekMid -> DockedViewportDetent.PEEK
+            h < compactMid -> DockedViewportDetent.COMPACT
+            else -> DockedViewportDetent.EXPANDED
+        }
+    }
+
+    fun nextCycleDetent(current: DockedViewportDetent): DockedViewportDetent = when (current) {
+        DockedViewportDetent.EXPANDED -> DockedViewportDetent.COMPACT
+        DockedViewportDetent.COMPACT -> DockedViewportDetent.PEEK
+        DockedViewportDetent.PEEK -> DockedViewportDetent.EXPANDED
+    }
+
+    fun togglePeek(
+        current: DockedViewportDetent,
+        lastNonPeekDetent: DockedViewportDetent,
+    ): DockedViewportDetent = if (current == DockedViewportDetent.PEEK) {
+        if (lastNonPeekDetent == DockedViewportDetent.PEEK) {
+            DockedViewportDetent.EXPANDED
+        } else {
+            lastNonPeekDetent
+        }
+    } else {
+        DockedViewportDetent.PEEK
+    }
+}
+
+/**
+ * Computes a viewport-proportional max-height cap for [WorldActionSheet] so long object/avatar
+ * action lists scroll internally without obscuring the upper 3D scene.
+ */
+internal fun computeWorldActionSheetMaxHeight(windowHeight: Dp): Dp = if (windowHeight > 0.dp) {
+    (windowHeight * DockedViewportDetentMath.EXPANDED_HEIGHT_FRACTION)
+        .coerceAtLeast(DockedViewportDetentMath.MIN_EXPANDED_HEIGHT_DP.dp)
+} else {
+    420.dp
+}
