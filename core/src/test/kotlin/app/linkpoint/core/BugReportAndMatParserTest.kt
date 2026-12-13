@@ -8,15 +8,15 @@ import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.GitHubBugReportBuilder
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.scene.MatFileParser
-import java.net.URI
-import java.net.URLDecoder
-import java.nio.charset.StandardCharsets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.URI
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 
 class BugReportAndMatParserTest {
 
@@ -569,6 +569,7 @@ class BugReportAndMatParserTest {
                 name : prim_blend,
                 shadingModel : unlit,
                 blending : transparent,
+                transparency : twoPassesTwoSides,
                 depthWrite : false,
                 doubleSided : true,
                 requires : [ uv0, tangents ],
@@ -596,6 +597,7 @@ class BugReportAndMatParserTest {
         assertEquals("prim_blend", parsed.name)
         assertEquals("unlit", parsed.shadingModel)
         assertEquals("transparent", parsed.blending)
+        assertEquals("twoPassesTwoSides", parsed.transparency)
         assertEquals(false, parsed.depthWrite)
         assertTrue(parsed.doubleSided)
         assertEquals(listOf("uv0", "tangents"), parsed.requires)

@@ -350,7 +350,8 @@ class WorldRenderOptimizationTest {
         )
 
         // Fallback to CPU skinning only when the corresponding skinned shader variant failed to compile.
-        // Partial-alpha BoM without an explicit mask mode routes to alpha blending (unlit skinned shader).
+        // Partial-alpha BoM without an explicit mask mode routes to lit alpha blending (`prim_lit_skinned_blend`),
+        // falling back to `prim_unlit_skinned`, and only requires CPU skinning when both are unavailable.
         assertTrue(
             WorldRenderOptimization.faceRequiresCpuSkinning(
                 fullbright = false,
@@ -361,6 +362,7 @@ class WorldRenderOptimizationTest {
                 textureFullyTransparent = false,
                 hasMaskedSkinnedShader = true,
                 hasUnlitSkinnedShader = false,
+                hasBlendSkinnedShader = false,
             ),
         )
         // Explicit legacy PRIM_ALPHA_MODE_MASK routes to the masked skinned shader.
@@ -385,6 +387,18 @@ class WorldRenderOptimizationTest {
                 hasUnlitSkinnedShader = false,
             ),
         )
+        assertFalse(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false,
+                alpha = 0.5f,
+                isInvisible = false,
+                isBom = false,
+                textureHasAlpha = false,
+                textureFullyTransparent = false,
+                hasUnlitSkinnedShader = false,
+                hasBlendSkinnedShader = true,
+            ),
+        )
         assertTrue(
             WorldRenderOptimization.faceRequiresCpuSkinning(
                 fullbright = false,
@@ -394,6 +408,7 @@ class WorldRenderOptimizationTest {
                 textureHasAlpha = false,
                 textureFullyTransparent = false,
                 hasUnlitSkinnedShader = false,
+                hasBlendSkinnedShader = false,
             ),
         )
 
@@ -484,6 +499,7 @@ class WorldRenderOptimizationTest {
                 textureFullyTransparent = false,
                 alphaMode = app.linkpoint.core.scene.AlphaMode.BLEND,
                 hasUnlitSkinnedShader = false,
+                hasBlendSkinnedShader = false,
             ),
         )
         // Non-PBR hidden faces (alpha <= 0.01 or fully transparent non-BoM texture with null alphaMode)
@@ -533,6 +549,7 @@ class WorldRenderOptimizationTest {
                 alphaMode = null,
                 hasMaskedSkinnedShader = true,
                 hasUnlitSkinnedShader = false,
+                hasBlendSkinnedShader = false,
             ),
         )
         // Fullbright BoM face routes to the unlit skinned shader under the unified alpha policy.
@@ -736,6 +753,7 @@ class WorldRenderOptimizationTest {
                                         filamentShader == WorldRenderOptimization.FilamentFaceShader.MASKED_LIT
                                     val expectedNeedsUnlit = filamentShader == WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE ||
                                         filamentShader == WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND
+                                    val expectedNeedsBlendOrUnlit = filamentShader == WorldRenderOptimization.FilamentFaceShader.BLEND_LIT
 
                                     val reqWhenNoMask = WorldRenderOptimization.faceRequiresCpuSkinning(
                                         fullbright = fullbright,
@@ -767,9 +785,48 @@ class WorldRenderOptimizationTest {
                                         legacyAlphaCutoff = 100f / 255f,
                                         pbrAlphaCutoff = 0.42f,
                                     )
+                                    val reqWhenNoBlendOrUnlit = WorldRenderOptimization.faceRequiresCpuSkinning(
+                                        fullbright = fullbright,
+                                        alpha = 1f,
+                                        isInvisible = false,
+                                        isBom = isBom,
+                                        textureHasAlpha = texHasAlpha,
+                                        textureFullyTransparent = texFullyTransparent,
+                                        alphaMode = pbrMode,
+                                        glow = glow,
+                                        hasMaskedSkinnedShader = true,
+                                        hasUnlitSkinnedShader = false,
+                                        legacyAlphaMode = legacyMode,
+                                        legacyAlphaCutoff = 100f / 255f,
+                                        pbrAlphaCutoff = 0.42f,
+                                        hasBlendSkinnedShader = false,
+                                    )
                                     val ctx = "isBom=$isBom pbr=$pbrMode legacy=$legacyMode hasAlpha=$texHasAlpha fullTrans=$texFullyTransparent fb=$fullbright glow=$glow"
                                     assertEquals("Mask shader agreement failed for $ctx", expectedNeedsMask, reqWhenNoMask)
                                     assertEquals("Unlit shader agreement failed for $ctx", expectedNeedsUnlit, reqWhenNoUnlit)
+                                    assertEquals(
+                                        "Lit-blend fallback agreement failed for $ctx",
+                                        expectedNeedsUnlit || expectedNeedsBlendOrUnlit,
+                                        reqWhenNoBlendOrUnlit,
+                                    )
+                                    if (resolved.kind == app.linkpoint.core.scene.ResolvedAlphaKind.BLEND && !fullbright) {
+                                        assertEquals(
+                                            "Non-fullbright BLEND should route to BLEND_LIT when allowed for $ctx",
+                                            WorldRenderOptimization.FilamentFaceShader.BLEND_LIT,
+                                            filamentShader,
+                                        )
+                                        assertEquals(
+                                            "Battery Saver / Low-tier override must fall back to UNLIT_BLEND for $ctx",
+                                            WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
+                                            WorldRenderOptimization.selectFilamentFaceShader(
+                                                resolvedAlpha = resolved,
+                                                fullbright = fullbright,
+                                                glow = glow,
+                                                hud = false,
+                                                allowLitBlend = false,
+                                            ),
+                                        )
+                                    }
 
                                     // Verify GLES draw-item alpha flags match the exact same ResolvedFaceAlpha decision.
                                     val glesHidden = WorldRenderOptimization.shouldHideTransparentFace(

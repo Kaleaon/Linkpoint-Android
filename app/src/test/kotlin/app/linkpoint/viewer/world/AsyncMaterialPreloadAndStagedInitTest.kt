@@ -52,16 +52,18 @@ class AsyncMaterialPreloadAndStagedInitTest {
     """.trimIndent()
 
     @Test
-    fun `material catalog partitions 13 core and 7 optional materials without overlap`() {
-        assertEquals(13, Materials.CORE_MATERIAL_NAMES.size)
-        assertEquals(7, Materials.OPTIONAL_MATERIAL_NAMES.size)
+    fun `material catalog partitions 14 core and 8 optional materials without overlap`() {
+        assertEquals(14, Materials.CORE_MATERIAL_NAMES.size)
+        assertEquals(8, Materials.OPTIONAL_MATERIAL_NAMES.size)
         val overlap = Materials.CORE_MATERIAL_NAMES.intersect(Materials.OPTIONAL_MATERIAL_NAMES.toSet())
         assertTrue("Core and optional material lists must be disjoint: $overlap", overlap.isEmpty())
+        assertTrue("Core materials must include prim_lit_blend", "prim_lit_blend" in Materials.CORE_MATERIAL_NAMES)
         assertEquals(
             setOf(
                 "beacon",
                 "prim_lit_skinned",
                 "prim_lit_skinned_mask",
+                "prim_lit_skinned_blend",
                 "prim_unlit_skinned",
                 "aurora_sky",
                 "god_rays",
@@ -228,7 +230,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
                 corePayloadMap
             },
             createEngine = { preloaded ->
-                assertEquals(13, preloaded?.size)
+                assertEquals(14, preloaded?.size)
                 events += "createEngine"
                 "filament-engine"
             },
