@@ -161,7 +161,21 @@ class EventQueue(
     private val onAckUpdated: (Int) -> Unit = {},
     private val pollTimeoutMs: Int = 45_000,
     private val maxResponseBytes: Int = Caps.MAX_EVENT_QUEUE_RESPONSE_BYTES,
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val minHeldPollMs: Long = DEFAULT_MIN_HELD_POLL_MS,
 ) {
+    companion object {
+        const val DEFAULT_MIN_HELD_POLL_MS: Long = 5_000L
+        const val MAX_BACKOFF_MS: Long = 30_000L
+    }
+
+    private fun transientBackoffMs(failures: Int): Long {
+        if (baseBackoffMs <= 0L) return 0L
+        val exp = 1L shl (failures - 1).coerceIn(0, 10)
+        val cap = minOf(baseBackoffMs * 30L, MAX_BACKOFF_MS)
+        return minOf(baseBackoffMs * exp, cap)
+    }
+
     suspend fun run(
         scope: CoroutineScope,
         onEvent: suspend (SimEvent) -> Unit,
@@ -182,6 +196,7 @@ class EventQueue(
             }
             try {
                 val req = Llsd.toXml(mapOf("ack" to ack, "done" to false))
+                val pollStartedAt = clock()
                 val r = http.post(
                     url,
                     req.toByteArray(),
@@ -190,6 +205,7 @@ class EventQueue(
                     pollTimeoutMs,
                     maxResponseBytes = maxResponseBytes,
                 )
+                val elapsedMs = (clock() - pollStartedAt).coerceAtLeast(0L)
                 onStatus(r.status)
                 when {
                     r.status == 404 || r.status == 410 -> {
@@ -197,14 +213,14 @@ class EventQueue(
                         return EventQueueExit.GONE_404
                     }
 
-                    r.status == 499 || r.status == 502 || r.status == 503 || r.status == 504 -> {
-                        // Held-poll timed out or gateway reset with no events; keep ack and continue.
+                    (r.status == 499 || r.status == 502) && elapsedMs >= minHeldPollMs -> {
+                        // Held-poll timed out with no events; keep ack and continue.
                         failures = 0
                         onPollSuccess()
                         continue
                     }
 
-                    !r.ok -> throw java.io.IOException("Event queue answered HTTP ${r.status}")
+                    !r.ok -> throw HttpStatusException(r.status, "Event queue answered HTTP ${r.status} after ${elapsedMs}ms")
                 }
                 failures = 0
                 onPollSuccess()
@@ -248,7 +264,7 @@ class EventQueue(
                     onError("The event queue keeps failing: ${e.message}")
                     return EventQueueExit.MAX_FAILURES
                 }
-                val backoff = minOf(baseBackoffMs * failures, baseBackoffMs * 15)
+                val backoff = transientBackoffMs(failures)
                 if (backoff > 0L) delay(backoff)
             } catch (e: Exception) {
                 if (isOnline != null && !isOnline.value) {
@@ -263,7 +279,7 @@ class EventQueue(
                     onError("The event queue keeps failing: ${e.message}")
                     return EventQueueExit.MAX_FAILURES
                 }
-                val backoff = minOf(baseBackoffMs * failures, baseBackoffMs * 15)
+                val backoff = transientBackoffMs(failures)
                 if (backoff > 0L) delay(backoff)
             }
         }

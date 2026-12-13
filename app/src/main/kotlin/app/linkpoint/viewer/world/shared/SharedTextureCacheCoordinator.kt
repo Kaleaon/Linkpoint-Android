@@ -44,6 +44,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     private val maxUploadBytesPerFrame: Long = DEFAULT_MAX_UPLOAD_BYTES_PER_FRAME,
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val clockNs: () -> Long = System::nanoTime,
+    private val maxUploadTimeBudgetNs: Long = TextureUploadBudget.DEFAULT_MAX_TIME_BUDGET_NS,
 ) {
     private val textures = HashMap<UUID, T>()
     private val residentFullIds = ConcurrentHashMap.newKeySet<UUID>()
@@ -56,6 +57,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         maxUploadsPerFrame = maxUploadsPerFrame,
         maxPreloadUploadsPerFrame = maxPreloadUploadsPerFrame,
         maxBytesPerFrame = maxUploadBytesPerFrame,
+        maxTimeBudgetNs = maxUploadTimeBudgetNs,
         nanoClock = clockNs,
     )
     private val loadQueue = PriorityTextureLoadQueue()

@@ -178,6 +178,7 @@ class SharedTextureCacheCoordinatorTest {
                     maxPreloadUploadsPerFrame = 1,
                     maxUploadBytesPerFrame = 4L * 1024L * 1024L,
                     clockNs = { nowNs },
+                    maxUploadTimeBudgetNs = 0L,
                 )
 
             val id1 = UUID.randomUUID()
