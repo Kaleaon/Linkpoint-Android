@@ -4,40 +4,66 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.util.Log
-import kotlin.math.PI
-import kotlin.math.exp
-import kotlin.math.sin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.sin
 
-enum class UiSoundEffect {
-    IM_RECEIVED,
-    CHAT_MESSAGE,
-    TELEPORT,
-    SNAPSHOT_SHUTTER,
-    FRIEND_ONLINE,
-    ALERT,
-    STEREO_TEST,
+enum class UiSoundCategory {
+    CHAT,
+    IM_AND_GROUPS,
+    INVENTORY_AND_COMMERCE,
+    WORLD_EVENTS,
+    CAMERA_AND_UI,
+}
+
+enum class UiSoundEffect(val category: UiSoundCategory) {
+    IM_RECEIVED(UiSoundCategory.IM_AND_GROUPS),
+    CHAT_MESSAGE(UiSoundCategory.CHAT),
+    GROUP_NOTICE(UiSoundCategory.IM_AND_GROUPS),
+    OFFER_RECEIVED(UiSoundCategory.INVENTORY_AND_COMMERCE),
+    PAYMENT(UiSoundCategory.INVENTORY_AND_COMMERCE),
+    INVENTORY_UNPACKED(UiSoundCategory.INVENTORY_AND_COMMERCE),
+    TELEPORT(UiSoundCategory.WORLD_EVENTS),
+    SNAPSHOT_SHUTTER(UiSoundCategory.CAMERA_AND_UI),
+    FRIEND_ONLINE(UiSoundCategory.WORLD_EVENTS),
+    ALERT(UiSoundCategory.WORLD_EVENTS),
+    STEREO_TEST(UiSoundCategory.CAMERA_AND_UI),
 }
 
 /**
  * Pure-Kotlin procedural local UI & viewer feedback sound engine.
  *
  * Synthesizes crisp 44.1 kHz 16-bit stereo PCM cues on demand via [AudioTrack] without requiring
- * bundled audio assets, respecting [AudioSettings.effectiveUiVolume] and master mute.
+ * bundled audio assets, respecting [AudioSettings.effectiveCategoryVolume] and master mute.
  */
 class LocalUiSounds(
     private val scope: CoroutineScope,
     private val settings: StateFlow<AudioSettings>,
 ) {
     fun play(effect: UiSoundEffect) {
+        val vol = settings.value.effectiveCategoryVolume(effect.category)
+        if (vol <= 0.001f) return
+        playWithVolume(effect, vol)
+    }
+
+    /**
+     * Auditions a cue from Sound settings using [AudioSettings.effectiveUiVolume] so residents can
+     * preview a chime even while its category is temporarily muted.
+     */
+    fun playPreview(effect: UiSoundEffect) {
         val vol = settings.value.effectiveUiVolume
         if (vol <= 0.001f) return
-        scope.launch(Dispatchers.Default) {
-            runCatching {
-                val pcm = synthesize(effect, vol)
+        playWithVolume(effect, vol)
+    }
+
+    private fun playWithVolume(effect: UiSoundEffect, volume: Float) {
+        val _ = scope.launch(Dispatchers.Default) {
+            val _ = runCatching {
+                val pcm = synthesize(effect, volume)
                 playStereoPcm(pcm)
             }.onFailure { err ->
                 Log.w(TAG, "Local UI sound $effect failed: ${err.message}")
@@ -45,11 +71,15 @@ class LocalUiSounds(
         }
     }
 
-    private fun synthesize(effect: UiSoundEffect, volume: Float): ShortArray {
+    internal fun synthesize(effect: UiSoundEffect, volume: Float): ShortArray {
         val gain = (volume * 0.45f).coerceIn(0f, 0.7f)
         return when (effect) {
             UiSoundEffect.IM_RECEIVED -> twoToneChime(587.33, 880.0, 0.11, 0.18, gain)
             UiSoundEffect.CHAT_MESSAGE -> singleTone(740.0, 0.045, gain * 0.55f, decay = 48.0)
+            UiSoundEffect.GROUP_NOTICE -> twoToneChime(659.25, 987.77, 0.10, 0.16, gain * 0.85f)
+            UiSoundEffect.OFFER_RECEIVED -> chordSweep(doubleArrayOf(523.25, 659.25, 783.99), 0.28, gain * 0.85f)
+            UiSoundEffect.PAYMENT -> twoToneChime(1046.50, 1567.98, 0.065, 0.14, gain * 0.8f)
+            UiSoundEffect.INVENTORY_UNPACKED -> chordSweep(doubleArrayOf(440.0, 554.37, 659.25, 880.0), 0.34, gain * 0.8f)
             UiSoundEffect.TELEPORT -> chordSweep(doubleArrayOf(392.0, 493.88, 587.33, 783.99), 0.42, gain * 0.75f)
             UiSoundEffect.SNAPSHOT_SHUTTER -> shutterClick(gain)
             UiSoundEffect.FRIEND_ONLINE -> twoToneChime(523.25, 659.25, 0.09, 0.14, gain * 0.8f)
@@ -79,14 +109,16 @@ class LocalUiSounds(
             val t = i.toDouble() / SAMPLE_RATE
             val env = exp(-14.0 * t) * minOf(1.0, t / 0.005)
             val s = (sin(2.0 * PI * f1 * t) * env * gain * 32767.0).toInt().coerceIn(-32767, 32767).toShort()
-            out[i * 2] = s; out[i * 2 + 1] = s
+            out[i * 2] = s
+            out[i * 2 + 1] = s
         }
         for (i in 0 until n2) {
             val t = i.toDouble() / SAMPLE_RATE
             val env = exp(-12.0 * t) * minOf(1.0, t / 0.005)
             val s = (sin(2.0 * PI * f2 * t) * env * gain * 32767.0).toInt().coerceIn(-32767, 32767).toShort()
             val idx = (n1 + i) * 2
-            out[idx] = s; out[idx + 1] = s
+            out[idx] = s
+            out[idx + 1] = s
         }
         return out
     }
@@ -106,7 +138,8 @@ class LocalUiSounds(
                 }
             }
             val s = ((sum / freqs.size) * env * gain * 32767.0).toInt().coerceIn(-32767, 32767).toShort()
-            out[i * 2] = s; out[i * 2 + 1] = s
+            out[i * 2] = s
+            out[i * 2 + 1] = s
         }
         return out
     }
@@ -122,7 +155,8 @@ class LocalUiSounds(
             val click1 = exp(-180.0 * t)
             val click2 = if (t > 0.032) exp(-160.0 * (t - 0.032)) else 0.0
             val s = (noise * (click1 + click2 * 0.8) * gain * 32767.0).toInt().coerceIn(-32767, 32767).toShort()
-            out[i * 2] = s; out[i * 2 + 1] = s
+            out[i * 2] = s
+            out[i * 2 + 1] = s
         }
         return out
     }

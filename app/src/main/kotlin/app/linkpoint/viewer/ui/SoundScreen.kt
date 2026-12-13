@@ -5,6 +5,8 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -63,6 +65,7 @@ import app.linkpoint.core.model.MediaState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
+import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -71,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -412,42 +416,116 @@ fun SoundScreen(host: ViewerHost) {
 
             item(key = "local_ui_sounds") {
                 ThemedToolPanel(
-                    title = "Local UI & Feedback Sounds",
-                    subtitle = if (cfg.effectiveUiOn) "On (${(cfg.uiSoundsVolume * 100).roundToInt()}%)" else "Off",
+                    title = stringResource(R.string.sound_ui_panel_title),
+                    subtitle = if (cfg.effectiveUiOn) {
+                        stringResource(R.string.sound_ui_panel_subtitle_on, (cfg.uiSoundsVolume * 100).roundToInt())
+                    } else {
+                        stringResource(R.string.sound_ui_panel_subtitle_off)
+                    },
                 ) {
                     ThemedSwitchRow(
-                        title = "Viewer UI & alert chimes",
-                        summary = "Local chimes for teleports, IMs, alerts, and camera snapshots.",
+                        title = stringResource(R.string.sound_ui_chimes_title),
+                        summary = stringResource(R.string.sound_ui_chimes_summary),
                         checked = cfg.uiSoundsOn,
                         onCheckedChange = { on -> host.setAudio { it.copy(uiSoundsOn = on) } },
                         modifier = Modifier.testTag("sound_ui_switch"),
                     )
                     ThemedLabeledSlider(
-                        label = "Viewer UI and alert chimes volume",
+                        label = stringResource(R.string.sound_ui_chimes_volume_label),
                         value = cfg.uiSoundsVolume,
                         onValueChange = { v -> host.setAudio { it.copy(uiSoundsVolume = v) } },
                         enabled = cfg.effectiveUiOn,
                         unit = SliderValueUnit.PERCENT,
                         sliderModifier = Modifier.testTag("sound_ui_slider"),
                     )
-                    Row(
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    ThemedSectionTitle(stringResource(R.string.sound_ui_categories_section))
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.sound_ui_category_chat_title),
+                        summary = stringResource(R.string.sound_ui_category_chat_summary),
+                        checked = cfg.chatSoundsOn,
+                        onCheckedChange = { on -> host.setAudio { it.withCategoryEnabled(UiSoundCategory.CHAT, on) } },
+                        modifier = Modifier.testTag("sound_category_chat"),
+                    )
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.sound_ui_category_im_groups_title),
+                        summary = stringResource(R.string.sound_ui_category_im_groups_summary),
+                        checked = cfg.imAndGroupSoundsOn,
+                        onCheckedChange = { on -> host.setAudio { it.withCategoryEnabled(UiSoundCategory.IM_AND_GROUPS, on) } },
+                        modifier = Modifier.testTag("sound_category_im_groups"),
+                    )
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.sound_ui_category_inventory_title),
+                        summary = stringResource(R.string.sound_ui_category_inventory_summary),
+                        checked = cfg.inventoryAndCommerceSoundsOn,
+                        onCheckedChange = { on ->
+                            host.setAudio { it.withCategoryEnabled(UiSoundCategory.INVENTORY_AND_COMMERCE, on) }
+                        },
+                        modifier = Modifier.testTag("sound_category_inventory_commerce"),
+                    )
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.sound_ui_category_world_title),
+                        summary = stringResource(R.string.sound_ui_category_world_summary),
+                        checked = cfg.worldEventSoundsOn,
+                        onCheckedChange = { on -> host.setAudio { it.withCategoryEnabled(UiSoundCategory.WORLD_EVENTS, on) } },
+                        modifier = Modifier.testTag("sound_category_world_events"),
+                    )
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.sound_ui_category_camera_title),
+                        summary = stringResource(R.string.sound_ui_category_camera_summary),
+                        checked = cfg.cameraAndUiSoundsOn,
+                        onCheckedChange = { on -> host.setAudio { it.withCategoryEnabled(UiSoundCategory.CAMERA_AND_UI, on) } },
+                        modifier = Modifier.testTag("sound_category_camera_ui"),
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    ThemedSectionTitle(stringResource(R.string.sound_ui_preview_section))
+                    @kotlin.OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ThemedHudChip(
-                            label = "Stereo L→R Test",
-                            onClick = { host.uiSounds.play(UiSoundEffect.STEREO_TEST) },
+                            label = stringResource(R.string.sound_ui_preview_stereo),
+                            icon = Icons.Filled.PlayArrow,
+                            onClick = { host.uiSounds.playPreview(UiSoundEffect.STEREO_TEST) },
                             modifier = Modifier.testTag("sound_test_stereo"),
                         )
                         ThemedHudChip(
-                            label = "IM Chime",
-                            onClick = { host.uiSounds.play(UiSoundEffect.IM_RECEIVED) },
+                            label = stringResource(R.string.sound_ui_preview_chat),
+                            icon = Icons.Filled.PlayArrow,
+                            onClick = { host.uiSounds.playPreview(UiSoundEffect.CHAT_MESSAGE) },
+                            modifier = Modifier.testTag("sound_test_chat"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(R.string.sound_ui_preview_im),
+                            icon = Icons.Filled.PlayArrow,
+                            onClick = { host.uiSounds.playPreview(UiSoundEffect.IM_RECEIVED) },
                             modifier = Modifier.testTag("sound_test_im"),
                         )
                         ThemedHudChip(
-                            label = "Teleport",
-                            onClick = { host.uiSounds.play(UiSoundEffect.TELEPORT) },
+                            label = stringResource(R.string.sound_ui_preview_offer),
+                            icon = Icons.Filled.PlayArrow,
+                            onClick = { host.uiSounds.playPreview(UiSoundEffect.OFFER_RECEIVED) },
+                            modifier = Modifier.testTag("sound_test_offer"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(R.string.sound_ui_preview_payment),
+                            icon = Icons.Filled.PlayArrow,
+                            onClick = { host.uiSounds.playPreview(UiSoundEffect.PAYMENT) },
+                            modifier = Modifier.testTag("sound_test_payment"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(R.string.sound_ui_preview_teleport),
+                            icon = Icons.Filled.PlayArrow,
+                            onClick = { host.uiSounds.playPreview(UiSoundEffect.TELEPORT) },
                             modifier = Modifier.testTag("sound_test_tp"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(R.string.sound_ui_preview_shutter),
+                            icon = Icons.Filled.PlayArrow,
+                            onClick = { host.uiSounds.playPreview(UiSoundEffect.SNAPSHOT_SHUTTER) },
+                            modifier = Modifier.testTag("sound_test_shutter"),
                         )
                     }
                 }
