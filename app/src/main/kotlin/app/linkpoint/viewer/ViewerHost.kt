@@ -135,6 +135,7 @@ import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
+import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -1425,47 +1426,39 @@ class ViewerHost(
                 wasOnline = online
             }
         }
-        scope.launch {
-            var lastGeneration = networkMonitor.networkGeneration.value
-            networkMonitor.networkGeneration.collect { gen ->
-                if (gen > lastGeneration && networkMonitor.isOnline.value) {
-                    lastGeneration = gen
-                    val st = session.state.value
-                    if (st == ConnectionState.CONNECTED) {
-                        bugReporter.recordBreadcrumb(
-                            "network",
-                            "Network handover (gen=$gen); probing active transport, voice, and parcel audio",
-                        )
-                        scope.launch {
-                            powerAndWifiLocks.withWakeLock("network_handover") {
-                                session.probeOrReconnectAfterHandover()
-                            }
-                        }
-                        session.voice.onNetworkHandover()
-                        scope.launch {
-                            withContext(Dispatchers.Main) {
-                                parcelAudio.reconnectActiveStreams()
-                            }
-                        }
-                    } else if (st == ConnectionState.RECONNECTING) {
-                        bugReporter.recordBreadcrumb("network", "Network restored while reconnecting (gen=$gen); rebinding transport")
-                        scope.launch {
-                            powerAndWifiLocks.withWakeLock("network_rebind") {
-                                session.rebindActiveTransport()
-                            }
-                        }
-                        session.voice.onNetworkHandover()
-                        scope.launch {
-                            withContext(Dispatchers.Main) {
-                                parcelAudio.reconnectActiveStreams()
-                            }
-                        }
-                    }
-                } else {
-                    lastGeneration = gen
+        NetworkHandoverCoordinator(
+            scope = scope,
+            networkMonitor = networkMonitor,
+            connectionStateProvider = { session.state.value },
+            onHandoverBreadcrumb = { gen, st ->
+                if (st == ConnectionState.CONNECTED) {
+                    bugReporter.recordBreadcrumb(
+                        "network",
+                        "Network handover (gen=$gen); probing active transport, voice, and parcel audio",
+                    )
+                } else if (st == ConnectionState.RECONNECTING) {
+                    bugReporter.recordBreadcrumb(
+                        "network",
+                        "Network restored while reconnecting (gen=$gen); rebinding transport",
+                    )
                 }
-            }
-        }
+            },
+            withWakeLock = { reason, block ->
+                powerAndWifiLocks.withWakeLock(reason) {
+                    block()
+                }
+            },
+            probeOrReconnect = { session.probeOrReconnectAfterHandover() },
+            rebindTransport = {
+                val _ = session.rebindActiveTransport()
+            },
+            onVoiceHandover = { session.voice.onNetworkHandover() },
+            onParcelAudioReconnect = {
+                withContext(Dispatchers.Main) {
+                    parcelAudio.reconnectActiveStreams()
+                }
+            },
+        ).start()
         backgroundNotifications.start()
         startGroupNoticeChatLogging()
         bindForegroundLifecycle(scope, appInForeground, session)
