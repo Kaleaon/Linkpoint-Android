@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -44,6 +45,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -193,8 +195,10 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.CapturedSnapshot
@@ -222,7 +226,26 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-internal enum class ActiveWorldTool { NONE, TOOLS_MENU, QUICK_PREFS, AO, PHOTOTOOLS, EEP_EDITOR, POSER, BODY_SHAPE, VOICE_MIXER, RLVA_AUDIT, LOVENSE_CONTROL, BUILD_STUDIO }
+internal enum class WorldToolPresentationMode {
+    NONE,
+    DOCKED_VIEWPORT,
+    MODAL_SHEET,
+}
+
+internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationMode) {
+    NONE(WorldToolPresentationMode.NONE),
+    TOOLS_MENU(WorldToolPresentationMode.MODAL_SHEET),
+    QUICK_PREFS(WorldToolPresentationMode.MODAL_SHEET),
+    AO(WorldToolPresentationMode.MODAL_SHEET),
+    PHOTOTOOLS(WorldToolPresentationMode.DOCKED_VIEWPORT),
+    EEP_EDITOR(WorldToolPresentationMode.DOCKED_VIEWPORT),
+    POSER(WorldToolPresentationMode.DOCKED_VIEWPORT),
+    BODY_SHAPE(WorldToolPresentationMode.DOCKED_VIEWPORT),
+    VOICE_MIXER(WorldToolPresentationMode.MODAL_SHEET),
+    RLVA_AUDIT(WorldToolPresentationMode.MODAL_SHEET),
+    LOVENSE_CONTROL(WorldToolPresentationMode.MODAL_SHEET),
+    BUILD_STUDIO(WorldToolPresentationMode.DOCKED_VIEWPORT),
+}
 
 @Composable
 internal fun RenderFallbackReason.formatLocalized(): String = when (this) {
@@ -1751,6 +1774,7 @@ fun WorldScreen(
                     },
             ) {
                 val isCompactPhone = maxWidth < 600.dp
+                val viewportMaxHeight = maxHeight
                 val joystickDiameter = if (isCompactPhone) 112.dp else 136.dp
                 val bottomSlots = WorldHudSlotLayout.resolve(thumbstickPlacement)
                 val pick = selectedPick
@@ -2450,6 +2474,29 @@ fun WorldScreen(
                                         horizontalMode = joystickHorizontalMode,
                                         onStateChanged = { touchJoystickState = it },
                                         diameter = joystickDiameter,
+                                        onDiscreteStep = { direction ->
+                                            when (direction) {
+                                                JoystickDirection.FORWARD -> pulseForwardStep(1)
+
+                                                JoystickDirection.BACKWARD -> pulseForwardStep(-1)
+
+                                                JoystickDirection.LEFT -> if (joystickHorizontalMode == app.linkpoint.viewer.data.JoystickHorizontalMode.TURN) {
+                                                    pulseTurnStep(1)
+                                                } else {
+                                                    pulseStrafeStep(1)
+                                                }
+
+                                                JoystickDirection.RIGHT -> if (joystickHorizontalMode == app.linkpoint.viewer.data.JoystickHorizontalMode.TURN) {
+                                                    pulseTurnStep(-1)
+                                                } else {
+                                                    pulseStrafeStep(-1)
+                                                }
+                                            }
+                                        },
+                                        onSwitchToDpad = {
+                                            touchJoystickState = TouchJoystickState.NEUTRAL
+                                            host.setMovementControlStyle(MovementControlStyle.DPAD)
+                                        },
                                     )
                                 } else {
                                     Column(
@@ -2908,8 +2955,12 @@ fun WorldScreen(
                     }
                 }
 
-                // Persistent bottom-center HUD controls (single Stand button when seated, quick-touch toast, & context sheet)
-                if (!zenMode && (isSeated || banner != null || pick != null)) {
+                // Persistent bottom-center HUD controls (single Stand button when seated, quick-touch toast, context sheet, & non-modal docked tools)
+                val dockedToolActive = !zenMode &&
+                    pick == null &&
+                    !showSnapshotPreview &&
+                    activeTool.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT
+                if (!zenMode && (isSeated || banner != null || pick != null || dockedToolActive)) {
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -2917,9 +2968,9 @@ fun WorldScreen(
                                 start = 12.dp,
                                 end = 12.dp,
                                 top = 12.dp,
-                                bottom = if (pick != null) 12.dp else 72.dp,
+                                bottom = if (pick != null || dockedToolActive) 12.dp else 72.dp,
                             )
-                            .widthIn(max = 480.dp)
+                            .widthIn(max = if (dockedToolActive) 560.dp else 480.dp)
                             .fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -3004,6 +3055,141 @@ fun WorldScreen(
                             )
                         }
 
+                        if (dockedToolActive) {
+                            val dockCornerRadius = LocalLinkpointLayout.current.cornerLarge
+                            val dockMaxHeight = (viewportMaxHeight * 0.56f).coerceAtLeast(240.dp)
+                            Surface(
+                                shape = RoundedCornerShape(topStart = dockCornerRadius, topEnd = dockCornerRadius),
+                                color = cs.surfaceContainerHigh,
+                                contentColor = cs.onSurface,
+                                border = BorderStroke(1.dp, cs.outlineVariant),
+                                tonalElevation = 6.dp,
+                                shadowElevation = 8.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = dockMaxHeight)
+                                    .navigationBarsPadding()
+                                    .imePadding()
+                                    .testTag("world_docked_tool_host"),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("world_active_tool_sheet"),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 10.dp, bottom = 4.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(36.dp)
+                                                .height(4.dp)
+                                                .background(cs.outlineVariant, CircleShape),
+                                        )
+                                    }
+                                    CompositionLocalProvider(LocalPanelHeaderFocusRequester provides activeDrawerFocusRequester) {
+                                        when (activeTool) {
+                                            ActiveWorldTool.PHOTOTOOLS -> PhototoolsDrawer(
+                                                host = host,
+                                                cameraRig = renderer.cameraRig,
+                                                capturing = capturingPhoto,
+                                                captureStatus = captureStatus,
+                                                selectedFormat = selectedSnapshotFormat,
+                                                selectedResolution = selectedSnapshotResolution,
+                                                onSelectFormat = { selectedSnapshotFormat = it },
+                                                onSelectResolution = { selectedSnapshotResolution = it },
+                                                onCapture2d = { trigger2dSnapshot() },
+                                                onUploadSnapshotToSl = { triggerUploadSnapshotToSl() },
+                                                onCapture360 = { trigger360Panorama() },
+                                                onOpenEepEditor = {
+                                                    if (canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
+                                                        activeTool = ActiveWorldTool.EEP_EDITOR
+                                                    }
+                                                },
+                                                onHideHud = {
+                                                    activeTool = ActiveWorldTool.NONE
+                                                    onToggleZen()
+                                                },
+                                                onCameraChanged = { camModeLabel = renderer.cameraRig.mode.label },
+                                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                                embeddedInSheet = true,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+
+                                            ActiveWorldTool.EEP_EDITOR -> EepEditorDialog(
+                                                host = host,
+                                                onDismiss = { activeTool = ActiveWorldTool.NONE },
+                                                embeddedInSheet = true,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+
+                                            ActiveWorldTool.POSER -> PoserDrawer(
+                                                host = host,
+                                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                                embeddedInSheet = true,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+
+                                            ActiveWorldTool.BODY_SHAPE -> BodyShapeStudioSheet(
+                                                host = host,
+                                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                                embeddedInSheet = true,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+
+                                            ActiveWorldTool.BUILD_STUDIO -> {
+                                                val targetHit = buildStudioTarget?.first
+                                                val initialTab = buildStudioTarget?.second ?: BuildStudioTab.CREATE
+                                                BuildStudioSheet(
+                                                    host = host,
+                                                    selectedObject = targetHit?.obj,
+                                                    initialFaceIndex = targetHit?.faceIndex ?: -1,
+                                                    initialTab = initialTab,
+                                                    multiSelectEnabled = buildMultiSelectMode,
+                                                    selectedLocalIds = buildMultiSelectedIds,
+                                                    onToggleMultiSelect = { enabled ->
+                                                        buildMultiSelectMode = enabled
+                                                        if (enabled && buildMultiSelectedIds.isEmpty()) {
+                                                            targetHit?.obj?.localId?.let { buildMultiSelectedIds = listOf(it) }
+                                                        }
+                                                    },
+                                                    onLinkSelected = {
+                                                        if (buildMultiSelectedIds.size >= 2) {
+                                                            // Last selected prim is root; ObjectLink expects root prim first.
+                                                            val rootId = buildMultiSelectedIds.last()
+                                                            val ordered = listOf(rootId) + buildMultiSelectedIds.dropLast(1)
+                                                            if (runConnectedSessionAction(host.session) {
+                                                                    host.session.linkObjects(ordered)
+                                                                }
+                                                            ) {
+                                                                buildMultiSelectedIds = listOf(rootId)
+                                                            }
+                                                        }
+                                                    },
+                                                    onClearMultiSelect = {
+                                                        buildMultiSelectedIds = targetHit?.obj?.localId?.let { listOf(it) } ?: emptyList()
+                                                    },
+                                                    onClose = {
+                                                        activeTool = ActiveWorldTool.NONE
+                                                        buildStudioTarget = null
+                                                        buildMultiSelectMode = false
+                                                        buildMultiSelectedIds = emptyList()
+                                                    },
+                                                    embeddedInSheet = true,
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                )
+                                            }
+
+                                            else -> Unit
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         sharedMediaTarget?.let { (mediaHit, faceIndex) ->
                             SharedMediaSheet(
                                 host = host,
@@ -3051,6 +3237,7 @@ fun WorldScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .navigationBarsPadding()
+                                .imePadding()
                                 .padding(horizontal = 16.dp, vertical = 4.dp)
                                 .verticalScroll(rememberScrollState())
                                 .testTag("world_camera_controls_panel"),
@@ -3431,9 +3618,9 @@ fun WorldScreen(
                     }
                 }
 
-                // Bottom Sheet Hub: Categorized World Tools & In-World Tool Sheets (never top-anchored)
+                // Bottom Sheet Hub: Categorized World Tools & Utility Modal Sheets (never top-anchored)
                 if (!zenMode && pick == null) {
-                    if (!showSnapshotPreview && activeTool != ActiveWorldTool.NONE) {
+                    if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET) {
                         val toolSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                         ModalBottomSheet(
                             onDismissRequest = { activeTool = ActiveWorldTool.NONE },
@@ -3450,6 +3637,7 @@ fun WorldScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .navigationBarsPadding()
+                                    .imePadding()
                                     .padding(horizontal = 16.dp, vertical = 4.dp),
                             ) {
                                 CompositionLocalProvider(LocalPanelHeaderFocusRequester provides activeDrawerFocusRequester) {
@@ -3460,38 +3648,18 @@ fun WorldScreen(
                                                 mcpStatus is McpRuntimeStatus.Running ||
                                                 mcpKillSwitchEngaged
                                             val statsVisible = showRenderStats || perfMonitorEnabled
-                                            Column(
+                                            ThemedToolPanel(
+                                                title = stringResource(R.string.world_tools_sheet_title),
+                                                accentColor = cs.primary,
+                                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                                closeTestTag = "world_tools_close_button",
+                                                closeContentDescription = stringResource(R.string.world_tools_close_cd),
+                                                scrollableBody = true,
+                                                embeddedInSheet = true,
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .verticalScroll(rememberScrollState())
                                                     .testTag("world_tools_bottom_sheet_content"),
-                                                verticalArrangement = Arrangement.spacedBy(14.dp),
                                             ) {
-                                                // Sheet Header
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                ) {
-                                                    Text(
-                                                        text = stringResource(R.string.world_tools_sheet_title),
-                                                        style = MaterialTheme.typography.titleLarge,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = cs.onSurface,
-                                                    )
-                                                    IconButton(
-                                                        onClick = { activeTool = ActiveWorldTool.NONE },
-                                                        modifier = Modifier
-                                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                            .testTag("world_tools_close_button"),
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Filled.Close,
-                                                            contentDescription = stringResource(R.string.world_tools_close_cd),
-                                                        )
-                                                    }
-                                                }
-
                                                 // Section 1: In-World Daily (3-column grid of 48dp rounded chips with icons)
                                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                     Text(
@@ -3803,56 +3971,14 @@ fun WorldScreen(
                                         ActiveWorldTool.QUICK_PREFS -> QuickPrefsDrawer(
                                             host = host,
                                             onClose = { activeTool = ActiveWorldTool.NONE },
+                                            embeddedInSheet = true,
                                             modifier = Modifier.fillMaxWidth(),
                                         )
 
                                         ActiveWorldTool.AO -> WorldAoDrawer(
                                             host = host,
                                             onClose = { activeTool = ActiveWorldTool.NONE },
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-
-                                        ActiveWorldTool.PHOTOTOOLS -> PhototoolsDrawer(
-                                            host = host,
-                                            cameraRig = renderer.cameraRig,
-                                            capturing = capturingPhoto,
-                                            captureStatus = captureStatus,
-                                            selectedFormat = selectedSnapshotFormat,
-                                            selectedResolution = selectedSnapshotResolution,
-                                            onSelectFormat = { selectedSnapshotFormat = it },
-                                            onSelectResolution = { selectedSnapshotResolution = it },
-                                            onCapture2d = { trigger2dSnapshot() },
-                                            onUploadSnapshotToSl = { triggerUploadSnapshotToSl() },
-                                            onCapture360 = { trigger360Panorama() },
-                                            onOpenEepEditor = {
-                                                if (canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
-                                                    activeTool = ActiveWorldTool.EEP_EDITOR
-                                                }
-                                            },
-                                            onHideHud = {
-                                                activeTool = ActiveWorldTool.NONE
-                                                onToggleZen()
-                                            },
-                                            onCameraChanged = { camModeLabel = renderer.cameraRig.mode.label },
-                                            onClose = { activeTool = ActiveWorldTool.NONE },
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-
-                                        ActiveWorldTool.EEP_EDITOR -> EepEditorDialog(
-                                            host = host,
-                                            onDismiss = { activeTool = ActiveWorldTool.NONE },
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-
-                                        ActiveWorldTool.POSER -> PoserDrawer(
-                                            host = host,
-                                            onClose = { activeTool = ActiveWorldTool.NONE },
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-
-                                        ActiveWorldTool.BODY_SHAPE -> BodyShapeStudioSheet(
-                                            host = host,
-                                            onClose = { activeTool = ActiveWorldTool.NONE },
+                                            embeddedInSheet = true,
                                             modifier = Modifier.fillMaxWidth(),
                                         )
 
@@ -3860,6 +3986,7 @@ fun WorldScreen(
                                             VoiceControlsSheet(
                                                 host = host,
                                                 onClose = { activeTool = ActiveWorldTool.NONE },
+                                                embeddedInSheet = true,
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
                                         }
@@ -3867,58 +3994,18 @@ fun WorldScreen(
                                         ActiveWorldTool.RLVA_AUDIT -> RlvaAuditSheet(
                                             host = host,
                                             onClose = { activeTool = ActiveWorldTool.NONE },
+                                            embeddedInSheet = true,
                                             modifier = Modifier.fillMaxWidth(),
                                         )
 
                                         ActiveWorldTool.LOVENSE_CONTROL -> LovenseControlSheet(
                                             host = host,
                                             onClose = { activeTool = ActiveWorldTool.NONE },
+                                            embeddedInSheet = true,
                                             modifier = Modifier.fillMaxWidth(),
                                         )
 
-                                        ActiveWorldTool.BUILD_STUDIO -> {
-                                            val targetHit = buildStudioTarget?.first
-                                            val initialTab = buildStudioTarget?.second ?: BuildStudioTab.CREATE
-                                            BuildStudioSheet(
-                                                host = host,
-                                                selectedObject = targetHit?.obj,
-                                                initialFaceIndex = targetHit?.faceIndex ?: -1,
-                                                initialTab = initialTab,
-                                                multiSelectEnabled = buildMultiSelectMode,
-                                                selectedLocalIds = buildMultiSelectedIds,
-                                                onToggleMultiSelect = { enabled ->
-                                                    buildMultiSelectMode = enabled
-                                                    if (enabled && buildMultiSelectedIds.isEmpty()) {
-                                                        targetHit?.obj?.localId?.let { buildMultiSelectedIds = listOf(it) }
-                                                    }
-                                                },
-                                                onLinkSelected = {
-                                                    if (buildMultiSelectedIds.size >= 2) {
-                                                        // Last selected prim is root; ObjectLink expects root prim first.
-                                                        val rootId = buildMultiSelectedIds.last()
-                                                        val ordered = listOf(rootId) + buildMultiSelectedIds.dropLast(1)
-                                                        if (runConnectedSessionAction(host.session) {
-                                                                host.session.linkObjects(ordered)
-                                                            }
-                                                        ) {
-                                                            buildMultiSelectedIds = listOf(rootId)
-                                                        }
-                                                    }
-                                                },
-                                                onClearMultiSelect = {
-                                                    buildMultiSelectedIds = targetHit?.obj?.localId?.let { listOf(it) } ?: emptyList()
-                                                },
-                                                onClose = {
-                                                    activeTool = ActiveWorldTool.NONE
-                                                    buildStudioTarget = null
-                                                    buildMultiSelectMode = false
-                                                    buildMultiSelectedIds = emptyList()
-                                                },
-                                                modifier = Modifier.fillMaxWidth(),
-                                            )
-                                        }
-
-                                        ActiveWorldTool.NONE -> Unit
+                                        else -> Unit
                                     }
                                 }
                             }
@@ -3927,7 +4014,7 @@ fun WorldScreen(
                 }
 
                 // Persistent 3D local chat bar anchored at the bottom (lifts flush above soft keyboard via shell IME insets).
-                if (chatBarVisible) {
+                if (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT) {
                     WorldChatBar(
                         host = host,
                         focusRequester = worldChatFocusRequester,
@@ -4541,14 +4628,44 @@ private fun ContextualFireButton(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
     val fireCd = stringResource(R.string.world_fire_button_cd)
+    val fireStateDesc = stringResource(
+        if (pressed) R.string.world_fire_button_state_firing else R.string.world_fire_button_state_ready,
+    )
     val latestOnPressedChanged by rememberUpdatedState(onPressedChanged)
+    var firePulseJob by remember { mutableStateOf<Job?>(null) }
     DisposableEffect(Unit) {
-        onDispose { latestOnPressedChanged(false) }
+        onDispose {
+            firePulseJob?.cancel()
+            latestOnPressedChanged(false)
+        }
     }
-    Surface(
+    ThemedHoldActionButton(
+        active = pressed,
+        onHoldStart = {
+            firePulseJob?.cancel()
+            latestOnPressedChanged(true)
+        },
+        onHoldEnd = {
+            firePulseJob?.cancel()
+            latestOnPressedChanged(false)
+        },
+        onAccessibleActivate = {
+            firePulseJob?.cancel()
+            latestOnPressedChanged(true)
+            firePulseJob = scope.launch {
+                try {
+                    delay(KEY_TAP_PULSE_MS)
+                } finally {
+                    latestOnPressedChanged(false)
+                }
+            }
+        },
+        contentDescription = fireCd,
+        stateDescription = fireStateDesc,
         shape = CircleShape,
-        color = if (pressed) cs.primary else cs.surface.copy(alpha = 0.84f),
+        containerColor = if (pressed) cs.primary else cs.surface.copy(alpha = 0.84f),
         contentColor = if (pressed) cs.onPrimary else cs.primary,
         border = BorderStroke(2.dp, cs.primary),
         tonalElevation = 4.dp,
@@ -4556,30 +4673,7 @@ private fun ContextualFireButton(
         modifier = modifier
             .defaultMinSize(minWidth = 64.dp, minHeight = 64.dp)
             .size(64.dp)
-            .semantics(mergeDescendants = true) {
-                contentDescription = fireCd
-                role = Role.Button
-            }
-            .testTag("world_fire_button")
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    down.consume()
-                    latestOnPressedChanged(true)
-                    try {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            change.consume()
-                            if (!change.pressed) {
-                                break
-                            }
-                        }
-                    } finally {
-                        latestOnPressedChanged(false)
-                    }
-                }
-            },
+            .testTag("world_fire_button"),
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
