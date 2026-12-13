@@ -1824,7 +1824,7 @@ class ViewerSession(
             _friends.value = result.buddies.mapNotNull { b ->
                 runCatching { Friend(UUID.fromString(b.id), null, null, b.rightsGiven, b.rightsHas) }.getOrNull()
             }
-            enterSimulator(result.simIp, result.simPort, result.seedCapability)
+            enterSimulator(result.simIp, result.simPort, result.seedCapability, startCapabilities = false)
             loginTimestampSecBacking = (clock() / 1000L).coerceAtLeast(0L)
             _state.value = ConnectionState.CONNECTED
             resetAgentPauseState(rescheduleIfBackgrounded = true)
@@ -1839,6 +1839,9 @@ class ViewerSession(
             jobs += scope.launch { watchdog() }
             requestNames(_friends.value.map { it.id })
             circuit?.send(Messages.moneyBalanceRequest(agentId, sessionId))
+            // Start capabilities after CONNECTED and session jobs are registered so an immediate
+            // permanent seed error cannot tear down the session before connect() finishes.
+            startCaps(result.seedCapability)
         } catch (e: Throwable) {
             teardown(preserveVoiceIntent = true)
             throw e
@@ -2214,6 +2217,7 @@ class ViewerSession(
         initialLookAt: FloatArray? = null,
         circuitCode: Int = login!!.circuitCode,
         clearFlight: Boolean = true,
+        startCapabilities: Boolean = true,
     ) = switchLock.withLock {
         val code = circuitCode
         endpointPolicy.resolveAndValidate(ip)
@@ -2351,7 +2355,9 @@ class ViewerSession(
         }
         _capabilities.value = emptyMap()
         _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
-        startCaps(seedCapability)
+        if (startCapabilities) {
+            startCaps(seedCapability)
+        }
     }
 
     /**
