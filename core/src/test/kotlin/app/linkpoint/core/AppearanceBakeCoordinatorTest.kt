@@ -633,9 +633,26 @@ class AppearanceBakeCoordinatorTest {
                         200,
                         Llsd.toXml(
                             mapOf(
+                                "FetchInventoryDescendents2" to "http://sim.test/inv",
                                 "InventoryAPIv3" to "http://sim.test/ais",
                                 "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance",
                                 "SimulatorFeatures" to mapOf("CentralBakeVersion" to 1),
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    url == "http://sim.test/inv" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "folders" to listOf(
+                                    mapOf(
+                                        "folder_id" to cofId,
+                                        "version" to cofVersionCounter.get(),
+                                        "categories" to emptyList<Any>(),
+                                        "items" to emptyList<Any>(),
+                                    ),
+                                ),
                             ),
                         ).toByteArray(),
                     )
