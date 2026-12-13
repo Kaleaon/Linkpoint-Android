@@ -3726,14 +3726,14 @@ class ViewerSession(
 
             is Incoming.KickUser -> {
                 val reason = m.reason.ifBlank { "You were disconnected by the simulator" }
+                _notices.tryEmit(
+                    ViewerNotice.Disconnected(
+                        reason = reason,
+                        kicked = true,
+                    ),
+                )
                 scope.launch {
                     teardown(preserveVoiceIntent = true)
-                    _notices.tryEmit(
-                        ViewerNotice.Disconnected(
-                            reason = reason,
-                            kicked = true,
-                        ),
-                    )
                 }
             }
 

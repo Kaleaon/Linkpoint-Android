@@ -193,7 +193,7 @@ class PowerAndWifiLockManager(
     private val lock = Any()
     private var wifiLock: WifiLockHandle? = null
     private var wakeLock: WakeLockHandle? = null
-    private val activeWakeReasons = linkedSetOf<String>()
+    private val activeWakeReasons = linkedMapOf<String, Int>()
 
     val isWifiLockHeld: Boolean
         get() = synchronized(lock) { wifiLock?.isHeld == true }
@@ -202,7 +202,7 @@ class PowerAndWifiLockManager(
         get() = synchronized(lock) { wakeLock?.isHeld == true }
 
     val activeWakeLockReasons: Set<String>
-        get() = synchronized(lock) { activeWakeReasons.toSet() }
+        get() = synchronized(lock) { activeWakeReasons.keys.toSet() }
 
     /**
      * Acquires the Wi-Fi lock iff [keepWifiOn] is enabled and [sessionActive] is true;
@@ -225,7 +225,9 @@ class PowerAndWifiLockManager(
     /**
      * Acquires a bounded-timeout `PARTIAL_WAKE_LOCK` for [reason] (e.g. reconnect window or
      * background login handshake). Timeout is clamped to [MIN_WAKE_LOCK_TIMEOUT_MS]..[MAX_WAKE_LOCK_TIMEOUT_MS]
-     * so the wake lock can never be held indefinitely.
+     * so the wake lock can never be held indefinitely. Overlapping acquires for the same [reason]
+     * are reference-counted so releasing one caller does not drop the wake lock while another
+     * caller for the same [reason] is still active.
      */
     fun acquireHandshakeWakeLock(
         reason: String,
@@ -234,7 +236,7 @@ class PowerAndWifiLockManager(
         val cleanReason = reason.trim().ifBlank { "handshake" }
         val boundedTimeoutMs = timeoutMs.coerceIn(MIN_WAKE_LOCK_TIMEOUT_MS, MAX_WAKE_LOCK_TIMEOUT_MS)
         synchronized(lock) {
-            activeWakeReasons += cleanReason
+            activeWakeReasons[cleanReason] = (activeWakeReasons[cleanReason] ?: 0) + 1
             val handle = wakeLock ?: runCatching { wakeLockFactory() }.getOrNull()?.also { wakeLock = it }
             if (handle != null) {
                 val _ = runCatching { handle.acquire(boundedTimeoutMs) }
@@ -242,11 +244,16 @@ class PowerAndWifiLockManager(
         }
     }
 
-    /** Releases the scoped wake lock reason; releases the underlying wake lock when no reasons remain. */
+    /** Releases one reference for [reason]; releases the underlying wake lock when no reasons remain. */
     fun releaseHandshakeWakeLock(reason: String) {
         val cleanReason = reason.trim().ifBlank { "handshake" }
         synchronized(lock) {
-            activeWakeReasons -= cleanReason
+            val count = activeWakeReasons[cleanReason] ?: 0
+            if (count <= 1) {
+                activeWakeReasons.remove(cleanReason)
+            } else {
+                activeWakeReasons[cleanReason] = count - 1
+            }
             if (activeWakeReasons.isEmpty()) {
                 releaseWakeLockLocked()
             }

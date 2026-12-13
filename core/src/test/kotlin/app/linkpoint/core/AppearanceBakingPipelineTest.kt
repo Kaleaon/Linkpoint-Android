@@ -64,7 +64,7 @@ class AppearanceBakingPipelineTest {
 
     private class BakingFakeSim(
         private val onCachedTexture: ((BakingFakeSim, Int, List<Pair<Int, UUID>>) -> Unit)? = null,
-        private val onAssetUpload: ((BakingFakeSim, UUID, Int, ByteArray) -> Unit)? = null,
+        private val onAssetUpload: ((BakingFakeSim, UUID, ByteArray) -> Unit)? = null,
     ) : AutoCloseable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
         val agent: UUID = UUID.randomUUID()
@@ -175,7 +175,7 @@ class AppearanceBakingPipelineTest {
                         r.bool() // storeLocal
                         val inlineData = r.bin2()
                         val derivedAssetId = UdpAssetUploader.deriveAssetId(txId, Messages.NULL_UUID)
-                        onAssetUpload?.invoke(this, derivedAssetId, assetType, inlineData)
+                        onAssetUpload?.invoke(this, derivedAssetId, inlineData)
                         send(
                             Outgoing(
                                 Msg.AssetUploadComplete,
@@ -1062,7 +1062,7 @@ class AppearanceBakingPipelineTest {
         val cofId = UUID.randomUUID()
         val shirtItemId = UUID.randomUUID()
         val oldShirtAssetId = UUID.randomUUID()
-        val newShirtAssetId = UUID.randomUUID()
+        val uploadedShirtAssetId = AtomicReference<UUID?>(null)
         val shirtTexId = UUID.randomUUID()
         val staleUpperBakeId = UUID.randomUUID()
         val cachedHeadId = UUID.randomUUID()
@@ -1071,8 +1071,6 @@ class AppearanceBakingPipelineTest {
         val cachedHairId = UUID.randomUUID()
         val freshUpperBakeId = UUID.randomUUID()
 
-        val updateWearableCap = "https://sim.legacy.test/cap/update-wearable"
-        val wearableUploaderUrl = "https://sim.legacy.test/cap/wearable-uploader"
         val uploadBakedCap = "https://sim.legacy.test/cap/upload-baked"
         val bakedUploaderUrl = "https://sim.legacy.test/cap/baked-uploader"
         val viewerAssetCap = "https://sim.legacy.test/cap/viewer-asset"
@@ -1084,15 +1082,13 @@ class AppearanceBakingPipelineTest {
             components = 4,
             pixels = ByteArray(16 * 16 * 4) { (-1).toByte() },
         ).bytes
-        var latestSavedWearableBytes = ByteArray(0)
-        val uploadedShirtAssetId = AtomicReference<UUID?>(null)
+        val latestSavedWearableBytes = AtomicReference(ByteArray(0))
         val uploadedBakedIds = CopyOnWriteArrayList<UUID>()
 
         val uploadedBakedPayloads = CopyOnWriteArrayList<Pair<UUID, ByteArray>>()
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
-                uploadedShirtAssetId.get() != null && url.contains("clothing_id=${uploadedShirtAssetId.get()}") -> HttpResponse(200, latestSavedWearableBytes)
-                url.contains("clothing_id=$newShirtAssetId") -> HttpResponse(200, latestSavedWearableBytes)
+                uploadedShirtAssetId.get()?.let { url.contains("clothing_id=$it") } == true -> HttpResponse(200, latestSavedWearableBytes.get())
                 url.contains("texture_id=$shirtTexId") -> HttpResponse(200, whiteShirtJ2k)
                 else -> HttpResponse(404, ByteArray(0))
             }
@@ -1105,17 +1101,6 @@ class AppearanceBakingPipelineTest {
                 timeoutMs: Int,
                 maxResponseBytes: Int,
             ): HttpResponse = when (url) {
-                updateWearableCap -> {
-                    val xml = Llsd.toXml(mapOf("state" to "upload", "uploader" to wearableUploaderUrl))
-                    HttpResponse(200, xml.toByteArray())
-                }
-
-                wearableUploaderUrl -> {
-                    latestSavedWearableBytes = body.copyOf()
-                    val xml = Llsd.toXml(mapOf("state" to "complete", "new_asset" to newShirtAssetId))
-                    HttpResponse(200, xml.toByteArray())
-                }
-
                 uploadBakedCap -> {
                     val xml = Llsd.toXml(mapOf("state" to "upload", "uploader" to bakedUploaderUrl))
                     HttpResponse(200, xml.toByteArray())
@@ -1150,9 +1135,9 @@ class AppearanceBakingPipelineTest {
                 }
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
-            onAssetUpload = { _, assetId, _, data ->
+            onAssetUpload = { _, assetId, payload ->
+                latestSavedWearableBytes.set(payload.copyOf())
                 uploadedShirtAssetId.set(assetId)
-                latestSavedWearableBytes = data.copyOf()
             },
         ).use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -1162,7 +1147,6 @@ class AppearanceBakingPipelineTest {
                 injectCaps(
                     session,
                     mapOf(
-                        "UpdateWearableAgentInventory" to updateWearableCap,
                         "UploadBakedTexture" to uploadBakedCap,
                         "ViewerAsset" to viewerAssetCap,
                         "GetTexture" to getTextureCap,
@@ -1219,6 +1203,7 @@ class AppearanceBakingPipelineTest {
                 )
                 val beforeSavePackets = sim.appearancePackets.size
                 val savedAsset = session.saveWearableInPlace(WearableType.SHIRT, editedShirt)
+                assertNotNull("Expected UDP AssetUploadRequest for edited wearable", uploadedShirtAssetId.get())
                 assertEquals(uploadedShirtAssetId.get(), savedAsset)
 
                 assertTrue("Expected legacy bake upload for edited shirt", uploadedBakedIds.contains(freshUpperBakeId))
