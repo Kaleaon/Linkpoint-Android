@@ -81,8 +81,6 @@ data class ShapeSliderSpec(
     val category: String,
     val defaultNormalized: Float = 0.5f,
     val wearableType: WearableType = WearableType.SHAPE,
-    val minValue: Float = 0f,
-    val maxValue: Float = 1f,
     val sex: String? = null,
     /** Official Second Life `avatar_lad.xml` parameter ID persisted in `LLWearable` v22 assets. */
     val wearableParamId: Int = id,
@@ -294,8 +292,6 @@ object VisualParams {
         wearableType: WearableType,
     ): ShapeSliderSpec {
         val wp = table.wireParamById[id]
-        val min = wp?.min ?: 0f
-        val max = wp?.max ?: 1f
         return ShapeSliderSpec(
             id = id,
             paramIndex = wp?.wireIndex ?: -1,
@@ -303,12 +299,10 @@ object VisualParams {
             category = category,
             defaultNormalized = defaultNormalized,
             wearableType = wearableType,
-            minValue = min,
-            maxValue = max,
             sex = wp?.sex,
             wearableParamId = id,
-            valueMin = min,
-            valueMax = max,
+            valueMin = wp?.min ?: 0f,
+            valueMax = wp?.max ?: 1f,
         )
     }
 
@@ -405,7 +399,7 @@ object VisualParams {
         EDITABLE_SLIDERS + SKIN_SLIDERS + HAIR_SLIDERS + EYES_SLIDERS + CLOTHING_SLIDERS
     }
 
-    /** Lookup table from `avatar_lad.xml` visual parameter ID to its [ShapeSliderSpec]. */
+    /** Lookup table from `avatar_lad.xml` visual parameter ID to its [ShapeSliderSpec] (shape sliders take precedence on shared IDs). */
     val SLIDER_BY_ID: Map<Int, ShapeSliderSpec> by lazy {
         buildMap(ALL_SLIDERS.size) {
             for (spec in ALL_SLIDERS) {
@@ -783,20 +777,16 @@ object VisualParams {
         val wireById = parsed.wireParams.associateBy { it.id }
         val sliders = parsed.sliders.map { s ->
             val wp = wireById[s.id]
-            val min = wp?.min ?: 0f
-            val max = wp?.max ?: 1f
             ShapeSliderSpec(
                 id = s.id,
                 paramIndex = s.wireIndex,
                 label = s.label,
                 category = s.category,
                 defaultNormalized = s.defaultNormalized,
-                minValue = min,
-                maxValue = max,
                 sex = s.sex,
                 wearableParamId = s.id,
-                valueMin = min,
-                valueMax = max,
+                valueMin = wp?.min ?: 0f,
+                valueMax = wp?.max ?: 1f,
             )
         }
 
