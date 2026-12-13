@@ -5164,9 +5164,9 @@ class WorldRenderer(
         /** Short single-tap max duration (ms) for 3D viewport & HUD tap detection. */
         const val TAP_MAX_MS = ViewportTapDetector.DEFAULT_TAP_MAX_DURATION_MS
 
-        /** HUD scale bounds (React-Linkpoint's HUD_SIZE range, cross-checked against Lumiya's model). */
+        /** HUD scale bounds (aligned with GLES and [MultiHudState.DEFAULT_HUD_SCALE_MAX]). */
         const val HUD_SCALE_MIN = 0.4f
-        const val HUD_SCALE_MAX = 1.9f
+        const val HUD_SCALE_MAX = MultiHudState.DEFAULT_HUD_SCALE_MAX
 
         /** HUD pan clamp, in view units — generous, but keeps the HUD recoverable. */
         const val HUD_OFFSET_MAX = 1.5f
