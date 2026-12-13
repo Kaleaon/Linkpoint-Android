@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       assemble_apks:
-        description: 'Run :app:checkReleaseAarMetadata, :app:assembleDebug, and :app:assembleRelease'
+        description: 'Run :app:checkReleaseAarMetadata and :app:assembleRelease'
         type: boolean
         default: true
       verify_mockgrid_oar:
@@ -432,12 +432,11 @@ jobs:
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
-      - name: Run release AAR metadata check and assemble debug & release APKs
+      - name: Run release AAR metadata check and assemble release APK
         if: steps.changes.outputs.code == 'true'
         run: >-
           ./gradlew
           :app:checkReleaseAarMetadata
-          :app:assembleDebug
           :app:assembleRelease
           --dependency-verification=strict
           --continue
