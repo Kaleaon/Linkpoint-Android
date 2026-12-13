@@ -88,6 +88,7 @@ class BoundedRenderCachesTest {
         override var lodFactor: Float = 1f
         override var dynamicResolutionEnabled: Boolean = true
         override var batterySaverEnabled: Boolean = false
+        override var pictureInPictureMode: Boolean = false
         override var vsyncMode: VSyncMode = VSyncMode.DEFAULT
         override var hapticsEnabled: Boolean = true
         override var predictiveTexturePreloadingEnabled: Boolean = true

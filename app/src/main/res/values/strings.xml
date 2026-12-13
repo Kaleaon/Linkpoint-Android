@@ -313,5 +313,12 @@
     <string name="uri_parcel_inspector_unavailable">Parcel details could not be loaded.</string>
     <string name="uri_parcel_inspector_no_description">No description.</string>
     <string name="uri_dialog_close">Close</string>
+    <string name="pip_action_mute">Mute voice</string>
+    <string name="pip_action_unmute">Unmute voice</string>
+    <string name="pip_action_fullscreen">Full screen</string>
+    <string name="pip_action_fullscreen_desc">Return Linkpoint to full screen</string>
+    <string name="settings_pip_title">Picture-in-Picture Mode</string>
+    <string name="settings_pip_summary_on">Active — leaving the 3D World tab shrinks the live viewport into a floating 30 FPS Picture-in-Picture window with quick mute and full-screen controls</string>
+    <string name="settings_pip_summary_off">Off — leaving Linkpoint backgrounds the app without opening a floating Picture-in-Picture window</string>
 </resources>
 

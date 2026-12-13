@@ -285,6 +285,16 @@ class GlesWorldRenderer(
             }
         }
 
+    @Volatile override var pictureInPictureMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                displayPowerMonitor.updatePictureInPictureMode(value)
+                vsyncDirty = true
+                lastRenderedFrameNanos = 0L
+            }
+        }
+
     @Volatile override var vsyncMode: VSyncMode = VSyncMode.DEFAULT
         set(value) {
             if (field != value) {
@@ -844,7 +854,11 @@ class GlesWorldRenderer(
                     predictiveUpgradedMips = tex.upgradedOnGpuCount,
                     batterySaverActive =
                     batterySaverEnabled || displayPowerMonitor.telemetry.value.powerState.osPowerSaveMode,
-                    maxRenderScalePercent = if (batterySaverEnabled) 72 else 100,
+                    maxRenderScalePercent = when {
+                        pictureInPictureMode -> 65
+                        batterySaverEnabled -> 72
+                        else -> 100
+                    },
                     vsyncStatus = decision.statusBadge,
                     targetFps = decision.targetFps.roundToInt(),
                 )
@@ -2352,7 +2366,9 @@ class GlesWorldRenderer(
                     cameraFar = CAMERA_FAR,
                 )
             }
-            if (hudPass?.syncAndDraw(lib[GlesShaderProgramId.HUD], visibleHudIds, ::hudTransformFor) == true) {
+            if (!pictureInPictureMode &&
+                hudPass?.syncAndDraw(lib[GlesShaderProgramId.HUD], visibleHudIds, ::hudTransformFor) == true
+            ) {
                 attachedSurface?.invalidateVirtualNodes()
             }
         }
