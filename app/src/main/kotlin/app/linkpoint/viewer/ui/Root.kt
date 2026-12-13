@@ -1978,9 +1978,11 @@ internal fun HeaderActionIcons(
     }
     if (host != null && showVoiceControls) {
         val voiceSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val layout = LocalLinkpointLayout.current
         ModalBottomSheet(
             onDismissRequest = { showVoiceControls = false },
             sheetState = voiceSheetState,
+            shape = RoundedCornerShape(topStart = layout.cornerLarge, topEnd = layout.cornerLarge),
             containerColor = cs.surfaceContainerLow,
             contentColor = cs.onSurface,
             modifier = Modifier.testTag("topbar_voice_controls_sheet"),
