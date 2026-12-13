@@ -1056,15 +1056,16 @@ class BackgroundNotificationManager internal constructor(
             session.chat.collect { entries ->
                 if (firstEmission) {
                     firstEmission = false
-                    if (entries.isNotEmpty()) lastChatId = entries.maxOf { it.id }
+                    entries.filterNot { it.isHistorical }.maxOfOrNull { it.id }?.let { lastChatId = it }
                     return@collect
                 }
                 if (entries.isEmpty()) {
                     lastChatId = -1L
                     return@collect
                 }
-                val fresh = entries.filter { it.id > lastChatId }
-                lastChatId = maxOf(lastChatId, entries.maxOf { it.id })
+                val live = entries.filterNot { it.isHistorical }
+                val fresh = live.filter { it.id > lastChatId }
+                live.maxOfOrNull { it.id }?.let { lastChatId = maxOf(lastChatId, it) }
                 for (entry in fresh) {
                     onIncomingChatEntry(entry)
                 }
@@ -1080,8 +1081,8 @@ class BackgroundNotificationManager internal constructor(
                 if (firstEmission) {
                     firstEmission = false
                     for ((gid, list) in byGroup) {
-                        if (list.isNotEmpty()) {
-                            lastIdsByGroup[gid] = list.maxOf { it.id }
+                        list.filterNot { it.isHistorical }.maxOfOrNull { it.id }?.let {
+                            lastIdsByGroup[gid] = it
                         }
                     }
                     return@collect
@@ -1092,13 +1093,14 @@ class BackgroundNotificationManager internal constructor(
                 }
                 lastIdsByGroup.keys.retainAll(byGroup.keys)
                 for ((gid, list) in byGroup) {
-                    if (list.isEmpty()) {
+                    val live = list.filterNot { it.isHistorical }
+                    if (live.isEmpty()) {
                         lastIdsByGroup.remove(gid)
                         continue
                     }
                     val lastId = lastIdsByGroup[gid] ?: -1L
-                    val fresh = list.filter { it.id > lastId }
-                    lastIdsByGroup[gid] = maxOf(lastId, list.maxOf { it.id })
+                    val fresh = live.filter { it.id > lastId }
+                    lastIdsByGroup[gid] = maxOf(lastId, live.maxOf { it.id })
                     if (fresh.isEmpty()) continue
                     val groupName = session.groups.value.firstOrNull { it.id == gid }?.name ?: "Group"
                     for (entry in fresh) {

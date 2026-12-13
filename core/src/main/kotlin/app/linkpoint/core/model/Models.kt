@@ -23,6 +23,8 @@ data class ChatEntry(
     val timestampMs: Long,
     /** Resolved conversation peer name (recipient on outgoing IMs, sender on incoming IMs). */
     val peerName: String? = null,
+    /** True when hydrated from persisted local chat logs rather than received live in this session. */
+    val isHistorical: Boolean = false,
 )
 
 /** Session-scoped unread chat counts derived from per-channel message ID read cursors. */
@@ -1400,6 +1402,8 @@ data class GroupChatEntry(
     val text: String,
     val outgoing: Boolean = false,
     val timestampMs: Long,
+    /** True when hydrated from persisted local chat logs rather than received live in this session. */
+    val isHistorical: Boolean = false,
 )
 
 enum class NoticeAttachmentState { AVAILABLE, ACCEPTED, DECLINED }

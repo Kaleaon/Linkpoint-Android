@@ -17,6 +17,9 @@
     <string name="chat_group_session_active">Group session active</string>
     <string name="chat_group_session_starting">Starting group session…</string>
     <string name="chat_action_back_cd">Back</string>
+    <string name="chat_previous_session_divider">Previous session</string>
+    <string name="chat_previous_session_full_log">Full log</string>
+    <string name="social_presence_and_logs_open_conversation">Open conversation</string>
     <string name="social_chat_local">Local</string>
     <string name="social_chat_messages">Messages</string>
     <string name="social_chat_groups">Groups</string>

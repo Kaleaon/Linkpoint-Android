@@ -790,11 +790,12 @@ class ChatAnnouncementCoalescer(
     ): Boolean {
         if (!initialized) {
             initialized = true
-            lastSeenId = entries.maxOfOrNull { it.id } ?: Long.MIN_VALUE
+            lastSeenId = entries.filterNot { it.isHistorical }.maxOfOrNull { it.id } ?: Long.MIN_VALUE
             return false
         }
         var added = false
         for (entry in entries) {
+            if (entry.isHistorical) continue
             if (entry.id <= lastSeenId) continue
             lastSeenId = entry.id
             if (suppress) continue
@@ -824,6 +825,7 @@ class ChatAnnouncementCoalescer(
         if (!initializedGroup) {
             initializedGroup = true
             for (entry in entries) {
+                if (entry.isHistorical) continue
                 val prev = lastSeenGroupIds[entry.groupId] ?: Long.MIN_VALUE
                 if (entry.id > prev) lastSeenGroupIds[entry.groupId] = entry.id
             }
@@ -831,6 +833,7 @@ class ChatAnnouncementCoalescer(
         }
         var added = false
         for (entry in entries) {
+            if (entry.isHistorical) continue
             val prev = lastSeenGroupIds[entry.groupId] ?: Long.MIN_VALUE
             if (entry.id <= prev) continue
             lastSeenGroupIds[entry.groupId] = entry.id

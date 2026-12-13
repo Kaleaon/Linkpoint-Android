@@ -120,6 +120,7 @@ import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.AvatarOverrideCodec
 import app.linkpoint.viewer.data.CameraBookmarkCodec
+import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -835,6 +836,7 @@ class ViewerHost(
     val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
     val chatLogsEnabled = MutableStateFlow(prefs.chatLogsEnabled)
     val chatLogStore = ChatLogStore(File(app.filesDir, "chat_logs"))
+    private var chatHydrationJob: kotlinx.coroutines.Job? = null
     private val aoController = ClientAoController()
     val aoProfile = MutableStateFlow(AoProfile())
     val aoRuntime = MutableStateFlow(AoRuntimeState())
@@ -1520,8 +1522,37 @@ class ViewerHost(
                     )
                     evaluateAoNow()
                     syncForegroundService()
+                    chatHydrationJob?.cancel()
+                    if (chatLogsEnabled.value && selfId != null) {
+                        val accountKey = activeAccountKey()
+                        chatHydrationJob = scope.launch(Dispatchers.IO) {
+                            val recent = chatLogStore.loadRecentByChannel(accountKey)
+                            if (recent.isEmpty()) return@launch
+                            val hydrated = ChatHistoryHydrator.hydrate(
+                                recordsByChannel = recent,
+                                selfId = selfId,
+                                knownNames = session.knownNames.value,
+                                friends = session.friends.value,
+                            )
+                            if (session.state.value != ConnectionState.CONNECTED ||
+                                session.selfId != selfId ||
+                                activeAccountKey() != accountKey
+                            ) {
+                                return@launch
+                            }
+                            if (hydrated.chatEntries.isNotEmpty()) {
+                                session.hydrateChatHistory(hydrated.chatEntries)
+                            }
+                            if (hydrated.groupEntries.isNotEmpty()) {
+                                session.hydrateGroupChatHistory(hydrated.groupEntries)
+                            }
+                        }
+                    }
                 }
                 if (st == ConnectionState.DISCONNECTED) {
+                    chatHydrationJob?.cancel()
+                    chatHydrationJob = null
+                    session.clearHistoricalChat()
                     powerAndWifiLocks.releaseHandshakeWakeLock("session_reconnecting")
                     errorRecoveryManager.clearActiveError()
                     val reconnectAlreadyScheduled =
@@ -1641,6 +1672,7 @@ class ViewerHost(
                 val dnd = session.doNotDisturb.value
                 var shouldPlay = false
                 for (e in entries) {
+                    if (e.isHistorical) continue
                     if (e.id <= lastSoundedImId) continue
                     lastSoundedImId = e.id
                     if (e.kind == ChatKind.IM && !e.outgoing && !dnd && (e.fromId == null || e.fromId !in muted)) {
@@ -1685,11 +1717,14 @@ class ViewerHost(
             var lastRecordedChatId = Long.MIN_VALUE
             session.chat.collect { entries ->
                 if (!chatLogsEnabled.value) {
-                    entries.lastOrNull()?.let { lastRecordedChatId = maxOf(lastRecordedChatId, it.id) }
+                    entries.filterNot { it.isHistorical }.lastOrNull()?.let {
+                        lastRecordedChatId = maxOf(lastRecordedChatId, it.id)
+                    }
                     return@collect
                 }
                 val account = activeAccountKey()
                 for (e in entries) {
+                    if (e.isHistorical) continue
                     if (e.id <= lastRecordedChatId) continue
                     lastRecordedChatId = e.id
                     if (e.kind == ChatKind.SYSTEM) continue
@@ -1699,7 +1734,9 @@ class ViewerHost(
                             val partner = if (!e.outgoing) {
                                 e.fromName.ifBlank { "IM" }
                             } else {
-                                e.fromId?.let { session.knownName(it) } ?: "IM"
+                                e.peerName?.takeIf { it.isNotBlank() }
+                                    ?: e.fromId?.let { session.knownName(it) }
+                                    ?: "IM"
                             }
                             "im_$sid" to "IM · $partner"
                         }
@@ -1726,19 +1763,25 @@ class ViewerHost(
         }
         // Persist group chat transcripts into the same per-account app-private log store.
         scope.launch(Dispatchers.IO) {
-            val recordedCounts = HashMap<UUID, Int>()
+            val lastRecordedGroupIds = HashMap<UUID, Long>()
             session.groupChat.collect { byGroup ->
                 if (!chatLogsEnabled.value) {
-                    for ((gid, list) in byGroup) recordedCounts[gid] = list.size
+                    for ((gid, list) in byGroup) {
+                        list.filterNot { it.isHistorical }.maxOfOrNull { it.id }?.let { maxId ->
+                            val prev = lastRecordedGroupIds[gid] ?: Long.MIN_VALUE
+                            lastRecordedGroupIds[gid] = maxOf(prev, maxId)
+                        }
+                    }
                     return@collect
                 }
                 val account = activeAccountKey()
                 for ((gid, list) in byGroup) {
-                    val prev = recordedCounts[gid] ?: 0
-                    if (list.size <= prev) continue
                     val groupName = session.groups.value.firstOrNull { it.id == gid }?.name ?: "Group"
-                    for (idx in prev until list.size) {
-                        val g = list[idx]
+                    for (g in list) {
+                        if (g.isHistorical) continue
+                        val prev = lastRecordedGroupIds[gid] ?: Long.MIN_VALUE
+                        if (g.id <= prev) continue
+                        lastRecordedGroupIds[gid] = g.id
                         chatLogStore.append(
                             account,
                             ChatLogRecord(
@@ -1751,7 +1794,6 @@ class ViewerHost(
                             ),
                         )
                     }
-                    recordedCounts[gid] = list.size
                 }
             }
         }
@@ -4388,7 +4430,10 @@ class ViewerHost(
     }
 
     suspend fun clearChatLogs() = withContext(Dispatchers.IO) {
+        chatHydrationJob?.cancel()
+        chatHydrationJob = null
         chatLogStore.clear(activeAccountKey())
+        session.clearHistoricalChat()
     }
 
     // ---- Built-In Client-Side Animation Overrider (AO) -----------------------------------------

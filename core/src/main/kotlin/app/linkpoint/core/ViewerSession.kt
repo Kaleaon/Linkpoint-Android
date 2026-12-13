@@ -14051,6 +14051,7 @@ class ViewerSession(
             val imCounts = LinkedHashMap<UUID, Int>()
 
             for (entry in chatSnapshot) {
+                if (entry.isHistorical) continue
                 if (entry.outgoing) continue
                 val senderId = entry.fromId
                 if (self != null && senderId == self) continue
@@ -14075,6 +14076,7 @@ class ViewerSession(
                 val cursor = groupChatReadCursorIds[groupId] ?: 0L
                 var count = 0
                 for (entry in entries) {
+                    if (entry.isHistorical) continue
                     if (entry.outgoing) continue
                     val senderId = entry.fromId
                     if (self != null && senderId == self) continue
@@ -16666,6 +16668,7 @@ class ViewerSession(
         resetObjectMetadataState()
         payPriceWaits.values.forEach { it.cancel() }
         payPriceWaits.clear()
+        _chat.update { list -> list.filterNot { it.isHistorical } }
         _groupChat.value = emptyMap()
         _activeGroupSessions.value = emptySet()
         _groupNotices.value = emptyList()
@@ -17810,6 +17813,58 @@ class ViewerSession(
             screenshotId = null,
             message = confirmation,
         )
+    }
+
+    /**
+     * Prepends hydrated historical local/IM entries before any live session entries without
+     * advancing live IDs, incrementing unread counts, or emitting live notifications.
+     * Repeated calls replace previously hydrated entries idempotently.
+     */
+    fun hydrateChatHistory(entries: List<ChatEntry>) {
+        val historical = entries.filter { it.isHistorical && it.id < 0L }
+        _chat.update { current ->
+            val live = current.filterNot { it.isHistorical }
+            historical + live
+        }
+    }
+
+    /**
+     * Prepends hydrated historical group chat entries per group before any live session entries
+     * without starting group sessions, incrementing unread counts, or emitting notifications.
+     * Repeated calls replace previously hydrated entries idempotently.
+     */
+    fun hydrateGroupChatHistory(byGroup: Map<UUID, List<GroupChatEntry>>) {
+        _groupChat.update { current ->
+            val next = LinkedHashMap<UUID, List<GroupChatEntry>>()
+            for ((groupId, existing) in current) {
+                val live = existing.filterNot { it.isHistorical }
+                if (live.isNotEmpty()) {
+                    next[groupId] = live
+                }
+            }
+            for ((groupId, entries) in byGroup) {
+                val historical = entries.filter { it.isHistorical && it.id < 0L }
+                if (historical.isEmpty()) continue
+                val live = next[groupId].orEmpty()
+                next[groupId] = (historical + live).takeLast(MAX_GROUP_CHAT_PER_SESSION)
+            }
+            next
+        }
+    }
+
+    /** Removes all hydrated historical chat and group chat entries while preserving live messages. */
+    fun clearHistoricalChat() {
+        _chat.update { current -> current.filterNot { it.isHistorical } }
+        _groupChat.update { current ->
+            val next = LinkedHashMap<UUID, List<GroupChatEntry>>()
+            for ((groupId, entries) in current) {
+                val live = entries.filterNot { it.isHistorical }
+                if (live.isNotEmpty()) {
+                    next[groupId] = live
+                }
+            }
+            next
+        }
     }
 
     /** Append a user-visible local system message to the chat transcript (e.g. slash command errors). */
