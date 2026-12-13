@@ -1185,7 +1185,6 @@ fun MapScreen(host: ViewerHost) {
                                             )
                                             scope.launch { snack.showSnackbar("Teleporting to $friendDisplayName at $label") }
                                         },
-                                        shape = MaterialTheme.shapes.small,
                                         modifier = Modifier
                                             .weight(1f)
                                             .defaultMinSize(minHeight = 48.dp)
@@ -1207,7 +1206,6 @@ fun MapScreen(host: ViewerHost) {
                                                 // Ignore refresh tap when session is not connected.
                                             }
                                         },
-                                        shape = MaterialTheme.shapes.small,
                                         variant = ThemedButtonVariant.TONAL,
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
