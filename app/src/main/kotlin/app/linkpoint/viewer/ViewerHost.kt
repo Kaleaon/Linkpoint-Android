@@ -1033,6 +1033,17 @@ class ViewerHost(
     ) {
         reconcileForegroundServiceOnForegroundReturn(
             connectionState = session.state.value,
+            serviceRunning = ViewerService.isRunning,
+            onStartService = if (foregroundEligible) {
+                { statusText ->
+                    syncForegroundService(
+                        statusOverride = statusText,
+                        foregroundEligible = true,
+                    )
+                }
+            } else {
+                null
+            },
             onSync = { statusText ->
                 val voiceActive = snapshot.voiceState == VoiceSessionState.CONNECTED ||
                     snapshot.voiceState == VoiceSessionState.CONNECTING
@@ -1056,7 +1067,10 @@ class ViewerHost(
 
     private fun activeGridLabel(): String = (retainedGrid ?: Grid.byKey(prefs.gridKey, customGrids.value)).label
 
-    private fun syncForegroundService(statusOverride: String? = null) {
+    private fun syncForegroundService(
+        statusOverride: String? = null,
+        foregroundEligible: Boolean = appInForeground.value,
+    ) {
         val st = session.state.value
         val vs = session.voice.state.value
         val pa = parcelAudio.state.value
@@ -1100,7 +1114,7 @@ class ViewerHost(
             .putExtra(ViewerService.EXTRA_VOICE_CALL_LABEL, session.voice.activeCallLabel.value)
             .putExtra(ViewerService.EXTRA_MEDIA_ACTIVE, mediaActive)
             .putExtra(ViewerService.EXTRA_NOW_PLAYING, pa.nowPlayingBanner)
-            .putExtra(ViewerService.EXTRA_FOREGROUND_ELIGIBLE, appInForeground.value)
+            .putExtra(ViewerService.EXTRA_FOREGROUND_ELIGIBLE, foregroundEligible)
             .putExtra(ViewerService.EXTRA_MASTER_MUTED, audioSettings.value.masterMuted)
             .apply {
                 if (resolvedStatus != null) {
@@ -5005,18 +5019,27 @@ internal fun bindForegroundLifecycle(
 }
 
 /**
- * Reconciles [ViewerService] foreground service types when returning to the foreground if the
- * session is [ConnectionState.CONNECTED] or [ConnectionState.RECONNECTING].
+ * Reconciles [ViewerService] on foreground return when the session is [ConnectionState.CONNECTING],
+ * [ConnectionState.RECONNECTING], or [ConnectionState.CONNECTED]. If [ViewerService] is not yet
+ * running, invokes [onStartService] before [onSync] so backgrounded sessions recover foreground
+ * service protection immediately on foreground return.
  * Extracted as an internal top-level helper so pure-JVM tests can verify the exact gating.
  */
 internal fun reconcileForegroundServiceOnForegroundReturn(
     connectionState: ConnectionState,
+    serviceRunning: Boolean = ViewerService.isRunning,
+    onStartService: ((statusText: String) -> Unit)? = null,
     onSync: (statusText: String) -> Unit,
 ): Boolean {
-    if (connectionState != ConnectionState.CONNECTED && connectionState != ConnectionState.RECONNECTING) {
-        return false
+    val statusText = when (connectionState) {
+        ConnectionState.CONNECTING -> "Connecting…"
+        ConnectionState.RECONNECTING -> "Reconnecting…"
+        ConnectionState.CONNECTED -> "Connected"
+        ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> return false
     }
-    val statusText = if (connectionState == ConnectionState.RECONNECTING) "Reconnecting…" else "Connected"
+    if (!serviceRunning) {
+        onStartService?.invoke(statusText)
+    }
     onSync(statusText)
     return true
 }
