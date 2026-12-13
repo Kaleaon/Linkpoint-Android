@@ -312,6 +312,43 @@ class WorldInputTest {
     }
 
     @Test
+    fun captureDialogButtonFocusedPassesAllActivationKeysWhileCapturingGamepadButtons() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        var captured: CapturedInput? = null
+
+        controller.captureListener = { captured = it }
+        controller.captureDialogButtonFocused = true
+
+        val activationKeys = listOf(
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_SPACE,
+        )
+        for (keyCode in activationKeys) {
+            assertFalse(
+                "Expected key down for $keyCode to pass through when a capture dialog control is focused",
+                controller.dispatchKeyDirect(keyCode, down = true),
+            )
+            assertFalse(
+                "Expected key up for $keyCode to pass through when a capture dialog control is focused",
+                controller.dispatchKeyDirect(keyCode, down = false),
+            )
+            assertNull("Expected activation key $keyCode not to trigger capture", captured)
+        }
+
+        // Physical gamepad button presses must still capture while a picker chip holds keyboard focus.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true))
+        assertEquals(CapturedInput.Gamepad(KeyEvent.KEYCODE_BUTTON_A), captured)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = false, isGamepad = true))
+
+        captured = null
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_CENTER, down = true, isGamepad = true))
+        assertEquals(CapturedInput.Gamepad(KeyEvent.KEYCODE_DPAD_CENTER), captured)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_CENTER, down = false, isGamepad = true))
+    }
+
+    @Test
     fun rapidNavKeyTapsEmitMovementPulsesAndReturnAxesToZero() {
         val controller = WorldInputController(InputConfig.DEFAULT)
         controller.worldActive = true
