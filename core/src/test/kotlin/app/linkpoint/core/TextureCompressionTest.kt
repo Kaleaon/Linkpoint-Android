@@ -99,12 +99,12 @@ class TextureCompressionTest {
         val dir = Files.createTempDirectory("linkpoint-texcomp-cache").toFile()
         try {
             val id = UUID.randomUUID()
-            val j2kBytes = J2kEncoder.encode(
+            val j2kBytes = J2kEncoder.encodeCodestream(
+                pixels = ByteArray(16 * 16 * 4) { i -> if (i % 4 == 3) 255.toByte() else (i and 0xFF).toByte() },
                 width = 16,
                 height = 16,
                 components = 4,
-                pixels = ByteArray(16 * 16 * 4) { i -> if (i % 4 == 3) 255.toByte() else (i and 0xFF).toByte() },
-            ).bytes
+            )
             val httpCalls = AtomicInteger(0)
             val compressCalls = AtomicInteger(0)
             val countingCompressor = TextureBlockCompressor { rgba, w, h, fmt ->
