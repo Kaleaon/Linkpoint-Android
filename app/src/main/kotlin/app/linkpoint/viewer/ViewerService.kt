@@ -366,23 +366,38 @@ open class ViewerService : Service() {
             nowPlaying = nowPlaying,
         )
 
-        if (!foregroundEligible) {
-            postNotificationInPlace(notification)
-            return
-        }
-
         val sdkInt = currentSdkInt()
         val baseType = computeBaseForegroundServiceType(sdkInt)
-        val requestedType = computeForegroundServiceType(
+        val desiredType = computeForegroundServiceType(
             sdkInt = sdkInt,
             voiceActive = voiceActive,
             hasMicPerm = hasRecordAudioPermission(),
             mediaActive = mediaActive,
             foregroundEligible = true,
         )
+
+        if (!foregroundEligible) {
+            val demotedType = computeBackgroundDemotedForegroundServiceType(
+                sdkInt = sdkInt,
+                currentFgsType = currentFgsType,
+                desiredFgsType = desiredType,
+                baseFgsType = baseType,
+            )
+            if (demotedType != null) {
+                applyForegroundNotification(
+                    notification = notification,
+                    requestedFgsType = demotedType,
+                    baseFgsType = baseType,
+                )
+            } else {
+                postNotificationInPlace(notification)
+            }
+            return
+        }
+
         applyForegroundNotification(
             notification = notification,
-            requestedFgsType = requestedType,
+            requestedFgsType = desiredType,
             baseFgsType = baseType,
         )
     }
@@ -588,6 +603,26 @@ open class ViewerService : Service() {
                 fgsType = fgsType or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             }
             return fgsType
+        }
+
+        /**
+         * Returns the demoted foreground service type mask when a backgrounded update drops
+         * `microphone` or `mediaPlayback` from [currentFgsType] without adding any new type,
+         * or `null` when the notification should be posted in place without calling `startForeground`.
+         */
+        @SuppressLint("InlinedApi")
+        internal fun computeBackgroundDemotedForegroundServiceType(
+            sdkInt: Int,
+            currentFgsType: Int,
+            desiredFgsType: Int,
+            baseFgsType: Int,
+        ): Int? {
+            val demotableMask = (if (sdkInt >= Build.VERSION_CODES.R) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0) or
+                (if (sdkInt >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
+            val demotedType = (currentFgsType and desiredFgsType) or baseFgsType
+            val dropsRestrictedType = ((currentFgsType and demotedType.inv()) and demotableMask) != 0
+            val addsNewType = (demotedType and currentFgsType.inv()) != 0
+            return if (dropsRestrictedType && !addsNewType) demotedType else null
         }
 
         internal fun applyForegroundServiceWithFallback(
@@ -851,18 +886,31 @@ open class ViewerService : Service() {
             voiceConnecting: Boolean? = null,
             voiceMuted: Boolean? = null,
             voiceCallLabel: String? = null,
+            clearStatusText: Boolean = false,
+            clearNowPlaying: Boolean = false,
+            clearVoiceCallLabel: Boolean = false,
         ): Boolean {
             if (!isRunning) return false
             val instance = activeInstance
-            val resolvedStatus = statusText?.takeIf { it.isNotBlank() }
-                ?: instance?.lastStatusText
-                ?: DEFAULT_STATUS
+            val resolvedStatus = when {
+                clearStatusText -> DEFAULT_STATUS
+                statusText != null -> statusText.takeIf { it.isNotBlank() } ?: DEFAULT_STATUS
+                else -> instance?.lastStatusText ?: DEFAULT_STATUS
+            }
             val resolvedVoice = voiceActive ?: instance?.lastVoiceActive ?: false
             val resolvedVoiceConnecting = voiceConnecting ?: instance?.lastVoiceConnecting ?: false
             val resolvedVoiceMuted = voiceMuted ?: instance?.lastVoiceMuted ?: false
-            val resolvedVoiceCallLabel = voiceCallLabel?.takeIf { it.isNotBlank() } ?: instance?.lastVoiceCallLabel
+            val resolvedVoiceCallLabel = when {
+                clearVoiceCallLabel -> null
+                voiceCallLabel != null -> voiceCallLabel.takeIf { it.isNotBlank() }
+                else -> instance?.lastVoiceCallLabel
+            }
             val resolvedMedia = mediaActive ?: instance?.lastMediaActive ?: false
-            val resolvedNowPlaying = nowPlaying?.takeIf { it.isNotBlank() } ?: instance?.lastNowPlaying
+            val resolvedNowPlaying = when {
+                clearNowPlaying -> null
+                nowPlaying != null -> nowPlaying.takeIf { it.isNotBlank() }
+                else -> instance?.lastNowPlaying
+            }
             val resolvedState = connectionState ?: instance?.lastConnectionState ?: ConnectionState.CONNECTED
             val resolvedGrid = gridName?.takeIf { it.isNotBlank() } ?: instance?.lastGridName
             val resolvedRegion = regionName?.takeIf { it.isNotBlank() } ?: instance?.lastRegionName
@@ -913,8 +961,9 @@ open class ViewerService : Service() {
         /**
          * Synchronizes voice and parcel media state with the running [ViewerService].
          * When [foregroundEligible] is `true`, safely promotes/demotes foreground service types on
-         * the active service instance; when backgrounded, updates the notification in place via
-         * [NotificationManager.notify] without calling `startForegroundService`.
+         * the active service instance; when backgrounded, demotes any no-longer-needed microphone
+         * or media playback types on the active instance and otherwise updates the notification in
+         * place via [NotificationManager.notify] without calling `startForegroundService`.
          */
         fun syncMediaAndVoice(
             context: Context,
@@ -956,10 +1005,12 @@ open class ViewerService : Service() {
                 voiceActive = voiceActive,
                 mediaActive = mediaActive,
                 nowPlaying = resolvedNowPlaying,
+                clearNowPlaying = resolvedNowPlaying == null,
                 masterMuted = masterMuted,
                 voiceConnecting = voiceConnecting,
                 voiceMuted = voiceMuted,
                 voiceCallLabel = voiceCallLabel,
+                clearVoiceCallLabel = voiceCallLabel.isNullOrBlank(),
             )
         }
     }

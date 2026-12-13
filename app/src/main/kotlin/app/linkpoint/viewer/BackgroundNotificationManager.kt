@@ -400,20 +400,14 @@ private class AndroidBackgroundNotificationPoster(
     override fun ensureChannelsRegistered() {
         if (channelsRegistered) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        registerBackgroundChannels(
+        registerChannelsAndDeleteLegacy(
+            deleteChannel = { legacyId -> nm.deleteNotificationChannel(legacyId) },
             createChannel = { ch ->
                 val channel = NotificationChannel(ch.channelId, ch.displayName, ch.importance).apply {
                     description = ch.description
                     setShowBadge(ch.showBadge)
                 }
                 nm.createNotificationChannel(channel)
-            },
-            deleteLegacyChannel = { legacyId ->
-                try {
-                    nm.deleteNotificationChannel(legacyId)
-                } catch (_: Exception) {
-                    // Ignore channel deletion failures on restricted OEM ROMs.
-                }
             },
         )
         channelsRegistered = true
@@ -746,27 +740,18 @@ class BackgroundNotificationManager internal constructor(
         syncSummary()
     }
 
-    internal fun onIncomingGroupNotice(notice: GroupNotice) {
+    fun onIncomingGroupNotice(notice: GroupNotice) {
         if (appInForeground.value || session.doNotDisturb.value || !notifyGroupChat.value) return
         val cleanGroup = notice.groupName.trim().takeIf { it.isNotEmpty() && it != "—" }
-            ?: session.groups.value.firstOrNull { it.id == notice.groupId }?.name?.takeIf { it.isNotBlank() }
+            ?: session.groups.value.firstOrNull { it.id == notice.groupId }?.name?.trim()?.takeIf { it.isNotEmpty() }
             ?: "Group"
-        val sender = notice.senderName.trim().ifEmpty { cleanGroup }
-        val noticeText = buildString {
-            val subject = notice.subject.trim()
-            val body = notice.body.trim()
-            if (subject.isNotEmpty()) append("[Notice] ").append(subject)
-            if (body.isNotEmpty()) {
-                if (isNotEmpty()) append(" — ")
-                append(body)
-            }
-            if (isEmpty()) append("[Group Notice]")
-        }
+        val sender = notice.senderName.trim().ifBlank { cleanGroup }
+        val noticeBody = formatGroupNoticeLine(notice)
         val snapshot = store.appendMessage(
             conversationKey = groupChatKey(notice.groupId),
             channel = BackgroundNotificationChannel.GROUP_CHAT,
             title = cleanGroup,
-            lineText = "$sender: $noticeText",
+            lineText = "$sender: $noticeBody",
             timestampMs = notice.timestampMs.takeIf { it > 0L } ?: clock(),
             deepLink = NotificationDeepLink(
                 destination = NotificationDestination.GROUP_CHAT,
@@ -774,7 +759,7 @@ class BackgroundNotificationManager internal constructor(
                 displayName = cleanGroup,
                 showNotices = true,
             ),
-            entryKey = "notice:${notice.id}",
+            entryKey = groupNoticeKey(notice),
         ) ?: return
         poster.postConversation(snapshot)
         syncSummary()
@@ -1009,6 +994,7 @@ class BackgroundNotificationManager internal constructor(
 
     companion object {
         const val GROUP_KEY_MESSAGES = "linkpoint_messages"
+        val LEGACY_CHANNEL_IDS: List<String> = listOf("localChat", "groupChat", "privateIM")
 
         /** Legacy channel IDs from the retired parallel chat notification manager, deleted on registration. */
         val RETIRED_LEGACY_CHANNEL_IDS: List<String> = listOf(
@@ -1019,6 +1005,18 @@ class BackgroundNotificationManager internal constructor(
 
         fun privateImKey(targetId: UUID): String = "im:$targetId"
         fun groupChatKey(groupId: UUID): String = "group:$groupId"
+        internal fun groupNoticeKey(notice: GroupNotice): String = "notice:${notice.id}"
+
+        internal fun formatGroupNoticeLine(notice: GroupNotice): String = buildString {
+            val subject = notice.subject.trim()
+            val body = notice.body.trim().replace('\n', ' ')
+            if (subject.isNotEmpty()) append("[Notice] ").append(subject)
+            if (body.isNotEmpty()) {
+                if (isNotEmpty()) append(" — ")
+                append(body)
+            }
+            if (isEmpty()) append("[Group Notice]")
+        }
 
         internal fun offerAlertKey(offer: PendingOffer): String = "offer:${offer.id}"
 
@@ -1104,5 +1102,21 @@ internal fun registerBackgroundChannels(
     }
     for (legacyId in BackgroundNotificationManager.RETIRED_LEGACY_CHANNEL_IDS) {
         deleteLegacyChannel(legacyId)
+    }
+}
+
+internal fun registerChannelsAndDeleteLegacy(
+    deleteChannel: (String) -> Unit,
+    createChannel: (BackgroundNotificationChannel) -> Unit,
+) {
+    for (legacyId in BackgroundNotificationManager.LEGACY_CHANNEL_IDS) {
+        try {
+            deleteChannel(legacyId)
+        } catch (_: Exception) {
+            // Ignore OEM NotificationManager failures when cleaning up orphaned legacy channels.
+        }
+    }
+    for (ch in BackgroundNotificationChannel.entries) {
+        createChannel(ch)
     }
 }

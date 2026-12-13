@@ -5,12 +5,12 @@ import android.os.Build
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
-import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Unit tests for Lumiya-style foreground service (`FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING`),
@@ -297,6 +297,54 @@ class ForegroundServicePersistenceTest {
         manager.releaseAll()
         assertFalse(manager.isWifiLockHeld)
         assertFalse(manager.isWakeLockHeld)
+    }
+
+    @Test
+    fun powerAndWifiLockManagerReferenceCountsOverlappingNetworkHandoverCallers() = runBlocking {
+        class FakeWakeLock : WakeLockHandle {
+            override var isHeld: Boolean = false
+            var acquireCalls = 0
+            var releaseCalls = 0
+            override fun acquire(timeoutMs: Long) {
+                isHeld = true
+                acquireCalls++
+            }
+            override fun release() {
+                isHeld = false
+                releaseCalls++
+            }
+        }
+
+        val fakeWake = FakeWakeLock()
+        val manager = PowerAndWifiLockManager(
+            wifiLockFactory = { null },
+            wakeLockFactory = { fakeWake },
+        )
+
+        // Two overlapping network_handover callers acquire the same reason.
+        manager.acquireHandshakeWakeLock("network_handover")
+        manager.acquireHandshakeWakeLock("network_handover")
+        assertTrue(manager.isWakeLockHeld)
+        assertEquals(setOf("network_handover"), manager.activeWakeLockReasons)
+        assertEquals(2, fakeWake.acquireCalls)
+        assertEquals(0, fakeWake.releaseCalls)
+
+        // First caller finishes: wake lock MUST remain held for the second caller.
+        manager.releaseHandshakeWakeLock("network_handover")
+        assertTrue(manager.isWakeLockHeld)
+        assertEquals(setOf("network_handover"), manager.activeWakeLockReasons)
+        assertEquals(0, fakeWake.releaseCalls)
+
+        // Final caller finishes: wake lock releases cleanly.
+        manager.releaseHandshakeWakeLock("network_handover")
+        assertFalse(manager.isWakeLockHeld)
+        assertTrue(manager.activeWakeLockReasons.isEmpty())
+        assertEquals(1, fakeWake.releaseCalls)
+
+        // Extra release does not underflow or throw.
+        manager.releaseHandshakeWakeLock("network_handover")
+        assertFalse(manager.isWakeLockHeld)
+        assertEquals(1, fakeWake.releaseCalls)
     }
 
     @Test

@@ -21,6 +21,8 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.UdpAssetUploader
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.SceneStore
@@ -29,10 +31,12 @@ import app.linkpoint.core.scene.VisualParams
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -101,6 +105,58 @@ class AppearanceBakeCoordinatorTest {
             delay(15)
         }
         throw AssertionError("Timed out waiting for condition")
+    }
+
+    /**
+     * Answers a single UDP `AssetUploadRequest` (inline or outbound Xfer) on [sim] with
+     * `AssetUploadComplete` using the protocol-derived asset ID `MD5(txId || secureSessionId)`.
+     */
+    private fun launchUdpUploadResponder(
+        sim: FakeSim,
+        scope: CoroutineScope,
+        secureSessionId: UUID = Messages.NULL_UUID,
+        xferId: Long = 0x51500001L,
+    ): Job = scope.launch {
+        val uploadReq = eventually { sim.packets.firstOrNull { it.first == Msg.AssetUploadRequest } }
+        val r = WireReader(uploadReq.second)
+        val txId = r.uuid()
+        val assetType = r.u8()
+        r.bool() // tempfile
+        r.bool() // storeLocal
+        val inlineData = r.bin2()
+        val derivedAssetId = UdpAssetUploader.deriveAssetId(txId, secureSessionId)
+        if (inlineData.isEmpty()) {
+            val reqXfer = WireWriter()
+                .u64(xferId)
+                .str1("")
+                .u8(0)
+                .bool(false)
+                .bool(false)
+                .uuid(derivedAssetId)
+                .s16(assetType)
+                .toByteArray()
+            sim.inject(Outgoing(Msg.RequestXfer, reqXfer, true))
+
+            var seenChunks = 0
+            while (true) {
+                val pkt = eventually {
+                    sim.packets.filter { it.first == Msg.SendXferPacket }.getOrNull(seenChunks)
+                }
+                seenChunks++
+                val pr = WireReader(pkt.second)
+                val id = pr.u64()
+                val packetNum = pr.u32().toInt()
+                pr.bin2() // chunk data
+                sim.inject(Outgoing(Msg.ConfirmXferPacket, WireWriter().u64(id).u32(packetNum.toLong() and 0xFFFFFFFFL).toByteArray(), true))
+                if ((packetNum and 0x80000000.toInt()) != 0) break
+            }
+        }
+        val complete = WireWriter()
+            .uuid(derivedAssetId)
+            .u8(assetType)
+            .bool(true)
+            .toByteArray()
+        sim.inject(Outgoing(Msg.AssetUploadComplete, complete, true))
     }
 
     /**
@@ -1099,7 +1155,6 @@ class AppearanceBakeCoordinatorTest {
                             mapOf(
                                 "FetchInventoryDescendents2" to "http://sim.test/inv",
                                 "InventoryAPIv3" to "http://sim.test/ais",
-                                "UpdateAgentInventory" to "http://sim.test/update-agent-inv",
                                 "NewFileAgentInventory" to "http://sim.test/new-file-agent-inv",
                                 "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance",
                                 "SimulatorFeatures" to mapOf("CentralBakeVersion" to 1),
@@ -1168,16 +1223,6 @@ class AppearanceBakeCoordinatorTest {
                             ).toByteArray(),
                         )
                     }
-
-                    url == "http://sim.test/update-agent-inv" -> HttpResponse(
-                        200,
-                        Llsd.toXml(mapOf("state" to "upload", "uploader" to "http://sim.test/upload-shape")).toByteArray(),
-                    )
-
-                    url == "http://sim.test/upload-shape" -> HttpResponse(
-                        200,
-                        Llsd.toXml(mapOf("state" to "complete", "new_asset" to createdShapeAssetId)).toByteArray(),
-                    )
 
                     url == "http://sim.test/new-file-agent-inv" -> HttpResponse(
                         200,
@@ -1248,10 +1293,13 @@ class AppearanceBakeCoordinatorTest {
 
                 // 1. saveWornShapeAs -> 1 bake
                 bakePosts.clear()
+                sim.packets.clear()
+                val shapeUploadResponder = launchUdpUploadResponder(sim, scope)
                 val shapeResult = session.saveWornShapeAs(
                     name = "Unified Shape",
                     visualParams = VisualParams.defaultParams(),
                 )
+                shapeUploadResponder.join()
                 assertTrue("saveWornShapeAs must succeed: $shapeResult", shapeResult is ShapeSaveResult.Success)
                 eventually { bakePosts.takeIf { it.isNotEmpty() } }
                 delay(80)
@@ -1420,7 +1468,10 @@ class AppearanceBakeCoordinatorTest {
 
                 // 3. saveAndSyncShape() falls back to legacy UDP AgentSetAppearance
                 sim.received.clear()
+                sim.packets.clear()
+                val shapeUploadResponder = launchUdpUploadResponder(sim, scope)
                 val shapeOk = session.saveAndSyncShape(VisualParams.defaultParams())
+                shapeUploadResponder.join()
                 assertTrue(shapeOk)
                 eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
                 assertTrue(session.appearanceSyncState.value is AppearanceSyncState.Succeeded)

@@ -17,25 +17,30 @@ import kotlin.math.max
 /**
  * Standard Second Life / OpenSim legacy baked texture channels (`EBakedTextureIndex`).
  *
- * Each layer maps an `AgentCachedTexture` / `WearableData` index (`0..5`) to its avatar
+ * Each layer maps an `AgentCachedTexture` / `WearableData` index (`0..10`) to its avatar
  * `TextureEntry` baked face slot and the ordered list of [WearableType]s that composite onto it.
  */
 enum class BakedTextureLayer(
     val bakeIndex: Int,
     val textureEntrySlot: Int,
     val contributingWearables: List<WearableType>,
-    val textureSlots: List<Int>,
     val baseRgba: IntArray,
+    val isBomOnly: Boolean = false,
 ) {
     HEAD(
-        bakeIndex = 0,
+        bakeIndex = AvatarTextureSlots.BAKED_HEAD,
         textureEntrySlot = AvatarTextureSlots.HEAD_BAKED,
-        contributingWearables = listOf(WearableType.SKIN, WearableType.HAIR, WearableType.TATTOO, WearableType.UNIVERSAL, WearableType.ALPHA),
-        textureSlots = listOf(AvatarTextureSlots.HEAD_BODYPAINT, 25, 22), // head bodypaint, head tattoo, head alpha
+        contributingWearables = listOf(
+            WearableType.SKIN,
+            WearableType.HAIR,
+            WearableType.TATTOO,
+            WearableType.UNIVERSAL,
+            WearableType.ALPHA,
+        ),
         baseRgba = intArrayOf(224, 184, 152, 255),
     ),
     UPPER(
-        bakeIndex = 1,
+        bakeIndex = AvatarTextureSlots.BAKED_UPPER,
         textureEntrySlot = AvatarTextureSlots.UPPER_BAKED,
         contributingWearables = listOf(
             WearableType.SKIN,
@@ -47,11 +52,10 @@ enum class BakedTextureLayer(
             WearableType.JACKET,
             WearableType.ALPHA,
         ),
-        textureSlots = listOf(AvatarTextureSlots.UPPER_BODYPAINT, 26, 17, 16, AvatarTextureSlots.UPPER_SHIRT, 14, 21),
         baseRgba = intArrayOf(224, 184, 152, 255),
     ),
     LOWER(
-        bakeIndex = 2,
+        bakeIndex = AvatarTextureSlots.BAKED_LOWER,
         textureEntrySlot = AvatarTextureSlots.LOWER_BAKED,
         contributingWearables = listOf(
             WearableType.SKIN,
@@ -64,31 +68,81 @@ enum class BakedTextureLayer(
             WearableType.JACKET,
             WearableType.ALPHA,
         ),
-        textureSlots = listOf(AvatarTextureSlots.LOWER_BODYPAINT, 27, 18, 13, 7, AvatarTextureSlots.LOWER_PANTS, 15, 20),
         baseRgba = intArrayOf(224, 184, 152, 255),
     ),
     EYES(
-        bakeIndex = 3,
+        bakeIndex = AvatarTextureSlots.BAKED_EYES,
         textureEntrySlot = AvatarTextureSlots.EYES_BAKED,
-        contributingWearables = listOf(WearableType.EYES, WearableType.ALPHA),
-        textureSlots = listOf(AvatarTextureSlots.EYES_IRIS, 23),
+        contributingWearables = listOf(
+            WearableType.EYES,
+            WearableType.UNIVERSAL,
+            WearableType.ALPHA,
+        ),
         baseRgba = intArrayOf(120, 150, 180, 255),
     ),
     SKIRT(
-        bakeIndex = 4,
+        bakeIndex = AvatarTextureSlots.BAKED_SKIRT,
         textureEntrySlot = AvatarTextureSlots.SKIRT_BAKED,
-        contributingWearables = listOf(WearableType.SKIRT),
-        textureSlots = listOf(AvatarTextureSlots.SKIRT),
+        contributingWearables = listOf(
+            WearableType.SKIRT,
+            WearableType.UNIVERSAL,
+        ),
         baseRgba = intArrayOf(0, 0, 0, 0),
     ),
     HAIR(
-        bakeIndex = 5,
+        bakeIndex = AvatarTextureSlots.BAKED_HAIR,
         textureEntrySlot = AvatarTextureSlots.HAIR_BAKED,
-        contributingWearables = listOf(WearableType.HAIR, WearableType.ALPHA),
-        textureSlots = listOf(AvatarTextureSlots.HAIR, 24),
+        contributingWearables = listOf(
+            WearableType.HAIR,
+            WearableType.UNIVERSAL,
+            WearableType.ALPHA,
+        ),
         baseRgba = intArrayOf(96, 72, 52, 255),
     ),
+    LEFTARM(
+        bakeIndex = AvatarTextureSlots.BAKED_LEFTARM,
+        textureEntrySlot = AvatarTextureSlots.LEFTARM_BAKED,
+        contributingWearables = listOf(WearableType.UNIVERSAL),
+        baseRgba = intArrayOf(0, 0, 0, 0),
+        isBomOnly = true,
+    ),
+    LEFTLEG(
+        bakeIndex = AvatarTextureSlots.BAKED_LEFTLEG,
+        textureEntrySlot = AvatarTextureSlots.LEFTLEG_BAKED,
+        contributingWearables = listOf(WearableType.UNIVERSAL),
+        baseRgba = intArrayOf(0, 0, 0, 0),
+        isBomOnly = true,
+    ),
+    AUX1(
+        bakeIndex = AvatarTextureSlots.BAKED_AUX1,
+        textureEntrySlot = AvatarTextureSlots.AUX1_BAKED,
+        contributingWearables = listOf(WearableType.UNIVERSAL),
+        baseRgba = intArrayOf(0, 0, 0, 0),
+        isBomOnly = true,
+    ),
+    AUX2(
+        bakeIndex = AvatarTextureSlots.BAKED_AUX2,
+        textureEntrySlot = AvatarTextureSlots.AUX2_BAKED,
+        contributingWearables = listOf(WearableType.UNIVERSAL),
+        baseRgba = intArrayOf(0, 0, 0, 0),
+        isBomOnly = true,
+    ),
+    AUX3(
+        bakeIndex = AvatarTextureSlots.BAKED_AUX3,
+        textureEntrySlot = AvatarTextureSlots.AUX3_BAKED,
+        contributingWearables = listOf(WearableType.UNIVERSAL),
+        baseRgba = intArrayOf(0, 0, 0, 0),
+        isBomOnly = true,
+    ),
     ;
+
+    /** Ordered `ETextureIndex` slots contributing to this baked channel, derived from [AvatarTextureSlots]. */
+    val textureSlots: List<Int> = contributingWearables.flatMap { wType ->
+        AvatarTextureSlots.wearableSlotsFor(bakeIndex, wType).map { it.teIndex }
+    }
+
+    /** Canonical slot entries belonging to both this baked channel and [wearableType]. */
+    fun textureSlotsFor(wearableType: WearableType): List<AvatarTextureSlots.WearableSlotEntry> = AvatarTextureSlots.wearableSlotsFor(bakeIndex, wearableType)
 
     companion object {
         fun fromBakeIndex(index: Int): BakedTextureLayer? = entries.firstOrNull { it.bakeIndex == index }
@@ -303,6 +357,8 @@ object WearableAssetSerializer {
 
 /** Deterministic cache hash computation for legacy `AgentCachedTexture` / `AgentSetAppearance.WearableData`. */
 object LegacyBakeHasher {
+    const val HASH_VERSION_PREFIX = "linkpoint-legacy-bake-v2"
+
     /**
      * Compute a deterministic 128-bit UUID cache hash for [layer] from the active [wearables]
      * and [visualParams]. Identical wearable sets produce identical cache hashes so legacy
@@ -314,7 +370,7 @@ object LegacyBakeHasher {
         visualParams: ByteArray,
     ): UUID {
         val md = MessageDigest.getInstance("MD5")
-        md.update("linkpoint-legacy-bake-v1".toByteArray(Charsets.UTF_8))
+        md.update(HASH_VERSION_PREFIX.toByteArray(Charsets.UTF_8))
         md.update(layer.bakeIndex.toByte())
         for (type in layer.contributingWearables) {
             for (worn in wearables[type].orEmpty()) {
@@ -356,7 +412,36 @@ object AvatarLayerCompositor {
     data class LayerInput(
         val image: J2kImage,
         val isAlphaMask: Boolean = false,
+        val tintR: Float = 1f,
+        val tintG: Float = 1f,
+        val tintB: Float = 1f,
     )
+
+    /**
+     * Extract normalized RGB tint multipliers (`0f..1f`) for [wearableType] from parsed `LLWearable`
+     * [parameters], matching `VisualParams` clothing/tattoo/universal tint slider IDs.
+     */
+    fun extractWearableTint(wearableType: WearableType, parameters: Map<Int, Float>): Triple<Float, Float, Float> {
+        val ids = when (wearableType) {
+            WearableType.SHIRT -> Triple(800, 801, 802)
+            WearableType.PANTS -> Triple(805, 806, 807)
+            WearableType.SHOES -> Triple(808, 809, 810)
+            WearableType.SOCKS -> Triple(811, 812, 813)
+            WearableType.JACKET -> Triple(814, 815, 816)
+            WearableType.GLOVES -> Triple(817, 818, 819)
+            WearableType.UNDERSHIRT -> Triple(820, 821, 822)
+            WearableType.UNDERPANTS -> Triple(823, 824, 825)
+            WearableType.SKIRT -> Triple(826, 827, 828)
+            WearableType.TATTOO -> Triple(1071, 1072, 1073)
+            WearableType.UNIVERSAL -> Triple(1200, 1201, 1202)
+            else -> return Triple(1f, 1f, 1f)
+        }
+        fun channel(id: Int): Float {
+            val value = parameters[id] ?: return 1f
+            return if (value.isFinite()) value.coerceIn(0f, 1f) else 1f
+        }
+        return Triple(channel(ids.first), channel(ids.second), channel(ids.third))
+    }
 
     /**
      * Composite [inputs] in order onto a bounded `size x size` RGBA canvas for [layer]
@@ -402,29 +487,58 @@ object AvatarLayerCompositor {
         for (input in inputs) {
             val img = input.image
             if (img.width <= 0 || img.height <= 0 || img.components !in 1..4) continue
-            blendImage(canvas, size, img, input.isAlphaMask)
+            blendImage(
+                dst = canvas,
+                dstSize = size,
+                src = img,
+                isAlphaMask = input.isAlphaMask,
+                tintR = input.tintR,
+                tintG = input.tintG,
+                tintB = input.tintB,
+            )
         }
         return canvas
     }
 
-    /** Choose J2K discard levels so decoded wearable textures stay near [targetSize] and bound RAM. */
-    fun decodeBounded(j2kBytes: ByteArray, targetSize: Int = DEFAULT_BAKE_SIZE): J2kImage? = runCatching {
-        val full = J2kDecoder.decode(j2kBytes, discardLevels = 0)
-        if (max(full.width, full.height) <= targetSize * 2) return@runCatching full
-        var discard = 0
-        var dim = max(full.width, full.height)
-        while (dim > targetSize * 2 && discard < 4) {
-            dim = (dim + 1) / 2
-            discard++
+    /** Choose J2K discard levels from the SIZ header so decoded wearable textures stay near [targetSize] in a single decode pass. */
+    fun decodeBounded(
+        j2kBytes: ByteArray,
+        targetSize: Int = DEFAULT_BAKE_SIZE,
+        decoder: (ByteArray, Int) -> J2kImage = J2kDecoder::decode,
+    ): J2kImage? = runCatching {
+        val safeTarget = targetSize.coerceAtLeast(1)
+        val dims = J2kDecoder.probeDimensions(j2kBytes)
+        val discard = if (dims != null) {
+            var d = 0
+            var dim = max(dims.first, dims.second)
+            while (dim > safeTarget * 2 && d < 4) {
+                dim = (dim + 1) / 2
+                d++
+            }
+            d
+        } else {
+            0
         }
-        if (discard > 0) runCatching { J2kDecoder.decode(j2kBytes, discardLevels = discard) }.getOrDefault(full) else full
+        decoder(j2kBytes, discard)
     }.getOrNull()
 
-    private fun blendImage(dst: ByteArray, dstSize: Int, src: J2kImage, isAlphaMask: Boolean) {
+    private fun blendImage(
+        dst: ByteArray,
+        dstSize: Int,
+        src: J2kImage,
+        isAlphaMask: Boolean,
+        tintR: Float,
+        tintG: Float,
+        tintB: Float,
+    ) {
         val sw = src.width
         val sh = src.height
         val sc = src.components
         val sData = src.data
+        val tr = if (tintR.isFinite()) tintR.coerceIn(0f, 1f) else 1f
+        val tg = if (tintG.isFinite()) tintG.coerceIn(0f, 1f) else 1f
+        val tb = if (tintB.isFinite()) tintB.coerceIn(0f, 1f) else 1f
+        val applyTint = !isAlphaMask && (tr != 1f || tg != 1f || tb != 1f)
         for (y in 0 until dstSize) {
             val sy = (y * sh) / dstSize
             val dstRow = y * dstSize * 4
@@ -432,9 +546,9 @@ object AvatarLayerCompositor {
             for (x in 0 until dstSize) {
                 val sx = (x * sw) / dstSize
                 val sIdx = (srcRow + sx) * sc
-                val sr: Int
-                val sg: Int
-                val sb: Int
+                var sr: Int
+                var sg: Int
+                var sb: Int
                 val sa: Int
                 when (sc) {
                     1 -> {
@@ -442,7 +556,7 @@ object AvatarLayerCompositor {
                         sr = g
                         sg = g
                         sb = g
-                        sa = 255
+                        sa = if (isAlphaMask) g else 255
                     }
 
                     2 -> {
@@ -466,6 +580,11 @@ object AvatarLayerCompositor {
                         sb = sData[sIdx + 2].toInt() and 0xFF
                         sa = sData[sIdx + 3].toInt() and 0xFF
                     }
+                }
+                if (applyTint) {
+                    sr = (sr * tr + 0.5f).toInt().coerceIn(0, 255)
+                    sg = (sg * tg + 0.5f).toInt().coerceIn(0, 255)
+                    sb = (sb * tb + 0.5f).toInt().coerceIn(0, 255)
                 }
                 val dIdx = dstRow + x * 4
                 if (isAlphaMask) {
@@ -509,7 +628,7 @@ object AvatarLayerCompositor {
         val faces = LinkedHashMap<Int, FaceAppearance>()
         for (layer in BakedTextureLayer.entries) {
             val texId = bakedByIndex[layer.bakeIndex]
-                ?: if (layer == BakedTextureLayer.SKIRT && !hasSkirt) AvatarTextureSlots.IMG_INVISIBLE else null
+                ?: if ((layer == BakedTextureLayer.SKIRT && !hasSkirt) || layer.isBomOnly) AvatarTextureSlots.IMG_INVISIBLE else null
             if (texId != null && texId != Messages.NULL_UUID) {
                 faces[layer.textureEntrySlot] = defaultFace.copy(textureId = texId)
             }

@@ -1,20 +1,19 @@
 package app.linkpoint.core.net
 
+import kotlinx.coroutines.Dispatchers
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
-import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.MalformedURLException
-import java.net.ProtocolException
 import java.net.Socket
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.URL
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
-import kotlinx.coroutines.Dispatchers
 
 /**
  * Computes the effective response body byte cap for an HTTP [status] and caller [maxResponseBytes].
@@ -28,8 +27,8 @@ fun effectiveResponseCap(status: Int, maxResponseBytes: Int): Int {
 
 /**
  * Reads at most [maxBytes] bytes from [stream] in 8 KiB chunks without pre-allocating untrusted
- * [declaredLength] buffers. Throws [IOException] if [declaredLength] or the streamed byte count
- * exceeds [maxBytes].
+ * [declaredLength] buffers. Throws [HttpResponseTooLargeException] if [declaredLength] or the
+ * streamed byte count exceeds [maxBytes].
  */
 fun readBoundedBytes(
     stream: InputStream,
@@ -38,7 +37,7 @@ fun readBoundedBytes(
 ): ByteArray {
     require(maxBytes >= 0) { "maxBytes must be non-negative: $maxBytes" }
     if (declaredLength > maxBytes.toLong()) {
-        throw IOException("HTTP response body length $declaredLength exceeds limit of $maxBytes bytes")
+        throw HttpResponseTooLargeException(maxBytes = maxBytes, declaredLength = declaredLength)
     }
     val initialCapacity = if (declaredLength > 0L) {
         minOf(declaredLength, 65_536L).toInt()
@@ -53,7 +52,7 @@ fun readBoundedBytes(
         if (read == -1) break
         total += read
         if (total > maxBytes.toLong()) {
-            throw IOException("HTTP response body exceeded limit of $maxBytes bytes")
+            throw HttpResponseTooLargeException(maxBytes = maxBytes)
         }
         out.write(buf, 0, read)
     }
@@ -69,8 +68,7 @@ class HttpResponse(
     val ok: Boolean get() = status in 200..299
 
     /** Case-insensitive header lookup. */
-    fun header(name: String): String? =
-        headers[name] ?: headers[name.lowercase()] ?: headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+    fun header(name: String): String? = headers[name] ?: headers[name.lowercase()] ?: headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
 }
 
 /** HTTP failure carrying the server status code so callers can distinguish permanent 4xx from transient errors. */
@@ -79,6 +77,21 @@ class HttpStatusException(val status: Int, message: String) : IOException(messag
     val isPermanentClientError: Boolean
         get() = status in 400..499 && status != 408 && status != 429
 }
+
+/**
+ * HTTP failure indicating the server's response body exceeded the caller's configured byte cap.
+ * Subclasses [IOException] so generic transport catchers remain compatible while callers such as
+ * login and capability fetchers can translate oversized replies into structured errors.
+ */
+class HttpResponseTooLargeException(
+    val maxBytes: Int,
+    val declaredLength: Long = -1L,
+    message: String = if (declaredLength > maxBytes.toLong()) {
+        "HTTP response body length $declaredLength exceeds limit of $maxBytes bytes"
+    } else {
+        "HTTP response body exceeded limit of $maxBytes bytes"
+    },
+) : IOException(message)
 
 /** Minimal HTTP surface the viewer needs; a fake is used in tests. */
 interface Http {
@@ -207,96 +220,29 @@ class UrlConnectionHttp @JvmOverloads constructor(
             cont.resumeWith(Result.failure(IllegalArgumentException("URL must not contain userinfo")))
             return@suspendCancellableCoroutine
         }
-        val activeConn = java.util.concurrent.atomic.AtomicReference<HttpURLConnection?>(null)
         val activeSocket = java.util.concurrent.atomic.AtomicReference<Socket?>(null)
         cont.invokeOnCancellation {
             val _ = runCatching { activeSocket.getAndSet(null)?.close() }
-            val conn = activeConn.getAndSet(null)
-            if (conn != null) {
-                // HttpURLConnection.disconnect() synchronizes on `this`, which can be held by
-                // getResponseCode() until readTimeout; run off-thread so cancellation never stalls.
-                Dispatchers.IO.dispatch(kotlin.coroutines.EmptyCoroutineContext) {
-                    val _ = runCatching { conn.disconnect() }
-                }
-            }
         }
         Dispatchers.IO.dispatch(kotlin.coroutines.EmptyCoroutineContext) {
             if (!cont.isActive) return@dispatch
-            var conn: HttpURLConnection? = null
             var currentUri = initialUri
             var currentUrl = u
             var currentMethod = upperMethod
             var currentBody = body
             var currentContentType = contentType
             var currentHeaders = headers
+            var currentAddresses: List<InetAddress>? = null
             var redirects = 0
             try {
                 while (true) {
                     if (!cont.isActive) return@dispatch
-                    endpointPolicy.resolveAndValidate(currentUri.host ?: currentUrl.host)
-                    conn = (currentUrl.openConnection() as HttpURLConnection).also { activeConn.set(it) }
-                    if (!cont.isActive) return@dispatch
-                    conn.requestMethod = currentMethod
-                    conn.connectTimeout = timeoutMs
-                    conn.readTimeout = timeoutMs
-                    conn.instanceFollowRedirects = false
-                    for ((k, v) in currentHeaders) conn.setRequestProperty(k, v)
-                    if (currentBody != null) {
-                        conn.doOutput = true
-                        conn.setRequestProperty("Content-Type", currentContentType ?: "application/octet-stream")
-                        conn.outputStream.use { it.write(currentBody) }
-                    }
-                    val status = conn.responseCode
-                    if (status in REDIRECT_STATUSES) {
-                        val location = conn.getHeaderField("Location")
-                        if (!location.isNullOrBlank()) {
-                            if (redirects >= MAX_REDIRECTS) {
-                                throw IOException("Too many HTTP redirects (max $MAX_REDIRECTS)")
-                            }
-                            val (nextUri, _) = endpointPolicy.validateRedirectHop(currentMethod, currentUri, location)
-                            activeConn.set(null)
-                            val _ = runCatching { conn.disconnect() }
-                            conn = null
-                            if (!nextUri.host.equals(currentUri.host, ignoreCase = true)) {
-                                currentHeaders = currentHeaders.filterKeys { k ->
-                                    !k.equals("Authorization", ignoreCase = true) && !k.equals("Cookie", ignoreCase = true)
-                                }
-                            }
-                            if (status == 303 || ((status == 301 || status == 302) && currentMethod == "POST")) {
-                                currentMethod = "GET"
-                                currentBody = null
-                                currentContentType = null
-                            }
-                            currentUri = nextUri
-                            currentUrl = nextUri.toURL()
-                            redirects++
-                            continue
-                        }
-                    }
-                    val effectiveCap = effectiveResponseCap(status, maxResponseBytes)
-                    val declaredLength = conn.contentLengthLong
-                    if (currentMethod != "HEAD" && declaredLength > effectiveCap.toLong()) {
-                        throw IOException("HTTP response body length $declaredLength exceeds limit of $effectiveCap bytes")
-                    }
-                    val stream = if (status >= 400) conn.errorStream else conn.inputStream
-                    val respBytes = stream?.use { readBoundedBytes(it, declaredLength, effectiveCap) } ?: ByteArray(0)
-                    val respHeaders = LinkedHashMap<String, String>()
-                    conn.headerFields?.forEach { (k, values) ->
-                        if (!k.isNullOrBlank() && !values.isNullOrEmpty()) {
-                            respHeaders[k.lowercase()] = values.last()
-                        }
-                    }
-                    val response = HttpResponse(status, respBytes, respHeaders)
-                    if (cont.isActive) cont.resumeWith(Result.success(response))
-                    break
-                }
-            } catch (_: ProtocolException) {
-                activeConn.set(null)
-                val _ = runCatching { conn?.disconnect() }
-                if (!cont.isActive) return@dispatch
-                try {
-                    val response = rawSocketRequest(
+                    val validatedAddresses = currentAddresses
+                        ?: endpointPolicy.resolveAndValidate(currentUri.host ?: currentUrl.host)
+                    val hopResult = pinnedSocketRequest(
+                        uri = currentUri,
                         u = currentUrl,
+                        validatedAddresses = validatedAddresses,
                         method = currentMethod,
                         body = currentBody,
                         contentType = currentContentType,
@@ -305,25 +251,55 @@ class UrlConnectionHttp @JvmOverloads constructor(
                         maxResponseBytes = maxResponseBytes,
                         activeSocket = activeSocket,
                     ) { cont.isActive }
-                    if (cont.isActive) cont.resumeWith(Result.success(response))
-                } catch (t: Throwable) {
-                    if (cont.isActive) cont.resumeWith(Result.failure(t))
+                    when (hopResult) {
+                        is HopResult.Redirect -> {
+                            if (redirects >= MAX_REDIRECTS) {
+                                throw IOException("Too many HTTP redirects (max $MAX_REDIRECTS)")
+                            }
+                            val (nextUri, nextAddresses) = endpointPolicy.validateRedirectHop(
+                                currentMethod,
+                                currentUri,
+                                hopResult.location,
+                            )
+                            if (!nextUri.host.equals(currentUri.host, ignoreCase = true)) {
+                                currentHeaders = currentHeaders.filterKeys { k ->
+                                    !k.equals("Authorization", ignoreCase = true) && !k.equals("Cookie", ignoreCase = true)
+                                }
+                            }
+                            if (hopResult.status == 303 || ((hopResult.status == 301 || hopResult.status == 302) && currentMethod == "POST")) {
+                                currentMethod = "GET"
+                                currentBody = null
+                                currentContentType = null
+                            }
+                            currentUri = nextUri
+                            currentUrl = nextUri.toURL()
+                            currentAddresses = nextAddresses
+                            redirects++
+                        }
+
+                        is HopResult.Final -> {
+                            if (cont.isActive) cont.resumeWith(Result.success(hopResult.response))
+                            break
+                        }
+                    }
                 }
             } catch (t: Throwable) {
                 if (cont.isActive) cont.resumeWith(Result.failure(t))
             } finally {
-                activeConn.set(null)
-                val _ = runCatching { conn?.disconnect() }
+                val _ = runCatching { activeSocket.getAndSet(null)?.close() }
             }
         }
     }
 
     /**
-     * Executes HTTP/1.1 verbs rejected by [HttpURLConnection] (such as AISv3 `PATCH`, `MOVE`, `COPY`)
-     * directly over TCP/TLS so pure-JVM tests and fallback callers work without extra dependencies.
+     * Executes an HTTP/1.1 request directly over TCP/TLS pinned to [validatedAddresses], preventing
+     * DNS rebinding between [EndpointPolicy] validation and socket connection while supporting all
+     * HTTP/WebDAV verbs (`GET`, `POST`, `PUT`, `DELETE`, `HEAD`, `PATCH`, `MOVE`, `COPY`).
      */
-    private fun rawSocketRequest(
+    private fun pinnedSocketRequest(
+        uri: URI,
         u: URL,
+        validatedAddresses: List<InetAddress>,
         method: String,
         body: ByteArray?,
         contentType: String?,
@@ -332,22 +308,50 @@ class UrlConnectionHttp @JvmOverloads constructor(
         maxResponseBytes: Int,
         activeSocket: java.util.concurrent.atomic.AtomicReference<Socket?>? = null,
         isActive: () -> Boolean = { true },
-    ): HttpResponse {
+    ): HopResult {
         val isHttps = u.protocol.equals("https", ignoreCase = true)
-        val port = if (u.port != -1) u.port else if (isHttps) 443 else 80
-        val validatedAddress = endpointPolicy.resolveAndValidate(u.host).first()
+        val port = if (u.port != -1) {
+            u.port
+        } else if (isHttps) {
+            443
+        } else {
+            80
+        }
+        val rawHost = uri.host ?: u.host
+        val peerHost = rawHost.trim().removeSurrounding("[", "]")
         val pathAndQuery = buildString {
             append(u.path.ifEmpty { "/" })
             if (!u.query.isNullOrEmpty()) append('?').append(u.query)
         }
-        val hostHeader = if ((isHttps && port == 443) || (!isHttps && port == 80)) u.host else "${u.host}:$port"
-        val rawSocket = Socket()
-        activeSocket?.set(rawSocket)
+        val hostHeader = formatHostHeader(rawHost, port, isHttps)
+
+        var lastConnectException: IOException? = null
+        var connectedRawSocket: Socket? = null
+        for (address in validatedAddresses) {
+            if (!isActive()) throw IOException("Request cancelled")
+            val candidate = Socket()
+            activeSocket?.set(candidate)
+            try {
+                candidate.connect(InetSocketAddress(address, port), timeoutMs)
+                connectedRawSocket = candidate
+                break
+            } catch (e: IOException) {
+                activeSocket?.compareAndSet(candidate, null)
+                val _ = runCatching { candidate.close() }
+                if (!isActive()) throw IOException("Request cancelled", e)
+                lastConnectException = e
+            }
+        }
+        val rawSocket = connectedRawSocket
+            ?: throw (lastConnectException ?: IOException("No validated addresses for $peerHost"))
+
+        var activeTransportSocket: Socket = rawSocket
         try {
             if (!isActive()) throw IOException("Request cancelled")
-            rawSocket.connect(InetSocketAddress(validatedAddress, port), timeoutMs)
             val socket: Socket = if (isHttps) {
-                ((SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(rawSocket, u.host, port, true) as SSLSocket).apply {
+                ((SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(rawSocket, peerHost, port, true) as SSLSocket).apply {
+                    activeTransportSocket = this
+                    activeSocket?.set(this)
                     soTimeout = timeoutMs
                     sslParameters = sslParameters.apply {
                         endpointIdentificationAlgorithm = "HTTPS"
@@ -359,19 +363,29 @@ class UrlConnectionHttp @JvmOverloads constructor(
             }
             socket.use { s ->
                 val payload = body ?: ByteArray(0)
+                val sendContentLength = body != null || method == "POST" || method == "PUT" || method == "PATCH"
                 val headerBuilder = StringBuilder()
                 headerBuilder.append("$method $pathAndQuery HTTP/1.1\r\n")
                 headerBuilder.append("Host: $hostHeader\r\n")
                 headerBuilder.append("Connection: close\r\n")
                 var hasContentType = false
                 for ((k, v) in headers) {
+                    if (k.equals("Host", ignoreCase = true) ||
+                        k.equals("Connection", ignoreCase = true) ||
+                        k.equals("Content-Length", ignoreCase = true)
+                    ) {
+                        continue
+                    }
                     if (k.equals("Content-Type", ignoreCase = true)) hasContentType = true
                     headerBuilder.append("$k: $v\r\n")
                 }
                 if (body != null && !hasContentType) {
                     headerBuilder.append("Content-Type: ${contentType ?: "application/octet-stream"}\r\n")
                 }
-                headerBuilder.append("Content-Length: ${payload.size}\r\n\r\n")
+                if (sendContentLength) {
+                    headerBuilder.append("Content-Length: ${payload.size}\r\n")
+                }
+                headerBuilder.append("\r\n")
                 val out = s.getOutputStream()
                 out.write(headerBuilder.toString().toByteArray(Charsets.ISO_8859_1))
                 if (payload.isNotEmpty()) out.write(payload)
@@ -379,26 +393,44 @@ class UrlConnectionHttp @JvmOverloads constructor(
 
                 val input = BufferedInputStream(s.getInputStream())
                 var remainingHeaderBytes = Http.MAX_HEADER_BYTES
-                val (statusLine, statusLineBytes) = readAsciiLine(input, remainingHeaderBytes)
-                    ?: throw IOException("Empty HTTP response from ${u.host}")
-                remainingHeaderBytes -= statusLineBytes
-                val status = statusLine.split(' ').getOrNull(1)?.toIntOrNull()
-                    ?: throw IOException("Malformed HTTP status line: $statusLine")
+                var status: Int
                 val respHeaders = LinkedHashMap<String, String>()
                 while (true) {
-                    val (line, lineBytes) = readAsciiLine(input, remainingHeaderBytes) ?: break
-                    remainingHeaderBytes -= lineBytes
-                    if (line.isEmpty()) break
-                    val colon = line.indexOf(':')
-                    if (colon > 0) {
-                        respHeaders[line.substring(0, colon).trim().lowercase()] = line.substring(colon + 1).trim()
+                    val (statusLine, statusLineBytes) = readAsciiLine(input, remainingHeaderBytes)
+                        ?: throw IOException("Empty HTTP response from $peerHost")
+                    remainingHeaderBytes -= statusLineBytes
+                    status = statusLine.split(' ').getOrNull(1)?.toIntOrNull()
+                        ?: throw IOException("Malformed HTTP status line: $statusLine")
+                    respHeaders.clear()
+                    while (true) {
+                        val (line, lineBytes) = readAsciiLine(input, remainingHeaderBytes) ?: break
+                        remainingHeaderBytes -= lineBytes
+                        if (line.isEmpty()) break
+                        val colon = line.indexOf(':')
+                        if (colon > 0) {
+                            respHeaders[line.substring(0, colon).trim().lowercase()] = line.substring(colon + 1).trim()
+                        }
+                    }
+                    if (status in 100..199 && status != 101) {
+                        continue
+                    }
+                    break
+                }
+
+                if (status in REDIRECT_STATUSES) {
+                    val location = respHeaders["location"]
+                    if (!location.isNullOrBlank()) {
+                        return HopResult.Redirect(status, location)
                     }
                 }
+
                 val effectiveCap = effectiveResponseCap(status, maxResponseBytes)
                 val respBody = when {
                     method == "HEAD" || status == 204 || status == 304 -> ByteArray(0)
+
                     respHeaders["transfer-encoding"]?.contains("chunked", ignoreCase = true) == true ->
                         readChunkedBody(input, effectiveCap)
+
                     respHeaders["content-length"] != null -> {
                         val lenHeader = respHeaders["content-length"]!!.trim()
                         val len = lenHeader.toLongOrNull()
@@ -408,19 +440,22 @@ class UrlConnectionHttp @JvmOverloads constructor(
                         }
                         readBoundedFixedLength(input, len, effectiveCap)
                     }
+
                     else -> readBoundedBytes(input, declaredLength = -1L, maxBytes = effectiveCap)
                 }
-                return HttpResponse(status, respBody, respHeaders)
+                return HopResult.Final(HttpResponse(status, respBody, respHeaders))
             }
         } finally {
-            activeSocket?.set(null)
+            activeSocket?.compareAndSet(activeTransportSocket, null)
+            activeSocket?.compareAndSet(rawSocket, null)
+            val _ = runCatching { activeTransportSocket.close() }
             val _ = runCatching { rawSocket.close() }
         }
     }
 
     private fun readBoundedFixedLength(input: InputStream, declaredLength: Long, maxBytes: Int): ByteArray {
         if (declaredLength > maxBytes.toLong()) {
-            throw IOException("HTTP response body length $declaredLength exceeds limit of $maxBytes bytes")
+            throw HttpResponseTooLargeException(maxBytes = maxBytes, declaredLength = declaredLength)
         }
         if (declaredLength == 0L) return ByteArray(0)
         val initialCapacity = minOf(declaredLength, 65_536L).toInt()
@@ -483,7 +518,10 @@ class UrlConnectionHttp @JvmOverloads constructor(
                 break
             }
             if (chunkSize > maxBytes.toLong() - totalRead) {
-                throw IOException("Chunked HTTP response exceeded limit of $maxBytes bytes")
+                throw HttpResponseTooLargeException(
+                    maxBytes = maxBytes,
+                    message = "Chunked HTTP response exceeded limit of $maxBytes bytes",
+                )
             }
             var remaining = chunkSize
             while (remaining > 0L) {
@@ -499,8 +537,23 @@ class UrlConnectionHttp @JvmOverloads constructor(
         return out.toByteArray()
     }
 
-    private companion object {
+    private sealed class HopResult {
+        class Final(val response: HttpResponse) : HopResult()
+        class Redirect(val status: Int, val location: String) : HopResult()
+    }
+
+    internal companion object {
         private const val MAX_REDIRECTS: Int = 5
         private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
+
+        internal fun formatHostHeader(host: String, port: Int, isHttps: Boolean): String {
+            val cleanHost = host.trim().removeSurrounding("[", "]")
+            val formattedHost = if (':' in cleanHost) "[$cleanHost]" else cleanHost
+            return if ((isHttps && port == 443) || (!isHttps && port == 80)) {
+                formattedHost
+            } else {
+                "$formattedHost:$port"
+            }
+        }
     }
 }

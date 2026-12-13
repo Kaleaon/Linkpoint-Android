@@ -78,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -266,32 +267,35 @@ fun SnapshotPreviewSheet(
         uploadState is SnapshotUploadState.Uploading
     val canDismiss = uploadState !is SnapshotUploadState.Uploading
 
+    val sheetTitle = stringResource(R.string.snapshot_preview_title)
+
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(LocalLinkpoint.current.overlayScrim.copy(alpha = 0.55f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                enabled = canDismiss,
-                onClick = {
-                    activeUploadJob?.cancel()
-                    activeUploadJob = null
-                    onDismiss()
-                },
-            )
-            .testTag("snapshot_preview_backdrop"),
+        modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.BottomCenter,
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(LocalLinkpoint.current.overlayScrim.copy(alpha = 0.55f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    enabled = canDismiss,
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.world_snapshot_dismiss_cd),
+                    onClick = {
+                        activeUploadJob?.cancel()
+                        activeUploadJob = null
+                        onDismiss()
+                    },
+                )
+                .testTag("snapshot_preview_backdrop"),
+        )
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                )
+                .accessibleOverlayPane(sheetTitle)
                 .testTag("snapshot_preview_sheet"),
             shape = LocalLinkpointLayout.current.topSheetShape(),
             color = cs.surfaceContainer.copy(alpha = 0.96f),
@@ -327,7 +331,7 @@ fun SnapshotPreviewSheet(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = stringResource(R.string.snapshot_preview_title),
+                        text = sheetTitle,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
