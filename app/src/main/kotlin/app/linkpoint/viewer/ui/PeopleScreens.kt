@@ -70,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.NearbyAvatar
@@ -532,6 +533,8 @@ fun PeopleHubScreen(host: ViewerHost) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FriendsScreen(host: ViewerHost) {
+    val sessionState by host.session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
     val friends by host.session.friends.collectAsState()
     val contacts by host.contacts.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
@@ -558,10 +561,15 @@ fun FriendsScreen(host: ViewerHost) {
             },
             confirmButton = {
                 ThemedButton(
+                    enabled = isConnected,
                     onClick = {
-                        host.session.removeFriend(friend.id)
-                        if (selectedFriendId == friend.id) selectedFriendId = null
-                        confirmRemoveFriend = null
+                        if (runConnectedSessionAction(host.session) {
+                                host.session.removeFriend(friend.id)
+                            }
+                        ) {
+                            if (selectedFriendId == friend.id) selectedFriendId = null
+                            confirmRemoveFriend = null
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     modifier = Modifier
@@ -636,26 +644,34 @@ fun FriendsScreen(host: ViewerHost) {
                     ThemedHudChip(
                         label = offerTpLabel,
                         icon = Icons.Filled.Place,
-                        enabled = f.id != host.session.selfId,
+                        enabled = isConnected && f.id != host.session.selfId,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             offerTpLabel,
                             f.name,
                             "resident",
                         ),
-                        onClick = { host.session.offerTeleport(f.id) },
+                        onClick = {
+                            val _ = runConnectedSessionAction(host.session) {
+                                host.session.offerTeleport(f.id)
+                            }
+                        },
                         modifier = Modifier.testTag("friend_offer_tp_${f.id}"),
                     )
                     val requestTpLabel = stringResource(R.string.social_people_request_teleport)
                     ThemedHudChip(
                         label = requestTpLabel,
                         icon = Icons.AutoMirrored.Filled.Send,
-                        enabled = f.id != host.session.selfId,
+                        enabled = isConnected && f.id != host.session.selfId,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             requestTpLabel,
                             f.name,
                             "resident",
                         ),
-                        onClick = { host.session.requestTeleport(f.id) },
+                        onClick = {
+                            val _ = runConnectedSessionAction(host.session) {
+                                host.session.requestTeleport(f.id)
+                            }
+                        },
                         modifier = Modifier.testTag("friend_request_tp_${f.id}"),
                     )
                     val locateOnMapLabel = stringResource(R.string.social_people_locate_on_map)
@@ -725,6 +741,7 @@ fun FriendsScreen(host: ViewerHost) {
                         icon = Icons.Filled.Block,
                         accent = if (blocked) cs.primary else cs.error,
                         checked = blocked,
+                        enabled = isConnected,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             blockLabel,
                             f.name,
@@ -732,10 +749,12 @@ fun FriendsScreen(host: ViewerHost) {
                         ),
                         onClick = {
                             val label = f.name.orEmpty()
-                            if (blocked) {
-                                host.session.unmuteEntity(f.id, label)
-                            } else {
-                                host.session.muteEntity(f.id, label, isObject = false)
+                            val _ = runConnectedSessionAction(host.session) {
+                                if (blocked) {
+                                    host.session.unmuteEntity(f.id, label)
+                                } else {
+                                    host.session.muteEntity(f.id, label, isObject = false)
+                                }
                             }
                         },
                         modifier = Modifier.testTag("friend_block_${f.id}"),
@@ -766,6 +785,7 @@ fun FriendsScreen(host: ViewerHost) {
                         label = removeFriendLabel,
                         icon = Icons.Filled.PersonRemove,
                         accent = cs.error,
+                        enabled = isConnected,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             removeFriendLabel,
                             f.name,
@@ -781,24 +801,33 @@ fun FriendsScreen(host: ViewerHost) {
                 ThemedSwitchRow(
                     title = stringResource(R.string.social_people_see_online),
                     checked = onlineGranted,
+                    enabled = isConnected,
                     onCheckedChange = {
-                        host.session.grantFriendRights(f.id, f.rightsGiven xor FriendRights.ONLINE)
+                        val _ = runConnectedSessionAction(host.session) {
+                            host.session.grantFriendRights(f.id, f.rightsGiven xor FriendRights.ONLINE)
+                        }
                     },
                     modifier = Modifier.testTag("friend_right_online_${f.id}"),
                 )
                 ThemedSwitchRow(
                     title = stringResource(R.string.social_people_map_location),
                     checked = mapGranted,
+                    enabled = isConnected,
                     onCheckedChange = {
-                        host.session.grantFriendRights(f.id, f.rightsGiven xor FriendRights.MAP)
+                        val _ = runConnectedSessionAction(host.session) {
+                            host.session.grantFriendRights(f.id, f.rightsGiven xor FriendRights.MAP)
+                        }
                     },
                     modifier = Modifier.testTag("friend_right_map_${f.id}"),
                 )
                 ThemedSwitchRow(
                     title = stringResource(R.string.social_people_modify_objects),
                     checked = modifyGranted,
+                    enabled = isConnected,
                     onCheckedChange = {
-                        host.session.grantFriendRights(f.id, f.rightsGiven xor FriendRights.MODIFY)
+                        val _ = runConnectedSessionAction(host.session) {
+                            host.session.grantFriendRights(f.id, f.rightsGiven xor FriendRights.MODIFY)
+                        }
                     },
                     modifier = Modifier.testTag("friend_right_modify_${f.id}"),
                 )
@@ -811,6 +840,12 @@ fun FriendsScreen(host: ViewerHost) {
         val cs = MaterialTheme.colorScheme
         val friendListColumn: @Composable (Modifier) -> Unit = { listMod ->
             Column(listMod) {
+                if (!isConnected) {
+                    SimulatorReconnectingBanner(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        testTag = "people_friends_reconnecting_banner",
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1038,6 +1073,8 @@ fun RadarScreen(host: ViewerHost) {
     }
     var selectedObjectLocalId by remember { mutableStateOf<Long?>(null) }
     val mutedIds by host.session.mutedIds.collectAsState()
+    val sessionState by host.session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
     val autoPilot by host.session.autoPilot.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
@@ -1082,9 +1119,14 @@ fun RadarScreen(host: ViewerHost) {
             text = { Text(stringResource(R.string.social_people_remove_from_your_friends_list, fname)) },
             confirmButton = {
                 ThemedButton(
+                    enabled = isConnected,
                     onClick = {
-                        host.session.removeFriend(fid)
-                        confirmRemoveFriendId = null
+                        if (runConnectedSessionAction(host.session) {
+                                host.session.removeFriend(fid)
+                            }
+                        ) {
+                            confirmRemoveFriendId = null
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = cs.error),
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
@@ -1207,7 +1249,9 @@ fun RadarScreen(host: ViewerHost) {
                     val activateRegionCenter: () -> Unit = {
                         val safeZ = host.session.agentPosition.value?.z ?: 30f
                         if (tapToTeleportMode) {
-                            host.session.teleportLocal(128f, 128f, safeZ)
+                            val _ = runConnectedSessionAction(host.session) {
+                                host.session.teleportLocal(128f, 128f, safeZ)
+                            }
                         } else {
                             host.session.startAutoPilotTo(128f, 128f, safeZ)
                         }
@@ -1253,7 +1297,9 @@ fun RadarScreen(host: ViewerHost) {
                                         )
                                         val safeZ = host.session.agentPosition.value?.z ?: 30f
                                         if (tapToTeleportMode) {
-                                            host.session.teleportLocal(rx, ry, safeZ)
+                                            val _ = runConnectedSessionAction(host.session) {
+                                                host.session.teleportLocal(rx, ry, safeZ)
+                                            }
                                         } else {
                                             host.session.startAutoPilotTo(rx, ry, safeZ)
                                         }
@@ -1642,6 +1688,12 @@ fun RadarScreen(host: ViewerHost) {
 
     val nearbyList: @Composable (Modifier) -> Unit = { mod ->
         Column(mod) {
+            if (!isConnected) {
+                SimulatorReconnectingBanner(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    testTag = "people_radar_reconnecting_banner",
+                )
+            }
             AutoPilotStatusBanner(
                 autoPilot = autoPilot,
                 onStop = { host.session.stopAutoPilot("Auto-Pilot stopped") },
@@ -1678,36 +1730,51 @@ fun RadarScreen(host: ViewerHost) {
                             label = teleportLabel,
                             icon = Icons.Filled.Place,
                             active = true,
+                            enabled = isConnected,
                             accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                 teleportLabel,
                                 selectedDisplayName,
                                 "resident",
                             ),
-                            onClick = { host.session.teleportToAvatar(target.id) },
+                            onClick = {
+                                val _ = runConnectedSessionAction(host.session) {
+                                    host.session.teleportToAvatar(target.id)
+                                }
+                            },
                             modifier = Modifier.testTag("radar_action_teleport"),
                         )
                         val offerLabel = stringResource(R.string.social_people_offer)
                         ThemedHudChip(
                             label = offerLabel,
                             icon = Icons.AutoMirrored.Filled.Send,
+                            enabled = isConnected,
                             accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                 offerLabel,
                                 selectedDisplayName,
                                 "resident",
                             ),
-                            onClick = { host.session.offerTeleport(target.id) },
+                            onClick = {
+                                val _ = runConnectedSessionAction(host.session) {
+                                    host.session.offerTeleport(target.id)
+                                }
+                            },
                             modifier = Modifier.testTag("radar_action_offer"),
                         )
                         val requestLabel = stringResource(R.string.social_people_request)
                         ThemedHudChip(
                             label = requestLabel,
                             icon = Icons.AutoMirrored.Filled.Send,
+                            enabled = isConnected,
                             accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                 requestLabel,
                                 selectedDisplayName,
                                 "resident",
                             ),
-                            onClick = { host.session.requestTeleport(target.id) },
+                            onClick = {
+                                val _ = runConnectedSessionAction(host.session) {
+                                    host.session.requestTeleport(target.id)
+                                }
+                            },
                             modifier = Modifier.testTag("radar_action_request"),
                         )
                         val followLabel = if (isFollowingThis) stringResource(R.string.social_people_stop) else "Follow"
@@ -1715,6 +1782,7 @@ fun RadarScreen(host: ViewerHost) {
                             label = followLabel,
                             icon = if (isFollowingThis) Icons.Filled.Stop else Icons.AutoMirrored.Filled.DirectionsWalk,
                             checked = isFollowingThis,
+                            enabled = isConnected || isFollowingThis,
                             accent = if (isFollowingThis) cs.error else cs.primary,
                             accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                 followLabel,
@@ -1725,7 +1793,9 @@ fun RadarScreen(host: ViewerHost) {
                                 if (isFollowingThis) {
                                     host.session.stopAutoPilot("Stopped following")
                                 } else {
-                                    host.session.startFollowAvatar(target.id, target.name)
+                                    val _ = runConnectedSessionAction(host.session) {
+                                        host.session.startFollowAvatar(target.id, target.name)
+                                    }
                                 }
                             },
                             modifier = Modifier.testTag("radar_action_follow"),
@@ -1784,6 +1854,7 @@ fun RadarScreen(host: ViewerHost) {
                         ThemedHudChip(
                             label = friendActionLabel,
                             icon = if (isFriend) Icons.Filled.PersonRemove else Icons.Filled.PersonAdd,
+                            enabled = isConnected,
                             accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                 friendActionLabel,
                                 selectedDisplayName,
@@ -1793,7 +1864,9 @@ fun RadarScreen(host: ViewerHost) {
                                 if (isFriend) {
                                     confirmRemoveFriendId = target.id to (target.name ?: "Resident")
                                 } else {
-                                    host.session.sendFriendRequest(target.id)
+                                    val _ = runConnectedSessionAction(host.session) {
+                                        host.session.sendFriendRequest(target.id)
+                                    }
                                 }
                             },
                             modifier = Modifier.testTag("radar_action_friend"),
@@ -1832,6 +1905,7 @@ fun RadarScreen(host: ViewerHost) {
                             icon = Icons.Filled.Block,
                             accent = if (isBlocked) cs.primary else cs.error,
                             checked = isBlocked,
+                            enabled = isConnected,
                             accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                 blockRadarLabel,
                                 selectedDisplayName,
@@ -1839,10 +1913,12 @@ fun RadarScreen(host: ViewerHost) {
                             ),
                             onClick = {
                                 val label = target.name.orEmpty()
-                                if (isBlocked) {
-                                    host.session.unmuteEntity(target.id, label)
-                                } else {
-                                    host.session.muteEntity(target.id, label, isObject = false)
+                                val _ = runConnectedSessionAction(host.session) {
+                                    if (isBlocked) {
+                                        host.session.unmuteEntity(target.id, label)
+                                    } else {
+                                        host.session.muteEntity(target.id, label, isObject = false)
+                                    }
                                 }
                             },
                             modifier = Modifier.testTag("radar_action_block"),

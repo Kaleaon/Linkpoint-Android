@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -120,11 +121,17 @@ fun FavoritesBar(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val sessionState by host.session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
     val favorites by host.session.favoriteLandmarks.collectAsState()
     val inv by host.session.inventory.collectAsState()
 
-    LaunchedEffect(Unit) {
-        host.session.loadPlacesFolders()
+    LaunchedEffect(isConnected) {
+        if (isConnected) {
+            val _ = runConnectedSessionAction(host.session) {
+                host.session.loadPlacesFolders()
+            }
+        }
     }
 
     Surface(
@@ -179,10 +186,12 @@ fun FavoritesBar(
                             Surface(
                                 onClick = {
                                     if (resolvedAssetId != null) {
-                                        host.session.teleportToLandmark(resolvedAssetId, item.name)
+                                        val _ = runConnectedSessionAction(host.session) {
+                                            host.session.teleportToLandmark(resolvedAssetId, item.name)
+                                        }
                                     }
                                 },
-                                enabled = resolvedAssetId != null,
+                                enabled = isConnected && resolvedAssetId != null,
                                 shape = LocalLinkpointLook.current.chipShape,
                                 color = cs.surfaceContainerHigh,
                                 border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
@@ -266,6 +275,9 @@ fun PlacesDrawer(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val sessionState by host.session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val favorites by host.session.favoriteLandmarks.collectAsState()
     val allLandmarks by host.session.allLandmarks.collectAsState()
     val inv by host.session.inventory.collectAsState()
@@ -279,11 +291,17 @@ fun PlacesDrawer(
 
     var selectedTab by rememberSaveable { mutableStateOf(PlacesTab.FAVORITES) }
     var landmarkFilter by rememberSaveable { mutableStateOf("") }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
 
     BackHandler(enabled = true) { onDismiss() }
 
-    LaunchedEffect(Unit) {
-        host.session.loadPlacesFolders()
+    LaunchedEffect(isConnected) {
+        if (isConnected) {
+            statusMessage = null
+            val _ = runConnectedSessionAction(host.session) {
+                host.session.loadPlacesFolders()
+            }
+        }
     }
 
     val filteredLandmarks = remember(allLandmarks, landmarkFilter) {
@@ -359,6 +377,19 @@ fun PlacesDrawer(
                     ) {
                         Icon(Icons.Filled.Close, contentDescription = "Close Places")
                     }
+                }
+
+                if (!isConnected) {
+                    SimulatorReconnectingBanner(testTag = "places_reconnecting_banner")
+                    Spacer(Modifier.height(6.dp))
+                }
+                statusMessage?.let { msg ->
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.error,
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
                 }
 
                 // Accessible Favorites Bar visibility toggle
@@ -440,14 +471,31 @@ fun PlacesDrawer(
                                     PlacesLandmarkRow(
                                         item = item,
                                         isPinned = true,
-                                        canTeleport = landmarkTeleportAllowed && assetId != null,
+                                        canTeleport = isConnected && landmarkTeleportAllowed && assetId != null,
+                                        canTogglePin = isConnected,
                                         onTeleport = {
                                             if (assetId != null) {
-                                                host.session.teleportToLandmark(assetId, item.name)
-                                                onDismiss()
+                                                if (runConnectedSessionAction(
+                                                        host.session,
+                                                        disconnectedMsg,
+                                                        { statusMessage = it },
+                                                    ) {
+                                                        host.session.teleportToLandmark(assetId, item.name)
+                                                    }
+                                                ) {
+                                                    onDismiss()
+                                                }
                                             }
                                         },
-                                        onTogglePin = { host.session.unpinLandmarkFromFavorites(item.id) },
+                                        onTogglePin = {
+                                            val _ = runConnectedSessionAction(
+                                                host.session,
+                                                disconnectedMsg,
+                                                { statusMessage = it },
+                                            ) {
+                                                host.session.unpinLandmarkFromFavorites(item.id)
+                                            }
+                                        },
                                     )
                                 }
                             }
@@ -483,18 +531,33 @@ fun PlacesDrawer(
                                     PlacesLandmarkRow(
                                         item = item,
                                         isPinned = pinned,
-                                        canTeleport = landmarkTeleportAllowed && assetId != null,
+                                        canTeleport = isConnected && landmarkTeleportAllowed && assetId != null,
+                                        canTogglePin = isConnected,
                                         onTeleport = {
                                             if (assetId != null) {
-                                                host.session.teleportToLandmark(assetId, item.name)
-                                                onDismiss()
+                                                if (runConnectedSessionAction(
+                                                        host.session,
+                                                        disconnectedMsg,
+                                                        { statusMessage = it },
+                                                    ) {
+                                                        host.session.teleportToLandmark(assetId, item.name)
+                                                    }
+                                                ) {
+                                                    onDismiss()
+                                                }
                                             }
                                         },
                                         onTogglePin = {
-                                            if (pinned) {
-                                                host.session.unpinLandmarkFromFavorites(item.id)
-                                            } else {
-                                                host.session.pinLandmarkToFavorites(item.id)
+                                            val _ = runConnectedSessionAction(
+                                                host.session,
+                                                disconnectedMsg,
+                                                { statusMessage = it },
+                                            ) {
+                                                if (pinned) {
+                                                    host.session.unpinLandmarkFromFavorites(item.id)
+                                                } else {
+                                                    host.session.pinLandmarkToFavorites(item.id)
+                                                }
                                             }
                                         },
                                     )
@@ -517,9 +580,12 @@ fun PlacesDrawer(
                                 ) { entry ->
                                     PlacesHistoryRow(
                                         entry = entry,
+                                        canTeleport = isConnected,
                                         onTeleport = {
-                                            host.teleportToHistoryLocation(entry)
-                                            onDismiss()
+                                            if (isConnected) {
+                                                host.teleportToHistoryLocation(entry)
+                                                onDismiss()
+                                            }
                                         },
                                         onPreviewOnMap = {
                                             host.previewRegionOnMap(entry.regionName)
@@ -585,6 +651,7 @@ private fun PlacesLandmarkRow(
     item: InventoryItem,
     isPinned: Boolean,
     canTeleport: Boolean,
+    canTogglePin: Boolean,
     onTeleport: () -> Unit,
     onTogglePin: () -> Unit,
 ) {
@@ -634,6 +701,7 @@ private fun PlacesLandmarkRow(
             }
             IconButton(
                 onClick = onTogglePin,
+                enabled = canTogglePin,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("places_pin_toggle_${item.id}"),
@@ -651,12 +719,14 @@ private fun PlacesLandmarkRow(
 @Composable
 private fun PlacesHistoryRow(
     entry: TeleportHistoryEntry,
+    canTeleport: Boolean,
     onTeleport: () -> Unit,
     onPreviewOnMap: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
         onClick = onTeleport,
+        enabled = canTeleport,
         shape = MaterialTheme.shapes.small,
         color = cs.surfaceContainerLow,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
