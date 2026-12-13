@@ -4011,19 +4011,50 @@ class ViewerSession(
 
             is Incoming.DirPlacesReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
                 _gridSearch.update { st ->
-                    st.copy(searching = false, places = (st.places + m.results).distinctBy { it.parcelId })
+                    val merged = (st.places + m.results).distinctBy { it.parcelId }
+                    st.copy(
+                        searching = false,
+                        places = merged,
+                        hasMorePages = st.hasMorePages || m.hasMore || merged.size >= GridSearchFilter.DEFAULT_PAGE_SIZE,
+                    )
+                }
+            }
+
+            is Incoming.DirLandReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
+                _gridSearch.update { st ->
+                    val filtered = if (st.query.isBlank()) {
+                        m.results
+                    } else {
+                        m.results.filter { it.name.contains(st.query, ignoreCase = true) }
+                    }
+                    val merged = (st.landSales + filtered).distinctBy { it.parcelId }
+                    st.copy(
+                        searching = false,
+                        landSales = merged,
+                        hasMorePages = st.hasMorePages || m.hasMore || m.results.size >= GridSearchFilter.DEFAULT_PAGE_SIZE,
+                    )
                 }
             }
 
             is Incoming.DirPeopleReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
                 _gridSearch.update { st ->
-                    st.copy(searching = false, people = (st.people + m.results).distinctBy { it.agentId })
+                    val merged = (st.people + m.results).distinctBy { it.agentId }
+                    st.copy(
+                        searching = false,
+                        people = merged,
+                        hasMorePages = st.hasMorePages || m.hasMore || merged.size >= GridSearchFilter.DEFAULT_PAGE_SIZE,
+                    )
                 }
             }
 
             is Incoming.DirEventsReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
                 _gridSearch.update { st ->
-                    st.copy(searching = false, events = (st.events + m.results).distinctBy { it.eventId })
+                    val merged = (st.events + m.results).distinctBy { it.eventId }
+                    st.copy(
+                        searching = false,
+                        events = merged,
+                        hasMorePages = st.hasMorePages || m.hasMore || merged.size >= GridSearchFilter.DEFAULT_PAGE_SIZE,
+                    )
                 }
             }
 
@@ -4031,13 +4062,23 @@ class ViewerSession(
                 val updates = m.results.filter { it.groupName.isNotBlank() }.associate { it.groupId to it.groupName }
                 if (updates.isNotEmpty()) applyGroupNames(updates)
                 _gridSearch.update { st ->
-                    st.copy(searching = false, groups = (st.groups + m.results).distinctBy { it.groupId })
+                    val merged = (st.groups + m.results).distinctBy { it.groupId }
+                    st.copy(
+                        searching = false,
+                        groups = merged,
+                        hasMorePages = st.hasMorePages || m.hasMore || merged.size >= GridSearchFilter.DEFAULT_PAGE_SIZE,
+                    )
                 }
             }
 
             is Incoming.DirClassifiedReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
                 _gridSearch.update { st ->
-                    st.copy(searching = false, classifieds = (st.classifieds + m.results).distinctBy { it.classifiedId })
+                    val merged = (st.classifieds + m.results).distinctBy { it.classifiedId }
+                    st.copy(
+                        searching = false,
+                        classifieds = merged,
+                        hasMorePages = st.hasMorePages || m.hasMore || merged.size >= GridSearchFilter.DEFAULT_PAGE_SIZE,
+                    )
                 }
             }
 
@@ -5426,24 +5467,98 @@ class ViewerSession(
 
     // ---- Grid Directory Search -----------------------------------------------------------------
 
-    fun searchDirectory(tab: GridSearchTab, query: String) {
+    fun searchDirectory(
+        tab: GridSearchTab,
+        query: String,
+        filter: GridSearchFilter = GridSearchFilter(),
+        queryStart: Int = filter.queryStart,
+    ) {
         requireConnected()
         val q = query.trim()
+        val effectiveStart = queryStart.coerceAtLeast(0)
+        val effectiveFilter = filter.copy(queryStart = effectiveStart).normalized()
         val qid = UUID.randomUUID()
         activeSearchQueryId = qid
         _gridSearch.value = GridSearchState(
             queryId = qid,
             tab = tab,
             query = q,
+            filter = effectiveFilter,
+            queryStart = effectiveStart,
+            hasMorePages = false,
             searching = true,
         )
         val c = circuit!!
         when (tab) {
-            GridSearchTab.PLACES -> c.send(Messages.dirPlacesQuery(agentId, sessionId, qid, q))
-            GridSearchTab.PEOPLE -> c.send(Messages.dirPeopleQuery(agentId, sessionId, qid, q))
-            GridSearchTab.EVENTS -> c.send(Messages.dirEventsQuery(agentId, sessionId, qid, q))
-            GridSearchTab.GROUPS -> c.send(Messages.dirGroupsQuery(agentId, sessionId, qid, q))
-            GridSearchTab.CLASSIFIEDS -> c.send(Messages.dirClassifiedQuery(agentId, sessionId, qid, q))
+            GridSearchTab.PLACES -> c.send(
+                Messages.dirPlacesQuery(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    queryId = qid,
+                    queryText = q,
+                    queryFlags = effectiveFilter.placesQueryFlags(),
+                    category = effectiveFilter.placeCategory,
+                    queryStart = effectiveStart,
+                ),
+            )
+
+            GridSearchTab.LAND_SALES -> c.send(
+                Messages.dirLandQuery(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    queryId = qid,
+                    queryFlags = effectiveFilter.landQueryFlags(),
+                    searchType = effectiveFilter.landType.searchType,
+                    price = effectiveFilter.maxPrice ?: 0,
+                    area = effectiveFilter.minArea ?: 0,
+                    queryStart = effectiveStart,
+                ),
+            )
+
+            GridSearchTab.PEOPLE -> c.send(
+                Messages.dirPeopleQuery(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    queryId = qid,
+                    queryText = q,
+                    queryFlags = GridSearchFilter.DFQ_PEOPLE,
+                    queryStart = effectiveStart,
+                ),
+            )
+
+            GridSearchTab.EVENTS -> c.send(
+                Messages.dirEventsQuery(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    queryId = qid,
+                    queryText = effectiveFilter.formattedEventQueryText(q),
+                    queryFlags = effectiveFilter.eventsQueryFlags(),
+                    queryStart = effectiveStart,
+                ),
+            )
+
+            GridSearchTab.GROUPS -> c.send(
+                Messages.dirGroupsQuery(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    queryId = qid,
+                    queryText = q,
+                    queryFlags = effectiveFilter.groupsQueryFlags(),
+                    queryStart = effectiveStart,
+                ),
+            )
+
+            GridSearchTab.CLASSIFIEDS -> c.send(
+                Messages.dirClassifiedQuery(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    queryId = qid,
+                    queryText = q,
+                    queryFlags = effectiveFilter.classifiedMaturityFlags(),
+                    category = effectiveFilter.classifiedCategory.toLong(),
+                    queryStart = effectiveStart,
+                ),
+            )
         }
         scope.launch {
             delay(8_000)

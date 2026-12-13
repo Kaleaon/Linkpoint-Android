@@ -84,6 +84,12 @@ object Msg {
     val ClassifiedInfoReply = low(46)
     val ClassifiedInfoUpdate = low(47)
     val ClassifiedDelete = low(48)
+
+    /** DirLandQuery: Low 48, NotTrusted, Zerocoded (message_template.msg). Land sales directory search request. */
+    val DirLandQuery = low(48)
+
+    /** DirLandReply: Low 50, Trusted, Zerocoded (message_template.msg). Land sales directory search results. */
+    val DirLandReply = low(50)
     val ParcelInfoRequest = low(54)
     val ParcelInfoReply = low(55)
     val GroupNoticesListRequest = low(58)
