@@ -119,4 +119,8 @@
     <string name="commerce_object_buy_insufficient_balance_short">Insufficient balance (have L$%1$d, need L$%2$d).</string>
     <string name="commerce_object_buy_disconnected">Not connected to simulator.</string>
     <string name="commerce_object_buy_failed">Purchase failed.</string>
+    <string name="commerce_notecard_discard_title">Discard unsaved changes?</string>
+    <string name="commerce_notecard_discard_body">Your edits to \"%1$s\" have not been saved yet. Closing now will discard them.</string>
+    <string name="commerce_inventory_properties_discard_title">Discard unsaved changes?</string>
+    <string name="commerce_inventory_properties_discard_body">Your property changes for \"%1$s\" have not been saved yet. Closing now will discard them.</string>
 </resources>

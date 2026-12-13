@@ -392,7 +392,11 @@ class BodyShapeStudioTest {
 
         // 5-second Undo snackbar on Reset Neutral restoring previous state & scene preview.
         assertTrue("BodyShapeStudio must wrap Reset Neutral with showUndoSnackbar", studioSrc.contains("showUndoSnackbar("))
-        assertTrue("BodyShapeStudio must restore previousState on Undo", studioSrc.contains("editorState = previousState") && studioSrc.contains("applyParamsToScene(previousState.params)"))
+        assertTrue(
+            "BodyShapeStudio must restore previousState on Undo",
+            studioSrc.contains("host.updateBodyShapeEditorState { previousState }") &&
+                studioSrc.contains("applyParamsToScene(previousState.params)"),
+        )
 
         // 48dp minimum touch targets (no 40.dp / 44.dp sub-48dp chips/buttons).
         val sub48MinHeight = Regex("""minHeight\s*=\s*4[0-7]\.dp""")

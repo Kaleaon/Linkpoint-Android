@@ -352,6 +352,12 @@
     <string name="settings_controls_reset_defaults_undo">Reset keyboard and gamepad bindings to defaults</string>
     <string name="settings_controls_clear_pad_undo">Cleared all gamepad bindings</string>
     <string name="settings_outfits_reset_shape_undo">Reset body shape sliders to neutral</string>
+    <string name="settings_outfits_revert_shape_undo">Reverted body shape to pre-edit state</string>
+    <string name="settings_outfits_restored_shape_edits">Restored previous shape edits</string>
+    <string name="settings_outfits_discard_slot_undo">Discarded unsaved %1$s changes</string>
+    <string name="settings_outfits_restored_slot_edits">Restored %1$s edits</string>
+    <string name="settings_outfits_shape_discard_title">Discard unsaved shape changes?</string>
+    <string name="settings_outfits_shape_discard_body">Your unsaved body shape edits have not been synced to the grid yet. Closing now will revert your preview and discard them.</string>
     <string name="settings_mcp_confirm_rotate_token_title">Rotate MCP Bearer Token?</string>
     <string name="settings_mcp_confirm_rotate_token_message">Immediately invalidates the current Bearer token. Connected MCP clients will need the new token to reconnect.</string>
     <string name="settings_mcp_confirm_clear_audit_title">Clear MCP Audit Log?</string>

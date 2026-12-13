@@ -71,6 +71,7 @@ import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
@@ -139,6 +140,8 @@ import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.BodyShapeEditorState
+import app.linkpoint.viewer.ui.HoistedBodyShapeDraftStore
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
@@ -1309,6 +1312,25 @@ class ViewerHost(
     /** Hoisted Phototools & Quick-Prefs sky preset and sun orientation state. */
     val phototoolsSkyState = MutableStateFlow(PhototoolsSkyState())
 
+    /** Hoisted Body Shape / Appearance Editor draft state shared across tabs and Live 3D Preview. */
+    private val bodyShapeDraftStore = HoistedBodyShapeDraftStore { dirty ->
+        session.setAppearanceEditingDirty(dirty)
+    }
+    internal val bodyShapeEditorState: StateFlow<BodyShapeEditorState> = bodyShapeDraftStore.state
+
+    internal fun ensureBodyShapeEditorState(
+        selfId: UUID?,
+        appearance: AvatarAppearanceState?,
+    ): BodyShapeEditorState = bodyShapeDraftStore.ensureForAvatar(selfId, appearance)
+
+    internal fun updateBodyShapeEditorState(
+        transform: (BodyShapeEditorState) -> BodyShapeEditorState,
+    ): BodyShapeEditorState = bodyShapeDraftStore.update(transform)
+
+    internal fun resetBodyShapeEditorState() {
+        bodyShapeDraftStore.reset()
+    }
+
     /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops. */
     val cinematicLook = MutableStateFlow(prefs.loadCinematicLook())
 
@@ -1504,6 +1526,7 @@ class ViewerHost(
                     lastDisconnectNotice.value = null
                     bugReporter.onLoginCompleted()
                     val selfId = session.selfId
+                    bodyShapeDraftStore.resetIfOwnerChanged(selfId)
                     if (selfId != null) {
                         val savedHover = prefs.avatarHoverHeight(selfId)
                         localHoverHeight.value = savedHover
@@ -1566,6 +1589,7 @@ class ViewerHost(
                     notificationPresentation.reset()
                     backgroundNotifications.cancelAllBackgroundNotifications()
                     subViews.reset()
+                    resetBodyShapeEditorState()
                     unpackProgress.value = UnpackProgressState.Idle
                     miniMapState.update { it.copy(activeWaypoint = null) }
                     aoController.reset()
@@ -2702,6 +2726,7 @@ class ViewerHost(
             notificationPresentation.reset()
             VoiceCallNotifications.dismissIncomingCall(app)
             subViews.reset()
+            resetBodyShapeEditorState()
             session.logout()
             stopSessionForegroundService()
         }

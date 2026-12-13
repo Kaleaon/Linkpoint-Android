@@ -46,7 +46,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -801,12 +800,10 @@ private fun AppearanceEditorTab(
         }
     }
 
-    var editorState by remember(selfId) {
-        mutableStateOf(BodyShapeEditorState.initial(host.session.scene.avatarAppearance(selfId)))
-    }
+    val editorState by host.bodyShapeEditorState.collectAsState()
     LaunchedEffect(selfId, appearanceRevision) {
         val latest = host.session.scene.avatarAppearance(selfId)
-        editorState = editorState.onAppearanceUpdate(latest)
+        val _ = host.ensureBodyShapeEditorState(selfId, latest)
     }
     val params = editorState.params
     val isMale = editorState.isMale
@@ -835,20 +832,12 @@ private fun AppearanceEditorTab(
             "$base (Edited)".take(63)
         }
 
-    DisposableEffect(host.session) {
-        onDispose {
-            if (editorState.dirtySlots.isEmpty()) {
-                host.session.setAppearanceEditingDirty(false)
-            }
-        }
-    }
-
     val wornEntry = wornWearables[selectedSlot]?.lastOrNull()
     val wornAssetId = wornEntry?.assetId
 
     LaunchedEffect(selectedSlot, wornAssetId, loadRetryNonce) {
-        if (editorState.isSlotDirty(selectedSlot)) return@LaunchedEffect
-        editorState = editorState.onWearableLoading(selectedSlot)
+        if (host.bodyShapeEditorState.value.isSlotDirty(selectedSlot)) return@LaunchedEffect
+        val _ = host.updateBodyShapeEditorState { it.onWearableLoading(selectedSlot) }
         errorMessage = null
         var failureReason: String? = null
         val loaded =
@@ -860,12 +849,13 @@ private fun AppearanceEditorTab(
                 failureReason = e.message?.takeIf { it.isNotBlank() }
                 null
             }
-        editorState =
+        val _ = host.updateBodyShapeEditorState { current ->
             if (loaded != null) {
-                editorState.onWearableLoaded(selectedSlot, loaded)
+                current.onWearableLoaded(selectedSlot, loaded)
             } else {
-                editorState.onWearableLoadFailed(selectedSlot, failureReason)
+                current.onWearableLoadFailed(selectedSlot, failureReason)
             }
+        }
     }
 
     val slotLoadState = editorState.loadStateFor(selectedSlot)
@@ -889,10 +879,9 @@ private fun AppearanceEditorTab(
         nextParams: ByteArray,
         editedSpec: ShapeSliderSpec? = null,
     ) {
-        editorState = editorState.onWearableEdited(selectedSlot, nextWearable, nextParams)
+        val _ = host.updateBodyShapeEditorState { it.onWearableEdited(selectedSlot, nextWearable, nextParams) }
         statusMessage = null
         errorMessage = null
-        host.session.setAppearanceEditingDirty(true)
         applyShapePreviewToScene(
             host = host,
             selfId = selfId,
@@ -921,7 +910,7 @@ private fun AppearanceEditorTab(
                     ) {
                         syncedOk =
                             host.session.saveAndSyncShape(
-                                visualParams = editorState.params.copyOf(),
+                                visualParams = host.bodyShapeEditorState.value.params.copyOf(),
                                 saveAsNew = saveAsNew,
                                 newShapeName = newName,
                             )
@@ -930,11 +919,7 @@ private fun AppearanceEditorTab(
                 if (err != null) {
                     errorMessage = err
                 } else if (syncedOk) {
-                    val nextState = editorState.onWearableSaved(WearableType.SHAPE, activeWearable)
-                    editorState = nextState
-                    if (nextState.dirtySlots.isEmpty()) {
-                        host.session.setAppearanceEditingDirty(false)
-                    }
+                    val _ = host.updateBodyShapeEditorState { it.onWearableSaved(WearableType.SHAPE, activeWearable) }
                 }
             } finally {
                 savingWearable = false
@@ -943,14 +928,31 @@ private fun AppearanceEditorTab(
     }
 
     fun discardCurrentSlot() {
-        val nextState = editorState.onWearableDiscarded(selectedSlot)
-        editorState = nextState
+        val slot = selectedSlot
+        val previousWearable = editorState.activeWearableFor(slot)
+        val previousParams = editorState.params.copyOf()
+        val wasSlotDirty = editorState.isSlotDirty(slot)
+        val nextState = host.updateBodyShapeEditorState { it.onWearableDiscarded(slot) }
         statusMessage = "Discarded unsaved changes"
         errorMessage = null
-        if (nextState.dirtySlots.isEmpty()) {
-            host.session.setAppearanceEditingDirty(false)
-        }
         applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
+        val msg = ctx.getString(R.string.settings_outfits_discard_slot_undo, slot.label)
+        val undoLabel = ctx.getString(R.string.shell_undo_action)
+        scope.launch {
+            val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                val restored = host.updateBodyShapeEditorState { current ->
+                    current.restoreSlotSnapshot(
+                        slot = slot,
+                        previousWearable = previousWearable,
+                        previousParams = previousParams,
+                        wasSlotDirty = wasSlotDirty,
+                    )
+                }
+                statusMessage = ctx.getString(R.string.settings_outfits_restored_slot_edits, slot.label)
+                errorMessage = null
+                applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)
+            }
+        }
     }
 
     val groupedSliders =
@@ -1108,7 +1110,7 @@ private fun AppearanceEditorTab(
                                 )
                             }
                             ThemedButton(
-                                enabled = isSlotDirty && !savingWearable,
+                                enabled = isSlotDirty && !savingWearable && !isSyncActive,
                                 variant = ThemedButtonVariant.TEXT,
                                 onClick = { discardCurrentSlot() },
                                 modifier =
@@ -1343,11 +1345,7 @@ private fun AppearanceEditorTab(
                                     scope.launch {
                                         try {
                                             host.session.saveWearableInPlace(selectedSlot, wearableToSave, params)
-                                            val nextState = editorState.onWearableSaved(selectedSlot, wearableToSave)
-                                            editorState = nextState
-                                            if (nextState.dirtySlots.isEmpty()) {
-                                                host.session.setAppearanceEditingDirty(false)
-                                            }
+                                            val _ = host.updateBodyShapeEditorState { it.onWearableSaved(selectedSlot, wearableToSave) }
                                             statusMessage = "Saved ${selectedSlot.label}"
                                         } catch (e: CancellationException) {
                                             throw e
@@ -1588,18 +1586,17 @@ private fun AppearanceEditorTab(
                                 val msg = ctx.getString(R.string.settings_outfits_reset_shape_undo)
                                 val undoLabel = ctx.getString(R.string.shell_undo_action)
                                 scope.launch {
-                                    showUndoSnackbar(snack, msg, undoLabel) {
-                                        val restored =
-                                            editorState.restoreSlotSnapshot(
+                                    val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                                        val _ = host.updateBodyShapeEditorState { current ->
+                                            current.restoreSlotSnapshot(
                                                 slot = WearableType.SHAPE,
                                                 previousWearable = previousWearable,
                                                 previousParams = previousParams,
                                                 wasSlotDirty = wasSlotDirty,
                                             )
-                                        editorState = restored
+                                        }
                                         statusMessage = "Restored previous shape sliders"
                                         errorMessage = null
-                                        host.session.setAppearanceEditingDirty(restored.dirtySlots.isNotEmpty())
                                         applyShapePreviewToScene(host = host, selfId = selfId, nextParams = previousParams)
                                     }
                                 }
@@ -1852,11 +1849,7 @@ private fun AppearanceEditorTab(
                                         visualParams = params,
                                     )
                                 val savedCopy = wearableToCopy.copy(name = newWorn.name)
-                                val nextState = editorState.onWearableSaved(selectedSlot, savedCopy)
-                                editorState = nextState
-                                if (nextState.dirtySlots.isEmpty()) {
-                                    host.session.setAppearanceEditingDirty(false)
-                                }
+                                val _ = host.updateBodyShapeEditorState { it.onWearableSaved(selectedSlot, savedCopy) }
                                 statusMessage = "Saved and wearing \"${newWorn.name}\""
                             } catch (e: CancellationException) {
                                 throw e
