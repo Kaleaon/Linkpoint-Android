@@ -775,4 +775,34 @@ class CameraRigCouplingTest {
         assertEquals(0.74f, decoupledDue.avatarYaw, 1e-5f)
         assertEquals(1, decoupledDue.effectiveTurn)
     }
+
+    @Test
+    fun handleTwoFingerPanEntersFreePanWithPixelScalingAndIgnoresMouselook() {
+        val rig = CameraRig().apply {
+            mode = CameraMode.ORBIT
+            distance = 10f
+            yaw = 0f
+        }
+
+        // Zero delta is a no-op and preserves ORBIT.
+        rig.handleTwoFingerPan(deltaXPx = 0f, deltaYPx = 0f)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(Vec3.ZERO, rig.freeOffset)
+
+        // Non-zero delta scales identically to handleTouchDrag in FREE_PAN and enters FREE_PAN.
+        val expectedPanScale = (10f * 0.0022f).coerceIn(0.006f, 0.09f)
+        rig.handleTwoFingerPan(deltaXPx = 50f, deltaYPx = 25f)
+        assertEquals(CameraMode.FREE_PAN, rig.mode)
+        assertEquals(0f, rig.yaw, 1e-5f)
+        assertEquals(0f, rig.freeOffset.x, 1e-5f)
+        assertEquals(50f * expectedPanScale, rig.freeOffset.y, 1e-5f)
+        assertEquals(25f * expectedPanScale, rig.freeOffset.z, 1e-5f)
+
+        // In MOUSELOOK, handleTwoFingerPan is ignored so first-person view never switches to FREE_PAN.
+        rig.toggleMouselook()
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        rig.handleTwoFingerPan(deltaXPx = 120f, deltaYPx = -80f)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(Vec3.ZERO, rig.freeOffset)
+    }
 }
