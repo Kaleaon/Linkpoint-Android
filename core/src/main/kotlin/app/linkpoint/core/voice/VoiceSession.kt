@@ -2,6 +2,7 @@
 
 package app.linkpoint.core.voice
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -15,8 +16,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -68,6 +72,8 @@ class VoiceChannelSession(
     private val onIceServersProvisioned: (List<IceServerConfig>) -> Unit = {},
     /** Grace period after ICE enters DISCONNECTED before falling back to session re-provision. */
     private val iceDisconnectGraceMs: Long = ICE_DISCONNECT_GRACE_MS,
+    /** Maximum duration for the trickle flush loop if `onIceGatheringComplete` never fires. */
+    private val iceGatheringTimeoutMs: Long = ICE_GATHERING_TIMEOUT_MS,
     /** Invoked when ICE transitions to CONNECTED/COMPLETED so the controller can reset retry budgets. */
     private val onIceConnected: () -> Unit = {},
 ) {
@@ -135,6 +141,8 @@ class VoiceChannelSession(
     private val iceGraceLock = Any()
     private var iceDisconnectGraceJob: Job? = null
     private var trickleFlushJob: Job? = null
+    private val renegotiationMutex = Mutex()
+    private val renegotiationPending = AtomicBoolean(false)
 
     /** Candidates gathered before the answer lands; drained by the flush loop. */
     private val pendingIce = ArrayDeque<VoiceCandidate>()
@@ -360,7 +368,7 @@ class VoiceChannelSession(
      */
     fun onNetworkHandover() {
         if (_state.value != VoiceSessionState.CONNECTED) return
-        restartIceInternal()
+        scheduleIceRestart()
     }
 
     /** Region-crossing primary swap: a frame, not a renegotiation. */
@@ -474,13 +482,15 @@ class VoiceChannelSession(
                 synchronized(pendingIceLock) { pendingIce.clear() }
                 return@launch
             }
+            val deadlineNanos = System.nanoTime() + iceGatheringTimeoutMs.coerceAtLeast(0L) * 1_000_000L
             while (isActive) {
                 delay(trickleFlushIntervalMs)
                 flushIce(signalingUrl)
-                if (iceGatheringComplete) {
+                val timedOut = iceGatheringTimeoutMs > 0L && System.nanoTime() >= deadlineNanos
+                if (iceGatheringComplete || timedOut) {
                     flushIce(signalingUrl)
                     val session = viewerSession ?: return@launch
-                    signaling.trickle(signalingUrl, session, candidates = null, completed = true)
+                    val _ = signaling.trickle(signalingUrl, session, candidates = null, completed = true)
                     return@launch
                 }
             }
@@ -568,15 +578,56 @@ class VoiceChannelSession(
         _events.tryEmit(VoiceEvent.SelfModeratorMuted(muted))
     }
 
-    private fun restartIceInternal() {
-        val pc = peer ?: return
+    private fun scheduleIceRestart() {
         if (_state.value != VoiceSessionState.CONNECTED) return
+        if (!renegotiationPending.compareAndSet(false, true)) return
+        val _ = scope.launch {
+            renegotiationMutex.withLock {
+                renegotiationPending.set(false)
+                restartIceInternal()
+            }
+        }
+    }
+
+    private suspend fun restartIceInternal() {
+        val pc = peer ?: return
+        if (_state.value != VoiceSessionState.CONNECTED || !remoteDescriptionSet) return
+        val session = viewerSession ?: run {
+            handleIceFailure("ICE restart failed: missing viewer session")
+            return
+        }
+        val signalingUrl = caps()["VoiceSignalingRequest"] ?: run {
+            handleIceFailure("ICE restart failed: VoiceSignalingRequest cap unavailable")
+            return
+        }
+        startIceDisconnectGraceTimer()
         try {
-            pc.restartIce()
-        } catch (_: Exception) { /* peer may already be closing */ }
-        if (remoteDescriptionSet && trickleFlushJob?.isActive != true) {
+            trickleFlushJob?.cancel()
+            trickleFlushJob = null
+            try {
+                pc.restartIce()
+            } catch (_: Exception) {
+                // Peer may rely solely on createOffer(iceRestart = true).
+            }
+            val rawOffer = pc.createOffer(iceRestart = true)
+            val mungedOffer = SdpMunger.mungeSecondLifeOpusSdp(rawOffer)
+            synchronized(pendingIceLock) { pendingIce.clear() }
             iceGatheringComplete = false
+            pc.setLocalDescription(mungedOffer)
+
+            val answerSdp = signaling.reoffer(signalingUrl, session, mungedOffer)
+            if (answerSdp.isNullOrBlank()) {
+                handleIceFailure("ICE restart re-offer rejected by server")
+                return
+            }
+            if (_state.value != VoiceSessionState.CONNECTED || peer !== pc) return
+            pc.setRemoteDescription(answerSdp)
             startTrickleFlush()
+            startIceDisconnectGraceTimer()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleIceFailure("ICE restart renegotiation failed: ${e.message ?: e::class.simpleName}")
         }
     }
 
@@ -630,11 +681,8 @@ class VoiceChannelSession(
         }
 
         override fun onIceConnectionDisconnected() {
-            scope.launch {
-                if (_state.value != VoiceSessionState.CONNECTED) return@launch
-                restartIceInternal()
-                startIceDisconnectGraceTimer()
-            }
+            if (_state.value != VoiceSessionState.CONNECTED) return
+            scheduleIceRestart()
         }
 
         override fun onIceConnectionConnected() {
@@ -671,5 +719,8 @@ class VoiceChannelSession(
 
         /** Grace window after ICE enters DISCONNECTED before escalating to re-provision. */
         const val ICE_DISCONNECT_GRACE_MS: Long = 5_000L
+
+        /** Maximum time to keep polling the trickle flush loop if gathering never completes. */
+        const val ICE_GATHERING_TIMEOUT_MS: Long = 15_000L
     }
 }

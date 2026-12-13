@@ -296,6 +296,7 @@ class VoiceController(
             spatialJoinDesired = false
             pendingParcelForRejoin = null
             pendingMultiagentForRejoin = null
+            _activeCallLabel.value = null
         }
         cachedIceServers = emptyList()
         clearIncomingCall()
@@ -319,10 +320,15 @@ class VoiceController(
     /**
      * Reset grid-scoped voice state when switching grids so cached ICE servers, region
      * availability, parcel voice info, and active sessions from the prior grid never leak.
+     * Same-grid reconnects preserve saved voice rejoin intent.
      */
     fun resetForGridSwitch(newGridKey: String?) {
+        val previous = gridKey?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val next = newGridKey?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
         gridKey = newGridKey
-        onDisconnected()
+        if (previous != null && previous != next) {
+            onDisconnected(preserveIntent = false)
+        }
     }
 
     // ------------------------------------------------------------------
@@ -681,6 +687,8 @@ class VoiceController(
         if (clearSpatialIntent) {
             _activeCallLabel.value = null
         }
+        mirrorJobs.forEach { it.cancel() }
+        mirrorJobs.clear()
         _hasMicrophoneCapture.value = false
         _pttActive.value = false
         _microphoneMuted.value = if (_pttEnabled.value) true else openMicMuted
@@ -688,12 +696,14 @@ class VoiceController(
         _moderatorMuted.value = false
         _audioFocusSuspended.value = false
         synchronized(knownParticipantsLock) { knownSessionParticipants.clear() }
-        mirrorJobs.forEach { it.cancel() }
-        mirrorJobs.clear()
         if (s != null) {
             s.leave()
             _state.value = VoiceSessionState.IDLE
             _participants.value = emptyMap()
+            _hasMicrophoneCapture.value = false
+            _listenOnly.value = false
+            _moderatorMuted.value = false
+            _audioFocusSuspended.value = false
             if (clearSpatialIntent) {
                 _activeCallLabel.value = null
             }

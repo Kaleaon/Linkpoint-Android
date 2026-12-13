@@ -70,6 +70,16 @@ class AdaptiveSplitCockpitTest {
     }
 
     @Test
+    fun splitCockpitPaneBadgeCountMapsChatAndPeopleTabs() {
+        val badges = mapOf(Tab.CHAT to 3, Tab.PEOPLE to 1)
+        assertEquals(3, SplitCockpitPane.CHAT.badgeCount(badges))
+        assertEquals(1, SplitCockpitPane.PEOPLE.badgeCount(badges))
+        assertEquals(0, SplitCockpitPane.SEARCH.badgeCount(badges))
+        assertEquals(0, SplitCockpitPane.OBJECTS.badgeCount(badges))
+        assertEquals(0, SplitCockpitPane.CHAT.badgeCount(emptyMap()))
+    }
+
+    @Test
     fun adaptiveSplitCockpitRendersAllCorePanesAndPreservesTabSemantics() {
         val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt")
 
@@ -77,12 +87,15 @@ class AdaptiveSplitCockpitTest {
         assertTrue(src.contains("SplitCockpitPane.PEOPLE -> PeopleHubScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.INVENTORY -> InventoryScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.MAP -> MapScreen(host)"))
-        assertTrue(src.contains("SplitCockpitPane.SEARCH -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }"))
+        assertTrue(src.contains("SplitCockpitPane.SEARCH -> GridSearchScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.OUTFITS -> OutfitsAppearanceScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(10.dp)) { VoiceControlsSheet(host = host) }"))
         assertTrue(src.contains("SplitCockpitPane.OBJECTS -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }"))
         assertTrue(src.contains("SplitCockpitPane.PARCEL -> ParcelAdminScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.SOUND -> SoundScreen(host)"))
+        assertTrue(src.contains("LocalTabBadges.current"))
+        assertTrue(src.contains("pluralStringResource(R.plurals.shell_tab_unread_count"))
+        assertTrue(src.contains("split_pane_tab_badge_\${pane.name.lowercase()}"))
         assertTrue(src.contains("role = Role.Tab"))
         assertTrue(src.contains("split_pane_tab_\${pane.name.lowercase()}"))
     }
@@ -123,7 +136,7 @@ class AdaptiveSplitCockpitTest {
             worldSrc.contains("isSplitCockpitDocked && activeTool == ActiveWorldTool.VOICE_MIXER"),
         )
         assertTrue(worldSrc.contains("onOpenDockedPane(SplitCockpitPane.VOICE)"))
-        assertTrue(worldSrc.contains("onOpenDockedPane(SplitCockpitPane.SEARCH)"))
+        assertTrue(worldSrc.contains("onOpenDockedPane(SplitCockpitPane.OBJECTS)"))
         assertTrue(worldSrc.contains("openDocked(SplitCockpitPane.SEARCH)"))
         assertTrue(worldSrc.contains("onOpenMoreDestination(\"AREA_SEARCH\")"))
         assertTrue(worldSrc.contains("ActiveWorldTool.VOICE_MIXER -> if (!isSplitCockpitDocked)"))

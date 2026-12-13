@@ -13,6 +13,7 @@ import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
+import com.google.android.filament.filamat.MaterialBuilder
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Collections
@@ -123,6 +124,7 @@ object LitMaterial {
      * double-sided false, texture transform identity — same source.
      */
     const val ROUGHNESS_DEFAULT = 1.0f
+
     /** Metallic until a PBR material asset or override supplies a real value (same pinned source as [ROUGHNESS_DEFAULT]). */
     const val METALLIC_DEFAULT = 1.0f
 
@@ -136,7 +138,9 @@ object LitMaterial {
             // The viewer routes them to the alpha list (llvovolume.cpp:5972–5994);
             // the trunk routes them UNLIT, where prim_blend already carries uGlow.
             AlphaMode.MASK -> if (app.glow > 0f) LitVariant.UNLIT else LitVariant.MASKED
+
             AlphaMode.BLEND -> LitVariant.UNLIT
+
             AlphaMode.OPAQUE -> if (!blend && app.color[3] >= 0.99f) LitVariant.OPAQUE else LitVariant.UNLIT
         }
     }
@@ -149,11 +153,9 @@ object LitMaterial {
      * masked blending instead of a uniform, so this is the documented mapping
      * (and the JVM-tested pin of it), not a shader input.
      */
-    fun minimumAlpha(alphaMode: AlphaMode, alphaCutoff: Float): Float =
-        if (alphaMode == AlphaMode.MASK) alphaCutoff else -1.0f
+    fun minimumAlpha(alphaMode: AlphaMode, alphaCutoff: Float): Float = if (alphaMode == AlphaMode.MASK) alphaCutoff else -1.0f
 
-    fun shouldUseLit(app: FaceAppearance, blend: Boolean): Boolean =
-        litVariant(app, blend) != LitVariant.UNLIT
+    fun shouldUseLit(app: FaceAppearance, blend: Boolean): Boolean = litVariant(app, blend) != LitVariant.UNLIT
 }
 
 /**
@@ -216,6 +218,7 @@ internal object MaterialRetirementLogic {
                     it.remove()
                     onRemoveRetired(item)
                 }
+
                 handle !in activeNativeObjects -> {
                     if (onDestroy(item)) {
                         it.remove()
@@ -268,13 +271,18 @@ class Materials(
     private val context: Context,
     private val preloadedCorePayloads: Map<String, PreparedMaterialPayload>? = null,
     deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
+    private val targetApi: MaterialBuilder.TargetApi = MaterialBuilder.TargetApi.OPENGL,
 ) {
     private var destroyed: Boolean = false
 
     private fun load(name: String): Material {
         val preloaded = preloadedCorePayloads?.get(name)
         val preloadedBytes = preloaded?.bytes
-        if (preloadedBytes != null && preloadedBytes.isNotEmpty()) {
+        val preloadedCompatible = preloaded != null && (
+            preloaded.source == MobileMaterialCompiler.SOURCE_ASSET ||
+                preloaded.targetApiName.equals(targetApi.name, ignoreCase = true)
+            )
+        if (preloadedCompatible && preloadedBytes != null && preloadedBytes.isNotEmpty()) {
             val startNs = System.nanoTime()
             return MobileMaterialCompiler.buildMaterialFromBytes(engine, preloadedBytes).also {
                 val buildMs = (System.nanoTime() - startNs) / 1_000_000L
@@ -290,8 +298,10 @@ class Materials(
 
     val prim = load("prim")
     val primBlend = load("prim_blend")
+
     /** First lit material (design §6): Filament `lit`, metallic-roughness, compiled from materials/prim_lit.mat with matc 1.81.0 (same flags as prim). */
     val primLit = load("prim_lit")
+
     /**
      * Masked lit variant (design §6, step 6): the same shader as [primLit] with
      * `blending : masked`, compiled from materials/prim_lit_mask.mat — the MASK
@@ -304,38 +314,51 @@ class Materials(
     val particle = load("particle")
     val particleAdd = load("particle_add")
     val flat = load("flat")
+
     /** Compiled from materials/terrain.mat (shared with the web renderer, same matc version and flags). */
     val terrain = load("terrain")
+
     /** Atmospheric sky dome (precompiled from materials/sky.mat with world-domain reversed-Z projection). */
     val sky = load("sky")
+
     /** Animated water surface (precompiled from materials/water.mat with premultiplied alpha and clamped refraction UVs). */
     val water = load("water")
+
     /** Water surface seen from below (precompiled from materials/underwater.mat with premultiplied alpha). */
     val underwater = load("underwater")
+
     /** Procedural cloud layer on the sky dome (precompiled from materials/clouds.mat with world-domain Z-up projection & premultiplied alpha). */
     val clouds = load("clouds")
+
     /** Star field on the sky dome (precompiled from materials/stars.mat with world-domain depth culling). */
     val stars = load("stars")
+
     /** Additive pulsing 3D beacon shader (precompiled .filamat asset, with runtime compiler fallback). */
-    var beacon: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "beacon")
+    var beacon: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "beacon", targetApi = targetApi)
         private set
+
     /** GPU-skinned PBR lit material (precompiled .filamat asset, with runtime compiler fallback). */
-    var primLitSkinned: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned")
+    var primLitSkinned: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned", targetApi = targetApi)
         private set
+
     /** GPU-skinned PBR lit masked material for alpha-cutout, BoM cutout, and hidden faces. */
-    var primLitSkinnedMask: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned_mask")
+    var primLitSkinnedMask: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "prim_lit_skinned_mask", targetApi = targetApi)
         private set
+
     /** GPU-skinned unlit transparent material for alpha-blended and fullbright rigged faces. */
-    var primUnlitSkinned: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "prim_unlit_skinned")
+    var primUnlitSkinned: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "prim_unlit_skinned", targetApi = targetApi)
         private set
+
     /** Night/twilight sky aurora curtains (precompiled .filamat asset, with runtime compiler fallback). */
-    var auroraSky: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "aurora_sky")
+    var auroraSky: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "aurora_sky", targetApi = targetApi)
         private set
+
     /** Sun/moon screen-space radial god rays (precompiled .filamat asset, with runtime compiler fallback). */
-    var godRays: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "god_rays")
+    var godRays: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "god_rays", targetApi = targetApi)
         private set
+
     /** World-space GPU precipitation volume (rain/snow/sleet) (precompiled .filamat asset, with runtime compiler fallback). */
-    var weatherPrecip: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "weather_precip")
+    var weatherPrecip: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "weather_precip", targetApi = targetApi)
         private set
 
     /**
@@ -374,6 +397,7 @@ class Materials(
             val px = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder()).put(byteArrayOf(-1, -1, -1, -1)).also { b -> b.flip() }
             it.uploadImage(engine, 0, px, Texture.Format.RGBA, Texture.Type.UBYTE)
         }
+
     /**
      * The cubemap twin of [white] (design §6, W-3, session 209): a 1x1 white
      * cubemap bound to `uEnvironmentMap` until the reflections texture lands,
@@ -389,6 +413,7 @@ class Materials(
             }
         }
     val sampler = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.REPEAT)
+
     /**
      * Screen-space clamp sampler for single-level offscreen targets such as
      * [RefractionPass] (`uRefractionMap`): `CLAMP_TO_EDGE` prevents refracted
@@ -410,24 +435,29 @@ class Materials(
     private val instances = BoundedMaterialCache<UnlitMaterialKey, MaterialInstance>(DEFAULT_MAX_UNLIT_INSTANCES) { key, mi ->
         retireFromCache(CacheKind.UNLIT, key, mi, alreadyRemoved = true)
     }
+
     /** Lit instances are cached separately from unlit ones: [relight] must never push the
      * hand-rolled light parameters into a lit instance (it has no such parameters). */
     private val litInstances = BoundedMaterialCache<LitMaterialKey, MaterialInstance>(DEFAULT_MAX_LIT_INSTANCES) { key, mi ->
         retireFromCache(CacheKind.LIT, key, mi, alreadyRemoved = true)
     }
+
     /** Masked lit instances are cached separately from opaque lit ones: a masked
      * instance carries its own threshold and must never be shared with an opaque face. */
     private val litMaskedInstances = BoundedMaterialCache<LitMaterialKey, MaterialInstance>(DEFAULT_MAX_LIT_MASKED_INSTANCES) { key, mi ->
         retireFromCache(CacheKind.LIT_MASKED, key, mi, alreadyRemoved = true)
     }
+
     /** GPU hardware-skinned lit instances backed by mobile-compiled `prim_lit_skinned.filamat`. */
     private val litSkinnedInstances = BoundedMaterialCache<LitSkinnedMaterialKey, MaterialInstance>(DEFAULT_MAX_LIT_SKINNED_INSTANCES) { key, mi ->
         retireFromCache(CacheKind.LIT_SKINNED, key, mi, alreadyRemoved = true)
     }
+
     /** GPU hardware-skinned masked lit instances backed by `prim_lit_skinned_mask`. */
     private val litSkinnedMaskedInstances = BoundedMaterialCache<LitSkinnedMaterialKey, MaterialInstance>(DEFAULT_MAX_LIT_SKINNED_MASKED_INSTANCES) { key, mi ->
         retireFromCache(CacheKind.LIT_SKINNED_MASKED, key, mi, alreadyRemoved = true)
     }
+
     /** GPU hardware-skinned unlit/transparent instances backed by `prim_unlit_skinned`. */
     private val unlitSkinnedInstances = BoundedMaterialCache<UnlitSkinnedMaterialKey, MaterialInstance>(DEFAULT_MAX_UNLIT_SKINNED_INSTANCES) { key, mi ->
         retireFromCache(CacheKind.UNLIT_SKINNED, key, mi, alreadyRemoved = true)
@@ -435,6 +465,7 @@ class Materials(
 
     /** Reverse index from each bound non-placeholder [Texture] to the [MaterialInstance] slots referencing it. */
     private val textureBindings = IdentityHashMap<Texture, ArrayList<BoundTextureSlot>>()
+
     /** Instances removed from lookup maps after a bound texture changed/evicted, reclaimed once detached from all renderables. */
     private val retiredInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val retiredLitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
@@ -495,9 +526,13 @@ class Materials(
                     retiredUnlitInstances.add(mi)
                     if (key is UnlitMaterialKey && key.blend) retiredUnlitBlendInstances.add(mi)
                 }
+
                 CacheKind.LIT -> retiredLitInstances.add(mi)
+
                 CacheKind.LIT_MASKED -> retiredLitMaskedInstances.add(mi)
+
                 CacheKind.LIT_SKINNED, CacheKind.LIT_SKINNED_MASKED -> Unit
+
                 CacheKind.UNLIT_SKINNED -> retiredUnlitInstances.add(mi)
             }
         }
@@ -691,10 +726,16 @@ class Materials(
      * geometric normal, no MR/emissive map leaves the resolved factors.
      */
     fun faceLit(
-        app: FaceAppearance, texture: Texture?, pbr: ResolvedPbr? = null, khr: TextureTransform? = null,
-        normalTexture: Texture? = null, normalKhr: TextureTransform? = null,
-        mrTexture: Texture? = null, mrKhr: TextureTransform? = null,
-        emissiveTexture: Texture? = null, emissiveKhr: TextureTransform? = null,
+        app: FaceAppearance,
+        texture: Texture?,
+        pbr: ResolvedPbr? = null,
+        khr: TextureTransform? = null,
+        normalTexture: Texture? = null,
+        normalKhr: TextureTransform? = null,
+        mrTexture: Texture? = null,
+        mrKhr: TextureTransform? = null,
+        emissiveTexture: Texture? = null,
+        emissiveKhr: TextureTransform? = null,
     ): MaterialInstance {
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
@@ -738,10 +779,16 @@ class Materials(
      * different cutoffs never share an instance.
      */
     fun faceLitMasked(
-        app: FaceAppearance, texture: Texture?, pbr: ResolvedPbr? = null, khr: TextureTransform? = null,
-        normalTexture: Texture? = null, normalKhr: TextureTransform? = null,
-        mrTexture: Texture? = null, mrKhr: TextureTransform? = null,
-        emissiveTexture: Texture? = null, emissiveKhr: TextureTransform? = null,
+        app: FaceAppearance,
+        texture: Texture?,
+        pbr: ResolvedPbr? = null,
+        khr: TextureTransform? = null,
+        normalTexture: Texture? = null,
+        normalKhr: TextureTransform? = null,
+        mrTexture: Texture? = null,
+        mrKhr: TextureTransform? = null,
+        emissiveTexture: Texture? = null,
+        emissiveKhr: TextureTransform? = null,
         cutoff: Float = 0.5f,
     ): MaterialInstance {
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
@@ -788,10 +835,19 @@ class Materials(
      * instance.
      */
     private fun applyLitParams(
-        mi: MaterialInstance, cacheKind: CacheKind, cacheKey: MaterialCacheKey,
-        app: FaceAppearance, texture: Texture?, resolved: ResolvedPbr,
-        khr: TextureTransform, kn: TextureTransform, km: TextureTransform, ke: TextureTransform,
-        normalTexture: Texture?, mrTexture: Texture?, emissiveTexture: Texture?,
+        mi: MaterialInstance,
+        cacheKind: CacheKind,
+        cacheKey: MaterialCacheKey,
+        app: FaceAppearance,
+        texture: Texture?,
+        resolved: ResolvedPbr,
+        khr: TextureTransform,
+        kn: TextureTransform,
+        km: TextureTransform,
+        ke: TextureTransform,
+        normalTexture: Texture?,
+        mrTexture: Texture?,
+        emissiveTexture: Texture?,
     ) {
         mi.setParameter("uColor", app.color[0] * resolved.baseColor[0], app.color[1] * resolved.baseColor[1], app.color[2] * resolved.baseColor[2], app.color[3])
         mi.setParameter("uRoughness", resolved.roughness)
@@ -995,7 +1051,9 @@ class Materials(
         }
         lastAmblitReady = true
         lastAmblitGrey = grey
-        lastAmblitDir[0] = lightDir[0]; lastAmblitDir[1] = lightDir[1]; lastAmblitDir[2] = lightDir[2]
+        lastAmblitDir[0] = lightDir[0]
+        lastAmblitDir[1] = lightDir[1]
+        lastAmblitDir[2] = lightDir[2]
         lastAmblitWeight = weight
         forEachLitAndMaskedInstance { mi ->
             mi.setParameter("uAmblitGrey", grey)

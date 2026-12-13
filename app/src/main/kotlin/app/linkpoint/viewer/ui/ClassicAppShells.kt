@@ -403,6 +403,7 @@ internal fun Win95ClassicShell(
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
                         HeaderActionIcons(state)
                     }

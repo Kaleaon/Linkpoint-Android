@@ -70,7 +70,11 @@ interface VoicePeerConnection {
      */
     fun addMicrophoneTrack(): Boolean
 
-    suspend fun createOffer(): String
+    /**
+     * Create an SDP offer. Pass [iceRestart] = `true` during mid-session ICE restart
+     * renegotiation so the engine generates fresh ICE credentials (`ice-ufrag`/`ice-pwd`).
+     */
+    suspend fun createOffer(iceRestart: Boolean = false): String
 
     /** Apply the (core-munged) local offer SDP. */
     suspend fun setLocalDescription(sdp: String)

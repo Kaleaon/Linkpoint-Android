@@ -340,10 +340,13 @@ private class AndroidPeerConnection(
         pc.setConfiguration(buildRtcConfig(iceServers))
     }
 
-    override suspend fun createOffer(): String = suspendCancellableCoroutine { cont ->
+    override suspend fun createOffer(iceRestart: Boolean): String = suspendCancellableCoroutine { cont ->
         val constraints = MediaConstraints().apply {
             mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
             mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", "false"))
+            if (iceRestart) {
+                mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true"))
+            }
         }
         pc.createOffer(
             object : SdpObserver {
