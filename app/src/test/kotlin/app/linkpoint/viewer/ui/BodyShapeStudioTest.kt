@@ -392,12 +392,185 @@ class BodyShapeStudioTest {
 
         // 5-second Undo snackbar on Reset Neutral restoring previous state & scene preview.
         assertTrue("BodyShapeStudio must wrap Reset Neutral with showUndoSnackbar", studioSrc.contains("showUndoSnackbar("))
-        assertTrue("BodyShapeStudio must restore previousState on Undo", studioSrc.contains("editorState = previousState") && studioSrc.contains("applyParamsToScene(previousState.params)"))
+        assertTrue(
+            "BodyShapeStudio must restore previousState on Undo",
+            studioSrc.contains("host.appearanceEditor.restoreSnapshot(previousState)") &&
+                studioSrc.contains("applyParamsToScene(previousState.params)"),
+        )
 
         // 48dp minimum touch targets (no 40.dp / 44.dp sub-48dp chips/buttons).
         val sub48MinHeight = Regex("""minHeight\s*=\s*4[0-7]\.dp""")
         assertFalse("BodyShapeStudio must not have sub-48dp minHeight", sub48MinHeight.containsMatchIn(studioSrc))
         assertFalse("OutfitsAppearanceScreen must not have sub-48dp minHeight", sub48MinHeight.containsMatchIn(outfitsSrc))
         assertFalse("BuyLandModal must not have sub-48dp minHeight", sub48MinHeight.containsMatchIn(buyLandSrc))
+    }
+
+    @Test
+    fun appearanceEditorStoreSharesStateAcrossSurfacesAndDrivesDirtyFlagLifecycle() {
+        val avatarA = UUID.fromString("11111111-2222-3333-4444-555555555561")
+        val avatarB = UUID.fromString("11111111-2222-3333-4444-555555555562")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val dirtyHistory = mutableListOf<Boolean>()
+        val store = AppearanceEditorStore(onDirtyChanged = { dirtyHistory += it })
+
+        val serverParams = VisualParams.defaultParams().also {
+            it[VisualParams.IDX_HEIGHT] = 175.toByte()
+        }
+        val initialAppearance = AvatarAppearanceState(
+            avatarId = avatarA,
+            visualParams = serverParams,
+            revision = 1L,
+        )
+
+        // Surface 1 (AppearanceEditorTab) hydrates and edits shape height.
+        store.ensureSessionAvatar(avatarA, initialAppearance)
+        assertFalse("Initial hydration must keep dirty flag false", dirtyHistory.last())
+        val editedState = store.onSliderChanged(heightSpec, 0.92f)
+        val editedHeight = editedState.params[VisualParams.IDX_HEIGHT]
+        assertTrue("Slider edit must drive dirty flag true", dirtyHistory.last())
+        assertTrue(store.state.value.canRevert)
+        assertTrue(WearableType.SHAPE in store.state.value.dirtySlots)
+
+        // Surface 2 (BodyShapeStudioSheet) attaches to the same store and receives a stale server packet.
+        store.ensureSessionAvatar(
+            avatarA,
+            AvatarAppearanceState(avatarId = avatarA, visualParams = serverParams, revision = 2L),
+        )
+        assertEquals(
+            "Handoff to Live 3D Preview must preserve edited slider value",
+            editedHeight,
+            store.state.value.params[VisualParams.IDX_HEIGHT],
+        )
+        assertEquals(
+            "Handoff to Live 3D Preview must preserve original baselineParams",
+            175.toByte(),
+            store.state.value.baselineParams!![VisualParams.IDX_HEIGHT],
+        )
+        assertTrue("canRevert must remain true after handoff", store.state.value.canRevert)
+        assertTrue("Dirty flag must stay true across handoff", dirtyHistory.last())
+
+        // Revert restores original pre-edit server shape and clears dirty flag.
+        val reverted = store.onRevert()
+        assertEquals(175.toByte(), reverted.params[VisualParams.IDX_HEIGHT])
+        assertFalse("Revert must clear canRevert", reverted.canRevert)
+        assertFalse("Revert must clear dirty flag", dirtyHistory.last())
+
+        // Edit -> Failed sync keeps dirty true -> Succeeded sync clears dirty and updates baseline.
+        val reEdited = store.onSliderChanged(heightSpec, 0.20f)
+        val reEditedHeight = reEdited.params[VisualParams.IDX_HEIGHT]
+        assertTrue(dirtyHistory.last())
+        store.onSyncStarted()
+        store.onSyncStateChanged(AppearanceSyncState.Failed("Bake failed", requiresSaveAsNew = true))
+        assertTrue("Failed sync must preserve dirty flag", dirtyHistory.last())
+        assertTrue(store.state.value.hasAnyDirty)
+
+        store.onSyncStarted()
+        store.onSyncStateChanged(AppearanceSyncState.Succeeded("Saved new shape"))
+        assertFalse("Confirmed sync must clear dirty flag", dirtyHistory.last())
+        assertEquals(reEditedHeight, store.state.value.baselineParams!![VisualParams.IDX_HEIGHT])
+
+        // Switching avatar or disconnecting resets store and clears dirty flag.
+        val _ = store.onSliderChanged(heightSpec, 0.80f)
+        assertTrue(dirtyHistory.last())
+        store.ensureSessionAvatar(avatarB, null)
+        assertFalse("Switching selfId must reset store and clear dirty flag", dirtyHistory.last())
+        assertFalse(store.state.value.hydrated)
+
+        store.ensureSessionAvatar(avatarB, AvatarAppearanceState(avatarId = avatarB, visualParams = serverParams, revision = 1L))
+        val _ = store.onSliderChanged(heightSpec, 0.75f)
+        assertTrue(dirtyHistory.last())
+        store.reset()
+        assertFalse("Disconnect reset must clear dirty flag", dirtyHistory.last())
+        assertFalse(store.state.value.hydrated)
+    }
+
+    @Test
+    fun multiSlotSaveAndDiscardIsolatePerWearableParameters() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555563")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val skinSpec = VisualParams.slidersFor(WearableType.SKIN).first { it.paramIndex >= 0 }
+        val skinParamIdx = skinSpec.paramIndex
+
+        val serverParams = VisualParams.defaultParams().also {
+            it[VisualParams.IDX_HEIGHT] = 120.toByte()
+            it[skinParamIdx] = 90.toByte()
+        }
+        val baseShape = LLWearable.createDefault(WearableType.SHAPE, "Base Shape")
+            .withSliderNormalized(heightSpec, 120f / 255f)
+        val baseSkin = LLWearable.createDefault(WearableType.SKIN, "Base Skin")
+            .withSliderNormalized(skinSpec, 90f / 255f)
+
+        var state = BodyShapeEditorState.initial(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = serverParams, revision = 1L),
+        )
+        state = state.onWearableLoaded(WearableType.SHAPE, baseShape)
+        state = state.onWearableLoaded(WearableType.SKIN, baseSkin)
+        val originalSkinByte = state.baselineParams!![skinParamIdx]
+
+        // Edit both Shape and Skin.
+        val editedShape = baseShape.withSliderNormalized(heightSpec, 0.90f)
+        val afterShapeParams = VisualParams.writeSlider(state.params, heightSpec, 0.90f)
+        state = state.onWearableEdited(WearableType.SHAPE, editedShape, afterShapeParams)
+        val savedHeightByte = state.params[VisualParams.IDX_HEIGHT]
+
+        val editedSkin = baseSkin.withSliderNormalized(skinSpec, 0.95f)
+        val afterSkinParams = VisualParams.writeSlider(state.params, skinSpec, 0.95f)
+        state = state.onWearableEdited(WearableType.SKIN, editedSkin, afterSkinParams)
+        val editedSkinByte = state.params[skinParamIdx]
+
+        assertEquals(setOf(WearableType.SHAPE, WearableType.SKIN), state.dirtySlots)
+
+        // Save Shape -> updates only Shape bytes in baselineParams and keeps Skin dirty.
+        state = state.onWearableSaved(WearableType.SHAPE, editedShape)
+        assertEquals(setOf(WearableType.SKIN), state.dirtySlots)
+        assertTrue("Skin must remain dirty after saving Shape", state.hasAnyDirty)
+        assertEquals(savedHeightByte, state.baselineParams!![VisualParams.IDX_HEIGHT])
+        assertEquals(
+            "Saving Shape must NOT copy unsaved Skin bytes into baselineParams",
+            originalSkinByte,
+            state.baselineParams[skinParamIdx],
+        )
+        assertEquals(
+            "Saving Shape must preserve unsaved Skin live preview bytes",
+            editedSkinByte,
+            state.params[skinParamIdx],
+        )
+
+        // Discard Skin -> restores only Skin bytes and preserves the saved Shape.
+        state = state.onWearableDiscarded(WearableType.SKIN)
+        assertTrue("Discarding last dirty slot must clear dirtySlots", state.dirtySlots.isEmpty())
+        assertFalse("Discarding last dirty slot must clear hasAnyDirty", state.hasAnyDirty)
+        assertEquals(
+            "Discarding Skin must restore Skin bytes to baseline",
+            originalSkinByte,
+            state.params[skinParamIdx],
+        )
+        assertEquals(
+            "Discarding Skin must preserve saved Shape bytes",
+            savedHeightByte,
+            state.params[VisualParams.IDX_HEIGHT],
+        )
+    }
+
+    @Test
+    fun hoistedStoreSaveAsNewAndFailedBakeContractsAreWired() {
+        val hostSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+        val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
+        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+
+        assertTrue("ViewerHost must own AppearanceEditorStore", hostSrc.contains("val appearanceEditor ="))
+        assertTrue("ViewerHost must reset appearanceEditor on disconnect", hostSrc.contains("appearanceEditor.reset()"))
+
+        assertTrue("BodyShapeStudio must read host.appearanceEditor", studioSrc.contains("host.appearanceEditor"))
+        assertTrue("BodyShapeStudio must expose shape_error_save_as_new", studioSrc.contains("\"shape_error_save_as_new\""))
+        assertTrue("BodyShapeStudio must wire SaveShapeAsDialog", studioSrc.contains("SaveShapeAsDialog("))
+        assertTrue("BodyShapeStudio must check requiresSaveAsNew", studioSrc.contains("requiresSaveAsNew"))
+
+        assertTrue("OutfitsAppearanceScreen must read host.appearanceEditor", outfitsSrc.contains("host.appearanceEditor"))
+        assertTrue(
+            "OutfitsAppearanceScreen must check AppearanceSyncState.Failed after wearable saves",
+            outfitsSrc.contains("host.session.appearanceSyncState.value") &&
+                outfitsSrc.contains("is AppearanceSyncState.Failed"),
+        )
     }
 }

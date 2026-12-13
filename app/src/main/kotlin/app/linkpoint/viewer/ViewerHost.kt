@@ -139,6 +139,7 @@ import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.AppearanceEditorStore
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
@@ -648,6 +649,11 @@ class ViewerHost(
 
     /** Controls the unified Places modal drawer (Favorites, Landmarks, History). */
     val placesDrawerOpen = MutableStateFlow(false)
+
+    /** Shared session-scoped state store for AppearanceEditorTab and BodyShapeStudioSheet. */
+    internal val appearanceEditor = AppearanceEditorStore(
+        onDirtyChanged = session::setAppearanceEditingDirty,
+    )
 
     /** Pending region name to search and preview on the World Map (e.g. triggered from Places History). */
     val pendingMapRegionQuery = MutableStateFlow<String?>(null)
@@ -1480,6 +1486,11 @@ class ViewerHost(
             }
         }
         scope.launch {
+            session.appearanceSyncState.collect { syncState ->
+                appearanceEditor.onSyncStateChanged(syncState)
+            }
+        }
+        scope.launch {
             session.state.collect { st ->
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
                 if (st == ConnectionState.CONNECTING) {
@@ -1504,6 +1515,10 @@ class ViewerHost(
                     lastDisconnectNotice.value = null
                     bugReporter.onLoginCompleted()
                     val selfId = session.selfId
+                    appearanceEditor.ensureSessionAvatar(
+                        selfId = selfId,
+                        appearance = session.scene.avatarAppearance(selfId),
+                    )
                     if (selfId != null) {
                         val savedHover = prefs.avatarHoverHeight(selfId)
                         localHoverHeight.value = savedHover
@@ -1561,6 +1576,7 @@ class ViewerHost(
                     peopleHubTab.value = null
                     notificationDrawerOpen.value = false
                     placesDrawerOpen.value = false
+                    appearanceEditor.reset()
                     assetBlacklistStore.clearTemporary()
                     pendingMapRegionQuery.value = null
                     notificationPresentation.reset()
