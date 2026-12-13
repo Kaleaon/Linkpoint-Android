@@ -178,4 +178,52 @@ class WorldToolHostSplitTest {
             )
         }
     }
+
+    @Test
+    fun sharedMediaSheetComposesOutsideBottomCenterHudGuardAndStaysZenGated() {
+        val worldSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val bottomCenterGuard =
+            "if (!zenMode && (isSeated || banner != null || pick != null || dockedToolActive)) {"
+        val bottomCenterBlock = extractBalancedBraceBlock(worldSrc, bottomCenterGuard)
+
+        assertFalse(
+            "SharedMediaSheet must not compose inside the bottom-center HUD guard",
+            bottomCenterBlock.contains("SharedMediaSheet("),
+        )
+        assertFalse(
+            "sharedMediaTarget must not be gated by the bottom-center HUD guard",
+            bottomCenterBlock.contains("sharedMediaTarget?.let"),
+        )
+
+        val afterBottomCenter = worldSrc
+            .substringAfter(bottomCenterBlock)
+            .substringBefore("// Floating 3D Mini-Map HUD")
+        val zenGatedSharedMediaBlock = extractBalancedBraceBlock(afterBottomCenter, "if (!zenMode) {")
+        assertTrue(
+            "Hoisted SharedMediaSheet must remain gated by !zenMode before WorldMinimapHud",
+            zenGatedSharedMediaBlock.contains("sharedMediaTarget?.let") &&
+                zenGatedSharedMediaBlock.contains("SharedMediaSheet("),
+        )
+    }
+
+    private fun extractBalancedBraceBlock(source: String, startToken: String): String {
+        val startIdx = source.indexOf(startToken)
+        assertTrue("Expected token '$startToken' in source", startIdx >= 0)
+        val openBraceIdx = source.indexOf('{', startIdx)
+        assertTrue("Expected opening brace after '$startToken'", openBraceIdx >= 0)
+        var depth = 0
+        for (i in openBraceIdx until source.length) {
+            when (source[i]) {
+                '{' -> depth++
+
+                '}' -> {
+                    depth--
+                    if (depth == 0) {
+                        return source.substring(startIdx, i + 1)
+                    }
+                }
+            }
+        }
+        error("Unbalanced braces starting at '$startToken'")
+    }
 }
