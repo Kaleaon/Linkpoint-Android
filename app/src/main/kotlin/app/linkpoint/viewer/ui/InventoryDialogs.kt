@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,14 +14,18 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -43,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -66,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -96,8 +105,10 @@ internal fun ResidentPickerDialog(
     val friends by host.session.friends.collectAsState()
     val nearby by host.session.nearby.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
+    val gridSearch by host.session.gridSearch.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
+    var uuidFallback by remember { mutableStateOf("") }
     var pendingNoCopyRecipient by remember { mutableStateOf<ShareRecipientOption?>(null) }
 
     LaunchedEffect(friends, nearby) {
@@ -108,6 +119,14 @@ internal fun ResidentPickerDialog(
             }
         if (unknownIds.isNotEmpty()) {
             host.session.requestAvatarNames(unknownIds)
+        }
+    }
+
+    LaunchedEffect(searchQuery) {
+        val trimmed = searchQuery.trim()
+        if (trimmed.length >= 2) {
+            delay(250)
+            host.session.searchPeople(trimmed)
         }
     }
 
@@ -144,7 +163,42 @@ internal fun ResidentPickerDialog(
                 }.sortedBy { it.displayName.lowercase(Locale.US) }
         }
 
-    val activeList = if (selectedTab == 0) friendOptions else nearbyOptions
+    val directoryOptions =
+        remember(gridSearch.people, query, host.session.selfId) {
+            if (query.length < 2) {
+                emptyList()
+            } else {
+                gridSearch.people
+                    .asSequence()
+                    .filter { it.agentId != host.session.selfId && it.agentId != Messages.NULL_UUID }
+                    .mapNotNull { person ->
+                        val name = "${person.firstName} ${person.lastName}".trim()
+                        if (name.isEmpty() || !name.contains(query, ignoreCase = true)) {
+                            null
+                        } else {
+                            ShareRecipientOption(
+                                id = person.agentId,
+                                displayName = name,
+                                subtitle = if (person.online) "Online" else "Offline",
+                            )
+                        }
+                    }.distinctBy { it.id }
+                    .toList()
+            }
+        }
+
+    val parsedFallbackUuid =
+        remember(uuidFallback, searchQuery, host.session.selfId) {
+            val candidate = parseFallbackUuid(uuidFallback) ?: parseFallbackUuid(searchQuery)
+            candidate?.takeIf { it != host.session.selfId }
+        }
+
+    val activeList =
+        when (selectedTab) {
+            0 -> friendOptions
+            1 -> nearbyOptions
+            else -> directoryOptions
+        }
 
     pendingNoCopyRecipient?.let { recipient ->
         AlertDialog(
@@ -215,6 +269,15 @@ internal fun ResidentPickerDialog(
                             .testTag("inventory_share_tab_nearby"),
                         text = { Text(stringResource(R.string.inventory_share_tab_nearby)) },
                     )
+                    Tab(
+                        selected = selectedTab == 2,
+                        onClick = { selectedTab = 2 },
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_share_tab_directory"),
+                        text = { Text(stringResource(R.string.inventory_share_tab_directory)) },
+                    )
                 }
                 ThemedTextField(
                     value = searchQuery,
@@ -239,10 +302,17 @@ internal fun ResidentPickerDialog(
                     Text(
                         text =
                         stringResource(
-                            if (selectedTab == 0) {
-                                R.string.inventory_share_empty_friends
-                            } else {
-                                R.string.inventory_share_empty_nearby
+                            when (selectedTab) {
+                                0 -> R.string.inventory_share_empty_friends
+
+                                1 -> R.string.inventory_share_empty_nearby
+
+                                else ->
+                                    if (query.length < 2) {
+                                        R.string.inventory_share_empty_directory_prompt
+                                    } else {
+                                        R.string.inventory_share_empty_directory
+                                    }
                             },
                         ),
                         style = MaterialTheme.typography.bodySmall,
@@ -254,7 +324,7 @@ internal fun ResidentPickerDialog(
                         modifier =
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 260.dp),
+                            .heightIn(max = 220.dp),
                     ) {
                         items(activeList, key = { it.id }) { option ->
                             SafeListItem(
@@ -281,9 +351,44 @@ internal fun ResidentPickerDialog(
                         }
                     }
                 }
+                ThemedTextField(
+                    value = uuidFallback,
+                    onValueChange = { uuidFallback = it },
+                    label = { Text(stringResource(R.string.social_info_give_uuid_label)) },
+                    singleLine = true,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("inventory_share_uuid_fallback"),
+                )
             }
         },
-        confirmButton = {},
+        confirmButton = {
+            if (parsedFallbackUuid != null) {
+                val fallbackName = knownNames[parsedFallbackUuid] ?: parsedFallbackUuid.toString().take(8)
+                ThemedButton(
+                    onClick = {
+                        val option = ShareRecipientOption(
+                            id = parsedFallbackUuid,
+                            displayName = fallbackName,
+                            subtitle = "",
+                        )
+                        if (requiresNoCopyConfirm) {
+                            pendingNoCopyRecipient = option
+                        } else {
+                            onConfirmShare(option.id, option.displayName)
+                        }
+                    },
+                    modifier =
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_share_uuid_confirm"),
+                ) {
+                    Text(stringResource(R.string.social_info_give_confirm_send))
+                }
+            }
+        },
         dismissButton = {
             ThemedButton(
                 onClick = onDismiss,
@@ -305,9 +410,22 @@ internal fun InventoryPropertiesSheet(
     saving: Boolean,
     onDismiss: () -> Unit,
     onSave: (InventoryItemPropertiesUpdate) -> Unit,
+    onCopiedUuid: (String) -> Unit = {},
 ) {
+    val context = LocalContext.current
     val knownNames by host.session.knownNames.collectAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    fun copyToClipboard(label: String, value: String) {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        cm.setPrimaryClip(ClipData.newPlainText(label, value))
+        onCopiedUuid(label)
+    }
+
+    val creatorUuidDisplay = item.creatorId.takeUnless { it == Messages.NULL_UUID }?.toString() ?: "—"
+    val assetUuidDisplay = item.assetId?.takeUnless { it == Messages.NULL_UUID }?.toString()
+    val itemUuidLabel = stringResource(R.string.social_info_item_uuid)
+    val assetUuidLabel = stringResource(R.string.social_info_asset_uuid)
 
     LaunchedEffect(item.creatorId, item.ownerId) {
         val ids = listOf(item.creatorId, item.ownerId).filter { it != Messages.NULL_UUID }
@@ -397,6 +515,51 @@ internal fun InventoryPropertiesSheet(
                 label = stringResource(R.string.inventory_properties_owner_perms),
                 value = item.permissionSummary(),
             )
+            PropertyUuidRow(
+                label = stringResource(R.string.inventory_properties_creator_uuid),
+                value = creatorUuidDisplay,
+            )
+            PropertyUuidRow(
+                label = itemUuidLabel,
+                value = item.id.toString(),
+            )
+            PropertyUuidRow(
+                label = assetUuidLabel,
+                value = assetUuidDisplay ?: "—",
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedButton(
+                    onClick = { copyToClipboard(itemUuidLabel, item.id.toString()) },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier =
+                    Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_properties_copy_item_uuid"),
+                ) {
+                    Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(itemUuidLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (assetUuidDisplay != null) {
+                    ThemedButton(
+                        onClick = { copyToClipboard(assetUuidLabel, assetUuidDisplay) },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier =
+                        Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_properties_copy_asset_uuid"),
+                    ) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(assetUuidLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
 
             ThemedTextField(
                 value = description,
@@ -569,6 +732,27 @@ internal fun InventoryPropertiesSheet(
                     Text(stringResource(R.string.inventory_properties_save))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PropertyUuidRow(
+    label: String,
+    value: String,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        SelectionContainer {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }

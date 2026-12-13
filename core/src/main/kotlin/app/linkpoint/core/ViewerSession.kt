@@ -6186,21 +6186,31 @@ class ViewerSession(
     /**
      * Send an outbound inventory offer (`ImDialog.INVENTORY_OFFERED`) for a single transferable item
      * to [recipientId], matching Official Viewer `llgiveinventory.cpp`.
+     *
+     * Rejects links, trashed items, no-transfer items, and null/self recipients.
+     * Generates a fresh transaction UUID for each offer and removes no-copy items from local
+     * [inventory] state immediately after sending.
      */
     fun shareInventoryItem(itemId: UUID, recipientId: UUID, recipientName: String = ""): UUID {
         requireConnected()
-        require(recipientId != Messages.NULL_UUID) { "Recipient UUID cannot be null." }
+        require(recipientId != Messages.NULL_UUID && recipientId != agentId) {
+            "Choose another resident to receive this item."
+        }
         val item = _inventory.value.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
         require(!item.isLink) { "Inventory links cannot be shared directly." }
         require(item.canOwnerTransfer) { "This item is not transferable." }
+        require(!_inventory.value.isItemInTrash(item)) {
+            "Move this item out of Trash before sharing it."
+        }
+        val activeCircuit = circuit ?: throw IllegalStateException("Not connected to a simulator.")
         val offerSessionId = UUID.randomUUID()
         val bucket = Messages.encodeInventoryOfferBucket(item.assetType, item.id)
-        circuit!!.send(
+        activeCircuit.send(
             Messages.instantMessage(
                 agentId = agentId,
                 sessionId = sessionId,
-                fromName = login!!.fullName,
+                fromName = login?.fullName ?: selfName ?: "",
                 toId = recipientId,
                 text = item.name,
                 dialog = ImDialog.INVENTORY_OFFERED,
@@ -6208,6 +6218,12 @@ class ViewerSession(
                 binaryBucket = bucket,
             ),
         )
+        if (!item.canOwnerCopy) {
+            updateInventoryState { st, index ->
+                index.remove(item.id)
+                st.copy(items = st.items.mapValues { (_, list) -> list.filterNot { it.id == item.id } })
+            }
+        }
         val targetLabel = recipientName.ifBlank { names[recipientId] ?: "resident" }
         system("Offered \"${item.name}\" to $targetLabel")
         return offerSessionId
@@ -6742,41 +6758,10 @@ class ViewerSession(
     }
 
     /**
-     * Offer [item] from local inventory to [toAgentId] using `ImprovedInstantMessage`
-     * with `ImDialog.INVENTORY_OFFERED` and the `[assetType][itemId]` binary bucket.
-     *
-     * Rejects links, trashed items, no-transfer items, and invalid/self recipients.
-     * If [item] is no-copy (`!item.canCopy`), removes it from local [inventory] state immediately.
+     * Offer [item] from local inventory to [toAgentId] via [shareInventoryItem].
      */
     fun giveInventoryItem(item: InventoryItem, toAgentId: UUID) {
-        requireConnected()
-        require(toAgentId != Messages.NULL_UUID && toAgentId != agentId) {
-            "Choose another resident to receive this item."
-        }
-        require(!item.isLink) { "Inventory links cannot be given to another resident." }
-        require(item.canTransfer) { "This item does not have transfer permission." }
-        require(!_inventory.value.isItemInTrash(item)) {
-            "Move this item out of Trash before giving it."
-        }
-        val activeCircuit = circuit ?: throw IllegalStateException("Not connected to a simulator.")
-        activeCircuit.send(
-            Messages.instantMessage(
-                agentId = agentId,
-                sessionId = sessionId,
-                fromName = login?.fullName ?: selfName ?: "",
-                toId = toAgentId,
-                text = item.name,
-                dialog = ImDialog.INVENTORY_OFFERED,
-                sessionIdForIm = item.id,
-                binaryBucket = Messages.encodeInventoryOfferBucket(item.assetType, item.id),
-            ),
-        )
-        if (!item.canCopy) {
-            updateInventoryState { st, index ->
-                index.remove(item.id)
-                st.copy(items = st.items.mapValues { (_, list) -> list.filterNot { it.id == item.id } })
-            }
-        }
+        shareInventoryItem(item.id, toAgentId).let {}
     }
 
     suspend fun purgeInventoryFolderAsync(folderId: UUID) {
@@ -11055,45 +11040,6 @@ class ViewerSession(
 
     /** Detach an attachment back into inventory (or remove a clothing wearable). Respects RLVa `@detach=n` / `@remoutfit=n`. */
     fun detachInventoryItem(itemId: UUID, attachmentPointName: String = ""): Boolean = detachInventoryItemResult(itemId, attachmentPointName).isSuccess
-
-    /**
-     * Offer an inventory item to another resident via `ImprovedInstantMessage` (`ImDialog.INVENTORY_OFFERED`)
-     * with `Messages.encodeInventoryOfferBucket`. Rejects items lacking Transfer permission or links.
-     */
-    fun giveInventory(item: InventoryItem, toResidentId: UUID, recipientName: String? = null): Boolean {
-        requireConnected()
-        if (toResidentId == Messages.NULL_UUID || toResidentId == agentId) {
-            _notices.tryEmit(ViewerNotice.Error("Select a valid resident to give \"${item.name}\" to."))
-            return false
-        }
-        val inv = _inventory.value
-        val resolved = inv.resolveItem(item)
-        if (item.isLink || resolved.isLink) {
-            _notices.tryEmit(ViewerNotice.Error("Inventory links cannot be given directly."))
-            return false
-        }
-        if (!resolved.canTransfer) {
-            _notices.tryEmit(ViewerNotice.Error("Cannot give \"${resolved.name}\": No Transfer permission."))
-            return false
-        }
-        val offerSessionId = UUID.randomUUID()
-        val bucket = Messages.encodeInventoryOfferBucket(resolved.assetType, resolved.id)
-        circuit!!.send(
-            Messages.instantMessage(
-                agentId = agentId,
-                sessionId = sessionId,
-                fromName = login!!.fullName,
-                toId = toResidentId,
-                text = resolved.name,
-                dialog = ImDialog.INVENTORY_OFFERED,
-                sessionIdForIm = offerSessionId,
-                binaryBucket = bucket,
-            ),
-        )
-        val recipientLabel = recipientName?.trim()?.takeIf { it.isNotEmpty() } ?: toResidentId.toString()
-        system("Offered \"${resolved.name}\" to $recipientLabel")
-        return true
-    }
 
     /**
      * Attach a rezzed world object by [localId] to [attachmentPt] via `ObjectAttach` (Low 112).

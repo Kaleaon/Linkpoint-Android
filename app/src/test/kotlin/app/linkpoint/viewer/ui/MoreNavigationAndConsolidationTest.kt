@@ -107,7 +107,9 @@ class MoreNavigationAndConsolidationTest {
     fun outfitsInventoryAndAreaSearchConsolidateDuplicateToolsAndRemoveDeadScreens() {
         val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
         val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val outfitDialogsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt")
         val infoSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt")
+        val inventoryDialogsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InventoryDialogs.kt")
         val areaSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt")
         val moreSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
 
@@ -122,7 +124,23 @@ class MoreNavigationAndConsolidationTest {
         assertFalse("OutfitsAppearanceScreen must remove InventoryWearAndRezTab", outfitsSrc.contains("InventoryWearAndRezTab"))
         assertFalse("OutfitsAppearanceScreen must remove TextureUploadTab", outfitsSrc.contains("TextureUploadTab"))
 
-        assertTrue("InventoryScreen must support AttachmentPoints slot attachment", infoSrc.contains("AttachmentPoints.ALL") && infoSrc.contains("inventory_sheet_attach_slot"))
+        assertTrue(
+            "InventoryScreen must support modal AttachmentPoints slot attachment",
+            infoSrc.contains("inventory_sheet_attach_slot") &&
+                infoSrc.contains("AttachmentPointPickerDialog(") &&
+                outfitDialogsSrc.contains("AttachmentPoints.ALL"),
+        )
+        assertFalse("InventoryScreen must remove duplicate Give to resident row", infoSrc.contains("inventory_sheet_give_to_resident"))
+        assertFalse("InventoryScreen must remove duplicate Item Properties row", infoSrc.contains("inventory_sheet_item_properties"))
+        assertFalse("InventoryScreen must remove ItemPropertiesDialog", infoSrc.contains("fun ItemPropertiesDialog"))
+        assertFalse("InventoryScreen must remove GiveInventoryItemDialog", infoSrc.contains("fun GiveInventoryItemDialog"))
+        assertTrue(
+            "InventoryDialogs must provide UUID copy controls, directory search, and UUID fallback",
+            inventoryDialogsSrc.contains("inventory_properties_copy_item_uuid") &&
+                inventoryDialogsSrc.contains("inventory_properties_copy_asset_uuid") &&
+                inventoryDialogsSrc.contains("searchPeople(") &&
+                inventoryDialogsSrc.contains("parseFallbackUuid("),
+        )
         assertTrue("InventoryScreen must support detach", infoSrc.contains("detachInventoryItem") && infoSrc.contains("inventory_sheet_detach_item"))
         assertTrue("InventoryScreen must support rez", infoSrc.contains("rezInventoryItem") && infoSrc.contains("inventory_sheet_rez_item"))
         assertTrue("InventoryScreen must retain asset upload", infoSrc.contains("inventory_upload_asset"))

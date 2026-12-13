@@ -61,11 +61,14 @@
     <string name="inventory_action_properties">Properties</string>
     <string name="inventory_action_properties_subtitle">Permissions, creator, and sale settings</string>
     <string name="inventory_share_dialog_title">Share \"%1$s\"</string>
-    <string name="inventory_share_search_placeholder">Filter friends or nearby…</string>
+    <string name="inventory_share_search_placeholder">Filter friends, nearby, or directory…</string>
     <string name="inventory_share_tab_friends">Friends</string>
     <string name="inventory_share_tab_nearby">Nearby</string>
+    <string name="inventory_share_tab_directory">Directory</string>
     <string name="inventory_share_empty_friends">No friends match your filter.</string>
     <string name="inventory_share_empty_nearby">No nearby residents match your filter.</string>
+    <string name="inventory_share_empty_directory_prompt">Type at least 2 characters to search the directory.</string>
+    <string name="inventory_share_empty_directory">No directory residents match your search.</string>
     <string name="inventory_share_nocopy_title">Give no-copy item?</string>
     <string name="inventory_share_nocopy_body">\"%1$s\" is no-copy. Giving it to %2$s will permanently remove it from your inventory.</string>
     <string name="inventory_share_nocopy_confirm">Give Item</string>
@@ -73,6 +76,8 @@
     <string name="inventory_share_failed">Could not share item.</string>
     <string name="inventory_properties_title">Item Properties</string>
     <string name="inventory_properties_creator">Creator</string>
+    <string name="inventory_properties_creator_uuid">Creator UUID</string>
+    <string name="inventory_properties_copied_uuid">Copied %1$s to clipboard.</string>
     <string name="inventory_properties_owner">Owner</string>
     <string name="inventory_properties_acquired">Acquired</string>
     <string name="inventory_properties_description">Description</string>
