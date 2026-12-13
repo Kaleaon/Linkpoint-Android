@@ -48,11 +48,14 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.tools.SlurlDestination
+import app.linkpoint.viewer.NotificationDeepLink
+import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -268,6 +271,96 @@ fun ChatScreen(host: ViewerHost) {
     }
 }
 
+/**
+ * Compact IM / Group Chat panel hosted inside [app.linkpoint.viewer.BubbleChatActivity] for
+ * Android 11+ floating chat bubbles. Reuses [Messages] and [GroupsChat] directly against the
+ * live [ViewerHost] without starting [app.linkpoint.viewer.MainActivity] or any 3D Filament surface.
+ */
+@Composable
+internal fun BubbleChatPanel(
+    host: ViewerHost,
+    deepLink: NotificationDeepLink?,
+    onOpenInFullApp: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val chat by host.session.chat.collectAsState()
+    val connectionState by host.session.state.collectAsState()
+    val isGroup = deepLink?.destination == NotificationDestination.GROUP_CHAT
+    val targetPair = remember(deepLink) {
+        val targetId = deepLink?.targetId ?: return@remember null
+        targetId to (deepLink.displayName?.takeIf { it.isNotBlank() } ?: "—")
+    }
+    val headerTitle = deepLink?.displayName?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.bubble_chat_title_default)
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("bubble_chat_panel"),
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = headerTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                ThemedButton(
+                    onClick = onOpenInFullApp,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier.testTag("bubble_chat_open_in_app_button"),
+                ) {
+                    Text(stringResource(R.string.bubble_chat_open_in_app))
+                }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        if (connectionState == ConnectionState.DISCONNECTED) {
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("bubble_chat_disconnected_banner"),
+            ) {
+                Text(
+                    text = stringResource(R.string.bubble_chat_disconnected_banner),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            if (isGroup) {
+                GroupsChat(
+                    host = host,
+                    groupTarget = targetPair,
+                    clearNotificationOnOpen = false,
+                )
+            } else {
+                Messages(
+                    host = host,
+                    ims = chat.filter { it.kind == ChatKind.IM },
+                    target = targetPair,
+                    clearNotificationOnOpen = false,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
     val mutedIds by host.session.mutedIds.collectAsState()
@@ -405,7 +498,12 @@ private fun LocalChat(host: ViewerHost, lines: List<ChatEntry>) {
 }
 
 @Composable
-private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, String>?) {
+private fun Messages(
+    host: ViewerHost,
+    ims: List<ChatEntry>,
+    target: Pair<UUID, String>?,
+    clearNotificationOnOpen: Boolean = true,
+) {
     val mutedIds by host.session.mutedIds.collectAsState()
     val offers by host.session.offers.collectAsState()
     val me = host.session.selfId
@@ -422,8 +520,10 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
             host.imTarget.value = null
         }
     }
-    LaunchedEffect(openId) {
-        openId?.let { host.backgroundNotifications.clearPrivateIm(it) }
+    LaunchedEffect(openId, clearNotificationOnOpen) {
+        if (clearNotificationOnOpen) {
+            openId?.let { host.backgroundNotifications.clearPrivateIm(it) }
+        }
     }
 
     val threads = remember(ims, offers, openId, openName, me) {
@@ -728,7 +828,11 @@ internal fun resolveImThreadTitle(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
+private fun GroupsChat(
+    host: ViewerHost,
+    groupTarget: Pair<UUID, String>?,
+    clearNotificationOnOpen: Boolean = true,
+) {
     val groups by host.session.groups.collectAsState()
     val groupChat by host.session.groupChat.collectAsState()
     val activeSessions by host.session.activeGroupSessions.collectAsState()
@@ -782,8 +886,10 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
             host.groupTarget.value = null
         }
     }
-    LaunchedEffect(openGroupId) {
-        openGroupId?.let { host.backgroundNotifications.clearGroupChat(it) }
+    LaunchedEffect(openGroupId, clearNotificationOnOpen) {
+        if (clearNotificationOnOpen) {
+            openGroupId?.let { host.backgroundNotifications.clearGroupChat(it) }
+        }
     }
 
     val allGroups = remember(groups, groupChat, activeSessions, groupNotices) {

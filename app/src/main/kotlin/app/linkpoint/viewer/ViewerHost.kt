@@ -955,6 +955,7 @@ class ViewerHost(
     val notifyGroupChat = MutableStateFlow(prefs.notifyGroupChat)
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
+    val notifyChatBubbles = MutableStateFlow(prefs.notifyChatBubbles)
 
     /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
     val keepWifiOn = MutableStateFlow(prefs.keepWifiOn)
@@ -981,6 +982,7 @@ class ViewerHost(
         notifyGroupChat = notifyGroupChat,
         notifyLocalChat = notifyLocalChat,
         notifyWorldAlerts = notifyWorldAlerts,
+        notifyChatBubbles = notifyChatBubbles,
     )
 
     /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
@@ -3349,6 +3351,10 @@ class ViewerHost(
     fun setNotifyWorldAlerts(on: Boolean) {
         prefs.notifyWorldAlerts = on
         notifyWorldAlerts.value = on
+    }
+    fun setNotifyChatBubbles(on: Boolean) {
+        prefs.notifyChatBubbles = on
+        notifyChatBubbles.value = on
     }
 
     fun setAuroraGodRaysEnabled(enabled: Boolean) {

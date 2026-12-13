@@ -370,7 +370,10 @@ class ChatDirectReplyReceiver : BroadcastReceiver() {
         val request = ChatDirectReply.parseIntent(intent) ?: return
         val app = context.applicationContext as? LinkpointApp
         val host = app?.let { runCatching { it.host }.getOrNull() }
-        val poster = AndroidBackgroundNotificationPoster(context.applicationContext)
+        val poster = AndroidBackgroundNotificationPoster(
+            context = context.applicationContext,
+            isChatBubblesEnabled = { host?.notifyChatBubbles?.value ?: true },
+        )
         val nowMs = System.currentTimeMillis()
         val selfName = runCatching { context.getString(R.string.notif_direct_reply_you) }
             .getOrNull()
