@@ -88,6 +88,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -1804,7 +1805,7 @@ fun MapScreen(host: ViewerHost) {
     }
 
     if (showBookmarkDialog) {
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { showBookmarkDialog = false },
             shape = LocalLinkpointLook.current.panelShape,
             modifier = Modifier.testTag("map_bookmark_dialog"),

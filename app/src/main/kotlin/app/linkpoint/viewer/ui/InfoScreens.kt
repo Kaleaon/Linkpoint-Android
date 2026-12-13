@@ -127,6 +127,7 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -1543,7 +1544,7 @@ fun InventoryScreen(host: ViewerHost) {
     // Create Folder Dialog
     createFolderParentId?.let { parentId ->
         val parentName = inv.folders[parentId]?.name ?: "Inventory"
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { createFolderParentId = null },
             title = { Text(stringResource(R.string.social_info_new_folder)) },
             text = {
@@ -1586,7 +1587,7 @@ fun InventoryScreen(host: ViewerHost) {
     // Rename Folder or Item Dialog
     renamingTarget?.let { target ->
         val isFolder = target is InventoryTarget.Folder
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { renamingTarget = null },
             title = { Text(if (isFolder) "Rename Folder" else "Rename Item") },
             text = {
@@ -1637,7 +1638,7 @@ fun InventoryScreen(host: ViewerHost) {
                     inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
             }
         }
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { movingTarget = null },
             title = { Text(stringResource(R.string.social_info_move_named, target.name)) },
             text = {
@@ -1722,7 +1723,7 @@ fun InventoryScreen(host: ViewerHost) {
                     inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
             }
         }
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { copyingTarget = null },
             title = { Text(stringResource(R.string.social_info_copy_named, item.name)) },
             text = {
@@ -1803,7 +1804,7 @@ fun InventoryScreen(host: ViewerHost) {
                     inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
             }
         }
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { linkingTarget = null },
             title = { Text(stringResource(R.string.social_info_create_link_for, item.name)) },
             text = {
@@ -1876,7 +1877,7 @@ fun InventoryScreen(host: ViewerHost) {
 
     // Permanent Deletion Confirmation Dialog
     confirmPermanentDelete?.let { target ->
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { confirmPermanentDelete = null },
             title = { Text(stringResource(R.string.social_info_delete_permanently)) },
             text = {
@@ -1907,7 +1908,7 @@ fun InventoryScreen(host: ViewerHost) {
 
     // Empty Trash Confirmation Dialog
     if (confirmEmptyTrash && trashId != null) {
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { confirmEmptyTrash = false },
             title = { Text(stringResource(R.string.social_info_empty_trash)) },
             text = { Text(stringResource(R.string.social_info_permanently_delete_all_folders_and)) },
@@ -1934,7 +1935,7 @@ fun InventoryScreen(host: ViewerHost) {
     // Landmark Teleport Confirmation Dialog
     confirmLandmarkTeleport?.let { landmark ->
         val assetId = landmark.assetId
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { confirmLandmarkTeleport = null },
             modifier = Modifier.testTag("inventory_landmark_confirm_dialog"),
             icon = { Icon(Icons.Filled.Place, contentDescription = null) },
@@ -1985,7 +1986,7 @@ fun InventoryScreen(host: ViewerHost) {
 
     // Notecard UTF-8 Reader Modal (with embedded SLurl extraction)
     readingNotecard?.let { notecard ->
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { readingNotecard = null },
             modifier = Modifier.testTag("inventory_notecard_reader_modal"),
             icon = { Icon(Icons.Filled.Description, contentDescription = null) },
@@ -2112,7 +2113,7 @@ fun InventoryScreen(host: ViewerHost) {
 
     // Loading / Error gate before opening NotecardEditorDialog for existing notecards
     editingNotecardItem?.let { card ->
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = {
                 editingNotecardItem = null
                 editingNotecardError = null
@@ -2243,7 +2244,7 @@ fun InventoryScreen(host: ViewerHost) {
     // Bulk Delete to Trash Confirmation Dialog (single confirmation for the whole selection)
     if (confirmBulkDelete && selectedTargets.isNotEmpty() && bulkCaps.canMoveToTrash) {
         val count = selectedTargets.size
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { confirmBulkDelete = false },
             modifier = Modifier.testTag("inventory_bulk_delete_dialog"),
             title = { Text(stringResource(R.string.inventory_bulk_delete_title)) },
@@ -2291,7 +2292,7 @@ fun InventoryScreen(host: ViewerHost) {
                     inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
             }
         }
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { showBulkMovePicker = false },
             modifier = Modifier.testTag("inventory_bulk_move_dialog"),
             title = { Text(pluralStringResource(R.plurals.inventory_bulk_move_title, count, count)) },
@@ -3598,7 +3599,7 @@ private fun ItemPropertiesDialog(
         onCopiedUuid(label)
     }
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("inventory_properties_dialog"),
         icon = { Icon(Icons.Filled.Info, contentDescription = null) },
@@ -3729,7 +3730,7 @@ private fun GiveInventoryItemDialog(
         ?: ""
     val isNoCopy = !item.canCopy
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.social_info_give_dialog_title, item.name)) },
         text = {
@@ -4608,7 +4609,7 @@ fun GroupsScreen(host: ViewerHost) {
     }
 
     confirmLeave?.let { grp ->
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { confirmLeave = null },
             title = { Text(stringResource(R.string.social_info_leave_group, grp.name)) },
             text = { Text(stringResource(R.string.social_info_you_will_forfeit_your_group)) },
@@ -4647,7 +4648,7 @@ fun GroupsScreen(host: ViewerHost) {
     confirmEject?.let { (grp, member) ->
         val memberName = knownNames[member.agentId]?.ifBlank { null } ?: member.agentId.toString().take(8)
         val failedCopy = stringResource(R.string.group_eject_failed)
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { confirmEject = null },
             title = { Text(stringResource(R.string.group_eject_confirm_title, memberName)) },
             text = { Text(stringResource(R.string.group_eject_confirm_body, memberName, grp.name)) },
@@ -4884,7 +4885,7 @@ private fun PostGroupNoticeDialog(
     val emptySubjectMsg = stringResource(R.string.group_post_notice_empty_subject)
     val cs = MaterialTheme.colorScheme
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.group_post_notice_title)) },
         text = {
@@ -5039,7 +5040,7 @@ private fun InviteGroupMemberDialog(
     val selectedRoleLabel = roles.firstOrNull { it.roleId == selectedRoleId }?.name?.ifBlank { null }
         ?: stringResource(R.string.group_invite_role_everyone)
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.group_invite_title)) },
         text = {

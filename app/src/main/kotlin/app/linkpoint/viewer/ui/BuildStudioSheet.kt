@@ -40,7 +40,6 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -98,6 +97,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -2016,7 +2016,7 @@ fun BuildStudioSheet(
 
     val deleteTarget = pendingDeleteItem
     if (deleteTarget != null && selectedObject != null && objId != null) {
-        androidx.compose.material3.AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { pendingDeleteItem = null },
             title = { Text(stringResource(R.string.world_build_studio_remove_from_object_title)) },
             text = { Text(stringResource(R.string.world_build_studio_remove_from_object_body, deleteTarget.name)) },
@@ -2065,7 +2065,7 @@ fun BuildStudioSheet(
 
     val openNotecard = viewingNotecard
     if (openNotecard != null) {
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { viewingNotecard = null },
             title = { Text(openNotecard.first) },
             text = {
@@ -2102,7 +2102,7 @@ fun BuildStudioSheet(
                     }
                 filtered.sortedBy { it.name.lowercase() }.take(80)
             }
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { showAddItemDialog = false },
             title = { Text(stringResource(R.string.world_build_studio_add_item_title)) },
             text = {

@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewInAr
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -87,6 +86,7 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -714,7 +714,7 @@ private fun OutfitsAndWornTab(
 
     val pendingDelete = deleteTarget
     if (pendingDelete != null) {
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text(stringResource(R.string.settings_outfits_appearance_delete, pendingDelete.name)) },
             text = { Text(stringResource(R.string.settings_outfits_appearance_removes_this_outfit_folder_and)) },
@@ -1812,7 +1812,7 @@ private fun AppearanceEditorTab(
     }
 
     if (showSaveCopyDialog) {
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { showSaveCopyDialog = false },
             title = {
                 Text(
@@ -1886,7 +1886,7 @@ private fun AppearanceEditorTab(
 
     val activeTextureSlot = pickingTextureSlot
     if (activeTextureSlot != null) {
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { pickingTextureSlot = null },
             title = {
                 Text(
