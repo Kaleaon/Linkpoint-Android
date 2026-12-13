@@ -1,9 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,17 +29,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 
 /**
  * Non-blocking banner shown when an in-world LSL script requests runtime permissions
@@ -130,6 +129,7 @@ fun RlvaAuditSheet(
     host: ViewerHost,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    embeddedInSheet: Boolean = false,
 ) {
     val enabled by host.rlvaEnabled.collectAsState()
     val restrictions by host.session.rlvaRestrictions.collectAsState()
@@ -140,6 +140,7 @@ fun RlvaAuditSheet(
         subtitle = if (!enabled) "RLVa is OFF (opt-in in Settings)" else "${restrictions.size} active restrictions",
         accentColor = if (restrictions.isNotEmpty()) cs.tertiary else cs.primary,
         onClose = onClose,
+        embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("rlva_audit_sheet"),
     ) {
         if (!enabled) {
@@ -400,6 +401,7 @@ fun LovenseControlSheet(
     host: ViewerHost,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    embeddedInSheet: Boolean = false,
 ) {
     val config by host.lovenseConfig.collectAsState()
     val status by host.lovenseStatus.collectAsState()
@@ -407,19 +409,23 @@ fun LovenseControlSheet(
 
     val subtitleText = when {
         !config.enabled -> stringResource(R.string.settings_lovense_sheet_subtitle_off)
+
         status.panicStopped -> stringResource(R.string.settings_lovense_sheet_subtitle_paused)
+
         status.activeSessions.isNotEmpty() -> pluralStringResource(
             R.plurals.settings_lovense_sheet_subtitle_active,
             status.activeSessions.size,
             status.activeSessions.size,
             status.intensityCap,
         )
+
         status.toys.isNotEmpty() -> pluralStringResource(
             R.plurals.settings_lovense_sheet_subtitle_toys,
             status.toys.size,
             status.toys.size,
             status.intensityCap,
         )
+
         else -> stringResource(R.string.settings_lovense_sheet_subtitle_ready, status.intensityCap)
     }
 
@@ -428,6 +434,7 @@ fun LovenseControlSheet(
         subtitle = subtitleText,
         accentColor = if (status.panicStopped || status.isActiveOutput) cs.error else cs.primary,
         onClose = onClose,
+        embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("lovense_control_sheet"),
     ) {
         if (!config.enabled) {
