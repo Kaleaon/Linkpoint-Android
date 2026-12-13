@@ -377,6 +377,11 @@
         <item quantity="one">%1$d of %2$d channel active</item>
         <item quantity="other">%1$d of %2$d channels active</item>
     </plurals>
+    <string name="settings_notifications_panel_subtitle_blocked">Blocked in Android settings</string>
+    <string name="settings_notifications_blocked_title">Android notifications are turned off</string>
+    <string name="settings_notifications_blocked_body">Background IMs, world alerts, and incoming voice calls cannot appear until notifications are enabled for Linkpoint.</string>
+    <string name="settings_notifications_allow_button">Allow Notifications</string>
+    <string name="settings_notifications_open_settings_button">Open Android Settings</string>
     <string name="settings_connection_panel_title">Connection &amp; Background</string>
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
     <string name="settings_connection_subtitle_reconnect_on">Auto-reconnect on</string>

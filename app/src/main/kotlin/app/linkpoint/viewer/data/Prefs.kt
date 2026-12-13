@@ -797,6 +797,11 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean(KEY_NOTIFY_WORLD_ALERTS, true)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_WORLD_ALERTS, v) }
 
+    /** Whether Android 13+ POST_NOTIFICATIONS runtime permission has already been requested once. */
+    var notificationPermissionRequested: Boolean
+        get() = sp.getBoolean("notification_permission_requested", false)
+        set(v) = sp.edit { putBoolean("notification_permission_requested", v) }
+
     private fun migrateLegacyNotificationPrefsIfNeeded() {
         migrateLegacyNotificationPrefs(
             contains = { key -> sp.contains(key) },

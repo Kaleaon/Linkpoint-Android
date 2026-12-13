@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PhoneMissed
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DoNotDisturbOn
@@ -1130,9 +1131,11 @@ private fun NotificationCard(
                 NotificationKind.OFFER -> offerNotificationIcon(liveOffer, item.offerSubtype)
                 NotificationKind.SCRIPT_DIALOG -> Icons.Filled.Menu
                 NotificationKind.SIMULATOR_ALERT -> Icons.Filled.Warning
+                NotificationKind.MISSED_VOICE_CALL -> Icons.AutoMirrored.Filled.PhoneMissed
             }
             val iconTint = when {
                 isCautionCard -> cs.error
+                item.kind == NotificationKind.MISSED_VOICE_CALL -> cs.error
                 item.kind == NotificationKind.SIMULATOR_ALERT -> cs.tertiary
                 else -> cs.primary
             }
@@ -1423,6 +1426,44 @@ private fun NotificationCard(
                                         variant = ThemedButtonVariant.OUTLINED,
                                     ) {
                                         Text(stringResource(R.string.region_restart_dismiss))
+                                    }
+                                }
+                            } else {
+                                DismissActionRow { host.session.dismissNotification(item.id) }
+                            }
+                        }
+
+                        NotificationKind.MISSED_VOICE_CALL -> {
+                            val sessionUuid = item.voiceSessionId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                            val callerUuid = item.senderId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                            if (sessionUuid != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    ThemedButton(
+                                        onClick = {
+                                            host.callBackMissedVoiceCall(
+                                                sessionId = sessionUuid,
+                                                label = item.title,
+                                                isGroupCall = item.voiceIsGroupCall,
+                                                targetAgentId = callerUuid,
+                                                notificationId = item.id,
+                                            )
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("notif_missed_call_callback"),
+                                    ) {
+                                        Text(stringResource(R.string.shell_notification_center_call_back))
+                                    }
+                                    ThemedButton(
+                                        onClick = { host.session.dismissNotification(item.id) },
+                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                    ) {
+                                        Text(stringResource(R.string.shell_notification_center_dismiss))
                                     }
                                 }
                             } else {

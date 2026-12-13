@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.R
+import java.util.UUID
 
 /**
  * Constants and pure-Kotlin action dispatch for Lumiya-style WebRTC voice call notifications:
@@ -23,24 +24,32 @@ import app.linkpoint.viewer.R
 object VoiceCallNotifications {
     const val CHANNEL_INCOMING_CALL = "voice_incoming_call"
     const val CHANNEL_ACTIVE_CALL = "voice_active_call"
+    const val CHANNEL_MISSED_CALL = "voice_missed_call"
 
     /** Dedicated ID well outside ViewerService (1) and message notifications (2000..3023). */
     const val NOTIFICATION_ID_INCOMING_CALL = 4101
+    const val NOTIFICATION_ID_MISSED_CALL_BASE = 4200
 
     const val ACTION_ACCEPT_INCOMING_CALL = "app.linkpoint.viewer.action.VOICE_ACCEPT_CALL"
     const val ACTION_REJECT_INCOMING_CALL = "app.linkpoint.viewer.action.VOICE_REJECT_CALL"
+    const val ACTION_CALL_BACK_MISSED_CALL = "app.linkpoint.viewer.action.VOICE_CALL_BACK"
     const val ACTION_TOGGLE_MUTE = "app.linkpoint.viewer.action.VOICE_TOGGLE_MUTE"
     const val ACTION_HANG_UP = "app.linkpoint.viewer.action.VOICE_HANG_UP"
     const val ACTION_OPEN_VOICE_UI = "app.linkpoint.viewer.action.VOICE_OPEN_UI"
 
     const val EXTRA_CALL_ID = "voice_call_id"
     const val EXTRA_OPEN_VOICE_UI = "open_voice_ui"
+    const val EXTRA_VOICE_SESSION_ID = "voice_session_id"
+    const val EXTRA_VOICE_CALLER_ID = "voice_caller_id"
+    const val EXTRA_VOICE_CALL_LABEL = "voice_call_label"
+    const val EXTRA_VOICE_IS_GROUP_CALL = "voice_is_group_call"
 
     private const val REQUEST_CODE_OPEN_VOICE_UI = 4100
     private const val REQUEST_CODE_ACCEPT_CALL = 4102
     private const val REQUEST_CODE_REJECT_CALL = 4103
     private const val REQUEST_CODE_TOGGLE_MUTE = 4104
     private const val REQUEST_CODE_HANG_UP = 4105
+    private const val REQUEST_CODE_CALL_BACK_BASE = 4200
 
     fun openVoiceUiPendingIntent(context: Context): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -115,8 +124,16 @@ object VoiceCallNotifications {
             enableVibration(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
+        val missed = NotificationChannel(
+            CHANNEL_MISSED_CALL,
+            context.getString(R.string.voice_missed_channel),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
         nm.createNotificationChannel(incoming)
         nm.createNotificationChannel(active)
+        nm.createNotificationChannel(missed)
     }
 
     fun canPostNotifications(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -189,7 +206,116 @@ object VoiceCallNotifications {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val _ = runCatching { nm.cancel(NOTIFICATION_ID_INCOMING_CALL) }
     }
+
+    /** Deterministic notification ID for a missed voice call keyed by session ID. */
+    fun missedCallNotificationId(sessionKey: String): Int = NOTIFICATION_ID_MISSED_CALL_BASE + ((sessionKey.hashCode() and 0x7FFF) % 1000)
+
+    /** Builds a MainActivity PendingIntent that starts a return call for a missed voice call. */
+    fun callBackMissedCallPendingIntent(
+        context: Context,
+        call: IncomingVoiceCall,
+    ): PendingIntent {
+        val sessionKey = call.sessionId.toString()
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = ACTION_CALL_BACK_MISSED_CALL
+            putExtra(EXTRA_VOICE_SESSION_ID, sessionKey)
+            call.callerId?.let { putExtra(EXTRA_VOICE_CALLER_ID, it.toString()) }
+            putExtra(EXTRA_VOICE_CALL_LABEL, call.label)
+            putExtra(EXTRA_VOICE_IS_GROUP_CALL, call.isGroupCall)
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val requestCode = REQUEST_CODE_CALL_BACK_BASE + ((sessionKey.hashCode() and 0x7FFF) % 1000)
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
+    /** Builds a dismissible, non-ongoing missed-call notification with a Call Back action. */
+    fun buildMissedCallNotification(context: Context, call: IncomingVoiceCall): Notification {
+        val displayTitle = when {
+            call.isGroupCall && call.sessionName.isNotBlank() -> call.sessionName
+            call.callerName.isNotBlank() && call.callerName != "—" -> call.callerName
+            call.sessionName.isNotBlank() -> call.sessionName
+            else -> context.getString(R.string.voice_missed_call_title)
+        }
+        val title = context.getString(
+            if (call.isGroupCall) R.string.voice_missed_group_call_title else R.string.voice_missed_call_title,
+        )
+        val contentText = if (call.isGroupCall) {
+            val caller = call.callerName.takeIf { it.isNotBlank() && it != "—" }
+            if (caller != null) "$displayTitle · $caller" else displayTitle
+        } else {
+            displayTitle
+        }
+        return NotificationCompat.Builder(context, CHANNEL_MISSED_CALL)
+            .setContentTitle(title)
+            .setContentText(contentText)
+            .setSmallIcon(android.R.drawable.sym_call_missed)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(false)
+            .setAutoCancel(true)
+            .setContentIntent(openVoiceUiPendingIntent(context))
+            .addAction(
+                android.R.drawable.ic_menu_call,
+                context.getString(R.string.voice_action_call_back),
+                callBackMissedCallPendingIntent(context, call),
+            )
+            .build()
+    }
+
+    /** Posts a dismissible missed-call notification when OS notifications are permitted. */
+    fun showMissedCall(context: Context, call: IncomingVoiceCall): Boolean {
+        if (!canPostNotifications(context)) return false
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return false
+        if (!runCatching { nm.areNotificationsEnabled() }.getOrDefault(true)) return false
+        ensureChannels(context, nm)
+        val notification = buildMissedCallNotification(context, call)
+        return runCatching {
+            nm.notify(missedCallNotificationId(call.sessionId.toString()), notification)
+            true
+        }.getOrDefault(false)
+    }
+
+    /** Cancels a posted missed-call notification for [sessionId]. */
+    fun dismissMissedCall(context: Context, sessionId: String) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val _ = runCatching { nm.cancel(missedCallNotificationId(sessionId)) }
+    }
+
+    /** Pure parser for Call Back intent extras so callback routing is deterministically unit-testable. */
+    internal fun parseCallBackRequest(
+        sessionIdRaw: String?,
+        callerIdRaw: String?,
+        labelRaw: String?,
+        isGroupCall: Boolean,
+    ): MissedVoiceCallCallbackRequest? {
+        val sessionId = sessionIdRaw?.trim()?.takeIf { it.isNotEmpty() }
+            ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            ?: return null
+        val callerId = callerIdRaw?.trim()?.takeIf { it.isNotEmpty() }
+            ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+        val label = labelRaw?.trim()?.takeIf { it.isNotEmpty() } ?: "Voice Call"
+        return MissedVoiceCallCallbackRequest(
+            sessionId = sessionId,
+            callerId = callerId,
+            label = label,
+            isGroupCall = isGroupCall,
+        )
+    }
 }
+
+/** Parsed callback request extracted from a missed-call notification Call Back intent. */
+internal data class MissedVoiceCallCallbackRequest(
+    val sessionId: UUID,
+    val callerId: UUID?,
+    val label: String,
+    val isGroupCall: Boolean,
+)
 
 /**
  * Pure-Kotlin dispatcher for voice notification action broadcasts so Accept, Reject, Mute, and

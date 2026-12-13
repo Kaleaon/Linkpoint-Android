@@ -1,9 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import android.Manifest
 import android.app.Activity
+import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,7 +43,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -73,6 +85,32 @@ internal fun NotificationsSettingsPanel(
     val notifyGroupChat by host.notifyGroupChat.collectAsState()
     val notifyLocalChat by host.notifyLocalChat.collectAsState()
     val notifyWorldAlerts by host.notifyWorldAlerts.collectAsState()
+    val permissionVersion by host.notificationPermissionVersion.collectAsState()
+
+    var osNotificationsEnabled by remember(ctx, permissionVersion) {
+        mutableStateOf(isOsNotificationsEnabled(ctx))
+    }
+    var postNotificationsGranted by remember(ctx, permissionVersion) {
+        mutableStateOf(isPostNotificationsPermissionGranted(ctx))
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, ctx) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                osNotificationsEnabled = isOsNotificationsEnabled(ctx)
+                postNotificationsGranted = isPostNotificationsPermissionGranted(ctx)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val requestNotificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        host.onNotificationPermissionResult(granted)
+        osNotificationsEnabled = isOsNotificationsEnabled(ctx)
+        postNotificationsGranted = isPostNotificationsPermissionGranted(ctx)
+    }
 
     val activeChannels = listOf(
         notifyPrivateIm,
@@ -82,6 +120,16 @@ internal fun NotificationsSettingsPanel(
     ).count { it }
 
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.NOTIFICATIONS, presetGroup, cs, lp)
+
+    fun openAppNotificationSettings() {
+        val _ = runCatching {
+            val intent = buildAppNotificationSettingsIntent(ctx.packageName)
+            if (ctx !is Activity) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            ctx.startActivity(intent)
+        }
+    }
 
     fun openChannelSettings(channel: BackgroundNotificationChannel) {
         host.backgroundNotifications.ensureChannelsRegistered()
@@ -94,17 +142,92 @@ internal fun NotificationsSettingsPanel(
         }
     }
 
+    val canRequestRuntimePermission = shouldRequestRuntimeNotificationPermission(
+        sdkInt = Build.VERSION.SDK_INT,
+        postNotificationsGranted = postNotificationsGranted,
+        alreadyRequested = host.hasRequestedNotificationPermission(),
+        shouldShowRationale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            (ctx as? Activity)?.let {
+                ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.POST_NOTIFICATIONS)
+            } == true,
+    )
+
     ThemedToolPanel(
         title = stringResource(R.string.settings_notifications_panel_title),
-        subtitle = pluralStringResource(
-            R.plurals.settings_notifications_panel_subtitle,
-            TOTAL_NOTIFICATION_CHANNELS,
-            activeChannels,
-            TOTAL_NOTIFICATION_CHANNELS,
-        ),
+        subtitle = if (osNotificationsEnabled) {
+            pluralStringResource(
+                R.plurals.settings_notifications_panel_subtitle,
+                TOTAL_NOTIFICATION_CHANNELS,
+                activeChannels,
+                TOTAL_NOTIFICATION_CHANNELS,
+            )
+        } else {
+            stringResource(R.string.settings_notifications_panel_subtitle_blocked)
+        },
         accentColor = panelAccent,
         modifier = modifier.testTag(SETTINGS_NOTIFICATIONS_PANEL_KEY),
     ) {
+        if (!osNotificationsEnabled) {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = cs.errorContainer.copy(alpha = 0.7f),
+                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.5f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_notifications_blocked_banner"),
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.NotificationsOff,
+                            contentDescription = null,
+                            tint = cs.error,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_notifications_blocked_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onErrorContainer,
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.settings_notifications_blocked_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onErrorContainer,
+                    )
+                    ThemedButton(
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && canRequestRuntimePermission) {
+                                host.markNotificationPermissionRequested()
+                                requestNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                openAppNotificationSettings()
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                            .testTag("settings_notifications_enable_button"),
+                    ) {
+                        Text(
+                            stringResource(
+                                if (canRequestRuntimePermission) {
+                                    R.string.settings_notifications_allow_button
+                                } else {
+                                    R.string.settings_notifications_open_settings_button
+                                },
+                            ),
+                        )
+                    }
+                }
+            }
+        }
         NotificationCategorySettingRow(
             title = stringResource(R.string.settings_notify_private_im_title),
             summary = if (notifyPrivateIm) {
@@ -338,4 +461,44 @@ private fun NotificationCategorySettingRow(
             Text(stringResource(R.string.settings_notification_channel_shortcut, channel.displayName))
         }
     }
+}
+
+internal fun evaluateOsNotificationsEnabled(
+    sdkInt: Int,
+    postNotificationsGranted: Boolean,
+    areNotificationsEnabled: Boolean,
+): Boolean = if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
+    postNotificationsGranted && areNotificationsEnabled
+} else {
+    areNotificationsEnabled
+}
+
+internal fun shouldRequestRuntimeNotificationPermission(
+    sdkInt: Int,
+    postNotificationsGranted: Boolean,
+    alreadyRequested: Boolean,
+    shouldShowRationale: Boolean,
+): Boolean = sdkInt >= Build.VERSION_CODES.TIRAMISU &&
+    !postNotificationsGranted &&
+    (!alreadyRequested || shouldShowRationale)
+
+internal fun buildAppNotificationSettingsIntent(packageName: String): Intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+}
+
+private fun isPostNotificationsPermissionGranted(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+    ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.POST_NOTIFICATIONS,
+    ) == PackageManager.PERMISSION_GRANTED
+
+private fun isOsNotificationsEnabled(context: Context): Boolean {
+    val postGranted = isPostNotificationsPermissionGranted(context)
+    val nm = context.getSystemService(NotificationManager::class.java)
+    val nmEnabled = runCatching { nm?.areNotificationsEnabled() ?: true }.getOrDefault(true)
+    return evaluateOsNotificationsEnabled(
+        sdkInt = Build.VERSION.SDK_INT,
+        postNotificationsGranted = postGranted,
+        areNotificationsEnabled = nmEnabled,
+    )
 }

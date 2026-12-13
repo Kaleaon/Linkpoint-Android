@@ -22,6 +22,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
@@ -33,7 +34,11 @@ import app.linkpoint.viewer.ui.LinkpointApp as Root
 class MainActivity :
     ComponentActivity(),
     InputManager.InputDeviceListener {
-    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (::host.isInitialized) {
+            host.onNotificationPermissionResult(granted)
+        }
+    }
     private lateinit var host: ViewerHost
     private var voiceCallAcceptCoordinator: IncomingVoiceCallAcceptCoordinator? = null
     private var inputManager: InputManager? = null
@@ -43,8 +48,20 @@ class MainActivity :
         // Leave the splash starting theme before any content is inflated.
         setTheme(R.style.Theme_Linkpoint)
         enableEdgeToEdge()
-        if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         host = (application as app.linkpoint.viewer.LinkpointApp).host
+        val notificationPermissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            savedInstanceState == null &&
+            shouldAutoRequestNotificationPermission(
+                sdkInt = Build.VERSION.SDK_INT,
+                isGranted = notificationPermissionGranted,
+                alreadyRequested = host.hasRequestedNotificationPermission(),
+            )
+        ) {
+            host.markNotificationPermissionRequested()
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         ensureVoiceCallAcceptCoordinator(host)
         installKeyInterceptingWindowCallback()
         inputManager = getSystemService(InputManager::class.java)
@@ -280,6 +297,30 @@ class MainActivity :
             ensureVoiceCallAcceptCoordinator(host).onAcceptIntent(callId)
             return
         }
+        if (intent.action == VoiceCallNotifications.ACTION_CALL_BACK_MISSED_CALL) {
+            val request = VoiceCallNotifications.parseCallBackRequest(
+                sessionIdRaw = intent.getStringExtra(VoiceCallNotifications.EXTRA_VOICE_SESSION_ID),
+                callerIdRaw = intent.getStringExtra(VoiceCallNotifications.EXTRA_VOICE_CALLER_ID),
+                labelRaw = intent.getStringExtra(VoiceCallNotifications.EXTRA_VOICE_CALL_LABEL),
+                isGroupCall = intent.getBooleanExtra(VoiceCallNotifications.EXTRA_VOICE_IS_GROUP_CALL, false),
+            )
+            intent.action = null
+            intent.removeExtra(VoiceCallNotifications.EXTRA_VOICE_SESSION_ID)
+            intent.removeExtra(VoiceCallNotifications.EXTRA_VOICE_CALLER_ID)
+            intent.removeExtra(VoiceCallNotifications.EXTRA_VOICE_CALL_LABEL)
+            intent.removeExtra(VoiceCallNotifications.EXTRA_VOICE_IS_GROUP_CALL)
+            if (request != null) {
+                host.callBackMissedVoiceCall(
+                    sessionId = request.sessionId,
+                    label = request.label,
+                    isGroupCall = request.isGroupCall,
+                    targetAgentId = request.callerId,
+                )
+            } else {
+                host.openVoiceCallUi()
+            }
+            return
+        }
         if (intent.action == app.linkpoint.viewer.voice.VoiceCallNotifications.ACTION_OPEN_VOICE_UI ||
             intent.getBooleanExtra(app.linkpoint.viewer.voice.VoiceCallNotifications.EXTRA_OPEN_VOICE_UI, false)
         ) {
@@ -329,6 +370,12 @@ class MainActivity :
         )
     }
 }
+
+internal fun shouldAutoRequestNotificationPermission(
+    sdkInt: Int,
+    isGranted: Boolean,
+    alreadyRequested: Boolean,
+): Boolean = sdkInt >= Build.VERSION_CODES.TIRAMISU && !isGranted && !alreadyRequested
 
 internal class IncomingVoiceCallAcceptCoordinator(
     private val dismissIncomingNotification: () -> Unit,
