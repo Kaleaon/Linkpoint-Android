@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.VisualParams
 import org.junit.Assert.assertEquals
@@ -132,12 +133,52 @@ class BodyShapeStudioTest {
         assertTrue("Search field must wire worldTextInputFocus", studioSrc.contains(".worldTextInputFocus(host.worldInput)"))
         assertTrue("Sync button must be gated on editorState.hydrated", studioSrc.contains("enabled = editorState.hydrated"))
 
-        assertTrue("OutfitsAppearanceScreen must delegate BodyShapeSlidersTab to BodyShapeStudioContent", outfitsSrc.contains("BodyShapeStudioContent("))
+        assertTrue(
+            "OutfitsAppearanceScreen must expose 48dp Live 3D Preview launcher to BODY_SHAPE",
+            outfitsSrc.contains("shape_open_live_preview") && outfitsSrc.contains("worldTool = \"BODY_SHAPE\""),
+        )
+        assertFalse("OutfitsAppearanceScreen must remove BodyShapeSlidersTab", outfitsSrc.contains("BodyShapeSlidersTab"))
+        assertFalse("OutfitsAppearanceScreen must remove BodyShapeStudioTab", outfitsSrc.contains("BodyShapeStudioTab"))
         assertTrue("BomWearablesStatusCard must use SceneStore.bodyAttachmentsOf", bomDialogsSrc.contains("bodyAttachmentsOf(me.localId)"))
         assertFalse("BomWearablesStatusCard must not scan snapshot().filter { it.parentId == me.localId }", bomDialogsSrc.contains("snapshot().filter { it.parentId == me.localId }"))
 
         assertTrue("WorldScreen must register ActiveWorldTool.BODY_SHAPE", worldSrc.contains("BODY_SHAPE"))
         assertTrue("WorldScreen must host BodyShapeStudioSheet", worldSrc.contains("BodyShapeStudioSheet("))
         assertTrue("WorldScreen tools menu must expose world_body_shape_chip", worldSrc.contains("\"world_body_shape_chip\""))
+    }
+
+    @Test
+    fun syncGatingDisablesWhenDisconnectedUnhydratedOrInProgress() {
+        assertFalse(canSyncBodyShapeToGrid(hydrated = false, isConnected = true, syncState = AppearanceSyncState.Idle))
+        assertFalse(canSyncBodyShapeToGrid(hydrated = true, isConnected = false, syncState = AppearanceSyncState.Idle))
+        assertFalse(canSyncBodyShapeToGrid(hydrated = true, isConnected = true, syncState = AppearanceSyncState.Uploading()))
+        assertFalse(canSyncBodyShapeToGrid(hydrated = true, isConnected = true, syncState = AppearanceSyncState.Baking()))
+        assertTrue(canSyncBodyShapeToGrid(hydrated = true, isConnected = true, syncState = AppearanceSyncState.Idle))
+        assertTrue(canSyncBodyShapeToGrid(hydrated = true, isConnected = true, syncState = AppearanceSyncState.Succeeded()))
+        assertTrue(canSyncBodyShapeToGrid(hydrated = true, isConnected = true, syncState = AppearanceSyncState.Failed("Bake failed")))
+    }
+
+    @Test
+    fun bodyShapeStudioWiresSyncStateUndoSnackbarAnd48dpTouchTargets() {
+        val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
+        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val buyLandSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BuyLandModal.kt")
+
+        // Real appearanceSyncState & connection state wiring (no optimistic syncedMessage).
+        assertTrue("BodyShapeStudio must collect appearanceSyncState", studioSrc.contains("host.session.appearanceSyncState.collectAsState()"))
+        assertTrue("BodyShapeStudio must collect session state", studioSrc.contains("host.session.state.collectAsState()"))
+        assertTrue("BodyShapeStudio must render Succeeded banner", studioSrc.contains("AppearanceSyncState.Succeeded") && studioSrc.contains("shape_sync_success_banner"))
+        assertTrue("BodyShapeStudio must render Failed banner with Retry", studioSrc.contains("AppearanceSyncState.Failed") && studioSrc.contains("shape_sync_retry_button"))
+        assertFalse("BodyShapeStudio must not use optimistic syncedMessage", studioSrc.contains("syncedMessage"))
+
+        // 5-second Undo snackbar on Reset Neutral restoring previous state & scene preview.
+        assertTrue("BodyShapeStudio must wrap Reset Neutral with showUndoSnackbar", studioSrc.contains("showUndoSnackbar("))
+        assertTrue("BodyShapeStudio must restore previousState on Undo", studioSrc.contains("editorState = previousState") && studioSrc.contains("applyParamsToScene(previousState.params)"))
+
+        // 48dp minimum touch targets (no 40.dp / 44.dp sub-48dp chips/buttons).
+        val sub48MinHeight = Regex("""minHeight\s*=\s*4[0-7]\.dp""")
+        assertFalse("BodyShapeStudio must not have sub-48dp minHeight", sub48MinHeight.containsMatchIn(studioSrc))
+        assertFalse("OutfitsAppearanceScreen must not have sub-48dp minHeight", sub48MinHeight.containsMatchIn(outfitsSrc))
+        assertFalse("BuyLandModal must not have sub-48dp minHeight", sub48MinHeight.containsMatchIn(buyLandSrc))
     }
 }

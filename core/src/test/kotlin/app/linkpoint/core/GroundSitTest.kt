@@ -159,6 +159,89 @@ class GroundSitTest {
     }
 
     @Test
+    fun unconfirmedSitOnGroundLatchUsesMonotonicClockAndReturnsToIdleInForegroundAndBackground() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val wallClock = java.util.concurrent.atomic.AtomicLong(1_700_000_000_000L)
+            val monoClock = java.util.concurrent.atomic.AtomicLong(10_000L)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Ground Mono", "pw", deviceId = "ground-mono"),
+                )
+                val session = ViewerSession(
+                    http = http,
+                    scope = scope,
+                    clock = wallClock::get,
+                    monotonicClock = monoClock::get,
+                    backgroundPauseDelayMs = 100L,
+                    foregroundIdleUpdateIntervalMs = 1_000L,
+                    backgroundIdleUpdateIntervalMs = 2_000L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                eventually(what = "own avatar in scene") { session.scene.get(40L) }
+                assertEquals(1_000L, session.agentUpdateDelayMs())
+
+                // Suppress ground-sit confirmation so sitOnGround() remains unconfirmed.
+                grid.ignoreSitOnGround = true
+                assertTrue(session.sitOnGround())
+                assertEquals("Ground-sit latch must keep active 100ms cadence", 100L, session.agentUpdateDelayMs())
+
+                // Wall-clock jump backward must not affect the 600ms monotonic latch window.
+                wallClock.addAndGet(-60_000L)
+                monoClock.addAndGet(599L)
+                assertEquals(100L, session.agentUpdateDelayMs())
+
+                // Advancing monotonic clock to 600ms returns to 1000ms foreground idle cadence.
+                monoClock.addAndGet(1L)
+                assertEquals(
+                    "Foreground idle 1000ms must resume after 600ms monotonic latch expires",
+                    1_000L,
+                    session.agentUpdateDelayMs(),
+                )
+
+                // Enter background paused state (2000ms idle cadence) and verify unconfirmed sitOnGround()
+                // returns to 2000ms both on monotonic latch expiry and on pendingSitUntilMs timeout.
+                session.setForeground(false)
+                monoClock.addAndGet(100L)
+                eventually(what = "session enters background paused state") {
+                    if (session.agentPaused.value && session.agentUpdateDelayMs() == 2_000L) true else null
+                }
+
+                assertTrue(session.sitOnGround())
+                assertEquals(100L, session.agentUpdateDelayMs())
+
+                // Wall-clock jumps alone must not expire pendingSitUntilMs; advance monotonic clock past
+                // SIT_TRANSITION_GRACE_MS so followOwnAvatar() timeout branch clears sitOnGroundLatchUntilMs.
+                wallClock.addAndGet(3_500L)
+                monoClock.addAndGet(50L)
+                assertEquals(100L, session.agentUpdateDelayMs())
+
+                monoClock.addAndGet(3_000L)
+                eventually(what = "background idle 2000ms restored after ground-sit timeout") {
+                    if (session.agentUpdateDelayMs() == 2_000L && !session.isSeated.value) true else null
+                }
+                assertFalse("Avatar reverts to standing after unconfirmed ground-sit timeout", session.isSeated.value)
+                assertFalse(session.isGroundSitting.value)
+                assertEquals(0L, session.sitOnGroundLatchUntilMs)
+
+                // Also verify monotonic 600ms expiry alone restores 2000ms in background paused mode.
+                assertTrue(session.sitOnGround())
+                assertEquals(100L, session.agentUpdateDelayMs())
+                monoClock.addAndGet(600L)
+                assertEquals(2_000L, session.agentUpdateDelayMs())
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun sitOnGroundReturnsFalseWhenDisconnectedOrReconnecting() = runBlocking {
         val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

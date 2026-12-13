@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -28,13 +29,20 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -51,6 +59,12 @@ enum class SplitCockpitPane(val label: String, val icon: ImageVector) {
     OBJECTS("Objects", Icons.Filled.ViewInAr),
     PARCEL("Parcel", Icons.Filled.Landscape),
     SOUND("Sound", Icons.AutoMirrored.Filled.VolumeUp),
+}
+
+internal fun SplitCockpitPane.badgeCount(tabBadges: Map<Tab, Int>): Int = when (this) {
+    SplitCockpitPane.CHAT -> tabBadges[Tab.CHAT] ?: 0
+    SplitCockpitPane.PEOPLE -> tabBadges[Tab.PEOPLE] ?: 0
+    else -> 0
 }
 
 internal fun shouldRouteChatTriggerToDockedCockpit(
@@ -74,6 +88,7 @@ fun AdaptiveSplitCockpitPane(
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val headerBg = look.headerBackground
+    val tabBadges = LocalTabBadges.current
 
     Column(
         modifier = modifier
@@ -96,12 +111,49 @@ fun AdaptiveSplitCockpitPane(
             ) {
                 for (pane in SplitCockpitPane.entries) {
                     val isSelected = selected == pane
+                    val badgeCount = pane.badgeCount(tabBadges)
+                    val badgeLabel = formatShellBadgeCount(badgeCount)
+                    val badgeStateDescription = if (badgeCount > 0) {
+                        pluralStringResource(R.plurals.shell_tab_unread_count, badgeCount, badgeCount)
+                    } else {
+                        null
+                    }
                     ThemedHudChip(
                         label = pane.label,
                         icon = pane.icon,
                         active = isSelected,
                         selected = isSelected,
                         role = Role.Tab,
+                        stateDescription = badgeStateDescription,
+                        trailingContent = if (badgeLabel != null) {
+                            {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (isSelected) cs.primary else cs.primaryContainer,
+                                    contentColor = if (isSelected) cs.onPrimary else cs.onPrimaryContainer,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                                        .clearAndSetSemantics {}
+                                        .testTag("split_pane_tab_badge_${pane.name.lowercase()}"),
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                    ) {
+                                        Text(
+                                            text = badgeLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 9.sp,
+                                            lineHeight = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            null
+                        },
                         onClick = { onSelect(pane) },
                         modifier = Modifier.testTag("split_pane_tab_${pane.name.lowercase()}"),
                     )
@@ -123,7 +175,7 @@ fun AdaptiveSplitCockpitPane(
                 SplitCockpitPane.PEOPLE -> PeopleHubScreen(host)
                 SplitCockpitPane.INVENTORY -> InventoryScreen(host)
                 SplitCockpitPane.MAP -> MapScreen(host)
-                SplitCockpitPane.SEARCH -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }
+                SplitCockpitPane.SEARCH -> GridSearchScreen(host)
                 SplitCockpitPane.OUTFITS -> OutfitsAppearanceScreen(host)
                 SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(10.dp)) { VoiceControlsSheet(host = host) }
                 SplitCockpitPane.OBJECTS -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }
