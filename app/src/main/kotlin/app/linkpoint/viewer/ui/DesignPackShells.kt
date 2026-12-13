@@ -135,7 +135,7 @@ internal fun PipBoyConsoleShell(
                     )
                     HorizontalDivider(thickness = 1.5.dp, color = cs.primary.copy(alpha = 0.7f))
                     NavDestination.ALL_ITEMS.forEach { dest ->
-                        val active = state.selectedDestination == dest
+                        val active = state.isDestinationActive(dest)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -442,7 +442,7 @@ internal fun StargateCommandShell(
                 )
                 HorizontalDivider(color = cs.primary.copy(alpha = 0.55f))
                 NavDestination.ALL_ITEMS.forEach { dest ->
-                    val active = state.selectedDestination == dest
+                    val active = state.isDestinationActive(dest)
                     val chamferShape = ChamferedCornerShape(6.dp)
                     Surface(
                         shape = chamferShape,
@@ -688,7 +688,7 @@ internal fun LiquidGlassShell(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         NavDestination.ALL_ITEMS.forEach { dest ->
-                            val active = state.selectedDestination == dest
+                            val active = state.isDestinationActive(dest)
                             val pillShape = RoundedCornerShape(20.dp)
                             Column(
                                 modifier = Modifier
@@ -881,7 +881,7 @@ internal fun M3ExpressiveShell(
                 ) {
                     Spacer(Modifier.height(8.dp))
                     NavDestination.ALL_ITEMS.forEach { dest ->
-                        val active = state.selectedDestination == dest
+                        val active = state.isDestinationActive(dest)
                         NavigationRailItem(
                             selected = active,
                             onClick = { state.onSelectDestination(dest) },

@@ -329,7 +329,7 @@ private fun Main(
             LocalWindowInfo.current.containerSize.width
                 .toDp()
         }
-    val initialSplitEligible = windowWidthDp >= 840.dp
+    val initialSplitEligible = isSplitCockpitEligible(windowWidthDp)
     var destination by rememberSaveable { mutableStateOf(NavDestination.CHAT) }
     val tab = destination.toCompatTab()
     var returnTab by rememberSaveable { mutableStateOf<Tab?>(null) }
@@ -539,7 +539,6 @@ private fun Main(
                         if (!isZen) {
                             LovenseConsentBanner(host)
                         }
-                        val shellSubViewSelections by host.subViews.activeSubViews.collectAsState()
                         val shellActiveMore by host.activeMoreSubscreen.collectAsState()
                         val shellActiveWorldTool by host.activeWorldToolName.collectAsState()
                         val shellActivePeopleHubTab by host.activePeopleHubTab.collectAsState()
@@ -554,95 +553,44 @@ private fun Main(
                             shellSubViewKey != ScreenSubViewRegistry.SCREEN_WORLD &&
                             shellSubViewKey != ScreenSubViewRegistry.SCREEN_BUILD
                         ) {
-                            val subEntries = remember(shellSubViewKey) { host.subViews.entriesFor(shellSubViewKey) }
-                            if (subEntries.isNotEmpty()) {
-                                val activeSubId = shellSubViewSelections[shellSubViewKey] ?: subEntries.first().id
-                                val chatUnread by session.chatUnreadState.collectAsState()
-                                val unreadNotices by session.unreadNoticeCount.collectAsState()
-                                val unreadLocal = chatUnread.localCount
-                                val unreadImTotal = chatUnread.imTotal
-                                val unreadGroupTotal = chatUnread.groupTotal + unreadNotices
-                                ThemedSegmentedSubViewBar(
-                                    entries = subEntries,
-                                    selectedId = activeSubId,
-                                    onSelect = { selected ->
-                                        host.subViews.select(shellSubViewKey, selected)
-                                        if (shellSubViewKey == ScreenSubViewRegistry.SCREEN_CHAT && selected == "local") {
-                                            session.markLocalChatRead()
-                                        }
-                                    },
-                                    labelProvider = { entry ->
-                                        when (shellSubViewKey) {
-                                            ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
-                                                "local" -> stringResource(R.string.social_chat_local)
-                                                "im" -> stringResource(R.string.social_chat_messages)
-                                                else -> stringResource(R.string.social_chat_groups)
-                                            }
-
-                                            ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
-                                                "outfits" -> stringResource(R.string.settings_outfits_appearance_outfits)
-                                                else -> stringResource(R.string.settings_outfits_appearance_body_shape)
-                                            }
-
-                                            else -> entry.label
-                                        }
-                                    },
-                                    badgeCountProvider = { entry ->
-                                        if (shellSubViewKey == ScreenSubViewRegistry.SCREEN_CHAT) {
-                                            when (entry.id) {
-                                                "local" -> unreadLocal
-                                                "im" -> unreadImTotal
-                                                else -> unreadGroupTotal
-                                            }
-                                        } else {
-                                            0
-                                        }
-                                    },
-                                    badgeTagProvider = { entry ->
-                                        if (shellSubViewKey == ScreenSubViewRegistry.SCREEN_CHAT) {
-                                            when (entry.id) {
-                                                "local" -> "chat_tab_local_badge"
-                                                "im" -> "chat_tab_messages_badge"
-                                                else -> "chat_tab_groups_badge"
-                                            }
-                                        } else {
-                                            null
-                                        }
-                                    },
-                                    testTagProvider = { entry ->
-                                        when (shellSubViewKey) {
-                                            ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
-                                                "local" -> "chat_tab_local"
-                                                "im" -> "chat_tab_messages"
-                                                else -> "chat_tab_groups"
-                                            }
-
-                                            ScreenSubViewRegistry.SCREEN_PEOPLE -> "people_tab_${entry.id}"
-
-                                            ScreenSubViewRegistry.SCREEN_RADAR -> "radar_tab_${entry.id}"
-
-                                            ScreenSubViewRegistry.SCREEN_MAP -> "map_tab_${entry.id}"
-
-                                            ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
-                                                "outfits" -> "outfits_tab_outfits"
-                                                else -> "outfits_tab_appearance"
-                                            }
-
-                                            else -> "subview_tab_${shellSubViewKey.lowercase()}_${entry.id}"
-                                        }
-                                    },
-                                )
-                            }
+                            SubViewBarHost(
+                                host = host,
+                                screenKey = shellSubViewKey,
+                                hideOnLcars = true,
+                            )
                         }
-                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                            val availWidth = maxWidth
-                            val canSplit = availWidth >= 840.dp
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            val currentWindowWidthDp =
+                                with(LocalDensity.current) {
+                                    LocalWindowInfo.current.containerSize.width
+                                        .toDp()
+                                }
+                            val canSplit = isSplitCockpitEligible(currentWindowWidthDp)
+                            val (worldWeight, dockedWeight) = splitCockpitWeights(currentWindowWidthDp)
                             SideEffect { splitCockpitAvailable = canSplit }
                             val useSplitCockpit = currentTab == Tab.WORLD && !isZen && canSplit && splitCockpitEnabled
                             val keepWorldReady = keepWorldInBackground && worldVisited
                             if (useSplitCockpit) {
+                                val expandFullScreen: (() -> Unit)? =
+                                    when {
+                                        splitPaneTab.toDockedNavDestination() != null -> {
+                                            val targetDest = splitPaneTab.toDockedNavDestination()!!
+                                            { destination = targetDest }
+                                        }
+
+                                        splitPaneTab.toMoreSubscreenKey() != null -> {
+                                            val moreKey = splitPaneTab.toMoreSubscreenKey()!!
+                                            {
+                                                returnTab = Tab.WORLD
+                                                host.requestAppNavigation(moreScreen = moreKey)
+                                                destination = NavDestination.MORE
+                                            }
+                                        }
+
+                                        else -> null
+                                    }
                                 Row(Modifier.fillMaxSize()) {
-                                    Box(Modifier.weight(0.64f).fillMaxHeight()) {
+                                    Box(Modifier.weight(worldWeight).fillMaxHeight()) {
                                         worldViewport(true, false, toggleZen) { splitPaneTab = SplitCockpitPane.CHAT }
                                     }
                                     VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -651,7 +599,8 @@ private fun Main(
                                         selected = splitPaneTab,
                                         onSelect = { splitPaneTab = it },
                                         onCollapse = { splitCockpitEnabled = false },
-                                        modifier = Modifier.weight(0.36f).fillMaxHeight(),
+                                        onExpandFullScreen = expandFullScreen,
+                                        modifier = Modifier.weight(dockedWeight).fillMaxHeight(),
                                     )
                                 }
                             } else {
@@ -678,7 +627,7 @@ private fun Main(
 
                                         NavDestination.WORLD -> {
                                             worldViewport(true, isZen, toggleZen) { destination = NavDestination.CHAT }
-                                            if (!isZen && availWidth >= 840.dp && !splitCockpitEnabled) {
+                                            if (!isZen && canSplit && !splitCockpitEnabled) {
                                                 ThemedHudChip(
                                                     label = stringResource(R.string.shell_root_split_cockpit_label),
                                                     icon = Icons.AutoMirrored.Filled.ViewSidebar,
@@ -823,6 +772,22 @@ private fun Main(
                         }
                         showBalanceDialog = true
                     }
+                    val isSplitCockpitOpen =
+                        destination == NavDestination.WORLD &&
+                            !zenMode &&
+                            splitCockpitAvailable &&
+                            splitCockpitEnabled
+                    val handleSelectDestination: (NavDestination) -> Unit = { tapped ->
+                        val resolved =
+                            resolveShellDestinationSelection(
+                                tapped = tapped,
+                                currentDestination = destination,
+                                currentSplitPane = splitPaneTab,
+                                isSplitCockpitOpen = isSplitCockpitOpen,
+                            )
+                        destination = resolved.destination
+                        splitPaneTab = resolved.splitPaneTab
+                    }
                     val chromeState =
                         ShellChromeState(
                             title = formattedTitle,
@@ -833,13 +798,14 @@ private fun Main(
                             snack = snack,
                             host = host,
                             tabBadges = tabBadges,
-                            onSelectTab = { destination = NavDestination.fromCompatTab(it) },
+                            onSelectTab = { handleSelectDestination(NavDestination.fromCompatTab(it)) },
                             onOpenBalance = onOpenBalancePill,
                             onOpenMyProfile = host::openOwnProfile,
                             onOpenAppearance = { showAppearanceSheet = true },
                             onLogout = host::logout,
                             selectedDestination = destination,
-                            onSelectDestination = { destination = it },
+                            onSelectDestination = handleSelectDestination,
+                            dockedDestination = if (isSplitCockpitOpen) splitPaneTab.toDockedNavDestination() else null,
                         )
                     val shellBody: @Composable () -> Unit = {
                         activeContent(destination, false) { zenMode = !zenMode }
@@ -2143,7 +2109,7 @@ private fun PolishedGlassShell(
                 ) {
                     Spacer(Modifier.height(8.dp))
                     for (dest in NavDestination.ALL_ITEMS) {
-                        val active = state.selectedDestination == dest
+                        val active = state.isDestinationActive(dest)
                         val badgeCount = state.badgeCount(dest)
                         NavigationRailItem(
                             selected = active,
@@ -2311,7 +2277,7 @@ private fun TerminalWireframeShell(
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                 )
                 for (dest in NavDestination.ALL_ITEMS) {
-                    val active = state.selectedDestination == dest
+                    val active = state.isDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     val tabFg = if (active) cs.onPrimaryContainer else cs.onSurface
                     Row(
@@ -2641,7 +2607,8 @@ private fun LcarsSplitFrameShell(
                     val activeWorldToolName by host.activeWorldToolName.collectAsState()
                     val activePeopleHubTab by host.activePeopleHubTab.collectAsState()
                     NavDestination.ALL_ITEMS.forEachIndexed { idx, dest ->
-                        val active = state.selectedDestination == dest
+                        val isPrimaryActive = state.selectedDestination == dest
+                        val active = state.isDestinationActive(dest)
                         val badgeCount = state.badgeCount(dest)
                         val bg = if (active) cs.onBackground else blockColors[idx % blockColors.size]
                         val fg = if (active) cs.background else blockOnColors[idx % blockOnColors.size]
@@ -2699,7 +2666,7 @@ private fun LcarsSplitFrameShell(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (active) {
+                        if (isPrimaryActive) {
                             val subViewKey = resolveSubViewKey(
                                 destination = dest,
                                 activeMoreSubscreen = activeMoreSubscreen,
@@ -2879,7 +2846,7 @@ private fun MetroPivotShell(
                     verticalAlignment = Alignment.Bottom,
                 ) {
                     for (dest in NavDestination.ALL_ITEMS) {
-                        val active = state.selectedDestination == dest
+                        val active = state.isDestinationActive(dest)
                         val badgeCount = state.badgeCount(dest)
                         Column(
                             modifier =
@@ -2995,7 +2962,7 @@ private fun RuleAndRailShell(
             )
             Spacer(Modifier.height(10.dp))
             for (dest in NavDestination.ALL_ITEMS) {
-                val active = state.selectedDestination == dest
+                val active = state.isDestinationActive(dest)
                 val badgeCount = state.badgeCount(dest)
                 Row(
                     modifier =
@@ -3104,7 +3071,7 @@ private fun PressEditorialShell(
                     modifier = Modifier.padding(vertical = 6.dp),
                 )
                 for (dest in NavDestination.ALL_ITEMS) {
-                    val active = state.selectedDestination == dest
+                    val active = state.isDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     Row(
                         modifier =
@@ -3260,7 +3227,7 @@ private fun OrbitalHudShell(
                         .background(cs.primary),
                 )
                 for (dest in NavDestination.ALL_ITEMS) {
-                    val active = state.selectedDestination == dest
+                    val active = state.isDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     Column(
                         modifier =
@@ -3434,7 +3401,7 @@ private fun CompactDockShell(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 for (dest in NavDestination.ALL_ITEMS) {
-                    val active = state.selectedDestination == dest
+                    val active = state.isDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     Column(
                         modifier =
@@ -3735,6 +3702,102 @@ fun ScriptDialogCard(host: ViewerHost) {
             }
         }
     }
+}
+
+/**
+ * Reusable sub-view bar host shared by the top-level shell and [AdaptiveSplitCockpitPane].
+ * Preserves localized labels, unread badges, and `testTag` contracts for every
+ * [ScreenSubViewRegistry] screen key.
+ */
+@Composable
+internal fun SubViewBarHost(
+    host: ViewerHost,
+    screenKey: String,
+    modifier: Modifier = Modifier,
+    hideOnLcars: Boolean = true,
+) {
+    val subEntries = remember(screenKey) { host.subViews.entriesFor(screenKey) }
+    if (subEntries.isEmpty()) return
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val activeSubId = subViewSelections[screenKey] ?: subEntries.first().id
+    val session = host.session
+    val chatUnread by session.chatUnreadState.collectAsState()
+    val unreadNotices by session.unreadNoticeCount.collectAsState()
+    val unreadLocal = chatUnread.localCount
+    val unreadImTotal = chatUnread.imTotal
+    val unreadGroupTotal = chatUnread.groupTotal + unreadNotices
+    ThemedSegmentedSubViewBar(
+        entries = subEntries,
+        selectedId = activeSubId,
+        onSelect = { selected ->
+            host.subViews.select(screenKey, selected)
+            if (screenKey == ScreenSubViewRegistry.SCREEN_CHAT && selected == "local") {
+                session.markLocalChatRead()
+            }
+        },
+        modifier = modifier,
+        hideOnLcars = hideOnLcars,
+        labelProvider = { entry ->
+            when (screenKey) {
+                ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
+                    "local" -> stringResource(R.string.social_chat_local)
+                    "im" -> stringResource(R.string.social_chat_messages)
+                    else -> stringResource(R.string.social_chat_groups)
+                }
+
+                ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
+                    "outfits" -> stringResource(R.string.settings_outfits_appearance_outfits)
+                    else -> stringResource(R.string.settings_outfits_appearance_body_shape)
+                }
+
+                else -> entry.label
+            }
+        },
+        badgeCountProvider = { entry ->
+            if (screenKey == ScreenSubViewRegistry.SCREEN_CHAT) {
+                when (entry.id) {
+                    "local" -> unreadLocal
+                    "im" -> unreadImTotal
+                    else -> unreadGroupTotal
+                }
+            } else {
+                0
+            }
+        },
+        badgeTagProvider = { entry ->
+            if (screenKey == ScreenSubViewRegistry.SCREEN_CHAT) {
+                when (entry.id) {
+                    "local" -> "chat_tab_local_badge"
+                    "im" -> "chat_tab_messages_badge"
+                    else -> "chat_tab_groups_badge"
+                }
+            } else {
+                null
+            }
+        },
+        testTagProvider = { entry ->
+            when (screenKey) {
+                ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
+                    "local" -> "chat_tab_local"
+                    "im" -> "chat_tab_messages"
+                    else -> "chat_tab_groups"
+                }
+
+                ScreenSubViewRegistry.SCREEN_PEOPLE -> "people_tab_${entry.id}"
+
+                ScreenSubViewRegistry.SCREEN_RADAR -> "radar_tab_${entry.id}"
+
+                ScreenSubViewRegistry.SCREEN_MAP -> "map_tab_${entry.id}"
+
+                ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
+                    "outfits" -> "outfits_tab_outfits"
+                    else -> "outfits_tab_appearance"
+                }
+
+                else -> "subview_tab_${screenKey.lowercase()}_${entry.id}"
+            }
+        },
+    )
 }
 
 /**

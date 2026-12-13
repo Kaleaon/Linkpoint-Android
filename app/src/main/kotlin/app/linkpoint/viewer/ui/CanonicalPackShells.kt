@@ -75,7 +75,7 @@ internal fun SwissGridShell(
             )
             Spacer(Modifier.height(12.dp))
             NavDestination.ALL_ITEMS.forEach { dest ->
-                val active = state.selectedDestination == dest
+                val active = state.isDestinationActive(dest)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -161,7 +161,7 @@ internal fun BrutalistShell(
                     .testTag("shell_brutalist_rail"),
             ) {
                 NavDestination.ALL_ITEMS.forEach { dest ->
-                    val active = state.selectedDestination == dest
+                    val active = state.isDestinationActive(dest)
                     Surface(
                         shape = RectangleShape,
                         color = if (active) cs.primary else cs.surface,
@@ -316,7 +316,7 @@ internal fun SkeuomorphShell(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     NavDestination.ALL_ITEMS.forEach { dest ->
-                        val active = state.selectedDestination == dest
+                        val active = state.isDestinationActive(dest)
                         val tabShape = MaterialTheme.shapes.small
                         Surface(
                             shape = tabShape,
@@ -485,7 +485,7 @@ internal fun CyberpunkShell(
                     .background(cs.primary),
             )
             NavDestination.ALL_ITEMS.forEach { dest ->
-                val active = state.selectedDestination == dest
+                val active = state.isDestinationActive(dest)
                 Surface(
                     shape = chamfer,
                     color = if (active) cs.primaryContainer else cs.surfaceContainer,

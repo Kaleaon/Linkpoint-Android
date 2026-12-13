@@ -71,9 +71,11 @@ internal data class ShellChromeState(
     val onLogout: () -> Unit,
     val selectedDestination: NavDestination = NavDestination.fromCompatTab(selectedTab),
     val onSelectDestination: (NavDestination) -> Unit = { onSelectTab(it.toCompatTab()) },
+    val dockedDestination: NavDestination? = null,
 ) {
     fun badgeCount(tab: Tab): Int = (tabBadges[tab] ?: 0).coerceAtLeast(0)
     fun badgeCount(destination: NavDestination): Int = destination.badgeCount(tabBadges).coerceAtLeast(0)
+    fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
 }
 
 /**
