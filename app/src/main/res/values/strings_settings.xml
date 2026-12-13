@@ -347,6 +347,8 @@
     <string name="settings_cache_confirm_switch_root_action">Switch &amp; Wipe</string>
     <string name="settings_cache_confirm_clear_bucket_title">Clear %1$s Cache?</string>
     <string name="settings_cache_confirm_clear_bucket_message">Deletes all cached files in %1$s. Assets will be re-downloaded as needed.</string>
+    <string name="settings_cache_limit_error_gb">Enter 0.25 to 100 GB</string>
+    <string name="settings_cache_limit_error_mb">Enter 256 to 102400 MB</string>
     <string name="settings_controls_reset_defaults_undo">Reset keyboard and gamepad bindings to defaults</string>
     <string name="settings_controls_clear_pad_undo">Cleared all gamepad bindings</string>
     <string name="settings_outfits_reset_shape_undo">Reset body shape sliders to neutral</string>
