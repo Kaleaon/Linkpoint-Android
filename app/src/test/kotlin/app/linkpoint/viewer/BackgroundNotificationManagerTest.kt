@@ -33,9 +33,15 @@ import java.util.UUID
 class BackgroundNotificationManagerTest {
 
     private class RecordingPoster : BackgroundNotificationPoster {
+        data class PostedConversation(
+            val snapshot: UnreadConversationSnapshot,
+            val onlyAlertOnce: Boolean,
+        )
+
         var channelsRegisteredCount = 0
         val postedConversations = LinkedHashMap<Int, UnreadConversationSnapshot>()
         val conversationPostHistory = ArrayList<UnreadConversationSnapshot>()
+        val conversationPostRecords = ArrayList<PostedConversation>()
         var latestSummary: UnreadSummarySnapshot? = null
         val cancelledIds = ArrayList<Int>()
 
@@ -43,9 +49,10 @@ class BackgroundNotificationManagerTest {
             channelsRegisteredCount++
         }
 
-        override fun postConversation(snapshot: UnreadConversationSnapshot) {
+        override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
             postedConversations[snapshot.notificationId] = snapshot
             conversationPostHistory += snapshot
+            conversationPostRecords += PostedConversation(snapshot, onlyAlertOnce)
         }
 
         override fun postSummary(snapshot: UnreadSummarySnapshot) {
@@ -70,6 +77,8 @@ class BackgroundNotificationManagerTest {
         notifyWorldAlerts: MutableStateFlow<Boolean> = MutableStateFlow(true),
         groupChatFlow: MutableStateFlow<Map<UUID, List<GroupChatEntry>>>? = null,
         groupNoticesFlow: MutableStateFlow<List<GroupNotice>>? = null,
+        clock: () -> Long = { 1_700_000_000_000L },
+        alertCooldownMs: Long = BackgroundNotificationManager.DEFAULT_ALERT_COOLDOWN_MS,
     ): Triple<BackgroundNotificationManager, RecordingPoster, ViewerSession> {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val session = ViewerSession(UrlConnectionHttp(), scope)
@@ -83,9 +92,10 @@ class BackgroundNotificationManagerTest {
             notifyLocalChat = notifyLocalChat,
             notifyWorldAlerts = notifyWorldAlerts,
             poster = poster,
-            clock = { 1_700_000_000_000L },
+            clock = clock,
             groupChatFlow = groupChatFlow ?: session.groupChat,
             groupNoticesFlow = groupNoticesFlow ?: session.groupNotices,
+            alertCooldownMs = alertCooldownMs,
         )
         return Triple(manager, poster, session)
     }
@@ -933,5 +943,184 @@ class BackgroundNotificationManagerTest {
         assertTrue(viewerHost.contains("backgroundNotifications.onIncomingGroupNotice(notice)"))
         assertTrue(viewerHost.contains("backgroundNotifications.cancelAllBackgroundNotifications()"))
         assertFalse(viewerHost.contains("viewer.notifications"))
+    }
+
+    @Test
+    fun `burst cooldown silences rapid updates in same conversation and re-alerts after expiry`() {
+        var nowMs = 10_000L
+        val (manager, poster, _) = createTestFixture(
+            clock = { nowMs },
+            alertCooldownMs = 5_000L,
+        )
+        val residentA = UUID.randomUUID()
+
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.IM, residentA, "Alice", "First", sessionId = residentA, timestampMs = nowMs),
+        )
+        nowMs = 12_000L
+        manager.onIncomingChatEntry(
+            ChatEntry(2L, ChatKind.IM, residentA, "Alice", "Second", sessionId = residentA, timestampMs = nowMs),
+        )
+        nowMs = 14_999L
+        manager.onIncomingChatEntry(
+            ChatEntry(3L, ChatKind.IM, residentA, "Alice", "Third", sessionId = residentA, timestampMs = nowMs),
+        )
+        nowMs = 15_000L
+        manager.onIncomingChatEntry(
+            ChatEntry(4L, ChatKind.IM, residentA, "Alice", "Fourth after cooldown", sessionId = residentA, timestampMs = nowMs),
+        )
+        nowMs = 16_000L
+        manager.onIncomingChatEntry(
+            ChatEntry(5L, ChatKind.IM, residentA, "Alice", "Fifth within new window", sessionId = residentA, timestampMs = nowMs),
+        )
+
+        assertEquals(
+            listOf(false, true, true, false, true),
+            poster.conversationPostRecords.map { it.onlyAlertOnce },
+        )
+    }
+
+    @Test
+    fun `burst cooldown tracks conversations independently across IM, group, local, and world alerts`() {
+        var nowMs = 20_000L
+        val (manager, poster, _) = createTestFixture(
+            notifyLocalChat = MutableStateFlow(true),
+            clock = { nowMs },
+            alertCooldownMs = 5_000L,
+        )
+        val residentA = UUID.randomUUID()
+        val residentB = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.IM, residentA, "Alice", "Hi", sessionId = residentA, timestampMs = nowMs),
+        )
+        nowMs = 21_000L
+        manager.onIncomingChatEntry(
+            ChatEntry(2L, ChatKind.IM, residentB, "Bob", "Hello", sessionId = residentB, timestampMs = nowMs),
+        )
+        nowMs = 22_000L
+        manager.onIncomingGroupMessage(
+            groupId = groupId,
+            groupName = "Builders",
+            entry = GroupChatEntry(3L, groupId, residentA, "Alice", "Group hi", false, nowMs),
+        )
+        nowMs = 22_500L
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders",
+                senderName = "Officer",
+                subject = "Notice",
+                body = "Same group within cooldown",
+                timestampMs = nowMs,
+            ),
+        )
+        nowMs = 23_000L
+        manager.onIncomingChatEntry(
+            ChatEntry(4L, ChatKind.LOCAL, residentA, "Alice", "Nearby", timestampMs = nowMs),
+        )
+        nowMs = 23_500L
+        manager.onNewWorldAlert("offer:1", "Teleport offer", nowMs)
+        nowMs = 24_000L
+        manager.onNewWorldAlert("offer:2", "Second teleport offer", nowMs)
+
+        assertEquals(
+            listOf(
+                false, // Alice IM (first)
+                false, // Bob IM (independent conversation)
+                false, // Builders group chat (independent conversation)
+                true, // Builders group notice (same group within cooldown)
+                false, // Local chat (independent conversation)
+                false, // World alerts (first)
+                true, // World alerts (second within cooldown)
+            ),
+            poster.conversationPostRecords.map { it.onlyAlertOnce },
+        )
+    }
+
+    @Test
+    fun `world alert resolution posts silently when alerts remain and resets cooldown when last alert clears`() {
+        var nowMs = 30_000L
+        val (manager, poster, _) = createTestFixture(
+            clock = { nowMs },
+            alertCooldownMs = 5_000L,
+        )
+
+        manager.onNewWorldAlert("offer:a", "First alert", nowMs)
+        nowMs = 31_000L
+        manager.onNewWorldAlert("offer:b", "Second alert", nowMs)
+
+        // Resolving first alert keeps second visible, posting silently.
+        nowMs = 32_000L
+        manager.onWorldAlertResolved("offer:a")
+
+        // Resolving second alert cancels notification and clears cooldown.
+        nowMs = 32_500L
+        manager.onWorldAlertResolved("offer:b")
+
+        // New alert arriving immediately after full cancellation alerts audibly.
+        nowMs = 33_000L
+        manager.onNewWorldAlert("offer:c", "Third alert after clear", nowMs)
+
+        assertEquals(
+            listOf(
+                false, // offer:a
+                true, // offer:b within cooldown
+                true, // resolution update keeping offer:b visible
+                false, // offer:c after cooldown reset on cancellation
+            ),
+            poster.conversationPostRecords.map { it.onlyAlertOnce },
+        )
+    }
+
+    @Test
+    fun `clearing conversation, foregrounding, and backward clock jumps reset burst cooldown`() {
+        var nowMs = 40_000L
+        val (manager, poster, _) = createTestFixture(
+            clock = { nowMs },
+            alertCooldownMs = 5_000L,
+        )
+        val residentA = UUID.randomUUID()
+
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.IM, residentA, "Alice", "First", sessionId = residentA, timestampMs = nowMs),
+        )
+        // Clear conversation -> next message within 5s still alerts audibly.
+        manager.clearPrivateIm(residentA)
+        nowMs = 41_000L
+        manager.onIncomingChatEntry(
+            ChatEntry(2L, ChatKind.IM, residentA, "Alice", "After clear", sessionId = residentA, timestampMs = nowMs),
+        )
+
+        // Cancel all background notifications -> next message within 5s still alerts audibly.
+        manager.cancelAllBackgroundNotifications()
+        nowMs = 42_000L
+        manager.onIncomingChatEntry(
+            ChatEntry(3L, ChatKind.IM, residentA, "Alice", "After cancelAll", sessionId = residentA, timestampMs = nowMs),
+        )
+
+        // Backward clock jump (nowMs < lastAlertMs) is treated as expired, never blocking alerts.
+        nowMs = 10_000L
+        manager.onIncomingChatEntry(
+            ChatEntry(4L, ChatKind.IM, residentA, "Alice", "After clock jump back", sessionId = residentA, timestampMs = nowMs),
+        )
+        nowMs = 11_000L
+        manager.onIncomingChatEntry(
+            ChatEntry(5L, ChatKind.IM, residentA, "Alice", "Within cooldown after jump", sessionId = residentA, timestampMs = nowMs),
+        )
+
+        assertEquals(
+            listOf(false, false, false, false, true),
+            poster.conversationPostRecords.map { it.onlyAlertOnce },
+        )
+    }
+
+    @Test
+    fun `AndroidBackgroundNotificationPoster postConversation wires setOnlyAlertOnce`() {
+        val source = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt").readText()
+        assertTrue(source.contains("fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean = false)"))
+        assertTrue(source.contains(".setOnlyAlertOnce(onlyAlertOnce)"))
     }
 }

@@ -29,6 +29,7 @@ import java.util.UUID
 
 private class DirectReplyRecordingPoster : BackgroundNotificationPoster {
     val postedConversations = LinkedHashMap<Int, UnreadConversationSnapshot>()
+    val postedOnlyAlertOnce = mutableListOf<Boolean>()
     var latestSummary: UnreadSummarySnapshot? = null
     val sentUpdates = mutableListOf<Triple<DirectReplyRequest, String, Long>>()
     val disconnectedFailures = mutableListOf<DirectReplyRequest>()
@@ -36,8 +37,9 @@ private class DirectReplyRecordingPoster : BackgroundNotificationPoster {
 
     override fun ensureChannelsRegistered() = Unit
 
-    override fun postConversation(snapshot: UnreadConversationSnapshot) {
+    override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
         postedConversations[snapshot.notificationId] = snapshot
+        postedOnlyAlertOnce += onlyAlertOnce
     }
 
     override fun postSummary(snapshot: UnreadSummarySnapshot) {
@@ -409,6 +411,8 @@ class ChatDirectReplyTest {
         assertTrue(updatedSnapshot.messages[1].outgoing)
         assertEquals("Yes, jumping in now!", updatedSnapshot.messages[1].text)
         assertEquals("You: Yes, jumping in now!", updatedSnapshot.latestLine)
+        // Initial incoming IM alerts audibly; inline direct reply update posts silently.
+        assertEquals(listOf(false, true), poster.postedOnlyAlertOnce)
 
         // Disconnected failure delegates to poster.postDirectReplyDisconnected
         manager.onDirectReplyDisconnected(replyRequest)
