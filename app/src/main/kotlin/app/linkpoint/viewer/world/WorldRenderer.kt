@@ -862,6 +862,8 @@ class WorldRenderer(
 
     override val visibleHudIds: List<Long> get() = hudControls.visibleHudIds
 
+    internal val hudStateRevision: Long get() = hudControls.hudStateRevision
+
     /** The HUD currently targeted for Adjust HUD mode, or topmost visible HUD, or null. */
     override val displayedHudId: Long? get() = hudControls.displayedHudId
 
@@ -1705,10 +1707,12 @@ class WorldRenderer(
         drainPendingTrim()
         gpuTextures.drainPriorityQueue(currentBudget.maxUploadsPerFrame)
         gpuTextures.pruneMediaTextures(System.currentTimeMillis())
+        var mediaFrameCreated = false
         for (event in session.drainMediaFrames()) {
             val impl = session.mediaImplFor(event.objectId, event.faceIndex) ?: continue
             if (gpuTextures.updateMediaFrame(impl.mediaTextureId, event.frame, impl.backgroundColorArgb, impl.needsNewTexture)) {
                 session.markMediaTextureCreated(event.objectId, event.faceIndex)
+                mediaFrameCreated = true
             }
         }
         val isMouselookNow = cameraRig.mode == CameraMode.MOUSELOOK
@@ -1720,12 +1724,13 @@ class WorldRenderer(
         if (motionBatch.overflowed) {
             forceSync = true
         }
-        val syncIntervalNs = WorldRenderOptimization.syncIntervalNanos(hasPendingStreams)
+        val anyPendingStreams = hasPendingStreams || hudRenderer.hasPendingHudAssets
+        val syncIntervalNs = WorldRenderOptimization.syncIntervalNanos(anyPendingStreams)
         val shouldSyncNow = FilamentRenderPolicy.shouldRunSceneSync(
             nowMs = now / 1_000_000L,
             lastSyncMs = lastSync / 1_000_000L,
             sceneVersionChanged = structuralVer != lastStructuralVersion,
-            forceSync = forceSync || (hasPendingStreams && now - lastSync > syncIntervalNs),
+            forceSync = forceSync || (anyPendingStreams && now - lastSync > syncIntervalNs),
             gpuOverloaded = vsyncController.isSteppedDownForLoad,
             batterySaver = batterySaverEnabled,
         )
@@ -1749,7 +1754,12 @@ class WorldRenderer(
         updateAvatarsEveryFrame(dt, now, posesAlreadyUpdated = posesUpdatedThisFrame)
         stepDynamicEffects()
         syncBeacon()
-        hudRenderer.sync()
+        hudRenderer.sync(
+            structuralVersion = structuralVer,
+            motionBatch = motionBatch,
+            mediaFrameCreated = mediaFrameCreated,
+            allowStreamPoll = shouldSyncNow,
+        )
         syncLights(dt)
         val region = session.region.value
         if (region != null && region.handle != 0L) {
@@ -3474,6 +3484,8 @@ class WorldRenderer(
      * MaterialFetcher.request is cheap once started. A face with neither id nor
      * override returns null and faceLit applies sDefault itself.
      */
+    internal fun isMaterialResolved(id: UUID): Boolean = materialFetcher.peek(id) != null || materialFetcher.failure(id) != null
+
     private fun resolvePbr(o: SimObject, f: GpuFace): ResolvedPbr? = resolvePbr(o, f.faceIndex)
 
     private fun resolvePbr(o: SimObject, faceIndex: Int): ResolvedPbr? {

@@ -1,11 +1,11 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.HudExtents
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.HudPrimPlacement
 import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.world.shared.SharedHudPassCoordinator
@@ -59,6 +59,9 @@ class HudRenderer(
         var extents: HudExtents? = null,
         var fingerprint: Int = 0,
         var incomplete: Boolean = false,
+        var hasPendingTextures: Boolean = false,
+        var motionDirty: Boolean = false,
+        val layoutState: HudSlotLayoutState = HudSlotLayoutState(),
     )
 
     private val passCoordinator = SharedHudPassCoordinator(
@@ -68,12 +71,15 @@ class HudRenderer(
         lodFactorProvider = { host.lodFactor },
         geometrySignature = { host.signature(it) },
     )
+    private val syncGate = HudSyncGate()
     private val hudScene: Scene = engine.createScene()
     private val hudView: View = engine.createView()
     private val hudCameraEntity = EntityManager.get().create()
     private val hudCamera: Camera = engine.createCamera(hudCameraEntity)
     private val slots = LinkedHashMap<Long, HudSlot>()
     private var aspect = 1f
+
+    val hasPendingHudAssets: Boolean get() = syncGate.hasPendingHudAssets
 
     @Volatile private var destroyed = false
 
@@ -121,57 +127,131 @@ class HudRenderer(
     }
 
     /** Reconcile all visible HUD linksets with the session state. Called every frame from the render thread. */
-    fun sync() {
+    fun sync(
+        structuralVersion: Long,
+        motionBatch: SceneStore.MotionDirtyBatch,
+        mediaFrameCreated: Boolean,
+        allowStreamPoll: Boolean,
+    ) {
         if (destroyed) return
         val visibleIds = host.visibleHudIds
+        val hudStateRevision = host.hudStateRevision
         if (visibleIds.isEmpty()) {
             if (slots.isNotEmpty()) clearAllSlots()
+            syncGate.recordIdleEmpty(structuralVersion, hudStateRevision, aspect)
             return
         }
 
-        val visibleSet = visibleIds.toHashSet()
-        var snapshotsDirty = false
-        val iter = slots.entries.iterator()
-        while (iter.hasNext()) {
-            val (id, slot) = iter.next()
-            if (id !in visibleSet || session.scene.get(id) == null) {
-                destroySlot(slot)
-                iter.remove()
-                snapshotsDirty = true
+        val motionOverflow = motionBatch.overflowed
+        var anyMotionHit = false
+        if (!motionOverflow && motionBatch.localIds.isNotEmpty() && slots.isNotEmpty()) {
+            val dirtyIds = motionBatch.localIds
+            for (i in dirtyIds.indices) {
+                val dirtyId = dirtyIds[i]
+                for (slot in slots.values) {
+                    if (!slot.motionDirty && (slot.hudId == dirtyId || slot.members.containsKey(dirtyId))) {
+                        slot.motionDirty = true
+                        anyMotionHit = true
+                    }
+                }
             }
         }
 
+        if (!syncGate.shouldRunSync(
+                structuralVersion = structuralVersion,
+                hudStateRevision = hudStateRevision,
+                aspect = aspect,
+                mediaFrameCreated = mediaFrameCreated,
+                allowStreamPoll = allowStreamPoll,
+                motionOverflow = motionOverflow,
+                anyMotionHit = anyMotionHit,
+            )
+        ) {
+            return
+        }
+
+        var snapshotsDirty = syncGate.hudStateChanged && visibleIds != syncGate.lastVisibleIds
+        if (syncGate.hudStateChanged || syncGate.structuralChanged) {
+            val visibleSet = visibleIds.toHashSet()
+            val iter = slots.entries.iterator()
+            while (iter.hasNext()) {
+                val (id, slot) = iter.next()
+                if (id !in visibleSet || session.scene.get(id) == null) {
+                    destroySlot(slot)
+                    iter.remove()
+                    snapshotsDirty = true
+                }
+            }
+        }
+
+        var anyPendingHudAssets = false
         for ((orderIndex, id) in visibleIds.withIndex()) {
             val rootObj = session.scene.get(id) ?: continue
-            val slot = slots.getOrPut(id) {
+            val existing = slots[id]
+            val slotExisted = existing != null
+            val slot = existing ?: run {
                 val entity = EntityManager.get().create()
                 tm.create(entity)
                 hudScene.addEntity(entity)
                 snapshotsDirty = true
-                HudSlot(id, entity)
+                HudSlot(id, entity).also { slots[id] = it }
             }
-            val ms = session.scene.members(rootObj)
-            val fp = passCoordinator.fingerprint(rootObj, ms)
-            if (fp != slot.fingerprint || slot.incomplete || slot.extents == null) {
-                rebuildSlot(slot, rootObj, ms, fp)
-                snapshotsDirty = true
+            val slotMotionDirty = slot.motionDirty
+            slot.motionDirty = false
+
+            var slotRebuilt = false
+            if (syncGate.shouldInspectSlotStructure(
+                    slotExisted = slotExisted,
+                    slotIncomplete = slot.incomplete,
+                    slotHasExtents = slot.extents != null,
+                    slotMotionDirty = slotMotionDirty,
+                )
+            ) {
+                val ms = session.scene.members(rootObj)
+                val fp = passCoordinator.fingerprint(rootObj, ms)
+                if (fp != slot.fingerprint || slot.incomplete || slot.extents == null) {
+                    rebuildSlot(slot, rootObj, ms, fp)
+                    slotRebuilt = true
+                    snapshotsDirty = true
+                }
             }
+
             val ext = slot.extents ?: continue
-            val transform = host.hudTransformFor(id)
-            val point = AttachmentPoint.of(rootObj.attachmentPoint)
-            val m = HudLayout.fitMatrix(
+            val updatedMatrix = slot.layoutState.updateIfNeeded(
                 extents = ext,
-                userScale = transform.scaleFactor,
-                offsetH = transform.offsetX,
-                offsetV = transform.offsetY,
-                anchorY = point?.anchorY ?: 0f,
-                anchorZ = point?.anchorZ ?: 0f,
+                transform = host.hudTransformFor(id),
+                attachmentPoint = rootObj.attachmentPoint,
                 aspect = aspect,
-                zOffset = orderIndex * SharedHudPassCoordinator.HUD_LAYER_Z_STEP,
+                orderIndex = orderIndex,
             )
-            tm.setTransform(tm.getInstance(slot.rootEntity), m)
-            for ((localId, d) in slot.members) {
-                session.scene.get(localId)?.let { host.refreshTextures(d, it, hud = true) }
+            if (updatedMatrix != null) {
+                tm.setTransform(tm.getInstance(slot.rootEntity), updatedMatrix)
+            }
+
+            if (syncGate.shouldRefreshSlotTextures(slotRebuilt, slot.hasPendingTextures)) {
+                var slotPendingTextures = false
+                for ((localId, d) in slot.members) {
+                    val memberObj = session.scene.get(localId) ?: continue
+                    host.refreshTextures(d, memberObj, hud = true)
+                    if (!slotPendingTextures && HudSyncGate.hasPendingTextures(
+                            desiredBase = d.desiredBase,
+                            desiredNormal = d.desiredNormal,
+                            desiredMr = d.desiredMr,
+                            desiredEmissive = d.desiredEmissive,
+                            appliedPreview = d.appliedPreview,
+                            appliedPbrPreview = d.appliedPbrPreview,
+                            materialIds = memberObj.materialIds,
+                            isMaterialPresent = host::isMaterialResolved,
+                        )
+                    ) {
+                        slotPendingTextures = true
+                    }
+                }
+                slot.hasPendingTextures = slotPendingTextures
+            }
+
+            if (slot.incomplete || slot.hasPendingTextures) {
+                anyPendingHudAssets = true
             }
         }
 
@@ -181,19 +261,43 @@ class HudRenderer(
             }
             host.notifyHudVirtualNodesChanged()
         }
+
+        syncGate.finishSync(
+            structuralVersion = structuralVersion,
+            hudStateRevision = hudStateRevision,
+            aspect = aspect,
+            visibleIds = visibleIds,
+            anyPendingHudAssets = anyPendingHudAssets,
+        )
     }
 
     /** Clear cached applied-texture slots referencing [textureId] so HUD prims re-fetch evicted textures. */
     fun invalidateAppliedTexture(textureId: java.util.UUID) {
+        var cleared = false
         for (slot in slots.values) {
             for (d in slot.members.values) {
                 for (i in d.applied.indices) {
-                    if (d.applied[i] == textureId) d.applied[i] = null
-                    if (d.appliedNormal[i] == textureId) d.appliedNormal[i] = null
-                    if (d.appliedMr[i] == textureId) d.appliedMr[i] = null
-                    if (d.appliedEmissive[i] == textureId) d.appliedEmissive[i] = null
+                    if (d.applied[i] == textureId) {
+                        d.applied[i] = null
+                        cleared = true
+                    }
+                    if (d.appliedNormal[i] == textureId) {
+                        d.appliedNormal[i] = null
+                        cleared = true
+                    }
+                    if (d.appliedMr[i] == textureId) {
+                        d.appliedMr[i] = null
+                        cleared = true
+                    }
+                    if (d.appliedEmissive[i] == textureId) {
+                        d.appliedEmissive[i] = null
+                        cleared = true
+                    }
                 }
             }
+        }
+        if (cleared) {
+            syncGate.markTexturesDirty()
         }
     }
 
@@ -301,6 +405,9 @@ class HudRenderer(
         slot.placements = emptyList()
         slot.extents = null
         slot.incomplete = false
+        slot.hasPendingTextures = false
+        slot.motionDirty = false
+        slot.layoutState.invalidate()
     }
 
     private fun destroySlot(slot: HudSlot) {

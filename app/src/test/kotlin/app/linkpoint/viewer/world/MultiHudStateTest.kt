@@ -129,6 +129,92 @@ class MultiHudStateTest {
     }
 
     @Test
+    fun stateRevisionIncrementsMonotonicallyOnEveryVisibilityOrderingOrLayoutChange() {
+        val state = MultiHudState()
+        assertEquals(0L, state.stateRevision)
+
+        // Newly worn HUDs auto-show -> increments revision.
+        assertTrue(state.reconcileWornHuds(listOf(10L, 20L)))
+        val rev1 = state.stateRevision
+        assertTrue(rev1 > 0L)
+
+        // Identical reconcile is a no-op -> revision unchanged.
+        assertFalse(state.reconcileWornHuds(listOf(10L, 20L)))
+        assertEquals(rev1, state.stateRevision)
+
+        // Scale/offset mutations increment revision; clamped no-ops do not.
+        state.adjustScale(0.25f)
+        val rev2 = state.stateRevision
+        assertTrue(rev2 > rev1)
+
+        state.multiplyScale(1.1f)
+        val rev3 = state.stateRevision
+        assertTrue(rev3 > rev2)
+
+        state.nudgeOffset(0.1f, -0.05f)
+        val rev4 = state.stateRevision
+        assertTrue(rev4 > rev3)
+
+        state.nudgeOffset(0f, 0f)
+        assertEquals(rev4, state.stateRevision)
+
+        state.resetActiveLayout()
+        val rev5 = state.stateRevision
+        assertTrue(rev5 > rev4)
+
+        // Resetting an already-default layout is a no-op.
+        state.resetActiveLayout()
+        assertEquals(rev5, state.stateRevision)
+
+        // Visibility toggles and hideAll/showAll increment revision.
+        assertTrue(state.setVisible(10L, false))
+        val rev6 = state.stateRevision
+        assertTrue(rev6 > rev5)
+
+        assertFalse(state.setVisible(10L, false))
+        assertEquals(rev6, state.stateRevision)
+
+        assertTrue(state.hideAll())
+        val rev7 = state.stateRevision
+        assertTrue(rev7 > rev6)
+
+        assertFalse(state.hideAll())
+        assertEquals(rev7, state.stateRevision)
+
+        assertTrue(state.showAll(listOf(10L, 20L)))
+        val rev8 = state.stateRevision
+        assertTrue(rev8 > rev7)
+
+        // Reordering via hide + re-show changes visible order and increments revision.
+        state.setVisible(10L, false)
+        state.setVisible(10L, true)
+        assertEquals(listOf(20L, 10L), state.visibleHudIds)
+        val rev9 = state.stateRevision
+        assertTrue(rev9 > rev8)
+
+        // Focusing the already-active HUD is a no-op; focusing a different HUD increments revision.
+        state.focusForEdit(20L)
+        assertEquals(rev9, state.stateRevision)
+        state.focusForEdit(10L)
+        val rev10 = state.stateRevision
+        assertTrue(rev10 > rev9)
+
+        state.selectHud(null)
+        val rev11 = state.stateRevision
+        assertTrue(rev11 > rev10)
+
+        state.restore(
+            displayedHudId = 10L,
+            scaleFactor = 1.2f,
+            offsetX = 0.05f,
+            offsetY = 0f,
+            visibleIds = listOf(10L),
+            knownWornIds = listOf(10L),
+        )
+        assertTrue(state.stateRevision > rev11)
+    }
+
+    @Test
     fun worldScreenAndRenderersWireMultiHudControlsAndDragGrabLifecycle() {
         val projectRoot = File(".").canonicalFile
         val appRoot = if (projectRoot.name == "app") projectRoot else File(projectRoot, "app")
