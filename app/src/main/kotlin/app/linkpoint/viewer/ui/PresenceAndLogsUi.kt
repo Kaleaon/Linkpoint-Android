@@ -39,14 +39,12 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwitchAccount
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -87,8 +85,10 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -207,82 +207,11 @@ fun PresenceSettingsDialog(
         onDispose { host.worldInput.textInputFocused = false }
     }
 
-    AlertDialog(
+    ThemedDialog(
+        title = stringResource(R.string.social_presence_and_logs_presence_auto_response),
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("presence_settings_dialog"),
-        icon = { Icon(presence.status.icon(), contentDescription = null) },
-        title = { Text(stringResource(R.string.social_presence_and_logs_presence_auto_response)) },
-        text = {
-            Column(
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                ThemedSectionTitle("Current Status")
-                FlowRow(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    PresenceStatus.entries.forEach { st ->
-                        ThemedHudChip(
-                            label = st.label,
-                            icon = st.icon(),
-                            selected = presence.status == st,
-                            role = Role.RadioButton,
-                            onClick = { host.setPresenceStatus(st) },
-                            modifier = Modifier.testTag("presence_select_${st.name.lowercase()}"),
-                        )
-                    }
-                }
-                Text(
-                    text = stringResource(R.string.social_presence_and_logs_away_and_busy_trigger_simulator),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
-                ThemedTextField(
-                    value = awayDraft,
-                    onValueChange = { awayDraft = it },
-                    label = { Text(stringResource(R.string.social_presence_and_logs_away_auto_reply)) },
-                    maxLines = 3,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("presence_away_message_input"),
-                )
-                ThemedTextField(
-                    value = busyDraft,
-                    onValueChange = { busyDraft = it },
-                    label = { Text(stringResource(R.string.social_presence_and_logs_busy_auto_reply)) },
-                    maxLines = 3,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("presence_busy_message_input"),
-                )
-                ThemedSwitchRow(
-                    title = "Auto-decline teleports when Busy",
-                    summary = "Automatically refuses incoming teleport offers while Busy",
-                    checked = autoDeclineTp,
-                    onCheckedChange = { autoDeclineTp = it },
-                    modifier = Modifier.testTag("presence_busy_decline_tp_switch"),
-                )
-                ThemedSwitchRow(
-                    title = "Auto-decline inventory offers when Busy",
-                    summary = "Automatically refuses live inventory offers while Busy",
-                    checked = autoDeclineInventory,
-                    onCheckedChange = { autoDeclineInventory = it },
-                    modifier = Modifier.testTag("presence_busy_decline_inventory_switch"),
-                )
-            }
-        },
+        scrollableBody = false,
         confirmButton = {
             ThemedButton(
                 onClick = {
@@ -311,7 +240,77 @@ fun PresenceSettingsDialog(
                 Text(stringResource(R.string.social_info_close))
             }
         },
-    )
+    ) {
+        Column(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ThemedSectionTitle("Current Status")
+            FlowRow(
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PresenceStatus.entries.forEach { st ->
+                    ThemedHudChip(
+                        label = st.label,
+                        icon = st.icon(),
+                        selected = presence.status == st,
+                        role = Role.RadioButton,
+                        onClick = { host.setPresenceStatus(st) },
+                        modifier = Modifier.testTag("presence_select_${st.name.lowercase()}"),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.social_presence_and_logs_away_and_busy_trigger_simulator),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            ThemedTextField(
+                value = awayDraft,
+                onValueChange = { awayDraft = it },
+                label = { Text(stringResource(R.string.social_presence_and_logs_away_auto_reply)) },
+                maxLines = 3,
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("presence_away_message_input"),
+            )
+            ThemedTextField(
+                value = busyDraft,
+                onValueChange = { busyDraft = it },
+                label = { Text(stringResource(R.string.social_presence_and_logs_busy_auto_reply)) },
+                maxLines = 3,
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("presence_busy_message_input"),
+            )
+            ThemedSwitchRow(
+                title = "Auto-decline teleports when Busy",
+                summary = "Automatically refuses incoming teleport offers while Busy",
+                checked = autoDeclineTp,
+                onCheckedChange = { autoDeclineTp = it },
+                modifier = Modifier.testTag("presence_busy_decline_tp_switch"),
+            )
+            ThemedSwitchRow(
+                title = "Auto-decline inventory offers when Busy",
+                summary = "Automatically refuses live inventory offers while Busy",
+                checked = autoDeclineInventory,
+                onCheckedChange = { autoDeclineInventory = it },
+                modifier = Modifier.testTag("presence_busy_decline_inventory_switch"),
+            )
+        }
+    }
 }
 
 /**
@@ -381,11 +380,10 @@ fun ChatLogHistorySheet(
         onDispose { host.worldInput.textInputFocused = false }
     }
 
-    ModalBottomSheet(
+    ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = cs.surfaceContainerLow,
-        contentColor = cs.onSurface,
+        paneTitleText = stringResource(R.string.social_presence_and_logs_chat_im_logs),
         modifier = Modifier.testTag("chat_log_history_sheet"),
     ) {
         Column(
@@ -650,17 +648,9 @@ fun ChatLogHistorySheet(
     }
 
     if (confirmClear) {
-        AlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.social_presence_and_logs_clear_chat_logs),
             onDismissRequest = { confirmClear = false },
-            title = { Text(stringResource(R.string.social_presence_and_logs_clear_chat_logs)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.social_presence_and_logs_delete_all_stored_local_chat,
-                        host.activeAccountLabel(),
-                    ),
-                )
-            },
             confirmButton = {
                 ThemedButton(
                     colors =
@@ -683,7 +673,14 @@ fun ChatLogHistorySheet(
                     confirmClear = false
                 }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.social_info_cancel)) }
             },
-        )
+        ) {
+            Text(
+                stringResource(
+                    R.string.social_presence_and_logs_delete_all_stored_local_chat,
+                    host.activeAccountLabel(),
+                ),
+            )
+        }
     }
 }
 
@@ -708,105 +705,11 @@ fun AltAccountSwitcherDialog(
     val layout = LocalLinkpointLayout.current
     var pendingRemoveProfile by remember { mutableStateOf<Pair<SavedAccountProfile, String>?>(null) }
 
-    AlertDialog(
+    ThemedDialog(
+        title = stringResource(R.string.social_presence_and_logs_presence_switch_alt),
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("alt_account_switcher_dialog"),
-        icon = { Icon(Icons.Filled.SwitchAccount, contentDescription = null) },
-        title = { Text(stringResource(R.string.social_presence_and_logs_presence_switch_alt)) },
-        text = {
-            Column(
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 460.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    ThemedSectionTitle("Presence Status")
-                    ThemedButton(
-                        onClick = {
-                            onDismiss()
-                            onOpenPresenceSettings()
-                        },
-                        modifier = Modifier.testTag("alt_dialog_edit_autoreply"),
-                        variant = ThemedButtonVariant.TEXT,
-                    ) {
-                        Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.social_presence_and_logs_auto_reply))
-                    }
-                }
-                FlowRow(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    PresenceStatus.entries.forEach { st ->
-                        ThemedHudChip(
-                            label = st.label,
-                            icon = st.icon(),
-                            selected = presence.status == st,
-                            role = Role.RadioButton,
-                            onClick = { host.setPresenceStatus(st) },
-                            modifier = Modifier.testTag("alt_dialog_presence_${st.name.lowercase()}"),
-                        )
-                    }
-                }
-
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                ThemedSectionTitle("Saved Accounts")
-
-                if (accounts.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.social_presence_and_logs_sign_in_with_remember_checked),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        items(
-                            items = accounts,
-                            key = { "${it.gridKey}|${it.residentName.lowercase()}" },
-                        ) { profile ->
-                            val isActive =
-                                profile.gridKey.equals(activeGrid, ignoreCase = true) &&
-                                    profile.residentName.equals(activeName, ignoreCase = true)
-                            val gridLabel = Grid.byKey(profile.gridKey, customGrids).label
-                            val hasSavedPwd =
-                                host.prefs
-                                    .savedPassword(
-                                        profile.gridKey,
-                                        profile.residentName,
-                                    ).isNotEmpty()
-                            SavedAccountRow(
-                                profile = profile,
-                                gridLabel = gridLabel,
-                                isActive = isActive,
-                                hasSavedPassword = hasSavedPwd,
-                                cardShape = MaterialTheme.shapes.medium,
-                                borderWidth = layout.borderWidth,
-                                onSwitch = {
-                                    onDismiss()
-                                    host.switchToSavedAccount(profile)
-                                },
-                                onRemove = { pendingRemoveProfile = profile to gridLabel },
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {},
+        scrollableBody = false,
         dismissButton = {
             ThemedButton(
                 onClick = onDismiss,
@@ -816,7 +719,99 @@ fun AltAccountSwitcherDialog(
                 Text(stringResource(R.string.social_info_close))
             }
         },
-    )
+    ) {
+        Column(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                ThemedSectionTitle("Presence Status")
+                ThemedButton(
+                    onClick = {
+                        onDismiss()
+                        onOpenPresenceSettings()
+                    },
+                    modifier = Modifier.testTag("alt_dialog_edit_autoreply"),
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
+                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.social_presence_and_logs_auto_reply))
+                }
+            }
+            FlowRow(
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PresenceStatus.entries.forEach { st ->
+                    ThemedHudChip(
+                        label = st.label,
+                        icon = st.icon(),
+                        selected = presence.status == st,
+                        role = Role.RadioButton,
+                        onClick = { host.setPresenceStatus(st) },
+                        modifier = Modifier.testTag("alt_dialog_presence_${st.name.lowercase()}"),
+                    )
+                }
+            }
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedSectionTitle("Saved Accounts")
+
+            if (accounts.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.social_presence_and_logs_sign_in_with_remember_checked),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(
+                        items = accounts,
+                        key = { "${it.gridKey}|${it.residentName.lowercase()}" },
+                    ) { profile ->
+                        val isActive =
+                            profile.gridKey.equals(activeGrid, ignoreCase = true) &&
+                                profile.residentName.equals(activeName, ignoreCase = true)
+                        val gridLabel = Grid.byKey(profile.gridKey, customGrids).label
+                        val hasSavedPwd =
+                            host.prefs
+                                .savedPassword(
+                                    profile.gridKey,
+                                    profile.residentName,
+                                ).isNotEmpty()
+                        SavedAccountRow(
+                            profile = profile,
+                            gridLabel = gridLabel,
+                            isActive = isActive,
+                            hasSavedPassword = hasSavedPwd,
+                            cardShape = MaterialTheme.shapes.medium,
+                            borderWidth = layout.borderWidth,
+                            onSwitch = {
+                                onDismiss()
+                                host.switchToSavedAccount(profile)
+                            },
+                            onRemove = { pendingRemoveProfile = profile to gridLabel },
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     pendingRemoveProfile?.let { (profile, gridLabel) ->
         ConfirmDestructiveDialog(

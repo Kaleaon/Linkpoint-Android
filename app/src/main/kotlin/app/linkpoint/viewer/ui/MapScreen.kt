@@ -90,6 +90,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -1804,48 +1805,10 @@ fun MapScreen(host: ViewerHost) {
     }
 
     if (showBookmarkDialog) {
-        AlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.world_map_bookmark_dialog_title),
             onDismissRequest = { showBookmarkDialog = false },
-            shape = LocalLinkpointLook.current.panelShape,
             modifier = Modifier.testTag("map_bookmark_dialog"),
-            icon = { Icon(Icons.Filled.BookmarkAdd, contentDescription = null) },
-            title = { Text(stringResource(R.string.world_map_bookmark_dialog_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ThemedTextField(
-                        value = bookmarkNameInput,
-                        onValueChange = { bookmarkNameInput = it },
-                        label = { Text(stringResource(R.string.world_map_bookmark_name_label)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("map_bookmark_name_input"),
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .toggleable(
-                                value = bookmarkPinToFavorites,
-                                role = Role.Switch,
-                                onValueChange = { bookmarkPinToFavorites = it },
-                            )
-                            .testTag("map_bookmark_pin_switch"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.world_map_bookmark_pin_to_favorites),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        ThemedSwitch(
-                            checked = bookmarkPinToFavorites,
-                            onCheckedChange = null,
-                        )
-                    }
-                }
-            },
             confirmButton = {
                 ThemedButton(
                     onClick = {
@@ -1881,6 +1844,39 @@ fun MapScreen(host: ViewerHost) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
-        )
+        ) {
+            ThemedTextField(
+                value = bookmarkNameInput,
+                onValueChange = { bookmarkNameInput = it },
+                label = { Text(stringResource(R.string.world_map_bookmark_name_label)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("map_bookmark_name_input"),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .toggleable(
+                        value = bookmarkPinToFavorites,
+                        role = Role.Switch,
+                        onValueChange = { bookmarkPinToFavorites = it },
+                    )
+                    .testTag("map_bookmark_pin_switch"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(R.string.world_map_bookmark_pin_to_favorites),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                ThemedSwitch(
+                    checked = bookmarkPinToFavorites,
+                    onCheckedChange = null,
+                )
+            }
+        }
     }
 }

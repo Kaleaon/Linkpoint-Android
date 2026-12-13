@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -85,6 +84,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -1067,70 +1067,15 @@ fun AssignGamepadButtonDialog(
         }
     }
 
-    AlertDialog(
+    ThemedDialog(
+        title = stringResource(R.string.settings_controller_mapping_dia_bind, buttonSpec.fullName),
+        subtitle = stringResource(
+            R.string.settings_controller_mapping_dia_sl_default_current,
+            buttonSpec.secondLifeHint,
+            currentAction?.label ?: "Unbound",
+        ),
         onDismissRequest = onDismiss,
-        title = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(stringResource(R.string.settings_controller_mapping_dia_bind, buttonSpec.fullName))
-                Text(
-                    text = stringResource(R.string.settings_controller_mapping_dia_sl_default_current, buttonSpec.secondLifeHint, currentAction?.label ?: "Unbound"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ThemedChip(
-                        selected = categoryFilter == null,
-                        onClick = { categoryFilter = null },
-                        label = { Text(stringResource(R.string.settings_controller_mapping_dia_all)) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    )
-                    for (cat in ActionCategory.entries) {
-                        ThemedChip(
-                            selected = categoryFilter == cat,
-                            onClick = { categoryFilter = cat },
-                            label = { Text(cat.label) },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        )
-                    }
-                }
-
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 320.dp)
-                        .selectableGroup(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    items(filteredActions, key = { it.name }) { action ->
-                        val existingButton = config.gamepadBindings[action] ?: 0
-                        val existingNote = when {
-                            action == currentAction -> "Currently bound to ${buttonSpec.shortGlyph}"
-                            existingButton != 0 -> "${action.category.label} · Currently on ${KeyChord.gamepadButtonLabel(existingButton)} (will reassign)"
-                            else -> "${action.category.label} · Unbound"
-                        }
-                        ThemedRadioRow(
-                            title = action.label,
-                            summary = existingNote,
-                            selected = action == currentAction,
-                            onClick = {
-                                onBindAction(action)
-                            },
-                            modifier = Modifier.testTag("assign_pad_action_${action.name.lowercase()}"),
-                        )
-                    }
-                }
-            }
-        },
+        scrollableBody = false,
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (currentAction != null) {
@@ -1168,7 +1113,58 @@ fun AssignGamepadButtonDialog(
                 Text(stringResource(R.string.settings_controller_mapping_dia_sl_default))
             }
         },
-    )
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ThemedChip(
+                    selected = categoryFilter == null,
+                    onClick = { categoryFilter = null },
+                    label = { Text(stringResource(R.string.settings_controller_mapping_dia_all)) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                )
+                for (cat in ActionCategory.entries) {
+                    ThemedChip(
+                        selected = categoryFilter == cat,
+                        onClick = { categoryFilter = cat },
+                        label = { Text(cat.label) },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    )
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(filteredActions, key = { it.name }) { action ->
+                    val existingButton = config.gamepadBindings[action] ?: 0
+                    val existingNote = when {
+                        action == currentAction -> "Currently bound to ${buttonSpec.shortGlyph}"
+                        existingButton != 0 -> "${action.category.label} · Currently on ${KeyChord.gamepadButtonLabel(existingButton)} (will reassign)"
+                        else -> "${action.category.label} · Unbound"
+                    }
+                    ThemedRadioRow(
+                        title = action.label,
+                        summary = existingNote,
+                        selected = action == currentAction,
+                        onClick = {
+                            onBindAction(action)
+                        },
+                        modifier = Modifier.testTag("assign_pad_action_${action.name.lowercase()}"),
+                    )
+                }
+            }
+        }
+    }
 }
 
 /**

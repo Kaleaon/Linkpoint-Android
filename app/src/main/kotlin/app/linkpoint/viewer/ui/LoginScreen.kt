@@ -85,6 +85,7 @@ import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
@@ -2060,70 +2061,9 @@ private fun AddCustomGridDialog(
     var probing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    ThemedDialog(
+        title = stringResource(R.string.shell_login_add_custom_grid_2),
         onDismissRequest = { if (!probing) onDismiss() },
-        shape = LocalLinkpointLook.current.panelShape,
-        title = { Text(stringResource(R.string.shell_login_add_custom_grid_2)) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    stringResource(R.string.shell_login_enter_an_opensim_login_uri),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
-                ThemedTextField(
-                    value = uriText,
-                    onValueChange = {
-                        uriText = it
-                        errorMessage = null
-                    },
-                    label = { Text(stringResource(R.string.shell_login_login_uri)) },
-                    placeholder = { Text(stringResource(R.string.shell_login_http_grid_example_org_8002)) },
-                    singleLine = true,
-                    enabled = !probing,
-                    isError = errorMessage != null,
-                    supportingText = errorMessage?.let { msg ->
-                        {
-                            Text(
-                                text = msg,
-                                modifier = Modifier
-                                    .testTag("custom_grid_error")
-                                    .linkpointAssertiveAlert(),
-                            )
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Uri,
-                        imeAction = ImeAction.Next,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointFieldError(errorMessage)
-                        .testTag("custom_grid_uri_input"),
-                )
-                ThemedTextField(
-                    value = nicknameText,
-                    onValueChange = { nicknameText = it },
-                    label = { Text(stringResource(R.string.shell_login_grid_label_optional)) },
-                    singleLine = true,
-                    enabled = !probing,
-                    modifier = Modifier.fillMaxWidth().testTag("custom_grid_label_input"),
-                )
-                if (probing) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.linkpointPoliteStatus("Checking grid info…", mergeDescendants = true),
-                    ) {
-                        CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
-                        Text(stringResource(R.string.shell_login_checking_grid_info), style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-            }
-        },
         confirmButton = {
             ThemedButton(
                 enabled = !probing && uriText.isNotBlank(),
@@ -2157,5 +2097,59 @@ private fun AddCustomGridDialog(
                 Text(stringResource(R.string.shell_login_cancel))
             }
         },
-    )
+    ) {
+        Text(
+            stringResource(R.string.shell_login_enter_an_opensim_login_uri),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        ThemedTextField(
+            value = uriText,
+            onValueChange = {
+                uriText = it
+                errorMessage = null
+            },
+            label = { Text(stringResource(R.string.shell_login_login_uri)) },
+            placeholder = { Text(stringResource(R.string.shell_login_http_grid_example_org_8002)) },
+            singleLine = true,
+            enabled = !probing,
+            isError = errorMessage != null,
+            supportingText = errorMessage?.let { msg ->
+                {
+                    Text(
+                        text = msg,
+                        modifier = Modifier
+                            .testTag("custom_grid_error")
+                            .linkpointAssertiveAlert(),
+                    )
+                }
+            },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Uri,
+                imeAction = ImeAction.Next,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .linkpointFieldError(errorMessage)
+                .testTag("custom_grid_uri_input"),
+        )
+        ThemedTextField(
+            value = nicknameText,
+            onValueChange = { nicknameText = it },
+            label = { Text(stringResource(R.string.shell_login_grid_label_optional)) },
+            singleLine = true,
+            enabled = !probing,
+            modifier = Modifier.fillMaxWidth().testTag("custom_grid_label_input"),
+        )
+        if (probing) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.linkpointPoliteStatus("Checking grid info…", mergeDescendants = true),
+            ) {
+                CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                Text(stringResource(R.string.shell_login_checking_grid_info), style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
 }

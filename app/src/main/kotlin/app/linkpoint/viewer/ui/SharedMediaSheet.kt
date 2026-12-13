@@ -57,7 +57,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -115,6 +114,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -640,17 +640,13 @@ fun SharedMediaSheet(
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val cornerRadius = layout.cornerLarge
 
-    ModalBottomSheet(
+    ThemedBottomSheet(
         onDismissRequest = {
             stopAllPlayback()
             onDismiss()
         },
         sheetState = sheetState,
-        containerColor = cs.surfaceContainerLow.copy(alpha = 0.96f),
-        contentColor = cs.onSurface,
-        shape = RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius),
         modifier = modifier.testTag("shared_media_sheet"),
     ) {
         Box(

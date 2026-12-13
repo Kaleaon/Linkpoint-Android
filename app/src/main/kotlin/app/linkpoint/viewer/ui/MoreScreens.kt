@@ -63,7 +63,6 @@ import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -146,6 +145,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
@@ -2488,77 +2488,9 @@ private fun AddBlockDialog(
     var nameError by remember { mutableStateOf<String?>(null) }
     var uuidError by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    ThemedDialog(
+        title = stringResource(R.string.shell_more_add_to_block_list),
         onDismissRequest = onDismiss,
-        shape = LocalLinkpointLook.current.panelShape,
-        title = { Text(stringResource(R.string.shell_more_add_to_block_list)) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    modifier = Modifier.selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    for (t in listOf(MuteType.AGENT, MuteType.OBJECT, MuteType.BY_NAME)) {
-                        ThemedChip(
-                            selected = selectedType == t,
-                            onClick = {
-                                selectedType = t
-                                nameError = null
-                                uuidError = null
-                            },
-                            label = { Text(t.label) },
-                        )
-                    }
-                }
-                ThemedTextField(
-                    value = name,
-                    onValueChange = {
-                        name = it
-                        nameError = null
-                    },
-                    label = {
-                        Text(
-                            if (selectedType ==
-                                MuteType.BY_NAME
-                            ) {
-                                "Exact object/resident name"
-                            } else {
-                                "Display name (optional)"
-                            },
-                        )
-                    },
-                    isError = nameError != null,
-                    supportingText = nameError?.let { err -> { Text(err) } },
-                    singleLine = true,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .linkpointFieldError(nameError)
-                        .testTag("block_name_input"),
-                )
-                if (selectedType != MuteType.BY_NAME) {
-                    ThemedTextField(
-                        value = uuidInput,
-                        onValueChange = {
-                            uuidInput = it
-                            uuidError = null
-                        },
-                        label = { Text("UUID") },
-                        isError = uuidError != null,
-                        supportingText = uuidError?.let { err -> { Text(err) } },
-                        singleLine = true,
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .linkpointFieldError(uuidError)
-                            .testTag("block_uuid_input"),
-                    )
-                }
-            }
-        },
         confirmButton = {
             ThemedButton(
                 onClick = {
@@ -2584,5 +2516,66 @@ private fun AddBlockDialog(
                 Text(stringResource(R.string.shell_login_cancel))
             }
         },
-    )
+    ) {
+        Row(
+            modifier = Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (t in listOf(MuteType.AGENT, MuteType.OBJECT, MuteType.BY_NAME)) {
+                ThemedChip(
+                    selected = selectedType == t,
+                    onClick = {
+                        selectedType = t
+                        nameError = null
+                        uuidError = null
+                    },
+                    label = { Text(t.label) },
+                )
+            }
+        }
+        ThemedTextField(
+            value = name,
+            onValueChange = {
+                name = it
+                nameError = null
+            },
+            label = {
+                Text(
+                    if (selectedType ==
+                        MuteType.BY_NAME
+                    ) {
+                        "Exact object/resident name"
+                    } else {
+                        "Display name (optional)"
+                    },
+                )
+            },
+            isError = nameError != null,
+            supportingText = nameError?.let { err -> { Text(err) } },
+            singleLine = true,
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .linkpointFieldError(nameError)
+                .testTag("block_name_input"),
+        )
+        if (selectedType != MuteType.BY_NAME) {
+            ThemedTextField(
+                value = uuidInput,
+                onValueChange = {
+                    uuidInput = it
+                    uuidError = null
+                },
+                label = { Text("UUID") },
+                isError = uuidError != null,
+                supportingText = uuidError?.let { err -> { Text(err) } },
+                singleLine = true,
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .linkpointFieldError(uuidError)
+                    .testTag("block_uuid_input"),
+            )
+        }
+    }
 }

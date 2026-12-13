@@ -88,7 +88,6 @@ import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -99,7 +98,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -192,6 +190,7 @@ import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -3402,13 +3401,10 @@ fun WorldScreen(
                 if (!zenMode && pick == null && camControlsExpanded) {
                     val camSheetTitle = stringResource(R.string.world_cam_sheet_title)
                     val camSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                    ModalBottomSheet(
+                    ThemedBottomSheet(
                         onDismissRequest = { camControlsExpanded = false },
                         sheetState = camSheetState,
-                        containerColor = cs.surfaceContainerHigh,
-                        contentColor = cs.onSurface,
-                        shape = MaterialTheme.shapes.large,
-                        dragHandle = { BottomSheetDefaults.DragHandle(color = cs.outlineVariant) },
+                        paneTitleText = camSheetTitle,
                         modifier = Modifier
                             .semantics { paneTitle = camSheetTitle }
                             .testTag("world_cam_bottom_sheet"),
@@ -3802,13 +3798,9 @@ fun WorldScreen(
                 if (!zenMode && pick == null) {
                     if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET) {
                         val toolSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                        ModalBottomSheet(
+                        ThemedBottomSheet(
                             onDismissRequest = { activeTool = ActiveWorldTool.NONE },
                             sheetState = toolSheetState,
-                            containerColor = cs.surfaceContainerHigh,
-                            contentColor = cs.onSurface,
-                            shape = MaterialTheme.shapes.large,
-                            dragHandle = { BottomSheetDefaults.DragHandle(color = cs.outlineVariant) },
                             modifier = Modifier.testTag(
                                 if (activeTool == ActiveWorldTool.TOOLS_MENU) "world_tools_drawer" else "world_active_tool_sheet",
                             ),

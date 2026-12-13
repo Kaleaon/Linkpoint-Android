@@ -21,13 +21,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -60,9 +58,11 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -147,18 +147,9 @@ internal fun ResidentPickerDialog(
     val activeList = if (selectedTab == 0) friendOptions else nearbyOptions
 
     pendingNoCopyRecipient?.let { recipient ->
-        AlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.inventory_share_nocopy_title),
             onDismissRequest = { pendingNoCopyRecipient = null },
-            title = { Text(stringResource(R.string.inventory_share_nocopy_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.inventory_share_nocopy_body,
-                        noCopyNameOverride ?: target?.name.orEmpty(),
-                        recipient.displayName,
-                    ),
-                )
-            },
             confirmButton = {
                 ThemedButton(
                     onClick = {
@@ -178,112 +169,23 @@ internal fun ResidentPickerDialog(
                     Text(stringResource(R.string.action_cancel))
                 }
             },
-        )
+        ) {
+            Text(
+                stringResource(
+                    R.string.inventory_share_nocopy_body,
+                    noCopyNameOverride ?: target?.name.orEmpty(),
+                    recipient.displayName,
+                ),
+            )
+        }
         return
     }
 
-    AlertDialog(
+    ThemedDialog(
+        title = dialogTitleOverride ?: stringResource(R.string.inventory_share_dialog_title, target?.name.orEmpty()),
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = dialogTitleOverride ?: stringResource(R.string.inventory_share_dialog_title, target?.name.orEmpty()),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SecondaryTabRow(selectedTabIndex = selectedTab) {
-                    Tab(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_share_tab_friends"),
-                        text = { Text(stringResource(R.string.inventory_share_tab_friends)) },
-                    )
-                    Tab(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_share_tab_nearby"),
-                        text = { Text(stringResource(R.string.inventory_share_tab_nearby)) },
-                    )
-                }
-                ThemedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text(stringResource(R.string.inventory_share_search_placeholder)) },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Filled.Clear, contentDescription = null)
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("inventory_share_search_input"),
-                )
-                if (activeList.isEmpty()) {
-                    Text(
-                        text =
-                        stringResource(
-                            if (selectedTab == 0) {
-                                R.string.inventory_share_empty_friends
-                            } else {
-                                R.string.inventory_share_empty_nearby
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 12.dp),
-                    )
-                } else {
-                    LazyColumn(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 260.dp),
-                    ) {
-                        items(activeList, key = { it.id }) { option ->
-                            SafeListItem(
-                                headlineContent = {
-                                    Text(
-                                        text = option.displayName,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                supportingContent = { Text(option.subtitle) },
-                                leadingContent = { Icon(Icons.Filled.Person, contentDescription = null) },
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) {
-                                        if (requiresNoCopyConfirm) {
-                                            pendingNoCopyRecipient = option
-                                        } else {
-                                            onConfirmShare(option.id, option.displayName)
-                                        }
-                                    },
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {},
+        scrollableBody = false,
+        modifier = Modifier.testTag("inventory_resident_picker_dialog"),
         dismissButton = {
             ThemedButton(
                 onClick = onDismiss,
@@ -292,8 +194,98 @@ internal fun ResidentPickerDialog(
                 Text(stringResource(R.string.action_cancel))
             }
         },
-        modifier = Modifier.testTag("inventory_resident_picker_dialog"),
-    )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SecondaryTabRow(selectedTabIndex = selectedTab) {
+                Tab(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    modifier =
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_share_tab_friends"),
+                    text = { Text(stringResource(R.string.inventory_share_tab_friends)) },
+                )
+                Tab(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    modifier =
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_share_tab_nearby"),
+                    text = { Text(stringResource(R.string.inventory_share_tab_nearby)) },
+                )
+            }
+            ThemedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text(stringResource(R.string.inventory_share_search_placeholder)) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Filled.Clear, contentDescription = null)
+                        }
+                    }
+                },
+                singleLine = true,
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("inventory_share_search_input"),
+            )
+            if (activeList.isEmpty()) {
+                Text(
+                    text =
+                    stringResource(
+                        if (selectedTab == 0) {
+                            R.string.inventory_share_empty_friends
+                        } else {
+                            R.string.inventory_share_empty_nearby
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            } else {
+                LazyColumn(
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp),
+                ) {
+                    items(activeList, key = { it.id }) { option ->
+                        SafeListItem(
+                            headlineContent = {
+                                Text(
+                                    text = option.displayName,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            supportingContent = { Text(option.subtitle) },
+                            leadingContent = { Icon(Icons.Filled.Person, contentDescription = null) },
+                            modifier =
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) {
+                                    if (requiresNoCopyConfirm) {
+                                        pendingNoCopyRecipient = option
+                                    } else {
+                                        onConfirmShare(option.id, option.displayName)
+                                    }
+                                },
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -351,11 +343,10 @@ internal fun InventoryPropertiesSheet(
             }
         }
 
-    ModalBottomSheet(
+    ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        paneTitleText = item.name,
         modifier = Modifier.testTag("inventory_properties_sheet"),
     ) {
         Column(

@@ -15,8 +15,6 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.resolveEditorState
-import java.io.File
-import java.util.UUID
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,6 +22,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.util.UUID
 
 class BuildStudioTextureLogicTest {
 
@@ -364,7 +364,7 @@ class BuildStudioTextureLogicTest {
         assertTrue(buildSrc.contains("cs.onPrimaryContainer"))
 
         // Picker modal guards & accessibility
-        assertTrue(pickerSrc.contains("ModalBottomSheet("))
+        assertTrue(pickerSrc.contains("ThemedBottomSheet("))
         assertTrue(pickerSrc.contains(".worldTextInputFocus(host.worldInput)"))
         assertTrue(pickerSrc.contains("defaultMinSize(minHeight = 48.dp)"))
         assertFalse(pickerSrc.contains("CircularProgressIndicator"))

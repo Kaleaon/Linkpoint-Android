@@ -23,11 +23,9 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -58,9 +56,11 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -76,28 +76,9 @@ fun SaveOutfitDialog(
     onSave: (String) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
-    AlertDialog(
+    ThemedDialog(
+        title = stringResource(R.string.settings_outfit_bom_dialogs_save_current_outfit),
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_outfit_bom_dialogs_save_current_outfit)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    stringResource(R.string.settings_outfit_bom_dialogs_links_all_currently_worn_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                ThemedTextField(
-                    value = name,
-                    onValueChange = { name = it.take(63) },
-                    label = { Text(stringResource(R.string.settings_outfit_bom_dialogs_outfit_name)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("save_outfit_name_input"),
-                )
-            }
-        },
         confirmButton = {
             ThemedButton(
                 enabled = name.trim().isNotEmpty(),
@@ -108,7 +89,23 @@ fun SaveOutfitDialog(
         dismissButton = {
             ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
         },
-    )
+    ) {
+        Text(
+            stringResource(R.string.settings_outfit_bom_dialogs_links_all_currently_worn_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        ThemedTextField(
+            value = name,
+            onValueChange = { name = it.take(63) },
+            label = { Text(stringResource(R.string.settings_outfit_bom_dialogs_outfit_name)) },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .worldTextInputFocus(host.worldInput)
+                .testTag("save_outfit_name_input"),
+        )
+    }
 }
 
 @Composable
@@ -119,21 +116,9 @@ fun RenameOutfitDialog(
     onRename: (String) -> Unit,
 ) {
     var name by remember(initialName) { mutableStateOf(initialName) }
-    AlertDialog(
+    ThemedDialog(
+        title = stringResource(R.string.settings_outfit_bom_dialogs_rename_outfit),
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_outfit_bom_dialogs_rename_outfit)) },
-        text = {
-            ThemedTextField(
-                value = name,
-                onValueChange = { name = it.take(63) },
-                label = { Text(stringResource(R.string.settings_outfit_bom_dialogs_outfit_name)) },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("rename_outfit_name_input"),
-            )
-        },
         confirmButton = {
             ThemedButton(
                 enabled = name.trim().isNotEmpty(),
@@ -144,7 +129,18 @@ fun RenameOutfitDialog(
         dismissButton = {
             ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
         },
-    )
+    ) {
+        ThemedTextField(
+            value = name,
+            onValueChange = { name = it.take(63) },
+            label = { Text(stringResource(R.string.settings_outfit_bom_dialogs_outfit_name)) },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .worldTextInputFocus(host.worldInput)
+                .testTag("rename_outfit_name_input"),
+        )
+    }
 }
 
 /**
@@ -158,61 +154,10 @@ fun AttachmentPointPickerDialog(
     onSelect: (encodedAttachmentPt: Int, pointName: String, add: Boolean) -> Unit,
 ) {
     var addMode by remember { mutableStateOf(true) }
-    AlertDialog(
+    ThemedDialog(
+        title = stringResource(R.string.social_outfit_attach_item_title, itemName),
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.social_outfit_attach_item_title, itemName)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemedHudChip(
-                        label = "Add",
-                        selected = addMode,
-                        role = Role.RadioButton,
-                        onClick = { addMode = true },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("attach_picker_mode_add"),
-                    )
-                    ThemedHudChip(
-                        label = "Replace",
-                        selected = !addMode,
-                        role = Role.RadioButton,
-                        onClick = { addMode = false },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("attach_picker_mode_replace"),
-                    )
-                }
-                Text(
-                    text = if (addMode) {
-                        "Adds alongside existing attachments on the chosen point."
-                    } else {
-                        "Replaces existing attachments on the chosen point."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                LazyColumn(modifier = Modifier.height(300.dp)) {
-                    items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
-                        SafeListItem(
-                            headlineContent = { Text(ptName) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clickable(role = Role.Button) {
-                                    val encoded = InventoryActionLogic.encodeAttachmentPoint(ptId, add = addMode)
-                                    onSelect(encoded, ptName, addMode)
-                                }
-                                .testTag("attach_picker_point_$ptId"),
-                        )
-                    }
-                }
-            }
-        },
+        scrollableBody = false,
         confirmButton = {
             ThemedButton(
                 onClick = onDismiss,
@@ -220,7 +165,56 @@ fun AttachmentPointPickerDialog(
                 variant = ThemedButtonVariant.TEXT,
             ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
         },
-    )
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemedHudChip(
+                label = "Add",
+                selected = addMode,
+                role = Role.RadioButton,
+                onClick = { addMode = true },
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("attach_picker_mode_add"),
+            )
+            ThemedHudChip(
+                label = "Replace",
+                selected = !addMode,
+                role = Role.RadioButton,
+                onClick = { addMode = false },
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("attach_picker_mode_replace"),
+            )
+        }
+        Text(
+            text = if (addMode) {
+                "Adds alongside existing attachments on the chosen point."
+            } else {
+                "Replaces existing attachments on the chosen point."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        LazyColumn(modifier = Modifier.height(300.dp)) {
+            items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
+                SafeListItem(
+                    headlineContent = { Text(ptName) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clickable(role = Role.Button) {
+                            val encoded = InventoryActionLogic.encodeAttachmentPoint(ptId, add = addMode)
+                            onSelect(encoded, ptName, addMode)
+                        }
+                        .testTag("attach_picker_point_$ptId"),
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -231,28 +225,9 @@ fun SaveShapeAsDialog(
     onSave: (String) -> Unit,
 ) {
     var name by remember(initialName) { mutableStateOf(initialName.take(63)) }
-    AlertDialog(
+    ThemedDialog(
+        title = stringResource(R.string.settings_outfit_bom_dialogs_save_shape_title),
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_outfit_bom_dialogs_save_shape_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    stringResource(R.string.settings_outfit_bom_dialogs_save_shape_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                ThemedTextField(
-                    value = name,
-                    onValueChange = { name = it.take(63) },
-                    label = { Text(stringResource(R.string.settings_outfit_bom_dialogs_shape_name)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("save_shape_name_input"),
-                )
-            }
-        },
         confirmButton = {
             ThemedButton(
                 enabled = name.trim().isNotEmpty(),
@@ -267,7 +242,23 @@ fun SaveShapeAsDialog(
                 variant = ThemedButtonVariant.TEXT,
             ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
         },
-    )
+    ) {
+        Text(
+            stringResource(R.string.settings_outfit_bom_dialogs_save_shape_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        ThemedTextField(
+            value = name,
+            onValueChange = { name = it.take(63) },
+            label = { Text(stringResource(R.string.settings_outfit_bom_dialogs_shape_name)) },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .worldTextInputFocus(host.worldInput)
+                .testTag("save_shape_name_input"),
+        )
+    }
 }
 
 internal data class WornWearableChipEntry(
@@ -535,9 +526,10 @@ fun BomWearablesStatusCard(
     val activeWearable = selectedWearable
     if (activeWearable != null) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        ThemedBottomSheet(
             onDismissRequest = { selectedWearable = null },
             sheetState = sheetState,
+            paneTitleText = activeWearable.itemName,
         ) {
             Column(
                 modifier = Modifier

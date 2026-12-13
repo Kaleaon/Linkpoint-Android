@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewInAr
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -91,6 +90,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -714,10 +714,9 @@ private fun OutfitsAndWornTab(
 
     val pendingDelete = deleteTarget
     if (pendingDelete != null) {
-        AlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.settings_outfits_appearance_delete, pendingDelete.name),
             onDismissRequest = { deleteTarget = null },
-            title = { Text(stringResource(R.string.settings_outfits_appearance_delete, pendingDelete.name)) },
-            text = { Text(stringResource(R.string.settings_outfits_appearance_removes_this_outfit_folder_and)) },
             confirmButton = {
                 ThemedButton(
                     onClick = {
@@ -747,7 +746,9 @@ private fun OutfitsAndWornTab(
                     deleteTarget = null
                 }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
-        )
+        ) {
+            Text(stringResource(R.string.settings_outfits_appearance_removes_this_outfit_folder_and))
+        }
     }
 }
 
@@ -1812,26 +1813,9 @@ private fun AppearanceEditorTab(
     }
 
     if (showSaveCopyDialog) {
-        AlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.settings_outfits_appearance_save_copy_dialog_title, selectedSlot.label),
             onDismissRequest = { showSaveCopyDialog = false },
-            title = {
-                Text(
-                    stringResource(R.string.settings_outfits_appearance_save_copy_dialog_title, selectedSlot.label),
-                )
-            },
-            text = {
-                ThemedTextField(
-                    value = copyNameDraft,
-                    onValueChange = { copyNameDraft = it.take(63) },
-                    label = { Text(stringResource(R.string.settings_outfits_appearance_wearable_name_label)) },
-                    singleLine = true,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("appearance_copy_name_input"),
-                )
-            },
             confirmButton = {
                 ThemedButton(
                     enabled = !savingWearable && !isSyncActive && activeWearable != null,
@@ -1881,70 +1865,27 @@ private fun AppearanceEditorTab(
                     Text(stringResource(R.string.settings_cache_settings_cancel))
                 }
             },
-        )
+        ) {
+            ThemedTextField(
+                value = copyNameDraft,
+                onValueChange = { copyNameDraft = it.take(63) },
+                label = { Text(stringResource(R.string.settings_outfits_appearance_wearable_name_label)) },
+                singleLine = true,
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("appearance_copy_name_input"),
+            )
+        }
     }
 
     val activeTextureSlot = pickingTextureSlot
     if (activeTextureSlot != null) {
-        AlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.settings_outfits_appearance_pick_texture_title, activeTextureSlot.label),
             onDismissRequest = { pickingTextureSlot = null },
-            title = {
-                Text(
-                    stringResource(R.string.settings_outfits_appearance_pick_texture_title, activeTextureSlot.label),
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (inventoryTextures.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.settings_outfits_appearance_no_inventory_textures),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                    } else {
-                        LazyColumn(modifier = Modifier.height(220.dp)) {
-                            items(inventoryTextures, key = { it.id }) { texItem ->
-                                SafeListItem(
-                                    headlineContent = {
-                                        Text(
-                                            texItem.name,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    supportingContent = {
-                                        Text(
-                                            texItem.assetId.toString().take(8),
-                                            style = MaterialTheme.typography.labelSmall,
-                                        )
-                                    },
-                                    modifier =
-                                    Modifier.clickable(role = Role.Button) {
-                                        val chosenUuid = texItem.assetId ?: return@clickable
-                                        val wearable = activeWearable ?: return@clickable
-                                        applyPreview(
-                                            wearable.withTexture(activeTextureSlot.teIndex, chosenUuid),
-                                            params,
-                                        )
-                                        pickingTextureSlot = null
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    ThemedTextField(
-                        value = manualTextureUuid,
-                        onValueChange = { manualTextureUuid = it.trim() },
-                        label = { Text(stringResource(R.string.settings_outfits_appearance_texture_uuid_label)) },
-                        singleLine = true,
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("appearance_texture_uuid_input"),
-                    )
-                }
-            },
+            scrollableBody = false,
             confirmButton = {
                 ThemedButton(
                     enabled = activeWearable != null && runCatching { UUID.fromString(manualTextureUuid) }.isSuccess,
@@ -1986,6 +1927,57 @@ private fun AppearanceEditorTab(
                     }
                 }
             },
-        )
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (inventoryTextures.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.settings_outfits_appearance_no_inventory_textures),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                } else {
+                    LazyColumn(modifier = Modifier.height(220.dp)) {
+                        items(inventoryTextures, key = { it.id }) { texItem ->
+                            SafeListItem(
+                                headlineContent = {
+                                    Text(
+                                        texItem.name,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                supportingContent = {
+                                    Text(
+                                        texItem.assetId.toString().take(8),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                },
+                                modifier =
+                                Modifier.clickable(role = Role.Button) {
+                                    val chosenUuid = texItem.assetId ?: return@clickable
+                                    val wearable = activeWearable ?: return@clickable
+                                    applyPreview(
+                                        wearable.withTexture(activeTextureSlot.teIndex, chosenUuid),
+                                        params,
+                                    )
+                                    pickingTextureSlot = null
+                                },
+                            )
+                        }
+                    }
+                }
+                ThemedTextField(
+                    value = manualTextureUuid,
+                    onValueChange = { manualTextureUuid = it.trim() },
+                    label = { Text(stringResource(R.string.settings_outfits_appearance_texture_uuid_label)) },
+                    singleLine = true,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("appearance_texture_uuid_input"),
+                )
+            }
+        }
     }
 }

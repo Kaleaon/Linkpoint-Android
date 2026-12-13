@@ -40,7 +40,6 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -101,6 +100,7 @@ import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -2016,10 +2016,9 @@ fun BuildStudioSheet(
 
     val deleteTarget = pendingDeleteItem
     if (deleteTarget != null && selectedObject != null && objId != null) {
-        androidx.compose.material3.AlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.world_build_studio_remove_from_object_title),
             onDismissRequest = { pendingDeleteItem = null },
-            title = { Text(stringResource(R.string.world_build_studio_remove_from_object_title)) },
-            text = { Text(stringResource(R.string.world_build_studio_remove_from_object_body, deleteTarget.name)) },
             dismissButton = {
                 ThemedButton(
                     onClick = { pendingDeleteItem = null },
@@ -2050,7 +2049,9 @@ fun BuildStudioSheet(
                     Text(stringResource(R.string.shell_more_remove))
                 }
             },
-        )
+        ) {
+            Text(stringResource(R.string.world_build_studio_remove_from_object_body, deleteTarget.name))
+        }
     }
 
     val openScript = editingScript
@@ -2065,21 +2066,21 @@ fun BuildStudioSheet(
 
     val openNotecard = viewingNotecard
     if (openNotecard != null) {
-        AlertDialog(
+        ThemedDialog(
+            title = openNotecard.first,
             onDismissRequest = { viewingNotecard = null },
-            title = { Text(openNotecard.first) },
-            text = {
-                Text(
-                    openNotecard.second.ifBlank { "(Empty notecard)" },
-                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-                )
-            },
+            scrollableBody = false,
             confirmButton = {
                 ThemedButton(
                     onClick = { viewingNotecard = null },
                 ) { Text(stringResource(R.string.world_build_studio_close)) }
             },
-        )
+        ) {
+            Text(
+                openNotecard.second.ifBlank { "(Empty notecard)" },
+                modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+            )
+        }
     }
 
     if (showAddItemDialog && selectedObject != null) {
@@ -2102,77 +2103,10 @@ fun BuildStudioSheet(
                     }
                 filtered.sortedBy { it.name.lowercase() }.take(80)
             }
-        AlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.world_build_studio_add_item_title),
             onDismissRequest = { showAddItemDialog = false },
-            title = { Text(stringResource(R.string.world_build_studio_add_item_title)) },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemedTextField(
-                        value = filter,
-                        onValueChange = { filter = it },
-                        label = { Text(stringResource(R.string.world_build_studio_add_item_search)) },
-                        singleLine = true,
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("contents_add_item_filter"),
-                    )
-                    if (candidates.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.world_build_studio_add_item_empty),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                    } else {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            for (invItem in candidates) {
-                                Surface(
-                                    color = cs.surfaceContainerLow,
-                                    shape = MaterialTheme.shapes.small,
-                                    modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .clickable(enabled = isConnected, role = Role.Button) {
-                                            if (runConnectedSessionAction(
-                                                    session = session,
-                                                    disconnectedMessage = disconnectedMsg,
-                                                    onDisconnected = { setStatus(it, isError = true) },
-                                                ) {
-                                                    session.copyInventoryToTask(selectedObject.localId, invItem)
-                                                }
-                                            ) {
-                                                setStatus("Added ${invItem.name}")
-                                            }
-                                            showAddItemDialog = false
-                                        },
-                                ) {
-                                    Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                                        Text(
-                                            invItem.name,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = InventoryActionLogic.assetTypeLabel(invItem.assetType),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            },
+            scrollableBody = false,
             confirmButton = {
                 ThemedButton(
                     onClick = { showAddItemDialog = false },
@@ -2181,7 +2115,74 @@ fun BuildStudioSheet(
                     Text(stringResource(R.string.world_build_studio_close))
                 }
             },
-        )
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedTextField(
+                    value = filter,
+                    onValueChange = { filter = it },
+                    label = { Text(stringResource(R.string.world_build_studio_add_item_search)) },
+                    singleLine = true,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("contents_add_item_filter"),
+                )
+                if (candidates.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.world_build_studio_add_item_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        for (invItem in candidates) {
+                            Surface(
+                                color = cs.surfaceContainerLow,
+                                shape = MaterialTheme.shapes.small,
+                                modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clickable(enabled = isConnected, role = Role.Button) {
+                                        if (runConnectedSessionAction(
+                                                session = session,
+                                                disconnectedMessage = disconnectedMsg,
+                                                onDisconnected = { setStatus(it, isError = true) },
+                                            ) {
+                                                session.copyInventoryToTask(selectedObject.localId, invItem)
+                                            }
+                                        ) {
+                                            setStatus("Added ${invItem.name}")
+                                        }
+                                        showAddItemDialog = false
+                                    },
+                            ) {
+                                Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                    Text(
+                                        invItem.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = InventoryActionLogic.assetTypeLabel(invItem.assetType),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

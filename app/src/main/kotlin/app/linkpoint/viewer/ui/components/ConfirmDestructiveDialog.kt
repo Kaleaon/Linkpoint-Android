@@ -1,22 +1,21 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ColorContrast
 
 /**
  * Standard modal confirmation dialog for irreversible server, session, credential,
- * or cache-root destructive actions. Both action buttons meet the 48dp touch height guardrail.
+ * or cache-root destructive actions. Renders through [ThemedDialog] and [ThemedButton]
+ * so both chrome and buttons adapt natively to all 21 layout packs with >= 48dp touch height.
  */
 @Composable
 fun ConfirmDestructiveDialog(
@@ -30,36 +29,48 @@ fun ConfirmDestructiveDialog(
     dismissTestTag: String = "confirm_destructive_dismiss",
 ) {
     val cs = MaterialTheme.colorScheme
-    AlertDialog(
+    val destructiveContent = ColorContrast.bestOnColor(
+        container = cs.error,
+        preferred = cs.onError,
+        alternate = cs.onSurface,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    ThemedDialog(
+        title = title,
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(message) },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                colors =
-                ButtonDefaults.buttonColors(
-                    containerColor = cs.error,
-                    contentColor = cs.onError,
-                ),
-                modifier =
-                Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag(confirmTestTag),
-            ) {
-                Text(confirmLabel)
-            }
-        },
+        equalWidthButtons = true,
         dismissButton = {
-            TextButton(
+            ThemedButton(
                 onClick = onDismiss,
-                modifier =
-                Modifier
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag(dismissTestTag),
             ) {
                 Text(dismissLabel)
             }
         },
-    )
+        confirmButton = {
+            ThemedButton(
+                onClick = onConfirm,
+                variant = ThemedButtonVariant.PRIMARY,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = cs.error,
+                    contentColor = destructiveContent,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag(confirmTestTag),
+            ) {
+                Text(confirmLabel)
+            }
+        },
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
 }

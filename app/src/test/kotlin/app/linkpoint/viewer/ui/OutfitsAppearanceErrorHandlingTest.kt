@@ -278,8 +278,8 @@ class OutfitsAppearanceErrorHandlingTest {
             dialogSrc.contains("outfits_rebake_retry_button"),
         )
         assertTrue(
-            "BomWearablesStatusCard must open a wearable quick action ModalBottomSheet",
-            dialogSrc.contains("ModalBottomSheet(") && dialogSrc.contains("wearable_quick_action_sheet"),
+            "BomWearablesStatusCard must open a wearable quick action ThemedBottomSheet",
+            dialogSrc.contains("ThemedBottomSheet(") && dialogSrc.contains("wearable_quick_action_sheet"),
         )
         assertTrue(
             "BomWearablesStatusCard must not leave worn wearable chips with an empty onClick handler",

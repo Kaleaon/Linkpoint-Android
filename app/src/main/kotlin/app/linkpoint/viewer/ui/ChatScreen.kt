@@ -63,6 +63,7 @@ import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -1205,11 +1206,9 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
                     transcriptPane(Modifier.fillMaxSize())
                     if (showRoster) {
                         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                        ModalBottomSheet(
+                        ThemedBottomSheet(
                             onDismissRequest = { showRoster = false },
                             sheetState = sheetState,
-                            containerColor = Color.Transparent,
-                            dragHandle = null,
                         ) {
                             GroupRosterPanel(
                                 groupName = resolvedGroupName,
