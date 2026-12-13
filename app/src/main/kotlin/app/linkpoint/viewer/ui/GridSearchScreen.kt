@@ -1,20 +1,13 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,12 +27,12 @@ import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -54,8 +47,25 @@ import java.util.UUID
 fun GridSearchScreen(host: ViewerHost) {
     val searchState by host.session.gridSearch.collectAsState()
     val myGroups by host.session.groups.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_SEARCH] ?: "places"
+    val tab = when (activeSubView) {
+        "events" -> GridSearchTab.EVENTS
+        "groups" -> GridSearchTab.GROUPS
+        "people" -> GridSearchTab.PEOPLE
+        "classifieds" -> GridSearchTab.CLASSIFIEDS
+        else -> GridSearchTab.PLACES
+    }
     var query by rememberSaveable { mutableStateOf(searchState.query) }
-    var tab by rememberSaveable { mutableStateOf(searchState.tab) }
+    var lastRequestedTab by remember { mutableStateOf(tab) }
+    LaunchedEffect(tab) {
+        if (tab != lastRequestedTab) {
+            lastRequestedTab = tab
+            if (query.isNotBlank()) {
+                host.session.searchDirectory(tab, query)
+            }
+        }
+    }
     var profileTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var selectedPlace by remember { mutableStateOf<ParcelDirectoryInfo?>(null) }
     var selectedEvent by remember { mutableStateOf<Pair<EventDirectoryInfo, UUID>?>(null) }
@@ -74,35 +84,6 @@ fun GridSearchScreen(host: ViewerHost) {
             subtitle = "Search Places, Events, Groups, People & Classifieds across the grid",
             modifier = Modifier.fillMaxSize().widthIn(max = 760.dp).testTag("grid_search_screen"),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                for (t in GridSearchTab.entries) {
-                    val icon = when (t) {
-                        GridSearchTab.PLACES -> Icons.Filled.LocationOn
-                        GridSearchTab.EVENTS -> Icons.Filled.Event
-                        GridSearchTab.GROUPS -> Icons.Filled.Groups
-                        GridSearchTab.PEOPLE -> Icons.Filled.Person
-                        GridSearchTab.CLASSIFIEDS -> Icons.Filled.Sell
-                    }
-                    ThemedHudChip(
-                        label = t.label,
-                        icon = icon,
-                        selected = tab == t,
-                        role = Role.Tab,
-                        onClick = {
-                            tab = t
-                            if (query.isNotBlank()) host.session.searchDirectory(t, query)
-                        },
-                        modifier = Modifier.testTag("grid_search_tab_${t.name.lowercase()}"),
-                    )
-                }
-            }
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,

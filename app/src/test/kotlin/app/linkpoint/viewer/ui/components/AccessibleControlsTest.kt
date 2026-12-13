@@ -916,9 +916,9 @@ class AccessibleControlsTest {
         )
 
         // Sub-tab and single-choice strips must wrap items in selectableGroup()
+        // (GridSearchScreen's category tabs now live in Root.kt's unified shell bar.)
         val groupFiles =
             listOf(
-                "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PresenceAndLogsUi.kt",

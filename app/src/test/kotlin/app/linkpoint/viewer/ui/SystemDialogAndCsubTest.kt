@@ -4,6 +4,9 @@ import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.core.model.PaymentDirection
+import app.linkpoint.core.model.PaymentNotice
+import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
@@ -394,5 +397,159 @@ class SystemDialogAndCsubTest {
         assertTrue("GridConsoleScreen must wire SCREEN_GRID_CONSOLE", destinations.contains("ScreenSubViewRegistry.SCREEN_GRID_CONSOLE"))
         assertTrue("GridConsoleScreen must provide download action", destinations.contains("grid_console_download_button"))
         assertTrue("GridConsoleScreen must provide clear action", destinations.contains("grid_console_clear_button"))
+        assertTrue("TransactionsScreen must wire SCREEN_TRANSACTIONS", destinations.contains("ScreenSubViewRegistry.SCREEN_TRANSACTIONS"))
+        assertTrue("TeleportScreen must wire SCREEN_TELEPORT", destinations.contains("ScreenSubViewRegistry.SCREEN_TELEPORT"))
+    }
+
+    @Test
+    fun `aligned csub entries match real screen categories for inventory, mute list, parcel, and search`() {
+        assertEquals(
+            listOf("all", "recent", "worn", "inbox"),
+            ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_INVENTORY]?.map { it.id },
+        )
+        assertEquals(
+            listOf("all", "residents", "objects"),
+            ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_MUTE_LIST]?.map { it.id },
+        )
+        assertEquals(
+            listOf("general", "permissions", "access", "terraform", "estate"),
+            ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_PARCEL]?.map { it.id },
+        )
+        assertEquals(
+            listOf("places", "events", "groups", "people", "classifieds"),
+            ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_SEARCH]?.map { it.id },
+        )
+    }
+
+    @Test
+    fun `every screen key returned by resolveSubViewKey has an active screen consumer and no duplicate local tab bars`() {
+        val moreSubscreens = listOf(
+            null,
+            "INVENTORY",
+            "OUTFITS",
+            "GRID_SEARCH",
+            "AREA_SEARCH",
+            "PARCEL",
+            "TRANSACTIONS",
+            "TELEPORT",
+            "BLOCKED",
+            "SETTINGS",
+            "DIAGNOSTICS",
+            "OFFLINE_GRID",
+            "GRID_CONSOLE",
+        )
+        val mappedKeys = buildSet {
+            for (dest in NavDestination.entries) {
+                resolveSubViewKey(dest, null, null, null)?.let(::add)
+            }
+            for (tab in PeopleHubTab.entries) {
+                resolveSubViewKey(NavDestination.FRIENDS, null, null, tab.name)?.let(::add)
+            }
+            resolveSubViewKey(NavDestination.WORLD, null, "BUILD_STUDIO", null)?.let(::add)
+            for (sub in moreSubscreens) {
+                resolveSubViewKey(NavDestination.MORE, sub, null, null)?.let(::add)
+            }
+        }
+        assertEquals(19, mappedKeys.size)
+
+        val consumerFilesByKey = mapOf(
+            ScreenSubViewRegistry.SCREEN_WORLD to "app/linkpoint/viewer/ui/WorldScreen.kt",
+            ScreenSubViewRegistry.SCREEN_BUILD to "app/linkpoint/viewer/ui/BuildStudioSheet.kt",
+            ScreenSubViewRegistry.SCREEN_CHAT to "app/linkpoint/viewer/ui/ChatScreen.kt",
+            ScreenSubViewRegistry.SCREEN_PEOPLE to "app/linkpoint/viewer/ui/PeopleScreens.kt",
+            ScreenSubViewRegistry.SCREEN_RADAR to "app/linkpoint/viewer/ui/PeopleScreens.kt",
+            ScreenSubViewRegistry.SCREEN_GROUPS to "app/linkpoint/viewer/ui/InfoScreens.kt",
+            ScreenSubViewRegistry.SCREEN_MAP to "app/linkpoint/viewer/ui/MapScreen.kt",
+            ScreenSubViewRegistry.SCREEN_INVENTORY to "app/linkpoint/viewer/ui/InfoScreens.kt",
+            ScreenSubViewRegistry.SCREEN_OUTFITS to "app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
+            ScreenSubViewRegistry.SCREEN_OBJECTS to "app/linkpoint/viewer/ui/AreaSearchPanel.kt",
+            ScreenSubViewRegistry.SCREEN_PARCEL to "app/linkpoint/viewer/ui/ParcelAdminScreen.kt",
+            ScreenSubViewRegistry.SCREEN_TRANSACTIONS to "app/linkpoint/viewer/ui/DestinationScreens.kt",
+            ScreenSubViewRegistry.SCREEN_MUTE_LIST to "app/linkpoint/viewer/ui/MoreScreens.kt",
+            ScreenSubViewRegistry.SCREEN_SEARCH to "app/linkpoint/viewer/ui/GridSearchScreen.kt",
+            ScreenSubViewRegistry.SCREEN_TELEPORT to "app/linkpoint/viewer/ui/DestinationScreens.kt",
+            ScreenSubViewRegistry.SCREEN_SETTINGS to "app/linkpoint/viewer/ui/MoreScreens.kt",
+            ScreenSubViewRegistry.SCREEN_DIAGNOSTICS to "app/linkpoint/viewer/ui/MoreScreens.kt",
+            ScreenSubViewRegistry.SCREEN_OFFLINE_GRID to "app/linkpoint/viewer/ui/DestinationScreens.kt",
+            ScreenSubViewRegistry.SCREEN_GRID_CONSOLE to "app/linkpoint/viewer/ui/DestinationScreens.kt",
+        )
+
+        val sourceCache = mutableMapOf<String, String>()
+        for (key in mappedKeys) {
+            val consumerFile = consumerFilesByKey[key]
+                ?: error("No screen consumer registered for resolveSubViewKey result: $key")
+            val source = sourceCache.getOrPut(consumerFile) { readAppSource(consumerFile) }
+            assertTrue(
+                "$consumerFile must collect host.subViews.activeSubViews for $key",
+                source.contains("subViews.activeSubViews") || source.contains("subViews?.activeSubViews"),
+            )
+            assertTrue(
+                "$consumerFile must consume ScreenSubViewRegistry.SCREEN_$key",
+                source.contains("ScreenSubViewRegistry.SCREEN_$key"),
+            )
+        }
+
+        // Verify duplicate local tab bars are removed on the 4 migrated screens
+        val infoScreens = sourceCache.getValue("app/linkpoint/viewer/ui/InfoScreens.kt")
+        assertFalse("InventoryScreen must not render duplicate local PrimaryTabRow", infoScreens.contains("inventory_tab_row"))
+
+        val moreScreens = sourceCache.getValue("app/linkpoint/viewer/ui/MoreScreens.kt")
+        assertFalse("BlockedListScreen must not render duplicate local BlockFilter chips", moreScreens.contains("blocked_filter_"))
+
+        val parcelScreen = sourceCache.getValue("app/linkpoint/viewer/ui/ParcelAdminScreen.kt")
+        assertFalse("ParcelAdminScreen must not render duplicate local ParcelAdminTab chips", parcelScreen.contains("parcel_tab_general"))
+
+        val gridSearchScreen = sourceCache.getValue("app/linkpoint/viewer/ui/GridSearchScreen.kt")
+        assertFalse("GridSearchScreen must not render duplicate local GridSearchTab chips", gridSearchScreen.contains("grid_search_tab_"))
+
+        // Verify Root hosts the live Inventory Inbox badge and excludes WORLD/BUILD from top shell bar
+        val root = readAppSource("app/linkpoint/viewer/ui/Root.kt")
+        assertTrue("Root must wire live inbox unread badge tag", root.contains("inventory_tab_inbox_badge"))
+        assertTrue("Root must exclude SCREEN_WORLD from top shell bar", root.contains("shellSubViewKey != ScreenSubViewRegistry.SCREEN_WORLD"))
+        assertTrue("Root must exclude SCREEN_BUILD from top shell bar", root.contains("shellSubViewKey != ScreenSubViewRegistry.SCREEN_BUILD"))
+    }
+
+    @Test
+    fun `transactions and diagnostics sub-view filters separate entries deterministically`() {
+        val outgoing = PaymentNotice(
+            id = 1L,
+            direction = PaymentDirection.OUTGOING,
+            status = PaymentStatus.CONFIRMED,
+            targetId = UUID.randomUUID(),
+            targetName = "Merchant",
+            isResident = true,
+            amount = 50,
+            timestampMs = 1_000L,
+        )
+        val incoming = PaymentNotice(
+            id = 2L,
+            direction = PaymentDirection.INCOMING,
+            status = PaymentStatus.RECEIVED,
+            targetId = UUID.randomUUID(),
+            targetName = "Tipper",
+            isResident = true,
+            amount = 25,
+            timestampMs = 2_000L,
+        )
+        val system = PaymentNotice(
+            id = 3L,
+            direction = PaymentDirection.SYSTEM,
+            status = PaymentStatus.CONFIRMED,
+            targetId = null,
+            targetName = "Second Life",
+            isResident = false,
+            amount = 0,
+            simulatorMessage = "Balance updated",
+            timestampMs = 3_000L,
+        )
+        val allNotices = listOf(outgoing, incoming, system)
+        assertEquals(allNotices, filterTransactionNotices(allNotices, "all"))
+        assertEquals(listOf(outgoing, incoming), filterTransactionNotices(allNotices, "payments"))
+
+        assertTrue(matchesDiagnosticsGridProfile("Second Life (Agni)", "agni"))
+        assertTrue(matchesDiagnosticsGridProfile("—", "agni"))
+        assertFalse(matchesDiagnosticsGridProfile("Second Life Beta (Aditi)", "agni"))
+        assertTrue(matchesDiagnosticsGridProfile("Second Life Beta (Aditi)", "aditi"))
+        assertFalse(matchesDiagnosticsGridProfile("Second Life (Agni)", "aditi"))
     }
 }

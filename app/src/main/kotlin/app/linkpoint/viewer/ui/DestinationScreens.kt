@@ -57,6 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.login.SlurlParser
+import app.linkpoint.core.model.PaymentDirection
+import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.net.TelemetryEntry
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridStatus
@@ -88,6 +90,17 @@ internal fun computePrimUsageFraction(totalPrims: Int?, maxPrims: Int?): Float {
     return (totalPrims.toFloat() / maxPrims.toFloat()).coerceIn(0f, 1f)
 }
 
+internal fun filterTransactionNotices(
+    notices: List<PaymentNotice>,
+    subViewId: String,
+): List<PaymentNotice> = when (subViewId) {
+    "payments" -> notices.filter {
+        it.direction == PaymentDirection.OUTGOING || it.direction == PaymentDirection.INCOMING
+    }
+
+    else -> notices
+}
+
 /**
  * Dedicated resident-facing L$ Transactions screen showing live L$ balance and session
  * transfer notices (`MoneyBalanceRequest` + `session.paymentNotices`).
@@ -102,6 +115,11 @@ fun TransactionsScreen(
     val lp = LocalLinkpoint.current
     val balance by session.balance.collectAsState()
     val notices by session.paymentNotices.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_TRANSACTIONS] ?: "all"
+    val displayedNotices = remember(notices, activeSubView) {
+        filterTransactionNotices(notices, activeSubView)
+    }
 
     LaunchedEffect(session) {
         session.refreshBalance()
@@ -167,9 +185,13 @@ fun TransactionsScreen(
                 }
             }
 
-            if (notices.isEmpty()) {
+            if (displayedNotices.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.payment_notices_empty),
+                    text = if (activeSubView == "payments" && notices.isNotEmpty()) {
+                        "No outgoing or incoming L$ payments in this session."
+                    } else {
+                        stringResource(R.string.payment_notices_empty)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier
@@ -184,7 +206,7 @@ fun TransactionsScreen(
                         .testTag("transactions_notices_list"),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(notices, key = { it.id }) { notice ->
+                    items(displayedNotices, key = { it.id }) { notice ->
                         PaymentNoticeRow(
                             notice = notice,
                             okColor = lp.ok,
@@ -211,6 +233,8 @@ fun TeleportScreen(
     val recentLocations by host.recentTeleportLocations.collectAsState()
     val teleportHistory by host.session.teleportHistory.collectAsState()
     val inv by host.session.inventory.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_TELEPORT] ?: "landmark"
     val scope = rememberCoroutineScope()
     var slurlInput by remember { mutableStateOf("") }
     var statusText by remember { mutableStateOf<String?>(null) }
@@ -347,99 +371,104 @@ fun TeleportScreen(
                     }
                 }
 
-                item(key = "recent_header") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedSectionTitle(stringResource(R.string.dest_teleport_recent_heading, recentLocations.size))
-                        if (recentLocations.isNotEmpty()) {
-                            ThemedButton(
-                                onClick = { host.clearRecentTeleportLocations() },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("teleport_clear_recent_button"),
-                                variant = ThemedButtonVariant.TEXT,
-                            ) {
-                                Text(stringResource(R.string.dest_teleport_clear_history))
+                if (activeSubView == "history") {
+                    item(key = "recent_header") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().testTag("teleport_history_section"),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ThemedSectionTitle(stringResource(R.string.dest_teleport_recent_heading, recentLocations.size))
+                            if (recentLocations.isNotEmpty()) {
+                                ThemedButton(
+                                    onClick = { host.clearRecentTeleportLocations() },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("teleport_clear_recent_button"),
+                                    variant = ThemedButtonVariant.TEXT,
+                                ) {
+                                    Text(stringResource(R.string.dest_teleport_clear_history))
+                                }
                             }
                         }
                     }
-                }
 
-                if (recentLocations.isEmpty()) {
-                    item(key = "recent_empty") {
-                        Text(
-                            text = stringResource(R.string.dest_teleport_recent_empty),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    items(recentLocations, key = { "recent_${it.regionName}_${it.x}_${it.y}_${it.z}_${it.timestampMs}" }) { entry ->
-                        SafeListItem(
-                            leadingContent = {
-                                Icon(Icons.Filled.History, contentDescription = null, tint = cs.primary)
-                            },
-                            headlineContent = {
-                                Text(entry.regionName, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            },
-                            supportingContent = {
-                                Text(
-                                    "${entry.x.roundToInt()}, ${entry.y.roundToInt()}, ${entry.z.roundToInt()}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clickable(role = Role.Button) {
-                                    host.teleportToHistoryLocation(entry)
-                                    statusText = entry.regionName
-                                }
-                                .testTag("teleport_recent_item"),
-                        )
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-                    }
-                }
-
-                item(key = "landmarks_header") {
-                    ThemedSectionTitle(stringResource(R.string.dest_teleport_landmarks_heading, landmarks.size))
-                }
-
-                if (landmarks.isEmpty()) {
-                    item(key = "landmarks_empty") {
-                        Text(
-                            text = stringResource(R.string.dest_teleport_landmarks_empty),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    items(landmarks, key = { "lm_${it.id}" }) { lm ->
-                        SafeListItem(
-                            leadingContent = {
-                                Icon(Icons.Filled.Place, contentDescription = null, tint = cs.secondary)
-                            },
-                            headlineContent = {
-                                Text(lm.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            },
-                            supportingContent = {
-                                if (lm.description.isNotBlank()) {
-                                    Text(lm.description, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clickable(role = Role.Button) {
-                                    lm.assetId?.let { assetId ->
-                                        host.session.teleportToLandmark(assetId, lm.name)
-                                        statusText = lm.name
+                    if (recentLocations.isEmpty()) {
+                        item(key = "recent_empty") {
+                            Text(
+                                text = stringResource(R.string.dest_teleport_recent_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        items(recentLocations, key = { "recent_${it.regionName}_${it.x}_${it.y}_${it.z}_${it.timestampMs}" }) { entry ->
+                            SafeListItem(
+                                leadingContent = {
+                                    Icon(Icons.Filled.History, contentDescription = null, tint = cs.primary)
+                                },
+                                headlineContent = {
+                                    Text(entry.regionName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                supportingContent = {
+                                    Text(
+                                        "${entry.x.roundToInt()}, ${entry.y.roundToInt()}, ${entry.z.roundToInt()}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clickable(role = Role.Button) {
+                                        host.teleportToHistoryLocation(entry)
+                                        statusText = entry.regionName
                                     }
-                                }
-                                .testTag("teleport_landmark_item"),
+                                    .testTag("teleport_recent_item"),
+                            )
+                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                        }
+                    }
+                } else {
+                    item(key = "landmarks_header") {
+                        ThemedSectionTitle(
+                            title = stringResource(R.string.dest_teleport_landmarks_heading, landmarks.size),
+                            modifier = Modifier.testTag("teleport_landmarks_section"),
                         )
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                    }
+
+                    if (landmarks.isEmpty()) {
+                        item(key = "landmarks_empty") {
+                            Text(
+                                text = stringResource(R.string.dest_teleport_landmarks_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        items(landmarks, key = { "lm_${it.id}" }) { lm ->
+                            SafeListItem(
+                                leadingContent = {
+                                    Icon(Icons.Filled.Place, contentDescription = null, tint = cs.secondary)
+                                },
+                                headlineContent = {
+                                    Text(lm.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                supportingContent = {
+                                    if (lm.description.isNotBlank()) {
+                                        Text(lm.description, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clickable(role = Role.Button) {
+                                        lm.assetId?.let { assetId ->
+                                            host.session.teleportToLandmark(assetId, lm.name)
+                                            statusText = lm.name
+                                        }
+                                    }
+                                    .testTag("teleport_landmark_item"),
+                            )
+                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                        }
                     }
                 }
             }

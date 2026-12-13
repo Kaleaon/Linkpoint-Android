@@ -22,20 +22,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Gavel
-import androidx.compose.material.icons.filled.Landscape
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -48,7 +42,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +57,7 @@ import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -145,7 +139,15 @@ fun ParcelAdminScreen(host: ViewerHost) {
     val nearbyAvatars by host.session.nearby.collectAsState()
     val friends by host.session.friends.collectAsState()
     val gridSearch by host.session.gridSearch.collectAsState()
-    var activeTab by rememberSaveable { mutableStateOf(ParcelAdminTab.GENERAL) }
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_PARCEL] ?: "general"
+    val activeTab = when (activeSubView) {
+        "permissions" -> ParcelAdminTab.PERMISSIONS
+        "access" -> ParcelAdminTab.ACCESS
+        "terraform" -> ParcelAdminTab.TERRAFORM
+        "estate" -> ParcelAdminTab.ESTATE
+        else -> ParcelAdminTab.GENERAL
+    }
     val p = parcel
     val canManage =
         remember(p, groups, estateCovenant, host.session.selfId) {
@@ -254,56 +256,6 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     modifier = Modifier.linkpointPoliteStatus(),
                 )
                 return@ThemedToolPanel
-            }
-
-            Row(
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                ThemedHudChip(
-                    label = ParcelAdminTab.GENERAL.label,
-                    icon = Icons.Filled.Tune,
-                    selected = activeTab == ParcelAdminTab.GENERAL,
-                    role = Role.Tab,
-                    onClick = { activeTab = ParcelAdminTab.GENERAL },
-                    modifier = Modifier.testTag("parcel_tab_general"),
-                )
-                ThemedHudChip(
-                    label = ParcelAdminTab.PERMISSIONS.label,
-                    icon = Icons.Filled.Lock,
-                    selected = activeTab == ParcelAdminTab.PERMISSIONS,
-                    role = Role.Tab,
-                    onClick = { activeTab = ParcelAdminTab.PERMISSIONS },
-                    modifier = Modifier.testTag("parcel_tab_options"),
-                )
-                ThemedHudChip(
-                    label = ParcelAdminTab.ACCESS.label,
-                    icon = Icons.Filled.People,
-                    selected = activeTab == ParcelAdminTab.ACCESS,
-                    role = Role.Tab,
-                    onClick = { activeTab = ParcelAdminTab.ACCESS },
-                    modifier = Modifier.testTag("parcel_tab_access"),
-                )
-                ThemedHudChip(
-                    label = ParcelAdminTab.TERRAFORM.label,
-                    icon = Icons.Filled.Landscape,
-                    selected = activeTab == ParcelAdminTab.TERRAFORM,
-                    role = Role.Tab,
-                    onClick = { activeTab = ParcelAdminTab.TERRAFORM },
-                    modifier = Modifier.testTag("parcel_tab_terraform"),
-                )
-                ThemedHudChip(
-                    label = ParcelAdminTab.ESTATE.label,
-                    icon = Icons.Filled.Gavel,
-                    selected = activeTab == ParcelAdminTab.ESTATE,
-                    role = Role.Tab,
-                    onClick = { activeTab = ParcelAdminTab.ESTATE },
-                    modifier = Modifier.testTag("parcel_tab_estate"),
-                )
             }
 
             if (!canManage) {
