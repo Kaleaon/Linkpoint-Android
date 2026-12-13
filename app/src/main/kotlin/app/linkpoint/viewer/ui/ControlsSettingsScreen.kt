@@ -173,6 +173,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
         val target = captureTarget
         if (target != null) {
             host.worldInput.captureDialogButtonFocused = false
+            host.worldInput.captureGamepadOnly = target is CaptureTarget.GamepadSlot
             host.worldInput.captureCancelListener = {
                 captureTarget = null
             }
@@ -195,11 +196,13 @@ fun ControlsSettingsScreen(host: ViewerHost) {
             host.worldInput.captureListener = null
             host.worldInput.captureCancelListener = null
             host.worldInput.captureDialogButtonFocused = false
+            host.worldInput.captureGamepadOnly = false
         }
         onDispose {
             host.worldInput.captureListener = null
             host.worldInput.captureCancelListener = null
             host.worldInput.captureDialogButtonFocused = false
+            host.worldInput.captureGamepadOnly = false
         }
     }
 
@@ -675,6 +678,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             config = config,
                             pressedButtons = gamepadLive.pressedButtons,
                             onPickButtonCode = { code -> applyCapturedGamepadButton(activeCapture, code) },
+                            onButtonFocusChanged = { code, focused -> trackButtonFocus("pick_pad_$code", focused) },
                         )
                     }
                 }

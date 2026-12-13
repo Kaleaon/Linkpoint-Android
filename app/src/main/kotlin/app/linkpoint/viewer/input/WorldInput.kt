@@ -725,6 +725,9 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
     /** True while keyboard focus sits on a button inside the rebind dialog (e.g. "Clear Binding" or "Cancel"). */
     @Volatile var captureDialogButtonFocused: Boolean = false
 
+    /** True while the active rebind capture dialog targets a gamepad slot, letting keyboard/Switch Access navigation reach Compose. */
+    @Volatile var captureGamepadOnly: Boolean = false
+
     private val heldActions = HashSet<WorldAction>()
     private val heldKeyboardChords = HashMap<WorldAction, KeyChord>()
     private val digitalHeldPadButtons = HashSet<Int>()
@@ -1119,6 +1122,11 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
                         return true
                     }
                 }
+                return false
+            }
+            if (!isGamepad && captureGamepadOnly) {
+                // Gamepad-slot capture only binds controller buttons; pass keyboard/Switch Access
+                // navigation and activation keys through to Compose.
                 return false
             }
             if (!isGamepad && keyCode == KeyEvent.KEYCODE_TAB) {
