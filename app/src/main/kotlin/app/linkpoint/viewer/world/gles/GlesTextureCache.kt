@@ -6,6 +6,7 @@ import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureOps
+import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.viewer.world.NativeBufferPool
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
@@ -24,6 +25,7 @@ internal class GlesTexture(
     val height: Int,
     val isFullyTransparent: Boolean = false,
     val isPreviewMip: Boolean = false,
+    val targetMaxDimension: Int = maxOf(width, height),
 )
 
 /**
@@ -43,10 +45,13 @@ internal class GlesTextureCache(
 
     init {
         fetcher.configureCompression(TextureCompressionProfile.UNCOMPRESSED, null)
+        val _ = sharedPool?.purgeTexturesWhere { it.pixelFormat != TexturePixelFormat.RGBA8 }
     }
 
     private val backend = object : TextureCacheBackend<GlesTexture> {
         override fun isPreviewMip(texture: GlesTexture): Boolean = texture.isPreviewMip
+        override fun targetMaxDimension(texture: GlesTexture): Int = texture.targetMaxDimension
+        override fun supportsFormat(format: TexturePixelFormat): Boolean = format == TexturePixelFormat.RGBA8
         override fun isValid(texture: GlesTexture): Boolean = texture.glId != 0
         override fun estimateBytes(data: TextureData): Long = estimatedGlBytes(data)
         override fun upload(id: UUID, data: TextureData, entry: SharedTextureEntry?): GlesTexture = uploadTexture(id, data)
@@ -278,6 +283,7 @@ internal class GlesTextureCache(
             height = d.height,
             isFullyTransparent = d.isFullyTransparent,
             isPreviewMip = d.isPreviewMip,
+            targetMaxDimension = d.targetMaxDimension,
         )
     }
 
