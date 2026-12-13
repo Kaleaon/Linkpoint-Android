@@ -57,6 +57,8 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.AsyncActionFeedback
+import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -303,6 +305,8 @@ internal fun InventoryPropertiesSheet(
     inv: InventoryState,
     host: ViewerHost,
     saving: Boolean,
+    actionFeedback: AsyncActionFeedback = AsyncActionFeedback.Idle,
+    onDismissFeedback: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onSave: (InventoryItemPropertiesUpdate) -> Unit,
 ) {
@@ -528,6 +532,12 @@ internal fun InventoryPropertiesSheet(
                     label = stringResource(R.string.loading_state_default),
                 )
             }
+
+            LinkpointInlineStatusBanner(
+                feedback = actionFeedback,
+                onDismiss = onDismissFeedback,
+                testTag = "inventory_properties_feedback_banner",
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

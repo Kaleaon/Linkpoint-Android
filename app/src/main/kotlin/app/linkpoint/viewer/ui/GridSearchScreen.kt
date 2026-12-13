@@ -36,6 +36,8 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
+import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
@@ -43,6 +45,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveGridSearchLoadState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -67,6 +70,19 @@ fun GridSearchScreen(host: ViewerHost) {
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var statusIsError by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
+    val noResultsMsg = stringResource(R.string.grid_search_no_results)
+    val timedOutMsg = stringResource(R.string.grid_search_timed_out)
+    val searchFailedMsg = stringResource(R.string.grid_search_failed)
+
+    fun runSearch(targetTab: GridSearchTab) {
+        statusMessage = null
+        statusIsError = true
+        try {
+            host.session.searchDirectory(targetTab, query)
+        } catch (e: Exception) {
+            statusMessage = e.message ?: searchFailedMsg
+        }
+    }
 
     Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.TopCenter) {
         ThemedToolPanel(
@@ -96,7 +112,7 @@ fun GridSearchScreen(host: ViewerHost) {
                         role = Role.Tab,
                         onClick = {
                             tab = t
-                            if (query.isNotBlank()) host.session.searchDirectory(t, query)
+                            if (query.isNotBlank()) runSearch(t)
                         },
                         modifier = Modifier.testTag("grid_search_tab_${t.name.lowercase()}"),
                     )
@@ -119,12 +135,7 @@ fun GridSearchScreen(host: ViewerHost) {
                     modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).testTag("grid_search_input"),
                 )
                 ThemedButton(
-                    onClick = {
-                        statusMessage = null
-                        statusIsError = true
-                        runCatching { host.session.searchDirectory(tab, query) }
-                            .onFailure { statusMessage = it.message ?: "Search failed" }
-                    },
+                    onClick = { runSearch(tab) },
                     enabled = !searchState.searching,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("grid_search_submit"),
                 ) {
@@ -157,162 +168,236 @@ fun GridSearchScreen(host: ViewerHost) {
                 )
             }
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                when (tab) {
-                    GridSearchTab.PLACES -> {
-                        if (searchState.places.isEmpty() && !searchState.searching) {
-                            item { EmptySearchHint("Enter a keyword and tap Find to search grid places.") }
-                        }
-                        items(searchState.places, key = { it.parcelId }) { p ->
-                            val openPlaceInspector: () -> Unit = {
-                                scope.launch {
-                                    loadingLabel = "Loading parcel details…"
-                                    statusMessage = null
-                                    statusIsError = true
-                                    runCatching { host.session.requestParcelInfo(p.parcelId) }
-                                        .onSuccess { info ->
-                                            if (info != null) {
-                                                selectedPlace = info
-                                            } else {
-                                                statusMessage = "Parcel details unavailable for ${p.name}"
-                                            }
-                                        }
-                                        .onFailure {
-                                            statusMessage = it.message ?: "Failed to load details for ${p.name}"
-                                        }
-                                    loadingLabel = null
-                                }
-                            }
-                            SearchResultCard(
-                                title = p.name,
-                                subtitle = buildString {
-                                    append("Traffic: %.0f".format(p.dwell))
-                                    if (p.forSale) append(" · For Sale")
-                                    if (p.auction) append(" · Auction")
-                                },
-                                actionLabel = "Inspect",
-                                onAction = openPlaceInspector,
-                            )
-                        }
-                    }
-
-                    GridSearchTab.PEOPLE -> {
-                        if (searchState.people.isEmpty() && !searchState.searching) {
-                            item { EmptySearchHint("Search residents by name to inspect profiles or send IMs.") }
-                        }
-                        items(searchState.people, key = { it.agentId }) { person ->
-                            SearchResultCard(
-                                title = person.fullName,
-                                subtitle = if (person.online) "Online" else "Offline / Hidden",
-                                actionLabel = "Profile",
-                                onAction = { profileTarget = person.agentId to person.fullName },
-                            )
-                        }
-                    }
-
-                    GridSearchTab.EVENTS -> {
-                        if (searchState.events.isEmpty() && !searchState.searching) {
-                            item { EmptySearchHint("Search live & upcoming grid events.") }
-                        }
-                        items(searchState.events, key = { it.eventId }) { ev ->
-                            val openEventInspector: () -> Unit = {
-                                scope.launch {
-                                    loadingLabel = "Loading event details…"
-                                    statusMessage = null
-                                    statusIsError = true
-                                    runCatching { host.session.requestEventInfo(ev.eventId) }
-                                        .onSuccess { info ->
-                                            if (info != null) {
-                                                selectedEvent = info to ev.ownerId
-                                            } else {
-                                                statusMessage = "Event details unavailable for ${ev.name}"
-                                            }
-                                        }
-                                        .onFailure {
-                                            statusMessage = it.message ?: "Failed to load details for ${ev.name}"
-                                        }
-                                    loadingLabel = null
-                                }
-                            }
-                            SearchResultCard(
-                                title = ev.name,
-                                subtitle = ev.date.ifBlank { "Scheduled event #${ev.eventId}" },
-                                actionLabel = "Details",
-                                onAction = openEventInspector,
-                            )
-                        }
-                    }
-
-                    GridSearchTab.GROUPS -> {
-                        if (searchState.groups.isEmpty() && !searchState.searching) {
-                            item { EmptySearchHint("Search communities and groups across the grid.") }
-                        }
-                        items(searchState.groups, key = { it.groupId }) { g ->
-                            val isMember = myGroups.any { it.id == g.groupId }
-                            val openGroupInspector: () -> Unit = {
-                                scope.launch {
-                                    loadingLabel = "Loading group profile…"
-                                    statusMessage = null
-                                    statusIsError = true
-                                    confirmJoinFeeGroupId = null
-                                    runCatching { host.session.requestGroupProfileAsync(g.groupId) }
-                                        .onSuccess { profile ->
-                                            if (profile != null) {
-                                                selectedGroup = profile
-                                            } else {
-                                                statusMessage = "Group profile unavailable for ${g.groupName}"
-                                            }
-                                        }
-                                        .onFailure {
-                                            statusMessage = it.message ?: "Failed to load profile for ${g.groupName}"
-                                        }
-                                    loadingLabel = null
-                                }
-                            }
-                            SearchResultCard(
-                                title = g.groupName,
-                                subtitle = buildString {
-                                    append("${g.members} members")
-                                    if (isMember) append(" · Member")
-                                },
-                                actionLabel = "Details",
-                                onAction = openGroupInspector,
-                            )
-                        }
-                    }
-
-                    GridSearchTab.CLASSIFIEDS -> {
-                        if (searchState.classifieds.isEmpty() && !searchState.searching) {
-                            item { EmptySearchHint("Search grid classifieds.") }
-                        }
-                        items(searchState.classifieds, key = { it.classifiedId }) { c ->
-                            SearchResultCard(
-                                title = c.name,
-                                subtitle = "Listing fee: L$${c.priceForListing}",
-                                actionLabel = "Details",
-                                onAction = {
+            when (tab) {
+                GridSearchTab.PLACES -> {
+                    val placesState = resolveGridSearchLoadState(searchState, GridSearchTab.PLACES, searchState.places)
+                    LinkpointAsyncStateContainer(
+                        state = placesState,
+                        modifier = Modifier.fillMaxSize(),
+                        loadingLabel = "Searching ${tab.label.lowercase()}…",
+                        loadingLayout = LinkpointLoadingLayout.Block,
+                        idleContent = { EmptySearchHint("Enter a keyword and tap Find to search grid places.") },
+                        emptyMessage = noResultsMsg,
+                        timeoutMessage = timedOutMsg,
+                        onRetry = { runSearch(GridSearchTab.PLACES) },
+                        testTagPrefix = "grid_search_places",
+                    ) { results ->
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(results, key = { it.parcelId }) { p ->
+                                val openPlaceInspector: () -> Unit = {
                                     scope.launch {
-                                        loadingLabel = "Loading classified details…"
+                                        loadingLabel = "Loading parcel details…"
                                         statusMessage = null
                                         statusIsError = true
-                                        runCatching { host.session.requestClassifiedDetail(c.classifiedId) }
-                                            .onSuccess { detail ->
-                                                if (detail != null) {
-                                                    selectedClassified = detail
+                                        runCatching { host.session.requestParcelInfo(p.parcelId) }
+                                            .onSuccess { info ->
+                                                if (info != null) {
+                                                    selectedPlace = info
                                                 } else {
-                                                    statusMessage = "Classified details unavailable"
+                                                    statusMessage = "Parcel details unavailable for ${p.name}"
                                                 }
                                             }
                                             .onFailure {
-                                                statusMessage = it.message ?: "Failed to load classified details"
+                                                statusMessage = it.message ?: "Failed to load details for ${p.name}"
                                             }
                                         loadingLabel = null
                                     }
-                                },
-                            )
+                                }
+                                SearchResultCard(
+                                    title = p.name,
+                                    subtitle = buildString {
+                                        append("Traffic: %.0f".format(p.dwell))
+                                        if (p.forSale) append(" · For Sale")
+                                        if (p.auction) append(" · Auction")
+                                    },
+                                    actionLabel = "Inspect",
+                                    onAction = openPlaceInspector,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                GridSearchTab.PEOPLE -> {
+                    val peopleState = resolveGridSearchLoadState(searchState, GridSearchTab.PEOPLE, searchState.people)
+                    LinkpointAsyncStateContainer(
+                        state = peopleState,
+                        modifier = Modifier.fillMaxSize(),
+                        loadingLabel = "Searching ${tab.label.lowercase()}…",
+                        loadingLayout = LinkpointLoadingLayout.Block,
+                        idleContent = { EmptySearchHint("Search residents by name to inspect profiles or send IMs.") },
+                        emptyMessage = noResultsMsg,
+                        timeoutMessage = timedOutMsg,
+                        onRetry = { runSearch(GridSearchTab.PEOPLE) },
+                        testTagPrefix = "grid_search_people",
+                    ) { results ->
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(results, key = { it.agentId }) { person ->
+                                SearchResultCard(
+                                    title = person.fullName,
+                                    subtitle = if (person.online) "Online" else "Offline / Hidden",
+                                    actionLabel = "Profile",
+                                    onAction = { profileTarget = person.agentId to person.fullName },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                GridSearchTab.EVENTS -> {
+                    val eventsState = resolveGridSearchLoadState(searchState, GridSearchTab.EVENTS, searchState.events)
+                    LinkpointAsyncStateContainer(
+                        state = eventsState,
+                        modifier = Modifier.fillMaxSize(),
+                        loadingLabel = "Searching ${tab.label.lowercase()}…",
+                        loadingLayout = LinkpointLoadingLayout.Block,
+                        idleContent = { EmptySearchHint("Search live & upcoming grid events.") },
+                        emptyMessage = noResultsMsg,
+                        timeoutMessage = timedOutMsg,
+                        onRetry = { runSearch(GridSearchTab.EVENTS) },
+                        testTagPrefix = "grid_search_events",
+                    ) { results ->
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(results, key = { it.eventId }) { ev ->
+                                val openEventInspector: () -> Unit = {
+                                    scope.launch {
+                                        loadingLabel = "Loading event details…"
+                                        statusMessage = null
+                                        statusIsError = true
+                                        runCatching { host.session.requestEventInfo(ev.eventId) }
+                                            .onSuccess { info ->
+                                                if (info != null) {
+                                                    selectedEvent = info to ev.ownerId
+                                                } else {
+                                                    statusMessage = "Event details unavailable for ${ev.name}"
+                                                }
+                                            }
+                                            .onFailure {
+                                                statusMessage = it.message ?: "Failed to load details for ${ev.name}"
+                                            }
+                                        loadingLabel = null
+                                    }
+                                }
+                                SearchResultCard(
+                                    title = ev.name,
+                                    subtitle = ev.date.ifBlank { "Scheduled event #${ev.eventId}" },
+                                    actionLabel = "Details",
+                                    onAction = openEventInspector,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                GridSearchTab.GROUPS -> {
+                    val groupsState = resolveGridSearchLoadState(searchState, GridSearchTab.GROUPS, searchState.groups)
+                    LinkpointAsyncStateContainer(
+                        state = groupsState,
+                        modifier = Modifier.fillMaxSize(),
+                        loadingLabel = "Searching ${tab.label.lowercase()}…",
+                        loadingLayout = LinkpointLoadingLayout.Block,
+                        idleContent = { EmptySearchHint("Search communities and groups across the grid.") },
+                        emptyMessage = noResultsMsg,
+                        timeoutMessage = timedOutMsg,
+                        onRetry = { runSearch(GridSearchTab.GROUPS) },
+                        testTagPrefix = "grid_search_groups",
+                    ) { results ->
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(results, key = { it.groupId }) { g ->
+                                val isMember = myGroups.any { it.id == g.groupId }
+                                val openGroupInspector: () -> Unit = {
+                                    scope.launch {
+                                        loadingLabel = "Loading group profile…"
+                                        statusMessage = null
+                                        statusIsError = true
+                                        confirmJoinFeeGroupId = null
+                                        runCatching { host.session.requestGroupProfileAsync(g.groupId) }
+                                            .onSuccess { profile ->
+                                                if (profile != null) {
+                                                    selectedGroup = profile
+                                                } else {
+                                                    statusMessage = "Group profile unavailable for ${g.groupName}"
+                                                }
+                                            }
+                                            .onFailure {
+                                                statusMessage = it.message ?: "Failed to load profile for ${g.groupName}"
+                                            }
+                                        loadingLabel = null
+                                    }
+                                }
+                                SearchResultCard(
+                                    title = g.groupName,
+                                    subtitle = buildString {
+                                        append("${g.members} members")
+                                        if (isMember) append(" · Member")
+                                    },
+                                    actionLabel = "Details",
+                                    onAction = openGroupInspector,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                GridSearchTab.CLASSIFIEDS -> {
+                    val classifiedsState = resolveGridSearchLoadState(
+                        searchState,
+                        GridSearchTab.CLASSIFIEDS,
+                        searchState.classifieds,
+                    )
+                    LinkpointAsyncStateContainer(
+                        state = classifiedsState,
+                        modifier = Modifier.fillMaxSize(),
+                        loadingLabel = "Searching ${tab.label.lowercase()}…",
+                        loadingLayout = LinkpointLoadingLayout.Block,
+                        idleContent = { EmptySearchHint("Search grid classifieds.") },
+                        emptyMessage = noResultsMsg,
+                        timeoutMessage = timedOutMsg,
+                        onRetry = { runSearch(GridSearchTab.CLASSIFIEDS) },
+                        testTagPrefix = "grid_search_classifieds",
+                    ) { results ->
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(results, key = { it.classifiedId }) { c ->
+                                SearchResultCard(
+                                    title = c.name,
+                                    subtitle = "Listing fee: L$${c.priceForListing}",
+                                    actionLabel = "Details",
+                                    onAction = {
+                                        scope.launch {
+                                            loadingLabel = "Loading classified details…"
+                                            statusMessage = null
+                                            statusIsError = true
+                                            runCatching { host.session.requestClassifiedDetail(c.classifiedId) }
+                                                .onSuccess { detail ->
+                                                    if (detail != null) {
+                                                        selectedClassified = detail
+                                                    } else {
+                                                        statusMessage = "Classified details unavailable"
+                                                    }
+                                                }
+                                                .onFailure {
+                                                    statusMessage = it.message ?: "Failed to load classified details"
+                                                }
+                                            loadingLabel = null
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 }

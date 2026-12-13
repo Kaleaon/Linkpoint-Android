@@ -1860,6 +1860,8 @@ data class GridSearchState(
     val tab: GridSearchTab = GridSearchTab.PLACES,
     val query: String = "",
     val searching: Boolean = false,
+    val hasSearched: Boolean = false,
+    val timedOut: Boolean = false,
     val places: List<DirPlaceResult> = emptyList(),
     val events: List<DirEventResult> = emptyList(),
     val groups: List<DirGroupResult> = emptyList(),

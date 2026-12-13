@@ -119,6 +119,7 @@ import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.tools.Ics
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -190,6 +191,7 @@ fun InventoryScreen(host: ViewerHost) {
     var activeSheetTarget by remember { mutableStateOf<InventoryTarget?>(null) }
     var sharingTarget by remember { mutableStateOf<InventoryTarget?>(null) }
     var propertiesItem by remember { mutableStateOf<InventoryItem?>(null) }
+    var propertiesFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     var createFolderParentId by remember { mutableStateOf<UUID?>(null) }
     var newFolderName by remember { mutableStateOf("") }
     var renamingTarget by remember { mutableStateOf<InventoryTarget?>(null) }
@@ -1392,6 +1394,7 @@ fun InventoryScreen(host: ViewerHost) {
                 attachPickerItem = item
             },
             onOutfitNotice = { message -> outfitNotice = message },
+            onOutfitError = { message -> error = message },
             onUnpackBox = { item ->
                 activeSheetTarget = null
                 host.unpackBoxItem(item)
@@ -1430,6 +1433,7 @@ fun InventoryScreen(host: ViewerHost) {
             },
             onProperties = { item ->
                 activeSheetTarget = null
+                propertiesFeedback = AsyncActionFeedback.Idle
                 propertiesItem = item
             },
             onCreateLink = { item ->
@@ -1523,17 +1527,24 @@ fun InventoryScreen(host: ViewerHost) {
             inv = inv,
             host = host,
             saving = mutationBusy,
-            onDismiss = { propertiesItem = null },
+            actionFeedback = propertiesFeedback,
+            onDismissFeedback = { propertiesFeedback = AsyncActionFeedback.Idle },
+            onDismiss = {
+                propertiesItem = null
+                propertiesFeedback = AsyncActionFeedback.Idle
+            },
             onSave = { update ->
+                propertiesFeedback = AsyncActionFeedback.Idle
                 runMutation("save item properties") {
                     try {
                         host.session.updateInventoryItemPropertiesAsync(latestItem.id, update)
                         propertiesItem = null
+                        propertiesFeedback = AsyncActionFeedback.Idle
                         outfitNotice = savedMsg
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        error = e.message ?: saveFailedMsg
+                        propertiesFeedback = AsyncActionFeedback.Error(e.message ?: saveFailedMsg)
                     }
                 }
             },
@@ -2769,6 +2780,7 @@ private fun InventoryActionBottomSheet(
     onWearFolderOutfit: (InventoryFolder, Boolean) -> Unit,
     onOpenAttachmentPicker: (InventoryItem) -> Unit,
     onOutfitNotice: (String) -> Unit,
+    onOutfitError: (String) -> Unit,
     onUnpackBox: (InventoryItem) -> Unit,
     onRezItem: (InventoryItem) -> Unit,
     onAddAnimationToAo: (InventoryItem) -> Unit,
@@ -3019,6 +3031,7 @@ private fun InventoryActionBottomSheet(
                         InventoryActionLogic.ASSET_OBJECT,
                         InventoryActionLogic.ASSET_MESH,
                         -> {
+                            val attachFailedMsg = stringResource(R.string.inventory_attach_failed, item.name)
                             SafeListItem(
                                 headlineContent = {
                                     Text(
@@ -3058,6 +3071,8 @@ private fun InventoryActionBottomSheet(
                                         onDismiss()
                                         if (host.session.attachInventoryItem(item, attachmentPt = 0, add = true)) {
                                             onOutfitNotice("Added ${item.name}.")
+                                        } else {
+                                            onOutfitError(attachFailedMsg)
                                         }
                                     }
                                     .testTag("inventory_sheet_add_attachment"),
@@ -3072,6 +3087,8 @@ private fun InventoryActionBottomSheet(
                                         onDismiss()
                                         if (host.session.attachInventoryItem(item, attachmentPt = 0, add = false)) {
                                             onOutfitNotice("Attached ${item.name}.")
+                                        } else {
+                                            onOutfitError(attachFailedMsg)
                                         }
                                     }
                                     .testTag("inventory_sheet_wear_attachment"),
@@ -3120,6 +3137,8 @@ private fun InventoryActionBottomSheet(
                                             if (host.session.attachInventoryItem(item, slotId, add = stackSlotAttachment)) {
                                                 val verb = if (stackSlotAttachment) "Added" else "Attached"
                                                 onOutfitNotice("$verb ${item.name} to $slotName.")
+                                            } else {
+                                                onOutfitError(attachFailedMsg)
                                             }
                                         },
                                         label = { Text(slotName) },
@@ -3234,6 +3253,7 @@ private fun InventoryActionBottomSheet(
                             }
                             if (wornEntry != null) {
                                 val isMandatory = wornEntry.isMandatoryBodyPart
+                                val takeOffFailedMsg = stringResource(R.string.inventory_takeoff_failed, item.name)
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_take_off)) },
                                     supportingContent = if (isMandatory) {
@@ -3258,6 +3278,8 @@ private fun InventoryActionBottomSheet(
                                             onDismiss()
                                             if (host.session.takeOffWearableItem(wornEntry.itemId)) {
                                                 onOutfitNotice("Took off ${item.name}.")
+                                            } else {
+                                                onOutfitError(takeOffFailedMsg)
                                             }
                                         }
                                         .testTag("inventory_sheet_takeoff_item"),

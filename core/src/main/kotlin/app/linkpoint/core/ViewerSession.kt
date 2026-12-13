@@ -4011,19 +4011,31 @@ class ViewerSession(
 
             is Incoming.DirPlacesReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
                 _gridSearch.update { st ->
-                    st.copy(searching = false, places = (st.places + m.results).distinctBy { it.parcelId })
+                    st.copy(
+                        searching = false,
+                        timedOut = false,
+                        places = (st.places + m.results).distinctBy { it.parcelId },
+                    )
                 }
             }
 
             is Incoming.DirPeopleReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
                 _gridSearch.update { st ->
-                    st.copy(searching = false, people = (st.people + m.results).distinctBy { it.agentId })
+                    st.copy(
+                        searching = false,
+                        timedOut = false,
+                        people = (st.people + m.results).distinctBy { it.agentId },
+                    )
                 }
             }
 
             is Incoming.DirEventsReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
                 _gridSearch.update { st ->
-                    st.copy(searching = false, events = (st.events + m.results).distinctBy { it.eventId })
+                    st.copy(
+                        searching = false,
+                        timedOut = false,
+                        events = (st.events + m.results).distinctBy { it.eventId },
+                    )
                 }
             }
 
@@ -4031,13 +4043,21 @@ class ViewerSession(
                 val updates = m.results.filter { it.groupName.isNotBlank() }.associate { it.groupId to it.groupName }
                 if (updates.isNotEmpty()) applyGroupNames(updates)
                 _gridSearch.update { st ->
-                    st.copy(searching = false, groups = (st.groups + m.results).distinctBy { it.groupId })
+                    st.copy(
+                        searching = false,
+                        timedOut = false,
+                        groups = (st.groups + m.results).distinctBy { it.groupId },
+                    )
                 }
             }
 
             is Incoming.DirClassifiedReply -> if (activeSearchQueryId == null || m.queryId == activeSearchQueryId) {
                 _gridSearch.update { st ->
-                    st.copy(searching = false, classifieds = (st.classifieds + m.results).distinctBy { it.classifiedId })
+                    st.copy(
+                        searching = false,
+                        timedOut = false,
+                        classifieds = (st.classifieds + m.results).distinctBy { it.classifiedId },
+                    )
                 }
             }
 
@@ -5426,6 +5446,8 @@ class ViewerSession(
 
     // ---- Grid Directory Search -----------------------------------------------------------------
 
+    internal var gridSearchTimeoutMs: Long = 8_000L
+
     fun searchDirectory(tab: GridSearchTab, query: String) {
         requireConnected()
         val q = query.trim()
@@ -5436,6 +5458,8 @@ class ViewerSession(
             tab = tab,
             query = q,
             searching = true,
+            hasSearched = true,
+            timedOut = false,
         )
         val c = circuit!!
         when (tab) {
@@ -5446,9 +5470,9 @@ class ViewerSession(
             GridSearchTab.CLASSIFIEDS -> c.send(Messages.dirClassifiedQuery(agentId, sessionId, qid, q))
         }
         scope.launch {
-            delay(8_000)
+            delay(gridSearchTimeoutMs)
             if (activeSearchQueryId == qid && _gridSearch.value.searching) {
-                _gridSearch.update { it.copy(searching = false) }
+                _gridSearch.update { it.copy(searching = false, timedOut = true) }
             }
         }
     }

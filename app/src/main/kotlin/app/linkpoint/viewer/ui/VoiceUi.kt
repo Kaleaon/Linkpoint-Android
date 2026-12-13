@@ -69,6 +69,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AsyncActionFeedback
+import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -827,6 +829,9 @@ fun VoiceControlsSheet(
 
         // Spatial-only Moderation controls (strictly hidden during multiagent calls and for non-moderators)
         if (canModerateSpatial && isSpatialChannel) {
+            var moderationFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
+            val muteAllFailedMsg = stringResource(R.string.voice_moderation_mute_all_failed)
+            val unmuteAllFailedMsg = stringResource(R.string.voice_moderation_unmute_all_failed)
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
             ThemedSectionTitle(stringResource(R.string.social_voice_moderation_title))
             Row(
@@ -840,12 +845,14 @@ fun VoiceControlsSheet(
                     icon = Icons.Filled.MicOff,
                     accent = cs.error,
                     onClick = {
+                        moderationFeedback = AsyncActionFeedback.Idle
                         scope.launch {
                             try {
                                 voice.moderateMuteAll()
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {
+                                moderationFeedback = AsyncActionFeedback.Error(muteAllFailedMsg)
                             }
                         }
                     },
@@ -857,12 +864,14 @@ fun VoiceControlsSheet(
                     label = stringResource(R.string.social_voice_moderation_unmute_all),
                     icon = Icons.Filled.Mic,
                     onClick = {
+                        moderationFeedback = AsyncActionFeedback.Idle
                         scope.launch {
                             try {
                                 voice.moderateUnmuteAll()
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {
+                                moderationFeedback = AsyncActionFeedback.Error(unmuteAllFailedMsg)
                             }
                         }
                     },
@@ -871,6 +880,11 @@ fun VoiceControlsSheet(
                         .testTag("voice_moderate_unmute_all"),
                 )
             }
+            LinkpointInlineStatusBanner(
+                feedback = moderationFeedback,
+                onDismiss = { moderationFeedback = AsyncActionFeedback.Idle },
+                testTag = "voice_moderation_feedback_banner",
+            )
         }
 
         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
