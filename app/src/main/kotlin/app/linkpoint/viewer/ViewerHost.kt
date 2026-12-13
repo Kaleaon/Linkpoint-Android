@@ -66,6 +66,10 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.core.scene.AnimFetcher
+import app.linkpoint.core.scene.AssetBlacklistEntry
+import app.linkpoint.core.scene.AssetBlacklistSnapshot
+import app.linkpoint.core.scene.AssetBlacklistStore
+import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
@@ -872,6 +876,15 @@ class ViewerHost(
     /** Per-avatar JellyDoll / Always-Render overrides (persisted in [Prefs], LRU-bounded to 500). */
     val avatarOverrides = MutableStateFlow<Map<UUID, AvatarRenderOverride>>(prefs.loadAvatarOverrides())
 
+    /**
+     * Client-side Asset Blacklist store tracking session-only temporary derenders and
+     * per-account/grid persisted permanent blacklist entries.
+     */
+    val assetBlacklistStore = AssetBlacklistStore(initialPermanent = prefs.loadAssetBlacklist(activeAccountKey()))
+
+    /** Reactive Asset Blacklist snapshot observed by Filament/GLES renderers and AssetBlacklistScreen. */
+    val assetBlacklist: StateFlow<AssetBlacklistSnapshot> = assetBlacklistStore.state
+
     /** OpenXR-ready stereoscopic side-by-side preview toggle. */
     val stereoPreviewEnabled = MutableStateFlow(prefs.stereoPreviewEnabled)
 
@@ -1411,8 +1424,18 @@ class ViewerHost(
             }
         }
         backgroundNotifications.start()
-        startBackgroundMessageNotifications()
+        startGroupNoticeChatLogging()
         bindForegroundLifecycle(scope, appInForeground, session)
+        scope.launch {
+            var lastRegionHandle: Long? = null
+            session.region.collect { region ->
+                val handle = region?.handle
+                if (handle != null && lastRegionHandle != null && handle != lastRegionHandle) {
+                    assetBlacklistStore.clearTemporary()
+                }
+                lastRegionHandle = handle
+            }
+        }
         scope.launch {
             session.state.collect { st ->
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
@@ -1447,6 +1470,11 @@ class ViewerHost(
                         )
                     }
                     aoProfile.value = prefs.loadAoProfile(activeAccountKey())
+                    assetBlacklistStore.loadPermanent(
+                        entries = prefs.loadAssetBlacklist(activeAccountKey()),
+                        clearTemporary = true,
+                        selfAvatarId = session.selfId,
+                    )
                     evaluateAoNow()
                     syncForegroundService()
                 }
@@ -1490,6 +1518,7 @@ class ViewerHost(
                     peopleHubTab.value = null
                     notificationDrawerOpen.value = false
                     placesDrawerOpen.value = false
+                    assetBlacklistStore.clearTemporary()
                     pendingMapRegionQuery.value = null
                     notificationPresentation.reset()
                     backgroundNotifications.cancelAllBackgroundNotifications()
@@ -2457,52 +2486,50 @@ class ViewerHost(
 
     /** Routes a tapped background notification deep link to the target chat thread or drawer. */
     fun handleNotificationDeepLink(deepLink: NotificationDeepLink) {
-        when (deepLink.destination) {
-            NotificationDestination.PRIVATE_IM -> {
-                val targetId = deepLink.targetId
-                if (targetId != null) {
-                    val label = deepLink.displayName?.takeIf { it.isNotBlank() }
-                        ?: session.knownName(targetId)
-                        ?: "Resident"
-                    imTarget.value = targetId to label
-                    backgroundNotifications.clearPrivateIm(targetId)
-                } else {
-                    requestAppNavigation(tab = "CHAT")
+        applyNotificationDeepLink(
+            deepLink = deepLink,
+            knownName = session::knownName,
+            knownGroupName = { gid -> session.groups.value.firstOrNull { it.id == gid }?.name },
+            openPrivateIm = { targetId, label ->
+                imTarget.value = targetId to label
+                backgroundNotifications.clearPrivateIm(targetId)
+            },
+            openGroupChat = { groupId, label, showNotices ->
+                if (showNotices) {
+                    groupNoticeTarget.value = groupId
                 }
-            }
-
-            NotificationDestination.GROUP_CHAT -> {
-                val groupId = deepLink.targetId
-                if (groupId != null) {
-                    val label = deepLink.displayName?.takeIf { it.isNotBlank() }
-                        ?: session.groups.value.firstOrNull { it.id == groupId }?.name
-                        ?: "Group"
-                    if (deepLink.showNotices) {
-                        groupNoticeTarget.value = groupId
-                    }
-                    groupTarget.value = groupId to label
-                    backgroundNotifications.clearGroupChat(groupId)
-                } else {
-                    requestAppNavigation(tab = "CHAT")
-                }
-            }
-
-            NotificationDestination.LOCAL_CHAT -> {
+                groupTarget.value = groupId to label
+                backgroundNotifications.clearGroupChat(groupId)
+            },
+            openLocalChat = {
+                chatTabTarget.value = (++chatNavSeq) to 0
                 requestAppNavigation(tab = "CHAT")
                 backgroundNotifications.clearLocalChat()
-            }
+            },
+            openChatTab = { requestAppNavigation(tab = "CHAT") },
+            openWorldAlerts = { openNotificationDrawer() },
+        )
+        if (deepLink.reconnect) {
+            when (session.state.value) {
+                ConnectionState.RECONNECTING -> retryActiveRecovery()
 
-            NotificationDestination.WORLD_ALERTS -> {
-                openNotificationDrawer()
+                ConnectionState.DISCONNECTED -> {
+                    userWantsConnected = true
+                    autoReconnectController.resetIfExhausted()
+                    scheduleAutoReconnect()
+                }
+
+                else -> Unit
             }
         }
     }
 
     /**
-     * Observes incoming group notices for chat-log persistence and background group-notice
-     * notifications via [backgroundNotifications].
+     * Persists incoming group notices to the chat log store (always active when chat logging is
+     * enabled, regardless of foreground or Do Not Disturb state) and forwards them to
+     * [backgroundNotifications].
      */
-    private fun startBackgroundMessageNotifications() {
+    private fun startGroupNoticeChatLogging() {
         scope.launch {
             val seenNoticeIds = HashSet<UUID>()
             var firstEmission = true
@@ -2572,6 +2599,7 @@ class ViewerHost(
             parcelInspectorState.value = null
             notificationDrawerOpen.value = false
             placesDrawerOpen.value = false
+            assetBlacklistStore.clearTemporary()
             pendingMapRegionQuery.value = null
             notificationPresentation.reset()
             VoiceCallNotifications.dismissIncomingCall(app)
@@ -3054,6 +3082,64 @@ class ViewerHost(
         }
         prefs.saveAvatarOverrides(updated)
     }
+
+    /** Temporarily derender an object, avatar, texture, or sound until logout or region change. */
+    fun derenderTemporary(
+        id: UUID,
+        name: String,
+        type: AssetBlacklistType = AssetBlacklistType.OBJECT,
+    ): Boolean {
+        val selfId = session.selfId
+        if (!AssetBlacklistStore.isValidTarget(id, selfId)) return false
+        val regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName ?: "—"
+        return assetBlacklistStore.addTemporary(
+            entry = AssetBlacklistEntry(
+                id = id,
+                name = name.trim(),
+                type = type,
+                regionName = regionName,
+                timestampMs = System.currentTimeMillis(),
+            ),
+            selfAvatarId = selfId,
+        )
+    }
+
+    /** Permanently blacklist an object, avatar, texture, or sound and persist it for the active account/grid. */
+    fun derenderPermanent(
+        id: UUID,
+        name: String,
+        type: AssetBlacklistType = AssetBlacklistType.OBJECT,
+    ): Boolean {
+        val selfId = session.selfId
+        if (!AssetBlacklistStore.isValidTarget(id, selfId)) return false
+        val regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName ?: "—"
+        val added = assetBlacklistStore.addPermanent(
+            entry = AssetBlacklistEntry(
+                id = id,
+                name = name.trim(),
+                type = type,
+                regionName = regionName,
+                timestampMs = System.currentTimeMillis(),
+            ),
+            selfAvatarId = selfId,
+        )
+        if (added) {
+            prefs.saveAssetBlacklist(activeAccountKey(), assetBlacklistStore.state.value.permanentEntries)
+        }
+        return added
+    }
+
+    /** Remove an entry from either temporary or permanent blacklist so it restores on the next render frame. */
+    fun removeFromAssetBlacklist(id: UUID): Boolean {
+        val removed = assetBlacklistStore.remove(id)
+        if (removed) {
+            prefs.saveAssetBlacklist(activeAccountKey(), assetBlacklistStore.state.value.permanentEntries)
+        }
+        return removed
+    }
+
+    /** Clear all temporary session-only derenders immediately. */
+    fun clearTemporaryDerenders(): Boolean = assetBlacklistStore.clearTemporary()
 
     fun setStereoPreviewEnabled(on: Boolean) {
         prefs.stereoPreviewEnabled = on
@@ -4822,6 +4908,56 @@ internal fun closeNotificationDrawerIfOpen(
     if (!drawerOpen.compareAndSet(expect = true, update = false)) return false
     onClosed()
     return true
+}
+
+/**
+ * Pure-Kotlin deep-link routing helper used by [ViewerHost.handleNotificationDeepLink], extracted
+ * so JVM unit tests can verify exact target routing for Private IMs, Group Chat, Group Notices,
+ * Local Chat, and World Alerts.
+ */
+internal fun applyNotificationDeepLink(
+    deepLink: NotificationDeepLink,
+    knownName: (UUID) -> String?,
+    knownGroupName: (UUID) -> String?,
+    openPrivateIm: (targetId: UUID, label: String) -> Unit,
+    openGroupChat: (groupId: UUID, label: String, showNotices: Boolean) -> Unit,
+    openLocalChat: () -> Unit,
+    openChatTab: () -> Unit,
+    openWorldAlerts: () -> Unit,
+) {
+    when (deepLink.destination) {
+        NotificationDestination.PRIVATE_IM -> {
+            val targetId = deepLink.targetId
+            if (targetId != null) {
+                val label = deepLink.displayName?.takeIf { it.isNotBlank() }
+                    ?: knownName(targetId)
+                    ?: "Resident"
+                openPrivateIm(targetId, label)
+            } else {
+                openChatTab()
+            }
+        }
+
+        NotificationDestination.GROUP_CHAT -> {
+            val groupId = deepLink.targetId
+            if (groupId != null) {
+                val label = deepLink.displayName?.takeIf { it.isNotBlank() }
+                    ?: knownGroupName(groupId)
+                    ?: "Group"
+                openGroupChat(groupId, label, deepLink.showNotices)
+            } else {
+                openChatTab()
+            }
+        }
+
+        NotificationDestination.LOCAL_CHAT -> {
+            openLocalChat()
+        }
+
+        NotificationDestination.WORLD_ALERTS -> {
+            openWorldAlerts()
+        }
+    }
 }
 
 /**

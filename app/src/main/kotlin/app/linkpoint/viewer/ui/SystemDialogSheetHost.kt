@@ -47,6 +47,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -411,6 +413,13 @@ private fun SystemDialogSheetContainer(
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
+    val density = LocalDensity.current
+    val windowHeightDp = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val maxSheetHeight = if (windowHeightDp > 0.dp) {
+        (windowHeightDp * 0.65f).coerceAtLeast(240.dp)
+    } else {
+        480.dp
+    }
     val accent = if (isUrgent) cs.primary else cs.secondary
     val cornerRadius = layout.cornerLarge
     val sheetShape = RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius)
@@ -431,7 +440,7 @@ private fun SystemDialogSheetContainer(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 420.dp)
+                .heightIn(max = maxSheetHeight)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 14.dp)
                 .testTag(sheetTestTag),

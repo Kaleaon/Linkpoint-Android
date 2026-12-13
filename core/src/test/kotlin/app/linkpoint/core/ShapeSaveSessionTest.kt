@@ -15,9 +15,9 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.UdpAssetUploader
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import app.linkpoint.core.scene.LLWearableCodec
-import app.linkpoint.core.scene.LLWearablePermissions
+import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.core.scene.WearablePermissions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -106,7 +106,7 @@ class ShapeSaveSessionTest {
 
     private fun buildHttp(
         includeUpdateCap: Boolean,
-        shapeOwnerMask: Long = LLWearablePermissions.PERM_ALL,
+        shapeOwnerMask: Long = WearablePermissions.PERM_ALL,
         calls: MutableList<HttpCall>,
         createdShapeItems: MutableList<Map<String, Any?>> = mutableListOf(),
     ): Http = object : Http {
@@ -338,7 +338,7 @@ class ShapeSaveSessionTest {
                 // Verify ViewerAsset fetch & UDP AssetUploadRequest payload
                 assertTrue(calls.any { it.url.contains("bodypart_id=$shapeAssetId") })
                 assertNotNull("Expected UDP AssetUploadRequest payload", uploadedBytes)
-                val uploadedWearable = LLWearableCodec.parse(uploadedBytes!!)
+                val uploadedWearable = LLWearable.parse(uploadedBytes!!)
                 assertEquals(22, uploadedWearable.version)
                 assertEquals(0.37f, uploadedWearable.parameters[8888]!!, 0.001f)
                 assertEquals(VisualParams.normalizedToWearableFloat(eggHead, 0.80f), uploadedWearable.parameters[646]!!, 0.02f)
@@ -413,7 +413,7 @@ class ShapeSaveSessionTest {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val noModMask = LLWearablePermissions.PERM_COPY or LLWearablePermissions.PERM_TRANSFER
+            val noModMask = WearablePermissions.PERM_COPY or WearablePermissions.PERM_TRANSFER
             val session = ViewerSession(
                 buildHttp(includeUpdateCap = true, shapeOwnerMask = noModMask, calls = calls),
                 scope,
@@ -459,6 +459,7 @@ class ShapeSaveSessionTest {
                 eventually { session.wornWearables.value[WearableType.SHAPE]?.lastOrNull() }
 
                 var derivedAssetId: UUID? = null
+                var uploadedBytes: ByteArray? = null
                 val responder = scope.launch {
                     eventually { sim.received.firstOrNull { it == Msg.CreateInventoryItem } }
                     createdItems += mapOf<String, Any?>(
@@ -475,20 +476,61 @@ class ShapeSaveSessionTest {
                     val r = WireReader(req.second)
                     val txId = r.uuid()
                     val assetType = r.u8()
+                    r.bool()
+                    r.bool()
+                    val inlineData = r.bin2()
                     val expectedAsset = UdpAssetUploader.deriveAssetId(txId, secureId)
                     derivedAssetId = expectedAsset
+                    uploadedBytes = if (inlineData.isNotEmpty()) {
+                        inlineData
+                    } else {
+                        val xferId = 5002L
+                        sim.inject(
+                            Messages.requestXfer(
+                                xferId = xferId,
+                                filename = "",
+                                filePath = 0,
+                                deleteOnCompletion = false,
+                                useBigPackets = false,
+                                vFileId = expectedAsset,
+                                vFileType = assetType,
+                            ),
+                        )
+                        val out = java.io.ByteArrayOutputStream()
+                        var nextPkt = 0
+                        while (true) {
+                            val pkt = eventually {
+                                sim.packets.asSequence()
+                                    .filter { it.first == Msg.SendXferPacket }
+                                    .map { Messages.parse(Msg.SendXferPacket, it.second) as app.linkpoint.core.net.Incoming.SendXferPacket }
+                                    .firstOrNull { it.xferId == xferId && it.packetNum == nextPkt }
+                            }
+                            if (pkt.packetNum == 0) out.write(pkt.data, 4, pkt.data.size - 4) else out.write(pkt.data)
+                            sim.inject(Messages.confirmXferPacket(xferId, pkt.packetNum.toLong()))
+                            if (pkt.isLastPacket) break
+                            nextPkt++
+                        }
+                        out.toByteArray()
+                    }
                     val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
                 }
 
                 val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
-                val params = VisualParams.writeSlider(VisualParams.defaultParams(), heightSpec, 0.90f)
+                val shoulderSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_SHOULDER_WIDTH }
+                var params = VisualParams.writeSlider(VisualParams.defaultParams(), heightSpec, 0.90f)
+                params = VisualParams.writeSlider(params, shoulderSpec, 0.10f)
                 val result = session.saveWornShapeAs("Tall Cyber Shape", params)
                 responder.join()
                 assertTrue("Expected Success, got $result", result is ShapeSaveResult.Success)
                 val ok = result as ShapeSaveResult.Success
                 assertEquals(newShapeItemId, ok.item.id)
                 assertEquals(derivedAssetId, ok.assetId)
+
+                assertNotNull("Expected UDP AssetUploadRequest payload for Save As", uploadedBytes)
+                val uploadedWearable = LLWearable.parse(uploadedBytes!!)
+                assertEquals(VisualParams.normalizedToWearableFloat(heightSpec, 0.90f), uploadedWearable.parameters[33]!!, 0.03f)
+                assertEquals(VisualParams.normalizedToWearableFloat(shoulderSpec, 0.10f), uploadedWearable.parameters[36]!!, 0.03f)
 
                 // Verify new shape is worn, transmitted, and COF old link replaced with new link
                 assertEquals(newShapeItemId, session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId)
