@@ -5,6 +5,7 @@ Automated live tests against a REAL OpenSim, no manual steps.
     python3 tools/opensim/live.py                  # generated OAR: login, terrain, prims, mesh, sculpt, textures, particles
     python3 tools/opensim/live.py --include-probes # also run experimental simulator probes (e.g. MaterialIdsOpenSimLiveTest)
     python3 tools/opensim/live.py --big            # also downloads (cached) and loads a real-world OAR, then runs the big-content test
+    python3 tools/opensim/live.py --prepare-big-oar # download/verify the big real-world OAR and generate its .ids sidecar, then exit
     python3 tools/opensim/live.py --keep           # leave OpenSim running afterwards (default port 9002), for poking at it
     python3 tools/opensim/live.py --oar PATH       # additionally load your own OAR (.oar / .tgz) and run the big-content test on it
 
@@ -31,6 +32,7 @@ DIST_SHA256 = os.environ.get(
 )
 DEFAULT_BIG_OAR = "https://www.outworldz.com/cgi/sculpt-save.plx?File=/Sculpts/cgi/files/OAR-Furniture_Vault(1X1).tgz"
 DEFAULT_BIG_OAR_SHA256 = "497ff7cba7e5e2db0e40195ab0a80e5488839948848e6a6f32c8f4e618643b88"
+BIG_OAR_FILENAME = "OAR-Furniture_Vault(1X1).tgz"
 BIG_OAR = os.environ.get("OPENSIM_BIG_OAR_URL", DEFAULT_BIG_OAR)
 BIG_OAR_SHA256 = os.environ.get(
     "OPENSIM_BIG_OAR_SHA256",
@@ -96,6 +98,9 @@ def download(url, dest, expected_sha256):
             sys.exit(f"SHA-256 mismatch for {dest} ({url}): expected {expected}, got {actual}")
         log(f"verified SHA-256 ({actual[:12]}...) for {os.path.basename(dest)}")
         os.replace(tmp, dest)
+        ids_path = dest + ".ids"
+        if os.path.exists(ids_path):
+            os.remove(ids_path)
     except BaseException:
         if os.path.exists(tmp):
             try:
@@ -335,25 +340,45 @@ class OpenSim:
 def gradle(*args, env=None):
     return subprocess.call([os.path.join(ROOT, "gradlew"), "--no-daemon", "-Plinkpoint.jvmOnly=true", *args], cwd=ROOT, env=dict(os.environ, **(env or {})))
 
-def oar_asset_ids(path):
+def oar_asset_ids(path, verified=False):
     """Ids of assets a .tgz/.oar actually contains (archives often omit assets they reference); cached next to the file."""
     out = path + ".ids"
-    if os.path.exists(out) and os.path.getmtime(out) < os.path.getmtime(path):
-        os.remove(out)
+    if os.path.exists(out):
+        if os.path.getsize(out) == 0:
+            os.remove(out)
+        elif not verified and os.path.getmtime(out) < os.path.getmtime(path):
+            os.remove(out)
     if not os.path.exists(out):
         log("indexing archive assets (once)"); ids = set()
         with tarfile.open(path, "r:gz") as t:
             for m in t:
                 if m.name.startswith("assets/"): ids.add(os.path.basename(m.name).split("_")[0])
-        with open(out, "w", encoding="utf-8") as f:
-            f.write("\n".join(sorted(ids)))
+        tmp = out + ".part"
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write("\n".join(sorted(ids)))
+            os.replace(tmp, out)
+        except BaseException:
+            if os.path.exists(tmp):
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+            raise
     return out
+
+def prepare_big_oar(cache=None):
+    cache_dir = CACHE if cache is None else cache
+    oar_path = download(BIG_OAR, os.path.join(cache_dir, BIG_OAR_FILENAME), expected_sha256=BIG_OAR_SHA256)
+    ids_path = oar_asset_ids(oar_path, verified=True)
+    return oar_path, ids_path
 
 def build_arg_parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tests", action="append", help="Gradle --tests pattern to run; may be repeated (default: stable OpenSim live suites)")
     ap.add_argument("--include-probes", action="store_true", help="include experimental simulator probes (such as MaterialIdsOpenSimLiveTest) and set OPENSIM_PROBE_MATERIALS=1")
     ap.add_argument("--no-tests", action="store_true", help="only boot and populate OpenSim (implies --keep), for poking at it by hand")
+    ap.add_argument("--prepare-big-oar", action="store_true", help="download/verify the big real-world OAR and generate its .ids sidecar, then exit")
     ap.add_argument("--big", action="store_true")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--oar")
@@ -367,6 +392,10 @@ def build_arg_parser():
 
 def main(argv=None):
     a = build_arg_parser().parse_args(argv)
+    if a.prepare_big_oar:
+        oar_path, ids_path = prepare_big_oar()
+        log("prepared big OAR:", oar_path, "ids:", ids_path)
+        return 0
     validate_ports(a.login_port, a.udp_port, a.neighbour_udp_port)
     need("dotnet", ".NET 8 runtime, e.g. apt-get install -y dotnet-sdk-8.0"); need("java", "JDK 17+")
     if sys.platform.startswith("linux"):
@@ -395,11 +424,13 @@ def main(argv=None):
         sim.boot(); sim.load_oar(gen, merge=True)
         rc = 0 if a.no_tests else gradle(":core:test", "--rerun", *[x for t in selected_tests for x in ("--tests", t)], "-i", env=env)  # prints LIVE lines
         big = a.oar
+        big_verified = False
         if a.big and not big:
-            big = download(BIG_OAR, os.path.join(CACHE, "OAR-Furniture_Vault(1X1).tgz"), expected_sha256=BIG_OAR_SHA256)
+            big = download(BIG_OAR, os.path.join(CACHE, BIG_OAR_FILENAME), expected_sha256=BIG_OAR_SHA256)
+            big_verified = True
         if big and rc == 0:
             sim.load_oar(big, merge=False)
-            ids = oar_asset_ids(big) if big.endswith((".tgz", ".gz", ".oar")) else None
+            ids = oar_asset_ids(big, verified=big_verified) if big.endswith((".tgz", ".gz", ".oar")) else None
             e2 = dict(env, OPENSIM_BIG="1", MESHES=a.meshes, TEXTURES=a.textures, SCULPTS=a.sculpts, **({"OPENSIM_ASSET_IDS": ids} if ids else {}))
             rc = gradle(":core:test", "--rerun", "--tests", "app.linkpoint.core.OpenSimLiveTest.realWorldContentSummary", "-i", env=e2)
     finally:
