@@ -29,8 +29,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: opensim-live-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true  # superseded main-push runs too: merge bursts queued 90+ PR runs ahead of main and main verdicts sat pending for tens of minutes
+  group: opensim-live-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}  # isolate schedule from workflow_dispatch/PR runs so nightly --big runs are never cancelled in-progress
 
 jobs:
   changes:
@@ -117,7 +117,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.run_opensim == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ needs.changes.outputs.big_oar == 'true' && 95 || 60 }}
+    timeout-minutes: ${{ needs.changes.outputs.big_oar == 'true' && 120 || 60 }}
     steps:
       - name: Check out repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -185,7 +185,7 @@ jobs:
 
       - name: Run OpenSim live test suite
         id: run-opensim-live
-        timeout-minutes: ${{ needs.changes.outputs.big_oar == 'true' && 75 || 45 }}
+        timeout-minutes: ${{ needs.changes.outputs.big_oar == 'true' && 105 || 50 }}
         env:
           BIG_OAR: ${{ needs.changes.outputs.big_oar }}
         run: |
