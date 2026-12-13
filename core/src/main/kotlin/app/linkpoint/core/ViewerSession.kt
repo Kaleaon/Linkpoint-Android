@@ -4569,6 +4569,7 @@ class ViewerSession(
                     (listOf(notice) + list.filterNot { it.id == notice.id }).take(MAX_GROUP_NOTICES)
                 }
                 incrementUnreadNotice(parsed.groupId)
+                recordGroupNoticeNotification(notice)
             }
 
             ImDialog.LURE_USER -> {
@@ -4703,16 +4704,6 @@ class ViewerSession(
         _groupNotices.update { list ->
             (listOf(notice) + list.filterNot { it.id == notice.id }).take(MAX_GROUP_NOTICES)
         }
-        val entry = GroupNoticeMessage(
-            groupId = parsed.groupId,
-            subject = subject,
-            message = parsed.body,
-            fromName = m.fromName,
-            receivedAt = tsMs,
-        )
-        _receivedGroupNotices.update { (listOf(entry) + it).take(50) }
-        incrementUnreadNotice(parsed.groupId)
-        system("[Group Notice] ${m.fromName}: $subject")
     }
 
     /** Ask [toId] to be friends. The answer arrives later as a friendship accepted/declined message. */
@@ -5127,6 +5118,19 @@ class ViewerSession(
         _groupNotices.update { list ->
             list.map { n ->
                 if (updates.containsKey(n.groupId)) n.copy(groupName = updates.getValue(n.groupId)) else n
+            }
+        }
+        val groupUpdatesById = updates.mapKeys { it.key.toString() }
+        if (_notifications.value.any { it.kind == NotificationKind.GROUP_NOTICE && it.groupId in groupUpdatesById }) {
+            mutateNotifications { list ->
+                list.map { item ->
+                    val resolvedName = item.groupId?.let { groupUpdatesById[it] }
+                    if (item.kind == NotificationKind.GROUP_NOTICE && resolvedName != null) {
+                        item.copy(subtitle = formatGroupNoticeSubtitle(resolvedName, item.senderName.orEmpty()))
+                    } else {
+                        item
+                    }
+                }
             }
         }
     }
@@ -11840,6 +11844,41 @@ class ViewerSession(
         val offerSubtype: NotificationOfferSubtype,
     )
 
+    private fun formatGroupNoticeSubtitle(groupName: String, senderName: String): String {
+        val cleanGroup = groupName.trim().takeIf { it.isNotEmpty() && it != "—" }
+        val cleanSender = senderName.trim().takeIf { it.isNotEmpty() && it != "—" }
+        return buildString {
+            if (cleanGroup != null) append(cleanGroup)
+            if (cleanSender != null) {
+                if (isNotEmpty()) append(" · ")
+                append("From ")
+                append(cleanSender)
+            }
+        }
+    }
+
+    private fun recordGroupNoticeNotification(notice: GroupNotice) {
+        val record = NotificationRecord(
+            id = "group_notice_${notice.id}",
+            category = if (notice.hasAttachment) NotificationCategory.ACTIONABLE else NotificationCategory.ALERTS,
+            kind = NotificationKind.GROUP_NOTICE,
+            title = notice.subject.ifBlank { "Group Notice" },
+            subtitle = formatGroupNoticeSubtitle(notice.groupName, notice.senderName),
+            body = notice.body,
+            timestampMs = notice.timestampMs,
+            status = NotificationStatus.UNREAD,
+            senderName = notice.senderName.trim().takeIf { it.isNotEmpty() && it != "—" },
+            referenceId = notice.id.toString(),
+            sessionBound = false,
+            groupId = notice.groupId.takeIf { it != UUID(0, 0) }?.toString(),
+            hasAttachment = notice.hasAttachment,
+            attachmentName = notice.attachmentName,
+            attachmentTypeLabel = notice.attachmentTypeLabel,
+        )
+        addNotification(record)
+        _liveNotifications.tryEmit(record)
+    }
+
     private fun addNotification(record: NotificationRecord) {
         mutateNotifications { list ->
             (listOf(record) + list.filterNot { it.id == record.id }).take(NotificationCodec.MAX_HISTORY)
@@ -14250,6 +14289,11 @@ class ViewerSession(
         _groupNotices.update { list ->
             list.map { if (it.id == notice.id) it.copy(attachmentState = NoticeAttachmentState.ACCEPTED) else it }
         }
+        resolveNotificationsByReference(
+            referenceId = notice.id.toString(),
+            status = NotificationStatus.RESOLVED,
+            resolutionSummary = "Saved to Inventory",
+        )
     }
 
     /** Decline the inventory attachment on a received [GroupNotice] (`IM_GROUP_NOTICE_INVENTORY_DECLINED`, dialog = 34). */
@@ -14270,6 +14314,11 @@ class ViewerSession(
         _groupNotices.update { list ->
             list.map { if (it.id == notice.id) it.copy(attachmentState = NoticeAttachmentState.DECLINED) else it }
         }
+        resolveNotificationsByReference(
+            referenceId = notice.id.toString(),
+            status = NotificationStatus.RESOLVED,
+            resolutionSummary = "Declined",
+        )
     }
 
     private fun parseInventoryType(value: Any?, nameToType: (String) -> Int): Int = when (value) {

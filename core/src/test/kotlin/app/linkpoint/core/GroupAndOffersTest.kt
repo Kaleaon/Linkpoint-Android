@@ -1306,9 +1306,12 @@ class GroupAndOffersTest {
             assertEquals(3, notice.attachmentAssetType)
             assertEquals(NoticeAttachmentState.AVAILABLE, notice.attachmentState)
             assertTrue(
-                "Legacy receivedGroupNotices must remain populated for existing callers",
-                s.receivedGroupNotices.value.any { it.groupId == groupId && it.subject == "Archive Pack" },
+                "Legacy receivedGroupNotices must not be written for requested notices",
+                s.receivedGroupNotices.value.isEmpty(),
             )
+            assertEquals(0, s.unreadNoticeCount.value)
+            assertEquals(0, s.unreadNotificationCount.value)
+            assertTrue(s.notifications.value.isEmpty())
 
             s.acceptGroupNoticeAttachment(notice)
             val accepted = eventually { sim.imsReceived.firstOrNull { it.sessionId == historicalNoticeId } }

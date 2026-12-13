@@ -777,8 +777,8 @@ class ViewerHost(
     /** Pending `LoadURL` / `IM_GOTO_URL` notification awaiting user host confirmation in `LoadUrlCautionModal`. */
     val pendingWebLinkModal = notificationPresentation.pendingWebLinkModal
 
-    fun dismissAlertToast(id: String) {
-        notificationPresentation.dismissAlertToast(id)
+    fun dismissAlertToast(id: String, markRead: Boolean = true) {
+        notificationPresentation.dismissAlertToast(id, markRead = markRead)
     }
 
     fun acknowledgeModalAlert(id: String) {
