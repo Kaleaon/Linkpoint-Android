@@ -727,6 +727,7 @@ class LocalGridServer(
             Msg.AgentSit,
             Msg.MapBlockRequest,
             Msg.MapNameRequest,
+            Msg.MapItemRequest,
             Msg.LogoutRequest,
             -> {
                 val r = WireReader(body)
@@ -883,6 +884,18 @@ class LocalGridServer(
                 val query = r.str1().trim()
                 val matches = query.isNotEmpty() && REGION_NAME.contains(query, ignoreCase = true)
                 sendMapBlockReply(peer, flags, matches, sendNotFoundSentinel = !matches)
+            }
+
+            Msg.MapItemRequest -> {
+                val r = WireReader(body)
+                r.uuid()
+                r.uuid()
+                val flags = r.u32()
+                r.u32()
+                r.bool()
+                val itemType = r.u32().toInt()
+                val requestedHandle = r.u64()
+                sendMapItemReply(peer, flags, itemType, requestedHandle)
             }
 
             Msg.CreateInventoryFolder -> {
@@ -1365,6 +1378,50 @@ class LocalGridServer(
             else -> w.u8(0)
         }
         send(peer, Outgoing(Msg.MapBlockReply, w.toByteArray(), true))
+    }
+
+    private fun sendMapItemReply(
+        peer: Peer,
+        flags: Long,
+        itemType: Int,
+        requestedHandle: Long,
+    ) {
+        val localHandle = ((REGION_X.toLong() * 256L) shl 32) or ((REGION_Y.toLong() * 256L) and 0xFFFFFFFFL)
+        val w = WireWriter()
+            .uuid(peer.account.id)
+            .u32(flags)
+            .u32(itemType.toLong() and 0xFFFFFFFFL)
+        if (requestedHandle != localHandle) {
+            w.u8(0)
+            send(peer, Outgoing(Msg.MapItemReply, w.toByteArray(), true))
+            return
+        }
+        val baseGlobalX = REGION_X.toLong() * 256L
+        val baseGlobalY = REGION_Y.toLong() * 256L
+        when (itemType) {
+            app.linkpoint.core.net.MapItemType.AGENT_LOCATIONS -> {
+                val peers = peerByAgent.values.take(255)
+                w.u8(peers.size)
+                for (p in peers) {
+                    val gx = baseGlobalX + p.physics.x.toLong().coerceIn(0L, 255L)
+                    val gy = baseGlobalY + p.physics.y.toLong().coerceIn(0L, 255L)
+                    w.u32(gx).u32(gy).uuid(p.account.id).s32(1).s32(0).str1("")
+                }
+            }
+
+            app.linkpoint.core.net.MapItemType.INFOHUB -> {
+                w.u8(1)
+                w.u32(baseGlobalX + 128L)
+                    .u32(baseGlobalY + 128L)
+                    .uuid(UUID(0L, 1L))
+                    .s32(0)
+                    .s32(0)
+                    .str1("$REGION_NAME Infohub")
+            }
+
+            else -> w.u8(0)
+        }
+        send(peer, Outgoing(Msg.MapItemReply, w.toByteArray(), true))
     }
 
     private fun serveMapTile(filename: String): HttpResponse {
