@@ -1315,6 +1315,9 @@ internal fun SettingsScreen(
     val shadowScale by host.shadowResolutionScale.collectAsState()
     val gpuSkinning by host.gpuSkinningEnabled.collectAsState()
     val glowOn by host.glowOn.collectAsState()
+    val antiAliasingMode by host.antiAliasingMode.collectAsState()
+    val ssaoQuality by host.ssaoQuality.collectAsState()
+    val ssrEnabled by host.ssrEnabled.collectAsState()
     val drawDistanceMeters by host.drawDistanceMeters.collectAsState()
     val maxDrawnObjects by host.maxDrawnObjects.collectAsState()
     val lodFactor by host.lodFactor.collectAsState()
@@ -1364,6 +1367,9 @@ internal fun SettingsScreen(
             gpuSkinning,
             vramBudgetMb,
             maxArc,
+            antiAliasingMode,
+            ssaoQuality,
+            ssrEnabled,
             batterySaver,
         ) {
             val snap =
@@ -1379,6 +1385,9 @@ internal fun SettingsScreen(
                     gpuSkinningEnabled = gpuSkinning,
                     vramBudgetMb = vramBudgetMb,
                     maxAvatarComplexity = maxArc,
+                    antiAliasingMode = antiAliasingMode,
+                    ssaoQuality = ssaoQuality,
+                    ssrEnabled = ssrEnabled,
                 )
             val base =
                 WorldRenderOptimization.matchingPreset(snap)?.label

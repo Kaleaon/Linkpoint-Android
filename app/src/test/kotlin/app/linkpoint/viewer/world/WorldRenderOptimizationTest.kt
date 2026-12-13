@@ -944,4 +944,177 @@ class WorldRenderOptimizationTest {
         assertTrue("NativeBufferPool must reuse released direct staging slab", firstSlab === secondSlab)
         pool.release(secondSlab)
     }
+
+    @Test
+    fun `graphics presets and codec preserve anti-aliasing, SSAO, and SSR fields`() {
+        assertEquals(AntiAliasingMode.FXAA, GraphicsPreset.LOW.antiAliasingMode)
+        assertEquals(SsaoQuality.OFF, GraphicsPreset.LOW.ssaoQuality)
+        assertFalse(GraphicsPreset.LOW.ssrEnabled)
+
+        assertEquals(AntiAliasingMode.FXAA, GraphicsPreset.MID.antiAliasingMode)
+        assertEquals(SsaoQuality.MEDIUM, GraphicsPreset.MID.ssaoQuality)
+        assertFalse(GraphicsPreset.MID.ssrEnabled)
+
+        assertEquals(AntiAliasingMode.TAA, GraphicsPreset.HIGH.antiAliasingMode)
+        assertEquals(SsaoQuality.HIGH, GraphicsPreset.HIGH.ssaoQuality)
+        assertTrue(GraphicsPreset.HIGH.ssrEnabled)
+
+        assertEquals(AntiAliasingMode.TAA, GraphicsPreset.ULTRA.antiAliasingMode)
+        assertEquals(SsaoQuality.HIGH, GraphicsPreset.ULTRA.ssaoQuality)
+        assertTrue(GraphicsPreset.ULTRA.ssrEnabled)
+
+        // Customizing any of AA, SSAO, or SSR breaks exact preset matching.
+        assertNull(WorldRenderOptimization.matchingPreset(GraphicsPreset.MID.toSnapshot().copy(antiAliasingMode = AntiAliasingMode.MSAA_4X)))
+        assertNull(WorldRenderOptimization.matchingPreset(GraphicsPreset.MID.toSnapshot().copy(ssaoQuality = SsaoQuality.HIGH)))
+        assertNull(WorldRenderOptimization.matchingPreset(GraphicsPreset.MID.toSnapshot().copy(ssrEnabled = true)))
+
+        // Codec round-trips explicit AA, SSAO, and SSR fields.
+        val photoPreset = SavedGraphicsPreset(
+            name = "Photo Ultra",
+            snapshot = GraphicsPreset.MID.toSnapshot().copy(
+                antiAliasingMode = AntiAliasingMode.MSAA_4X,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+            ),
+        )
+        val decoded = SavedGraphicsPresetCodec.decode(SavedGraphicsPresetCodec.encode(listOf(photoPreset)))
+        assertEquals(1, decoded.size)
+        assertEquals(AntiAliasingMode.MSAA_4X, decoded[0].snapshot.antiAliasingMode)
+        assertEquals(SsaoQuality.HIGH, decoded[0].snapshot.ssaoQuality)
+        assertTrue(decoded[0].snapshot.ssrEnabled)
+
+        // Legacy JSON without aa/ssao/ssr keys falls back to safe RECOMMENDED defaults.
+        val legacyJson = """[{"name":"Legacy","draw":128,"objs":1000,"lod":1.25,"dynRes":true,"shadows":1,"shadowScale":1.0,"glow":true,"skyIbl":true,"gpuSkin":true,"vram":256,"arc":120000}]"""
+        val legacyDecoded = SavedGraphicsPresetCodec.decode(legacyJson)
+        assertEquals(1, legacyDecoded.size)
+        assertEquals(AntiAliasingMode.DEFAULT, legacyDecoded[0].snapshot.antiAliasingMode)
+        assertEquals(SsaoQuality.DEFAULT, legacyDecoded[0].snapshot.ssaoQuality)
+        assertFalse(legacyDecoded[0].snapshot.ssrEnabled)
+    }
+
+    @Test
+    fun `resolveQualityPostOptions maps quality tiers and disables SSAO, TAA, MSAA, and SSR under Battery Saver or thermal throttling`() {
+        // Low: FXAA, SSAO off, SSR off, does not force post-processing.
+        val low = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = GraphicsPreset.LOW.antiAliasingMode,
+            ssaoQuality = GraphicsPreset.LOW.ssaoQuality,
+            ssrEnabled = GraphicsPreset.LOW.ssrEnabled,
+            dynamicSkyIbl = GraphicsPreset.LOW.dynamicSkyIbl,
+        )
+        assertTrue(low.fxaaEnabled)
+        assertFalse(low.taaEnabled)
+        assertEquals(1, low.msaaSampleCount)
+        assertFalse(low.ssaoEnabled)
+        assertFalse(low.ssrEnabled)
+        assertFalse(low.requiresPostProcessing)
+
+        // Medium: FXAA, SSAO half-res (0.5f), SSR off.
+        val mid = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = GraphicsPreset.MID.antiAliasingMode,
+            ssaoQuality = GraphicsPreset.MID.ssaoQuality,
+            ssrEnabled = GraphicsPreset.MID.ssrEnabled,
+            dynamicSkyIbl = GraphicsPreset.MID.dynamicSkyIbl,
+        )
+        assertTrue(mid.fxaaEnabled)
+        assertTrue(mid.ssaoEnabled)
+        assertEquals(0.5f, mid.ssaoResolution, 0.001f)
+        assertFalse(mid.ssrEnabled)
+
+        // High/Ultra: TAA + full-res SSAO (1.0f) + SSR when Dynamic Sky IBL is active.
+        val high = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = GraphicsPreset.HIGH.antiAliasingMode,
+            ssaoQuality = GraphicsPreset.HIGH.ssaoQuality,
+            ssrEnabled = GraphicsPreset.HIGH.ssrEnabled,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+        )
+        assertFalse(high.fxaaEnabled)
+        assertTrue(high.taaEnabled)
+        assertEquals(1, high.msaaSampleCount)
+        assertTrue(high.ssaoEnabled)
+        assertEquals(1.0f, high.ssaoResolution, 0.001f)
+        assertTrue(high.ssrEnabled)
+        assertTrue(high.requiresPostProcessing)
+        assertTrue(high.ssrThickness > 0f && high.ssrMaxDistance > 0f && high.ssrStride >= 1f)
+
+        // SSR stays off when Dynamic Sky IBL is disabled.
+        val noIbl = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.FXAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = false,
+        )
+        assertFalse(noIbl.ssrEnabled)
+        assertFalse(noIbl.requiresPostProcessing)
+
+        // Explicit MSAA 4x and TAA fallback when post-processing is off.
+        val msaa = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.MSAA_4X,
+            ssaoQuality = SsaoQuality.OFF,
+            ssrEnabled = false,
+            dynamicSkyIbl = true,
+            postProcessingActive = false,
+        )
+        assertEquals(4, msaa.msaaSampleCount)
+        assertFalse(msaa.taaEnabled)
+        assertFalse(msaa.fxaaEnabled)
+
+        val taaWithoutPost = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.MEDIUM,
+            ssrEnabled = false,
+            dynamicSkyIbl = true,
+            postProcessingActive = false,
+        )
+        assertFalse(taaWithoutPost.taaEnabled)
+        assertEquals(4, taaWithoutPost.msaaSampleCount)
+        assertTrue(taaWithoutPost.requiresPostProcessing)
+
+        // Battery Saver forces SSAO, TAA, MSAA, and SSR off.
+        val batterySaver = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            batterySaverEnabled = true,
+        )
+        assertFalse(batterySaver.taaEnabled)
+        assertEquals(1, batterySaver.msaaSampleCount)
+        assertFalse(batterySaver.ssaoEnabled)
+        assertEquals(SsaoQuality.OFF, batterySaver.ssaoQuality)
+        assertFalse(batterySaver.ssrEnabled)
+        assertFalse(batterySaver.requiresPostProcessing)
+
+        // Thermal throttling also forces SSAO, TAA, MSAA, and SSR off.
+        val thermal = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.MSAA_4X,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            thermalThrottling = true,
+        )
+        assertFalse(thermal.taaEnabled)
+        assertEquals(1, thermal.msaaSampleCount)
+        assertFalse(thermal.ssaoEnabled)
+        assertFalse(thermal.ssrEnabled)
+        assertFalse(thermal.requiresPostProcessing)
+    }
+
+    @Test
+    fun `WorldRenderer configures Filament AA, SSAO, and SSR options via syncQualityPostOptions`() {
+        val candidates = listOf(
+            java.io.File("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"),
+            java.io.File("app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"),
+        )
+        val src = candidates.first { it.isFile }.readText()
+        assertTrue("WorldRenderer must define syncQualityPostOptions", src.contains("private fun syncQualityPostOptions()"))
+        assertTrue("WorldRenderer must configure view.antiAliasing", src.contains("view.antiAliasing ="))
+        assertTrue("WorldRenderer must configure view.temporalAntiAliasingOptions", src.contains("view.temporalAntiAliasingOptions ="))
+        assertTrue("WorldRenderer must configure view.multiSampleAntiAliasingOptions", src.contains("view.multiSampleAntiAliasingOptions ="))
+        assertTrue("WorldRenderer must configure view.ambientOcclusionOptions", src.contains("view.ambientOcclusionOptions ="))
+        assertTrue("WorldRenderer must configure view.screenSpaceReflectionsOptions", src.contains("view.screenSpaceReflectionsOptions ="))
+        assertTrue("WorldRenderer syncGlow must keep post-processing active for TAA/SSR", src.contains("|| qualityRequiresPost"))
+    }
 }

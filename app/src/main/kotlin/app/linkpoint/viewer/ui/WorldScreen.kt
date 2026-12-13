@@ -397,6 +397,12 @@ fun WorldScreen(
     LaunchedEffect(renderer, shadowDetail) { renderer.shadowDetail = shadowDetail }
     val glowOn by host.glowOn.collectAsState()
     LaunchedEffect(renderer, glowOn) { renderer.glowOn = glowOn }
+    val antiAliasingMode by host.antiAliasingMode.collectAsState()
+    LaunchedEffect(renderer, antiAliasingMode) { renderer.antiAliasingMode = antiAliasingMode }
+    val ssaoQuality by host.ssaoQuality.collectAsState()
+    LaunchedEffect(renderer, ssaoQuality) { renderer.ssaoQuality = ssaoQuality }
+    val ssrEnabled by host.ssrEnabled.collectAsState()
+    LaunchedEffect(renderer, ssrEnabled) { renderer.ssrEnabled = ssrEnabled }
     val auroraSettings by host.auroraSettings.collectAsState()
     LaunchedEffect(renderer, auroraSettings) { renderer.auroraSettings = auroraSettings }
     val weatherSettings by host.weatherSettings.collectAsState()

@@ -80,6 +80,9 @@ class BoundedRenderCachesTest {
         override var shadowDetail: Int = 1
         override var shadowResolutionScale: Float = 1f
         override var glowOn: Boolean = true
+        override var antiAliasingMode: AntiAliasingMode = AntiAliasingMode.DEFAULT
+        override var ssaoQuality: SsaoQuality = SsaoQuality.DEFAULT
+        override var ssrEnabled: Boolean = false
         override var gpuSkinningEnabled: Boolean = true
         override var stereoPreviewEnabled: Boolean = false
         override var stereoHeadTrackingPaused: Boolean = false
