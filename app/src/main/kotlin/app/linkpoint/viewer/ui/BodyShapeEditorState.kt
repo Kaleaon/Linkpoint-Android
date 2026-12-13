@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.ViewerHost
+import java.util.UUID
 
 /** Explicit loading lifecycle for a worn wearable fetched from the grid in the Appearance editor. */
 internal sealed interface WearableLoadState {
@@ -23,7 +24,8 @@ internal sealed interface WearableLoadState {
  * Prevents clobbering the resident's real shape when the editor opens before `AvatarAppearance`
  * arrives, preserves unsaved edits once the user drags a slider, retains a pre-edit baseline
  * snapshot so Revert restores the resident's actual shape rather than neutral defaults, and
- * tracks explicit wearable loading states so failed fetches never fall back to `LLWearable.createDefault`.
+ * tracks explicit wearable loading states per `(WearableType, UUID?)` layer so failed fetches
+ * never fall back to `LLWearable.createDefault` and multi-layer drafts remain isolated.
  */
 internal data class BodyShapeEditorState(
     val hydrated: Boolean = false,
@@ -31,10 +33,10 @@ internal data class BodyShapeEditorState(
     val baselineParams: ByteArray? = null,
     val params: ByteArray = VisualParams.defaultParams(),
     val lastAppearanceRevision: Long = -1L,
-    val wearableLoadStates: Map<WearableType, WearableLoadState> = emptyMap(),
-    val savedWearables: Map<WearableType, LLWearable> = emptyMap(),
-    val draftWearables: Map<WearableType, LLWearable> = emptyMap(),
-    val dirtySlots: Set<WearableType> = emptySet(),
+    val wearableLoadStates: Map<Pair<WearableType, UUID?>, WearableLoadState> = emptyMap(),
+    val savedWearables: Map<Pair<WearableType, UUID?>, LLWearable> = emptyMap(),
+    val draftWearables: Map<Pair<WearableType, UUID?>, LLWearable> = emptyMap(),
+    val dirtySlots: Set<Pair<WearableType, UUID?>> = emptySet(),
     val syncPending: Boolean = false,
 ) {
     val canRevert: Boolean
@@ -48,11 +50,13 @@ internal data class BodyShapeEditorState(
     val hasAnyDirty: Boolean
         get() = dirty || dirtySlots.isNotEmpty()
 
-    fun loadStateFor(slot: WearableType): WearableLoadState? = wearableLoadStates[slot]
+    fun loadStateFor(slot: WearableType, itemId: UUID? = null): WearableLoadState? = wearableLoadStates[slot to itemId]
 
-    fun activeWearableFor(slot: WearableType): LLWearable? = draftWearables[slot] ?: savedWearables[slot]
+    fun activeWearableFor(slot: WearableType, itemId: UUID? = null): LLWearable? = draftWearables[slot to itemId] ?: savedWearables[slot to itemId]
 
-    fun isSlotDirty(slot: WearableType): Boolean = slot in dirtySlots
+    fun isSlotDirty(slot: WearableType, itemId: UUID? = null): Boolean = (slot to itemId) in dirtySlots
+
+    fun hasDirtyLayerInSlot(slot: WearableType): Boolean = dirtySlots.any { it.first == slot }
 
     fun onAppearanceUpdate(appearance: AvatarAppearanceState?): BodyShapeEditorState {
         if (appearance == null || appearance.visualParams.isEmpty()) {
@@ -123,11 +127,12 @@ internal data class BodyShapeEditorState(
         is AppearanceSyncState.Uploading, is AppearanceSyncState.Baking, is AppearanceSyncState.Idle -> this
     }
 
-    fun onWearableLoading(slot: WearableType): BodyShapeEditorState = copy(
-        wearableLoadStates = wearableLoadStates + (slot to WearableLoadState.Loading),
+    fun onWearableLoading(slot: WearableType, itemId: UUID? = null): BodyShapeEditorState = copy(
+        wearableLoadStates = wearableLoadStates + ((slot to itemId) to WearableLoadState.Loading),
     )
 
-    fun onWearableLoaded(slot: WearableType, wearable: LLWearable): BodyShapeEditorState {
+    fun onWearableLoaded(slot: WearableType, wearable: LLWearable, itemId: UUID? = null): BodyShapeEditorState {
+        val key = slot to itemId
         val baseParams = baselineParams ?: params
         val synced = wearable.applyToVisualParams(baseParams)
         val nextParams = if (!hasAnyDirty) synced.copyOf() else params
@@ -135,58 +140,82 @@ internal data class BodyShapeEditorState(
             hydrated = true,
             baselineParams = synced,
             params = nextParams,
-            wearableLoadStates = wearableLoadStates + (slot to WearableLoadState.Loaded(wearable)),
-            savedWearables = savedWearables + (slot to wearable),
-            draftWearables = draftWearables + (slot to wearable),
+            wearableLoadStates = wearableLoadStates + (key to WearableLoadState.Loaded(wearable)),
+            savedWearables = savedWearables + (key to wearable),
+            draftWearables = if (key in dirtySlots) draftWearables else draftWearables + (key to wearable),
         )
     }
 
-    fun onWearableLoadFailed(slot: WearableType, reason: String? = null): BodyShapeEditorState = copy(
-        wearableLoadStates = wearableLoadStates + (slot to WearableLoadState.LoadFailed(reason)),
-        savedWearables = savedWearables - slot,
-        draftWearables = if (slot in dirtySlots) draftWearables else draftWearables - slot,
-    )
+    fun onWearableLoadFailed(slot: WearableType, reason: String? = null, itemId: UUID? = null): BodyShapeEditorState {
+        val key = slot to itemId
+        return copy(
+            wearableLoadStates = wearableLoadStates + (key to WearableLoadState.LoadFailed(reason)),
+            savedWearables = savedWearables - key,
+            draftWearables = if (key in dirtySlots) draftWearables else draftWearables - key,
+        )
+    }
 
     fun onWearableEdited(
         slot: WearableType,
         nextWearable: LLWearable?,
         nextParams: ByteArray,
-    ): BodyShapeEditorState = copy(
-        params = nextParams,
-        dirty = true,
-        dirtySlots = dirtySlots + slot,
-        draftWearables = if (nextWearable != null) draftWearables + (slot to nextWearable) else draftWearables,
-    )
+        itemId: UUID? = null,
+    ): BodyShapeEditorState {
+        val key = slot to itemId
+        return copy(
+            params = nextParams,
+            dirty = true,
+            dirtySlots = dirtySlots + key,
+            draftWearables = if (nextWearable != null) draftWearables + (key to nextWearable) else draftWearables,
+        )
+    }
 
     fun onWearableSaved(
         slot: WearableType,
         savedWearable: LLWearable?,
+        itemId: UUID? = null,
+        newItemId: UUID? = itemId,
     ): BodyShapeEditorState {
-        val remainingDirty = dirtySlots - slot
+        val oldKey = slot to itemId
+        val targetKey = slot to newItemId
+        val remainingDirty = dirtySlots - oldKey - targetKey
+        val nextLoadStates = if (savedWearable != null) {
+            (if (oldKey != targetKey) wearableLoadStates - oldKey else wearableLoadStates) +
+                (targetKey to WearableLoadState.Loaded(savedWearable))
+        } else {
+            wearableLoadStates
+        }
+        val nextSaved = if (savedWearable != null) {
+            (if (oldKey != targetKey) savedWearables - oldKey else savedWearables) + (targetKey to savedWearable)
+        } else {
+            savedWearables
+        }
+        val nextDrafts = if (savedWearable != null) {
+            (if (oldKey != targetKey) draftWearables - oldKey else draftWearables) + (targetKey to savedWearable)
+        } else {
+            draftWearables
+        }
         return copy(
             baselineParams = params.copyOf(),
             dirty = remainingDirty.isNotEmpty(),
             dirtySlots = remainingDirty,
-            wearableLoadStates = if (savedWearable != null) {
-                wearableLoadStates + (slot to WearableLoadState.Loaded(savedWearable))
-            } else {
-                wearableLoadStates
-            },
-            savedWearables = if (savedWearable != null) savedWearables + (slot to savedWearable) else savedWearables,
-            draftWearables = if (savedWearable != null) draftWearables + (slot to savedWearable) else draftWearables,
+            wearableLoadStates = nextLoadStates,
+            savedWearables = nextSaved,
+            draftWearables = nextDrafts,
         )
     }
 
-    fun onWearableDiscarded(slot: WearableType): BodyShapeEditorState {
-        val saved = savedWearables[slot]
+    fun onWearableDiscarded(slot: WearableType, itemId: UUID? = null): BodyShapeEditorState {
+        val key = slot to itemId
+        val saved = savedWearables[key]
         val baseParams = (baselineParams ?: VisualParams.defaultParams()).copyOf()
         val restoredParams = saved?.applyToVisualParams(baseParams) ?: baseParams
-        val remainingDirty = dirtySlots - slot
+        val remainingDirty = dirtySlots - key
         return copy(
             params = restoredParams,
             dirty = remainingDirty.isNotEmpty(),
             dirtySlots = remainingDirty,
-            draftWearables = if (saved != null) draftWearables + (slot to saved) else draftWearables - slot,
+            draftWearables = if (saved != null) draftWearables + (key to saved) else draftWearables - key,
         )
     }
 
@@ -195,16 +224,18 @@ internal data class BodyShapeEditorState(
         previousWearable: LLWearable?,
         previousParams: ByteArray,
         wasSlotDirty: Boolean,
+        itemId: UUID? = null,
     ): BodyShapeEditorState {
-        val nextDirtySlots = if (wasSlotDirty) dirtySlots + slot else dirtySlots - slot
+        val key = slot to itemId
+        val nextDirtySlots = if (wasSlotDirty) dirtySlots + key else dirtySlots - key
         return copy(
             params = previousParams.copyOf(),
             dirty = nextDirtySlots.isNotEmpty(),
             dirtySlots = nextDirtySlots,
             draftWearables = if (previousWearable != null) {
-                draftWearables + (slot to previousWearable)
+                draftWearables + (key to previousWearable)
             } else {
-                draftWearables - slot
+                draftWearables - key
             },
         )
     }

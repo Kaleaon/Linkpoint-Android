@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Close
@@ -810,7 +811,6 @@ private fun AppearanceEditorTab(
     }
     val params = editorState.params
     val isMale = editorState.isMale
-    val dirtySlots = editorState.dirtySlots
     val shapeCategories = remember { VisualParams.SHAPE_CATEGORIES }
     var selectedShapeCategory by rememberSaveable { mutableStateOf(shapeCategories.firstOrNull() ?: "Body") }
     var shapeSearchQuery by rememberSaveable { mutableStateOf("") }
@@ -843,17 +843,21 @@ private fun AppearanceEditorTab(
         }
     }
 
-    val wornEntry = wornWearables[selectedSlot]?.lastOrNull()
+    var selectedLayerIds by remember { mutableStateOf<Map<WearableType, UUID>>(emptyMap()) }
+    val slotLayers = wornWearables[selectedSlot].orEmpty()
+    val selectedLayerId = selectedLayerIds[selectedSlot]
+    val wornEntry = slotLayers.firstOrNull { it.itemId == selectedLayerId } ?: slotLayers.lastOrNull()
+    val wornItemId = wornEntry?.itemId
     val wornAssetId = wornEntry?.assetId
 
-    LaunchedEffect(selectedSlot, wornAssetId, loadRetryNonce) {
-        if (editorState.isSlotDirty(selectedSlot)) return@LaunchedEffect
-        editorState = editorState.onWearableLoading(selectedSlot)
+    LaunchedEffect(selectedSlot, wornItemId, wornAssetId, loadRetryNonce) {
+        if (editorState.isSlotDirty(selectedSlot, wornItemId)) return@LaunchedEffect
+        editorState = editorState.onWearableLoading(selectedSlot, wornItemId)
         errorMessage = null
         var failureReason: String? = null
         val loaded =
             try {
-                host.session.fetchWornWearable(selectedSlot)
+                host.session.fetchWornWearable(selectedSlot, wornItemId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -862,24 +866,24 @@ private fun AppearanceEditorTab(
             }
         editorState =
             if (loaded != null) {
-                editorState.onWearableLoaded(selectedSlot, loaded)
+                editorState.onWearableLoaded(selectedSlot, loaded, wornItemId)
             } else {
-                editorState.onWearableLoadFailed(selectedSlot, failureReason)
+                editorState.onWearableLoadFailed(selectedSlot, failureReason, wornItemId)
             }
     }
 
-    val slotLoadState = editorState.loadStateFor(selectedSlot)
+    val slotLoadState = editorState.loadStateFor(selectedSlot, wornItemId)
     val loadingWearable = slotLoadState is WearableLoadState.Loading
     val wearableLoadFailed = slotLoadState is WearableLoadState.LoadFailed
-    val activeWearable = editorState.activeWearableFor(selectedSlot)
-    val isSlotDirty = editorState.isSlotDirty(selectedSlot)
-    val canModify = wornEntry != null && host.session.canModifyWearable(selectedSlot)
+    val activeWearable = editorState.activeWearableFor(selectedSlot, wornItemId)
+    val isSlotDirty = editorState.isSlotDirty(selectedSlot, wornItemId)
+    val canModify = wornEntry != null && host.session.canModifyWearable(selectedSlot, wornItemId)
     val canSaveInPlace =
         BodyShapeEditorLogic.canSaveWearableInPlace(
             loadState = slotLoadState,
             isSlotDirty = isSlotDirty,
             canModify = canModify,
-            hasRequiredCap = isConnected && host.session.canSaveWearableInPlace(selectedSlot),
+            hasRequiredCap = isConnected && host.session.canSaveWearableInPlace(selectedSlot, wornItemId),
             saving = savingWearable,
             syncActive = isSyncActive,
         )
@@ -889,7 +893,7 @@ private fun AppearanceEditorTab(
         nextParams: ByteArray,
         editedSpec: ShapeSliderSpec? = null,
     ) {
-        editorState = editorState.onWearableEdited(selectedSlot, nextWearable, nextParams)
+        editorState = editorState.onWearableEdited(selectedSlot, nextWearable, nextParams, wornItemId)
         statusMessage = null
         errorMessage = null
         host.session.setAppearanceEditingDirty(true)
@@ -930,7 +934,7 @@ private fun AppearanceEditorTab(
                 if (err != null) {
                     errorMessage = err
                 } else if (syncedOk) {
-                    val nextState = editorState.onWearableSaved(WearableType.SHAPE, activeWearable)
+                    val nextState = editorState.onWearableSaved(WearableType.SHAPE, activeWearable, wornItemId)
                     editorState = nextState
                     if (nextState.dirtySlots.isEmpty()) {
                         host.session.setAppearanceEditingDirty(false)
@@ -943,7 +947,7 @@ private fun AppearanceEditorTab(
     }
 
     fun discardCurrentSlot() {
-        val nextState = editorState.onWearableDiscarded(selectedSlot)
+        val nextState = editorState.onWearableDiscarded(selectedSlot, wornItemId)
         editorState = nextState
         statusMessage = "Discarded unsaved changes"
         errorMessage = null
@@ -1040,7 +1044,14 @@ private fun AppearanceEditorTab(
                 ) {
                     items(availableSlots, key = { it.code }) { slot ->
                         val isSelected = slot == selectedSlot
-                        val chipHasDirty = slot in dirtySlots
+                        val chipHasDirty = editorState.hasDirtyLayerInSlot(slot)
+                        val layerCount = wornWearables[slot].orEmpty().size
+                        val slotTitle =
+                            if (slot.allowsMultipleLayers && layerCount > 1) {
+                                "${slot.label} ($layerCount)"
+                            } else {
+                                slot.label
+                            }
                         Surface(
                             onClick = { selectedSlot = slot },
                             shape = LocalLinkpointLook.current.chipShape,
@@ -1057,9 +1068,70 @@ private fun AppearanceEditorTab(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                             ) {
                                 Text(
-                                    text = if (chipHasDirty) "${slot.label} •" else slot.label,
+                                    text = if (chipHasDirty) "$slotTitle •" else slotTitle,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 1b. Inline Stacked Layer Selector Chips (shown for multi-layer BoM/clothing slots)
+            if (selectedSlot.allowsMultipleLayers && slotLayers.size > 1) {
+                item(key = "appearance_layer_chips_${selectedSlot.code}") {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_outfits_appearance_layers_header),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = cs.onSurfaceVariant,
+                            )
+                            Text(
+                                text =
+                                stringResource(
+                                    R.string.settings_outfits_appearance_layers_active_count,
+                                    slotLayers.size,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(horizontal = 2.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("appearance_layer_chips"),
+                        ) {
+                            itemsIndexed(slotLayers, key = { _, layer -> layer.itemId }) { index, layer ->
+                                val isLayerSelected = layer.itemId == wornItemId
+                                val isLayerDirty = editorState.isSlotDirty(selectedSlot, layer.itemId)
+                                val layerName = layer.name.ifBlank { selectedSlot.label }
+                                val chipLabel = "${index + 1}. $layerName"
+                                ThemedChip(
+                                    selected = isLayerSelected,
+                                    onClick = {
+                                        selectedLayerIds = selectedLayerIds + (selectedSlot to layer.itemId)
+                                    },
+                                    label = {
+                                        Text(
+                                            text = if (isLayerDirty) "$chipLabel •" else chipLabel,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("appearance_layer_${selectedSlot.name.lowercase()}_$index"),
                                 )
                             }
                         }
@@ -1342,13 +1414,23 @@ private fun AppearanceEditorTab(
                                     statusMessage = null
                                     scope.launch {
                                         try {
-                                            host.session.saveWearableInPlace(selectedSlot, wearableToSave, params)
-                                            val nextState = editorState.onWearableSaved(selectedSlot, wearableToSave)
+                                            host.session.saveWearableInPlace(
+                                                wearableType = selectedSlot,
+                                                wearable = wearableToSave,
+                                                visualParams = params,
+                                                itemId = wornItemId,
+                                            )
+                                            val nextState =
+                                                editorState.onWearableSaved(
+                                                    slot = selectedSlot,
+                                                    savedWearable = wearableToSave,
+                                                    itemId = wornItemId,
+                                                )
                                             editorState = nextState
                                             if (nextState.dirtySlots.isEmpty()) {
                                                 host.session.setAppearanceEditingDirty(false)
                                             }
-                                            statusMessage = "Saved ${selectedSlot.label}"
+                                            statusMessage = "Saved $wearableDisplayName"
                                         } catch (e: CancellationException) {
                                             throw e
                                         } catch (e: Exception) {
@@ -1370,7 +1452,12 @@ private fun AppearanceEditorTab(
                                 enabled =
                                 !savingWearable && !isSyncActive && !loadingWearable &&
                                     (selectedSlot == WearableType.SHAPE || activeWearable != null),
-                                variant = ThemedButtonVariant.OUTLINED,
+                                variant =
+                                if (!canModify && !loadingWearable && wornEntry != null) {
+                                    ThemedButtonVariant.PRIMARY
+                                } else {
+                                    ThemedButtonVariant.OUTLINED
+                                },
                                 onClick = {
                                     if (selectedSlot == WearableType.SHAPE) {
                                         showSaveAsDialog = true
@@ -1595,6 +1682,7 @@ private fun AppearanceEditorTab(
                                                 previousWearable = previousWearable,
                                                 previousParams = previousParams,
                                                 wasSlotDirty = wasSlotDirty,
+                                                itemId = wornItemId,
                                             )
                                         editorState = restored
                                         statusMessage = "Restored previous shape sliders"
@@ -1850,9 +1938,17 @@ private fun AppearanceEditorTab(
                                         wearable = wearableToCopy,
                                         newName = chosenName,
                                         visualParams = params,
+                                        itemId = wornItemId,
                                     )
                                 val savedCopy = wearableToCopy.copy(name = newWorn.name)
-                                val nextState = editorState.onWearableSaved(selectedSlot, savedCopy)
+                                selectedLayerIds = selectedLayerIds + (selectedSlot to newWorn.itemId)
+                                val nextState =
+                                    editorState.onWearableSaved(
+                                        slot = selectedSlot,
+                                        savedWearable = savedCopy,
+                                        itemId = wornItemId,
+                                        newItemId = newWorn.itemId,
+                                    )
                                 editorState = nextState
                                 if (nextState.dirtySlots.isEmpty()) {
                                     host.session.setAppearanceEditingDirty(false)

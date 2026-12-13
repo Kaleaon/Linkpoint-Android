@@ -269,6 +269,55 @@ class BodyShapeStudioTest {
     }
 
     @Test
+    fun multiLayerEditorStateIsolatesDraftsLoadStatesAndDirtyFlagsPerLayer() {
+        val layer1Id = UUID.fromString("11111111-1111-4111-8111-111111111101")
+        val layer2Id = UUID.fromString("11111111-1111-4111-8111-111111111102")
+        val copiedLayer1Id = UUID.fromString("11111111-1111-4111-8111-111111111199")
+        val tex1 = UUID.fromString("22222222-2222-4222-8222-222222222201")
+        val tex2 = UUID.fromString("22222222-2222-4222-8222-222222222202")
+
+        val layer1 = LLWearable.createDefault(WearableType.TATTOO, "Base Rose Ink")
+        val layer2 = LLWearable.createDefault(WearableType.TATTOO, "Sleeve Tribal")
+
+        var state = BodyShapeEditorState.initial(null)
+        state = state.onWearableLoading(WearableType.TATTOO, layer1Id)
+        assertTrue(state.loadStateFor(WearableType.TATTOO, layer1Id) is WearableLoadState.Loading)
+        assertEquals(null, state.loadStateFor(WearableType.TATTOO, layer2Id))
+
+        state = state.onWearableLoaded(WearableType.TATTOO, layer1, layer1Id)
+        state = state.onWearableLoaded(WearableType.TATTOO, layer2, layer2Id)
+        assertEquals("Base Rose Ink", state.activeWearableFor(WearableType.TATTOO, layer1Id)?.name)
+        assertEquals("Sleeve Tribal", state.activeWearableFor(WearableType.TATTOO, layer2Id)?.name)
+
+        // Editing layer 1 marks only layer 1 dirty; layer 2 stays clean and untouched.
+        val editedLayer1 = layer1.withTexture(AvatarTextureSlots.UPPER_TATTOO, tex1)
+        state = state.onWearableEdited(WearableType.TATTOO, editedLayer1, state.params, layer1Id)
+        assertTrue(state.isSlotDirty(WearableType.TATTOO, layer1Id))
+        assertFalse(state.isSlotDirty(WearableType.TATTOO, layer2Id))
+        assertTrue(state.hasDirtyLayerInSlot(WearableType.TATTOO))
+        assertEquals(tex1, state.activeWearableFor(WearableType.TATTOO, layer1Id)?.textures?.get(AvatarTextureSlots.UPPER_TATTOO))
+        assertEquals(null, state.activeWearableFor(WearableType.TATTOO, layer2Id)?.textures?.get(AvatarTextureSlots.UPPER_TATTOO))
+
+        // Editing and then discarding layer 2 preserves layer 1's unsaved draft.
+        val editedLayer2 = layer2.withTexture(AvatarTextureSlots.UPPER_TATTOO, tex2)
+        state = state.onWearableEdited(WearableType.TATTOO, editedLayer2, state.params, layer2Id)
+        assertTrue(state.isSlotDirty(WearableType.TATTOO, layer2Id))
+        state = state.onWearableDiscarded(WearableType.TATTOO, layer2Id)
+        assertFalse(state.isSlotDirty(WearableType.TATTOO, layer2Id))
+        assertTrue("Discarding layer 2 must preserve layer 1 dirty flag", state.isSlotDirty(WearableType.TATTOO, layer1Id))
+        assertEquals(tex1, state.activeWearableFor(WearableType.TATTOO, layer1Id)?.textures?.get(AvatarTextureSlots.UPPER_TATTOO))
+
+        // Saving layer 1 as copy transitions saved/loaded state to copiedLayer1Id and clears dirty.
+        val savedCopy = editedLayer1.copy(name = "Base Rose Ink (Copy)")
+        state = state.onWearableSaved(WearableType.TATTOO, savedCopy, itemId = layer1Id, newItemId = copiedLayer1Id)
+        assertFalse(state.isSlotDirty(WearableType.TATTOO, layer1Id))
+        assertFalse(state.isSlotDirty(WearableType.TATTOO, copiedLayer1Id))
+        assertFalse(state.hasDirtyLayerInSlot(WearableType.TATTOO))
+        assertEquals("Base Rose Ink (Copy)", state.activeWearableFor(WearableType.TATTOO, copiedLayer1Id)?.name)
+        assertEquals("Sleeve Tribal", state.activeWearableFor(WearableType.TATTOO, layer2Id)?.name)
+    }
+
+    @Test
     fun visibleSlidersUpdatesWhenSwitchingSlotsAndFiltersByAvatarSex() {
         val skinSliders =
             BodyShapeEditorLogic.visibleSliders(
