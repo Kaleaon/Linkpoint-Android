@@ -74,6 +74,27 @@ jobs:
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Cache shared Gradle build cache (core)
+        if: steps.changes.outputs.code == 'true' && github.event_name != 'pull_request'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-core
+          restore-keys: |
+            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-
+            gradle-build-cache-v1-${{ runner.os }}-
+
+      - name: Restore shared Gradle build cache (core, read-only)
+        if: steps.changes.outputs.code == 'true' && github.event_name == 'pull_request'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-core
+          restore-keys: |
+            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-
+            gradle-build-cache-v1-${{ runner.os }}-
 
       - name: Run Spotless, core & mockgrid tests, and optional OAR check
         id: core-mockgrid-tests
@@ -277,6 +298,27 @@ jobs:
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Cache shared Gradle build cache (app)
+        if: steps.changes.outputs.code == 'true' && github.event_name != 'pull_request'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-app
+          restore-keys: |
+            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-
+            gradle-build-cache-v1-${{ runner.os }}-
+
+      - name: Restore shared Gradle build cache (app, read-only)
+        if: steps.changes.outputs.code == 'true' && github.event_name == 'pull_request'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-app
+          restore-keys: |
+            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-
+            gradle-build-cache-v1-${{ runner.os }}-
 
       - name: Run design token parity check, app unit tests, debug AAR metadata check, and Android Lint
         id: app-tests
@@ -434,6 +476,27 @@ jobs:
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Cache shared Gradle build cache (app-build)
+        if: steps.changes.outputs.code == 'true' && github.event_name != 'pull_request'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-app-build
+          restore-keys: |
+            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-
+            gradle-build-cache-v1-${{ runner.os }}-
+
+      - name: Restore shared Gradle build cache (app-build, read-only)
+        if: steps.changes.outputs.code == 'true' && github.event_name == 'pull_request'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-app-build
+          restore-keys: |
+            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-
+            gradle-build-cache-v1-${{ runner.os }}-
 
       - name: Run release AAR metadata check and assemble debug & release APKs
         if: steps.changes.outputs.code == 'true'
