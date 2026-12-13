@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -318,6 +319,7 @@ fun PlacesDrawer(
                 .fillMaxWidth(0.90f)
                 .widthIn(max = 420.dp)
                 .systemBarsPadding()
+                .imePadding()
                 .accessibleOverlayPane(placesTitle)
                 .testTag("places_drawer"),
         ) {

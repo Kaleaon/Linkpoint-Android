@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -12,23 +13,43 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -93,8 +114,12 @@ object VirtualJoystickMath {
 
         val strafeDir = if (horizontalMode == JoystickHorizontalMode.STRAFE) {
             when {
-                normX <= -deadzone -> 1 // strafe left
-                normX >= deadzone -> -1 // strafe right
+                normX <= -deadzone -> 1
+
+                // strafe left
+                normX >= deadzone -> -1
+
+                // strafe right
                 else -> 0
             }
         } else {
@@ -113,10 +138,196 @@ object VirtualJoystickMath {
     }
 }
 
+/** Discrete movement directions supported by [VirtualTouchJoystick] keyboard and TalkBack actions. */
+enum class JoystickDirection {
+    FORWARD,
+    BACKWARD,
+    LEFT,
+    RIGHT,
+}
+
+/** Localized TalkBack custom-action labels for [VirtualTouchJoystick]. */
+data class VirtualJoystickActionLabels(
+    val moveForward: String,
+    val moveBackward: String,
+    val turnLeft: String,
+    val turnRight: String,
+    val strafeLeft: String,
+    val strafeRight: String,
+    val switchToDpad: String,
+)
+
+/**
+ * Pure, JVM-testable keyboard, focus-ring contrast, and TalkBack custom-action helper for
+ * [VirtualTouchJoystick] (WCAG 2.2 SC 2.1.1, SC 2.4.7, SC 2.5.7, SC 4.1.2).
+ */
+object VirtualJoystickAccessibility {
+    const val WALK_KNOB_MAGNITUDE: Float = 0.65f
+    const val RUN_KNOB_MAGNITUDE: Float = 1.0f
+    const val DEFAULT_STEP_PULSE_MS: Long = 350L
+
+    fun directionForKey(key: Key): JoystickDirection? = when (key) {
+        Key.DirectionUp, Key.W -> JoystickDirection.FORWARD
+        Key.DirectionDown, Key.S -> JoystickDirection.BACKWARD
+        Key.DirectionLeft, Key.A -> JoystickDirection.LEFT
+        Key.DirectionRight, Key.D -> JoystickDirection.RIGHT
+        else -> null
+    }
+
+    fun isShiftKey(key: Key): Boolean = key == Key.ShiftLeft || key == Key.ShiftRight
+
+    fun resolveKeysState(
+        pressedDirections: Set<JoystickDirection>,
+        horizontalMode: JoystickHorizontalMode,
+        shiftHeld: Boolean,
+    ): Pair<TouchJoystickState, Pair<Float, Float>> {
+        val forwardDir = (if (JoystickDirection.FORWARD in pressedDirections) 1 else 0) +
+            (if (JoystickDirection.BACKWARD in pressedDirections) -1 else 0)
+        // Positive horizontal axis = left (CCW turn / strafe left); negative = right (CW turn / strafe right).
+        val horizDir = (if (JoystickDirection.LEFT in pressedDirections) 1 else 0) +
+            (if (JoystickDirection.RIGHT in pressedDirections) -1 else 0)
+        if (forwardDir == 0 && horizDir == 0) {
+            return TouchJoystickState.NEUTRAL to (0f to 0f)
+        }
+        val strafeDir = if (horizontalMode == JoystickHorizontalMode.STRAFE) horizDir else 0
+        val turnRate = if (horizontalMode == JoystickHorizontalMode.TURN) horizDir.toFloat() else 0f
+        val runDetent = shiftHeld && (forwardDir != 0 || strafeDir != 0)
+        val knobMag = if (runDetent) RUN_KNOB_MAGNITUDE else WALK_KNOB_MAGNITUDE
+        val knobNormX = (-horizDir).toFloat() * knobMag
+        val knobNormY = forwardDir.toFloat() * knobMag
+        return TouchJoystickState(
+            forwardDir = forwardDir,
+            strafeDir = strafeDir,
+            turnRate = turnRate,
+            runDetent = runDetent,
+            active = true,
+        ) to (knobNormX to knobNormY)
+    }
+
+    fun handleJoystickKeyEvent(
+        key: Key,
+        type: KeyEventType,
+        isShiftPressed: Boolean,
+        pressedDirections: MutableSet<JoystickDirection>,
+        horizontalMode: JoystickHorizontalMode,
+        onStateResolved: (TouchJoystickState, Pair<Float, Float>) -> Unit,
+    ): Boolean {
+        val dir = directionForKey(key)
+        if (dir != null) {
+            return when (type) {
+                KeyEventType.KeyDown -> {
+                    pressedDirections += dir
+                    val (state, knob) = resolveKeysState(pressedDirections, horizontalMode, isShiftPressed)
+                    onStateResolved(state, knob)
+                    true
+                }
+
+                KeyEventType.KeyUp -> {
+                    pressedDirections -= dir
+                    val (state, knob) = resolveKeysState(pressedDirections, horizontalMode, isShiftPressed)
+                    onStateResolved(state, knob)
+                    true
+                }
+
+                else -> false
+            }
+        }
+        if (isShiftKey(key) && pressedDirections.isNotEmpty()) {
+            return when (type) {
+                KeyEventType.KeyDown -> {
+                    val (state, knob) = resolveKeysState(pressedDirections, horizontalMode, shiftHeld = true)
+                    onStateResolved(state, knob)
+                    true
+                }
+
+                KeyEventType.KeyUp -> {
+                    val (state, knob) = resolveKeysState(pressedDirections, horizontalMode, shiftHeld = false)
+                    onStateResolved(state, knob)
+                    true
+                }
+
+                else -> false
+            }
+        }
+        return false
+    }
+
+    fun buildJoystickSemantics(
+        contentDescription: String,
+        stateDescription: String,
+        horizontalMode: JoystickHorizontalMode,
+        labels: VirtualJoystickActionLabels,
+        onStepDirection: (JoystickDirection) -> Unit,
+        onSwitchToDpad: (() -> Unit)? = null,
+    ): SemanticsPropertyReceiver.() -> Unit = {
+        this.contentDescription = contentDescription
+        this.stateDescription = stateDescription
+        customActions = buildList {
+            add(
+                CustomAccessibilityAction(labels.moveForward) {
+                    onStepDirection(JoystickDirection.FORWARD)
+                    true
+                },
+            )
+            add(
+                CustomAccessibilityAction(labels.moveBackward) {
+                    onStepDirection(JoystickDirection.BACKWARD)
+                    true
+                },
+            )
+            if (horizontalMode == JoystickHorizontalMode.TURN) {
+                add(
+                    CustomAccessibilityAction(labels.turnLeft) {
+                        onStepDirection(JoystickDirection.LEFT)
+                        true
+                    },
+                )
+                add(
+                    CustomAccessibilityAction(labels.turnRight) {
+                        onStepDirection(JoystickDirection.RIGHT)
+                        true
+                    },
+                )
+            } else {
+                add(
+                    CustomAccessibilityAction(labels.strafeLeft) {
+                        onStepDirection(JoystickDirection.LEFT)
+                        true
+                    },
+                )
+                add(
+                    CustomAccessibilityAction(labels.strafeRight) {
+                        onStepDirection(JoystickDirection.RIGHT)
+                        true
+                    },
+                )
+            }
+            if (onSwitchToDpad != null) {
+                add(
+                    CustomAccessibilityAction(labels.switchToDpad) {
+                        onSwitchToDpad()
+                        true
+                    },
+                )
+            }
+        }
+    }
+
+    fun resolveFocusRingColor(
+        preferredFocusColor: Color,
+        surface: Color,
+    ): Color = ColorContrast.ensureMinContrast(
+        fg = preferredFocusColor,
+        bg = surface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+}
+
 /**
  * Theme-faithful on-screen virtual analog thumbstick for one-handed 3D avatar movement.
- * Uses only `MaterialTheme.colorScheme` and `LocalLinkpointLayout` tokens so it blends seamlessly
- * across all 41 palettes and 8 layout packs.
+ * Uses only `MaterialTheme.colorScheme`, `LocalLinkpointLook`, and `LocalLinkpointLayout` tokens so
+ * it blends seamlessly across all palettes and layout packs while remaining operable via keyboard,
+ * Switch Access, and TalkBack.
  */
 @Composable
 fun VirtualTouchJoystick(
@@ -124,36 +335,146 @@ fun VirtualTouchJoystick(
     onStateChanged: (TouchJoystickState) -> Unit,
     modifier: Modifier = Modifier,
     diameter: Dp = 136.dp,
+    onDiscreteStep: ((JoystickDirection) -> Unit)? = null,
+    onSwitchToDpad: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
     val maxRadiusPx = with(density) { (diameter * 0.34f).toPx() }
     val currentHorizontalMode by rememberUpdatedState(horizontalMode)
     val currentMaxRadiusPx by rememberUpdatedState(maxRadiusPx)
     val currentOnStateChanged by rememberUpdatedState(onStateChanged)
+    val currentOnDiscreteStep by rememberUpdatedState(onDiscreteStep)
+    val currentOnSwitchToDpad by rememberUpdatedState(onSwitchToDpad)
 
     var knobNormX by remember { mutableFloatStateOf(0f) }
     var knobNormY by remember { mutableFloatStateOf(0f) }
     var isPressed by remember { mutableStateOf(false) }
     var isRunDetent by remember { mutableStateOf(false) }
+    val pressedDirections = remember { mutableSetOf<JoystickDirection>() }
+    var stepPulseJob by remember { mutableStateOf<Job?>(null) }
+
+    fun resetToNeutral() {
+        stepPulseJob?.cancel()
+        pressedDirections.clear()
+        knobNormX = 0f
+        knobNormY = 0f
+        isPressed = false
+        isRunDetent = false
+        currentOnStateChanged(TouchJoystickState.NEUTRAL)
+    }
+
+    fun triggerDiscreteStep(direction: JoystickDirection) {
+        val externalStep = currentOnDiscreteStep
+        if (externalStep != null) {
+            performHaptic(HapticEffect.MOVEMENT_PRESS)
+            externalStep(direction)
+            return
+        }
+        stepPulseJob?.cancel()
+        val (state, knob) = VirtualJoystickAccessibility.resolveKeysState(
+            pressedDirections = setOf(direction),
+            horizontalMode = currentHorizontalMode,
+            shiftHeld = false,
+        )
+        knobNormX = knob.first
+        knobNormY = knob.second
+        isPressed = state.active
+        isRunDetent = state.runDetent
+        performHaptic(HapticEffect.MOVEMENT_PRESS)
+        currentOnStateChanged(state)
+        stepPulseJob = scope.launch {
+            try {
+                delay(VirtualJoystickAccessibility.DEFAULT_STEP_PULSE_MS)
+            } finally {
+                if (pressedDirections.isEmpty()) {
+                    knobNormX = 0f
+                    knobNormY = 0f
+                    isPressed = false
+                    isRunDetent = false
+                    currentOnStateChanged(TouchJoystickState.NEUTRAL)
+                }
+            }
+        }
+    }
+
+    val joystickCd = stringResource(
+        if (horizontalMode == JoystickHorizontalMode.TURN) {
+            R.string.world_touch_joystick_turn_cd
+        } else {
+            R.string.world_touch_joystick_strafe_cd
+        },
+    )
+    val joystickStateDesc = stringResource(
+        when {
+            isRunDetent -> R.string.world_touch_joystick_state_running
+            isPressed -> R.string.world_touch_joystick_state_active
+            else -> R.string.world_touch_joystick_state_neutral
+        },
+    )
+    val actionLabels = VirtualJoystickActionLabels(
+        moveForward = stringResource(R.string.world_touch_joystick_action_forward),
+        moveBackward = stringResource(R.string.world_touch_joystick_action_backward),
+        turnLeft = stringResource(R.string.world_touch_joystick_action_turn_left),
+        turnRight = stringResource(R.string.world_touch_joystick_action_turn_right),
+        strafeLeft = stringResource(R.string.world_touch_joystick_action_strafe_left),
+        strafeRight = stringResource(R.string.world_touch_joystick_action_strafe_right),
+        switchToDpad = stringResource(R.string.world_touch_joystick_action_switch_dpad),
+    )
 
     DisposableEffect(Unit) {
-        onDispose { currentOnStateChanged(TouchJoystickState.NEUTRAL) }
+        onDispose { resetToNeutral() }
     }
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(diameter)
-            .semantics {
-                contentDescription = if (horizontalMode == JoystickHorizontalMode.TURN) {
-                    "Virtual movement joystick: drag to walk, run, and turn"
-                } else {
-                    "Virtual movement joystick: drag to walk, run, and strafe"
+            .onFocusChanged { focusState ->
+                if (!focusState.isFocused && (pressedDirections.isNotEmpty() || isPressed)) {
+                    resetToNeutral()
                 }
             }
+            .linkpointFocusable(shape = CircleShape)
+            .onKeyEvent { event ->
+                VirtualJoystickAccessibility.handleJoystickKeyEvent(
+                    key = event.key,
+                    type = event.type,
+                    isShiftPressed = event.isShiftPressed,
+                    pressedDirections = pressedDirections,
+                    horizontalMode = currentHorizontalMode,
+                    onStateResolved = { state, knob ->
+                        knobNormX = knob.first
+                        knobNormY = knob.second
+                        if (state.runDetent && !isRunDetent) {
+                            performHaptic(HapticEffect.SELECTION_TICK)
+                        } else if (state.active && !isPressed) {
+                            performHaptic(HapticEffect.MOVEMENT_PRESS)
+                        }
+                        isPressed = state.active
+                        isRunDetent = state.runDetent
+                        currentOnStateChanged(state)
+                    },
+                )
+            }
+            .semantics(
+                properties = VirtualJoystickAccessibility.buildJoystickSemantics(
+                    contentDescription = joystickCd,
+                    stateDescription = joystickStateDesc,
+                    horizontalMode = horizontalMode,
+                    labels = actionLabels,
+                    onStepDirection = { dir -> triggerDiscreteStep(dir) },
+                    onSwitchToDpad = currentOnSwitchToDpad?.let { callback ->
+                        {
+                            resetToNeutral()
+                            callback()
+                        }
+                    },
+                ),
+            )
             .testTag("world_touch_joystick")
             .pointerInput(Unit) {
                 awaitEachGesture {

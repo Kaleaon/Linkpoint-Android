@@ -4,9 +4,6 @@ import app.linkpoint.core.appearance.AppearanceBakeCoordinator
 import app.linkpoint.core.appearance.AvatarLayerCompositor
 import app.linkpoint.core.appearance.BakedTextureLayer
 import app.linkpoint.core.appearance.LegacyBakeHasher
-import app.linkpoint.core.appearance.ParsedWearableAsset
-import app.linkpoint.core.appearance.WearableAssetParser
-import app.linkpoint.core.appearance.WearableAssetSerializer
 import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.env.EnvironmentSelection
@@ -40,9 +37,6 @@ import app.linkpoint.core.scene.BvhToAnimCompiler
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LLWearable
-import app.linkpoint.core.scene.LLWearableAsset
-import app.linkpoint.core.scene.LLWearableCodec
-import app.linkpoint.core.scene.LLWearablePermissions
 import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
 import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.MediaEntry
@@ -62,6 +56,8 @@ import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WaterPrim
 import app.linkpoint.core.scene.WaterPrimSettings
 import app.linkpoint.core.scene.WaterPrimTracker
+import app.linkpoint.core.scene.WearablePermissions
+import app.linkpoint.core.scene.WearableSaleInfo
 import app.linkpoint.core.scene.parseOverridePayload
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainDecoder
@@ -311,6 +307,7 @@ class ViewerSession(
 
     @Volatile private var lastRebindStartedAt: Long = 0L
     private val handoverInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val handoverPending = java.util.concurrent.atomic.AtomicBoolean(false)
     private val recoveryInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
     private var teleportDeadlineJob: Job? = null
     private var teleportHandoffJob: Job? = null
@@ -2290,6 +2287,7 @@ class ViewerSession(
                 if (_state.value == ConnectionState.RECONNECTING) {
                     _state.value = ConnectionState.CONNECTED
                     errorRecoveryManager?.clearActiveError()
+                    syncAgentPauseOnConnected()
                 }
                 onMessage(rx)
             }
@@ -2371,11 +2369,31 @@ class ViewerSession(
         val root = circuit ?: return@withLock false
         if (!root.rebind()) return@withLock false
         lastRebindStartedAt = monotonicClock()
-        resetAgentPauseState(rescheduleIfBackgrounded = true)
+        val shouldSendResume = synchronized(pauseLock) {
+            if (_inForeground.value) {
+                pauseTimerJob?.cancel()
+                pauseTimerJob = null
+                _agentPaused.value
+            } else {
+                if (!_agentPaused.value && pauseTimerJob?.isActive != true && _state.value == ConnectionState.CONNECTED) {
+                    pauseTimerJob = launchBackgroundPauseTimer()
+                }
+                false
+            }
+        }
         val code = currentCircuitCode.takeIf { it != 0 } ?: login?.circuitCode ?: 0
         val snapshot = currentAgentCameraSnapshot()
         val effectiveFlags = effectiveControlFlags()
         root.send(Messages.useCircuitCode(code, sessionId, agentId))
+        if (shouldSendResume) {
+            val serial = pauseSerial.incrementAndGet()
+            root.send(Messages.agentResume(agentId, sessionId, serial))
+            synchronized(pauseLock) {
+                if (_inForeground.value) {
+                    _agentPaused.value = false
+                }
+            }
+        }
         root.send(buildAgentUpdate(snapshot, effectiveFlags))
         root.send(Messages.startPingCheck(pingSeq.incrementAndGet()))
         val childUpdate = buildAgentUpdate(snapshot, flags = 0L)
@@ -2415,50 +2433,76 @@ class ViewerSession(
      * acquires a fresh circuit and seed capability) if the simulator dropped our circuit.
      */
     suspend fun probeOrReconnectAfterHandover() {
-        if (!handoverInProgress.compareAndSet(false, true)) return
-        try {
-            if (_state.value != ConnectionState.CONNECTED) return
-            val c = circuit ?: return
-            if (!rebindActiveTransport()) return
-            // Answer detection keys on the current-socket stamp, which the rebind reset:
-            // a stale pre-handover datagram processed late (or a buffered message flipping
-            // RECONNECTING back to CONNECTED) must not read as the simulator answering on
-            // the new socket, or a dropped circuit would never escalate from here.
-            val deadline = monotonicClock() + reconnectProbeMs
-            while (monotonicClock() < deadline && _state.value == ConnectionState.CONNECTED && c.lastReceivedOnCurrentSocketAt == 0L) {
-                delay(50)
-            }
-            if (c.lastReceivedOnCurrentSocketAt != 0L || _state.value != ConnectionState.CONNECTED) return
+        if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) return
+        handoverPending.set(true)
+        while (handoverPending.get()) {
+            if (!handoverInProgress.compareAndSet(false, true)) return
+            try {
+                while (handoverPending.getAndSet(false)) {
+                    if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) break
+                    val c = circuit ?: break
+                    if (!rebindActiveTransport()) break
+                    // Answer detection keys on the current-socket stamp, which the rebind reset:
+                    // a stale pre-handover datagram processed late (or a buffered message flipping
+                    // RECONNECTING back to CONNECTED) must not read as the simulator answering on
+                    // the new socket, or a dropped circuit would never escalate from here.
+                    val deadline = monotonicClock() + reconnectProbeMs
+                    while (
+                        !handoverPending.get() &&
+                        monotonicClock() < deadline &&
+                        (_state.value == ConnectionState.CONNECTED || _state.value == ConnectionState.RECONNECTING) &&
+                        c.lastReceivedOnCurrentSocketAt == 0L
+                    ) {
+                        delay(50)
+                    }
+                    if (handoverPending.get()) continue
+                    if (c.lastReceivedOnCurrentSocketAt != 0L) {
+                        if (_state.value == ConnectionState.RECONNECTING) {
+                            _state.value = ConnectionState.CONNECTED
+                            errorRecoveryManager?.clearActiveError()
+                            syncAgentPauseOnConnected()
+                        }
+                        continue
+                    }
+                    if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) break
 
-            // Simulator did not respond on the rebound socket: enter RECONNECTING, try one quick
-            // follow-up probe, and otherwise tear down cleanly for a full login reconnect.
-            _state.value = ConnectionState.RECONNECTING
-            val rebound = rebindActiveTransport()
-            if (rebound) {
-                val retryDeadline = monotonicClock() + reconnectProbeMs
-                while (
-                    monotonicClock() < retryDeadline && c.lastReceivedOnCurrentSocketAt == 0L &&
-                    _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT
-                ) {
-                    delay(50)
+                    // Simulator did not respond on the rebound socket: enter RECONNECTING, try one quick
+                    // follow-up probe, and otherwise tear down cleanly for a full login reconnect.
+                    _state.value = ConnectionState.RECONNECTING
+                    val rebound = rebindActiveTransport()
+                    if (rebound) {
+                        val retryDeadline = monotonicClock() + reconnectProbeMs
+                        while (
+                            !handoverPending.get() &&
+                            monotonicClock() < retryDeadline &&
+                            c.lastReceivedOnCurrentSocketAt == 0L &&
+                            _state.value != ConnectionState.DISCONNECTED &&
+                            _state.value != ConnectionState.LOGGING_OUT
+                        ) {
+                            delay(50)
+                        }
+                    }
+                    if (handoverPending.get()) continue
+                    if (rebound && c.lastReceivedOnCurrentSocketAt != 0L) {
+                        _state.value = ConnectionState.CONNECTED
+                        errorRecoveryManager?.clearActiveError()
+                        syncAgentPauseOnConnected()
+                        continue
+                    }
+                    if (_state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
+                        errorRecoveryManager?.logTelemetry(
+                            "session",
+                            "HANDOVER_RECONNECT_ESCALATED",
+                            "Simulator did not answer after network handover; escalating to full reconnect",
+                        )
+                        teardown(preserveVoiceIntent = true)
+                        _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
+                    }
+                    break
                 }
+            } finally {
+                handoverInProgress.set(false)
             }
-            if (rebound && c.lastReceivedOnCurrentSocketAt != 0L) {
-                _state.value = ConnectionState.CONNECTED
-                errorRecoveryManager?.clearActiveError()
-                return
-            }
-            if (_state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
-                errorRecoveryManager?.logTelemetry(
-                    "session",
-                    "HANDOVER_RECONNECT_ESCALATED",
-                    "Simulator did not answer after network handover; escalating to full reconnect",
-                )
-                teardown(preserveVoiceIntent = true)
-                _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
-            }
-        } finally {
-            handoverInProgress.set(false)
         }
     }
 
@@ -7405,7 +7449,7 @@ class ViewerSession(
         stopAutoPilot()
         pendingSitRequest = null
         standUpLatchUntilMs = 0L
-        val now = clock()
+        val now = monotonicClock()
         pendingSitRequest = PendingSitRequest(
             targetId = targetId,
             offset = offset,
@@ -7431,7 +7475,7 @@ class ViewerSession(
                 scene.findByFullId(m.targetId)?.let { scene.worldTransform(it)?.first }
             }
             if (targetPos != null) {
-                val now = clock()
+                val now = monotonicClock()
                 val priorOffset = pendingSitRequest?.offset ?: Vec3.ZERO
                 pendingSitRequest = PendingSitRequest(
                     targetId = m.targetId,
@@ -7465,7 +7509,7 @@ class ViewerSession(
         standUpLatchUntilMs = 0L
         sitOnGroundLatchUntilMs = 0L
         pendingSitState = true
-        pendingSitUntilMs = clock() + SIT_TRANSITION_GRACE_MS
+        pendingSitUntilMs = monotonicClock() + SIT_TRANSITION_GRACE_MS
         _isGroundSitting.value = false
         clearFlightState(clearPending = true)
         clearReconciledPosture()
@@ -7496,7 +7540,7 @@ class ViewerSession(
         lovense.onSafetyStop("Stand up")
         cancelPendingSit(stopWalkToSitAutoPilot = true)
         _sitCamera.value = null
-        val now = clock()
+        val now = monotonicClock()
         pendingSitState = false
         pendingSitUntilMs = now + SIT_TRANSITION_GRACE_MS
         sitOnGroundLatchUntilMs = 0L
@@ -7539,7 +7583,7 @@ class ViewerSession(
         }
         cancelPendingSit(stopWalkToSitAutoPilot = true)
         _sitCamera.value = null
-        val now = clock()
+        val now = monotonicClock()
         pendingSitState = true
         pendingSitUntilMs = now + SIT_TRANSITION_GRACE_MS
         standUpLatchUntilMs = 0L
@@ -8426,7 +8470,7 @@ class ViewerSession(
         }
 
         val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
-        val parsedWearablesByAsset = HashMap<UUID, app.linkpoint.core.appearance.ParsedWearableAsset?>()
+        val parsedWearablesByAsset = HashMap<UUID, LLWearable?>()
         val hasSkirt = !wearablesSnapshot[WearableType.SKIRT].isNullOrEmpty() ||
             hasValidTextureForLayer(BakedTextureLayer.SKIRT, WearableType.UNIVERSAL, wearablesSnapshot, parsedWearablesByAsset, viewerAssetCap)
         val resolvedBaked = LinkedHashMap<Int, UUID>()
@@ -8514,7 +8558,7 @@ class ViewerSession(
         layer: BakedTextureLayer,
         wearableType: WearableType,
         wearables: Map<WearableType, List<WornWearable>>,
-        parsedCache: MutableMap<UUID, app.linkpoint.core.appearance.ParsedWearableAsset?>,
+        parsedCache: MutableMap<UUID, LLWearable?>,
         viewerAssetCap: String?,
     ): Boolean {
         val wornList = wearables[wearableType].orEmpty()
@@ -8541,7 +8585,7 @@ class ViewerSession(
     private suspend fun collectWearableLayerInputs(
         layer: BakedTextureLayer,
         wearables: Map<WearableType, List<WornWearable>>,
-        parsedCache: MutableMap<UUID, app.linkpoint.core.appearance.ParsedWearableAsset?>,
+        parsedCache: MutableMap<UUID, LLWearable?>,
     ): List<AvatarLayerCompositor.LayerInput> {
         val inputs = ArrayList<AvatarLayerCompositor.LayerInput>()
         val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
@@ -8578,13 +8622,13 @@ class ViewerSession(
     private suspend fun fetchWearableAsset(
         worn: WornWearable,
         viewerAssetCap: String?,
-    ): app.linkpoint.core.appearance.ParsedWearableAsset? {
+    ): LLWearable? {
         if (worn.assetId == Messages.NULL_UUID) return null
         val cachedBytes = withContext(Dispatchers.IO) {
             assetDiskCache?.get(wearableAssetCacheKey(worn.wearableType, worn.assetId))
         }
         if (cachedBytes != null && cachedBytes.isNotEmpty()) {
-            WearableAssetParser.parse(cachedBytes)?.let { return it }
+            runCatching { LLWearable.parse(cachedBytes) }.getOrNull()?.let { return it }
         }
         if (viewerAssetCap == null) return null
         val paramName = if (worn.wearableType.isBodyPart) "bodypart_id" else "clothing_id"
@@ -8594,7 +8638,7 @@ class ViewerSession(
             http.get(url, mapOf("Accept" to "application/octet-stream"), 15_000)
         }.getOrNull() ?: return null
         if (!resp.ok || resp.body.isEmpty()) return null
-        return WearableAssetParser.parse(resp.body)
+        return runCatching { LLWearable.parse(resp.body) }.getOrNull()
     }
 
     private suspend fun fetchRawTextureBytes(textureCap: String, textureId: UUID): ByteArray? {
@@ -9523,7 +9567,7 @@ class ViewerSession(
         return item.canModify
     }
 
-    private suspend fun fetchWearableAsset(assetId: UUID, isBodyPart: Boolean): ParsedWearableAsset? {
+    private suspend fun fetchWearableAsset(assetId: UUID, isBodyPart: Boolean): LLWearable? {
         val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() } ?: return null
         if (assetId == Messages.NULL_UUID) return null
         val paramName = if (isBodyPart) "bodypart_id" else "clothing_id"
@@ -9537,7 +9581,7 @@ class ViewerSession(
             return null
         }
         if (!resp.ok || resp.body.isEmpty()) return null
-        return WearableAssetParser.parse(resp.body)
+        return runCatching { LLWearable.parse(resp.body) }.getOrNull()
     }
 
     /**
@@ -9613,13 +9657,21 @@ class ViewerSession(
                 baseName
             }.take(63)
 
-            val serializedShape = WearableAssetSerializer.serializeShape(
-                visualParams = visualParams,
+            val baseWearable = existingAsset?.copy(
                 name = targetName,
-                existingAsset = existingAsset,
-                ownerId = agentId,
-                creatorId = if (saveAsNew) agentId else (shapeItem?.creatorId ?: agentId),
+                typeCode = WearableType.SHAPE.code,
+            ) ?: LLWearable(
+                version = LLWearable.FORMAT_VERSION,
+                name = targetName,
+                description = "",
+                permissions = WearablePermissions(
+                    creatorId = if (saveAsNew) agentId else (shapeItem?.creatorId ?: agentId),
+                    ownerId = agentId,
+                ),
+                saleInfo = WearableSaleInfo(),
+                typeCode = WearableType.SHAPE.code,
             )
+            val serializedShape = baseWearable.withVisualParams(visualParams).serializeBytes()
 
             val newFileCap = _capabilities.value["NewFileAgentInventory"]?.takeIf { it.isNotBlank() }
             val inPlaceItem = shapeItem ?: wornShape?.takeUnless { it.itemId == Messages.NULL_UUID }?.let { worn ->
@@ -9796,7 +9848,7 @@ class ViewerSession(
                 sessionId = sessionId,
                 folderId = targetFolder,
                 transactionId = txId,
-                nextOwnerMask = LLWearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+                nextOwnerMask = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
                 assetType = 13,
                 invType = 18,
                 wearableType = WearableType.SHAPE.code,
@@ -9836,9 +9888,9 @@ class ViewerSession(
             flags = WearableType.SHAPE.code,
             creatorId = agentId,
             ownerId = agentId,
-            baseMask = LLWearablePermissions.PERM_ALL,
-            ownerMask = LLWearablePermissions.PERM_ALL,
-            nextOwnerMask = LLWearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+            baseMask = WearablePermissions.PERM_ALL,
+            ownerMask = WearablePermissions.PERM_ALL,
+            nextOwnerMask = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
         )
     }
 
@@ -9956,8 +10008,8 @@ class ViewerSession(
     /** True when a worn shape is present and the owner has modify rights (`PERM_MODIFY`). */
     fun canModifyWornShape(): Boolean {
         val item = wornShapeItem() ?: return false
-        return (item.ownerMask and LLWearablePermissions.PERM_MODIFY) != 0L &&
-            (item.baseMask and LLWearablePermissions.PERM_MODIFY) != 0L
+        return (item.ownerMask and WearablePermissions.PERM_MODIFY) != 0L &&
+            (item.baseMask and WearablePermissions.PERM_MODIFY) != 0L
     }
 
     /** Check RLVa restrictions governing shape edits and replacement. */
@@ -9972,7 +10024,7 @@ class ViewerSession(
      * Fetch and parse the currently worn `WearableType.SHAPE` asset via the region's `ViewerAsset`
      * capability (`?bodypart_id=<assetId>`), returning null when unavailable or unparseable.
      */
-    suspend fun fetchWornShapeAsset(): LLWearableAsset? {
+    suspend fun fetchWornShapeAsset(): LLWearable? {
         val worn = _wornWearables.value[WearableType.SHAPE]?.lastOrNull() ?: return null
         val assetId = worn.assetId.takeUnless { it == Messages.NULL_UUID }
             ?: wornShapeItem()?.assetId?.takeUnless { it == Messages.NULL_UUID }
@@ -9995,7 +10047,7 @@ class ViewerSession(
             r.body
         }
         return try {
-            LLWearableCodec.parse(bytes)
+            LLWearable.parse(bytes)
         } catch (_: Exception) {
             null
         }
@@ -10077,11 +10129,10 @@ class ViewerSession(
             return ShapeSaveResult.NotModifiable("The currently worn shape is no-modify. Use Save As to create an editable copy.")
         }
         return try {
-            val existingAsset = fetchWornShapeAsset() ?: LLWearableAsset(
+            val existingAsset = fetchWornShapeAsset() ?: LLWearable(
                 name = wornItem.name.ifBlank { "Body Shape" },
                 description = wornItem.description,
-                wearableType = WearableType.SHAPE,
-                permissions = LLWearablePermissions(
+                permissions = WearablePermissions(
                     baseMask = wornItem.baseMask,
                     ownerMask = wornItem.ownerMask,
                     groupMask = wornItem.groupMask,
@@ -10092,9 +10143,10 @@ class ViewerSession(
                     lastOwnerId = wornItem.lastOwnerId,
                     groupId = wornItem.groupId,
                 ),
+                typeCode = WearableType.SHAPE.code,
             )
-            val updatedAsset = LLWearableCodec.applyVisualParams(existingAsset, visualParams)
-            val payload = LLWearableCodec.serialize(updatedAsset)
+            val updatedAsset = existingAsset.withVisualParams(visualParams)
+            val payload = updatedAsset.serializeBytes()
             val (newAssetId, usedFallback) = uploadWearableAsset(wornItem, payload)
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put("wearable_$newAssetId", payload)
@@ -10150,26 +10202,26 @@ class ViewerSession(
         return try {
             val previousShapeId = _wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId
             val existingAsset = fetchWornShapeAsset()
-            val baseAsset = LLWearableAsset(
+            val baseAsset = LLWearable(
                 name = cleanName,
                 description = cleanDesc,
-                wearableType = WearableType.SHAPE,
-                permissions = LLWearablePermissions(
-                    baseMask = LLWearablePermissions.PERM_ALL,
-                    ownerMask = LLWearablePermissions.PERM_ALL,
+                permissions = WearablePermissions(
+                    baseMask = WearablePermissions.PERM_ALL,
+                    ownerMask = WearablePermissions.PERM_ALL,
                     groupMask = 0L,
                     everyoneMask = 0L,
-                    nextOwnerMask = LLWearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+                    nextOwnerMask = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
                     creatorId = agentId,
                     ownerId = agentId,
                     lastOwnerId = Messages.NULL_UUID,
                     groupId = Messages.NULL_UUID,
                 ),
+                typeCode = WearableType.SHAPE.code,
                 parameters = existingAsset?.parameters.orEmpty(),
                 textures = existingAsset?.textures.orEmpty(),
             )
-            val updatedAsset = LLWearableCodec.applyVisualParams(baseAsset, visualParams)
-            val payload = LLWearableCodec.serialize(updatedAsset)
+            val updatedAsset = baseAsset.withVisualParams(visualParams)
+            val payload = updatedAsset.serializeBytes()
 
             val beforeIds = _inventory.value.items[targetFolder].orEmpty().map { it.id }.toSet()
             val txId = UUID.randomUUID()
@@ -10179,7 +10231,7 @@ class ViewerSession(
                     sessionId = sessionId,
                     folderId = targetFolder,
                     transactionId = txId,
-                    nextOwnerMask = LLWearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+                    nextOwnerMask = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
                     assetType = 13,
                     invType = 18,
                     wearableType = WearableType.SHAPE.code,
@@ -10219,9 +10271,9 @@ class ViewerSession(
                 flags = WearableType.SHAPE.code,
                 creatorId = agentId,
                 ownerId = agentId,
-                baseMask = LLWearablePermissions.PERM_ALL,
-                ownerMask = LLWearablePermissions.PERM_ALL,
-                nextOwnerMask = LLWearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+                baseMask = WearablePermissions.PERM_ALL,
+                ownerMask = WearablePermissions.PERM_ALL,
+                nextOwnerMask = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
             ).also { fallback ->
                 _inventory.update { st ->
                     val cur = st.items[targetFolder].orEmpty()
@@ -16441,7 +16493,7 @@ class ViewerSession(
             return
         }
         val activeSitWalk = pendingSitRequest?.takeIf { it.awaitingAutoPilotArrival }
-        if (activeSitWalk != null && clock() >= activeSitWalk.deadlineMs) {
+        if (activeSitWalk != null && monotonicClock() >= activeSitWalk.deadlineMs) {
             pendingSitRequest = null
             stopAutoPilot()
             return
@@ -16611,6 +16663,7 @@ class ViewerSession(
         eventQueuePollCount.set(0L)
         currentCircuitCode = 0
         lastRebindStartedAt = 0L
+        handoverPending.set(false)
         // Capability URLs belong to the dead sim session; never let a later
         // login (or a still-running fetch) reuse them before fresh caps arrive.
         _capabilities.value = emptyMap()
@@ -16759,7 +16812,8 @@ class ViewerSession(
 
     @Volatile private var standUpLatchUntilMs = 0L
 
-    @Volatile private var sitOnGroundLatchUntilMs = 0L
+    @Volatile internal var sitOnGroundLatchUntilMs = 0L
+        private set
 
     @Volatile private var primaryFireHeld = false
 
@@ -17211,8 +17265,8 @@ class ViewerSession(
     }
 
     /** The simulator tells us where our avatar is through ordinary object updates; compose parent transforms when seated. */
-    private fun followOwnAvatar() {
-        val now = clock()
+    internal fun followOwnAvatar() {
+        val now = monotonicClock()
         val req = pendingSitRequest
         if (req != null && now >= req.deadlineMs) {
             cancelPendingSit(stopWalkToSitAutoPilot = true)
@@ -17251,7 +17305,7 @@ class ViewerSession(
             if (!simSeated && standUpLatchUntilMs != 0L) {
                 standUpLatchUntilMs = 0L
             }
-            if (simGroundSitting && sitOnGroundLatchUntilMs != 0L) {
+            if (sitOnGroundLatchUntilMs != 0L) {
                 sitOnGroundLatchUntilMs = 0L
             }
             if (!parented && _sitCamera.value != null) {
@@ -17421,8 +17475,12 @@ class ViewerSession(
             if (inForeground) {
                 pauseTimerJob?.cancel()
                 pauseTimerJob = null
-                shouldResume = _agentPaused.value
-                _agentPaused.value = false
+                if (_state.value == ConnectionState.CONNECTED) {
+                    shouldResume = _agentPaused.value
+                    _agentPaused.value = false
+                } else {
+                    shouldResume = false
+                }
             } else {
                 shouldResume = false
                 if (!_agentPaused.value && pauseTimerJob?.isActive != true && _state.value == ConnectionState.CONNECTED) {
@@ -17471,6 +17529,30 @@ class ViewerSession(
             if (rescheduleIfBackgrounded && !_inForeground.value && _state.value == ConnectionState.CONNECTED) {
                 pauseTimerJob = launchBackgroundPauseTimer()
             }
+        }
+    }
+
+    private fun syncAgentPauseOnConnected() {
+        val shouldResume = synchronized(pauseLock) {
+            if (_state.value != ConnectionState.CONNECTED) {
+                false
+            } else if (_inForeground.value) {
+                pauseTimerJob?.cancel()
+                pauseTimerJob = null
+                val wasPaused = _agentPaused.value
+                _agentPaused.value = false
+                wasPaused
+            } else {
+                if (!_agentPaused.value && pauseTimerJob?.isActive != true) {
+                    pauseTimerJob = launchBackgroundPauseTimer()
+                }
+                false
+            }
+        }
+        if (shouldResume && _state.value == ConnectionState.CONNECTED) {
+            val serial = pauseSerial.incrementAndGet()
+            circuit?.send(Messages.agentResume(agentId, sessionId, serial))
+            sendAgentUpdate()
         }
     }
 
@@ -17615,6 +17697,7 @@ class ViewerSession(
                     if (rebound && c.lastReceivedOnCurrentSocketAt != 0L) {
                         _state.value = ConnectionState.CONNECTED
                         recovery.clearActiveError()
+                        syncAgentPauseOnConnected()
                     } else {
                         throw java.io.IOException("Simulator did not respond after rebind")
                     }

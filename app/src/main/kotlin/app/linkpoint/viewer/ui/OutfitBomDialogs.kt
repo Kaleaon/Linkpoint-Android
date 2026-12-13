@@ -50,6 +50,11 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarAppearanceResolver
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.MaterialFetcher
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -62,6 +67,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import java.util.UUID
 
 @Composable
 fun SaveOutfitDialog(
@@ -264,11 +270,42 @@ fun SaveShapeAsDialog(
     )
 }
 
-private data class WornWearableChipEntry(
+internal data class WornWearableChipEntry(
+    val itemId: UUID,
     val slot: WearableType?,
     val slotLabel: String,
     val itemName: String,
     val item: InventoryItem?,
+)
+
+/**
+ * Resolve hidden classic avatar slots for [attachments] using both legacy `TextureEntry` faces
+ * and glTF PBR `BASE_COLOR` textures / material overrides (matching `SharedAvatarPoseCoordinator`).
+ */
+internal fun resolveBomHiddenClassicSlots(
+    attachments: List<SimObject>,
+    scene: SceneStore,
+    peekBaseColorMaterial: (UUID) -> UUID?,
+): Set<Int> = AvatarAppearanceResolver.hiddenClassicSlots(
+    attachments = attachments,
+    baseColorResolver = { obj, faceIndex ->
+        val matOverride = scene.overridesFor(obj.localId)?.get(faceIndex)
+        matOverride?.textures?.getOrNull(TextureSlot.BASE_COLOR.ordinal)
+            ?: obj.materialIds.getOrNull(faceIndex)
+                ?.takeUnless { it == FaceAppearance.NULL_ID }
+                ?.let(peekBaseColorMaterial)
+    },
+    hasPbrOverrides = { obj -> !scene.overridesFor(obj.localId).isNullOrEmpty() },
+)
+
+internal fun resolveBomHiddenClassicSlots(
+    attachments: List<SimObject>,
+    scene: SceneStore,
+    materials: MaterialFetcher,
+): Set<Int> = resolveBomHiddenClassicSlots(
+    attachments = attachments,
+    scene = scene,
+    peekBaseColorMaterial = { id -> materials.peek(id)?.textures?.get(TextureSlot.BASE_COLOR) },
 )
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -278,7 +315,7 @@ fun BomWearablesStatusCard(
     wornItems: List<InventoryItem>,
     onRebake: () -> Unit,
     modifier: Modifier = Modifier,
-    onTakeOffWearable: ((WearableType, String) -> Unit)? = null,
+    onTakeOffWearable: ((UUID, WearableType, String) -> Unit)? = null,
     onOpenBodyShape: (() -> Unit)? = null,
     onStatusMessage: ((String) -> Unit)? = null,
 ) {
@@ -293,16 +330,22 @@ fun BomWearablesStatusCard(
 
     val selfId = host.session.selfId
     val appearanceRevision by host.session.scene.appearanceRevision.collectAsState()
-    val selfAttachments = remember(selfId, host.session.scene.version, appearanceRevision) {
+    val structuralRevision by host.session.scene.structuralRevision.collectAsState()
+    val materialRevision by host.materials.completionRevision.collectAsState()
+    val selfAttachments = remember(selfId, structuralRevision, appearanceRevision) {
         val me = selfId?.let { host.session.scene.findByFullId(it) } ?: return@remember emptyList()
         host.session.scene.bodyAttachmentsOf(me.localId)
     }
-    val hiddenClassicSlots = remember(selfAttachments) {
-        AvatarAppearanceResolver.hiddenClassicSlots(selfAttachments)
+    val hiddenClassicSlots = remember(selfAttachments, structuralRevision, materialRevision) {
+        resolveBomHiddenClassicSlots(
+            attachments = selfAttachments,
+            scene = host.session.scene,
+            materials = host.materials,
+        )
     }
     val wearableEntries = remember(wornItems, inv, liveWearables) {
         val entries = ArrayList<WornWearableChipEntry>()
-        val seenIds = HashSet<java.util.UUID>()
+        val seenIds = HashSet<UUID>()
         for (item in wornItems) {
             if (!host.session.isWearableItem(item, inv)) continue
             val resolved = inv.resolveItem(item)
@@ -312,7 +355,7 @@ fun BomWearablesStatusCard(
             val slot = host.session.resolveWearableSlot(item, inv)
             val slotLabel = slot?.label ?: if (inv.effectiveAssetType(item) == 13) "Body Part" else "Clothing"
             val name = resolved.name.ifBlank { item.name }
-            entries.add(WornWearableChipEntry(slot, slotLabel, name, resolved))
+            entries.add(WornWearableChipEntry(item.id, slot, slotLabel, name, resolved))
         }
         for ((slot, layers) in liveWearables.entries.sortedBy { it.key.code }) {
             for (worn in layers) {
@@ -321,7 +364,7 @@ fun BomWearablesStatusCard(
                     val itemName = resolved?.name?.takeIf { it.isNotBlank() }
                         ?: worn.name.takeIf { it.isNotBlank() }
                         ?: slot.label
-                    entries.add(WornWearableChipEntry(slot, slot.label, itemName, resolved))
+                    entries.add(WornWearableChipEntry(worn.itemId, slot, slot.label, itemName, resolved))
                 }
             }
         }
@@ -559,9 +602,9 @@ fun BomWearablesStatusCard(
                     ThemedButton(
                         onClick = {
                             if (onTakeOffWearable != null) {
-                                onTakeOffWearable(removableSlot, activeWearable.itemName)
+                                onTakeOffWearable(activeWearable.itemId, removableSlot, activeWearable.itemName)
                             } else {
-                                val res = host.session.takeOffWearableResult(removableSlot)
+                                val res = host.session.takeOffWearableItemResult(activeWearable.itemId)
                                 onStatusMessage?.invoke(
                                     InventoryActionLogic.formatOutfitActionResult(res) { "Took off ${activeWearable.itemName}" },
                                 )

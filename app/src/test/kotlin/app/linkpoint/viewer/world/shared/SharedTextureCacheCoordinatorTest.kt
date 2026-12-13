@@ -167,6 +167,7 @@ class SharedTextureCacheCoordinatorTest {
         try {
             val fetcher = TextureFetcher(dummyHttp(), scope, { null })
             val backend = FakeBackend()
+            var nowNs = 1_000_000L
             val coordinator =
                 SharedTextureCacheCoordinator(
                     fetcher = fetcher,
@@ -175,6 +176,7 @@ class SharedTextureCacheCoordinatorTest {
                     maxUploadsPerFrame = 2,
                     maxPreloadUploadsPerFrame = 1,
                     maxUploadBytesPerFrame = 4L * 1024L * 1024L,
+                    clockNs = { nowNs },
                     maxUploadTimeBudgetNs = 0L,
                 )
 
@@ -197,11 +199,64 @@ class SharedTextureCacheCoordinatorTest {
             assertFalse(coordinator.canAcceptForegroundUpload())
 
             // Next frame resets the budget and uploads the deferred texture.
+            nowNs += 16_000_000L
             coordinator.beginFrameBudget()
             assertTrue(coordinator.canAcceptForegroundUpload())
             val secondFrame = coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 8)
             assertEquals(setOf(id3), secondFrame)
             assertTrue(coordinator.isResidentFull(id3))
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `upload time budget defers subsequent textures within same frame and resets on beginFrameBudget`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            var nowNs = 1_000_000L
+            val slowBackend =
+                object : TextureCacheBackend<FakeHandle> by FakeBackend() {
+                    override fun upload(
+                        id: UUID,
+                        data: TextureData,
+                        entry: SharedTextureEntry?,
+                    ): FakeHandle {
+                        nowNs += 5_000_000L // Exceeds 4ms DEFAULT_MAX_TIME_BUDGET_NS after first upload
+                        return FakeHandle(1, data.isPreviewMip, data.width, data.height)
+                    }
+                }
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = slowBackend,
+                    maxUploadsPerFrame = 4,
+                    clockNs = { nowNs },
+                )
+
+            val id1 = UUID.randomUUID()
+            val id2 = UUID.randomUUID()
+            pool.putTexture(id1, sampleTexture(16))
+            pool.putTexture(id2, sampleTexture(16))
+            pool.enqueueReadyForGpuIfPooled(id1, PriorityTextureLoadQueue.TIER_SELF_AVATAR, 1f, highPriority = true)
+            pool.enqueueReadyForGpuIfPooled(id2, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 4f, highPriority = false)
+
+            coordinator.beginFrameBudget()
+            val firstFrame = coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 8)
+            assertEquals(setOf(id1), firstFrame)
+            assertTrue(coordinator.isResidentFull(id1))
+            assertFalse(coordinator.isResidentFull(id2))
+            assertFalse(coordinator.canAcceptForegroundUpload())
+
+            nowNs += 16_000_000L
+            coordinator.beginFrameBudget()
+            val secondFrame = coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 8)
+            assertEquals(setOf(id2), secondFrame)
+            assertTrue(coordinator.isResidentFull(id2))
         } finally {
             pool.shutdown()
             scope.cancel()
@@ -221,6 +276,7 @@ class SharedTextureCacheCoordinatorTest {
                     sharedPool = pool,
                     backend = backend,
                     maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
                 )
 
             val id = UUID.randomUUID()
@@ -272,6 +328,7 @@ class SharedTextureCacheCoordinatorTest {
                     sharedPool = pool,
                     backend = backend,
                     maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
                 )
 
             val texId = UUID.randomUUID()
@@ -308,6 +365,7 @@ class SharedTextureCacheCoordinatorTest {
                     sharedPool = pool,
                     backend = backend,
                     maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
                 )
 
             val texData = sampleTexture(32)
