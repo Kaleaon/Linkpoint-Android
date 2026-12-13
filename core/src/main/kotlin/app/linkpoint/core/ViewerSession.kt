@@ -234,6 +234,8 @@ class ViewerSession(
     private val udpUploadTimeoutMs: Long = UdpAssetUploader.DEFAULT_UPLOAD_TIMEOUT_MS,
     private val udpXferRetryIntervalMs: Long = UdpAssetUploader.DEFAULT_XFER_RETRY_INTERVAL_MS,
     private val udpXferMaxRetries: Int = UdpAssetUploader.DEFAULT_XFER_MAX_RETRIES,
+    private val udpTransferTimeoutMs: Long = DEFAULT_UDP_TRANSFER_TIMEOUT_MS,
+    private val udpImageTimeoutMs: Long = DEFAULT_UDP_IMAGE_TIMEOUT_MS,
     private val eventQueueMinHeldPollMs: Long = EventQueue.DEFAULT_MIN_HELD_POLL_MS,
     private val eventQueueStaleTimeoutMs: Long = DEFAULT_EVENT_QUEUE_STALE_TIMEOUT_MS,
     private val maxEventQueueWatchdogRecoveries: Int = DEFAULT_MAX_EVENT_QUEUE_WATCHDOG_RECOVERIES,
@@ -510,6 +512,28 @@ class ViewerSession(
     private val appearanceBakeJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
     private val legacyBakeMutex = kotlinx.coroutines.sync.Mutex()
     private val cachedTextureSerial = AtomicInteger(1)
+    private class PendingUdpTransfer(
+        val transferId: UUID,
+        val completion: CompletableDeferred<ByteArray?> = CompletableDeferred(),
+    ) {
+        var expectedSize: Int? = null
+        var finalPacketIndex: Int? = null
+        var bufferedBytes: Int = 0
+        val packets: MutableMap<Int, ByteArray> = HashMap()
+    }
+
+    private class PendingUdpImage(
+        val imageId: UUID,
+        val completion: CompletableDeferred<ByteArray?> = CompletableDeferred(),
+    ) {
+        var expectedSize: Int? = null
+        var totalPackets: Int? = null
+        var bufferedBytes: Int = 0
+        val packets: MutableMap<Int, ByteArray> = HashMap()
+    }
+
+    private val activeUdpTransfers = ConcurrentHashMap<UUID, PendingUdpTransfer>()
+    private val activeUdpImages = ConcurrentHashMap<UUID, PendingUdpImage>()
     private val cachedTextureWaits = ConcurrentHashMap<Int, CompletableDeferred<Incoming.AgentCachedTextureResponse>>()
     private val lastBakedTextures = ConcurrentHashMap<Int, UUID>()
     private val lastBakeCacheHashes = ConcurrentHashMap<Int, UUID>()
@@ -1747,6 +1771,7 @@ class ViewerSession(
         activeMuteXfers.clear()
         clearTaskInventoryXfers()
         udpAssetUploader.cancelAll("Session reset during connect.")
+        cancelAllUdpDownloads()
         muteListSyncedFromServer = false
         offlineMsgsFetched.set(false)
         seenOfflineImKeys.clear()
@@ -4066,6 +4091,18 @@ class ViewerSession(
             }
 
             is Incoming.SendXferPacket -> onSendXferPacket(m)
+
+            is Incoming.TransferInfo -> onTransferInfo(m)
+
+            is Incoming.TransferPacket -> onTransferPacket(m)
+
+            is Incoming.TransferAbort -> onTransferAbort(m)
+
+            is Incoming.ImageData -> onImageData(m)
+
+            is Incoming.ImagePacket -> onImagePacket(m)
+
+            is Incoming.ImageNotInDatabase -> onImageNotInDatabase(m)
 
             is Incoming.AbortXfer -> {
                 udpAssetUploader.onAbortXfer(m)
@@ -8405,7 +8442,7 @@ class ViewerSession(
             c.send(Messages.agentWearablesRequest(agentId, sessionId))
         }
         val hasUploadCap = !_capabilities.value["UploadBakedTexture"].isNullOrBlank() ||
-            !_capabilities.value["NewFileAgentInventory"].isNullOrBlank()
+            secureSessionId != Messages.NULL_UUID
         if (_wornWearables.value.isEmpty() && (forcedRebakeIndices.isEmpty() || !hasUploadCap)) {
             appearanceBakeJob.getAndSet(null)?.cancel()
             sendAgentSetAppearance()
@@ -8434,6 +8471,7 @@ class ViewerSession(
     private suspend fun performLegacyBake(
         forcedRebakeIndices: Set<Int>,
         visualParamsOverride: ByteArray? = null,
+        parsedWearablesSeed: Map<UUID, LLWearable> = emptyMap(),
     ) {
         val c = circuit ?: return
         if (_state.value != ConnectionState.CONNECTED) return
@@ -8446,10 +8484,10 @@ class ViewerSession(
             else -> VisualParams.defaultParams()
         }
 
-        // If no wearables are known yet and no explicit rebake was requested (or no upload cap is available),
+        // If no wearables are known yet and no explicit rebake was requested (or no upload transport is available),
         // preserve the simulator-cached baked TextureEntry instead of overwriting it with empty bake slots.
         val hasUploadCap = !_capabilities.value["UploadBakedTexture"].isNullOrBlank() ||
-            !_capabilities.value["NewFileAgentInventory"].isNullOrBlank()
+            secureSessionId != Messages.NULL_UUID
         if (wearablesSnapshot.isEmpty() && (forcedRebakeIndices.isEmpty() || !hasUploadCap)) {
             sendAgentSetAppearance(params)
             return
@@ -8474,25 +8512,43 @@ class ViewerSession(
         }
 
         val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
-        val parsedWearablesByAsset = HashMap<UUID, LLWearable?>()
+        val parsedWearablesByAsset = HashMap<UUID, LLWearable?>(parsedWearablesSeed)
         val hasSkirt = !wearablesSnapshot[WearableType.SKIRT].isNullOrEmpty() ||
             hasValidTextureForLayer(BakedTextureLayer.SKIRT, WearableType.UNIVERSAL, wearablesSnapshot, parsedWearablesByAsset, viewerAssetCap)
         val resolvedBaked = LinkedHashMap<Int, UUID>()
         val failedLayers = ArrayList<BakedTextureLayer>()
         val existingTe = appearance?.textures
 
+        fun preservePriorBaked(layer: BakedTextureLayer) {
+            val priorValidId = lastBakedTextures[layer.bakeIndex]
+                ?.takeIf { it != Messages.NULL_UUID && !AvatarTextureSlots.isUnsetTexture(it) }
+                ?: existingTe
+                    ?.takeIf { layer.textureEntrySlot in it.explicitFaces }
+                    ?.face(layer.textureEntrySlot)
+                    ?.textureId
+                    ?.takeIf { it != Messages.NULL_UUID && !AvatarTextureSlots.isUnsetTexture(it) }
+            if (priorValidId != null) {
+                resolvedBaked[layer.bakeIndex] = priorValidId
+            }
+        }
+
+        fun recordLayerFailure(layer: BakedTextureLayer) {
+            failedLayers += layer
+            preservePriorBaked(layer)
+        }
+
         for ((bakeIdx, hashId) in hashes) {
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val layer = BakedTextureLayer.fromBakeIndex(bakeIdx) ?: continue
             if (layer == BakedTextureLayer.SKIRT && !hasSkirt) {
-                resolvedBaked[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
-                lastBakedTextures[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
+                resolvedBaked[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
+                lastBakedTextures[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
                 lastBakeCacheHashes[bakeIdx] = hashId
                 continue
             }
             if (layer.isBomOnly && !hasValidTextureForLayer(layer, WearableType.UNIVERSAL, wearablesSnapshot, parsedWearablesByAsset, viewerAssetCap)) {
-                resolvedBaked[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
-                lastBakedTextures[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
+                resolvedBaked[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
+                lastBakedTextures[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
                 lastBakeCacheHashes[bakeIdx] = hashId
                 continue
             }
@@ -8506,31 +8562,35 @@ class ViewerSession(
             }
 
             // Cache miss or forced rebake: composite wearable textures off UI thread and upload baked J2K.
-            val layerInputs = collectWearableLayerInputs(layer, wearablesSnapshot, parsedWearablesByAsset)
-            if (layer.isBomOnly && layerInputs.isEmpty()) {
-                resolvedBaked[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
-                lastBakedTextures[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
+            val collection = collectWearableLayerInputs(layer, wearablesSnapshot, parsedWearablesByAsset)
+            if (layer.isBomOnly) {
+                if (collection.hasFailures) {
+                    recordLayerFailure(layer)
+                    continue
+                }
+                if (collection.inputs.isEmpty()) {
+                    resolvedBaked[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
+                    lastBakedTextures[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
+                    lastBakeCacheHashes[bakeIdx] = hashId
+                    continue
+                }
+            } else if (collection.hasFailures) {
+                recordLayerFailure(layer)
+                continue
+            } else if (collection.inputs.isEmpty()) {
+                // Never composite or upload flat 256x256 baseRgba placeholders when no textures contributed.
+                preservePriorBaked(layer)
                 lastBakeCacheHashes[bakeIdx] = hashId
                 continue
             }
-            val j2kBytes = AvatarLayerCompositor.compositeToJ2k(layer, layerInputs)
-            val uploadedId = uploadLegacyBakedTexture(layer, j2kBytes)
+            val j2kBytes = AvatarLayerCompositor.compositeToJ2k(layer, collection.inputs)
+            val uploadedId = uploadLegacyBakedTexture(j2kBytes)
             if (uploadedId != null) {
                 resolvedBaked[bakeIdx] = uploadedId
                 lastBakedTextures[bakeIdx] = uploadedId
                 lastBakeCacheHashes[bakeIdx] = hashId
             } else {
-                failedLayers += layer
-                val priorValidId = lastBakedTextures[bakeIdx]
-                    ?.takeIf { it != Messages.NULL_UUID && !AvatarTextureSlots.isUnsetTexture(it) }
-                    ?: existingTe
-                        ?.takeIf { layer.textureEntrySlot in it.explicitFaces }
-                        ?.face(layer.textureEntrySlot)
-                        ?.textureId
-                        ?.takeIf { it != Messages.NULL_UUID && !AvatarTextureSlots.isUnsetTexture(it) }
-                if (priorValidId != null) {
-                    resolvedBaked[bakeIdx] = priorValidId
-                }
+                recordLayerFailure(layer)
             }
         }
 
@@ -8554,8 +8614,19 @@ class ViewerSession(
         )
         if (failedLayers.isNotEmpty()) {
             val layerNames = failedLayers.joinToString(", ") { it.name.lowercase() }
-            throw java.io.IOException("Failed to upload baked texture(s) for $layerNames.")
+            throw java.io.IOException("Failed to bake/upload texture(s) for $layerNames.")
         }
+    }
+
+    private data class LayerInputCollection(
+        val inputs: List<AvatarLayerCompositor.LayerInput>,
+        val wornPrimaryWearables: Int,
+        val missingWearables: Int,
+        val failedTextureFetches: Int,
+        val decodeFailures: Int,
+    ) {
+        val hasFailures: Boolean
+            get() = missingWearables > 0 || failedTextureFetches > 0 || decodeFailures > 0
     }
 
     private suspend fun hasValidTextureForLayer(
@@ -8576,8 +8647,8 @@ class ViewerSession(
             }?.textures ?: continue
             for (slotEntry in slots) {
                 val texId = textures[slotEntry.teIndex] ?: continue
-                if (!app.linkpoint.core.scene.AvatarTextureSlots.isUnsetTexture(texId) &&
-                    !app.linkpoint.core.scene.AvatarTextureSlots.isInvisibleTexture(texId)
+                if (!AvatarTextureSlots.isUnsetTexture(texId) &&
+                    !AvatarTextureSlots.isInvisibleTexture(texId)
                 ) {
                     return true
                 }
@@ -8590,26 +8661,54 @@ class ViewerSession(
         layer: BakedTextureLayer,
         wearables: Map<WearableType, List<WornWearable>>,
         parsedCache: MutableMap<UUID, LLWearable?>,
-    ): List<AvatarLayerCompositor.LayerInput> {
+    ): LayerInputCollection {
         val inputs = ArrayList<AvatarLayerCompositor.LayerInput>()
         val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
         val textureCap = (_capabilities.value["GetTexture"] ?: viewerAssetCap)?.takeIf { it.isNotBlank() }
+        var wornPrimaryWearables = 0
+        var missingWearables = 0
+        var failedTextureFetches = 0
+        var decodeFailures = 0
+
         for (wType in layer.contributingWearables) {
             val slotsForWearable = layer.textureSlotsFor(wType)
             if (slotsForWearable.isEmpty()) continue
+            val isOptionalOverlay = wType == WearableType.UNIVERSAL || wType == WearableType.ALPHA || wType == WearableType.TATTOO
             for (worn in wearables[wType].orEmpty()) {
+                if (!isOptionalOverlay) wornPrimaryWearables++
                 val cacheKey = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
                 val parsed = parsedCache.getOrPut(cacheKey) {
                     fetchWearableAsset(worn, viewerAssetCap)
-                } ?: continue
+                }
+                if (parsed == null) {
+                    missingWearables++
+                    continue
+                }
                 val textures = parsed.textures
-                if (textures.isEmpty() || textureCap == null) continue
+                if (textures.isEmpty()) continue
                 val (tintR, tintG, tintB) = AvatarLayerCompositor.extractWearableTint(wType, parsed.parameters)
                 for (slotEntry in slotsForWearable) {
                     val texId = textures[slotEntry.teIndex] ?: continue
-                    if (app.linkpoint.core.scene.AvatarTextureSlots.isUnsetTexture(texId)) continue
-                    val j2k = fetchRawTextureBytes(textureCap, texId) ?: continue
-                    val decoded = AvatarLayerCompositor.decodeBounded(j2k) ?: continue
+                    if (AvatarTextureSlots.isUnsetTexture(texId)) continue
+                    if (AvatarTextureSlots.isInvisibleTexture(texId)) {
+                        if (slotEntry.isAlphaMask) {
+                            inputs += AvatarLayerCompositor.LayerInput(
+                                image = ZERO_ALPHA_MASK_IMAGE,
+                                isAlphaMask = true,
+                            )
+                        }
+                        continue
+                    }
+                    val j2k = fetchRawTextureBytes(textureCap, texId)
+                    if (j2k == null) {
+                        failedTextureFetches++
+                        continue
+                    }
+                    val decoded = AvatarLayerCompositor.decodeBounded(j2k)
+                    if (decoded == null) {
+                        decodeFailures++
+                        continue
+                    }
                     inputs += AvatarLayerCompositor.LayerInput(
                         image = decoded,
                         isAlphaMask = slotEntry.isAlphaMask,
@@ -8620,7 +8719,13 @@ class ViewerSession(
                 }
             }
         }
-        return inputs
+        return LayerInputCollection(
+            inputs = inputs,
+            wornPrimaryWearables = wornPrimaryWearables,
+            missingWearables = missingWearables,
+            failedTextureFetches = failedTextureFetches,
+            decodeFailures = decodeFailures,
+        )
     }
 
     private suspend fun fetchWearableAsset(
@@ -8628,39 +8733,287 @@ class ViewerSession(
         viewerAssetCap: String?,
     ): LLWearable? {
         if (worn.assetId == Messages.NULL_UUID) return null
+        val cacheKey = wearableAssetCacheKey(worn.wearableType, worn.assetId)
         val cachedBytes = withContext(Dispatchers.IO) {
-            assetDiskCache?.get(wearableAssetCacheKey(worn.wearableType, worn.assetId))
+            assetDiskCache?.get(cacheKey)
         }
         if (cachedBytes != null && cachedBytes.isNotEmpty()) {
             runCatching { LLWearable.parse(cachedBytes) }.getOrNull()?.let { return it }
         }
-        if (viewerAssetCap == null) return null
-        val paramName = if (worn.wearableType.isBodyPart) "bodypart_id" else "clothing_id"
-        val sep = if ('?' in viewerAssetCap) '&' else '?'
-        val url = "${viewerAssetCap}${sep}$paramName=${worn.assetId}"
-        val resp = runCatching {
-            http.get(url, mapOf("Accept" to "application/octet-stream"), 15_000)
-        }.getOrNull() ?: return null
-        if (!resp.ok || resp.body.isEmpty()) return null
-        return runCatching { LLWearable.parse(resp.body) }.getOrNull()
+        if (viewerAssetCap != null) {
+            val paramName = if (worn.wearableType.isBodyPart) "bodypart_id" else "clothing_id"
+            val sep = if ('?' in viewerAssetCap) '&' else '?'
+            val url = "${viewerAssetCap}${sep}$paramName=${worn.assetId}"
+            val resp = try {
+                http.get(url, mapOf("Accept" to "application/octet-stream"), 15_000)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (resp != null && resp.ok && resp.body.isNotEmpty()) {
+                val parsed = runCatching { LLWearable.parse(resp.body) }.getOrNull()
+                if (parsed != null) {
+                    withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, resp.body) }
+                    return parsed
+                }
+            }
+        }
+        val assetType = if (worn.wearableType.isBodyPart) 13 else 5
+        val udpBytes = fetchAssetBytesViaUdp(worn.assetId, assetType) ?: return null
+        if (udpBytes.isEmpty()) return null
+        val parsed = runCatching { LLWearable.parse(udpBytes) }.getOrNull() ?: return null
+        withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, udpBytes) }
+        return parsed
     }
 
-    private suspend fun fetchRawTextureBytes(textureCap: String, textureId: UUID): ByteArray? {
-        val sep = if ('?' in textureCap) '&' else '?'
-        val url = "${textureCap}${sep}texture_id=$textureId"
-        val resp = runCatching {
-            http.get(url, mapOf("Accept" to "image/x-j2c, application/octet-stream"), 15_000)
-        }.getOrNull() ?: return null
-        return if (resp.ok && resp.body.isNotEmpty()) resp.body else null
+    private fun textureAssetCacheKey(textureId: UUID): String = "texture_$textureId"
+
+    private suspend fun fetchRawTextureBytes(textureCap: String?, textureId: UUID): ByteArray? {
+        val cacheKey = textureAssetCacheKey(textureId)
+        val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
+        if (cached != null && cached.isNotEmpty()) return cached
+
+        if (textureCap != null) {
+            val sep = if ('?' in textureCap) '&' else '?'
+            val url = "${textureCap}${sep}texture_id=$textureId"
+            val resp = try {
+                http.get(url, mapOf("Accept" to "image/x-j2c, application/octet-stream"), 15_000)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (resp != null && resp.ok && resp.body.isNotEmpty()) {
+                withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, resp.body) }
+                return resp.body
+            }
+        }
+        val udpBytes = fetchRawTextureBytesViaUdp(textureId) ?: return null
+        if (udpBytes.isEmpty()) return null
+        withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, udpBytes) }
+        return udpBytes
+    }
+
+    private suspend fun fetchAssetBytesViaUdp(assetId: UUID, assetType: Int): ByteArray? {
+        val c = circuit ?: return null
+        if (_state.value != ConnectionState.CONNECTED) return null
+        val transferId = UUID.randomUUID()
+        val pending = PendingUdpTransfer(transferId)
+        activeUdpTransfers[transferId] = pending
+        var completed = false
+        try {
+            c.send(Messages.transferAssetRequest(transferId, assetId, assetType))
+            val result = withTimeoutOrNull(udpTransferTimeoutMs) { pending.completion.await() }
+            completed = pending.completion.isCompleted
+            return result
+        } finally {
+            activeUdpTransfers.remove(transferId, pending)
+            if (!completed) {
+                circuit?.send(Messages.transferAbort(transferId))
+            }
+        }
+    }
+
+    private suspend fun fetchRawTextureBytesViaUdp(textureId: UUID): ByteArray? {
+        val c = circuit ?: return null
+        if (_state.value != ConnectionState.CONNECTED) return null
+        val pending = PendingUdpImage(textureId)
+        val existing = activeUdpImages.putIfAbsent(textureId, pending)
+        val target = existing ?: pending
+        var completed = false
+        try {
+            if (existing == null) {
+                c.send(Messages.requestImage(agentId, sessionId, textureId))
+            }
+            val result = withTimeoutOrNull(udpImageTimeoutMs) { target.completion.await() }
+            completed = target.completion.isCompleted
+            return result
+        } finally {
+            if (existing == null) {
+                activeUdpImages.remove(textureId, pending)
+                if (!completed) {
+                    circuit?.send(
+                        Messages.requestImage(
+                            agentId = agentId,
+                            sessionId = sessionId,
+                            imageId = textureId,
+                            discardLevel = -1,
+                            downloadPriority = 0.0f,
+                            packet = 0L,
+                            type = 0,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun onTransferInfo(m: Incoming.TransferInfo) {
+        val pending = activeUdpTransfers[m.transferId] ?: return
+        var abortTransfer = false
+        synchronized(pending) {
+            if (pending.completion.isCompleted) return
+            val isOk = m.status == Messages.TRANSFER_STATUS_OK || m.status == Messages.TRANSFER_STATUS_DONE
+            if (!isOk || m.size < 0 || m.size > MAX_UDP_ASSET_BYTES) {
+                abortTransfer = m.size > MAX_UDP_ASSET_BYTES
+                activeUdpTransfers.remove(m.transferId, pending)
+                pending.completion.complete(null)
+            } else if (m.size == 0 && m.status == Messages.TRANSFER_STATUS_DONE) {
+                activeUdpTransfers.remove(m.transferId, pending)
+                pending.completion.complete(ByteArray(0))
+            } else {
+                pending.expectedSize = m.size
+                tryCompleteUdpTransferLocked(pending)
+            }
+        }
+        if (abortTransfer) {
+            circuit?.send(Messages.transferAbort(m.transferId, m.channelType))
+        }
+    }
+
+    private fun onTransferPacket(m: Incoming.TransferPacket) {
+        val pending = activeUdpTransfers[m.transferId] ?: return
+        var abortTransfer = false
+        synchronized(pending) {
+            if (pending.completion.isCompleted) return
+            val isOk = m.status == Messages.TRANSFER_STATUS_OK || m.status == Messages.TRANSFER_STATUS_DONE
+            if (!isOk || m.packet < 0 || m.packet >= MAX_UDP_ASSET_PACKETS) {
+                abortTransfer = m.packet >= MAX_UDP_ASSET_PACKETS
+                activeUdpTransfers.remove(m.transferId, pending)
+                pending.completion.complete(null)
+            } else {
+                val prev = pending.packets.put(m.packet, m.data)
+                val delta = m.data.size - (prev?.size ?: 0)
+                pending.bufferedBytes += delta
+                if (pending.bufferedBytes > MAX_UDP_ASSET_BYTES) {
+                    abortTransfer = true
+                    activeUdpTransfers.remove(m.transferId, pending)
+                    pending.completion.complete(null)
+                } else {
+                    if (m.status == Messages.TRANSFER_STATUS_DONE) {
+                        pending.finalPacketIndex = m.packet
+                    }
+                    tryCompleteUdpTransferLocked(pending)
+                }
+            }
+        }
+        if (abortTransfer) {
+            circuit?.send(Messages.transferAbort(m.transferId, m.channelType))
+        }
+    }
+
+    private fun tryCompleteUdpTransferLocked(pending: PendingUdpTransfer) {
+        val lastIdx = pending.finalPacketIndex ?: return
+        if (pending.packets.size < lastIdx + 1) return
+        for (i in 0..lastIdx) {
+            if (i !in pending.packets) return
+        }
+        val out = java.io.ByteArrayOutputStream(pending.bufferedBytes)
+        for (i in 0..lastIdx) {
+            out.write(pending.packets[i]!!)
+        }
+        val bytes = out.toByteArray()
+        activeUdpTransfers.remove(pending.transferId, pending)
+        pending.completion.complete(bytes)
+    }
+
+    private fun onTransferAbort(m: Incoming.TransferAbort) {
+        val pending = activeUdpTransfers.remove(m.transferId) ?: return
+        synchronized(pending) {
+            pending.completion.complete(null)
+        }
+    }
+
+    private fun onImageData(m: Incoming.ImageData) {
+        val pending = activeUdpImages[m.imageId] ?: return
+        synchronized(pending) {
+            if (pending.completion.isCompleted) return
+            if (m.size <= 0L || m.size > MAX_UDP_IMAGE_BYTES.toLong() || m.packets <= 0 || m.packets > MAX_UDP_IMAGE_PACKETS) {
+                activeUdpImages.remove(m.imageId, pending)
+                pending.completion.complete(null)
+                return
+            }
+            val prev = pending.packets.put(0, m.data)
+            pending.bufferedBytes += m.data.size - (prev?.size ?: 0)
+            if (pending.bufferedBytes > MAX_UDP_IMAGE_BYTES) {
+                activeUdpImages.remove(m.imageId, pending)
+                pending.completion.complete(null)
+                return
+            }
+            pending.expectedSize = m.size.toInt()
+            pending.totalPackets = m.packets
+            tryCompleteUdpImageLocked(pending)
+        }
+    }
+
+    private fun onImagePacket(m: Incoming.ImagePacket) {
+        val pending = activeUdpImages[m.imageId] ?: return
+        synchronized(pending) {
+            if (pending.completion.isCompleted) return
+            if (m.packet <= 0 || m.packet >= MAX_UDP_IMAGE_PACKETS) {
+                activeUdpImages.remove(m.imageId, pending)
+                pending.completion.complete(null)
+                return
+            }
+            val prev = pending.packets.put(m.packet, m.data)
+            pending.bufferedBytes += m.data.size - (prev?.size ?: 0)
+            if (pending.bufferedBytes > MAX_UDP_IMAGE_BYTES) {
+                activeUdpImages.remove(m.imageId, pending)
+                pending.completion.complete(null)
+                return
+            }
+            tryCompleteUdpImageLocked(pending)
+        }
+    }
+
+    private fun tryCompleteUdpImageLocked(pending: PendingUdpImage) {
+        val total = pending.totalPackets ?: return
+        if (pending.packets.size < total) return
+        for (i in 0 until total) {
+            if (i !in pending.packets) return
+        }
+        val out = java.io.ByteArrayOutputStream(pending.bufferedBytes)
+        for (i in 0 until total) {
+            out.write(pending.packets[i]!!)
+        }
+        val assembled = out.toByteArray()
+        val expected = pending.expectedSize
+        val bytes = if (expected != null && expected in 1 until assembled.size) {
+            assembled.copyOf(expected)
+        } else {
+            assembled
+        }
+        activeUdpImages.remove(pending.imageId, pending)
+        pending.completion.complete(bytes)
+    }
+
+    private fun onImageNotInDatabase(m: Incoming.ImageNotInDatabase) {
+        val pending = activeUdpImages.remove(m.imageId) ?: return
+        synchronized(pending) {
+            pending.completion.complete(null)
+        }
+    }
+
+    private fun cancelAllUdpDownloads() {
+        val transfers = activeUdpTransfers.values.toList()
+        activeUdpTransfers.clear()
+        for (t in transfers) {
+            t.completion.cancel()
+        }
+        val images = activeUdpImages.values.toList()
+        activeUdpImages.clear()
+        for (img in images) {
+            img.completion.cancel()
+        }
     }
 
     private suspend fun uploadLegacyBakedTexture(
-        layer: BakedTextureLayer,
         j2kBytes: ByteArray,
     ): UUID? {
         val uploadBakedCap = _capabilities.value["UploadBakedTexture"]?.takeIf { it.isNotBlank() }
         if (uploadBakedCap != null) {
-            val uploaded = runCatching {
+            val uploaded = try {
                 val step1 = http.post(
                     uploadBakedCap,
                     Llsd.toXml(emptyMap<String, Any?>()).toByteArray(Charsets.UTF_8),
@@ -8668,48 +9021,51 @@ class ViewerSession(
                     mapOf("Accept" to "application/llsd+xml"),
                     20_000,
                 )
-                if (!step1.ok) return@runCatching null
-                val m1 = Llsd.parseXml(step1.body).asLlsdMap() ?: return@runCatching null
-                val uploader = m1["uploader"]?.toString()?.takeIf { it.isNotBlank() } ?: return@runCatching null
-                val step2 = http.post(
-                    uploader,
-                    j2kBytes,
-                    "application/octet-stream",
-                    mapOf("Accept" to "application/llsd+xml"),
-                    30_000,
-                )
-                if (!step2.ok) return@runCatching null
-                val m2 = Llsd.parseXml(step2.body).asLlsdMap()
-                (m2?.get("new_asset") as? UUID) ?: (m2?.get("asset_id") as? UUID)
-            }.getOrNull()
+                if (!step1.ok) {
+                    null
+                } else {
+                    val m1 = Llsd.parseXml(step1.body).asLlsdMap()
+                    val uploader = m1?.get("uploader")?.toString()?.takeIf { it.isNotBlank() }
+                    if (uploader == null) {
+                        null
+                    } else {
+                        val step2 = http.post(
+                            uploader,
+                            j2kBytes,
+                            "application/octet-stream",
+                            mapOf("Accept" to "application/llsd+xml"),
+                            30_000,
+                        )
+                        if (!step2.ok) {
+                            null
+                        } else {
+                            val m2 = Llsd.parseXml(step2.body).asLlsdMap()
+                            (m2?.get("new_asset") as? UUID) ?: (m2?.get("asset_id") as? UUID)
+                        }
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
             if (uploaded != null && uploaded != Messages.NULL_UUID) return uploaded
         }
 
-        if (!_capabilities.value["NewFileAgentInventory"].isNullOrBlank()) {
-            val uploaded = runCatching {
-                val quote = requestAssetUploadQuote(
-                    assetType = "texture",
-                    inventoryType = "texture",
-                    assetTypeCode = 0,
-                    invTypeCode = 0,
-                    typeDefaultFolder = 0,
-                    name = "baked_${layer.name.lowercase()}",
-                    description = "Legacy baked avatar texture",
-                    expectedCost = 0,
-                )
-                if (quote.uploadPrice > 0) return@runCatching null
-                val step2 = http.post(
-                    quote.uploaderUrl,
-                    j2kBytes,
-                    "application/octet-stream",
-                    mapOf("Accept" to "application/llsd+xml"),
-                    30_000,
-                )
-                if (!step2.ok) return@runCatching null
-                val m2 = Llsd.parseXml(step2.body).asLlsdMap()
-                if (m2?.get("state")?.toString() != "complete") return@runCatching null
-                (m2["new_asset"] as? UUID) ?: (m2["asset_id"] as? UUID)
-            }.getOrNull()
+        if (circuit != null && secureSessionId != Messages.NULL_UUID) {
+            val uploaded = try {
+                udpAssetUploader.upload(
+                    assetType = 0,
+                    payload = j2kBytes,
+                    secureSessionId = secureSessionId,
+                    tempfile = true,
+                    storeLocal = true,
+                ).assetId
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
             if (uploaded != null && uploaded != Messages.NULL_UUID) return uploaded
         }
         return null
@@ -9944,6 +10300,7 @@ class ViewerSession(
         visualParams: ByteArray,
         successMessage: String,
         editedWearableType: WearableType? = null,
+        parsedWearablesSeed: Map<UUID, LLWearable> = emptyMap(),
     ) {
         if (appearanceBakeCoordinator.isSsaEnabled) {
             _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
@@ -9978,6 +10335,7 @@ class ViewerSession(
                     performLegacyBake(
                         forcedRebakeIndices = forcedIndices,
                         visualParamsOverride = visualParams,
+                        parsedWearablesSeed = parsedWearablesSeed,
                     )
                 }
                 _appearanceSyncState.value = AppearanceSyncState.Succeeded(successMessage)
@@ -10433,7 +10791,8 @@ class ViewerSession(
             nextOwnerMask = wearable.permissions.nextOwnerMask,
         )
 
-        val payload = wearable.copy(typeCode = wearableType.code).serializeBytes()
+        val preparedWearable = wearable.copy(typeCode = wearableType.code)
+        val payload = preparedWearable.serializeBytes()
         val (newAssetId, _) = uploadWearableAsset(targetItem, payload)
 
         withContext(Dispatchers.IO) {
@@ -10472,6 +10831,7 @@ class ViewerSession(
             visualParams = effectiveVisualParams,
             successMessage = "Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"",
             editedWearableType = wearableType,
+            parsedWearablesSeed = mapOf(newAssetId to preparedWearable),
         )
         system("Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"")
         return newAssetId
@@ -10598,6 +10958,7 @@ class ViewerSession(
             visualParams = effectiveVisualParams,
             successMessage = "Saved copy \"$cleanName\" and baked on grid",
             editedWearableType = wearableType,
+            parsedWearablesSeed = mapOf(uploadedAssetId to prepared),
         )
         system("Saved copy \"$cleanName\" and equipped it")
         return newWorn
@@ -16736,6 +17097,7 @@ class ViewerSession(
         activeMuteXfers.clear()
         clearTaskInventoryXfers()
         udpAssetUploader.cancelAll()
+        cancelAllUdpDownloads()
         clearOfferProvenance()
         muteListSyncedFromServer = false
         wearablesSyncedFromServer = false
@@ -17432,6 +17794,18 @@ class ViewerSession(
 
         /** Maximum time to wait for `AgentCachedTextureResponse` during legacy baking before falling back to local compositing. */
         private const val LEGACY_CACHE_WAIT_MS = 1_200L
+        private const val DEFAULT_UDP_TRANSFER_TIMEOUT_MS = 10_000L
+        private const val DEFAULT_UDP_IMAGE_TIMEOUT_MS = 12_000L
+        private const val MAX_UDP_ASSET_BYTES = 1 * 1024 * 1024
+        private const val MAX_UDP_ASSET_PACKETS = 2_048
+        private const val MAX_UDP_IMAGE_BYTES = 4 * 1024 * 1024
+        private const val MAX_UDP_IMAGE_PACKETS = 8_192
+        private val ZERO_ALPHA_MASK_IMAGE = app.linkpoint.core.image.J2kImage(
+            width = 1,
+            height = 1,
+            components = 1,
+            data = byteArrayOf(0),
+        )
         private const val MAX_INCOMING_OFFER_IDS = 512
         private const val MAX_LOCAL_INVENTORY_TX_IDS = 128
     }

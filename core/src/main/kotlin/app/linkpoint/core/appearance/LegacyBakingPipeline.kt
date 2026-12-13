@@ -35,7 +35,6 @@ enum class BakedTextureLayer(
         textureEntrySlot = AvatarTextureSlots.HEAD_BAKED,
         contributingWearables = listOf(
             WearableType.SKIN,
-            WearableType.HAIR,
             WearableType.TATTOO,
             WearableType.UNIVERSAL,
             WearableType.ALPHA,
@@ -453,7 +452,11 @@ object AvatarLayerCompositor {
                         sr = sData[sIdx].toInt() and 0xFF
                         sg = sData[sIdx + 1].toInt() and 0xFF
                         sb = sData[sIdx + 2].toInt() and 0xFF
-                        sa = 255
+                        sa = if (isAlphaMask) {
+                            ((77 * sr + 150 * sg + 29 * sb + 128) ushr 8).coerceIn(0, 255)
+                        } else {
+                            255
+                        }
                     }
 
                     else -> {
