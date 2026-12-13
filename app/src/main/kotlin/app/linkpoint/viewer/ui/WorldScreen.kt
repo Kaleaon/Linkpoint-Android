@@ -4536,13 +4536,27 @@ private fun BoxScope.WorldMinimapHud(
     compact: Boolean = false,
     minimapRestoreFocusRequester: FocusRequester? = null,
 ) {
-    val rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap()
-    val rlvaCanShowLocation = !rlvaEnabled || host.session.rlva.canShowLocation()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val rlvaCanShowMinimap = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowMinimap()
+    }
+    val rlvaCanShowLocation = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowLocation()
+    }
+    val rlvaCanShowNames = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowNames()
+    }
     if (!showMinimap || !miniMapState.visible || !rlvaCanShowMinimap) return
     val nearbyAvatars by host.session.nearby.collectAsState()
     val agentPos by host.session.agentPosition.collectAsState()
     val selfPosVec = agentPos ?: Vec3(128f, 128f, 25f)
     val cameraYawRad by cameraYawFlow.collectAsState()
+    val region by host.session.region.collectAsState()
+    val mapServerUrl by host.session.mapServerUrl.collectAsState()
+    val terrainVersion by host.session.terrainVersion.collectAsState()
+    val friends by host.session.friends.collectAsState()
+    val mutedIds by host.session.mutedIds.collectAsState()
+    val friendIds = remember(friends) { friends.mapTo(HashSet()) { it.id } }
     WorldMinimapOverlay(
         state = miniMapState,
         selfPos = selfPosVec,
@@ -4551,6 +4565,13 @@ private fun BoxScope.WorldMinimapHud(
         nearbyAvatars = nearbyAvatars,
         rlvaCanShowMinimap = rlvaCanShowMinimap,
         rlvaCanShowLocation = rlvaCanShowLocation,
+        rlvaCanShowNames = rlvaCanShowNames,
+        region = region,
+        mapServerUrl = mapServerUrl,
+        heightmap = host.session.heightmap,
+        terrainVersion = terrainVersion,
+        friendIds = friendIds,
+        mutedIds = mutedIds,
         onTapWalk = { x, y ->
             if (host.session.state.value == ConnectionState.CONNECTED) {
                 host.startWalkToWaypoint(x, y, z = null, label = "Mini-Map")
