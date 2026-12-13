@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
@@ -68,6 +67,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -364,9 +364,9 @@ fun InventoryTexturePreviewDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(260.dp)
+                        .linkpointFocusable(shape = MaterialTheme.shapes.medium)
                         .clip(MaterialTheme.shapes.medium)
                         .testTag("texture_preview_surface")
-                        .focusable()
                         .onKeyEvent { event ->
                             TexturePreviewAccessibility.handlePreviewKeyEvent(
                                 key = event.key,

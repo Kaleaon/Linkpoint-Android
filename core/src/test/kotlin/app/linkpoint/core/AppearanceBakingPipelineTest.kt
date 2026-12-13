@@ -26,6 +26,7 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
+import app.linkpoint.core.net.UdpAssetUploader
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -49,6 +50,7 @@ import java.net.InetAddress
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class AppearanceBakingPipelineTest {
 
@@ -62,12 +64,11 @@ class AppearanceBakingPipelineTest {
 
     private class BakingFakeSim(
         private val onCachedTexture: ((BakingFakeSim, Int, List<Pair<Int, UUID>>) -> Unit)? = null,
-        private val onAssetUploadRequest: ((BakingFakeSim, UUID, Int, ByteArray) -> Unit)? = null,
+        private val onAssetUpload: ((BakingFakeSim, UUID, ByteArray) -> Unit)? = null,
     ) : AutoCloseable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
         val agent: UUID = UUID.randomUUID()
         val sessionId: UUID = UUID.randomUUID()
-        val secureSessionId: UUID = UUID.randomUUID()
         val receivedIds = CopyOnWriteArrayList<Int>()
         val wearablesUpdatesSentByClient = CopyOnWriteArrayList<Int>()
         val nowWearing = CopyOnWriteArrayList<List<Pair<UUID, Int>>>()
@@ -170,10 +171,18 @@ class AppearanceBakingPipelineTest {
                         val r = WireReader(p.body)
                         val txId = r.uuid()
                         val assetType = r.u8()
-                        r.bool()
-                        r.bool()
+                        r.bool() // tempfile
+                        r.bool() // storeLocal
                         val inlineData = r.bin2()
-                        onAssetUploadRequest?.invoke(this, txId, assetType, inlineData)
+                        val derivedAssetId = UdpAssetUploader.deriveAssetId(txId, Messages.NULL_UUID)
+                        onAssetUpload?.invoke(this, derivedAssetId, inlineData)
+                        send(
+                            Outgoing(
+                                Msg.AssetUploadComplete,
+                                WireWriter().uuid(derivedAssetId).u8(assetType).bool(true).toByteArray(),
+                                true,
+                            ),
+                        )
                     }
 
                     Msg.LogoutRequest -> {
@@ -221,7 +230,7 @@ class AppearanceBakingPipelineTest {
         return LoginResult(
             agentId = sim.agent.toString(),
             sessionId = sim.sessionId.toString(),
-            secureSessionId = sim.secureSessionId.toString(),
+            secureSessionId = "",
             circuitCode = 99,
             simIp = "127.0.0.1",
             simPort = sim.socket.localPort,
@@ -1053,6 +1062,7 @@ class AppearanceBakingPipelineTest {
         val cofId = UUID.randomUUID()
         val shirtItemId = UUID.randomUUID()
         val oldShirtAssetId = UUID.randomUUID()
+        val uploadedShirtAssetId = AtomicReference<UUID?>(null)
         val shirtTexId = UUID.randomUUID()
         val staleUpperBakeId = UUID.randomUUID()
         val cachedHeadId = UUID.randomUUID()
@@ -1072,14 +1082,13 @@ class AppearanceBakingPipelineTest {
             components = 4,
             pixels = ByteArray(16 * 16 * 4) { (-1).toByte() },
         ).bytes
-        var savedWearableAssetId: UUID? = null
-        var latestSavedWearableBytes = ByteArray(0)
+        val latestSavedWearableBytes = AtomicReference(ByteArray(0))
         val uploadedBakedIds = CopyOnWriteArrayList<UUID>()
 
         val uploadedBakedPayloads = CopyOnWriteArrayList<Pair<UUID, ByteArray>>()
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
-                savedWearableAssetId != null && url.contains("clothing_id=$savedWearableAssetId") -> HttpResponse(200, latestSavedWearableBytes)
+                uploadedShirtAssetId.get()?.let { url.contains("clothing_id=$it") } == true -> HttpResponse(200, latestSavedWearableBytes.get())
                 url.contains("texture_id=$shirtTexId") -> HttpResponse(200, whiteShirtJ2k)
                 else -> HttpResponse(404, ByteArray(0))
             }
@@ -1126,12 +1135,9 @@ class AppearanceBakingPipelineTest {
                 }
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
-            onAssetUploadRequest = { sim, txId, assetType, inlineData ->
-                val derivedAssetId = app.linkpoint.core.net.UdpAssetUploader.deriveAssetId(txId, sim.secureSessionId)
-                savedWearableAssetId = derivedAssetId
-                latestSavedWearableBytes = inlineData.copyOf()
-                val reply = WireWriter().uuid(derivedAssetId).u8(assetType).bool(true).toByteArray()
-                sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+            onAssetUpload = { _, assetId, payload ->
+                latestSavedWearableBytes.set(payload.copyOf())
+                uploadedShirtAssetId.set(assetId)
             },
         ).use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -1197,8 +1203,8 @@ class AppearanceBakingPipelineTest {
                 )
                 val beforeSavePackets = sim.appearancePackets.size
                 val savedAsset = session.saveWearableInPlace(WearableType.SHIRT, editedShirt)
-                assertNotNull(savedWearableAssetId)
-                assertEquals(savedWearableAssetId, savedAsset)
+                assertNotNull("Expected UDP AssetUploadRequest for edited wearable", uploadedShirtAssetId.get())
+                assertEquals(uploadedShirtAssetId.get(), savedAsset)
 
                 assertTrue("Expected legacy bake upload for edited shirt", uploadedBakedIds.contains(freshUpperBakeId))
                 waitUntil(timeoutMs = 5_000) { sim.appearancePackets.size > beforeSavePackets }
