@@ -119,6 +119,7 @@ import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.AvatarOverrideCodec
+import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
@@ -822,6 +823,13 @@ class ViewerHost(
     private var loginJob: kotlinx.coroutines.Job? = null
 
     @Volatile private var lastKnownRegionName: String? = null
+
+    @Volatile private var activeSessionGridKey: String = prefs.gridKey
+
+    @Volatile private var activeSessionResidentName: String = prefs.rememberedName
+
+    /** Monotonic revision bumped whenever per-account cached favorites are updated or cleared. */
+    val cachedFavoritesRevision = MutableStateFlow(0L)
 
     @Volatile private var userInitiatedLogout: Boolean = false
 
@@ -1784,6 +1792,27 @@ class ViewerHost(
             }
         }
         scope.launch {
+            session.resolvedFavoriteLandmarks.collect { snapshot ->
+                if (!snapshot.loaded) return@collect
+                val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey }
+                val residentName = activeSessionResidentName.trim()
+                    .ifEmpty { session.selfName?.trim().orEmpty() }
+                    .ifEmpty { prefs.rememberedName.trim() }
+                if (gridKey.isEmpty() || residentName.isEmpty()) return@collect
+                val cached = snapshot.items.map { lm ->
+                    CachedFavoriteLandmark(
+                        name = lm.name,
+                        regionName = lm.regionName,
+                        x = lm.x,
+                        y = lm.y,
+                        z = lm.z,
+                    )
+                }
+                prefs.saveCachedFavoriteLandmarks(gridKey, residentName, cached)
+                cachedFavoritesRevision.value += 1L
+            }
+        }
+        scope.launch {
             session.notices.collect { notice ->
                 when (notice) {
                     is ViewerNotice.Error -> {
@@ -2151,6 +2180,8 @@ class ViewerHost(
                     )
                 }
                 savedPasswordCount.value = prefs.savedPasswordCount()
+                activeSessionGridKey = grid.key
+                activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
                 switchActiveGridCache(grid)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(grid.key)
                 session.connect(result, grid)
@@ -4572,6 +4603,7 @@ class ViewerHost(
             savedPasswordCount.value = prefs.savedPasswordCount()
         }
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
+        cachedFavoritesRevision.value += 1L
     }
 
     /**
