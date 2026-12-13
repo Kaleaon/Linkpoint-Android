@@ -5615,7 +5615,7 @@ class ViewerSession(
             name: String,
             description: String,
         ): String? {
-            val activeCircuit = circuit ?: return null
+            val activeCircuit = circuit ?: throw IllegalStateException("Not connected to simulator circuit")
             val callbackId = nextInventoryLinkCallbackId()
             val transactionId = UUID.randomUUID()
             val deferred = CompletableDeferred<UUID?>()
@@ -8187,8 +8187,14 @@ class ViewerSession(
             return OutfitActionResult.NotConnected
         }
         return try {
+            val deletedFolderIds = _inventory.value.subtreeFolderIds(folderId)
             purgeInventoryFolderAsync(folderId)
             removeInventoryFolderAsync(folderId)
+            if (currentOutfitFolderId() != null) {
+                appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                    val _ = cofCoordinator.removeFolderLinksMatching(deletedFolderIds)
+                }
+            }
             OutfitActionResult.Success(detail = "Deleted folder")
         } catch (e: CancellationException) {
             throw e
@@ -8782,11 +8788,15 @@ class ViewerSession(
             ?: if (targetId != itemId) wornAttachmentTracker.resolvePointId(itemId, scene, selfId) else null
     }
 
-    private data class CofLinkCreationOutcome(
-        val linkId: UUID?,
-        val categoryVersions: Map<UUID, Int>,
-        val usedAis: Boolean,
-    )
+    private data class BatchedLinkCreationOutcome(
+        val confirmedCount: Int,
+        val unconfirmedCount: Int,
+        val failedCount: Int,
+        val needsFolderRefresh: Boolean,
+        val firstError: Throwable?,
+    ) {
+        val savedCount: Int get() = confirmedCount + unconfirmedCount
+    }
 
     private fun parseCategoryVersionUuids(raw: Map<String, Int>): Map<UUID, Int> {
         if (raw.isEmpty()) return emptyMap()
@@ -8815,39 +8825,108 @@ class ViewerSession(
         }
     }
 
-    private suspend fun createInventoryLinkWithVersions(
+    private suspend fun createInventoryLinksBatched(
         folderId: UUID,
-        targetId: UUID,
-        assetType: Int,
-        invType: Int,
-        name: String,
-        description: String = "",
-    ): CofLinkCreationOutcome {
-        val repo = inventoryRepository()
-        val result = try {
-            repo.createLinkWithVersions(
-                folderId = folderId.toString(),
-                targetId = targetId.toString(),
-                assetType = assetType,
-                invType = invType,
-                name = name,
-                description = description,
+        links: List<AisLinkRequest>,
+    ): BatchedLinkCreationOutcome {
+        if (links.isEmpty()) {
+            return BatchedLinkCreationOutcome(
+                confirmedCount = 0,
+                unconfirmedCount = 0,
+                failedCount = 0,
+                needsFolderRefresh = false,
+                firstError = null,
             )
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            null
         }
-        val versions = result?.categoryVersions?.let(::parseCategoryVersionUuids).orEmpty()
-        if (versions.isNotEmpty()) {
-            applyCategoryVersions(versions)
+        val repo = inventoryRepository()
+        var confirmedCount = 0
+        var unconfirmedCount = 0
+        var failedCount = 0
+        var needsFolderRefresh = false
+        var firstError: Throwable? = null
+
+        for (chunk in links.chunked(AisClient.MAX_LINKS_PER_BATCH)) {
+            val batchResult = try {
+                repo.createLinksWithVersions(folderId.toString(), chunk)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: AisHttpException) {
+                if (e.statusCode in 200..299) {
+                    unconfirmedCount += chunk.size
+                    needsFolderRefresh = true
+                    continue
+                }
+                failedCount += chunk.size
+                if (firstError == null) firstError = e
+                continue
+            } catch (e: Exception) {
+                failedCount += chunk.size
+                if (firstError == null) firstError = e
+                continue
+            }
+
+            val versions = parseCategoryVersionUuids(batchResult.categoryVersions)
+            if (versions.isNotEmpty()) {
+                applyCategoryVersions(versions)
+            }
+
+            var chunkConfirmed = 0
+            var chunkNull = 0
+            var chunkInvalid = 0
+            for (index in chunk.indices) {
+                val rawId = batchResult.value.getOrNull(index)?.trim().orEmpty()
+                if (rawId.isEmpty()) {
+                    chunkNull++
+                    continue
+                }
+                val parsed = runCatching { UUID.fromString(rawId) }.getOrNull()
+                val isValid = parsed != null &&
+                    parsed != Messages.NULL_UUID &&
+                    parsed != folderId &&
+                    !rawId.equals(chunk[index].targetId, ignoreCase = true)
+                if (isValid) {
+                    chunkConfirmed++
+                } else if (batchResult.usedAis) {
+                    chunkInvalid++
+                    if (firstError == null) {
+                        firstError = IllegalStateException("Inventory service returned invalid outfit link UUID: '$rawId'")
+                    }
+                } else {
+                    chunkNull++
+                }
+            }
+
+            if (!batchResult.usedAis) {
+                confirmedCount += chunkConfirmed
+                if (chunkNull > 0) {
+                    unconfirmedCount += chunkNull
+                    needsFolderRefresh = true
+                }
+                failedCount += chunkInvalid
+            } else if (chunkConfirmed == 0 && chunkInvalid == 0) {
+                // Empty-body or ID-less 2xx AISv3 response: transport succeeded, refresh folder later.
+                unconfirmedCount += chunk.size
+                needsFolderRefresh = true
+            } else {
+                confirmedCount += chunkConfirmed
+                val chunkFailed = chunkNull + chunkInvalid
+                if (chunkFailed > 0) {
+                    failedCount += chunkFailed
+                    if (firstError == null) {
+                        firstError = IllegalStateException(
+                            "Inventory service confirmed $chunkConfirmed of ${chunk.size} outfit links",
+                        )
+                    }
+                }
+            }
         }
-        val parsed = result?.value?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-        val linkId = parsed?.takeUnless { it == targetId || it == folderId || it == Messages.NULL_UUID }
-        return CofLinkCreationOutcome(
-            linkId = linkId,
-            categoryVersions = versions,
-            usedAis = result?.usedAis ?: false,
+
+        return BatchedLinkCreationOutcome(
+            confirmedCount = confirmedCount,
+            unconfirmedCount = unconfirmedCount,
+            failedCount = failedCount,
+            needsFolderRefresh = needsFolderRefresh,
+            firstError = firstError,
         )
     }
 
@@ -13294,24 +13373,34 @@ class ViewerSession(
 
     /**
      * Save all currently worn items in the Current Outfit Folder (`typeDefault == 46`) as a new
-     * outfit folder (`FT_OUTFIT = 47`) under My Outfits (`typeDefault == 48`) using inventory links
-     * via [InventoryRepository.createLink] (AISv3 with UDP fallback) and update the COF base-outfit link.
+     * outfit folder (`FT_OUTFIT = 47`) under My Outfits (`typeDefault == 48`) using batched
+     * [InventoryRepository.createLinksWithVersions] (AISv3 with UDP fallback), returning a typed
+     * [SaveOutfitResult]. Rolls back an empty outfit folder when worn items exist and zero links
+     * succeed, and only updates the COF `AT_LINK_FOLDER` base-outfit marker on full success.
      */
-    suspend fun saveCurrentOutfitAs(outfitName: String): UUID? {
-        requireConnected()
+    suspend fun saveCurrentOutfitResult(outfitName: String): SaveOutfitResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return SaveOutfitResult.NotConnected
+        }
         val cleanName = outfitName.trim().ifBlank { "New Outfit" }.take(63)
-        val parentId = myOutfitsFolderId() ?: _inventory.value.rootId ?: return null
+        val parentId = myOutfitsFolderId() ?: _inventory.value.rootId
+            ?: run {
+                val msg = "Inventory root folder is not available."
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return SaveOutfitResult.Failed(reason = msg, rolledBack = false)
+            }
         val cofId = currentOutfitFolderId()
         if (cofId != null) {
             appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
                 val _ = cofCoordinator.ensureCofLoaded(cofId)
             }
         }
-        val newFolderId = createInventoryFolderAsync(parentId, cleanName, folderType = 47)
+
         val inv = _inventory.value
         val wornItems = if (cofId != null) inv.items[cofId].orEmpty() else emptyList()
         val linkedTargetIds = HashSet<UUID>()
-        var sentCount = 0
+        val linkRequests = ArrayList<AisLinkRequest>(wornItems.size + _wornWearables.value.size)
         for (item in wornItems) {
             if (item.assetType == AT_LINK_FOLDER) continue
             val resolved = inv.resolveItem(item)
@@ -13319,45 +13408,114 @@ class ViewerSession(
             if (!linkedTargetIds.add(targetId)) continue
             val effType = inv.effectiveAssetType(item)
             val linkInvType = if (effType == 5 || effType == 13) 18 else resolved.invType
-            createInventoryLinkWithVersions(
-                folderId = newFolderId,
-                targetId = targetId,
+            linkRequests += AisLinkRequest(
+                targetId = targetId.toString(),
                 assetType = AT_LINK,
                 invType = linkInvType,
                 name = resolved.name.ifBlank { item.name },
                 description = resolved.description,
             )
-            sentCount++
         }
         for ((slot, layers) in _wornWearables.value.entries.sortedBy { it.key.code }) {
             for (worn in layers) {
                 if (worn.itemId == Messages.NULL_UUID || !linkedTargetIds.add(worn.itemId)) continue
                 val resolved = inv.findItem(worn.itemId)
                 val label = worn.name.ifBlank { resolved?.name ?: slot.label }
-                createInventoryLinkWithVersions(
-                    folderId = newFolderId,
-                    targetId = worn.itemId,
+                linkRequests += AisLinkRequest(
+                    targetId = worn.itemId.toString(),
                     assetType = AT_LINK,
                     invType = 18,
                     name = label,
                     description = resolved?.description ?: "",
                 )
-                sentCount++
             }
         }
+
+        val newFolderId = try {
+            createInventoryFolderAsync(parentId, cleanName, folderType = 47)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not create outfit folder \"$cleanName\"."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            return SaveOutfitResult.Failed(reason = msg, rolledBack = false)
+        }
+
+        val linkOutcome = createInventoryLinksBatched(newFolderId, linkRequests)
+
+        if (linkRequests.isNotEmpty() && linkOutcome.savedCount == 0) {
+            val rolledBack = try {
+                try {
+                    purgeInventoryFolderAsync(newFolderId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort purge; still attempt folder removal below.
+                }
+                removeInventoryFolderAsync(newFolderId)
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                false
+            }
+            val msg = linkOutcome.firstError?.message?.takeIf { it.isNotBlank() }
+                ?: "Could not save outfit \"$cleanName\": all ${linkRequests.size} item links failed."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            system("Failed to save outfit \"$cleanName\": $msg")
+            return SaveOutfitResult.Failed(reason = msg, rolledBack = rolledBack)
+        }
+
         updateInventoryState { st, index ->
             st.items[newFolderId]?.forEach { item ->
                 if (index[item.id] == newFolderId) index.remove(item.id)
             }
             st.copy(items = st.items - newFolderId, loaded = st.loaded - newFolderId)
         }
+
+        if (linkOutcome.failedCount > 0) {
+            val reason = linkOutcome.firstError?.message?.takeIf { it.isNotBlank() }
+            val warning = "Partially saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked, ${linkOutcome.failedCount} failed)"
+            _notices.tryEmit(ViewerNotice.Error(warning))
+            system(warning)
+            return SaveOutfitResult.PartialFailure(
+                folderId = newFolderId,
+                outfitName = cleanName,
+                linkedItemCount = linkOutcome.savedCount,
+                failedItemCount = linkOutcome.failedCount,
+                reason = reason,
+            )
+        }
+
         val savedFolder = _inventory.value.folders[newFolderId]
             ?: InventoryFolder(newFolderId, parentId, cleanName, 47, 0)
+        var cofUpdated = false
         appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
-            val _ = cofCoordinator.syncAddItems(itemsToLink = emptyList(), baseOutfitFolder = savedFolder)
+            cofUpdated = cofCoordinator.syncAddItems(itemsToLink = emptyList(), baseOutfitFolder = savedFolder)
         }
-        system("Saved outfit \"$cleanName\" ($sentCount linked items)")
-        return newFolderId
+        system("Saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked items)")
+        return SaveOutfitResult.Success(
+            folderId = newFolderId,
+            outfitName = cleanName,
+            linkedItemCount = linkOutcome.savedCount,
+            unconfirmedItemCount = linkOutcome.unconfirmedCount,
+            cofUpdated = cofUpdated,
+        )
+    }
+
+    /**
+     * Save all currently worn items in the Current Outfit Folder (`typeDefault == 46`) as a new
+     * outfit folder (`FT_OUTFIT = 47`) under My Outfits (`typeDefault == 48`). Delegates to
+     * [saveCurrentOutfitResult] for backward compatibility with existing callers and tests.
+     */
+    suspend fun saveCurrentOutfitAs(outfitName: String): UUID? {
+        requireConnected()
+        return when (val result = saveCurrentOutfitResult(outfitName)) {
+            is SaveOutfitResult.Success -> result.folderId
+            is SaveOutfitResult.PartialFailure -> result.folderId
+            is SaveOutfitResult.Failed -> null
+            SaveOutfitResult.NotConnected -> throw IllegalStateException("Not connected to Second Life")
+        }
     }
 
     // ---- Profile Updates, Picks, Classifieds, Private Notes, Estate & Parcel Actions -----------

@@ -567,6 +567,34 @@ sealed interface OutfitActionResult {
     ) : OutfitActionResult
 }
 
+/** Typed outcome for saving the current outfit into a new outfit folder. */
+sealed interface SaveOutfitResult {
+    val isSuccess: Boolean get() = this is Success
+
+    data class Success(
+        val folderId: UUID,
+        val outfitName: String,
+        val linkedItemCount: Int,
+        val unconfirmedItemCount: Int = 0,
+        val cofUpdated: Boolean = true,
+    ) : SaveOutfitResult
+
+    data class PartialFailure(
+        val folderId: UUID,
+        val outfitName: String,
+        val linkedItemCount: Int,
+        val failedItemCount: Int,
+        val reason: String? = null,
+    ) : SaveOutfitResult
+
+    data class Failed(
+        val reason: String,
+        val rolledBack: Boolean = false,
+    ) : SaveOutfitResult
+
+    data object NotConnected : SaveOutfitResult
+}
+
 /** The resident's inventory as far as it has been fetched: the folder tree from login plus folder contents on demand. */
 data class InventoryState(
     val rootId: UUID? = null,

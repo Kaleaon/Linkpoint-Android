@@ -677,8 +677,8 @@ private fun OutfitsAndWornTab(
                 showSaveOutfit = false
                 scope.launch {
                     try {
-                        val savedId = host.session.saveCurrentOutfitAs(outfitName)
-                        status = if (savedId != null) "Saved outfit \"$outfitName\"" else "Could not save outfit"
+                        val result = host.session.saveCurrentOutfitResult(outfitName)
+                        status = InventoryActionLogic.formatSaveOutfitResult(result)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

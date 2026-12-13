@@ -5,6 +5,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import java.util.UUID
@@ -307,6 +308,24 @@ object InventoryActionLogic {
             ?: "Item is not currently worn."
 
         is OutfitActionResult.Failed -> result.reason.ifBlank { "Outfit action failed." }
+    }
+
+    /** Formats a typed [SaveOutfitResult] into a clear user-facing status message. */
+    fun formatSaveOutfitResult(result: SaveOutfitResult): String = when (result) {
+        is SaveOutfitResult.Success -> {
+            val count = result.linkedItemCount
+            val itemWord = if (count == 1) "item" else "items"
+            "Saved outfit \"${result.outfitName}\" ($count $itemWord)"
+        }
+
+        is SaveOutfitResult.PartialFailure -> {
+            val detail = result.reason?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+            "Warning: saved \"${result.outfitName}\" with ${result.linkedItemCount} linked and ${result.failedItemCount} failed; active outfit unchanged$detail"
+        }
+
+        is SaveOutfitResult.Failed -> result.reason.ifBlank { "Could not save outfit." }
+
+        SaveOutfitResult.NotConnected -> "Not connected to Second Life. Connect first to save an outfit."
     }
 
     /**

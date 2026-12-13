@@ -912,6 +912,86 @@ class CofCoordinatorAndAttachmentTrackerTest {
         }
     }
 
+    @Test
+    fun removeFolderLinksMatchingRemovesOnlyMatchingBaseOutfitFolderLinks() = runBlocking {
+        val cofId = UUID.randomUUID()
+        val deletedOutfitId = UUID.randomUUID()
+        val otherOutfitId = UUID.randomUUID()
+        val deletedFolderLinkId = UUID.randomUUID()
+        val otherFolderLinkId = UUID.randomUUID()
+        val wornItemLinkId = UUID.randomUUID()
+        val wornItemTargetId = UUID.randomUUID()
+        val deletedServerIds = CopyOnWriteArrayList<String>()
+
+        val fakeAis = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = ""
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = ""
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = ""
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun deleteItem(itemId: String): Boolean {
+                deletedServerIds += itemId
+                return true
+            }
+
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = ""
+            override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String = ""
+            override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String = ""
+            override suspend fun renameItem(itemId: String, newName: String): String = ""
+            override suspend fun renameFolder(folderId: String, newName: String): String = ""
+            override suspend fun purgeFolder(folderId: String): Boolean = true
+        }
+        val repo = InventoryRepository(fakeAis, UdpInventoryDataSource())
+        val invFlow = MutableStateFlow(
+            InventoryState(
+                items = mapOf(
+                    cofId to listOf(
+                        InventoryItem(
+                            id = deletedFolderLinkId,
+                            parentId = cofId,
+                            name = "Deleted Outfit",
+                            assetType = ViewerSession.AT_LINK_FOLDER,
+                            invType = 8,
+                            description = "",
+                            assetId = deletedOutfitId,
+                        ),
+                        InventoryItem(
+                            id = otherFolderLinkId,
+                            parentId = cofId,
+                            name = "Other Outfit",
+                            assetType = ViewerSession.AT_LINK_FOLDER,
+                            invType = 8,
+                            description = "",
+                            assetId = otherOutfitId,
+                        ),
+                        InventoryItem(
+                            id = wornItemLinkId,
+                            parentId = cofId,
+                            name = "Shirt",
+                            assetType = ViewerSession.AT_LINK,
+                            invType = 18,
+                            description = "",
+                            assetId = wornItemTargetId,
+                        ),
+                    ),
+                ),
+                loaded = setOf(cofId),
+            ),
+        )
+        val coordinator = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlow,
+            fetchFolder = {},
+            repositoryProvider = { repo },
+            onSyncFailure = { _, _ -> },
+        )
+
+        assertTrue(coordinator.removeFolderLinksMatching(setOf(deletedOutfitId)))
+        assertEquals(listOf(deletedFolderLinkId.toString()), deletedServerIds)
+        val remainingIds = invFlow.value.items[cofId].orEmpty().map { it.id }.toSet()
+        assertEquals(setOf(otherFolderLinkId, wornItemLinkId), remainingIds)
+    }
+
     private companion object {
         fun simAgentWearablesUpdate(
             agentId: UUID,
