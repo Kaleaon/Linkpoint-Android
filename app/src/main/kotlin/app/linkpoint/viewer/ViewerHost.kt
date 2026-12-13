@@ -1252,6 +1252,9 @@ class ViewerHost(
     /** Set when the resident opens a group chat from Groups; the chat screen switches to Groups and starts the session. */
     val groupTarget = MutableStateFlow<Pair<UUID, String>?>(null)
 
+    /** Set when the resident starts or opens an ad-hoc conference; ChatScreen opens it in Messages. */
+    val conferenceTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+
     /** One-shot request to open ChatScreen on a specific sub-tab (`0` = Local, `1` = Messages, `2` = Groups). */
     val chatTabTarget = MutableStateFlow<Pair<Long, Int>?>(null)
 
@@ -1557,6 +1560,7 @@ class ViewerHost(
                     paymentTarget.value = null
                     abuseReportTarget.value = null
                     groupTarget.value = null
+                    conferenceTarget.value = null
                     groupNoticeTarget.value = null
                     peopleHubTab.value = null
                     notificationDrawerOpen.value = false
@@ -1941,7 +1945,7 @@ class ViewerHost(
                     connectionState = state,
                     regionName = region?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName,
                     onlineFriendsCount = friends.count { it.online == true },
-                    unreadImCount = unread.imTotal,
+                    unreadImCount = unread.messagesTotal,
                 )
             }
             val controlsFlow = kotlinx.coroutines.flow.combine(
@@ -2588,9 +2592,14 @@ class ViewerHost(
             deepLink = deepLink,
             knownName = session::knownName,
             knownGroupName = { gid -> session.groups.value.firstOrNull { it.id == gid }?.name },
+            knownConferenceName = { sid -> session.conferenceSessions.value[sid]?.title },
             openPrivateIm = { targetId, label ->
                 imTarget.value = targetId to label
                 backgroundNotifications.clearPrivateIm(targetId)
+            },
+            openConferenceChat = { sessionId, label ->
+                conferenceTarget.value = sessionId to label
+                backgroundNotifications.clearConferenceChat(sessionId)
             },
             openGroupChat = { groupId, label, showNotices ->
                 if (showNotices) {
@@ -5048,6 +5057,8 @@ internal fun applyNotificationDeepLink(
     openLocalChat: () -> Unit,
     openChatTab: () -> Unit,
     openWorldAlerts: () -> Unit,
+    knownConferenceName: (UUID) -> String? = { null },
+    openConferenceChat: (sessionId: UUID, label: String) -> Unit = { _, _ -> openChatTab() },
 ) {
     when (deepLink.destination) {
         NotificationDestination.PRIVATE_IM -> {
@@ -5057,6 +5068,18 @@ internal fun applyNotificationDeepLink(
                     ?: knownName(targetId)
                     ?: "Resident"
                 openPrivateIm(targetId, label)
+            } else {
+                openChatTab()
+            }
+        }
+
+        NotificationDestination.CONFERENCE_CHAT -> {
+            val confId = deepLink.targetId
+            if (confId != null) {
+                val label = deepLink.displayName?.takeIf { it.isNotBlank() }
+                    ?: knownConferenceName(confId)
+                    ?: "Conference"
+                openConferenceChat(confId, label)
             } else {
                 openChatTab()
             }

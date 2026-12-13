@@ -46,6 +46,7 @@ object ImDialog {
     const val TASK_INVENTORY_OFFERED = 9
     const val TASK_INVENTORY_ACCEPTED = 10
     const val TASK_INVENTORY_DECLINED = 11
+    const val SESSION_CONFERENCE_START = 14
     const val SESSION_GROUP_START = 15
     const val SESSION_INVITE = 16
     const val SESSION_SEND = 17
@@ -678,6 +679,43 @@ object Messages {
 
     /** Encode a 16-byte big-endian UUID for `ImprovedInstantMessage` binary buckets (e.g. target inventory folder). */
     fun uuidBytes(id: UUID): ByteArray = WireWriter().uuid(id).toByteArray()
+
+    /**
+     * Encode packed 16-byte big-endian resident UUIDs for `IM_SESSION_CONFERENCE_START` (`dialog = 14`)
+     * binary buckets. Filters out [NULL_UUID] and deduplicates while preserving iteration order.
+     */
+    fun conferenceBucket(residentIds: Collection<UUID>): ByteArray {
+        val uniqueIds = LinkedHashSet<UUID>(residentIds.size)
+        for (id in residentIds) {
+            if (id != NULL_UUID) uniqueIds.add(id)
+        }
+        if (uniqueIds.isEmpty()) return ByteArray(0)
+        val writer = WireWriter()
+        for (id in uniqueIds) {
+            writer.uuid(id)
+        }
+        return writer.toByteArray()
+    }
+
+    /**
+     * Extract a printable UTF-8 session title from an incoming `IM_SESSION_INVITE` binary bucket
+     * when present, falling back to `"<sender>'s Conference"`.
+     */
+    fun parseConferenceInviteTitle(bucket: ByteArray, fallbackSender: String): String {
+        val fallback = "${fallbackSender.ifBlank { "Resident" }}'s Conference"
+        if (bucket.isEmpty()) return fallback
+        val nulIdx = bucket.indexOf(0.toByte())
+        val slice = if (nulIdx >= 0) bucket.copyOfRange(0, nulIdx) else bucket
+        if (slice.isEmpty()) return fallback
+        // Ignore raw binary UUID payloads (exact multiples of 16 bytes containing non-printable bytes).
+        val hasControl = slice.any { b ->
+            val u = b.toInt() and 0xFF
+            u < 0x20 && u != 0x09
+        }
+        if (hasControl) return fallback
+        val decoded = slice.toString(Charsets.UTF_8).trim()
+        return decoded.takeIf { it.isNotEmpty() && !it.contains('\uFFFD') } ?: fallback
+    }
 
     data class ParsedInventoryOfferBucket(val assetType: Int, val objectId: UUID?)
     data class ParsedGroupInvitationBucket(val membershipFee: Int, val roleId: UUID?, val useOfflineCap: Boolean)

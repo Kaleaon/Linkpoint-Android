@@ -5430,7 +5430,7 @@ fun OffersBanner(host: ViewerHost) {
                 ) {
                     when (first) {
                         is PendingOffer.InventoryOffer -> Icon(Icons.Filled.Inventory2, contentDescription = null, modifier = Modifier.size(18.dp))
-                        is PendingOffer.GroupInvitation -> Icon(Icons.Filled.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
+                        is PendingOffer.GroupInvitation, is PendingOffer.ConferenceInvitation -> Icon(Icons.Filled.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
                         else -> Unit
                     }
                     val badgeTitle = when (first) {
@@ -5439,6 +5439,7 @@ fun OffersBanner(host: ViewerHost) {
                         is PendingOffer.Friend -> "Friendship Offer"
                         is PendingOffer.InventoryOffer -> if (first.isTaskOffer) "Object Inventory Offer" else "Inventory Offer"
                         is PendingOffer.GroupInvitation -> "Group Invitation"
+                        is PendingOffer.ConferenceInvitation -> "Conference Invitation"
                     }
                     Text(
                         text = badgeTitle,
@@ -5527,6 +5528,26 @@ fun OffersBanner(host: ViewerHost) {
                     }
                 }
 
+                is PendingOffer.ConferenceInvitation -> {
+                    Text(
+                        text = first.sessionName.ifBlank { "Conference" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = stringResource(R.string.social_info_invited_by, senderDisplayName(first.fromName)),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (first.text.isNotBlank()) {
+                        Text(
+                            text = first.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
                 is PendingOffer.Lure, is PendingOffer.Friend, is PendingOffer.TeleportRequest -> {
                     val what = when (first) {
                         is PendingOffer.Lure -> "teleport offer"
@@ -5544,6 +5565,8 @@ fun OffersBanner(host: ViewerHost) {
             val acceptLabel = when (first) {
                 is PendingOffer.GroupInvitation ->
                     if (first.membershipFee > 0) "Pay L$${first.membershipFee} & Join" else "Join Group"
+
+                is PendingOffer.ConferenceInvitation -> "Join"
 
                 is PendingOffer.TeleportRequest -> "Send Teleport"
 
@@ -5567,6 +5590,9 @@ fun OffersBanner(host: ViewerHost) {
                     onClick = {
                         if (lureBlocked) return@ThemedButton
                         host.session.acceptOffer(first)
+                        if (first is PendingOffer.ConferenceInvitation) {
+                            host.conferenceTarget.value = first.sessionId to first.sessionName
+                        }
                     },
                     enabled = !lureBlocked,
                     modifier = Modifier

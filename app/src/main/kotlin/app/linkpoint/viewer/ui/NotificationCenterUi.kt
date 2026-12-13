@@ -1300,7 +1300,13 @@ private fun NotificationCard(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 ThemedButton(
-                                    onClick = { host.session.acceptOffer(liveOffer) },
+                                    onClick = {
+                                        host.session.acceptOffer(liveOffer)
+                                        if (liveOffer is PendingOffer.ConferenceInvitation) {
+                                            host.conferenceTarget.value = liveOffer.sessionId to liveOffer.sessionName
+                                            host.closeNotificationDrawer()
+                                        }
+                                    },
                                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                                 ) {
                                     Text(stringResource(R.string.shell_notification_center_accept), maxLines = 1)
@@ -1462,7 +1468,15 @@ internal fun offerNotificationIcon(
     liveOffer is PendingOffer.InventoryOffer || (liveOffer == null && offerSubtype == NotificationOfferSubtype.INVENTORY) ->
         Icons.Filled.Inventory2
 
-    liveOffer is PendingOffer.GroupInvitation || (liveOffer == null && offerSubtype == NotificationOfferSubtype.GROUP_INVITATION) ->
+    liveOffer is PendingOffer.GroupInvitation ||
+        liveOffer is PendingOffer.ConferenceInvitation ||
+        (
+            liveOffer == null &&
+                (
+                    offerSubtype == NotificationOfferSubtype.GROUP_INVITATION ||
+                        offerSubtype == NotificationOfferSubtype.CONFERENCE_INVITATION
+                    )
+            ) ->
         Icons.Filled.Groups
 
     else -> Icons.Filled.FlightTakeoff

@@ -664,6 +664,8 @@ private fun OfferSheetContent(
             (if (offer.isTaskOffer) "OBJECT INVENTORY OFFER" else "INVENTORY OFFER") to Icons.Filled.Inventory2
 
         is PendingOffer.GroupInvitation -> "GROUP INVITATION" to Icons.Filled.Groups
+
+        is PendingOffer.ConferenceInvitation -> "CONFERENCE INVITATION" to Icons.Filled.Groups
     }
 
     val displaySender = if (hideNames && offer !is PendingOffer.InventoryOffer) {
@@ -754,6 +756,27 @@ private fun OfferSheetContent(
                 }
             }
 
+            is PendingOffer.ConferenceInvitation -> {
+                Text(
+                    text = offer.sessionName.ifBlank { "Conference" },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = stringResource(R.string.system_dialog_group_invited_by, displaySender),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (offer.text.isNotBlank()) {
+                    Text(
+                        text = offer.text,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
             is PendingOffer.Lure, is PendingOffer.Friend, is PendingOffer.TeleportRequest -> {
                 val what = when (offer) {
                     is PendingOffer.Lure -> "offered a teleport"
@@ -786,6 +809,8 @@ private fun OfferSheetContent(
             is PendingOffer.GroupInvitation ->
                 if (offer.membershipFee > 0) "Pay L$${offer.membershipFee} & Join" else "Join Group"
 
+            is PendingOffer.ConferenceInvitation -> "Join"
+
             is PendingOffer.TeleportRequest -> "Send Teleport"
 
             is PendingOffer.Lure -> "Teleport"
@@ -798,7 +823,12 @@ private fun OfferSheetContent(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ThemedButton(
-                onClick = { host.session.acceptOffer(offer) },
+                onClick = {
+                    host.session.acceptOffer(offer)
+                    if (offer is PendingOffer.ConferenceInvitation) {
+                        host.conferenceTarget.value = offer.sessionId to offer.sessionName
+                    }
+                },
                 enabled = !lureBlockedByRlva,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)

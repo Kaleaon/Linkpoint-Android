@@ -377,6 +377,22 @@ private fun Main(
             if (nav.exitZenMode) zenMode = false
         }
     }
+    val conferenceTarget by host.conferenceTarget.collectAsState()
+    LaunchedEffect(conferenceTarget) {
+        if (conferenceTarget != null) {
+            val nav =
+                resolveDeepLinkNavigation(
+                    currentDestination = destination,
+                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(tab, splitCockpitAvailable),
+                )
+            destination = nav.destination
+            if (nav.enableSplitCockpit) {
+                splitCockpitEnabled = true
+                splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
+            }
+            if (nav.exitZenMode) zenMode = false
+        }
+    }
     val chatTabTarget by host.chatTabTarget.collectAsState()
     LaunchedEffect(chatTabTarget) {
         if (chatTabTarget != null) {
@@ -560,7 +576,7 @@ private fun Main(
                                 val chatUnread by session.chatUnreadState.collectAsState()
                                 val unreadNotices by session.unreadNoticeCount.collectAsState()
                                 val unreadLocal = chatUnread.localCount
-                                val unreadImTotal = chatUnread.imTotal
+                                val unreadImTotal = chatUnread.messagesTotal
                                 val unreadGroupTotal = chatUnread.groupTotal + unreadNotices
                                 ThemedSegmentedSubViewBar(
                                     entries = subEntries,
