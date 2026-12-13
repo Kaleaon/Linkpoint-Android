@@ -40,6 +40,7 @@ import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
+import app.linkpoint.viewer.world.shared.SharedViewportPickCoordinator
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
 import com.google.android.filament.*
@@ -47,7 +48,6 @@ import java.nio.ByteBuffer
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.UUID
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.abs
@@ -634,10 +634,6 @@ class WorldRenderer(
     private var lastStereoApplied = false
 
     @Volatile private var lastCameraPose = CameraPose(Vec3(120f, 128f, 32f), Vec3(128f, 128f, 31f), Vec3(0f, 0f, 1f))
-    private val pickExecutor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "linkpoint-world-picker").apply { isDaemon = true }
-    }
-    private val pickGeneration = AtomicLong(0L)
     private val pickingSupport = SharedWorldPickingSupport(session.scene, meshes, sculpts, sharedPool) { lodFactor }
     private var frustumCuller: FrustumCuller? = null
     private var elapsedSeconds = 0f
@@ -858,6 +854,27 @@ class WorldRenderer(
         pickHud = hudRenderer::pickHud,
         onTap = hudRenderer::onTap,
         activateVirtualPrim = hudRenderer::activateVirtualPrim,
+    )
+    private val viewportPicker = SharedViewportPickCoordinator(
+        threadName = "linkpoint-world-picker",
+        session = session,
+        cameraRig = cameraRig,
+        hudControls = hudControls,
+        pickingSupport = pickingSupport,
+        isDestroyed = { destroyed },
+        isStereoPreviewEnabled = { stereoPreviewEnabled },
+        isStereoHeadTrackingPaused = { stereoHeadTrackingPaused },
+        lastStereoEyesProvider = { lastStereoEyes },
+        lastCameraPoseProvider = { lastCameraPose },
+        targetProvider = { Vec3(targetX, targetY, targetZ) },
+        fovDegreesProvider = { fovDegrees },
+        isDiagnosticPickMode = { diagnosticPickMode },
+        setDiagnosticPickMode = { diagnosticPickMode = it },
+        ownLocalIdProvider = { ownLocalId },
+        assetBlacklistProvider = { assetBlacklist },
+        buildDiagnosticRayTargets = ::buildDiagnosticRayTargetsOnMainThread,
+        onWorldPickProvider = { onWorldPick },
+        onDiagnosticPickProvider = { onDiagnosticPick },
     )
 
     override val visibleHudIds: List<Long> get() = hudControls.visibleHudIds
@@ -1148,91 +1165,7 @@ class WorldRenderer(
         sv.setOnTouchListener(createTouchController())
     }
 
-    private fun dispatchViewportTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean {
-        val w = hostView.width
-        val h = hostView.height
-        if (w <= 0 || h <= 0) return false
-        val isDiagPick = diagnosticPickMode
-        hudControls.dispatchHudTap(hostView, tapX, tapY, isDiagPick)?.let { return it }
-        val pose = lastCameraPose
-        val fov = fovDegrees
-        val stereoEyes = if (stereoPreviewEnabled && w >= 2) {
-            lastStereoEyes ?: cameraRig.resolveStereoEyes(
-                Vec3(targetX, targetY, targetZ),
-                headTrackingPaused = stereoHeadTrackingPaused,
-            )
-        } else {
-            null
-        }
-        val eyeMap = cameraRig.resolveEyeViewport(
-            xPx = tapX,
-            yPx = tapY,
-            viewWidth = w,
-            viewHeight = h,
-            stereoEnabled = stereoPreviewEnabled,
-            monoPose = pose,
-            stereoEyes = stereoEyes,
-        )
-        val activePose = eyeMap.pose
-        if (isDiagPick) {
-            val entitiesSnapshot = buildDiagnosticRayTargetsOnMainThread(activePose, fov)
-            val gen = pickGeneration.incrementAndGet()
-            pickExecutor.execute {
-                if (destroyed || pickGeneration.get() != gen) return@execute
-                val ray = WorldPicker.screenToRay(
-                    normX = eyeMap.normX,
-                    normY = eyeMap.normY,
-                    eye = activePose.eye,
-                    lookAt = activePose.center,
-                    upHint = activePose.up,
-                    fovYDegrees = fov,
-                    aspect = eyeMap.aspect,
-                )
-                val hydrated = entitiesSnapshot.map { (entity, simObj, distMeters) ->
-                    val faces = if (simObj != null) cpuFacesForPick(simObj, distMeters) else null
-                    entity.copy(faces = faces)
-                }
-                val hits = SceneDiagnosticsAnalyzer.intersectDiagnosticEntities(ray, hydrated)
-                if (!destroyed && pickGeneration.get() == gen) {
-                    hostView.post {
-                        if (!destroyed) onDiagnosticPick?.invoke(hits)
-                    }
-                }
-            }
-            return true
-        }
-        val ignoreId = ownLocalId
-        val gen = pickGeneration.incrementAndGet()
-        pickExecutor.execute {
-            if (destroyed || pickGeneration.get() != gen) return@execute
-            val ray = WorldPicker.screenToRay(
-                normX = eyeMap.normX,
-                normY = eyeMap.normY,
-                eye = activePose.eye,
-                lookAt = activePose.center,
-                upHint = activePose.up,
-                fovYDegrees = fov,
-                aspect = eyeMap.aspect,
-            )
-            val blacklist = assetBlacklist
-            val hit = WorldPicker.pick(
-                ray = ray,
-                scene = session.scene,
-                ignoreLocalId = ignoreId,
-                geometryProvider = ::cpuFacesForPick,
-                transformProvider = ::pickTransformForObject,
-                isRiggedProvider = ::isRiggedMeshObject,
-                derenderedIds = blacklist.objectAndAvatarIds,
-                selfAvatarId = session.selfId,
-            )
-            if (hit != null && !destroyed && pickGeneration.get() == gen) {
-                hostView.post {
-                    if (!destroyed) onWorldPick?.invoke(hit)
-                }
-            }
-        }
-        return true
-    }
+    private fun dispatchViewportTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean = viewportPicker.dispatchViewportTap(hostView, tapX, tapY)
 
     override fun start() {
         if (!started) {
@@ -1555,93 +1488,13 @@ class WorldRenderer(
     private val camPos = FloatArray(3)
 
     /** Cast a picking ray from screen pixel coordinates ([xPx], [yPx]) against the live scene. */
-    fun pickAtScreen(xPx: Float, yPx: Float, widthPx: Int = viewportWidth, heightPx: Int = viewportHeight): PickHit? {
-        if (widthPx <= 0 || heightPx <= 0) return null
-        val stereoEyes = if (stereoPreviewEnabled && widthPx >= 2) {
-            lastStereoEyes ?: cameraRig.resolveStereoEyes(
-                Vec3(targetX, targetY, targetZ),
-                headTrackingPaused = stereoHeadTrackingPaused,
-            )
-        } else {
-            null
-        }
-        val eyeMap = cameraRig.resolveEyeViewport(
-            xPx = xPx,
-            yPx = yPx,
-            viewWidth = widthPx,
-            viewHeight = heightPx,
-            stereoEnabled = stereoPreviewEnabled,
-            monoPose = lastCameraPose,
-            stereoEyes = stereoEyes,
-        )
-        val ray = WorldPicker.screenToRay(
-            normX = eyeMap.normX,
-            normY = eyeMap.normY,
-            eye = eyeMap.pose.eye,
-            lookAt = eyeMap.pose.center,
-            upHint = eyeMap.pose.up,
-            fovYDegrees = fovDegrees,
-            aspect = eyeMap.aspect,
-        )
-        val blacklist = assetBlacklist
-        return WorldPicker.pick(
-            ray = ray,
-            scene = session.scene,
-            ignoreLocalId = ownLocalId,
-            geometryProvider = ::cpuFacesForPick,
-            transformProvider = ::pickTransformForObject,
-            isRiggedProvider = ::isRiggedMeshObject,
-            derenderedIds = blacklist.objectAndAvatarIds,
-            selfAvatarId = session.selfId,
-        )
-    }
+    fun pickAtScreen(xPx: Float, yPx: Float, widthPx: Int = viewportWidth, heightPx: Int = viewportHeight): PickHit? = viewportPicker.pickAtScreen(xPx, yPx, widthPx, heightPx)
 
     /** Cast a picking ray straight through the center reticle (Mouselook / Gamepad interact). */
-    override fun pickCenter(): PickHit? {
-        val stereoEyes = if (stereoPreviewEnabled && viewportWidth >= 2) {
-            lastStereoEyes ?: cameraRig.resolveStereoEyes(
-                Vec3(targetX, targetY, targetZ),
-                headTrackingPaused = stereoHeadTrackingPaused,
-            )
-        } else {
-            null
-        }
-        val pose = stereoEyes?.first ?: lastCameraPose
-        val pickAspect = if (stereoEyes != null && viewportWidth >= 2) {
-            (viewportWidth / 2).toFloat() / viewportHeight.coerceAtLeast(1).toFloat()
-        } else {
-            aspect.toFloat()
-        }.coerceAtLeast(0.2f)
-        val ray = WorldPicker.centerRay(pose.eye, pose.center, fovDegrees, pickAspect)
-        val blacklist = assetBlacklist
-        return WorldPicker.pick(
-            ray = ray,
-            scene = session.scene,
-            ignoreLocalId = ownLocalId,
-            geometryProvider = ::cpuFacesForPick,
-            transformProvider = ::pickTransformForObject,
-            isRiggedProvider = ::isRiggedMeshObject,
-            derenderedIds = blacklist.objectAndAvatarIds,
-            selfAvatarId = session.selfId,
-        )
-    }
+    override fun pickCenter(): PickHit? = viewportPicker.pickCenter(viewportWidth, viewportHeight, aspect.toFloat())
 
     /** Cast a diagnostic ray through the active reticle center and deliver hits to [onDiagnosticPick]. */
-    override fun pickDiagnosticCenter(): Boolean {
-        val sv = attachedSurface ?: return false
-        val w = sv.width
-        val h = sv.height
-        if (w <= 0 || h <= 0) return false
-        val centerX = if (stereoPreviewEnabled && w >= 2) w * 0.25f else w * 0.5f
-        val centerY = h * 0.5f
-        val wasDiag = diagnosticPickMode
-        diagnosticPickMode = true
-        return try {
-            dispatchViewportTap(sv, centerX, centerY)
-        } finally {
-            diagnosticPickMode = wasDiag
-        }
-    }
+    override fun pickDiagnosticCenter(): Boolean = viewportPicker.pickDiagnosticCenter(attachedSurface)
 
     /** Thread-safe check whether [o] renders as a rigged mesh (attachment or Animesh). */
     internal fun isRiggedMeshObject(o: SimObject): Boolean = pickingSupport.isRiggedMeshObject(o)
@@ -5054,8 +4907,7 @@ class WorldRenderer(
         destroyed = true
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
-        pickGeneration.incrementAndGet()
-        pickExecutor.shutdownNow()
+        viewportPicker.shutdown()
         bgPrepWorker.shutdown()
         pickingSupport.clearSculptFaceCache()
         stop()
