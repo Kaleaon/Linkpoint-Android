@@ -114,38 +114,67 @@ class SessionLifecycleTracker(
     private val _visibleActivityCount = MutableStateFlow(initialVisibleCount.coerceAtLeast(0))
     val visibleActivityCount: StateFlow<Int> = _visibleActivityCount.asStateFlow()
 
+    private val _inPictureInPicture = MutableStateFlow(false)
+    val inPictureInPicture: StateFlow<Boolean> = _inPictureInPicture.asStateFlow()
+
     private val _appInForeground = MutableStateFlow(initialVisibleCount > 0)
     val appInForeground: StateFlow<Boolean> = _appInForeground.asStateFlow()
 
     fun onActivityStarted() {
-        val becameForeground = synchronized(lock) {
-            val prev = _visibleActivityCount.value
-            val next = prev + 1
+        val transitionedTo = synchronized(lock) {
+            val prevForeground = _appInForeground.value
+            val next = _visibleActivityCount.value + 1
             _visibleActivityCount.value = next
-            val transitioned = prev == 0 && next > 0
-            if (transitioned) {
-                _appInForeground.value = true
+            val nextForeground = next > 0 || _inPictureInPicture.value
+            if (nextForeground != prevForeground) {
+                _appInForeground.value = nextForeground
+                nextForeground
+            } else {
+                null
             }
-            transitioned
         }
-        if (becameForeground) {
-            onTransition?.invoke(true)
+        if (transitionedTo != null) {
+            onTransition?.invoke(transitionedTo)
         }
     }
 
     fun onActivityStopped() {
-        val becameBackground = synchronized(lock) {
-            val prev = _visibleActivityCount.value
-            val next = (prev - 1).coerceAtLeast(0)
+        val transitionedTo = synchronized(lock) {
+            val prevForeground = _appInForeground.value
+            val next = (_visibleActivityCount.value - 1).coerceAtLeast(0)
             _visibleActivityCount.value = next
-            val transitioned = prev > 0 && next == 0
-            if (transitioned) {
-                _appInForeground.value = false
+            val nextForeground = next > 0 || _inPictureInPicture.value
+            if (nextForeground != prevForeground) {
+                _appInForeground.value = nextForeground
+                nextForeground
+            } else {
+                null
             }
-            transitioned
         }
-        if (becameBackground) {
-            onTransition?.invoke(false)
+        if (transitionedTo != null) {
+            onTransition?.invoke(transitionedTo)
+        }
+    }
+
+    /**
+     * Keeps the session in foreground (skipping `AgentPause`) while a Picture-in-Picture
+     * 3D viewport window is visible, and resumes normal background throttling once PiP closes
+     * and no UI Activity remains started.
+     */
+    fun setPictureInPicture(inPip: Boolean) {
+        val transitionedTo = synchronized(lock) {
+            val prevForeground = _appInForeground.value
+            _inPictureInPicture.value = inPip
+            val nextForeground = _visibleActivityCount.value > 0 || inPip
+            if (nextForeground != prevForeground) {
+                _appInForeground.value = nextForeground
+                nextForeground
+            } else {
+                null
+            }
+        }
+        if (transitionedTo != null) {
+            onTransition?.invoke(transitionedTo)
         }
     }
 
@@ -193,7 +222,7 @@ class PowerAndWifiLockManager(
     private val lock = Any()
     private var wifiLock: WifiLockHandle? = null
     private var wakeLock: WakeLockHandle? = null
-    private val activeWakeReasons = linkedSetOf<String>()
+    private val activeWakeReasons = linkedMapOf<String, Int>()
 
     val isWifiLockHeld: Boolean
         get() = synchronized(lock) { wifiLock?.isHeld == true }
@@ -202,7 +231,7 @@ class PowerAndWifiLockManager(
         get() = synchronized(lock) { wakeLock?.isHeld == true }
 
     val activeWakeLockReasons: Set<String>
-        get() = synchronized(lock) { activeWakeReasons.toSet() }
+        get() = synchronized(lock) { activeWakeReasons.keys.toSet() }
 
     /**
      * Acquires the Wi-Fi lock iff [keepWifiOn] is enabled and [sessionActive] is true;
@@ -225,7 +254,9 @@ class PowerAndWifiLockManager(
     /**
      * Acquires a bounded-timeout `PARTIAL_WAKE_LOCK` for [reason] (e.g. reconnect window or
      * background login handshake). Timeout is clamped to [MIN_WAKE_LOCK_TIMEOUT_MS]..[MAX_WAKE_LOCK_TIMEOUT_MS]
-     * so the wake lock can never be held indefinitely.
+     * so the wake lock can never be held indefinitely. Overlapping acquires for the same [reason]
+     * are reference-counted so releasing one caller does not drop the wake lock while another
+     * caller for the same [reason] is still active.
      */
     fun acquireHandshakeWakeLock(
         reason: String,
@@ -234,7 +265,7 @@ class PowerAndWifiLockManager(
         val cleanReason = reason.trim().ifBlank { "handshake" }
         val boundedTimeoutMs = timeoutMs.coerceIn(MIN_WAKE_LOCK_TIMEOUT_MS, MAX_WAKE_LOCK_TIMEOUT_MS)
         synchronized(lock) {
-            activeWakeReasons += cleanReason
+            activeWakeReasons[cleanReason] = (activeWakeReasons[cleanReason] ?: 0) + 1
             val handle = wakeLock ?: runCatching { wakeLockFactory() }.getOrNull()?.also { wakeLock = it }
             if (handle != null) {
                 val _ = runCatching { handle.acquire(boundedTimeoutMs) }
@@ -242,11 +273,16 @@ class PowerAndWifiLockManager(
         }
     }
 
-    /** Releases the scoped wake lock reason; releases the underlying wake lock when no reasons remain. */
+    /** Releases one reference for [reason]; releases the underlying wake lock when no reasons remain. */
     fun releaseHandshakeWakeLock(reason: String) {
         val cleanReason = reason.trim().ifBlank { "handshake" }
         synchronized(lock) {
-            activeWakeReasons -= cleanReason
+            val count = activeWakeReasons[cleanReason] ?: 0
+            if (count <= 1) {
+                activeWakeReasons.remove(cleanReason)
+            } else {
+                activeWakeReasons[cleanReason] = count - 1
+            }
             if (activeWakeReasons.isEmpty()) {
                 releaseWakeLockLocked()
             }

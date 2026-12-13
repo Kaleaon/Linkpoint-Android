@@ -9,17 +9,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.RestartAlt
@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,10 +67,12 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
+import app.linkpoint.viewer.world.SsaoQuality
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -151,6 +155,7 @@ fun PhototoolsDrawer(
     onHideHud: () -> Unit = {},
     onCameraChanged: () -> Unit = {},
     onClose: (() -> Unit)? = null,
+    embeddedInSheet: Boolean = false,
 ) {
     val bookmarks by host.cameraBookmarks.collectAsState()
     val auroraSettings by host.auroraSettings.collectAsState()
@@ -158,6 +163,10 @@ fun PhototoolsDrawer(
     val cinematicLook by host.cinematicLook.collectAsState()
     val skyState by host.phototoolsSkyState.collectAsState()
     val glowOn by host.glowOn.collectAsState()
+    val dynamicSkyIbl by host.dynamicSkyIbl.collectAsState()
+    val antiAliasingMode by host.antiAliasingMode.collectAsState()
+    val ssaoQuality by host.ssaoQuality.collectAsState()
+    val ssrEnabled by host.ssrEnabled.collectAsState()
     val renderBackendStatus by host.renderBackendStatus.collectAsState()
     val backendCap =
         remember(renderBackendStatus) {
@@ -195,19 +204,39 @@ fun PhototoolsDrawer(
         host.session.setFixedEnvironment(sky, Env.DEFAULT_WATER)
     }
 
+    var collapsed by rememberSaveable { mutableStateOf(false) }
+
     ThemedToolPanel(
         title = "Phototools Studio",
         subtitle = captureStatus ?: "EEP Lighting · Camera Rig · 2D & 360° Snapshots",
         accentColor = cs.secondary,
         onClose = onClose,
+        showBody = !collapsed,
+        headerActions = {
+            IconButton(
+                onClick = { collapsed = !collapsed },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("phototools_collapse_toggle"),
+            ) {
+                Icon(
+                    imageVector = if (collapsed) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = stringResource(
+                        if (collapsed) {
+                            R.string.world_tool_dock_expand
+                        } else {
+                            R.string.world_tool_dock_collapse
+                        },
+                    ),
+                )
+            }
+        },
+        scrollableBody = true,
+        embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("phototools_drawer"),
     ) {
         Column(
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = 440.dp)
-                .verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             val capabilityLabel =
@@ -765,6 +794,91 @@ fun PhototoolsDrawer(
                 onCheckedChange = { host.updateCinematicLook(cinematicLook.copy(isolateSelfOnly = it)) },
                 modifier = Modifier.testTag("phototools_isolate_self"),
             )
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            val filamentOverridesEnabled = !backendCap.isGlesActive && !batterySaverEnabled
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedSectionTitle(stringResource(R.string.world_phototools_quality_overrides))
+                if (backendCap.isGlesActive) {
+                    backendCap.dynamicSkyIblBadge?.let { BackendCapabilityBadge(it) }
+                }
+            }
+            if (backendCap.isGlesActive || batterySaverEnabled) {
+                Text(
+                    text = stringResource(
+                        if (backendCap.isGlesActive) {
+                            R.string.world_phototools_quality_gles_note
+                        } else {
+                            R.string.world_phototools_quality_battery_saver_note
+                        },
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("phototools_quality_overrides_note"),
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(if (filamentOverridesEnabled) 1f else 0.55f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.world_phototools_quality_aa_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for (mode in AntiAliasingMode.entries) {
+                        ThemedChip(
+                            selected = antiAliasingMode == mode,
+                            enabled = filamentOverridesEnabled,
+                            onClick = { host.setAntiAliasingMode(mode) },
+                            label = { Text(mode.shortLabel) },
+                            modifier = Modifier.testTag("phototools_aa_${mode.key}"),
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.world_phototools_quality_ssao_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for (quality in SsaoQuality.entries) {
+                        ThemedChip(
+                            selected = ssaoQuality == quality,
+                            enabled = filamentOverridesEnabled,
+                            onClick = { host.setSsaoQuality(quality) },
+                            label = { Text(quality.shortLabel) },
+                            modifier = Modifier.testTag("phototools_ssao_${quality.key}"),
+                        )
+                    }
+                }
+                ThemedSwitchRow(
+                    title = stringResource(R.string.world_phototools_quality_ssr_title),
+                    summary = stringResource(R.string.world_phototools_quality_ssr_summary),
+                    checked = filamentOverridesEnabled && dynamicSkyIbl && ssrEnabled,
+                    enabled = filamentOverridesEnabled && dynamicSkyIbl,
+                    onCheckedChange = { host.setSsrEnabled(it) },
+                    modifier = Modifier.testTag("phototools_ssr_switch"),
+                )
+            }
             Row(
                 modifier =
                 Modifier

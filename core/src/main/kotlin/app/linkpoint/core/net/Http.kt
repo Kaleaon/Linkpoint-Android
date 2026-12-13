@@ -27,8 +27,8 @@ fun effectiveResponseCap(status: Int, maxResponseBytes: Int): Int {
 
 /**
  * Reads at most [maxBytes] bytes from [stream] in 8 KiB chunks without pre-allocating untrusted
- * [declaredLength] buffers. Throws [IOException] if [declaredLength] or the streamed byte count
- * exceeds [maxBytes].
+ * [declaredLength] buffers. Throws [HttpResponseTooLargeException] if [declaredLength] or the
+ * streamed byte count exceeds [maxBytes].
  */
 fun readBoundedBytes(
     stream: InputStream,
@@ -37,7 +37,7 @@ fun readBoundedBytes(
 ): ByteArray {
     require(maxBytes >= 0) { "maxBytes must be non-negative: $maxBytes" }
     if (declaredLength > maxBytes.toLong()) {
-        throw IOException("HTTP response body length $declaredLength exceeds limit of $maxBytes bytes")
+        throw HttpResponseTooLargeException(maxBytes = maxBytes, declaredLength = declaredLength)
     }
     val initialCapacity = if (declaredLength > 0L) {
         minOf(declaredLength, 65_536L).toInt()
@@ -52,7 +52,7 @@ fun readBoundedBytes(
         if (read == -1) break
         total += read
         if (total > maxBytes.toLong()) {
-            throw IOException("HTTP response body exceeded limit of $maxBytes bytes")
+            throw HttpResponseTooLargeException(maxBytes = maxBytes)
         }
         out.write(buf, 0, read)
     }
@@ -77,6 +77,21 @@ class HttpStatusException(val status: Int, message: String) : IOException(messag
     val isPermanentClientError: Boolean
         get() = status in 400..499 && status != 408 && status != 429
 }
+
+/**
+ * HTTP failure indicating the server's response body exceeded the caller's configured byte cap.
+ * Subclasses [IOException] so generic transport catchers remain compatible while callers such as
+ * login and capability fetchers can translate oversized replies into structured errors.
+ */
+class HttpResponseTooLargeException(
+    val maxBytes: Int,
+    val declaredLength: Long = -1L,
+    message: String = if (declaredLength > maxBytes.toLong()) {
+        "HTTP response body length $declaredLength exceeds limit of $maxBytes bytes"
+    } else {
+        "HTTP response body exceeded limit of $maxBytes bytes"
+    },
+) : IOException(message)
 
 /** Minimal HTTP surface the viewer needs; a fake is used in tests. */
 interface Http {
@@ -440,7 +455,7 @@ class UrlConnectionHttp @JvmOverloads constructor(
 
     private fun readBoundedFixedLength(input: InputStream, declaredLength: Long, maxBytes: Int): ByteArray {
         if (declaredLength > maxBytes.toLong()) {
-            throw IOException("HTTP response body length $declaredLength exceeds limit of $maxBytes bytes")
+            throw HttpResponseTooLargeException(maxBytes = maxBytes, declaredLength = declaredLength)
         }
         if (declaredLength == 0L) return ByteArray(0)
         val initialCapacity = minOf(declaredLength, 65_536L).toInt()
@@ -503,7 +518,10 @@ class UrlConnectionHttp @JvmOverloads constructor(
                 break
             }
             if (chunkSize > maxBytes.toLong() - totalRead) {
-                throw IOException("Chunked HTTP response exceeded limit of $maxBytes bytes")
+                throw HttpResponseTooLargeException(
+                    maxBytes = maxBytes,
+                    message = "Chunked HTTP response exceeded limit of $maxBytes bytes",
+                )
             }
             var remaining = chunkSize
             while (remaining > 0L) {

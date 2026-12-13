@@ -7,7 +7,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -109,7 +108,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -123,7 +121,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -170,6 +167,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
@@ -212,12 +210,13 @@ fun LinkpointApp(host: ViewerHost) {
         ) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val state by host.session.state.collectAsState()
+                val isInPip by host.isInPictureInPictureMode.collectAsState()
                 when (state) {
                     ConnectionState.DISCONNECTED -> LoginScreen(host)
                     ConnectionState.CONNECTING, ConnectionState.LOGGING_OUT -> ConnectingScreen(host, state)
-                    ConnectionState.CONNECTED, ConnectionState.RECONNECTING -> Main(host, state)
+                    ConnectionState.CONNECTED, ConnectionState.RECONNECTING -> Main(host, state, isInPip)
                 }
-                if (state != ConnectionState.DISCONNECTED) {
+                if (state != ConnectionState.DISCONNECTED && !isInPip) {
                     CrashDetectedDialog(host)
                 }
                 val mcpPending by host.mcpPendingApprovals.collectAsState()
@@ -228,7 +227,7 @@ fun LinkpointApp(host: ViewerHost) {
                     (state == ConnectionState.DISCONNECTED && activeStartupOverlay == "MCP_AGENT") ||
                         (state != ConnectionState.DISCONNECTED && activeTab == "WORLD") ||
                         (state != ConnectionState.DISCONNECTED && activeTab == "MORE" && activeMore == "MCP_AGENT")
-                if (mcpPending.isNotEmpty() && !inOwnMcpCard) {
+                if (mcpPending.isNotEmpty() && !inOwnMcpCard && !isInPip) {
                     Box(
                         modifier =
                         Modifier
@@ -246,7 +245,9 @@ fun LinkpointApp(host: ViewerHost) {
                         )
                     }
                 }
-                UpdateGate(host)
+                if (!isInPip) {
+                    UpdateGate(host)
+                }
             }
         }
     }
@@ -319,6 +320,7 @@ private fun ConnectingScreen(
 private fun Main(
     host: ViewerHost,
     state: ConnectionState,
+    isInPictureInPictureMode: Boolean = false,
 ) {
     val session = host.session
     val layout = LocalLinkpointLayout.current
@@ -777,7 +779,11 @@ private fun Main(
         }
 
         Box(Modifier.fillMaxSize()) {
-            if (zenMode && tab == Tab.WORLD) {
+            if (isInPictureInPictureMode && tab == Tab.WORLD) {
+                // Chrome-free Picture-in-Picture 3D viewport preserving the live WorldSurfaceView
+                // and Filament WorldRenderEngine via movableContentOf.
+                worldViewport(true, true, { zenMode = false }) { destination = NavDestination.CHAT }
+            } else if (zenMode && tab == Tab.WORLD) {
                 Scaffold(
                     snackbarHost = { LinkpointSnackbarHost(snack) },
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -931,37 +937,41 @@ private fun Main(
                     }
                 }
             }
-            AlertToastHost(
-                host = host,
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
+            if (!isInPictureInPictureMode) {
+                AlertToastHost(
+                    host = host,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            }
         }
 
-        if (showAppearanceSheet) {
+        if (!isInPictureInPictureMode && showAppearanceSheet) {
             AppearanceBottomSheet(host = host, onDismiss = { showAppearanceSheet = false })
         }
-        if (showBalanceDialog) {
+        if (!isInPictureInPictureMode && showBalanceDialog) {
             BalanceAndPaymentsDialog(host = host, onDismiss = { showBalanceDialog = false })
         }
-        profileTarget?.let { (id, name) ->
-            ProfileDialog(
-                host = host,
-                id = id,
-                name = name,
-                onDismiss = host::dismissProfile,
-            )
+        if (!isInPictureInPictureMode) {
+            profileTarget?.let { (id, name) ->
+                ProfileDialog(
+                    host = host,
+                    id = id,
+                    name = name,
+                    onDismiss = host::dismissProfile,
+                )
+            }
+            abuseReportTarget?.let { target ->
+                ReportAbuseDialog(
+                    host = host,
+                    target = target,
+                    onDismiss = host::dismissAbuseReport,
+                )
+            }
+            ExternalTeleportConfirmDialog(host)
+            UriChatCommandConfirmDialog(host)
+            UriGroupInspectorDialog(host)
+            UriParcelInspectorDialog(host)
         }
-        abuseReportTarget?.let { target ->
-            ReportAbuseDialog(
-                host = host,
-                target = target,
-                onDismiss = host::dismissAbuseReport,
-            )
-        }
-        ExternalTeleportConfirmDialog(host)
-        UriChatCommandConfirmDialog(host)
-        UriGroupInspectorDialog(host)
-        UriParcelInspectorDialog(host)
         val showNotificationDrawer by host.notificationDrawerOpen.collectAsState()
         if (showNotificationDrawer) {
             NotificationCenterDrawer(
@@ -1980,9 +1990,11 @@ internal fun HeaderActionIcons(
     }
     if (host != null && showVoiceControls) {
         val voiceSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val layout = LocalLinkpointLayout.current
         ModalBottomSheet(
             onDismissRequest = { showVoiceControls = false },
             sheetState = voiceSheetState,
+            shape = RoundedCornerShape(topStart = layout.cornerLarge, topEnd = layout.cornerLarge),
             containerColor = cs.surfaceContainerLow,
             contentColor = cs.onSurface,
             modifier = Modifier.testTag("topbar_voice_controls_sheet"),
@@ -3602,11 +3614,7 @@ fun ScriptDialogCard(host: ViewerHost) {
                 Text(
                     objectLabel,
                     style = MaterialTheme.typography.titleSmall,
-                    modifier =
-                    Modifier
-                        .focusRequester(headerFocusRequester)
-                        .focusable()
-                        .semantics { heading() },
+                    modifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
                 )
                 if (dialogs.size > 1) {
                     Text(

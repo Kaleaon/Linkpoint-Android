@@ -8,13 +8,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Public
@@ -54,18 +52,18 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
 
 private enum class EepTab(val label: String) { SKY("Sky"), WATER("Water"), DAY_CYCLE("Day Cycle") }
 
@@ -238,6 +236,7 @@ fun EepEditorDialog(
     host: ViewerHost,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    embeddedInSheet: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val parcel by host.session.parcel.collectAsState()
@@ -347,6 +346,8 @@ fun EepEditorDialog(
                 )
             }
         },
+        scrollableBody = true,
+        embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("eep_editor_dialog"),
     ) {
         Row(
@@ -379,8 +380,6 @@ fun EepEditorDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 420.dp)
-                .verticalScroll(rememberScrollState())
                 .padding(vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -554,7 +553,9 @@ fun EepEditorDialog(
                                     val water = snapshot.buildWater()
                                     val map = when (saveTargetIndex) {
                                         1 -> EnvironmentSerializer.skyToLlsd(sky, assetName)
+
                                         2 -> EnvironmentSerializer.waterToLlsd(water, assetName)
+
                                         else -> if (snapshot.useFourPhaseCycle) {
                                             EnvironmentSerializer.presetFourPointDayCycle(sky, water, assetName)
                                         } else {

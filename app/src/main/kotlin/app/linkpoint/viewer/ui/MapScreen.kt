@@ -12,6 +12,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,12 +63,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -110,6 +115,62 @@ internal object MapScreenAccessibility {
 
     fun buildMapGridSemantics(description: String): SemanticsPropertyReceiver.() -> Unit = {
         paneTitle = description
+    }
+
+    /** Compute integer zoom percentage relative to [WorldMapViewport.DEFAULT_TILE_SIZE_PX]. */
+    fun formatWorldMapZoomPercent(tileSizePx: Float): Int = ((tileSizePx / WorldMapViewport.DEFAULT_TILE_SIZE_PX) * 100f).roundToInt().coerceAtLeast(1)
+
+    /** Build non-pointer semantics and custom actions for the interactive world map canvas. */
+    fun buildWorldMapCanvasSemantics(
+        canvasDescription: String,
+        canvasState: String,
+        panNorthLabel: String,
+        panSouthLabel: String,
+        panEastLabel: String,
+        panWestLabel: String,
+        zoomInLabel: String,
+        zoomOutLabel: String,
+        recenterLabel: String,
+        onPanNorth: () -> Unit,
+        onPanSouth: () -> Unit,
+        onPanEast: () -> Unit,
+        onPanWest: () -> Unit,
+        onZoomIn: () -> Unit,
+        onZoomOut: () -> Unit,
+        onRecenter: () -> Unit,
+    ): SemanticsPropertyReceiver.() -> Unit = {
+        contentDescription = canvasDescription
+        stateDescription = canvasState
+        customActions = listOf(
+            CustomAccessibilityAction(panNorthLabel) {
+                onPanNorth()
+                true
+            },
+            CustomAccessibilityAction(panSouthLabel) {
+                onPanSouth()
+                true
+            },
+            CustomAccessibilityAction(panEastLabel) {
+                onPanEast()
+                true
+            },
+            CustomAccessibilityAction(panWestLabel) {
+                onPanWest()
+                true
+            },
+            CustomAccessibilityAction(zoomInLabel) {
+                onZoomIn()
+                true
+            },
+            CustomAccessibilityAction(zoomOutLabel) {
+                onZoomOut()
+                true
+            },
+            CustomAccessibilityAction(recenterLabel) {
+                onRecenter()
+                true
+            },
+        )
     }
 
     fun formatTileContentDescription(
@@ -536,6 +597,21 @@ fun MapScreen(host: ViewerHost) {
         val latestMapBlocks by rememberUpdatedState(mapBlocks)
         val latestViewport by rememberUpdatedState(viewport)
         val latestRegion by rememberUpdatedState(r)
+        val currentRegionLabel = r.name?.trim()?.takeIf { it.isNotEmpty() } ?: "${r.gridX}, ${r.gridY}"
+        val zoomPercent = MapScreenAccessibility.formatWorldMapZoomPercent(viewport.tileSizePx)
+        val worldMapCanvasCd = stringResource(R.string.world_map_canvas_cd)
+        val worldMapCanvasState = stringResource(
+            R.string.world_map_canvas_state,
+            currentRegionLabel,
+            zoomPercent,
+        )
+        val panNorthLabel = stringResource(R.string.world_map_action_pan_north)
+        val panSouthLabel = stringResource(R.string.world_map_action_pan_south)
+        val panEastLabel = stringResource(R.string.world_map_action_pan_east)
+        val panWestLabel = stringResource(R.string.world_map_action_pan_west)
+        val zoomInLabel = stringResource(R.string.world_map_action_zoom_in)
+        val zoomOutLabel = stringResource(R.string.world_map_action_zoom_out)
+        val recenterLabel = stringResource(R.string.world_map_action_recenter)
 
         Box(
             modifier = mod
@@ -543,6 +619,33 @@ fun MapScreen(host: ViewerHost) {
                 .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.medium)
                 .background(Color(MapTiles.WATER_COLOR))
                 .clipToBounds()
+                .semantics(
+                    properties = MapScreenAccessibility.buildWorldMapCanvasSemantics(
+                        canvasDescription = worldMapCanvasCd,
+                        canvasState = worldMapCanvasState,
+                        panNorthLabel = panNorthLabel,
+                        panSouthLabel = panSouthLabel,
+                        panEastLabel = panEastLabel,
+                        panWestLabel = panWestLabel,
+                        zoomInLabel = zoomInLabel,
+                        zoomOutLabel = zoomOutLabel,
+                        recenterLabel = recenterLabel,
+                        onPanNorth = { viewport = viewport.panByRegions(0f, 1f) },
+                        onPanSouth = { viewport = viewport.panByRegions(0f, -1f) },
+                        onPanEast = { viewport = viewport.panByRegions(1f, 0f) },
+                        onPanWest = { viewport = viewport.panByRegions(-1f, 0f) },
+                        onZoomIn = { viewport = viewport.zoomBy(1.25f) },
+                        onZoomOut = { viewport = viewport.zoomBy(0.8f) },
+                        onRecenter = {
+                            viewport = WorldMapViewport(
+                                centerGridX = r.gridX + 0.5f,
+                                centerGridY = r.gridY + 0.5f,
+                                tileSizePx = WorldMapViewport.DEFAULT_TILE_SIZE_PX,
+                            )
+                            selectedTarget = null
+                        },
+                    ),
+                )
                 .testTag("world_map_canvas")
                 .onSizeChanged { canvasSize = it }
                 .pointerInput(r.handle) {
@@ -1185,7 +1288,6 @@ fun MapScreen(host: ViewerHost) {
                                             )
                                             scope.launch { snack.showSnackbar("Teleporting to $friendDisplayName at $label") }
                                         },
-                                        shape = MaterialTheme.shapes.small,
                                         modifier = Modifier
                                             .weight(1f)
                                             .defaultMinSize(minHeight = 48.dp)
@@ -1207,7 +1309,6 @@ fun MapScreen(host: ViewerHost) {
                                                 // Ignore refresh tap when session is not connected.
                                             }
                                         },
-                                        shape = MaterialTheme.shapes.small,
                                         variant = ThemedButtonVariant.TONAL,
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
@@ -1332,7 +1433,8 @@ fun MapScreen(host: ViewerHost) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 196.dp)
-                                .verticalScroll(rememberScrollState()),
+                                .verticalScroll(rememberScrollState())
+                                .selectableGroup(),
                         ) {
                             searchResults.forEachIndexed { idx, block ->
                                 val isSelected = sel != null && sel.gridX == block.x && sel.gridY == block.y
@@ -1343,7 +1445,11 @@ fun MapScreen(host: ViewerHost) {
                                         .background(
                                             if (isSelected) cs.primaryContainer.copy(alpha = 0.16f) else Color.Transparent,
                                         )
-                                        .clickable { selectSearchResult(block) }
+                                        .selectable(
+                                            selected = isSelected,
+                                            role = Role.RadioButton,
+                                            onClick = { selectSearchResult(block) },
+                                        )
                                         .padding(horizontal = 12.dp, vertical = 8.dp)
                                         .testTag("map_search_result_${block.x}_${block.y}"),
                                     verticalAlignment = Alignment.CenterVertically,

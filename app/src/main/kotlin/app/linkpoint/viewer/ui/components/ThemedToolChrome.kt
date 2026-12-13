@@ -5,7 +5,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,7 +50,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -703,10 +701,12 @@ fun ThemedToolPanel(
     accentColor: Color = MaterialTheme.colorScheme.primary,
     onClose: (() -> Unit)? = null,
     closeTestTag: String? = null,
+    closeContentDescription: String? = null,
     showBody: Boolean = true,
     headerActions: (@Composable () -> Unit)? = null,
     headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current,
     scrollableBody: Boolean = false,
+    embeddedInSheet: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -721,7 +721,7 @@ fun ThemedToolPanel(
         extra = lp,
         resolvedLook = resolvedLook,
     )
-    val closeContentDescription = "Close $title"
+    val resolvedCloseContentDescription = closeContentDescription ?: "Close $title"
 
     val baseSurfaceModifier = modifier.semantics { paneTitle = title }
     val surfaceModifier = when (pack.navChrome) {
@@ -743,7 +743,7 @@ fun ThemedToolPanel(
     val panelColumn: @Composable (Modifier) -> Unit = { colModifier ->
         Column(
             modifier = colModifier.then(
-                if (style.outerPadding > 0.dp) Modifier.padding(style.outerPadding) else Modifier,
+                if (!embeddedInSheet && style.outerPadding > 0.dp) Modifier.padding(style.outerPadding) else Modifier,
             ),
         ) {
             if (style.topStripHeight > 0.dp) {
@@ -778,15 +778,13 @@ fun ThemedToolPanel(
                         color = style.titleColor,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .then(
-                                if (headerFocusRequester != null) {
-                                    Modifier.focusRequester(headerFocusRequester).focusable()
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .semantics { heading() },
+                        modifier = Modifier.then(
+                            if (headerFocusRequester != null) {
+                                Modifier.linkpointFocusableHeader(headerFocusRequester)
+                            } else {
+                                Modifier.semantics { heading() }
+                            },
+                        ),
                     )
                     if (!subtitle.isNullOrBlank() && style.subtitlePlacement == PanelSubtitlePlacement.IN_HEADER) {
                         Text(
@@ -802,7 +800,7 @@ fun ThemedToolPanel(
                 if (onClose != null) {
                     ToolPanelCloseButton(
                         onClose = onClose,
-                        contentDescription = closeContentDescription,
+                        contentDescription = resolvedCloseContentDescription,
                         closeStyle = style.closeStyle,
                         tint = style.closeIconTint,
                         iconSize = style.closeIconSize,
@@ -843,21 +841,32 @@ fun ThemedToolPanel(
         }
     }
 
-    Surface(
-        modifier = surfaceModifier,
-        shape = style.shape,
-        color = style.containerColor,
-        border = style.border,
-        tonalElevation = if (style.elevatedChrome) 6.dp else 0.dp,
-        shadowElevation = if (style.elevatedChrome) 8.dp else 0.dp,
-    ) {
+    if (embeddedInSheet) {
         if (style.spine != PanelSpineStyle.NONE) {
-            Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            Row(modifier = baseSurfaceModifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                 PanelSpineDecoration(spine = style.spine, accentColor = accentColor)
                 panelColumn(Modifier.weight(1f))
             }
         } else {
-            panelColumn(Modifier.fillMaxWidth())
+            panelColumn(baseSurfaceModifier.fillMaxWidth())
+        }
+    } else {
+        Surface(
+            modifier = surfaceModifier,
+            shape = style.shape,
+            color = style.containerColor,
+            border = style.border,
+            tonalElevation = if (style.elevatedChrome) 6.dp else 0.dp,
+            shadowElevation = if (style.elevatedChrome) 8.dp else 0.dp,
+        ) {
+            if (style.spine != PanelSpineStyle.NONE) {
+                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                    PanelSpineDecoration(spine = style.spine, accentColor = accentColor)
+                    panelColumn(Modifier.weight(1f))
+                }
+            } else {
+                panelColumn(Modifier.fillMaxWidth())
+            }
         }
     }
 }

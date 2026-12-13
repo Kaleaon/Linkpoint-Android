@@ -4,14 +4,14 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.ParcelPurchaseValidationResult
-import java.io.File
-import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.util.UUID
 
 class BuyLandAndCommerceUiTest {
 
@@ -92,5 +92,43 @@ class BuyLandAndCommerceUiTest {
         assertTrue("BalanceAndPaymentsDialog must wire Buy L$ button", balanceSrc.contains("balance_dialog_buy_l_button"))
         assertTrue("BalanceAndPaymentsDialog must wire Transaction History button", balanceSrc.contains("balance_dialog_history_button"))
         assertFalse("LindenPaymentModal must not use Uri.parse", balanceSrc.contains("Uri.parse"))
+    }
+
+    @Test
+    fun buyLandModalDefinesCovenantTimeoutReachableRetryAndInlinePurchaseErrorBanner() {
+        assertEquals(8_000L, BuyLandModalDefaults.COVENANT_REPLY_TIMEOUT_MS)
+
+        val buyLandSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BuyLandModal.kt").readText()
+        assertTrue(
+            "BuyLandModal must await COVENANT_REPLY_TIMEOUT_MS via delay",
+            buyLandSrc.contains("delay(BuyLandModalDefaults.COVENANT_REPLY_TIMEOUT_MS)"),
+        )
+        assertTrue(
+            "BuyLandModal must expose 48dp minimum height on covenant retry button",
+            buyLandSrc.contains("buy_land_covenant_retry_btn") &&
+                Regex("""defaultMinSize\(minHeight\s*=\s*48\.dp\)\s*\.testTag\("buy_land_covenant_retry_btn"\)""").containsMatchIn(buyLandSrc),
+        )
+        assertFalse(
+            "BuyLandModal must not discard runCatching results in Retry handler",
+            buyLandSrc.contains("val _ = runCatching"),
+        )
+        assertTrue(
+            "BuyLandModal must render inline submission error banner with polite status semantics",
+            buyLandSrc.contains("buy_land_submission_error") && buyLandSrc.contains("linkpointPoliteStatus()"),
+        )
+        assertTrue(
+            "BuyLandModal must use localized strings for covenant timeout, request failure, and disconnected purchase errors",
+            buyLandSrc.contains("R.string.commerce_buy_land_covenant_timeout") &&
+                buyLandSrc.contains("R.string.commerce_buy_land_covenant_request_failed") &&
+                buyLandSrc.contains("R.string.commerce_buy_land_disconnected"),
+        )
+        assertFalse(
+            "BuyLandModal must not hardcode Color(...) literals",
+            Regex("""\bColor\s*\(""").containsMatchIn(buyLandSrc),
+        )
+        assertFalse(
+            "BuyLandModal must not use raw Material 3 interactive button controls",
+            Regex("""(?<![A-Za-z0-9_])(Button|OutlinedButton|TextButton|FilledTonalButton)\s*\(""").containsMatchIn(buyLandSrc),
+        )
     }
 }
