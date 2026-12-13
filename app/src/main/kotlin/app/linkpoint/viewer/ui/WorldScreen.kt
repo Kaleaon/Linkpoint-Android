@@ -56,6 +56,7 @@ import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusWeak
@@ -3982,6 +3983,18 @@ fun WorldScreen(
                                                                     }
                                                                 }
                                                                 .testTag("world_stats_toggle_chip"),
+                                                        )
+                                                        WorldToolGridChip(
+                                                            label = stringResource(R.string.world_tools_quick_routines),
+                                                            icon = Icons.Filled.AutoAwesome,
+                                                            selected = false,
+                                                            onClick = {
+                                                                selectedPick = null
+                                                                activeTool = ActiveWorldTool.QUICK_PREFS
+                                                            },
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .testTag("world_quick_routines_chip"),
                                                         )
                                                         if (developerMode) {
                                                             WorldToolGridChip(

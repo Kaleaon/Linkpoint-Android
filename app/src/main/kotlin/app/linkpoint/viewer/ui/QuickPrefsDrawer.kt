@@ -57,7 +57,7 @@ fun QuickPrefsDrawer(
 
     ThemedToolPanel(
         title = "Quick-Prefs",
-        subtitle = "Presence · Thumbstick · Lighting · Graphics",
+        subtitle = stringResource(R.string.world_quick_prefs_subtitle),
         accentColor = cs.primary,
         onClose = onClose,
         scrollableBody = true,
@@ -68,6 +68,11 @@ fun QuickPrefsDrawer(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            // Curated on-device Quick Routines strip
+            QuickRoutinesSection(host = host)
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+
             // Presence quick bar
             ThemedSectionTitle("Presence")
             Row(
