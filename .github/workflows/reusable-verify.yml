@@ -51,7 +51,6 @@ jobs:
           fi
 
       - name: Verify repository guardrails
-        if: steps.changes.outputs.code == 'true'
         run: |
           test -x tools/ci/check_repo_guardrails.sh
           ./tools/ci/check_repo_guardrails.sh
@@ -189,7 +188,6 @@ jobs:
           fi
 
       - name: Verify repository guardrails
-        if: steps.changes.outputs.code == 'true'
         run: |
           test -x tools/ci/check_repo_guardrails.sh
           ./tools/ci/check_repo_guardrails.sh
@@ -289,7 +287,6 @@ jobs:
           fi
 
       - name: Verify repository guardrails
-        if: steps.changes.outputs.code == 'true'
         run: |
           test -x tools/ci/check_repo_guardrails.sh
           ./tools/ci/check_repo_guardrails.sh
