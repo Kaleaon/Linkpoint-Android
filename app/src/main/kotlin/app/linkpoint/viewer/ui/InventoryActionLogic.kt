@@ -404,6 +404,19 @@ object InventoryActionLogic {
         return emptyList()
     }
 
+    /**
+     * Resolves the target system folder UUID to eagerly fetch for [tab] (`INBOX` -> Received Items,
+     * `WORN` -> Current Outfit), or `null` for tabs without a dedicated eager-load folder.
+     */
+    fun eagerLoadTargetFolderId(
+        state: InventoryState,
+        tab: InventoryTab,
+    ): UUID? = when (tab) {
+        InventoryTab.INBOX -> state.receivedItemsFolderId()
+        InventoryTab.WORN -> state.currentOutfitFolderId()
+        else -> null
+    }
+
     /** Returns true when [item] matches [query], [filter.assetFilter], and [filter.permissionFilters]. */
     fun matchesFilters(
         state: InventoryState,

@@ -1728,4 +1728,157 @@ class InventoryMutationsSessionTest {
             }
         }
     }
+
+    @Test
+    fun udpInventoryDescendentsDeduplicatesRetransmittedPacketsAndWaitsForUniqueCount(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = if (url == "http://sim.test/seed") {
+                        HttpResponse(200, Llsd.toXml(emptyMap<String, String>()).toByteArray())
+                    } else {
+                        HttpResponse(404, ByteArray(0))
+                    }
+                }
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                delay(150)
+
+                val subFolder = InventoryFolder(
+                    id = UUID.fromString("00000000-0000-4000-8000-000000000701"),
+                    parentId = userFolderId,
+                    name = "UDP Dedup Subfolder",
+                    typeDefault = -1,
+                    version = 1,
+                )
+                val firstItem = InventoryItem(
+                    id = UUID.fromString("10000000-0000-4000-8000-000000000701"),
+                    parentId = userFolderId,
+                    name = "First UDP Note",
+                    assetType = 7,
+                    invType = 7,
+                    description = "Packet 1",
+                    assetId = UUID.fromString("20000000-0000-4000-8000-000000000701"),
+                )
+                val secondItem = InventoryItem(
+                    id = UUID.fromString("10000000-0000-4000-8000-000000000702"),
+                    parentId = userFolderId,
+                    name = "Second UDP Note",
+                    assetType = 7,
+                    invType = 7,
+                    description = "Packet 2",
+                    assetId = UUID.fromString("20000000-0000-4000-8000-000000000702"),
+                )
+
+                val fetchJob = scope.launch {
+                    session.fetchInventoryFolder(userFolderId)
+                }
+                eventually { sim.received.firstOrNull { it == Msg.FetchInventoryDescendents } }
+
+                // Packet 1 delivers 2 unique records out of 3 expected descendents.
+                val packet1 = Messages.inventoryDescendents(
+                    folderId = userFolderId,
+                    ownerId = sim.agent,
+                    version = 7,
+                    descendents = 3,
+                    folders = listOf(subFolder),
+                    items = listOf(firstItem),
+                )
+                sim.inject(packet1)
+                // Retransmit packet 1 twice: total raw records would be 6 >= 3, but unique records is still 2 < 3.
+                sim.inject(packet1)
+                sim.inject(packet1)
+                delay(150)
+                assertTrue("Fetch must still be waiting for the 3rd unique descendent", fetchJob.isActive)
+                assertFalse("Folder must not be marked loaded before unique count reaches descendents", userFolderId in session.inventory.value.loaded)
+
+                // Packet 2 delivers the 3rd unique record -> completes fetch.
+                sim.inject(
+                    Messages.inventoryDescendents(
+                        folderId = userFolderId,
+                        ownerId = sim.agent,
+                        version = 7,
+                        descendents = 3,
+                        folders = emptyList(),
+                        items = listOf(secondItem),
+                    ),
+                )
+                fetchJob.join()
+
+                val inv = session.inventory.value
+                assertTrue(userFolderId in inv.loaded)
+                assertEquals("UDP Dedup Subfolder", inv.folders[subFolder.id]?.name)
+                assertEquals(
+                    listOf("First UDP Note", "Second UDP Note"),
+                    inv.items[userFolderId].orEmpty().map { it.name },
+                )
+                assertEquals(7, inv.folders[userFolderId]?.version)
+                assertEquals(3, inv.folders[userFolderId]?.descendents)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun fetchInventoryFolderViaUdpPersistsMetadataAndMarksCofVersionFresh(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = if (url == "http://sim.test/seed") {
+                        HttpResponse(200, Llsd.toXml(emptyMap<String, String>()).toByteArray())
+                    } else {
+                        HttpResponse(404, ByteArray(0))
+                    }
+                }
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                delay(150)
+
+                session.appearanceBakeCoordinator.markCofVersionStale()
+                assertTrue("COF version must start marked stale", session.appearanceBakeCoordinator.isCofVersionStale)
+
+                val cofLink = InventoryItem(
+                    id = UUID.fromString("10000000-0000-4000-8000-000000000801"),
+                    parentId = currentOutfitId,
+                    name = "Worn Jacket Link",
+                    assetType = 24,
+                    invType = 18,
+                    description = "",
+                    assetId = UUID.fromString("20000000-0000-4000-8000-000000000801"),
+                )
+                val responder = scope.launch {
+                    eventually { sim.received.firstOrNull { it == Msg.FetchInventoryDescendents } }
+                    sim.inject(
+                        Messages.inventoryDescendents(
+                            folderId = currentOutfitId,
+                            ownerId = sim.agent,
+                            version = 19,
+                            descendents = 1,
+                            folders = emptyList(),
+                            items = listOf(cofLink),
+                        ),
+                    )
+                }
+
+                session.fetchInventoryFolder(currentOutfitId)
+                responder.join()
+
+                val cofFolder = session.inventory.value.folders[currentOutfitId]
+                assertNotNull(cofFolder)
+                assertEquals(19, cofFolder!!.version)
+                assertEquals(1, cofFolder.descendents)
+                assertFalse(
+                    "UDP COF fetch must trigger appearanceBakeCoordinator.markCofVersionFresh()",
+                    session.appearanceBakeCoordinator.isCofVersionStale,
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }
