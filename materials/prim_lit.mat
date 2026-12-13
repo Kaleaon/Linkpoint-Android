@@ -26,6 +26,7 @@ material {
     name : prim_lit,
     shadingModel : lit,
     blending : opaque,
+    postLightingBlending : add,
     parameters : [
         { type : float4, name : uColor },
         { type : float,  name : uRoughness },
@@ -133,7 +134,6 @@ fragment {
     }
 
     void material(inout MaterialInputs material) {
-        prepareMaterial(material);
         // Texture-entry transform: rotate about the face centre, repeat, then offset
         // (identical to prim.mat, so a face looks the same whichever path serves it).
         vec2 uv = getUV0() - vec2(0.5);
@@ -208,6 +208,9 @@ fragment {
             vec2 nuv = khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);
             material.normal = normalize(texture(materialParams_uNormalMap, nuv).rgb * 2.0 - 1.0);
         }
+        prepareMaterial(material);
+        vec3 worldNormal = getWorldNormalVector();
+        vec3 postAdd = vec3(0.0);
         // Spot-light projector postLighting term (design §6, E-3 material
         // pass, session 246; pinned spotLightF.glsl + deferredUtil.glsl at
         // cf58687). The viewer runs one deferred pass per spot; the trunk is
@@ -265,7 +268,7 @@ fragment {
                     float projDistAtten = projAtten * projAtten * 2.0;
                     // Half-vector light direction uses the ORIGIN (spotLightF:245).
                     vec3 projL = normalize(materialParams.uProjOrigin - projPos);
-                    float projNl = max(dot(material.normal, projL), 0.0);
+                    float projNl = max(dot(worldNormal, projL), 0.0);
                     // PBR diffuse (spotLightF:319): intensity = dist_atten ×
                     // dlit × 3.25 × shadow; the forward BRDF is albedo/π × NdotL.
                     vec3 projDiffuse = projDlit * 3.25 * projDistAtten * materialParams.uProjShadow
@@ -288,7 +291,7 @@ fragment {
                     // Ambiance (spotLightF:330): amb_rgb × 3.25, unshadowed.
                     vec3 projAmb = projAmbDa * materialParams.uProjColor * projAmbRgb * 3.25
                         * (material.baseColor.rgb / 3.14159265);
-                    material.postLightingColor = vec4(projDiffuse + projAmb, 1.0);
+                    postAdd += projDiffuse + projAmb;
                 }
             }
         }
@@ -300,17 +303,18 @@ fragment {
         // per-frame value (uAmblitGrey); the normal factor is the viewer's
         // ambientLighting(norm, light_dir) — min(|dot|, 1) * 0.5, squared,
         // 1 - that — applied per fragment with the (already normal-mapped)
-        // material.normal. The term is the Lambertian forward analogue
-        // (baseColor/π); it ACCUMULATES into postLightingColor (+=) after the
-        // projector block's plain `=` above — it must never overwrite the
-        // projector term. At the default probe scale the weight is 0 and this
-        // adds nothing. NOT emissive (amblit is dim irradiance, never trips
-        // bloom) and NOT ambientOcclusion (that already carries the ORM
-        // occlusion).
-        float amblitDot = min(abs(dot(material.normal, materialParams.uAmblitLightDir)), 1.0) * 0.5;
+        // worldNormal. The term is the Lambertian forward analogue
+        // (baseColor/π); it ACCUMULATES into postAdd alongside the projector
+        // term before writing postLightingColor with alpha 0.0 under
+        // postLightingBlending : add. At the default probe scale the weight is
+        // 0 and this adds nothing. NOT emissive (amblit is dim irradiance,
+        // never trips bloom) and NOT ambientOcclusion (that already carries
+        // the ORM occlusion).
+        float amblitDot = min(abs(dot(worldNormal, materialParams.uAmblitLightDir)), 1.0) * 0.5;
         float amblitFactor = 1.0 - amblitDot * amblitDot;
         vec3 amblitTerm = materialParams.uAmblitGrey * amblitFactor * materialParams.uAmblitWeight
             * (material.baseColor.rgb / 3.14159265);
-        material.postLightingColor += vec4(amblitTerm, 0.0);
+        postAdd += amblitTerm;
+        material.postLightingColor = vec4(postAdd, 0.0);
     }
 }

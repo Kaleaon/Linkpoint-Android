@@ -15,6 +15,7 @@ material {
     blending : transparent,
     depthWrite : false,
     transparency : default,
+    postLightingBlending : add,
     parameters : [
         { type : float4, name : uColor },
         { type : float,  name : uRoughness },
@@ -83,7 +84,6 @@ fragment {
     }
 
     void material(inout MaterialInputs material) {
-        prepareMaterial(material);
         vec2 uv = getUV0() - vec2(0.5);
         float cs = cos(materialParams.uRotation);
         float sn = sin(materialParams.uRotation);
@@ -118,6 +118,38 @@ fragment {
             vec2 nuv = khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);
             material.normal = normalize(texture(materialParams_uNormalMap, nuv).rgb * 2.0 - 1.0);
         }
+        prepareMaterial(material);
+        vec3 worldNormal = getWorldNormalVector();
+        // Water fog for translucent PBR: scale diffuse baseColor, emissive,
+        // and dielectric reflectance by transmittance D before lighting so
+        // translucent alpha stays intact, then add premultiplied fog in-scatter
+        // via postLightingColor (alpha 0.0 under postLightingBlending : add).
+        vec3 waterFogAdd = vec3(0.0);
+        vec3 fragPos = getWorldPosition();
+        if (fragPos.z > materialParams.uWaterHeight) {
+            // Above water: no underwater attenuation or in-scatter.
+        } else {
+            vec3 eyePos = getWorldCameraPosition();
+            vec3 view = normalize(fragPos - eyePos);
+            float es = -view.z;
+            float e0 = max(materialParams.uWaterHeight - eyePos.z, 0.0);
+            float t = (materialParams.uWaterHeight - eyePos.z) / min(view.z, -1e-6);
+            vec3 int_v = mix(eyePos + view * t, eyePos, step(eyePos.z, materialParams.uWaterHeight));
+            float depth = length(fragPos - int_v);
+            float l = max(depth, 0.1);
+            float kd = materialParams.uWaterFogDensity;
+            float ks = materialParams.uWaterFogKS;
+            float t1 = -kd * pow(0.98, ks * e0);
+            float t2 = kd + ks * es;
+            float t3 = pow(0.98, t2 * l) - 1.0;
+            float L = pow(min(t1 / t2 * t3, 1.0), 1.0 / 1.7);
+            float D = pow(0.98, l * kd);
+            material.baseColor.rgb *= D;
+            material.emissive.rgb *= D;
+            material.reflectance = 0.5 * sqrt(D);
+            waterFogAdd = srgbToLinear(materialParams.uWaterFogColor) * L * c.a;
+        }
+        vec3 postAdd = vec3(0.0);
         if (materialParams.uUseProjector > 0.5) {
             vec3 projPos = getWorldPosition();
             vec3 projToCenter = projPos - materialParams.uProjCenter;
@@ -145,7 +177,7 @@ fragment {
                     float projAtten = 1.0 - clamp((projDistN + materialParams.uProjFalloff) / (1.0 + materialParams.uProjFalloff), 0.0, 1.0);
                     float projDistAtten = projAtten * projAtten * 2.0;
                     vec3 projL = normalize(materialParams.uProjOrigin - projPos);
-                    float projNl = max(dot(material.normal, projL), 0.0);
+                    float projNl = max(dot(worldNormal, projL), 0.0);
                     vec3 projDiffuse = projDlit * 3.25 * projDistAtten * materialParams.uProjShadow
                         * (material.baseColor.rgb / 3.14159265) * projNl;
                     vec4 projAmbTex = textureLod(materialParams_uProjMap, projTc, materialParams.uProjLod);
@@ -158,35 +190,15 @@ fragment {
                     projAmbDa = min(projAmbDa, 1.0 - projNl);
                     vec3 projAmb = projAmbDa * materialParams.uProjColor * projAmbRgb * 3.25
                         * (material.baseColor.rgb / 3.14159265);
-                    material.postLightingColor = vec4(projDiffuse + projAmb, 1.0);
+                    postAdd += projDiffuse + projAmb;
                 }
             }
         }
-        float amblitDot = min(abs(dot(material.normal, materialParams.uAmblitLightDir)), 1.0) * 0.5;
+        float amblitDot = min(abs(dot(worldNormal, materialParams.uAmblitLightDir)), 1.0) * 0.5;
         float amblitFactor = 1.0 - amblitDot * amblitDot;
         vec3 amblitTerm = materialParams.uAmblitGrey * amblitFactor * materialParams.uAmblitWeight
             * (material.baseColor.rgb / 3.14159265);
-        material.postLightingColor += vec4(amblitTerm, 0.0);
-    }
-
-    void postLighting(inout vec4 color, vec2 uv) {
-        vec3 fragPos = getWorldPosition();
-        if (fragPos.z > materialParams.uWaterHeight) return;
-        vec3 eyePos = getWorldCameraPosition();
-        vec3 view = normalize(fragPos - eyePos);
-        float es = -view.z;
-        float e0 = max(materialParams.uWaterHeight - eyePos.z, 0.0);
-        float t = (materialParams.uWaterHeight - eyePos.z) / min(view.z, -1e-6);
-        vec3 int_v = mix(eyePos + view * t, eyePos, step(eyePos.z, materialParams.uWaterHeight));
-        float depth = length(fragPos - int_v);
-        float l = max(depth, 0.1);
-        float kd = materialParams.uWaterFogDensity;
-        float ks = materialParams.uWaterFogKS;
-        float t1 = -kd * pow(0.98, ks * e0);
-        float t2 = kd + ks * es;
-        float t3 = pow(0.98, t2 * l) - 1.0;
-        float L = pow(min(t1 / t2 * t3, 1.0), 1.0 / 1.7);
-        float D = pow(0.98, l * kd);
-        color.rgb = color.rgb * D + srgbToLinear(materialParams.uWaterFogColor) * L * color.a;
+        postAdd += amblitTerm;
+        material.postLightingColor = vec4(postAdd + waterFogAdd, 0.0);
     }
 }
