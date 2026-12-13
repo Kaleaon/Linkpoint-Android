@@ -1724,11 +1724,17 @@ data class ScriptControlState(
     /** True when any primary-fire / mouse button control (`LBUTTON` or `ML_LBUTTON`) is captured. */
     val hasButtonCapture: Boolean get() = (capturedMask and BUTTON_CAPTURE_MASK) != 0L
 
+    /** True when any vertical movement control (`UP_POS` or `UP_NEG`) is captured. */
+    val hasVerticalCapture: Boolean get() = (capturedMask and VERTICAL_CAPTURE_MASK) != 0L
+
     /** True when [controlBit] is captured by a script with `PassToAgent = false`. */
     fun isBlocked(controlBit: Long): Boolean = (blockedMask and controlBit) != 0L
 
     companion object {
         val NONE = ScriptControlState()
+
+        /** Bitmask covering `UP_POS` and `UP_NEG` (bits 4–5). */
+        const val VERTICAL_CAPTURE_MASK: Long = 0x10L or 0x20L
 
         /** Bitmask covering `LBUTTON_DOWN`, `LBUTTON_UP`, `ML_LBUTTON_DOWN`, and `ML_LBUTTON_UP` (bits 28–31). */
         const val BUTTON_CAPTURE_MASK: Long =
