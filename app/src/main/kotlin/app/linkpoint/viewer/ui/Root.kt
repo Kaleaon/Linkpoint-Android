@@ -7,7 +7,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -109,7 +108,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -123,7 +121,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -170,6 +167,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
@@ -1980,9 +1978,11 @@ internal fun HeaderActionIcons(
     }
     if (host != null && showVoiceControls) {
         val voiceSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val layout = LocalLinkpointLayout.current
         ModalBottomSheet(
             onDismissRequest = { showVoiceControls = false },
             sheetState = voiceSheetState,
+            shape = RoundedCornerShape(topStart = layout.cornerLarge, topEnd = layout.cornerLarge),
             containerColor = cs.surfaceContainerLow,
             contentColor = cs.onSurface,
             modifier = Modifier.testTag("topbar_voice_controls_sheet"),
@@ -3602,11 +3602,7 @@ fun ScriptDialogCard(host: ViewerHost) {
                 Text(
                     objectLabel,
                     style = MaterialTheme.typography.titleSmall,
-                    modifier =
-                    Modifier
-                        .focusRequester(headerFocusRequester)
-                        .focusable()
-                        .semantics { heading() },
+                    modifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
                 )
                 if (dialogs.size > 1) {
                     Text(
