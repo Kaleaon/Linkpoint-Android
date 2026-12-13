@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import android.view.KeyEvent
+import android.view.View
+import android.view.ViewParent
+import android.view.Window
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -60,6 +64,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.ActionCategory
@@ -80,6 +85,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.wrapKeyInterceptingWindowCallback
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -606,6 +612,27 @@ fun ControlsSettingsScreen(host: ViewerHost) {
             onDismissRequest = { captureTarget = null },
             title = { Text(stringResource(R.string.settings_controls_settings_rebind, actionLabel)) },
             text = {
+                val dialogView = LocalView.current
+                val dialogWindow = remember(dialogView) { findDialogWindow(dialogView) }
+                DisposableEffect(dialogWindow, host.worldInput) {
+                    val baseCallback = dialogWindow?.callback
+                    if (dialogWindow == null || baseCallback == null) {
+                        onDispose { }
+                    } else {
+                        val wrappedCallback =
+                            wrapKeyInterceptingWindowCallback(
+                                baseCallback = baseCallback,
+                                onGenericMotionEvent = host.worldInput::onGenericMotionEvent,
+                                onKeyEvent = host.worldInput::onKeyEvent,
+                            )
+                        dialogWindow.callback = wrappedCallback
+                        onDispose {
+                            if (dialogWindow.callback === wrappedCallback) {
+                                dialogWindow.callback = baseCallback
+                            }
+                        }
+                    }
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(prompt, style = MaterialTheme.typography.bodyMedium)
                     Text(
@@ -852,4 +879,13 @@ private fun BindingRow(
             }
         }
     }
+}
+
+private fun findDialogWindow(view: View): Window? {
+    var current: ViewParent? = view.parent
+    while (current != null) {
+        if (current is DialogWindowProvider) return current.window
+        current = current.parent
+    }
+    return null
 }

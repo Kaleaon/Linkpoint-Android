@@ -43,6 +43,38 @@ class KeyInterceptingWindowCallbackTest {
     }
 
     @Test
+    fun consumedGenericMotionEventShortCircuitsBaseCallback() {
+        val base = RecordingWindowCallback(dispatchKeyResult = false, dispatchGenericMotionResult = false)
+        val wrapped = wrapKeyInterceptingWindowCallback(
+            baseCallback = base,
+            onGenericMotionEvent = { true },
+            onKeyEvent = { false },
+        )
+
+        val result = wrapped.dispatchGenericMotionEvent(newTestMotionEvent())
+
+        assertTrue(result)
+        assertEquals(0, base.dispatchedGenericMotions)
+    }
+
+    @Test
+    fun unconsumedGenericMotionEventDelegatesToBaseCallback() {
+        val baseHandled = RecordingWindowCallback(dispatchKeyResult = false, dispatchGenericMotionResult = true)
+        val wrappedHandled = wrapKeyInterceptingWindowCallback(
+            baseCallback = baseHandled,
+            onGenericMotionEvent = { false },
+            onKeyEvent = { false },
+        )
+        assertTrue(wrappedHandled.dispatchGenericMotionEvent(newTestMotionEvent()))
+        assertEquals(1, baseHandled.dispatchedGenericMotions)
+
+        val baseUnhandled = RecordingWindowCallback(dispatchKeyResult = false, dispatchGenericMotionResult = false)
+        val wrappedUnhandled = wrapKeyInterceptingWindowCallback(baseUnhandled) { false }
+        assertFalse(wrappedUnhandled.dispatchGenericMotionEvent(newTestMotionEvent()))
+        assertEquals(1, baseUnhandled.dispatchedGenericMotions)
+    }
+
+    @Test
     fun pointerCaptureAndWindowCallbacksDelegateToBase() {
         val base = RecordingWindowCallback(dispatchKeyResult = false)
         val wrapped = wrapKeyInterceptingWindowCallback(base) { false }
@@ -56,8 +88,14 @@ class KeyInterceptingWindowCallbackTest {
         assertEquals(7, base.shortcutsDeviceId)
     }
 
-    private class RecordingWindowCallback(private val dispatchKeyResult: Boolean) : Window.Callback {
+    private fun newTestMotionEvent(): MotionEvent = MotionEvent::class.java.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+
+    private class RecordingWindowCallback(
+        private val dispatchKeyResult: Boolean,
+        private val dispatchGenericMotionResult: Boolean = false,
+    ) : Window.Callback {
         var dispatchedKeys = 0
+        var dispatchedGenericMotions = 0
         var pointerCaptured = false
         var windowFocused = false
         var shortcutsDeviceId = -1
@@ -82,7 +120,10 @@ class KeyInterceptingWindowCallbackTest {
         override fun dispatchKeyShortcutEvent(event: KeyEvent): Boolean = false
         override fun dispatchTouchEvent(event: MotionEvent): Boolean = false
         override fun dispatchTrackballEvent(event: MotionEvent): Boolean = false
-        override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean = false
+        override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+            dispatchedGenericMotions++
+            return dispatchGenericMotionResult
+        }
         override fun dispatchPopulateAccessibilityEvent(event: AccessibilityEvent): Boolean = false
         override fun onCreatePanelView(featureId: Int): View? = null
         override fun onCreatePanelMenu(featureId: Int, menu: Menu): Boolean = false
