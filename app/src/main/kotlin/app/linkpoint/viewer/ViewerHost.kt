@@ -1001,10 +1001,26 @@ class ViewerHost(
         lifecycleTracker.setPictureInPicture(inPip)
     }
 
+    private fun syncPowerWifiLock(
+        state: ConnectionState = session.state.value,
+        keepWifi: Boolean = keepWifiOn.value,
+        agentPaused: Boolean = session.isAgentPaused.value,
+    ) {
+        val sessionActive = state == ConnectionState.CONNECTED ||
+            state == ConnectionState.CONNECTING ||
+            state == ConnectionState.RECONNECTING
+        powerAndWifiLocks.syncWifiLock(
+            keepWifiOn = keepWifi,
+            sessionActive = sessionActive,
+            agentPaused = agentPaused,
+        )
+    }
+
     private fun onAppForegroundChanged(inForeground: Boolean) {
         session.setAppForeground(inForeground)
         bugReporter.recordBreadcrumb("lifecycle", if (inForeground) "App entered foreground" else "App moved to background")
         session.setForeground(inForeground)
+        syncPowerWifiLock()
         if (inForeground) {
             backgroundNotifications.onAppForegrounded()
             if (session.state.value != ConnectionState.DISCONNECTED) {
@@ -1480,23 +1496,30 @@ class ViewerHost(
             }
         }
         scope.launch {
+            session.isAgentPaused.collect { paused ->
+                syncPowerWifiLock(agentPaused = paused)
+            }
+        }
+        scope.launch {
+            var reconnectWakeLockHeld = false
             session.state.collect { st ->
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
+                syncPowerWifiLock(state = st)
+                reconnectWakeLockHeld = syncReconnectWakeLockForState(
+                    state = st,
+                    currentlyHeld = reconnectWakeLockHeld,
+                    locks = powerAndWifiLocks,
+                )
                 if (st == ConnectionState.CONNECTING) {
                     connectivityObserver.start()
-                    powerAndWifiLocks.syncWifiLock(keepWifiOn = keepWifiOn.value, sessionActive = true)
                     syncForegroundService()
                 }
                 if (st == ConnectionState.RECONNECTING) {
                     connectivityObserver.start()
-                    powerAndWifiLocks.syncWifiLock(keepWifiOn = keepWifiOn.value, sessionActive = true)
-                    powerAndWifiLocks.acquireHandshakeWakeLock("session_reconnecting")
                     syncForegroundService(statusOverride = "Reconnecting…")
                 }
                 if (st == ConnectionState.CONNECTED) {
-                    powerAndWifiLocks.releaseHandshakeWakeLock("session_reconnecting")
                     connectivityObserver.start()
-                    powerAndWifiLocks.syncWifiLock(keepWifiOn = keepWifiOn.value, sessionActive = true)
                     wasConnected = true
                     userInitiatedLogout = false
                     lastDisconnectWasKick = false
@@ -1522,7 +1545,6 @@ class ViewerHost(
                     syncForegroundService()
                 }
                 if (st == ConnectionState.DISCONNECTED) {
-                    powerAndWifiLocks.releaseHandshakeWakeLock("session_reconnecting")
                     errorRecoveryManager.clearActiveError()
                     val reconnectAlreadyScheduled =
                         isAutoReconnectActive() &&
@@ -3329,10 +3351,7 @@ class ViewerHost(
     fun setKeepWifiOn(on: Boolean) {
         prefs.keepWifiOn = on
         keepWifiOn.value = on
-        val active = session.state.value == ConnectionState.CONNECTED ||
-            session.state.value == ConnectionState.CONNECTING ||
-            session.state.value == ConnectionState.RECONNECTING
-        powerAndWifiLocks.syncWifiLock(keepWifiOn = on, sessionActive = active)
+        syncPowerWifiLock(keepWifi = on)
     }
     fun setNotifyPrivateIm(on: Boolean) {
         prefs.notifyPrivateIm = on
