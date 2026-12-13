@@ -44,6 +44,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     private val maxUploadBytesPerFrame: Long = DEFAULT_MAX_UPLOAD_BYTES_PER_FRAME,
     private val maxUploadTimeBudgetNs: Long = TextureUploadBudget.DEFAULT_MAX_TIME_BUDGET_NS,
     private val clockMs: () -> Long = System::currentTimeMillis,
+    private val clockNs: () -> Long = System::nanoTime,
 ) {
     private val textures = HashMap<UUID, T>()
     private val residentFullIds = ConcurrentHashMap.newKeySet<UUID>()
@@ -78,21 +79,24 @@ class SharedTextureCacheCoordinator<T : Any>(
         private set
 
     fun beginFrameBudget(budget: AdaptiveFrameGovernor.BudgetSnapshot? = null) {
+        val nowNs = clockNs()
         if (budget != null) {
             uploadBudget.beginFrame(
                 timeBudgetNs = budget.uploadTimeBudgetNs,
                 maxUploads = budget.maxUploadsPerFrame,
                 maxPreloadUploads = budget.maxPreloadUploadsPerFrame,
                 maxBytes = budget.maxUploadBytesPerFrame,
+                nowNanos = nowNs,
             )
         } else {
-            uploadBudget.beginFrame()
+            uploadBudget.beginFrame(nowNanos = nowNs)
         }
         usedThisFrame.clear()
         frame++
     }
 
-    fun canAcceptForegroundUpload(): Boolean = !uploadBudget.deferredThisFrame && (uploadBudget.uploadsThisFrame == 0 || uploadBudget.canUpload(0L))
+    fun canAcceptForegroundUpload(): Boolean = !uploadBudget.deferredThisFrame &&
+        (uploadBudget.uploadsThisFrame == 0 || uploadBudget.canUpload(0L, nowNanos = clockNs()))
 
     fun enqueuePriorityLocal(
         id: UUID,
@@ -146,10 +150,10 @@ class SharedTextureCacheCoordinator<T : Any>(
         return streamer.drainReadyForGpu(
             maxItems = maxItems,
             maxPriorityTier = PriorityTextureLoadQueue.TIER_PREVIEW_MIP,
-            shouldContinue = { uploadBudget.canPreload(0L) },
+            shouldContinue = { uploadBudget.canPreload(0L, nowNanos = clockNs()) },
             consumer = { req, entry ->
                 tryUploadSharedEntry(req, entry)
-                uploadBudget.canPreload(0L)
+                uploadBudget.canPreload(0L, nowNanos = clockNs())
             },
         )
     }
@@ -171,7 +175,12 @@ class SharedTextureCacheCoordinator<T : Any>(
             return upgraded !== existing
         }
         val b = backend.estimateBytes(entry.data)
-        val allowed = if (isPrefetchTier) uploadBudget.canPreload(b) else uploadBudget.canUpload(b)
+        val nowNs = clockNs()
+        val allowed = if (isPrefetchTier) {
+            uploadBudget.canPreload(b, nowNanos = nowNs)
+        } else {
+            uploadBudget.canUpload(b, nowNanos = nowNs)
+        }
         if (!allowed) {
             if (!isPrefetchTier) uploadBudget.markDeferred()
             sharedPool?.textureStreamer?.requeueReadyForGpu(req)
@@ -198,7 +207,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         val pooled = sharedPool?.peekTexture(id)
         val mip = pooled?.data ?: fetcher.peekMip(id) ?: return false
         val b = TextureEviction.gpuBytes(mip)
-        if (!uploadBudget.canPreload(b)) return false
+        if (!uploadBudget.canPreload(b, nowNanos = clockNs())) return false
         uploadBudget.recordUpload(b)
         evictFor(b)
         val uploaded = backend.upload(id, mip, pooled)
@@ -250,7 +259,7 @@ class SharedTextureCacheCoordinator<T : Any>(
                 val fullData = fetcher.peek(id)
                 if (fullData != null) {
                     val fullBytes = backend.estimateBytes(fullData)
-                    if (!uploadBudget.canUpload(fullBytes)) {
+                    if (!uploadBudget.canUpload(fullBytes, nowNanos = clockNs())) {
                         uploadBudget.markDeferred()
                         return null
                     }
@@ -266,7 +275,7 @@ class SharedTextureCacheCoordinator<T : Any>(
                 }
             }
             val b = backend.estimateBytes(data)
-            if (!uploadBudget.canUpload(b)) {
+            if (!uploadBudget.canUpload(b, nowNanos = clockNs())) {
                 uploadBudget.markDeferred()
                 return null
             }
@@ -286,7 +295,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         if (!queued) return null
         val data = fetcher.peek(id) ?: fetcher.peekMip(id) ?: return null
         val b = backend.estimateBytes(data)
-        if (!uploadBudget.canUpload(b)) {
+        if (!uploadBudget.canUpload(b, nowNanos = clockNs())) {
             uploadBudget.markDeferred()
             return null
         }
@@ -311,7 +320,7 @@ class SharedTextureCacheCoordinator<T : Any>(
 
     private fun promoteFromPreview(id: UUID, existing: T, fullData: TextureData, entry: SharedTextureEntry?): T {
         val newBytes = backend.estimateBytes(fullData)
-        if (!uploadBudget.canUpload(newBytes)) {
+        if (!uploadBudget.canUpload(newBytes, nowNanos = clockNs())) {
             uploadBudget.markDeferred()
             return existing
         }

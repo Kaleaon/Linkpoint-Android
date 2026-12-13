@@ -1,8 +1,19 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarAppearanceState
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.LLWearable
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.core.scene.parseOverridePayload
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -145,6 +156,214 @@ class BodyShapeStudioTest {
         assertTrue("WorldScreen must register ActiveWorldTool.BODY_SHAPE", worldSrc.contains("BODY_SHAPE"))
         assertTrue("WorldScreen must host BodyShapeStudioSheet", worldSrc.contains("BodyShapeStudioSheet("))
         assertTrue("WorldScreen tools menu must expose world_body_shape_chip", worldSrc.contains("\"world_body_shape_chip\""))
+
+        // Unified state, load-failure protection, reactive BoM, and per-item take-off contracts
+        assertTrue("BodyShapeStudio must expose shape_sync_retry_button", studioSrc.contains("\"shape_sync_retry_button\""))
+        assertTrue("BodyShapeStudio must observe appearanceSyncState", studioSrc.contains("appearanceSyncState"))
+        assertTrue("OutfitsAppearanceScreen must expose appearance_load_error_banner", outfitsSrc.contains("\"appearance_load_error_banner\""))
+        assertTrue("OutfitsAppearanceScreen must expose appearance_load_retry_button", outfitsSrc.contains("\"appearance_load_retry_button\""))
+        assertFalse(
+            "AppearanceEditorTab must never synthesize LLWearable.createDefault on load failure",
+            outfitsSrc.contains("LLWearable.createDefault"),
+        )
+        assertTrue("BomWearablesStatusCard must observe structuralRevision", bomDialogsSrc.contains("structuralRevision"))
+        assertTrue("BomWearablesStatusCard must pass baseColorResolver to hiddenClassicSlots", bomDialogsSrc.contains("baseColorResolver"))
+        assertTrue("BomWearablesStatusCard must call takeOffWearableItemResult", bomDialogsSrc.contains("takeOffWearableItemResult"))
+        assertTrue("OutfitsAppearanceScreen must call takeOffWearableItemResult", outfitsSrc.contains("takeOffWearableItemResult"))
+    }
+
+    @Test
+    fun syncLifecycleClearsDirtyOnlyOnSucceededAndPreservesDirtyOnFailure() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555556")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        var state = BodyShapeEditorState.initial(
+            AvatarAppearanceState(
+                avatarId = avatarId,
+                visualParams = VisualParams.defaultParams(),
+                revision = 1L,
+            ),
+        )
+        state = state.onSliderChanged(heightSpec, 0.85f)
+        val editedByte = state.params[VisualParams.IDX_HEIGHT]
+        assertTrue(state.dirty)
+
+        // Start sync -> pending, still dirty.
+        state = state.onSyncStarted()
+        assertTrue(state.syncPending)
+        assertTrue(state.dirty)
+
+        // Uploading / Baking -> still dirty and pending.
+        state = state.onSyncStateChanged(AppearanceSyncState.Uploading())
+        assertTrue(state.dirty)
+        assertTrue(state.syncPending)
+        state = state.onSyncStateChanged(AppearanceSyncState.Baking())
+        assertTrue(state.dirty)
+        assertTrue(state.syncPending)
+
+        // Failure -> no longer pending, but edits remain dirty and unsaved.
+        state = state.onSyncStateChanged(AppearanceSyncState.Failed("Bake timed out"))
+        assertFalse(state.syncPending)
+        assertTrue("Failed sync must preserve dirty state", state.dirty)
+        assertEquals(editedByte, state.params[VisualParams.IDX_HEIGHT])
+
+        // Retry -> Succeeded clears dirty and advances baseline.
+        state = state.onSyncStarted()
+        state = state.onSyncStateChanged(AppearanceSyncState.Succeeded())
+        assertFalse(state.syncPending)
+        assertFalse("Succeeded sync must clear dirty state", state.dirty)
+        assertEquals(editedByte, state.baselineParams!![VisualParams.IDX_HEIGHT])
+    }
+
+    @Test
+    fun wearableLoadStateBlocksInPlaceSaveOnLoadingAndFailureAndTracksPerSlotDirty() {
+        val skinWearable = LLWearable.createDefault(WearableType.SKIN, "Test Skin")
+        var state = BodyShapeEditorState.initial(null)
+
+        state = state.onWearableLoading(WearableType.SKIN)
+        assertTrue(state.loadStateFor(WearableType.SKIN) is WearableLoadState.Loading)
+        assertFalse(
+            BodyShapeEditorLogic.canSaveWearableInPlace(
+                loadState = state.loadStateFor(WearableType.SKIN),
+                isSlotDirty = true,
+                canModify = true,
+                hasRequiredCap = true,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+
+        state = state.onWearableLoadFailed(WearableType.SKIN, "Asset timeout")
+        assertTrue(state.loadStateFor(WearableType.SKIN) is WearableLoadState.LoadFailed)
+        assertFalse(
+            "LoadFailed must block in-place save to prevent clobbering worn asset",
+            BodyShapeEditorLogic.canSaveWearableInPlace(
+                loadState = state.loadStateFor(WearableType.SKIN),
+                isSlotDirty = true,
+                canModify = true,
+                hasRequiredCap = true,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+
+        state = state.onWearableLoaded(WearableType.SKIN, skinWearable)
+        assertTrue(state.loadStateFor(WearableType.SKIN) is WearableLoadState.Loaded)
+        assertFalse(state.isSlotDirty(WearableType.SKIN))
+
+        val editedSkin = skinWearable.withParameter(108, 0.7f)
+        state = state.onWearableEdited(WearableType.SKIN, editedSkin, editedSkin.applyToVisualParams(state.params))
+        assertTrue(state.isSlotDirty(WearableType.SKIN))
+        assertTrue(
+            BodyShapeEditorLogic.canSaveWearableInPlace(
+                loadState = state.loadStateFor(WearableType.SKIN),
+                isSlotDirty = state.isSlotDirty(WearableType.SKIN),
+                canModify = true,
+                hasRequiredCap = true,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+
+        state = state.onWearableSaved(WearableType.SKIN, editedSkin)
+        assertFalse(state.isSlotDirty(WearableType.SKIN))
+    }
+
+    @Test
+    fun visibleSlidersUpdatesWhenSwitchingSlotsAndFiltersByAvatarSex() {
+        val skinSliders =
+            BodyShapeEditorLogic.visibleSliders(
+                slot = WearableType.SKIN,
+                selectedCategory = "Body",
+                query = "",
+                isMale = false,
+            )
+        val femaleBodySliders =
+            BodyShapeEditorLogic.visibleSliders(
+                slot = WearableType.SHAPE,
+                selectedCategory = "Body",
+                query = "",
+                isMale = false,
+            )
+        val maleTorsoSliders =
+            BodyShapeEditorLogic.visibleSliders(
+                slot = WearableType.SHAPE,
+                selectedCategory = "Torso",
+                query = "",
+                isMale = true,
+            )
+        val femaleTorsoSliders =
+            BodyShapeEditorLogic.visibleSliders(
+                slot = WearableType.SHAPE,
+                selectedCategory = "Torso",
+                query = "",
+                isMale = false,
+            )
+
+        assertTrue("Switching back to Shape must return Body sliders", femaleBodySliders.any { it.paramIndex == VisualParams.IDX_HEIGHT })
+        assertFalse("Skin sliders must not leak into Shape Body list", skinSliders.any { it.paramIndex == VisualParams.IDX_HEIGHT })
+        assertTrue("Female Torso sliders include Breast Size (105)", femaleTorsoSliders.any { it.id == 105 })
+        assertFalse("Male Torso sliders exclude Breast Size (105)", maleTorsoSliders.any { it.id == 105 })
+        assertTrue("Male Torso sliders include Pectorals (678)", maleTorsoSliders.any { it.id == 678 })
+        assertFalse("Female Torso sliders exclude Pectorals (678)", femaleTorsoSliders.any { it.id == 678 })
+    }
+
+    @Test
+    fun resolveBomHiddenClassicSlotsDetectsClassicPbrMaterialAndOverrideBomTextures() {
+        val pbrMaterialId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeee0001")
+        val scene = SceneStore()
+        val white = floatArrayOf(1f, 1f, 1f, 1f)
+        val headAttachment =
+            SimObject(
+                localId = 501L,
+                fullId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeee0002"),
+                parentId = 1L,
+                pcode = PCode.PRIM,
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+                textures =
+                TextureEntry(
+                    default = FaceAppearance(AvatarTextureSlots.BOM_HEAD, white, 1f, 1f, 0f),
+                    faces = emptyMap(),
+                ),
+            )
+        val pbrBodyAttachment =
+            SimObject(
+                localId = 502L,
+                fullId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeee0003"),
+                parentId = 1L,
+                pcode = PCode.PRIM,
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+                materialIds = listOf(pbrMaterialId),
+            )
+        val overrideAttachment =
+            SimObject(
+                localId = 503L,
+                fullId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeee0004"),
+                parentId = 1L,
+                pcode = PCode.PRIM,
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            )
+        scene.applyOverride(
+            parseOverridePayload(
+                "{'id':i503,'te':[i0],'od':[{'tex':[u${AvatarTextureSlots.BOM_LOWER}]}]}".toByteArray(Charsets.UTF_8),
+            ),
+        )
+
+        val hidden =
+            resolveBomHiddenClassicSlots(
+                attachments = listOf(headAttachment, pbrBodyAttachment, overrideAttachment),
+                scene = scene,
+                peekBaseColorMaterial = { id -> if (id == pbrMaterialId) AvatarTextureSlots.BOM_UPPER else null },
+            )
+
+        assertTrue("Classic TextureEntry BoM HEAD must be detected", AvatarTextureSlots.HEAD_BAKED in hidden)
+        assertTrue("glTF GltfMaterial BASE_COLOR BoM UPPER must be detected", AvatarTextureSlots.UPPER_BAKED in hidden)
+        assertTrue("glTF MaterialOverride BASE_COLOR BoM LOWER must be detected", AvatarTextureSlots.LOWER_BAKED in hidden)
     }
 
     @Test
