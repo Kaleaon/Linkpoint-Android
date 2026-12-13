@@ -30,12 +30,6 @@ material {
 }
 
 fragment {
-    vec3 srgbToLinear(vec3 c) {
-        vec3 low = c / vec3(12.92);
-        vec3 high = pow((c + vec3(0.055)) / vec3(1.055), vec3(2.4));
-        return mix(high, low, lessThanEqual(c, vec3(0.04045)));
-    }
-
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
         // Texture-entry transform after Filament's flipUV: rotate around center, repeat, offset.
@@ -44,7 +38,6 @@ fragment {
         float sn = sin(materialParams.uvRotation);
         uv = vec2(uv.x * cs - uv.y * sn, uv.x * sn + uv.y * cs) * materialParams.uvTransform.xy + vec2(0.5) + materialParams.uvTransform.zw;
         vec4 tex = texture(materialParams_baseColorMap, uv);
-        tex.rgb = srgbToLinear(tex.rgb);
         vec4 base = materialParams.useBaseColorMap > 0.5 ? tex : vec4(1.0);
         vec4 c = base * materialParams.baseColorFactor;
         // Premultiply diffuse RGB by alpha for Filament transparent blending.
@@ -61,7 +54,7 @@ fragment {
         }
         vec3 emissive = materialParams.emissiveFactor;
         if (materialParams.useEmissiveMap > 0.5) {
-            emissive *= srgbToLinear(texture(materialParams_emissiveMap, uv).rgb);
+            emissive *= texture(materialParams_emissiveMap, uv).rgb;
         }
         emissive += c.rgb * c.a * materialParams.glowStrength;
         material.emissive = vec4(emissive, 1.0);

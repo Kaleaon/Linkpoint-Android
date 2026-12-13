@@ -35,6 +35,9 @@ object TextureEviction {
     /** One uploaded texture as the policy sees it. */
     class Entry(val id: UUID, val bytes: Long, val lastUsedFrame: Long)
 
+    /** One uploaded texture keyed by an arbitrary cache key (e.g. UUID + color space). */
+    class KeyedEntry<K : Any>(val key: K, val bytes: Long, val lastUsedFrame: Long)
+
     /**
      * Victims to evict, oldest-used first, so that admitting [incomingBytes] keeps the total
      * at or under [budgetBytes]. Entries in [usedThisFrame] are never returned. Returns an
@@ -47,15 +50,31 @@ object TextureEviction {
         incomingBytes: Long,
         budgetBytes: Long,
         usedThisFrame: Set<UUID>,
-    ): List<UUID> {
+    ): List<UUID> = selectVictimsKeyed(
+        entries = entries.map { KeyedEntry(it.id, it.bytes, it.lastUsedFrame) },
+        incomingBytes = incomingBytes,
+        budgetBytes = budgetBytes,
+        usedThisFrame = usedThisFrame,
+    )
+
+    /**
+     * Generic keyed variant of [selectVictims] so caches keyed by `(UUID, colorSpace)` can
+     * evict individual color-space variants independently without disturbing live sibling handles.
+     */
+    fun <K : Any> selectVictimsKeyed(
+        entries: List<KeyedEntry<K>>,
+        incomingBytes: Long,
+        budgetBytes: Long,
+        usedThisFrame: Set<K>,
+    ): List<K> {
         var over = entries.sumOf { it.bytes } + incomingBytes - budgetBytes
         if (over <= 0) return emptyList()
-        val victims = ArrayList<UUID>()
+        val victims = ArrayList<K>()
         // sortedBy is stable: equal lastUsedFrame keeps insertion order, so the choice is deterministic.
         for (e in entries.sortedBy { it.lastUsedFrame }) {
             if (over <= 0) break
-            if (e.id in usedThisFrame) continue
-            victims += e.id
+            if (e.key in usedThisFrame) continue
+            victims += e.key
             over -= e.bytes
         }
         return victims
@@ -73,6 +92,33 @@ object TextureEviction {
             return sum
         }
         return gpuBytes(data.width, data.height, data.pixelFormat)
+    }
+
+    /**
+     * Exact GPU bytes of an opaque texture uploaded in `RGB565` (2 bytes per pixel) across its
+     * mipmap pyramid — half the GPU memory of `RGBA8`.
+     */
+    fun gpuBytesRgb565(data: TextureData): Long {
+        if (data.levels.size > 1 || (data.width <= 1 && data.height <= 1)) {
+            var sum = 0L
+            for (level in data.levels) sum += (level.size.toLong() / 2L).coerceAtLeast(2L)
+            return sum
+        }
+        return gpuBytesRgb565(data.width, data.height)
+    }
+
+    /** Exact GPU bytes of a full `RGB565` mipmap pyramid from [width] x [height] down to 1x1 (2 B/px). */
+    fun gpuBytesRgb565(width: Int, height: Int): Long {
+        var sum = 0L
+        var w = width.coerceAtLeast(1)
+        var h = height.coerceAtLeast(1)
+        while (true) {
+            sum += w.toLong() * h.toLong() * 2L
+            if (w <= 1 && h <= 1) break
+            w = (w / 2).coerceAtLeast(1)
+            h = (h / 2).coerceAtLeast(1)
+        }
+        return sum
     }
 
     /**

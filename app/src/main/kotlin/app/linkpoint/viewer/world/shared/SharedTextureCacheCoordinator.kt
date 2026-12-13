@@ -9,6 +9,21 @@ import app.linkpoint.viewer.world.TextureUploadBudget
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
+/** Color space in which a GPU texture is uploaded and sampled. */
+enum class TextureColorSpace {
+    /** Hardware-decoded sRGB color texture (lit base-color, emissive, spot-projector). */
+    SRGB,
+
+    /** Linear data or unlit color texture (normal, metallic-roughness, unlit prim/HUD/particles). */
+    LINEAR,
+}
+
+/** Composite residency key allowing the same texture UUID to coexist in both [TextureColorSpace.SRGB] and [TextureColorSpace.LINEAR]. */
+data class TextureCacheKey(
+    val id: UUID,
+    val colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+)
+
 /**
  * Backend-specific texture operations required by [SharedTextureCacheCoordinator].
  *
@@ -20,7 +35,21 @@ interface TextureCacheBackend<T : Any> {
     fun isPreviewMip(texture: T): Boolean
     fun isValid(texture: T): Boolean = true
     fun estimateBytes(data: TextureData): Long
+    fun estimateBytes(
+        data: TextureData,
+        colorSpace: TextureColorSpace,
+        allowCompactRgb565: Boolean,
+    ): Long = estimateBytes(data)
+
     fun upload(id: UUID, data: TextureData, entry: SharedTextureEntry?): T
+    fun upload(
+        id: UUID,
+        data: TextureData,
+        entry: SharedTextureEntry?,
+        colorSpace: TextureColorSpace,
+        allowCompactRgb565: Boolean,
+    ): T = upload(id, data, entry)
+
     fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): T
     fun uploadMediaSubRect(texture: T, frame: MediaFrame)
     fun destroyPromotedPreview(id: UUID, oldTexture: T, replacement: T)
@@ -46,11 +75,15 @@ class SharedTextureCacheCoordinator<T : Any>(
     private val clockNs: () -> Long = System::nanoTime,
     private val maxUploadTimeBudgetNs: Long = TextureUploadBudget.DEFAULT_MAX_TIME_BUDGET_NS,
 ) {
-    private val textures = HashMap<UUID, T>()
+    private val textures = HashMap<TextureCacheKey, T>()
+    private val residentFullKeys = ConcurrentHashMap.newKeySet<TextureCacheKey>()
     private val residentFullIds = ConcurrentHashMap.newKeySet<UUID>()
-    private val lastUsed = HashMap<UUID, Long>()
-    private val bytes = HashMap<UUID, Long>()
-    private val usedThisFrame = HashSet<UUID>()
+    private val lastUsed = HashMap<TextureCacheKey, Long>()
+    private val bytes = HashMap<TextureCacheKey, Long>()
+    private val usedThisFrame = HashSet<TextureCacheKey>()
+
+    /** Per-UUID requested color space + RGB565 eligibility hints for queued priority uploads. */
+    private val queuedHints = HashMap<UUID, LinkedHashMap<TextureColorSpace, Boolean>>()
     private var frame = 0L
     private var bytesUsed = 0L
     private val uploadBudget = TextureUploadBudget(
@@ -105,7 +138,15 @@ class SharedTextureCacheCoordinator<T : Any>(
         distanceSq: Float,
         targetMaxDimension: Int,
         highPriority: Boolean,
-    ) = loadQueue.enqueue(id, priorityTier, distanceSq, targetMaxDimension, highPriority)
+        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+        allowCompactRgb565: Boolean = true,
+    ) {
+        val map = queuedHints.getOrPut(id) { LinkedHashMap(2) }
+        val prev = map[colorSpace]
+        // Never relax a false (data-map) restriction if any slot requested non-quantized linear.
+        map[colorSpace] = if (prev == null) allowCompactRgb565 else (prev && allowCompactRgb565)
+        loadQueue.enqueue(id, priorityTier, distanceSq, targetMaxDimension, highPriority)
+    }
 
     fun drainPriorityQueueAndCollectUploaded(
         maxItems: Int = maxUploadsPerFrame,
@@ -122,7 +163,7 @@ class SharedTextureCacheCoordinator<T : Any>(
                 shouldContinue = { canAcceptForegroundUpload() },
                 consumer = { req, entry ->
                     if (tryUploadSharedEntry(req, entry)) {
-                        uploadedIds.add(req.id)
+                        val _ = uploadedIds.add(req.id)
                         remaining = (remaining - 1).coerceAtLeast(0)
                     }
                     !uploadBudget.deferredThisFrame && remaining > 0
@@ -135,9 +176,27 @@ class SharedTextureCacheCoordinator<T : Any>(
                 maxPriorityTier = maxPriorityTier,
                 shouldContinue = { canAcceptForegroundUpload() },
                 consumer = { req ->
-                    val prev = textures[req.id]
-                    val res = get(req.id, highPriority = req.highPriority, targetMaxDimension = req.targetMaxDimension)
-                    if (res != null && (prev == null || res !== prev)) uploadedIds.add(req.id)
+                    val hints = queuedHints[req.id]?.entries?.toList()
+                        ?: listOf(java.util.AbstractMap.SimpleImmutableEntry(TextureColorSpace.LINEAR, true))
+                    var anyUploaded = false
+                    for ((cs, allowRgb565) in hints) {
+                        val key = TextureCacheKey(req.id, cs)
+                        val prev = textures[key]
+                        val res = get(
+                            id = req.id,
+                            highPriority = req.highPriority,
+                            targetMaxDimension = req.targetMaxDimension,
+                            colorSpace = cs,
+                            allowCompactRgb565 = allowRgb565,
+                        )
+                        if (res != null && (prev == null || res !== prev)) {
+                            anyUploaded = true
+                        }
+                        if (uploadBudget.deferredThisFrame) break
+                    }
+                    if (anyUploaded) {
+                        val _ = uploadedIds.add(req.id)
+                    }
                     !uploadBudget.deferredThisFrame
                 },
             )
@@ -153,7 +212,7 @@ class SharedTextureCacheCoordinator<T : Any>(
             maxPriorityTier = PriorityTextureLoadQueue.TIER_PREVIEW_MIP,
             shouldContinue = { uploadBudget.canPreload(0L, nowNanos = clockNs()) },
             consumer = { req, entry ->
-                tryUploadSharedEntry(req, entry)
+                val _ = tryUploadSharedEntry(req, entry)
                 uploadBudget.canPreload(0L, nowNanos = clockNs())
             },
         )
@@ -163,85 +222,122 @@ class SharedTextureCacheCoordinator<T : Any>(
         val id = req.id
         if (mediaTextures.containsKey(id)) return false
         val isPrefetchTier = req.priorityTier >= PriorityTextureLoadQueue.TIER_PREVIEW_MIP
-        val existing = textures[id]
-        if (existing != null) {
-            lastUsed[id] = frame
-            usedThisFrame += id
-            if (!backend.isPreviewMip(existing) || entry.data.isPreviewMip) return false
-            val upgraded = promoteFromPreview(id, existing, entry.data, entry)
-            if (upgraded === existing && uploadBudget.deferredThisFrame) {
-                sharedPool?.textureStreamer?.requeueReadyForGpu(req)
-                return false
+        val hints = queuedHints[id]?.entries?.toList()
+            ?: listOf(java.util.AbstractMap.SimpleImmutableEntry(TextureColorSpace.LINEAR, true))
+        var anyUploaded = false
+        for ((colorSpace, allowCompactRgb565) in hints) {
+            val key = TextureCacheKey(id, colorSpace)
+            val existing = textures[key]
+            if (existing != null) {
+                lastUsed[key] = frame
+                val _ = usedThisFrame.add(key)
+                if (!backend.isPreviewMip(existing) || entry.data.isPreviewMip) continue
+                val upgraded = promoteFromPreview(key, existing, entry.data, entry, allowCompactRgb565)
+                if (upgraded === existing && uploadBudget.deferredThisFrame) {
+                    sharedPool?.textureStreamer?.requeueReadyForGpu(req)
+                    return anyUploaded
+                }
+                if (upgraded !== existing) anyUploaded = true
+                continue
             }
-            return upgraded !== existing
+            val b = backend.estimateBytes(entry.data, colorSpace, allowCompactRgb565)
+            val nowNs = clockNs()
+            val allowed = if (isPrefetchTier) {
+                uploadBudget.canPreload(b, nowNanos = nowNs)
+            } else {
+                uploadBudget.canUpload(b, nowNanos = nowNs)
+            }
+            if (!allowed) {
+                if (!isPrefetchTier) uploadBudget.markDeferred()
+                sharedPool?.textureStreamer?.requeueReadyForGpu(req)
+                return anyUploaded
+            }
+            uploadBudget.recordUpload(b)
+            evictFor(b)
+            val uploaded = backend.upload(id, entry.data, entry, colorSpace, allowCompactRgb565)
+            if (!backend.isValid(uploaded)) continue
+            recordResident(key, uploaded, b, markUsedThisFrame = true)
+            anyUploaded = true
         }
-        val b = backend.estimateBytes(entry.data)
-        val nowNs = clockNs()
-        val allowed = if (isPrefetchTier) {
-            uploadBudget.canPreload(b, nowNanos = nowNs)
-        } else {
-            uploadBudget.canUpload(b, nowNanos = nowNs)
-        }
-        if (!allowed) {
-            if (!isPrefetchTier) uploadBudget.markDeferred()
-            sharedPool?.textureStreamer?.requeueReadyForGpu(req)
-            return false
-        }
-        uploadBudget.recordUpload(b)
-        evictFor(b)
-        val uploaded = backend.upload(id, entry.data, entry)
-        if (!backend.isValid(uploaded)) return false
-        recordResident(id, uploaded, b, markUsedThisFrame = true)
-        return true
+        return anyUploaded
     }
 
-    fun peekResident(id: UUID): T? = mediaTextures[id] ?: textures[id]
+    fun peekResident(id: UUID, colorSpace: TextureColorSpace = TextureColorSpace.LINEAR): T? = mediaTextures[id] ?: textures[TextureCacheKey(id, colorSpace)]
+
+    /** Inspect any resident variant of [id] (media, SRGB, or LINEAR) without triggering a fetch. */
+    fun peekAnyResident(id: UUID): T? = mediaTextures[id]
+        ?: textures[TextureCacheKey(id, TextureColorSpace.SRGB)]
+        ?: textures[TextureCacheKey(id, TextureColorSpace.LINEAR)]
 
     fun isResidentFull(id: UUID): Boolean = residentFullIds.contains(id)
 
+    fun isResidentFull(id: UUID, colorSpace: TextureColorSpace): Boolean = mediaTextures.containsKey(id) || residentFullKeys.contains(TextureCacheKey(id, colorSpace))
+
     internal fun markResidentFullForTest(id: UUID, resident: Boolean) {
-        if (resident) residentFullIds.add(id) else residentFullIds.remove(id)
+        val key = TextureCacheKey(id, TextureColorSpace.LINEAR)
+        if (resident) {
+            val _ = residentFullKeys.add(key)
+            val _ = residentFullIds.add(id)
+        } else {
+            val _ = residentFullKeys.remove(TextureCacheKey(id, TextureColorSpace.LINEAR))
+            val _ = residentFullKeys.remove(TextureCacheKey(id, TextureColorSpace.SRGB))
+            val _ = residentFullIds.remove(id)
+        }
     }
 
-    fun warmPreviewMip(id: UUID): Boolean {
-        if (mediaTextures.containsKey(id) || textures.containsKey(id)) return false
+    fun warmPreviewMip(
+        id: UUID,
+        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+        allowCompactRgb565: Boolean = true,
+    ): Boolean {
+        val key = TextureCacheKey(id, colorSpace)
+        if (mediaTextures.containsKey(id) || textures.containsKey(key)) return false
         val pooled = sharedPool?.peekTexture(id)
         val mip = pooled?.data ?: fetcher.peekMip(id) ?: return false
-        val b = TextureEviction.gpuBytes(mip)
+        val b = backend.estimateBytes(mip, colorSpace, allowCompactRgb565)
         if (!uploadBudget.canPreload(b, nowNanos = clockNs())) return false
         uploadBudget.recordUpload(b)
         evictFor(b)
-        val uploaded = backend.upload(id, mip, pooled)
+        val uploaded = backend.upload(id, mip, pooled, colorSpace, allowCompactRgb565)
         if (!backend.isValid(uploaded)) return false
-        recordResident(id, uploaded, b, markUsedThisFrame = false)
+        recordResident(key, uploaded, b, markUsedThisFrame = false)
         if (pooled == null) {
-            if (sharedPool?.isBackendSwapPinned == true) sharedPool.putTexture(id, mip)
+            if (sharedPool != null && sharedPool.isBackendSwapPinned) {
+                val _ = sharedPool.putTexture(id, mip)
+            }
             if (mip.isPreviewMip) fetcher.releaseMip(id) else fetcher.release(id)
         }
         return true
     }
 
-    fun get(id: UUID, highPriority: Boolean = false, targetMaxDimension: Int = fetcher.maxDimension): T? {
+    fun get(
+        id: UUID,
+        highPriority: Boolean = false,
+        targetMaxDimension: Int = fetcher.maxDimension,
+        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+        allowCompactRgb565: Boolean = true,
+    ): T? {
         mediaTextures[id]?.let {
             mediaLastUsed[id] = clockMs()
             return it
         }
-        val existing = textures[id]
+        val key = TextureCacheKey(id, colorSpace)
+        val existing = textures[key]
         if (existing != null) {
-            lastUsed[id] = frame
-            usedThisFrame += id
+            lastUsed[key] = frame
+            val _ = usedThisFrame.add(key)
             if (!backend.isPreviewMip(existing)) return existing
             val pooledFull = sharedPool?.peekTexture(id)?.takeUnless { it.data.isPreviewMip }
-            if (pooledFull != null) return promoteFromPreview(id, existing, pooledFull.data, pooledFull)
+            if (pooledFull != null) return promoteFromPreview(key, existing, pooledFull.data, pooledFull, allowCompactRgb565)
             if (targetMaxDimension < fetcher.maxDimension && !highPriority) {
-                fetcher.requestForDistance(id, targetMaxDimension, highPriority = false)
+                val _ = fetcher.requestForDistance(id, targetMaxDimension, highPriority = false)
             } else {
-                fetcher.request(id, highPriority = highPriority)
+                val _ = fetcher.request(id, highPriority = highPriority)
             }
             val fullData = fetcher.peek(id)
             if (fullData != null) {
                 val entry = if (sharedPool?.isBackendSwapPinned == true) sharedPool.putTexture(id, fullData) else null
-                val upgraded = promoteFromPreview(id, existing, fullData, entry)
+                val upgraded = promoteFromPreview(key, existing, fullData, entry, allowCompactRgb565)
                 if (upgraded !== existing) fetcher.release(id)
                 return upgraded
             }
@@ -253,38 +349,40 @@ class SharedTextureCacheCoordinator<T : Any>(
             val data = pooled.data
             if (data.isPreviewMip) {
                 if (highPriority) {
-                    fetcher.requestAvatarProgressive(id)
+                    val _ = fetcher.requestAvatarProgressive(id)
                 } else {
-                    fetcher.requestForDistance(id, targetMaxDimension, highPriority = false)
+                    val _ = fetcher.requestForDistance(id, targetMaxDimension, highPriority = false)
                 }
                 val fullData = fetcher.peek(id)
                 if (fullData != null) {
-                    val fullBytes = backend.estimateBytes(fullData)
+                    val fullBytes = backend.estimateBytes(fullData, colorSpace, allowCompactRgb565)
                     if (!uploadBudget.canUpload(fullBytes, nowNanos = clockNs())) {
                         uploadBudget.markDeferred()
                         return null
                     }
                     uploadBudget.recordUpload(fullBytes)
                     evictFor(fullBytes)
-                    val uploadedFull = backend.upload(id, fullData, null)
+                    val uploadedFull = backend.upload(id, fullData, null, colorSpace, allowCompactRgb565)
                     if (backend.isValid(uploadedFull)) {
-                        if (sharedPool.isBackendSwapPinned) sharedPool.putTexture(id, fullData)
-                        recordResident(id, uploadedFull, fullBytes, markUsedThisFrame = true)
+                        if (sharedPool.isBackendSwapPinned) {
+                            val _ = sharedPool.putTexture(id, fullData)
+                        }
+                        recordResident(key, uploadedFull, fullBytes, markUsedThisFrame = true)
                         fetcher.release(id)
                         return uploadedFull
                     }
                 }
             }
-            val b = backend.estimateBytes(data)
+            val b = backend.estimateBytes(data, colorSpace, allowCompactRgb565)
             if (!uploadBudget.canUpload(b, nowNanos = clockNs())) {
                 uploadBudget.markDeferred()
                 return null
             }
             uploadBudget.recordUpload(b)
             evictFor(b)
-            val uploaded = backend.upload(id, data, pooled)
+            val uploaded = backend.upload(id, data, pooled, colorSpace, allowCompactRgb565)
             if (!backend.isValid(uploaded)) return null
-            recordResident(id, uploaded, b, markUsedThisFrame = true)
+            recordResident(key, uploaded, b, markUsedThisFrame = true)
             return uploaded
         }
 
@@ -295,45 +393,61 @@ class SharedTextureCacheCoordinator<T : Any>(
         }
         if (!queued) return null
         val data = fetcher.peek(id) ?: fetcher.peekMip(id) ?: return null
-        val b = backend.estimateBytes(data)
+        val b = backend.estimateBytes(data, colorSpace, allowCompactRgb565)
         if (!uploadBudget.canUpload(b, nowNanos = clockNs())) {
             uploadBudget.markDeferred()
             return null
         }
         uploadBudget.recordUpload(b)
         evictFor(b)
-        val uploaded = backend.upload(id, data, null)
+        val uploaded = backend.upload(id, data, null, colorSpace, allowCompactRgb565)
         if (!backend.isValid(uploaded)) return null
-        if (sharedPool?.isBackendSwapPinned == true) sharedPool.putTexture(id, data)
-        recordResident(id, uploaded, b, markUsedThisFrame = true)
+        if (sharedPool != null && sharedPool.isBackendSwapPinned) {
+            val _ = sharedPool.putTexture(id, data)
+        }
+        recordResident(key, uploaded, b, markUsedThisFrame = true)
         if (data.isPreviewMip) fetcher.releaseMip(id) else fetcher.release(id)
         return uploaded
     }
 
-    private fun recordResident(id: UUID, uploaded: T, byteSize: Long, markUsedThisFrame: Boolean) {
-        textures[id] = uploaded
-        if (!backend.isPreviewMip(uploaded)) residentFullIds.add(id)
-        lastUsed[id] = frame
-        if (markUsedThisFrame) usedThisFrame += id
-        bytes[id] = byteSize
+    private fun recordResident(key: TextureCacheKey, uploaded: T, byteSize: Long, markUsedThisFrame: Boolean) {
+        textures[key] = uploaded
+        if (!backend.isPreviewMip(uploaded)) {
+            val _ = residentFullKeys.add(key)
+            val _ = residentFullIds.add(key.id)
+        }
+        lastUsed[key] = frame
+        if (markUsedThisFrame) {
+            val _ = usedThisFrame.add(key)
+        }
+        bytes[key] = byteSize
         bytesUsed += byteSize
     }
 
-    private fun promoteFromPreview(id: UUID, existing: T, fullData: TextureData, entry: SharedTextureEntry?): T {
-        val newBytes = backend.estimateBytes(fullData)
+    private fun promoteFromPreview(
+        key: TextureCacheKey,
+        existing: T,
+        fullData: TextureData,
+        entry: SharedTextureEntry?,
+        allowCompactRgb565: Boolean,
+    ): T {
+        val newBytes = backend.estimateBytes(fullData, key.colorSpace, allowCompactRgb565)
         if (!uploadBudget.canUpload(newBytes, nowNanos = clockNs())) {
             uploadBudget.markDeferred()
             return existing
         }
         uploadBudget.recordUpload(newBytes)
-        val oldBytes = bytes[id] ?: 0L
+        val oldBytes = bytes[key] ?: 0L
         evictFor((newBytes - oldBytes).coerceAtLeast(0L))
-        val upgraded = backend.upload(id, fullData, entry)
+        val upgraded = backend.upload(key.id, fullData, entry, key.colorSpace, allowCompactRgb565)
         if (!backend.isValid(upgraded)) return existing
-        backend.destroyPromotedPreview(id, existing, upgraded)
-        textures[id] = upgraded
-        if (!backend.isPreviewMip(upgraded)) residentFullIds.add(id)
-        bytes[id] = newBytes
+        backend.destroyPromotedPreview(key.id, existing, upgraded)
+        textures[key] = upgraded
+        if (!backend.isPreviewMip(upgraded)) {
+            val _ = residentFullKeys.add(key)
+            val _ = residentFullIds.add(key.id)
+        }
+        bytes[key] = newBytes
         bytesUsed = (bytesUsed - oldBytes + newBytes).coerceAtLeast(0L)
         upgradedOnGpuCount++
         return upgraded
@@ -351,7 +465,7 @@ class SharedTextureCacheCoordinator<T : Any>(
             existing?.let { backend.destroyReplacedMedia(id, it, replacement) }
             mediaBytesUsed -= mediaBytes.remove(id) ?: 0L
             mediaTextures[id] = replacement
-            residentFullIds.add(id)
+            val _ = residentFullIds.add(id)
             mediaSizes[id] = frameData.textureWidth to frameData.textureHeight
             val mem = frameData.textureWidth.toLong() * frameData.textureHeight * 4L
             mediaBytes[id] = mem
@@ -367,27 +481,37 @@ class SharedTextureCacheCoordinator<T : Any>(
         val stale = mediaLastUsed.filter { nowMs - it.value > ObjectMediaPlayback.MAX_INACTIVE_MS }.keys
         for (id in stale) {
             mediaTextures.remove(id)?.let { backend.destroyPrunedMedia(id, it) }
-            if (textures[id]?.let { backend.isPreviewMip(it) } != false) residentFullIds.remove(id)
+            if (!hasAnyFullNonMediaResident(id)) {
+                val _ = residentFullIds.remove(id)
+            }
             mediaBytesUsed -= mediaBytes.remove(id) ?: 0L
-            mediaSizes.remove(id)
-            mediaLastUsed.remove(id)
+            val _ = mediaSizes.remove(id)
+            val _ = mediaLastUsed.remove(id)
         }
     }
 
+    private fun hasAnyFullNonMediaResident(id: UUID): Boolean = residentFullKeys.contains(TextureCacheKey(id, TextureColorSpace.SRGB)) ||
+        residentFullKeys.contains(TextureCacheKey(id, TextureColorSpace.LINEAR))
+
     private fun evictFor(incomingBytes: Long) {
-        val entries = textures.keys.map { TextureEviction.Entry(it, bytes[it] ?: 0L, lastUsed[it] ?: 0L) }
-        for (victim in TextureEviction.selectVictims(entries, incomingBytes, budgetBytes, usedThisFrame)) {
-            textures.remove(victim)?.let { backend.destroyEvictedTexture(victim, it) }
-            if (!mediaTextures.containsKey(victim)) residentFullIds.remove(victim)
+        val entries = textures.keys.map { TextureEviction.KeyedEntry(it, bytes[it] ?: 0L, lastUsed[it] ?: 0L) }
+        for (victim in TextureEviction.selectVictimsKeyed(entries, incomingBytes, budgetBytes, usedThisFrame)) {
+            textures.remove(victim)?.let { backend.destroyEvictedTexture(victim.id, it) }
+            val _ = residentFullKeys.remove(victim)
+            if (!mediaTextures.containsKey(victim.id) && !hasAnyFullNonMediaResident(victim.id)) {
+                val _ = residentFullIds.remove(victim.id)
+            }
             bytesUsed -= bytes.remove(victim) ?: 0L
-            lastUsed.remove(victim)
+            val _ = lastUsed.remove(victim)
         }
     }
 
     fun destroy() {
         loadQueue.clear()
+        queuedHints.clear()
         for (t in textures.values) backend.destroyOnTeardown(t)
         textures.clear()
+        residentFullKeys.clear()
         residentFullIds.clear()
         lastUsed.clear()
         bytes.clear()

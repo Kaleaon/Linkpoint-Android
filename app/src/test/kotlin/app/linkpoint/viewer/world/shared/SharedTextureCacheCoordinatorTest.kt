@@ -545,4 +545,87 @@ class SharedTextureCacheCoordinatorTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `same uuid bound as srgb and linear stores separate handles without destroying live handle`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val uploadedSpaces = ArrayList<Pair<TextureColorSpace, Boolean>>()
+            val backend =
+                object : FakeBackend() {
+                    override fun upload(
+                        id: UUID,
+                        data: TextureData,
+                        entry: SharedTextureEntry?,
+                        colorSpace: TextureColorSpace,
+                        allowCompactRgb565: Boolean,
+                    ): FakeHandle {
+                        uploadedSpaces += colorSpace to allowCompactRgb565
+                        return super.upload(id, data, entry)
+                    }
+                }
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                )
+
+            val sharedId = UUID.randomUUID()
+            val texData = sampleTexture(32)
+            val oneTexBytes = TextureEviction.gpuBytes(texData)
+            pool.putTexture(sharedId, texData)
+
+            // Frame 1: upload SRGB variant.
+            coordinator.beginFrameBudget()
+            val srgbHandle = coordinator.get(sharedId, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = true)
+            assertNotNull(srgbHandle)
+            assertTrue(coordinator.isResidentFull(sharedId, TextureColorSpace.SRGB))
+            assertFalse(coordinator.isResidentFull(sharedId, TextureColorSpace.LINEAR))
+            assertTrue(coordinator.isResidentFull(sharedId))
+
+            // Frame 2: upload LINEAR variant of the SAME UUID (e.g. reused as normal/unlit).
+            // Must NOT destroy the live SRGB handle.
+            pool.putTexture(sharedId, texData)
+            coordinator.beginFrameBudget()
+            val linearHandle = coordinator.get(sharedId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+            assertNotNull(linearHandle)
+            assertTrue(srgbHandle !== linearHandle)
+            assertTrue(coordinator.isResidentFull(sharedId, TextureColorSpace.SRGB))
+            assertTrue(coordinator.isResidentFull(sharedId, TextureColorSpace.LINEAR))
+            assertSame(srgbHandle, coordinator.peekResident(sharedId, TextureColorSpace.SRGB))
+            assertSame(linearHandle, coordinator.peekResident(sharedId, TextureColorSpace.LINEAR))
+            assertEquals(oneTexBytes * 2L, coordinator.textureBytesUsed)
+            assertTrue("Uploading second color space must not destroy the first handle", backend.destroyEvents.isEmpty())
+            assertEquals(
+                listOf(TextureColorSpace.SRGB to true, TextureColorSpace.LINEAR to false),
+                uploadedSpaces,
+            )
+
+            // Frame 3: tight budget evicts only the older unused SRGB entry while keeping LINEAR alive.
+            coordinator.budgetBytes = oneTexBytes * 2L
+            val incomingId = UUID.randomUUID()
+            pool.putTexture(incomingId, texData)
+            coordinator.beginFrameBudget()
+            assertSame(linearHandle, coordinator.get(sharedId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false))
+            val incomingHandle = coordinator.get(incomingId, colorSpace = TextureColorSpace.SRGB)
+            assertNotNull(incomingHandle)
+
+            assertNull(coordinator.peekResident(sharedId, TextureColorSpace.SRGB))
+            assertSame(linearHandle, coordinator.peekResident(sharedId, TextureColorSpace.LINEAR))
+            assertFalse(coordinator.isResidentFull(sharedId, TextureColorSpace.SRGB))
+            assertTrue(coordinator.isResidentFull(sharedId, TextureColorSpace.LINEAR))
+            assertTrue("UUID remains resident via LINEAR variant", coordinator.isResidentFull(sharedId))
+            assertEquals(1, backend.destroyEvents.size)
+            assertEquals("evicted", backend.destroyEvents[0].kind)
+            assertSame(srgbHandle, backend.destroyEvents[0].oldHandle)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
 }

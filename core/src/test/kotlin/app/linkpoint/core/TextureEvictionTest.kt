@@ -135,4 +135,30 @@ class TextureEvictionTest {
         val rgbaEntries = (1..rgbaCapacity).map { entry(it, rgbaSize, it.toLong()) }
         assertFalse(TextureEviction.selectVictims(rgbaEntries, rgbaSize, budget, emptySet()).isEmpty())
     }
+
+    @Test fun gpuBytesRgb565IsExactlyHalfOfRgba8Pyramid() {
+        val rgba512 = TextureEviction.gpuBytes(512, 512, TexturePixelFormat.RGBA8)
+        val rgb565_512 = TextureEviction.gpuBytesRgb565(512, 512)
+        assertEquals(rgba512 / 2L, rgb565_512)
+        assertEquals(699_050L, rgb565_512)
+
+        val data4x4 = TextureData(4, 4, false, listOf(ByteArray(64)))
+        // 4x4*2 (32) + 2x2*2 (8) + 1x1*2 (2) = 42 bytes
+        assertEquals(42L, TextureEviction.gpuBytesRgb565(data4x4))
+        assertEquals(TextureEviction.gpuBytes(data4x4) / 2L, TextureEviction.gpuBytesRgb565(data4x4))
+    }
+
+    @Test fun selectVictimsKeyedEvictsOldestKeyIndependently() {
+        val keyA = id(1) to "SRGB"
+        val keyB = id(1) to "LINEAR"
+        val keyC = id(2) to "SRGB"
+        val entries = listOf(
+            TextureEviction.KeyedEntry(keyA, 400, 1),
+            TextureEviction.KeyedEntry(keyB, 400, 3),
+            TextureEviction.KeyedEntry(keyC, 400, 2),
+        )
+        // keyA is used this frame, so keyC (frame 2) is evicted while keyA and keyB stay resident.
+        val victims = TextureEviction.selectVictimsKeyed(entries, 200, 1000, setOf(keyA))
+        assertEquals(listOf(keyC), victims)
+    }
 }
