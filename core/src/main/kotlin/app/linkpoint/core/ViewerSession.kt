@@ -3945,8 +3945,8 @@ class ViewerSession(
                         }
                     }
                     _wornWearables.value = updated.mapValues { (_, list) -> list.toList() }
-                    if (!appearanceBakeCoordinator.isSsaEnabled && circuit != null && _state.value == ConnectionState.CONNECTED) {
-                        syncAppearanceToGrid()
+                    if (circuit != null && _state.value == ConnectionState.CONNECTED) {
+                        appearanceBakeCoordinator.requestLegacySyncIfNotSsa()
                     }
                 }
             }
