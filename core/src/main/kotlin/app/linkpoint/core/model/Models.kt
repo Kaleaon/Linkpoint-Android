@@ -822,6 +822,54 @@ data class InventoryState(
         return result
     }
 
+    /**
+     * Prunes redundant descendants from a bulk selection: removes any folder whose strict ancestor
+     * is also selected, and removes any item whose `parentId` resides inside a selected folder
+     * subtree. Preserves input order and deduplicates IDs.
+     */
+    fun pruneSelectedDescendants(
+        folderIds: Collection<UUID>,
+        itemIds: Collection<UUID>,
+    ): Pair<List<UUID>, List<UUID>> {
+        val uniqueFolders = folderIds.distinct()
+        val uniqueItems = itemIds.distinct()
+        if (uniqueFolders.isEmpty()) return uniqueFolders to uniqueItems
+
+        val selectedFolderSet = uniqueFolders.toHashSet()
+        val prunedFolders = uniqueFolders.filter { fid ->
+            var cur = folders[fid]?.parentId
+            val visited = HashSet<UUID>()
+            visited.add(fid)
+            var coveredByAncestor = false
+            while (cur != null && visited.add(cur)) {
+                if (cur in selectedFolderSet) {
+                    coveredByAncestor = true
+                    break
+                }
+                cur = folders[cur]?.parentId
+            }
+            !coveredByAncestor
+        }
+
+        val topFolderSet = prunedFolders.toHashSet()
+        val prunedItems = uniqueItems.filter { iid ->
+            val item = findItem(iid) ?: return@filter true
+            var cur: UUID? = item.parentId
+            val visited = HashSet<UUID>()
+            var coveredByFolder = false
+            while (cur != null && visited.add(cur)) {
+                if (cur in topFolderSet) {
+                    coveredByFolder = true
+                    break
+                }
+                cur = folders[cur]?.parentId
+            }
+            !coveredByFolder
+        }
+
+        return prunedFolders to prunedItems
+    }
+
     /** Ordered ancestor folders from [rootId] down to [folderId] for clickable breadcrumb navigation. */
     fun folderBreadcrumbFolders(folderId: UUID): List<InventoryFolder> {
         val chain = ArrayList<InventoryFolder>()
