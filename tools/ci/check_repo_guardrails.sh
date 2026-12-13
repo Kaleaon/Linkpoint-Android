@@ -287,7 +287,7 @@ if updates.is_a?(Array)
               hold_body.scan(/([a-zA-Z0-9_-]+)="([^"]*)"/) do |k, v|
                 fields[k] = v
               end
-              missing_fields = %w[dependency max sdk reason].select { |f| fields[f].nil? || fields[f].empty? }
+              missing_fields = %w[dependency max reason].select { |f| fields[f].nil? || fields[f].empty? }
               if !missing_fields.empty?
                 errors << "gradle/libs.versions.toml:#{line_no}: dependabot-hold on #{key.inspect} is missing required field(s): #{missing_fields.join(", ")}"
               else
@@ -345,7 +345,8 @@ if updates.is_a?(Array)
             ig["versions"].include?(expected_constraint)
         end
         if matching_ignore.nil?
-          errors << "dependabot.yml: missing gradle ignore rule for held dependency #{hold[:dependency].inspect} with version constraint #{expected_constraint.inspect} (held in gradle/libs.versions.toml:#{hold[:line]} key #{hold[:key].inspect} for #{hold[:sdk]}: #{hold[:reason]})"
+          sdk_clause = hold[:sdk] && !hold[:sdk].empty? ? " for #{hold[:sdk]}" : ""
+          errors << "dependabot.yml: missing gradle ignore rule for held dependency #{hold[:dependency].inspect} with version constraint #{expected_constraint.inspect} (held in gradle/libs.versions.toml:#{hold[:line]} key #{hold[:key].inspect}#{sdk_clause}: #{hold[:reason]})"
         end
       end
 
