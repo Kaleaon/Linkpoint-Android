@@ -128,22 +128,25 @@ data class NotificationDeepLink(
                 runCatching { UUID.fromString(raw) }.getOrNull()
             }
             val cleanName = displayName?.trim()?.takeIf { it.isNotEmpty() }
+            val parsedShowNotices = showNotices.equals("true", ignoreCase = true)
             return NotificationDeepLink(
                 destination = dest,
                 targetId = parsedUuid,
                 displayName = cleanName,
-                showNotices = showNotices.equals("true", ignoreCase = true),
+                showNotices = parsedShowNotices,
                 reconnect = reconnect.equals("true", ignoreCase = true),
             )
         }
 
         fun parseFromIntent(intent: Intent?): NotificationDeepLink? {
             if (intent == null) return null
+            val rawShowNotices = intent.getStringExtra(EXTRA_SHOW_NOTICES)
+                ?: if (intent.getBooleanExtra(EXTRA_SHOW_NOTICES, false)) "true" else null
             return parseFromExtras(
                 destination = intent.getStringExtra(EXTRA_DESTINATION),
                 targetId = intent.getStringExtra(EXTRA_TARGET_ID),
                 displayName = intent.getStringExtra(EXTRA_DISPLAY_NAME),
-                showNotices = intent.getStringExtra(EXTRA_SHOW_NOTICES),
+                showNotices = rawShowNotices,
                 reconnect = intent.getStringExtra(EXTRA_RECONNECT),
             )
         }
@@ -773,6 +776,8 @@ class BackgroundNotificationManager internal constructor(
     private val poster: BackgroundNotificationPoster,
     internal val store: UnreadNotificationStore = UnreadNotificationStore(),
     private val clock: () -> Long = { System.currentTimeMillis() },
+    private val groupChatFlow: StateFlow<Map<UUID, List<GroupChatEntry>>> = session.groupChat,
+    private val groupNoticesFlow: StateFlow<List<GroupNotice>> = session.groupNotices,
 ) {
     constructor(
         context: Context,
@@ -809,6 +814,7 @@ class BackgroundNotificationManager internal constructor(
         poster.ensureChannelsRegistered()
         observeChat()
         observeGroupChat()
+        observeGroupNotices()
         observeOffers()
         observeDialogs()
         observeScriptPermissions()
@@ -882,7 +888,7 @@ class BackgroundNotificationManager internal constructor(
     }
 
     internal fun onIncomingChatEntry(entry: ChatEntry) {
-        if (appInForeground.value || entry.outgoing) return
+        if (appInForeground.value || session.doNotDisturb.value || entry.outgoing) return
         when (entry.kind) {
             ChatKind.IM -> {
                 if (!notifyPrivateIm.value) return
@@ -952,7 +958,7 @@ class BackgroundNotificationManager internal constructor(
     }
 
     internal fun onIncomingGroupMessage(groupId: UUID, groupName: String, entry: GroupChatEntry) {
-        if (appInForeground.value || entry.outgoing || !notifyGroupChat.value) return
+        if (appInForeground.value || session.doNotDisturb.value || entry.outgoing || !notifyGroupChat.value) return
         val cleanGroup = groupName.ifBlank { "Group" }
         val sender = entry.fromName.ifBlank { "Member" }
         val snapshot = store.appendMessage(
@@ -1068,21 +1074,59 @@ class BackgroundNotificationManager internal constructor(
 
     private fun observeGroupChat() {
         scope.launch {
-            val seenCounts = HashMap<UUID, Int>()
-            session.groupChat.collect { byGroup ->
-                seenCounts.keys.retainAll(byGroup.keys)
+            val lastIdsByGroup = HashMap<UUID, Long>()
+            var firstEmission = true
+            groupChatFlow.collect { byGroup ->
+                if (firstEmission) {
+                    firstEmission = false
+                    for ((gid, list) in byGroup) {
+                        if (list.isNotEmpty()) {
+                            lastIdsByGroup[gid] = list.maxOf { it.id }
+                        }
+                    }
+                    return@collect
+                }
+                if (byGroup.isEmpty()) {
+                    lastIdsByGroup.clear()
+                    return@collect
+                }
+                lastIdsByGroup.keys.retainAll(byGroup.keys)
                 for ((gid, list) in byGroup) {
-                    val prev = seenCounts[gid]
-                    if (prev == null || list.size < prev) {
-                        seenCounts[gid] = list.size
+                    if (list.isEmpty()) {
+                        lastIdsByGroup.remove(gid)
                         continue
                     }
-                    seenCounts[gid] = list.size
-                    if (list.size == prev) continue
+                    val lastId = lastIdsByGroup[gid] ?: -1L
+                    val fresh = list.filter { it.id > lastId }
+                    lastIdsByGroup[gid] = maxOf(lastId, list.maxOf { it.id })
+                    if (fresh.isEmpty()) continue
                     val groupName = session.groups.value.firstOrNull { it.id == gid }?.name ?: "Group"
-                    for (idx in prev until list.size) {
-                        onIncomingGroupMessage(gid, groupName, list[idx])
+                    for (entry in fresh) {
+                        onIncomingGroupMessage(gid, groupName, entry)
                     }
+                }
+            }
+        }
+    }
+
+    private fun observeGroupNotices() {
+        scope.launch {
+            val seenNoticeIds = HashSet<UUID>()
+            var firstEmission = true
+            groupNoticesFlow.collect { notices ->
+                if (notices.isEmpty()) {
+                    seenNoticeIds.clear()
+                    firstEmission = false
+                    return@collect
+                }
+                if (firstEmission) {
+                    firstEmission = false
+                    for (notice in notices) seenNoticeIds.add(notice.id)
+                    return@collect
+                }
+                for (notice in notices) {
+                    if (!seenNoticeIds.add(notice.id)) continue
+                    onIncomingGroupNotice(notice)
                 }
             }
         }
@@ -1190,6 +1234,13 @@ class BackgroundNotificationManager internal constructor(
         const val GROUP_KEY_MESSAGES = "linkpoint_messages"
         val LEGACY_CHANNEL_IDS: List<String> = listOf("localChat", "groupChat", "privateIM")
 
+        /** Legacy channel IDs from the retired parallel chat notification manager, deleted on registration. */
+        val RETIRED_LEGACY_CHANNEL_IDS: List<String> = listOf(
+            "localChat",
+            "groupChat",
+            "privateIM",
+        )
+
         fun privateImKey(targetId: UUID): String = "im:$targetId"
         fun groupChatKey(groupId: UUID): String = "group:$groupId"
         internal fun groupNoticeKey(notice: GroupNotice): String = "notice:${notice.id}"
@@ -1272,6 +1323,23 @@ class BackgroundNotificationManager internal constructor(
             putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
             putExtra(Settings.EXTRA_CHANNEL_ID, channel.channelId)
         }
+    }
+}
+
+/**
+ * Registers the four canonical [BackgroundNotificationChannel] entries and deletes retired
+ * legacy channel IDs (`localChat`, `groupChat`, `privateIM`) so Android system settings show
+ * only the consolidated channels.
+ */
+internal fun registerBackgroundChannels(
+    createChannel: (BackgroundNotificationChannel) -> Unit,
+    deleteLegacyChannel: (String) -> Unit,
+) {
+    for (ch in BackgroundNotificationChannel.entries) {
+        createChannel(ch)
+    }
+    for (legacyId in BackgroundNotificationManager.RETIRED_LEGACY_CHANNEL_IDS) {
+        deleteLegacyChannel(legacyId)
     }
 }
 
