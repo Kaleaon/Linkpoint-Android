@@ -904,4 +904,112 @@ class SessionFlightStateTest {
             }
         }
     }
+
+    @Test
+    fun teleportLocalClearsManualMovementTransientSprintAndPrimaryFireWithoutAlteringPersistentAlwaysRun() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                assertFalse(s.alwaysRun.value)
+
+                // 1. Manual flying movement with transient sprint and third-person primary fire (AutoPilot stays Idle).
+                s.setFlying(true)
+                s.setMovement(
+                    forward = 1,
+                    strafe = -1,
+                    up = 1,
+                    turn = 1,
+                    fly = true,
+                    fast = true,
+                    mouselook = false,
+                    primaryFire = true,
+                )
+                assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                assertTrue(s.locomotion.value.isRunning)
+                eventually { alwaysRunFlags(sim).takeIf { it == listOf(true) } }
+                eventually {
+                    sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
+                        (f and AgentControl.AT_POS) != 0L &&
+                            (f and AgentControl.FLY) != 0L &&
+                            (f and AgentControl.LBUTTON_DOWN) != 0L
+                    }
+                }
+
+                sim.agentUpdates.clear()
+                val tpLocal1 = WireWriter()
+                    .uuid(sim.agent)
+                    .u32(0)
+                    .vec3(150f, 150f, 25f)
+                    .vec3(1f, 0f, 0f)
+                    .u32(0)
+                sim.inject(Outgoing(Msg.TeleportLocal, tpLocal1.toByteArray(), reliable = true))
+
+                eventually { alwaysRunFlags(sim).takeIf { it == listOf(true, false) } }
+                val afterTp1 = eventually {
+                    sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { it == 0L }
+                }
+                assertEquals(0L, afterTp1)
+                assertFalse(s.isFlying.value)
+                assertFalse(s.locomotion.value.isFlying)
+                assertEquals(0, s.locomotion.value.forward)
+                assertEquals(0, s.locomotion.value.strafe)
+                assertEquals(0, s.locomotion.value.up)
+                assertEquals(0, s.locomotion.value.turn)
+                assertFalse(s.locomotion.value.isRunning)
+                assertFalse(s.alwaysRun.value)
+
+                // Subsequent idle setMovement must not emit a latched LBUTTON_UP release flag.
+                sim.agentUpdates.clear()
+                s.setMovement(forward = 0, strafe = 0)
+                val idleAfterTp1 = eventually { sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf) }
+                assertEquals(0L, idleAfterTp1 and (AgentControl.LBUTTON_DOWN or AgentControl.LBUTTON_UP))
+
+                // 2. Persistent alwaysRun + mouselook primary fire: TeleportLocal clears movement and fire, keeps alwaysRun.
+                s.setAlwaysRun(true)
+                eventually { alwaysRunFlags(sim).takeIf { it == listOf(true, false, true) } }
+                s.setMovement(
+                    forward = 1,
+                    strafe = 0,
+                    fast = true,
+                    mouselook = true,
+                    primaryFire = true,
+                )
+                eventually {
+                    sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
+                        (f and AgentControl.AT_POS) != 0L && (f and AgentControl.ML_LBUTTON_DOWN) != 0L
+                    }
+                }
+
+                sim.agentUpdates.clear()
+                val tpLocal2 = WireWriter()
+                    .uuid(sim.agent)
+                    .u32(0)
+                    .vec3(160f, 160f, 25f)
+                    .vec3(1f, 0f, 0f)
+                    .u32(0)
+                sim.inject(Outgoing(Msg.TeleportLocal, tpLocal2.toByteArray(), reliable = true))
+
+                val afterTp2 = eventually {
+                    sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { it == 0L }
+                }
+                assertEquals(0L, afterTp2)
+                assertEquals(0, s.locomotion.value.forward)
+                assertFalse(s.locomotion.value.isRunning)
+                assertTrue("TeleportLocal must preserve persistent alwaysRun", s.alwaysRun.value)
+                delay(80)
+                assertEquals(listOf(true, false, true), alwaysRunFlags(sim))
+
+                // Subsequent idle setMovement must not emit a latched ML_LBUTTON_UP release flag.
+                sim.agentUpdates.clear()
+                s.setMovement(forward = 0, strafe = 0)
+                val idleAfterTp2 = eventually { sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf) }
+                assertEquals(0L, idleAfterTp2 and (AgentControl.ML_LBUTTON_DOWN or AgentControl.ML_LBUTTON_UP))
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
 }

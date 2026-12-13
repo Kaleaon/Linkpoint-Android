@@ -2321,6 +2321,7 @@ class ViewerSession(
         promoted?.handshake?.let { onMessage(it) }
         if (promoted == null) fresh.send(Messages.useCircuitCode(code, sessionId, agentId))
         fresh.send(Messages.completeAgentMovement(agentId, sessionId, code))
+        syncSimulatorAlwaysRun()
         sendAgentUpdate()
         try {
             withTimeout(timeoutMs) { done.await() }
@@ -3763,6 +3764,7 @@ class ViewerSession(
                 AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let { bodyYaw = it }
                 agentUpdateCoordinator.clearCameraPose()
                 resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
+                syncSimulatorAlwaysRun()
                 sendAgentUpdate()
                 if (_teleportSession.value != null) {
                     completeTeleportSession()
@@ -16937,9 +16939,18 @@ class ViewerSession(
     ) {
         if (_autoPilot.value !is AutoPilotState.Idle) {
             _autoPilot.value = AutoPilotState.Idle
-            controlFlags = if (!clearFlight && _isFlying.value) AgentControl.FLY else 0L
-            transientRunActive = false
-            _locomotion.update { cur ->
+        }
+        controlFlags = if (!clearFlight && _isFlying.value) AgentControl.FLY else 0L
+        transientRunActive = false
+        if (clearFlight) {
+            primaryFireHeld = false
+            primaryFireMouselook = false
+            pendingFireUpFlags = 0L
+        }
+        _locomotion.update { cur ->
+            if (cur.forward == 0 && cur.strafe == 0 && cur.up == 0 && cur.turn == 0 && !cur.isRunning) {
+                cur
+            } else {
                 cur.copy(
                     forward = 0,
                     strafe = 0,
