@@ -431,6 +431,9 @@ class WorldRenderer(
      * bound in [syncEnvironment].
      */
     private val refractionPass = RefractionPass(engine, scene, camera)
+    private val projectorShadowPass = ProjectorShadowPass(engine, scene)
+    private var activeBoundProjector: SpotProjector? = null
+    private var projectorShadowEnabledThisFrame: Boolean = false
 
     /**
      * The per-eye refraction passes for the stereoscopic preview (same
@@ -1347,6 +1350,15 @@ class WorldRenderer(
             lastFrame = frameTimeNanos
             try {
                 update(dt, frameTimeNanos)
+                val boundProjector = activeBoundProjector
+                if (projectorShadowEnabledThisFrame && boundProjector != null) {
+                    // Unbind the depth target before writing to it to prevent a read/write feedback loop.
+                    materials.bindProjectorShadowMap(null, null)
+                    val lightSpaceMatrix = projectorShadowPass.render(renderer, boundProjector)
+                    materials.bindProjectorShadowMap(projectorShadowPass.depthTexture, lightSpaceMatrix)
+                } else {
+                    materials.bindProjectorShadowMap(null, null)
+                }
                 val cubemap = cubemapPoseOverride
                 if (cubemap != null) {
                     // 360-degree panorama cubemap capture pass: 90° square projection.
@@ -3090,6 +3102,14 @@ class WorldRenderer(
         for (localId in stale) destroyLightEntity(localId)
         // Bind (or unbind) the projector into every lit material instance —
         // null when no textured spot is resident, which clears the term.
+        val activeProjector = if (projector != null && projectorTexture != null) projector else null
+        activeBoundProjector = activeProjector
+        projectorShadowEnabledThisFrame = ProjectorShadowPass.shouldRenderShadowMap(
+            hasBoundProjector = activeProjector != null,
+            effectiveSpotShadowDetail = effectiveSpotShadowDetail,
+            batterySaverEnabled = batterySaverEnabled,
+            gpuOverloaded = vsyncController.isSteppedDownForLoad,
+        )
         materials.reproject(projector, projectorTexture)
         stats = stats.copy(lights = lightEntities.size)
     }
@@ -5123,6 +5143,7 @@ class WorldRenderer(
         engine.destroyEntity(sunEntity)
         EntityManager.get().destroy(sunEntity)
         materials.destroy()
+        projectorShadowPass.destroy()
         gpuTextures.destroy()
         swapChainCoordinator.destroyAll()
         Geometry.releaseScratchBuffers()
