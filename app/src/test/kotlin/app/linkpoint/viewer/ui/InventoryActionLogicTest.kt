@@ -1410,4 +1410,99 @@ class InventoryActionLogicTest {
         assertTrue("Must invoke bulk share on ViewerSession", infoSrc.contains("shareInventoryTargetsBulkAsync("))
         assertTrue("Must show completion snackbar summary", infoSrc.contains("formatBulkActionSummary("))
     }
+
+    @Test
+    fun capabilitiesForEnforcesCopyPermissionAndItemUseTrashGuardrail() {
+        val state = sampleState()
+
+        val copyableActive = notecardItem.copy(ownerMask = InventoryPermissions.PERM_COPY)
+        val copyableCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(copyableActive))
+        assertTrue("Copyable active non-link item must allow copy", copyableCaps.canCopy)
+        assertTrue("Active item must allow active item actions", copyableCaps.canUseItemActions)
+
+        val noCopyActive = notecardItem.copy(ownerMask = InventoryPermissions.PERM_MODIFY or InventoryPermissions.PERM_TRANSFER)
+        val noCopyCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(noCopyActive))
+        assertFalse("No-copy item must not allow Copy to Folder", noCopyCaps.canCopy)
+        assertTrue("Active no-copy item still allows active item actions", noCopyCaps.canUseItemActions)
+
+        val trashedCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(trashedItem))
+        assertFalse("Trashed item must not allow Copy to Folder", trashedCaps.canCopy)
+        assertFalse("Trashed item must block active item actions", trashedCaps.canUseItemActions)
+        assertTrue("Trashed item keeps Restore from Trash", trashedCaps.canRestoreFromTrash)
+        assertTrue("Trashed item keeps Properties", trashedCaps.canViewProperties)
+        assertTrue("Trashed item keeps permanent delete", trashedCaps.canDeletePermanentlyWithConfirm)
+
+        val folderCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(state.folders[customFolderId]!!))
+        assertFalse("Folders do not expose item-use actions", folderCaps.canUseItemActions)
+    }
+
+    @Test
+    fun primaryTapDecisionRoutesTrashedItemsToActionSheet() {
+        val state = sampleState()
+        val trashedLandmark = landmarkItem.copy(parentId = trashId)
+        val trashedNotecard = notecardItem.copy(parentId = trashedSubfolderId)
+        val trashedScript = notecardItem.copy(
+            id = UUID.randomUUID(),
+            parentId = trashedSubfolderId,
+            name = "Trashed Script",
+            assetType = InventoryActionLogic.ASSET_SCRIPT,
+            invType = 10,
+        )
+        val trashedFolderLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = trashId,
+            name = "Trashed Folder Link",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 8,
+            description = "",
+            assetId = customFolderId,
+        )
+
+        assertEquals(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET, InventoryActionLogic.primaryTapDecision(state, trashedLandmark))
+        assertEquals(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET, InventoryActionLogic.primaryTapDecision(state, trashedNotecard))
+        assertEquals(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET, InventoryActionLogic.primaryTapDecision(state, trashedItem))
+        assertEquals(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET, InventoryActionLogic.primaryTapDecision(state, trashedScript))
+        assertEquals(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET, InventoryActionLogic.primaryTapDecision(state, trashedFolderLink))
+    }
+
+    @Test
+    fun eligibleMoveTargetsAndBulkMoveTargetsExcludeCurrentOutfitAndItsSubtree() {
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val cofChildId = UUID.fromString("00000000-0000-4000-8000-000000000146")
+        val base = sampleState()
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                cofChildId to InventoryFolder(cofChildId, cofId, "COF Subfolder", -1, 1),
+            ),
+        )
+
+        val singleTargets = state.eligibleMoveTargets().map { it.id }.toSet()
+        assertFalse("Current Outfit must be excluded from move/copy/link targets", cofId in singleTargets)
+        assertFalse("Current Outfit descendants must be excluded from move/copy/link targets", cofChildId in singleTargets)
+        assertTrue(customFolderId in singleTargets)
+
+        val bulkTargets = InventoryActionLogic.eligibleBulkMoveTargets(
+            state = state,
+            targets = listOf(InventoryTarget.Item(landmarkItem)),
+        ).map { it.id }.toSet()
+        assertFalse("Current Outfit must be excluded from bulk move targets", cofId in bulkTargets)
+        assertFalse("Current Outfit descendants must be excluded from bulk move targets", cofChildId in bulkTargets)
+    }
+
+    @Test
+    fun inventoryActionBottomSheetGatesActiveActionsOnCanUseItemActionsAndPreservesCleanupActions() {
+        val candidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
+        )
+        val infoSrc = candidates.firstOrNull { it.exists() }?.readText()
+            ?: error("Could not locate InfoScreens.kt")
+        val sheetSrc = infoSrc.substringAfter("private fun InventoryActionBottomSheet(")
+
+        assertTrue("Action sheet must gate active item actions on caps.canUseItemActions", sheetSrc.contains("if (caps.canUseItemActions)"))
+        assertTrue("Action sheet must keep Detach accessible when attached", sheetSrc.contains("if (caps.canUseItemActions || isAttachedItem)"))
+        assertTrue("Action sheet must keep Deactivate Gesture accessible when active", sheetSrc.contains("if (caps.canUseItemActions || isActiveGesture)"))
+        assertTrue("Action sheet must gate Unpack Box on caps.canUseItemActions", sheetSrc.contains("if (caps.canUseItemActions && inv.effectiveAssetType(item) == InventoryActionLogic.ASSET_OBJECT)"))
+    }
 }

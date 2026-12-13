@@ -117,6 +117,7 @@ data class InventoryActionCapabilities(
     val canShare: Boolean = false,
     val requiresNoCopyTransferConfirm: Boolean = false,
     val canViewProperties: Boolean = false,
+    val canUseItemActions: Boolean = false,
 )
 
 data class InventoryVisibleEntries(
@@ -687,6 +688,9 @@ object InventoryActionLogic {
 
     /** Primary single-tap behavior on an [InventoryItem], following loaded `AT_LINK` and `AT_LINK_FOLDER` targets. */
     fun primaryTapDecision(state: InventoryState, item: InventoryItem): InventoryPrimaryTapDecision {
+        if (state.isItemInTrash(item)) {
+            return InventoryPrimaryTapDecision.OPEN_ACTION_SHEET
+        }
         if (state.resolveLinkedFolderId(item) != null) {
             return InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER
         }
@@ -742,6 +746,7 @@ object InventoryActionLogic {
                     canShare = !protected && !inTrash && !isTrashRoot,
                     requiresNoCopyTransferConfirm = false,
                     canViewProperties = false,
+                    canUseItemActions = false,
                 )
             }
 
@@ -755,7 +760,7 @@ object InventoryActionLogic {
                     canCreateSubfolder = trashId == null || !state.isInSubtree(item.parentId, trashId),
                     canRename = true,
                     canMove = true,
-                    canCopy = !inTrash && !item.isLink,
+                    canCopy = !inTrash && !item.isLink && item.canOwnerCopy,
                     canGive = !inTrash && !item.isLink && item.canTransfer,
                     isNoCopy = !item.canCopy,
                     canCreateLink = !inTrash && !item.isLink,
@@ -766,6 +771,7 @@ object InventoryActionLogic {
                     canShare = transferable,
                     requiresNoCopyTransferConfirm = transferable && !item.canOwnerCopy,
                     canViewProperties = true,
+                    canUseItemActions = !inTrash,
                 )
             }
         }

@@ -2989,13 +2989,15 @@ private fun InventoryActionBottomSheet(
                         }
 
                         InventoryActionLogic.ASSET_LANDMARK -> {
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_teleport_to_landmark_2)) },
-                                leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) { onPrimaryLandmarkTeleport(resolved) },
-                            )
+                            if (caps.canUseItemActions) {
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_teleport_to_landmark_2)) },
+                                    leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) { onPrimaryLandmarkTeleport(resolved) },
+                                )
+                            }
                         }
 
                         InventoryActionLogic.ASSET_NOTECARD -> {
@@ -3006,171 +3008,177 @@ private fun InventoryActionBottomSheet(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clickable(role = Role.Button) { onPrimaryReadNotecard(resolved) },
                             )
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_edit_notecard)) },
-                                leadingContent = { Icon(Icons.Filled.EditNote, contentDescription = null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) { onEditNotecard(resolved) }
-                                    .testTag("inventory_sheet_edit_notecard"),
-                            )
+                            if (caps.canUseItemActions) {
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_edit_notecard)) },
+                                    leadingContent = { Icon(Icons.Filled.EditNote, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) { onEditNotecard(resolved) }
+                                        .testTag("inventory_sheet_edit_notecard"),
+                                )
+                            }
                         }
 
                         InventoryActionLogic.ASSET_OBJECT,
                         InventoryActionLogic.ASSET_MESH,
                         -> {
-                            SafeListItem(
-                                headlineContent = {
-                                    Text(
-                                        text = stringResource(R.string.world_inventory_rez_in_world),
-                                        modifier = Modifier.testTag("inventory_sheet_rez_in_world"),
-                                    )
-                                },
-                                supportingContent = { Text(stringResource(R.string.world_inventory_rez_in_world_desc)) },
-                                leadingContent = { Icon(Icons.Filled.AddBox, contentDescription = null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) { onRezItem(item) }
-                                    .testTag("inventory_sheet_rez_item"),
-                            )
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_wear_attach)) },
-                                supportingContent = { Text(stringResource(R.string.social_info_choose_attachment_point_mode)) },
-                                leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) { onOpenAttachmentPicker(item) }
-                                    .testTag("inventory_sheet_attach_slot"),
-                            )
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_add_stack)) },
-                                supportingContent = { Text(stringResource(R.string.social_info_add_stack_desc)) },
-                                leadingContent = {
-                                    Icon(
-                                        Icons.Filled.Layers,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) {
-                                        onDismiss()
-                                        if (host.session.attachInventoryItem(item, attachmentPt = 0, add = true)) {
-                                            onOutfitNotice("Added ${item.name}.")
-                                        }
-                                    }
-                                    .testTag("inventory_sheet_add_attachment"),
-                            )
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_wear_replace)) },
-                                supportingContent = { Text(stringResource(R.string.social_info_wear_replace_desc)) },
-                                leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) {
-                                        onDismiss()
-                                        if (host.session.attachInventoryItem(item, attachmentPt = 0, add = false)) {
-                                            onOutfitNotice("Attached ${item.name}.")
-                                        }
-                                    }
-                                    .testTag("inventory_sheet_wear_attachment"),
-                            )
-                            var stackSlotAttachment by remember(item.id) { mutableStateOf(true) }
-                            Text(
-                                text = stringResource(R.string.social_info_attach_to_slot),
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .selectableGroup()
-                                    .padding(horizontal = 16.dp, vertical = 2.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                ThemedChip(
-                                    selected = stackSlotAttachment,
-                                    onClick = { stackSlotAttachment = true },
-                                    label = { Text(stringResource(R.string.social_info_add_stack)) },
+                            if (caps.canUseItemActions) {
+                                SafeListItem(
+                                    headlineContent = {
+                                        Text(
+                                            text = stringResource(R.string.world_inventory_rez_in_world),
+                                            modifier = Modifier.testTag("inventory_sheet_rez_in_world"),
+                                        )
+                                    },
+                                    supportingContent = { Text(stringResource(R.string.world_inventory_rez_in_world_desc)) },
+                                    leadingContent = { Icon(Icons.Filled.AddBox, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("attach_picker_mode_add"),
+                                        .clickable(role = Role.Button) { onRezItem(item) }
+                                        .testTag("inventory_sheet_rez_item"),
                                 )
-                                ThemedChip(
-                                    selected = !stackSlotAttachment,
-                                    onClick = { stackSlotAttachment = false },
-                                    label = { Text(stringResource(R.string.social_info_wear_replace)) },
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_wear_attach)) },
+                                    supportingContent = { Text(stringResource(R.string.social_info_choose_attachment_point_mode)) },
+                                    leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("attach_picker_mode_wear"),
+                                        .clickable(role = Role.Button) { onOpenAttachmentPicker(item) }
+                                        .testTag("inventory_sheet_attach_slot"),
                                 )
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                for ((slotId, slotName) in AttachmentPoints.ALL) {
-                                    ThemedChip(
-                                        selected = false,
-                                        onClick = {
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_add_stack)) },
+                                    supportingContent = { Text(stringResource(R.string.social_info_add_stack_desc)) },
+                                    leadingContent = {
+                                        Icon(
+                                            Icons.Filled.Layers,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) {
                                             onDismiss()
-                                            if (host.session.attachInventoryItem(item, slotId, add = stackSlotAttachment)) {
-                                                val verb = if (stackSlotAttachment) "Added" else "Attached"
-                                                onOutfitNotice("$verb ${item.name} to $slotName.")
+                                            if (host.session.attachInventoryItem(item, attachmentPt = 0, add = true)) {
+                                                onOutfitNotice("Added ${item.name}.")
                                             }
-                                        },
-                                        label = { Text(slotName) },
+                                        }
+                                        .testTag("inventory_sheet_add_attachment"),
+                                )
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_wear_replace)) },
+                                    supportingContent = { Text(stringResource(R.string.social_info_wear_replace_desc)) },
+                                    leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) {
+                                            onDismiss()
+                                            if (host.session.attachInventoryItem(item, attachmentPt = 0, add = false)) {
+                                                onOutfitNotice("Attached ${item.name}.")
+                                            }
+                                        }
+                                        .testTag("inventory_sheet_wear_attachment"),
+                                )
+                                var stackSlotAttachment by remember(item.id) { mutableStateOf(true) }
+                                Text(
+                                    text = stringResource(R.string.social_info_attach_to_slot),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .selectableGroup()
+                                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    ThemedChip(
+                                        selected = stackSlotAttachment,
+                                        onClick = { stackSlotAttachment = true },
+                                        label = { Text(stringResource(R.string.social_info_add_stack)) },
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("inventory_sheet_attach_slot_$slotId"),
+                                            .testTag("attach_picker_mode_add"),
+                                    )
+                                    ThemedChip(
+                                        selected = !stackSlotAttachment,
+                                        onClick = { stackSlotAttachment = false },
+                                        label = { Text(stringResource(R.string.social_info_wear_replace)) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("attach_picker_mode_wear"),
                                     )
                                 }
-                            }
-                            SafeListItem(
-                                headlineContent = {
-                                    Text(
-                                        text = stringResource(R.string.social_info_detach),
-                                        color = if (isAttachedItem) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                        fontWeight = if (isAttachedItem) FontWeight.Medium else FontWeight.Normal,
-                                    )
-                                },
-                                supportingContent = { Text(stringResource(R.string.social_info_detach_desc)) },
-                                leadingContent = {
-                                    Icon(
-                                        Icons.Filled.RemoveCircleOutline,
-                                        contentDescription = null,
-                                        tint = if (isAttachedItem) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                    )
-                                },
-                                containerColor = if (isAttachedItem) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
-                                } else {
-                                    Color.Transparent
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) {
-                                        onDismiss()
-                                        val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
-                                        val res = host.session.detachInventoryItemResult(targetId, pointName)
-                                        onOutfitNotice(
-                                            InventoryActionLogic.formatOutfitActionResult(res) { "Detached ${item.name}." },
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    for ((slotId, slotName) in AttachmentPoints.ALL) {
+                                        ThemedChip(
+                                            selected = false,
+                                            onClick = {
+                                                onDismiss()
+                                                if (host.session.attachInventoryItem(item, slotId, add = stackSlotAttachment)) {
+                                                    val verb = if (stackSlotAttachment) "Added" else "Attached"
+                                                    onOutfitNotice("$verb ${item.name} to $slotName.")
+                                                }
+                                            },
+                                            label = { Text(slotName) },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("inventory_sheet_attach_slot_$slotId"),
                                         )
                                     }
-                                    .testTag("inventory_sheet_detach_item"),
-                            )
-                            if (inv.effectiveAssetType(item) == InventoryActionLogic.ASSET_OBJECT) {
+                                }
+                            }
+                            if (caps.canUseItemActions || isAttachedItem) {
+                                SafeListItem(
+                                    headlineContent = {
+                                        Text(
+                                            text = stringResource(R.string.social_info_detach),
+                                            color = if (isAttachedItem) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                            fontWeight = if (isAttachedItem) FontWeight.Medium else FontWeight.Normal,
+                                        )
+                                    },
+                                    supportingContent = { Text(stringResource(R.string.social_info_detach_desc)) },
+                                    leadingContent = {
+                                        Icon(
+                                            Icons.Filled.RemoveCircleOutline,
+                                            contentDescription = null,
+                                            tint = if (isAttachedItem) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                    },
+                                    containerColor = if (isAttachedItem) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) {
+                                            onDismiss()
+                                            val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
+                                            val res = host.session.detachInventoryItemResult(targetId, pointName)
+                                            onOutfitNotice(
+                                                InventoryActionLogic.formatOutfitActionResult(res) { "Detached ${item.name}." },
+                                            )
+                                        }
+                                        .testTag("inventory_sheet_detach_item"),
+                                )
+                            }
+                            if (caps.canUseItemActions && inv.effectiveAssetType(item) == InventoryActionLogic.ASSET_OBJECT) {
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_unpack_box_rez_copy_contents)) },
                                     supportingContent = { Text(stringResource(R.string.social_info_rezzes_box_copies_contents_into)) },
@@ -3188,49 +3196,51 @@ private fun InventoryActionBottomSheet(
                         -> {
                             val wt = inv.resolveWearableType(item)
                             val wornEntry = InventoryActionLogic.findWornWearable(inv, item, wornWearables)
-                            SafeListItem(
-                                headlineContent = {
-                                    Text(if (wt != null) "Wear (Replace ${wt.label})" else "Wear")
-                                },
-                                supportingContent = wt?.let { slot ->
-                                    { Text(stringResource(R.string.social_info_updates_wearable_layer_outfit, slot.label)) }
-                                },
-                                leadingContent = {
-                                    Icon(
-                                        Icons.Filled.Checkroom,
-                                        contentDescription = null,
-                                        tint = if (wt != null && wt.allowsMultipleLayers) {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        } else {
-                                            MaterialTheme.colorScheme.primary
-                                        },
-                                    )
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) {
-                                        onDismiss()
-                                        if (host.session.wearItem(item, replace = true)) {
-                                            onOutfitNotice("Wearing ${item.name}.")
-                                        }
-                                    }
-                                    .testTag("inventory_sheet_wear_item"),
-                            )
-                            if (wt != null && wt.isStackable) {
+                            if (caps.canUseItemActions) {
                                 SafeListItem(
-                                    headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
-                                    supportingContent = { Text(stringResource(R.string.social_info_wear_on_top_of_layers, wt.label)) },
-                                    leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+                                    headlineContent = {
+                                        Text(if (wt != null) "Wear (Replace ${wt.label})" else "Wear")
+                                    },
+                                    supportingContent = wt?.let { slot ->
+                                        { Text(stringResource(R.string.social_info_updates_wearable_layer_outfit, slot.label)) }
+                                    },
+                                    leadingContent = {
+                                        Icon(
+                                            Icons.Filled.Checkroom,
+                                            contentDescription = null,
+                                            tint = if (wt != null && wt.allowsMultipleLayers) {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            } else {
+                                                MaterialTheme.colorScheme.primary
+                                            },
+                                        )
+                                    },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clickable(role = Role.Button) {
                                             onDismiss()
-                                            if (host.session.wearItem(item, replace = false)) {
-                                                onOutfitNotice("Added ${item.name}.")
+                                            if (host.session.wearItem(item, replace = true)) {
+                                                onOutfitNotice("Wearing ${item.name}.")
                                             }
                                         }
-                                        .testTag("inventory_sheet_add_layer"),
+                                        .testTag("inventory_sheet_wear_item"),
                                 )
+                                if (wt != null && wt.isStackable) {
+                                    SafeListItem(
+                                        headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
+                                        supportingContent = { Text(stringResource(R.string.social_info_wear_on_top_of_layers, wt.label)) },
+                                        leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .clickable(role = Role.Button) {
+                                                onDismiss()
+                                                if (host.session.wearItem(item, replace = false)) {
+                                                    onOutfitNotice("Added ${item.name}.")
+                                                }
+                                            }
+                                            .testTag("inventory_sheet_add_layer"),
+                                    )
+                                }
                             }
                             if (wornEntry != null) {
                                 val isMandatory = wornEntry.isMandatoryBodyPart
@@ -3266,77 +3276,83 @@ private fun InventoryActionBottomSheet(
                         }
 
                         InventoryActionLogic.ASSET_ANIMATION -> {
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_add_to_client_side_ao)) },
-                                supportingContent = { Text(stringResource(R.string.social_info_assign_to_stand_walk_run)) },
-                                leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) { onAddAnimationToAo(resolved) }
-                                    .testTag("inventory_sheet_add_to_ao"),
-                            )
+                            if (caps.canUseItemActions) {
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_add_to_client_side_ao)) },
+                                    supportingContent = { Text(stringResource(R.string.social_info_assign_to_stand_walk_run)) },
+                                    leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) { onAddAnimationToAo(resolved) }
+                                        .testTag("inventory_sheet_add_to_ao"),
+                                )
+                            }
                         }
 
                         InventoryActionLogic.ASSET_GESTURE -> {
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_play_gesture)) },
-                                leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) {
-                                        onDismiss()
-                                        runCatching { host.session.playGestureItem(resolved) }
-                                            .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
-                                    },
-                            )
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_activate_gesture)) },
-                                leadingContent = { Icon(Icons.Filled.AddCircleOutline, contentDescription = null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) {
-                                        onDismiss()
-                                        runCatching { host.session.activateGesture(resolved) }
-                                            .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
-                                    },
-                            )
-                            SafeListItem(
-                                headlineContent = {
-                                    Text(
-                                        text = stringResource(R.string.social_info_deactivate_gesture),
-                                        color = if (isActiveGesture) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
+                            if (caps.canUseItemActions) {
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_play_gesture)) },
+                                    leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) {
+                                            onDismiss()
+                                            runCatching { host.session.playGestureItem(resolved) }
+                                                .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
                                         },
-                                        fontWeight = if (isActiveGesture) FontWeight.Medium else FontWeight.Normal,
-                                    )
-                                },
-                                leadingContent = {
-                                    Icon(
-                                        Icons.Filled.RemoveCircleOutline,
-                                        contentDescription = null,
-                                        tint = if (isActiveGesture) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_activate_gesture)) },
+                                    leadingContent = { Icon(Icons.Filled.AddCircleOutline, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) {
+                                            onDismiss()
+                                            runCatching { host.session.activateGesture(resolved) }
+                                                .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
                                         },
-                                    )
-                                },
-                                containerColor = if (isActiveGesture) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
-                                } else {
-                                    Color.Transparent
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) {
-                                        onDismiss()
-                                        runCatching { host.session.deactivateGesture(targetId) }
-                                            .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
-                                    }
-                                    .testTag("inventory_sheet_deactivate_gesture"),
-                            )
+                                )
+                            }
+                            if (caps.canUseItemActions || isActiveGesture) {
+                                SafeListItem(
+                                    headlineContent = {
+                                        Text(
+                                            text = stringResource(R.string.social_info_deactivate_gesture),
+                                            color = if (isActiveGesture) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                            fontWeight = if (isActiveGesture) FontWeight.Medium else FontWeight.Normal,
+                                        )
+                                    },
+                                    leadingContent = {
+                                        Icon(
+                                            Icons.Filled.RemoveCircleOutline,
+                                            contentDescription = null,
+                                            tint = if (isActiveGesture) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                    },
+                                    containerColor = if (isActiveGesture) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) {
+                                            onDismiss()
+                                            runCatching { host.session.deactivateGesture(targetId) }
+                                                .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
+                                        }
+                                        .testTag("inventory_sheet_deactivate_gesture"),
+                                )
+                            }
                         }
                     }
 
