@@ -519,7 +519,7 @@ class ViewerSession(
         cofVersionProvider = { currentOutfitFolderId()?.let { _inventory.value.folders[it]?.version } },
         refreshCof = {
             val cofId = currentOutfitFolderId() ?: return@AppearanceBakeCoordinator null
-            fetchInventoryFolder(cofId)
+            fetchInventoryFolder(cofId, force = true)
             _inventory.value.folders[cofId]?.version
         },
         sendLegacyAppearance = { isRebake -> scheduleLegacyBake(isRebake, emptySet()) },
