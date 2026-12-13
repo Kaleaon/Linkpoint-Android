@@ -17414,6 +17414,8 @@ class ViewerSession(
         private const val SIT_ON_GROUND_LATCH_MS = 600L
         private const val AGENT_UPDATE_ACTIVE_MS = 100L
         private const val AGENT_UPDATE_IDLE_MS = 1_000L
+        private const val PASSIVE_CONTROL_FLAGS_MASK =
+            AgentControl.FLY or AgentControl.MOUSELOOK or AgentControl.AWAY
         private const val MAX_CAP_REFRESHES = 4
 
         /** Seed-gone re-probes (1+2+4+8s backoff, ~15s total) before disconnecting for re-login. */
@@ -17537,9 +17539,10 @@ class ViewerSession(
         val now = monotonicClock()
         val standUpUntil = standUpLatchUntilMs
         val sitOnGroundUntil = sitOnGroundLatchUntilMs
+        val hasActiveInput = (controlFlags and PASSIVE_CONTROL_FLAGS_MASK.inv()) != 0L ||
+            _autoPilot.value !is AutoPilotState.Idle
         return if (
-            controlFlags != 0L ||
-            _autoPilot.value !is AutoPilotState.Idle ||
+            (!_agentPaused.value && hasActiveInput) ||
             (standUpUntil != 0L && now < standUpUntil) ||
             (sitOnGroundUntil != 0L && now < sitOnGroundUntil)
         ) {
