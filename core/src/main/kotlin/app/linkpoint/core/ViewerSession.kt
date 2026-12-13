@@ -4280,7 +4280,7 @@ class ViewerSession(
                         }
                         if (matched != null) {
                             pendingCreations.remove(matched)
-                            if (matched.syntheticItemId != item.id) {
+                            if (matched.syntheticItemId != Messages.NULL_UUID && matched.syntheticItemId != item.id) {
                                 replaceIds += matched.syntheticItemId
                             }
                             matched.deferred?.let { matchedCompletions += it to item }
@@ -5595,8 +5595,36 @@ class ViewerSession(
             circuit?.send(Messages.moveInventoryItem(agentId, sessionId, itemId, targetFolderId, newName))
         }
 
-        override fun copyItem(itemId: UUID, targetFolderId: UUID, newName: String) {
-            circuit?.send(Messages.copyInventoryItem(agentId, sessionId, itemId, targetFolderId, newName))
+        override suspend fun copyItem(itemId: UUID, targetFolderId: UUID, newName: String): String? {
+            val activeCircuit = circuit ?: return null
+            val callbackId = nextInventoryCallbackId()
+            val replyDeferred = CompletableDeferred<InventoryItem>()
+            val pending = PendingInventoryCreation(
+                callbackId = callbackId,
+                transactionId = Messages.NULL_UUID,
+                syntheticItemId = Messages.NULL_UUID,
+                folderId = targetFolderId,
+                deferred = replyDeferred,
+            )
+            registerPendingCreation(pending)
+            return try {
+                activeCircuit.send(
+                    Messages.copyInventoryItem(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        oldItemId = itemId,
+                        newFolderId = targetFolderId,
+                        newName = newName,
+                        callbackId = callbackId,
+                    ),
+                )
+                withTimeoutOrNull(udpLinkReplyTimeoutMs) { replyDeferred.await() }
+                    ?.id
+                    ?.takeIf { it != Messages.NULL_UUID && it != itemId && it != targetFolderId }
+                    ?.toString()
+            } finally {
+                pendingCreations.remove(pending)
+            }
         }
 
         override fun updateItem(item: InventoryItem) {
@@ -6284,23 +6312,55 @@ class ViewerSession(
         val source = _inventory.value.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
         val cleanName = newName.trim().take(63)
-        val fallbackId = UUID.randomUUID()
+        val expectedName = cleanName.ifBlank { source.name }
+        val beforeIds = _inventory.value.items[targetFolderId].orEmpty().mapTo(HashSet()) { it.id }
         val returnedIdStr = inventoryRepository()
             .copyItem(itemId.toString(), targetFolderId.toString(), cleanName)
-        val parsedId = runCatching { UUID.fromString(returnedIdStr) }.getOrNull()
-        val copiedId = if (parsedId != null && parsedId != itemId) parsedId else fallbackId
-        recordLocalInventoryIds(fallbackId, copiedId)
-        val copiedItem = source.copy(
-            id = copiedId,
-            parentId = targetFolderId,
-            name = cleanName.ifBlank { source.name },
-        )
-        updateInventoryState { st, index ->
-            index[copiedId] = targetFolderId
-            val dest = (st.items[targetFolderId].orEmpty() + copiedItem).sortedBy { it.name.lowercase() }
-            st.copy(items = st.items + (targetFolderId to dest))
+        val copiedId = returnedIdStr
+            ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            ?.takeIf { it != Messages.NULL_UUID && it != itemId && it != targetFolderId }
+        if (copiedId != null) {
+            recordLocalInventoryIds(copiedId)
+            val copiedItem = source.copy(
+                id = copiedId,
+                parentId = targetFolderId,
+                name = expectedName,
+            )
+            updateInventoryState { st, index ->
+                val currentDest = st.items[targetFolderId].orEmpty()
+                val resolvedItem = currentDest.firstOrNull { it.id == copiedId } ?: copiedItem
+                val dest = (currentDest.filterNot { it.id == copiedId } + resolvedItem)
+                    .sortedBy { it.name.lowercase() }
+                index[copiedId] = targetFolderId
+                st.copy(items = st.items + (targetFolderId to dest))
+            }
+            return copiedId
         }
-        return copiedId
+        var refreshError: Throwable? = null
+        try {
+            fetchInventoryFolder(targetFolderId, force = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            refreshError = t
+        }
+        val candidates = _inventory.value.items[targetFolderId].orEmpty().filter { candidate ->
+            candidate.id != Messages.NULL_UUID &&
+                candidate.id != source.id &&
+                candidate.id != targetFolderId &&
+                candidate.id !in beforeIds &&
+                candidate.assetType == source.assetType &&
+                (source.assetId == null || candidate.assetId == null || candidate.assetId == source.assetId)
+        }
+        val matched = candidates.firstOrNull { it.name.equals(expectedName, ignoreCase = true) }
+            ?: candidates.firstOrNull { it.name.equals(source.name, ignoreCase = true) }
+            ?: candidates.firstOrNull()
+            ?: throw java.io.IOException(
+                "Server did not confirm inventory copy of \"${source.name}\".",
+                refreshError,
+            )
+        recordLocalInventoryIds(matched.id)
+        return matched.id
     }
 
     fun copyInventoryItem(itemId: UUID, targetFolderId: UUID, newName: String = "") {
@@ -6334,6 +6394,7 @@ class ViewerSession(
         val cleanName = name.trim().ifBlank { source.name }.take(63)
         val linkAssetType = 24
         val linkInvType = source.invType
+        val beforeIds = _inventory.value.items[targetFolderId].orEmpty().mapTo(HashSet()) { it.id }
         val returnedIdStr = inventoryRepository().createLink(
             folderId = targetFolderId.toString(),
             targetId = source.id.toString(),
@@ -6342,29 +6403,60 @@ class ViewerSession(
             name = cleanName,
             description = source.description,
         )
-        val parsedId = runCatching { UUID.fromString(returnedIdStr) }.getOrNull()
-        val linkId = if (parsedId != null && parsedId != source.id) parsedId else UUID.randomUUID()
-        val linkItem = InventoryItem(
-            id = linkId,
-            parentId = targetFolderId,
-            name = cleanName,
-            assetType = linkAssetType,
-            invType = linkInvType,
-            description = source.description,
-            assetId = source.id,
-            flags = source.flags,
-            creatorId = source.creatorId,
-            ownerId = source.ownerId,
-            lastOwnerId = source.lastOwnerId,
-            groupId = source.groupId,
-            groupOwned = source.groupOwned,
-        )
-        updateInventoryState { st, index ->
-            val dest = (st.items[targetFolderId].orEmpty() + linkItem).sortedBy { it.name.lowercase() }
-            index[linkId] = targetFolderId
-            st.copy(items = st.items + (targetFolderId to dest))
+        val linkId = returnedIdStr
+            ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            ?.takeIf { it != Messages.NULL_UUID && it != source.id && it != targetFolderId }
+        if (linkId != null) {
+            recordLocalInventoryIds(linkId)
+            val linkItem = InventoryItem(
+                id = linkId,
+                parentId = targetFolderId,
+                name = cleanName,
+                assetType = linkAssetType,
+                invType = linkInvType,
+                description = source.description,
+                assetId = source.id,
+                flags = source.flags,
+                creatorId = source.creatorId,
+                ownerId = source.ownerId,
+                lastOwnerId = source.lastOwnerId,
+                groupId = source.groupId,
+                groupOwned = source.groupOwned,
+            )
+            updateInventoryState { st, index ->
+                val currentDest = st.items[targetFolderId].orEmpty()
+                val resolvedItem = currentDest.firstOrNull { it.id == linkId } ?: linkItem
+                val dest = (currentDest.filterNot { it.id == linkId } + resolvedItem)
+                    .sortedBy { it.name.lowercase() }
+                index[linkId] = targetFolderId
+                st.copy(items = st.items + (targetFolderId to dest))
+            }
+            return linkId
         }
-        return linkId
+        var refreshError: Throwable? = null
+        try {
+            fetchInventoryFolder(targetFolderId, force = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            refreshError = t
+        }
+        val candidates = _inventory.value.items[targetFolderId].orEmpty().filter { candidate ->
+            candidate.id != Messages.NULL_UUID &&
+                candidate.id != source.id &&
+                candidate.id != targetFolderId &&
+                candidate.id !in beforeIds &&
+                candidate.assetType == linkAssetType &&
+                candidate.assetId == source.id
+        }
+        val matched = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
+            ?: candidates.firstOrNull()
+            ?: throw java.io.IOException(
+                "Server did not confirm inventory link for \"${source.name}\".",
+                refreshError,
+            )
+        recordLocalInventoryIds(matched.id)
+        return matched.id
     }
 
     suspend fun restoreFromTrashAsync(itemId: UUID): UUID {
