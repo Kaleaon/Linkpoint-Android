@@ -328,6 +328,9 @@ object WorldRenderOptimization {
     const val BATTERY_SAVER_FRAME_TOLERANCE_NS = 2_000_000L
     const val BATTERY_SAVER_MIN_RES_SCALE = 0.50f
     const val BATTERY_SAVER_MAX_RES_SCALE = 0.72f
+    const val PIP_TARGET_FPS = 30
+    const val PIP_MIN_RES_SCALE = 0.50f
+    const val PIP_MAX_RES_SCALE = 0.65f
     const val THERMAL_PRE_THROTTLE_MAX_RES_SCALE = 0.90f
     const val THERMAL_PROTECT_MIN_RES_SCALE = BATTERY_SAVER_MIN_RES_SCALE
     const val THERMAL_PROTECT_MAX_RES_SCALE = BATTERY_SAVER_MAX_RES_SCALE
@@ -406,6 +409,9 @@ object WorldRenderOptimization {
     /**
      * Resolve the active 3D render resolution profile for Filament.
      *
+     * - When [pictureInPictureMode] is active: caps 3D render resolution at [PIP_MAX_RES_SCALE]
+     *   (65% linear) with a floor of [PIP_MIN_RES_SCALE] (50%), lightweight upscaling, and optional
+     *   post-FX capped to minimize battery and thermal draw while multitasking.
      * - [ThermalHeadroomTier.NORMAL]: full quality and target refresh rate (respecting user dynamic-res toggle).
      * - [ThermalHeadroomTier.PRE_THROTTLE] (`0.75f..0.90f`): steps down dynamic resolution ceiling by 10%
      *   ([THERMAL_PRE_THROTTLE_MAX_RES_SCALE]) and caps optional post-FX before OS throttling triggers.
@@ -419,8 +425,17 @@ object WorldRenderOptimization {
         drawDistanceMeters: Float,
         maxDrawnObjects: Int,
         batterySaverEnabled: Boolean,
+        pictureInPictureMode: Boolean = false,
         thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
     ): RenderResolutionProfile = when {
+        pictureInPictureMode -> RenderResolutionProfile(
+            enabled = true,
+            minScale = PIP_MIN_RES_SCALE,
+            maxScale = PIP_MAX_RES_SCALE,
+            highQualityUpscaling = false,
+            capOptionalPostFx = true,
+        )
+
         batterySaverEnabled || thermalTier == ThermalHeadroomTier.THROTTLED -> RenderResolutionProfile(
             enabled = true,
             minScale = THERMAL_PROTECT_MIN_RES_SCALE,

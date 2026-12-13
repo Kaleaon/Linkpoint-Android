@@ -49,7 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -70,7 +70,6 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.launch
-
 /** True when Body Shape Studio's Sync to Grid action should be enabled. */
 internal fun canSyncBodyShapeToGrid(
     hydrated: Boolean,
@@ -103,48 +102,35 @@ internal fun BodyShapeStudioContent(
     var editorState by remember(selfId) {
         mutableStateOf(BodyShapeEditorState.initial(host.session.scene.avatarAppearance(selfId)))
     }
-    var syncRequested by remember(selfId) { mutableStateOf(false) }
     val categories = remember { VisualParams.SHAPE_CATEGORIES }
     var selectedCategory by rememberSaveable { mutableStateOf(categories.firstOrNull() ?: "Body") }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var localStatus by remember { mutableStateOf<String?>(null) }
+    var syncError by remember { mutableStateOf<String?>(null) }
     val cs = MaterialTheme.colorScheme
 
     val revertedMessage = stringResource(R.string.settings_outfits_appearance_reverted_shape)
     val resetMessage = stringResource(R.string.settings_outfits_appearance_reset_local_shape)
+    val disconnectedMessage = stringResource(R.string.settings_outfits_appearance_shape_disconnected)
 
     LaunchedEffect(selfId, appearanceRevision) {
         val latest = host.session.scene.avatarAppearance(selfId)
         editorState = editorState.onAppearanceUpdate(latest)
     }
 
-    LaunchedEffect(syncState, syncRequested) {
-        if (syncRequested && syncState is AppearanceSyncState.Succeeded) {
-            editorState = editorState.onSyncedToGrid()
-            syncRequested = false
-        } else if (syncRequested && syncState is AppearanceSyncState.Failed) {
-            syncRequested = false
-        }
+    LaunchedEffect(syncState) {
+        editorState = editorState.onSyncStateChanged(syncState)
     }
 
     fun applyParamsToScene(next: ByteArray) {
-        if (selfId != null) {
-            val prev = host.session.scene.avatarAppearance(selfId)
-            host.session.scene.applyAvatarAppearance(
-                avatarId = selfId,
-                textureEntryBytes = ByteArray(0),
-                visualParams = next,
-                appearanceVersion = prev?.appearanceVersion ?: 1,
-                cofVersion = prev?.cofVersion ?: 1,
-                hoverHeight = prev?.hoverHeight ?: Vec3.ZERO,
-            )
-        }
+        applyShapePreviewToScene(host, selfId, next)
     }
 
     fun handleRevert() {
         val nextState = editorState.onRevert()
         editorState = nextState
         applyParamsToScene(nextState.params)
+        syncError = null
         localStatus = revertedMessage
     }
 
@@ -156,6 +142,7 @@ internal fun BodyShapeStudioContent(
         val nextState = editorState.onResetNeutral()
         editorState = nextState
         applyParamsToScene(nextState.params)
+        syncError = null
         localStatus = resetMessage
         val msg = ctx.getString(R.string.settings_outfits_reset_shape_undo)
         val undoLabel = ctx.getString(R.string.shell_undo_action)
@@ -171,20 +158,36 @@ internal fun BodyShapeStudioContent(
     fun handleSyncToGrid() {
         if (!canSyncBodyShapeToGrid(editorState.hydrated, isConnected, syncState)) return
         localStatus = null
-        syncRequested = true
+        syncError = null
+        editorState = editorState.onSyncStarted()
         host.session.clearAppearanceSyncStatus()
-        host.session.syncAvatarAppearance(padVisualParams(editorState.params))
+        scope.launch {
+            val err = executeShapeSyncAction(
+                isConnected = isConnected,
+                disconnectedError = disconnectedMessage,
+            ) {
+                host.session.saveAndSyncShape(padVisualParams(editorState.params))
+            }
+            if (err != null) {
+                syncError = err
+                editorState = editorState.copy(syncPending = false)
+            }
+        }
     }
 
-    val allGrouped = remember { VisualParams.EDITABLE_SLIDERS.groupBy { it.category } }
+    val isMale = editorState.isMale
+    val allGrouped = remember(isMale) {
+        BodyShapeEditorLogic.groupedSlidersForSlot(WearableType.SHAPE, isMale)
+    }
+    val sexFilteredCount = remember(allGrouped) { allGrouped.values.sumOf { it.size } }
     val trimmedQuery = searchQuery.trim()
-    val grouped = remember(trimmedQuery, selectedCategory) {
-        if (trimmedQuery.isNotEmpty()) {
-            filterShapeSliders(VisualParams.EDITABLE_SLIDERS, trimmedQuery)
-        } else {
-            val catSliders = allGrouped[selectedCategory].orEmpty()
-            if (catSliders.isEmpty()) emptyMap() else mapOf(selectedCategory to catSliders)
-        }
+    val grouped = remember(trimmedQuery, selectedCategory, isMale) {
+        BodyShapeEditorLogic.visibleGroupedSliders(
+            slot = WearableType.SHAPE,
+            selectedCategory = selectedCategory,
+            query = trimmedQuery,
+            isMale = isMale,
+        )
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -217,6 +220,7 @@ internal fun BodyShapeStudioContent(
                             isConnected = isConnected,
                             syncState = syncState,
                             localStatus = localStatus,
+                            syncError = syncError,
                             onRetrySync = ::handleSyncToGrid,
                         )
                     }
@@ -251,6 +255,7 @@ internal fun BodyShapeStudioContent(
                             isConnected = isConnected,
                             syncState = syncState,
                             localStatus = localStatus,
+                            syncError = syncError,
                             onRetrySync = ::handleSyncToGrid,
                         )
                     }
@@ -265,8 +270,8 @@ internal fun BodyShapeStudioContent(
                         Text(
                             pluralStringResource(
                                 R.plurals.settings_outfits_appearance_shape_search_placeholder,
-                                VisualParams.EDITABLE_SLIDERS.size,
-                                VisualParams.EDITABLE_SLIDERS.size,
+                                sexFilteredCount,
+                                sexFilteredCount,
                             ),
                         )
                     },
@@ -295,24 +300,35 @@ internal fun BodyShapeStudioContent(
             }
 
             item(key = "shape_category_chips") {
-                LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("shape_category_row"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    items(categories, key = { it }) { category ->
-                        val count = allGrouped[category]?.size ?: 0
-                        ThemedChip(
-                            selected = trimmedQuery.isEmpty() && selectedCategory == category,
-                            onClick = {
-                                selectedCategory = category
-                                if (searchQuery.isNotEmpty()) searchQuery = ""
-                            },
-                            label = { Text("$category ($count)") },
-                            modifier = Modifier.testTag("shape_cat_chip_$category"),
-                        )
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("shape_category_row"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(categories, key = { it }) { category ->
+                            val count = allGrouped[category]?.size ?: 0
+                            ThemedChip(
+                                selected = trimmedQuery.isEmpty() && selectedCategory == category,
+                                onClick = {
+                                    selectedCategory = category
+                                    if (searchQuery.isNotEmpty()) searchQuery = ""
+                                },
+                                label = { Text("$category ($count)") },
+                                modifier = Modifier.testTag("shape_cat_chip_$category"),
+                            )
+                        }
                     }
+                    Text(
+                        text = stringResource(BodyShapeEditorLogic.sexFilterCaptionRes(isMale)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("shape_sex_filter_caption"),
+                    )
                 }
             }
 
@@ -338,7 +354,7 @@ internal fun BodyShapeStudioContent(
                             onValueChange = { nextVal ->
                                 val nextState = editorState.onSliderChanged(spec, nextVal)
                                 editorState = nextState
-                                applyParamsToScene(nextState.params)
+                                applyShapePreviewToScene(host, selfId, nextState.params, editedSpec = spec)
                             },
                             valueRange = 0f..1f,
                             unit = SliderValueUnit.PERCENT,
@@ -375,7 +391,7 @@ private fun BodyShapeActionRow(
         ThemedButton(
             onClick = onRevert,
             variant = ThemedButtonVariant.OUTLINED,
-            enabled = editorState.canRevert,
+            enabled = editorState.canRevert && !isSyncInProgress,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
@@ -390,7 +406,7 @@ private fun BodyShapeActionRow(
         ThemedButton(
             onClick = onResetNeutral,
             variant = ThemedButtonVariant.OUTLINED,
-            enabled = editorState.hydrated,
+            enabled = editorState.hydrated && !isSyncInProgress,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
@@ -411,7 +427,11 @@ private fun BodyShapeActionRow(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("shape_sync_grid"),
         ) {
-            Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp))
+            if (isSyncInProgress) {
+                CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+            } else {
+                Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
             Spacer(Modifier.size(6.dp))
             Text(
                 text = stringResource(R.string.settings_outfits_appearance_sync_to_grid),
@@ -428,6 +448,7 @@ private fun BodyShapeStatusBanner(
     isConnected: Boolean,
     syncState: AppearanceSyncState,
     localStatus: String?,
+    syncError: String?,
     onRetrySync: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -448,6 +469,7 @@ private fun BodyShapeStatusBanner(
             )
         }
     }
+    val activeError = syncError ?: (syncState as? AppearanceSyncState.Failed)?.message
     when {
         syncState is AppearanceSyncState.Uploading || syncState is AppearanceSyncState.Baking -> {
             val progressText = if (syncState is AppearanceSyncState.Uploading) {
@@ -484,7 +506,8 @@ private fun BodyShapeStatusBanner(
             }
         }
 
-        syncState is AppearanceSyncState.Failed -> {
+        syncState is AppearanceSyncState.Failed || activeError != null -> {
+            val errorText = activeError ?: (syncState as AppearanceSyncState.Failed).message
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = cs.errorContainer.copy(alpha = 0.35f),
@@ -507,7 +530,7 @@ private fun BodyShapeStatusBanner(
                         tint = cs.error,
                     )
                     Text(
-                        text = syncState.message,
+                        text = errorText,
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onErrorContainer,
                         modifier = Modifier

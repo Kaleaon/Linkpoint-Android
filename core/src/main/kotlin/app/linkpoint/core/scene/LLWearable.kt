@@ -6,9 +6,10 @@ import java.util.UUID
 import kotlin.math.abs
 
 /**
- * Second Life / OpenSim `LLWearable` permissions metadata block (`permissions 0 { ... }`).
+ * Permissions block inside an `LLWearable` version 22 asset (`LLPermissions::exportLegacyStream`).
  */
-data class LLWearablePermissions(
+data class WearablePermissions(
+    val version: Int = 0,
     val baseMask: Long = PERM_ALL,
     val ownerMask: Long = PERM_ALL,
     val groupMask: Long = 0L,
@@ -35,336 +36,6 @@ data class LLWearablePermissions(
 }
 
 /**
- * Second Life / OpenSim `LLWearable` sale info block (`sale_info 0 { ... }`).
- */
-data class LLWearableSaleInfo(
-    val saleType: String = "not",
-    val salePrice: Int = 10,
-)
-
-/**
- * Decoded `LLWearable` v22 asset payload (pure-JVM, supports all [WearableType] variants).
- */
-data class LLWearableAsset(
-    val version: Int = LLWearableCodec.FORMAT_VERSION,
-    val name: String = "New Shape",
-    val description: String = "",
-    val wearableType: WearableType = WearableType.SHAPE,
-    val permissions: LLWearablePermissions = LLWearablePermissions(),
-    val saleInfo: LLWearableSaleInfo = LLWearableSaleInfo(),
-    /** `avatar_lad.xml` parameter ID -> float value (insertion order preserved). */
-    val parameters: Map<Int, Float> = emptyMap(),
-    /** Texture entry index -> asset UUID (insertion order preserved). */
-    val textures: Map<Int, UUID> = emptyMap(),
-)
-
-/**
- * Pure-JVM Second Life / OpenSim `LLWearable` v22 text parser and serializer
- * matching `LLWearable::importStream` / `LLWearable::exportStream` (`llwearable.cpp`).
- */
-object LLWearableCodec {
-    const val FORMAT_VERSION: Int = 22
-    const val MIN_SUPPORTED_VERSION: Int = 16
-
-    /** Parse an `LLWearable` UTF-8 byte payload into an [LLWearableAsset]. */
-    fun parse(bytes: ByteArray): LLWearableAsset = parse(bytes.toString(Charsets.UTF_8))
-
-    /** Parse an `LLWearable` text payload into an [LLWearableAsset]. */
-    fun parse(text: String): LLWearableAsset {
-        val lines = text.replace("\r\n", "\n").replace('\r', '\n').split('\n')
-        var idx = 0
-        while (idx < lines.size && lines[idx].isBlank()) idx++
-        if (idx >= lines.size) {
-            throw IllegalArgumentException("Empty LLWearable payload")
-        }
-
-        val header = lines[idx++].trim()
-        if (!header.startsWith("LLWearable version ")) {
-            throw IllegalArgumentException("Invalid LLWearable header: $header")
-        }
-        val version =
-            header.removePrefix("LLWearable version ").trim().toIntOrNull()
-                ?: throw IllegalArgumentException("Malformed LLWearable version: $header")
-        if (version !in MIN_SUPPORTED_VERSION..FORMAT_VERSION) {
-            throw IllegalArgumentException("Unsupported LLWearable version: $version")
-        }
-
-        val name = if (idx < lines.size) lines[idx++] else ""
-        // Optional description line before `permissions 0` (v22 writes a line even when empty).
-        val description =
-            if (idx < lines.size && !lines[idx].trim().startsWith("permissions")) {
-                lines[idx++]
-            } else {
-                ""
-            }
-
-        var baseMask = LLWearablePermissions.PERM_ALL
-        var ownerMask = LLWearablePermissions.PERM_ALL
-        var groupMask = 0L
-        var everyoneMask = 0L
-        var nextOwnerMask = LLWearablePermissions.PERM_DEFAULT_NEXT_OWNER
-        var creatorId = LLWearablePermissions.NULL_UUID
-        var ownerId = LLWearablePermissions.NULL_UUID
-        var lastOwnerId = LLWearablePermissions.NULL_UUID
-        var groupId = LLWearablePermissions.NULL_UUID
-
-        var saleType = "not"
-        var salePrice = 10
-        var wearableType = WearableType.SHAPE
-        val parameters = LinkedHashMap<Int, Float>()
-        val textures = LinkedHashMap<Int, UUID>()
-
-        while (idx < lines.size) {
-            val trimmed = lines[idx++].trim()
-            if (trimmed.isEmpty()) continue
-
-            when {
-                trimmed.startsWith("permissions") -> {
-                    while (idx < lines.size) {
-                        val pLine = lines[idx++].trim()
-                        if (pLine == "{" || pLine.isEmpty()) continue
-                        if (pLine == "}") break
-                        val parts = pLine.split(WHITESPACE_REGEX, limit = 2)
-                        if (parts.size < 2) continue
-                        val key = parts[0]
-                        val value = parts[1].trim()
-                        when (key) {
-                            "base_mask" -> baseMask = value.toLongOrNull(16) ?: baseMask
-                            "owner_mask" -> ownerMask = value.toLongOrNull(16) ?: ownerMask
-                            "group_mask" -> groupMask = value.toLongOrNull(16) ?: groupMask
-                            "everyone_mask" -> everyoneMask = value.toLongOrNull(16) ?: everyoneMask
-                            "next_owner_mask" -> nextOwnerMask = value.toLongOrNull(16) ?: nextOwnerMask
-                            "creator_id" -> parseUuidOrNull(value)?.let { creatorId = it }
-                            "owner_id" -> parseUuidOrNull(value)?.let { ownerId = it }
-                            "last_owner_id" -> parseUuidOrNull(value)?.let { lastOwnerId = it }
-                            "group_id" -> parseUuidOrNull(value)?.let { groupId = it }
-                        }
-                    }
-                }
-
-                trimmed.startsWith("sale_info") -> {
-                    while (idx < lines.size) {
-                        val sLine = lines[idx++].trim()
-                        if (sLine == "{" || sLine.isEmpty()) continue
-                        if (sLine == "}") break
-                        val parts = sLine.split(WHITESPACE_REGEX, limit = 2)
-                        if (parts.size < 2) continue
-                        when (parts[0]) {
-                            "sale_type" -> saleType = parts[1].trim()
-                            "sale_price" -> salePrice = parts[1].trim().toIntOrNull() ?: salePrice
-                        }
-                    }
-                }
-
-                trimmed.startsWith("type ") -> {
-                    val code =
-                        trimmed.removePrefix("type ").trim().toIntOrNull()
-                            ?: throw IllegalArgumentException("Malformed wearable type: $trimmed")
-                    wearableType = WearableType.fromCode(code)
-                        ?: throw IllegalArgumentException("Unknown wearable type code: $code")
-                }
-
-                trimmed.startsWith("parameters ") -> {
-                    val count = trimmed.removePrefix("parameters ").trim().toIntOrNull() ?: 0
-                    var read = 0
-                    while (read < count && idx < lines.size) {
-                        val entry = lines[idx++].trim()
-                        if (entry.isEmpty()) continue
-                        val parts = entry.split(WHITESPACE_REGEX, limit = 2)
-                        if (parts.size == 2) {
-                            val paramId = parts[0].toIntOrNull()
-                            val paramValue = parts[1].toFloatOrNull()
-                            if (paramId != null && paramValue != null && paramValue.isFinite()) {
-                                parameters[paramId] = paramValue
-                            }
-                        }
-                        read++
-                    }
-                }
-
-                trimmed.startsWith("textures ") -> {
-                    val count = trimmed.removePrefix("textures ").trim().toIntOrNull() ?: 0
-                    var read = 0
-                    while (read < count && idx < lines.size) {
-                        val entry = lines[idx++].trim()
-                        if (entry.isEmpty()) continue
-                        val parts = entry.split(WHITESPACE_REGEX, limit = 2)
-                        if (parts.size == 2) {
-                            val teIndex = parts[0].toIntOrNull()
-                            val uuid = parseUuidOrNull(parts[1].trim())
-                            if (teIndex != null && uuid != null) {
-                                textures[teIndex] = uuid
-                            }
-                        }
-                        read++
-                    }
-                }
-            }
-        }
-
-        return LLWearableAsset(
-            version = version,
-            name = name,
-            description = description,
-            wearableType = wearableType,
-            permissions =
-            LLWearablePermissions(
-                baseMask = baseMask,
-                ownerMask = ownerMask,
-                groupMask = groupMask,
-                everyoneMask = everyoneMask,
-                nextOwnerMask = nextOwnerMask,
-                creatorId = creatorId,
-                ownerId = ownerId,
-                lastOwnerId = lastOwnerId,
-                groupId = groupId,
-            ),
-            saleInfo =
-            LLWearableSaleInfo(
-                saleType = saleType,
-                salePrice = salePrice,
-            ),
-            parameters = parameters,
-            textures = textures,
-        )
-    }
-
-    /** Serialize an [LLWearableAsset] into valid `LLWearable version 22` UTF-8 bytes. */
-    fun serialize(asset: LLWearableAsset): ByteArray = serializeToString(asset).toByteArray(Charsets.UTF_8)
-
-    /** Serialize an [LLWearableAsset] into valid `LLWearable version 22` text. */
-    fun serializeToString(asset: LLWearableAsset): String {
-        val sb = StringBuilder(1024)
-        val p = asset.permissions
-        val s = asset.saleInfo
-        sb.append("LLWearable version ").append(FORMAT_VERSION).append('\n')
-        sb.append(sanitizeSingleLine(asset.name)).append('\n')
-        sb.append(sanitizeSingleLine(asset.description)).append('\n')
-        sb.append("\tpermissions 0\n")
-        sb.append("\t{\n")
-        sb.append("\t\tbase_mask\t").append(formatMask(p.baseMask)).append('\n')
-        sb.append("\t\towner_mask\t").append(formatMask(p.ownerMask)).append('\n')
-        sb.append("\t\tgroup_mask\t").append(formatMask(p.groupMask)).append('\n')
-        sb.append("\t\teveryone_mask\t").append(formatMask(p.everyoneMask)).append('\n')
-        sb.append("\t\tnext_owner_mask\t").append(formatMask(p.nextOwnerMask)).append('\n')
-        sb.append("\t\tcreator_id\t").append(p.creatorId).append('\n')
-        sb.append("\t\towner_id\t").append(p.ownerId).append('\n')
-        sb.append("\t\tlast_owner_id\t").append(p.lastOwnerId).append('\n')
-        sb.append("\t\tgroup_id\t").append(p.groupId).append('\n')
-        sb.append("\t}\n")
-        sb.append("\tsale_info\t0\n")
-        sb.append("\t{\n")
-        sb.append("\t\tsale_type\t").append(s.saleType.ifBlank { "not" }).append('\n')
-        sb.append("\t\tsale_price\t").append(s.salePrice).append('\n')
-        sb.append("\t}\n")
-        sb.append("type ").append(asset.wearableType.code).append('\n')
-        sb.append("parameters ").append(asset.parameters.size).append('\n')
-        for ((paramId, value) in asset.parameters) {
-            sb
-                .append(paramId)
-                .append(' ')
-                .append(formatParamFloat(value))
-                .append('\n')
-        }
-        sb.append("textures ").append(asset.textures.size).append('\n')
-        for ((teIndex, uuid) in asset.textures) {
-            sb
-                .append(teIndex)
-                .append(' ')
-                .append(uuid)
-                .append('\n')
-        }
-        return sb.toString()
-    }
-
-    /**
-     * Apply the slider values encoded in [visualParams] onto [base], preserving all unedited
-     * visual parameters, permissions, sale info, and textures.
-     */
-    fun applyVisualParams(
-        base: LLWearableAsset,
-        visualParams: ByteArray,
-        specs: List<ShapeSliderSpec> = VisualParams.EDITABLE_SLIDERS,
-    ): LLWearableAsset {
-        val merged = LinkedHashMap<Int, Float>(base.parameters)
-        for (spec in specs) {
-            if (spec.paramIndex in visualParams.indices) {
-                val normalized = VisualParams.readSlider(visualParams, spec)
-                merged[spec.wearableParamId] = VisualParams.normalizedToWearableFloat(spec, normalized)
-            }
-        }
-        return base.copy(version = FORMAT_VERSION, parameters = merged)
-    }
-
-    /**
-     * Project an [LLWearableAsset]'s parameter table onto a 218-byte visual-param array for
-     * local preview and `AgentSetAppearance`.
-     */
-    fun extractVisualParams(
-        asset: LLWearableAsset,
-        baseParams: ByteArray = VisualParams.defaultParams(),
-        specs: List<ShapeSliderSpec> = VisualParams.EDITABLE_SLIDERS,
-    ): ByteArray {
-        var result =
-            if (baseParams.size >= VisualParams.STANDARD_PARAM_COUNT) {
-                baseParams.copyOf()
-            } else {
-                VisualParams.defaultParams().also { out ->
-                    baseParams.copyInto(out, endIndex = minOf(baseParams.size, out.size))
-                }
-            }
-        for (spec in specs) {
-            val rawFloat = asset.parameters[spec.wearableParamId] ?: continue
-            val normalized = VisualParams.wearableFloatToNormalized(spec, rawFloat)
-            result = VisualParams.writeSlider(result, spec, normalized)
-        }
-        return result
-    }
-
-    private val WHITESPACE_REGEX = Regex("\\s+")
-
-    private fun sanitizeSingleLine(s: String): String = s.replace('\r', ' ').replace('\n', ' ')
-
-    private fun formatMask(mask: Long): String = String.format(Locale.US, "%08x", mask and 0xFFFFFFFFL)
-
-    private fun formatParamFloat(value: Float): String {
-        val safe = if (value.isFinite()) value else 0f
-        val formatted =
-            String
-                .format(Locale.US, "%.4f", safe)
-                .trimEnd('0')
-                .trimEnd('.')
-        return if (formatted == "-0" || formatted.isEmpty()) "0" else formatted
-    }
-
-    private fun parseUuidOrNull(raw: String): UUID? = try {
-        UUID.fromString(raw)
-    } catch (_: IllegalArgumentException) {
-        null
-    }
-}
-
-/**
- * Permissions block inside an `LLWearable` version 22 asset (`LLPermissions::exportLegacyStream`).
- */
-data class WearablePermissions(
-    val version: Int = 0,
-    val baseMask: Long = 0x7FFFFFFFL,
-    val ownerMask: Long = 0x7FFFFFFFL,
-    val groupMask: Long = 0L,
-    val everyoneMask: Long = 0L,
-    val nextOwnerMask: Long = 0x00082000L,
-    val creatorId: UUID = NULL_UUID,
-    val ownerId: UUID = NULL_UUID,
-    val lastOwnerId: UUID = NULL_UUID,
-    val groupId: UUID = NULL_UUID,
-) {
-    companion object {
-        val NULL_UUID: UUID = UUID(0L, 0L)
-    }
-}
-
-/**
  * Sale info block inside an `LLWearable` version 22 asset (`LLSaleInfo::exportLegacyStream`).
  */
 data class WearableSaleInfo(
@@ -374,11 +45,12 @@ data class WearableSaleInfo(
 )
 
 /**
- * Lossless Second Life / OpenSim `LLWearable` version 22 asset model, parser, and serializer.
+ * Canonical, lossless Second Life / OpenSim `LLWearable` version 22 asset model, parser, and serializer
+ * matching `LLWearable::importStream` / `LLWearable::exportStream` (`llwearable.cpp`).
  *
  * Preserves header fields, permissions, sale info, wearable type code, all parameter IDs
  * (including unrecognized desktop-authored visual params), and all texture entry indices/UUIDs
- * in deterministic insertion order across parse -> edit -> serialize round trips.
+ * (including `NULL_UUID`) in deterministic insertion order across parse -> edit -> serialize round trips.
  */
 data class LLWearable(
     val version: Int = FORMAT_VERSION,
@@ -410,17 +82,30 @@ data class LLWearable(
 
     /** Read the normalized `0f..1f` slider value for [spec] from [parameters], falling back to [ShapeSliderSpec.defaultNormalized]. */
     fun readSliderNormalized(spec: ShapeSliderSpec): Float {
-        val raw = parameters[spec.id] ?: return spec.defaultNormalized
-        val span = spec.valueMax - spec.valueMin
-        if (span <= 0f || !raw.isFinite()) return spec.defaultNormalized
-        return ((raw - spec.valueMin) / span).coerceIn(0f, 1f)
+        val raw = parameters[spec.wearableParamId] ?: return spec.defaultNormalized
+        return VisualParams.wearableFloatToNormalized(spec, raw)
     }
 
-    /** Return a copy with [spec] updated from a normalized `0f..1f` slider value. */
-    fun withSliderNormalized(spec: ShapeSliderSpec, normalized: Float): LLWearable {
-        val clamped = normalized.coerceIn(0f, 1f)
-        val raw = spec.valueMin + clamped * (spec.valueMax - spec.valueMin)
-        return withParameter(spec.id, raw)
+    /** Return a copy with [spec] updated from a normalized `0f..1f` slider value using official `avatar_lad.xml` bounds. */
+    fun withSliderNormalized(spec: ShapeSliderSpec, normalized: Float): LLWearable = withParameter(spec.wearableParamId, VisualParams.normalizedToWearableFloat(spec, normalized))
+
+    /**
+     * Apply the slider values encoded in [visualParams] onto this wearable using official
+     * `avatar_lad.xml` ranges, preserving all unedited parameters, permissions, sale info,
+     * description, and textures.
+     */
+    fun withVisualParams(
+        visualParams: ByteArray,
+        specs: List<ShapeSliderSpec> = VisualParams.EDITABLE_SLIDERS,
+    ): LLWearable {
+        val merged = LinkedHashMap<Int, Float>(parameters)
+        for (spec in specs) {
+            if (spec.paramIndex in visualParams.indices) {
+                val normalized = VisualParams.readSlider(visualParams, spec)
+                merged[spec.wearableParamId] = VisualParams.normalizedToWearableFloat(spec, normalized)
+            }
+        }
+        return copy(version = FORMAT_VERSION, parameters = merged)
     }
 
     /**
@@ -428,22 +113,11 @@ data class LLWearable(
      * array for live local preview and `AgentSetAppearance` sync.
      */
     fun applyToVisualParams(base: ByteArray): ByteArray {
-        val out = if (base.size >= VisualParams.STANDARD_PARAM_COUNT) {
-            base.copyOf()
-        } else {
-            VisualParams.defaultParams().also { dst ->
-                base.copyInto(dst, endIndex = minOf(base.size, dst.size))
-            }
-        }
+        val out = ensureStandardParamArray(base)
         val type = wearableType ?: return out
         for ((paramId, rawValue) in parameters) {
             val spec = VisualParams.sliderFor(type, paramId) ?: continue
-            val span = spec.valueMax - spec.valueMin
-            val normalized = if (span > 0f && rawValue.isFinite()) {
-                ((rawValue - spec.valueMin) / span).coerceIn(0f, 1f)
-            } else {
-                spec.defaultNormalized
-            }
+            val normalized = VisualParams.wearableFloatToNormalized(spec, rawValue)
             if (spec.paramIndex in out.indices) {
                 out[spec.paramIndex] = (normalized * 255f).toInt().coerceIn(0, 255).toByte()
             }
@@ -451,12 +125,24 @@ data class LLWearable(
         return out
     }
 
-    /** Serialize to canonical `LLWearable version 22` text format (`LLWearable::exportStream`). */
-    fun serialize(): String = buildString {
-        append("LLWearable version ").append(version).append('\n')
-        append(sanitizeSingleLine(name)).append('\n')
-        append(sanitizeSingleLine(description)).append('\n')
-        append('\n')
+    /**
+     * Project the specified [specs] from this wearable's parameter table onto a 249-byte
+     * `AvatarAppearance.visualParams` array.
+     */
+    fun applyToVisualParams(
+        base: ByteArray,
+        specs: List<ShapeSliderSpec>,
+    ): ByteArray {
+        var out = ensureStandardParamArray(base)
+        for (spec in specs) {
+            val rawFloat = parameters[spec.wearableParamId] ?: continue
+            val normalized = VisualParams.wearableFloatToNormalized(spec, rawFloat)
+            out = VisualParams.writeSlider(out, spec, normalized)
+        }
+        return out
+    }
+
+    internal fun formatPermissionsBlock(): String = buildString {
         append("\tpermissions ").append(permissions.version).append('\n')
         append("\t{\n")
         append("\t\tbase_mask\t").append(formatMask(permissions.baseMask)).append('\n')
@@ -468,12 +154,24 @@ data class LLWearable(
         append("\t\towner_id\t").append(permissions.ownerId).append('\n')
         append("\t\tlast_owner_id\t").append(permissions.lastOwnerId).append('\n')
         append("\t\tgroup_id\t").append(permissions.groupId).append('\n')
-        append("\t}\n")
+        append("\t}")
+    }
+
+    internal fun formatSaleInfoBlock(): String = buildString {
         append("\tsale_info\t").append(saleInfo.version).append('\n')
         append("\t{\n")
         append("\t\tsale_type\t").append(saleInfo.saleType.ifBlank { "not" }).append('\n')
         append("\t\tsale_price\t").append(saleInfo.salePrice).append('\n')
-        append("\t}\n")
+        append("\t}")
+    }
+
+    /** Serialize to canonical `LLWearable version 22` text format (`LLWearable::exportStream`). */
+    fun serialize(): String = buildString(1024) {
+        append("LLWearable version ").append(FORMAT_VERSION).append('\n')
+        append(sanitizeSingleLine(name)).append('\n')
+        append(sanitizeSingleLine(description)).append('\n')
+        append(formatPermissionsBlock()).append('\n')
+        append(formatSaleInfoBlock()).append('\n')
         append("type ").append(typeCode).append('\n')
         append("parameters ").append(parameters.size).append('\n')
         for ((paramId, value) in parameters) {
@@ -485,11 +183,12 @@ data class LLWearable(
         }
     }
 
-    /** Serialize to UTF-8 bytes suitable for `UpdateWearableAgentInventory` / `NewFileAgentInventory` upload. */
+    /** Serialize to UTF-8 bytes suitable for `UpdateWearableAgentInventory` / `UpdateAgentInventory` / `NewFileAgentInventory` upload. */
     fun serializeBytes(): ByteArray = serialize().toByteArray(Charsets.UTF_8)
 
     companion object {
-        const val FORMAT_VERSION = 22
+        const val FORMAT_VERSION: Int = 22
+        const val MIN_SUPPORTED_VERSION: Int = 16
         private const val HEADER_PREFIX = "LLWearable version "
 
         /** Build a default wearable populated with curated default sliders for [wearableType]. */
@@ -508,7 +207,7 @@ data class LLWearable(
                 } else {
                     spec.defaultNormalized
                 }
-                params[spec.id] = spec.valueMin + normalized * (spec.valueMax - spec.valueMin)
+                params[spec.wearableParamId] = VisualParams.normalizedToWearableFloat(spec, normalized)
             }
             return LLWearable(
                 version = FORMAT_VERSION,
@@ -526,7 +225,7 @@ data class LLWearable(
             )
         }
 
-        /** Parse an `LLWearable` asset from raw UTF-8/ASCII bytes (stripping optional UTF-8 BOM or trailing NUL). */
+        /** Parse an `LLWearable` asset from raw UTF-8/ASCII bytes (stripping optional UTF-8 BOM and trailing NUL bytes). */
         fun parse(bytes: ByteArray): LLWearable {
             if (bytes.isEmpty()) {
                 throw IllegalArgumentException("Wearable asset payload is empty.")
@@ -546,9 +245,10 @@ data class LLWearable(
             return parse(String(bytes, start, end - start, Charsets.UTF_8))
         }
 
-        /** Parse an `LLWearable` version 18..22 asset text. */
+        /** Parse an `LLWearable` version 16..22 asset text. */
         fun parse(text: String): LLWearable {
-            val lines = text.replace("\r\n", "\n").replace('\r', '\n').split('\n')
+            val cleaned = text.removePrefix("\uFEFF").trimEnd('\u0000')
+            val lines = cleaned.replace("\r\n", "\n").replace('\r', '\n').split('\n')
             var idx = 0
             while (idx < lines.size && lines[idx].isBlank()) idx++
             if (idx >= lines.size) {
@@ -560,19 +260,20 @@ data class LLWearable(
             }
             val version = headerLine.removePrefix(HEADER_PREFIX).trim().toIntOrNull()
                 ?: throw IllegalArgumentException("Invalid LLWearable version in header: '$headerLine'")
+            if (version !in MIN_SUPPORTED_VERSION..FORMAT_VERSION) {
+                throw IllegalArgumentException("Unsupported LLWearable version: $version")
+            }
             idx++
 
-            val name = if (idx < lines.size && !lines[idx].trim().startsWith("permissions")) {
+            val name = if (idx < lines.size && !isSectionHeader(lines[idx])) {
                 lines[idx++].trimEnd()
             } else {
                 ""
             }
 
-            // Optional description line before the blank separator / `permissions` block.
-            val description = if (idx < lines.size && !lines[idx].trim().startsWith("permissions")) {
-                val candidate = lines[idx].trimEnd()
-                idx++
-                candidate
+            // Optional description line before the `permissions` block (v22 writes a line even when empty).
+            val description = if (idx < lines.size && !isSectionHeader(lines[idx])) {
+                lines[idx++].trimEnd()
             } else {
                 ""
             }
@@ -643,7 +344,7 @@ data class LLWearable(
                             val tokens = texLine.split(WHITESPACE_REGEX)
                             if (tokens.size >= 2) {
                                 val teIndex = tokens[0].toIntOrNull()
-                                val uuid = runCatching { UUID.fromString(tokens[1]) }.getOrNull()
+                                val uuid = parseUuidOrNull(tokens[1])
                                 if (teIndex != null && uuid != null) {
                                     textures[teIndex] = uuid
                                 }
@@ -669,6 +370,24 @@ data class LLWearable(
 
         private val WHITESPACE_REGEX = Regex("\\s+")
 
+        private fun isSectionHeader(rawLine: String): Boolean {
+            val t = rawLine.trim()
+            return t.startsWith("permissions") ||
+                t.startsWith("sale_info") ||
+                t.startsWith("type ") ||
+                t.startsWith("type\t") ||
+                t.startsWith("parameters") ||
+                t.startsWith("textures")
+        }
+
+        private fun ensureStandardParamArray(base: ByteArray): ByteArray = if (base.size >= VisualParams.STANDARD_PARAM_COUNT) {
+            base.copyOf()
+        } else {
+            VisualParams.defaultParams().also { dst ->
+                base.copyInto(dst, endIndex = minOf(base.size, dst.size))
+            }
+        }
+
         private fun readBracedBlock(lines: List<String>, startIdx: Int): Pair<List<String>, Int> {
             var idx = startIdx
             while (idx < lines.size && lines[idx].trim().isEmpty()) idx++
@@ -686,11 +405,11 @@ data class LLWearable(
         }
 
         private fun parsePermissions(version: Int, blockLines: List<String>): WearablePermissions {
-            var baseMask = 0x7FFFFFFFL
-            var ownerMask = 0x7FFFFFFFL
+            var baseMask = WearablePermissions.PERM_ALL
+            var ownerMask = WearablePermissions.PERM_ALL
             var groupMask = 0L
             var everyoneMask = 0L
-            var nextOwnerMask = 0x00082000L
+            var nextOwnerMask = WearablePermissions.PERM_DEFAULT_NEXT_OWNER
             var creatorId = WearablePermissions.NULL_UUID
             var ownerId = WearablePermissions.NULL_UUID
             var lastOwnerId = WearablePermissions.NULL_UUID
@@ -707,10 +426,10 @@ data class LLWearable(
                     "group_mask" -> rawVal.toLongOrNull(16)?.let { groupMask = it and 0xFFFFFFFFL }
                     "everyone_mask" -> rawVal.toLongOrNull(16)?.let { everyoneMask = it and 0xFFFFFFFFL }
                     "next_owner_mask" -> rawVal.toLongOrNull(16)?.let { nextOwnerMask = it and 0xFFFFFFFFL }
-                    "creator_id" -> runCatching { UUID.fromString(rawVal) }.getOrNull()?.let { creatorId = it }
-                    "owner_id" -> runCatching { UUID.fromString(rawVal) }.getOrNull()?.let { ownerId = it }
-                    "last_owner_id" -> runCatching { UUID.fromString(rawVal) }.getOrNull()?.let { lastOwnerId = it }
-                    "group_id" -> runCatching { UUID.fromString(rawVal) }.getOrNull()?.let { groupId = it }
+                    "creator_id" -> parseUuidOrNull(rawVal)?.let { creatorId = it }
+                    "owner_id" -> parseUuidOrNull(rawVal)?.let { ownerId = it }
+                    "last_owner_id" -> parseUuidOrNull(rawVal)?.let { lastOwnerId = it }
+                    "group_id" -> parseUuidOrNull(rawVal)?.let { groupId = it }
                 }
             }
             return WearablePermissions(
@@ -741,6 +460,12 @@ data class LLWearable(
             return WearableSaleInfo(version = version, saleType = saleType, salePrice = salePrice)
         }
 
+        private fun parseUuidOrNull(raw: String): UUID? = try {
+            UUID.fromString(raw)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+
         private fun formatMask(mask: Long): String = String.format(Locale.US, "%08x", mask and 0xFFFFFFFFL)
 
         private fun formatParamFloat(value: Float): String {
@@ -754,4 +479,155 @@ data class LLWearable(
 
         private fun sanitizeSingleLine(raw: String): String = raw.replace('\r', ' ').replace('\n', ' ')
     }
+}
+
+/**
+ * Deprecated alias for [WearablePermissions]. Kept temporarily for binary/test compatibility.
+ */
+@Deprecated("Use WearablePermissions directly", ReplaceWith("WearablePermissions"))
+data class LLWearablePermissions(
+    val baseMask: Long = PERM_ALL,
+    val ownerMask: Long = PERM_ALL,
+    val groupMask: Long = 0L,
+    val everyoneMask: Long = 0L,
+    val nextOwnerMask: Long = PERM_DEFAULT_NEXT_OWNER,
+    val creatorId: UUID = NULL_UUID,
+    val ownerId: UUID = NULL_UUID,
+    val lastOwnerId: UUID = NULL_UUID,
+    val groupId: UUID = NULL_UUID,
+) {
+    val isModifiable: Boolean
+        get() = (ownerMask and PERM_MODIFY) != 0L && (baseMask and PERM_MODIFY) != 0L
+
+    internal fun toCanonical(): WearablePermissions = WearablePermissions(
+        baseMask = baseMask,
+        ownerMask = ownerMask,
+        groupMask = groupMask,
+        everyoneMask = everyoneMask,
+        nextOwnerMask = nextOwnerMask,
+        creatorId = creatorId,
+        ownerId = ownerId,
+        lastOwnerId = lastOwnerId,
+        groupId = groupId,
+    )
+
+    companion object {
+        val NULL_UUID: UUID = WearablePermissions.NULL_UUID
+        const val PERM_TRANSFER: Long = WearablePermissions.PERM_TRANSFER
+        const val PERM_MODIFY: Long = WearablePermissions.PERM_MODIFY
+        const val PERM_COPY: Long = WearablePermissions.PERM_COPY
+        const val PERM_MOVE: Long = WearablePermissions.PERM_MOVE
+        const val PERM_ALL: Long = WearablePermissions.PERM_ALL
+        const val PERM_DEFAULT_NEXT_OWNER: Long = WearablePermissions.PERM_DEFAULT_NEXT_OWNER
+
+        @Suppress("DEPRECATION")
+        internal fun fromCanonical(p: WearablePermissions): LLWearablePermissions = LLWearablePermissions(
+            baseMask = p.baseMask,
+            ownerMask = p.ownerMask,
+            groupMask = p.groupMask,
+            everyoneMask = p.everyoneMask,
+            nextOwnerMask = p.nextOwnerMask,
+            creatorId = p.creatorId,
+            ownerId = p.ownerId,
+            lastOwnerId = p.lastOwnerId,
+            groupId = p.groupId,
+        )
+    }
+}
+
+/**
+ * Deprecated alias for [WearableSaleInfo]. Kept temporarily for binary/test compatibility.
+ */
+@Deprecated("Use WearableSaleInfo directly", ReplaceWith("WearableSaleInfo"))
+data class LLWearableSaleInfo(
+    val saleType: String = "not",
+    val salePrice: Int = 10,
+) {
+    internal fun toCanonical(): WearableSaleInfo = WearableSaleInfo(
+        saleType = saleType,
+        salePrice = salePrice,
+    )
+
+    companion object {
+        @Suppress("DEPRECATION")
+        internal fun fromCanonical(s: WearableSaleInfo): LLWearableSaleInfo = LLWearableSaleInfo(
+            saleType = s.saleType,
+            salePrice = s.salePrice,
+        )
+    }
+}
+
+/**
+ * Deprecated wrapper over [LLWearable]. Kept temporarily for binary/test compatibility.
+ */
+@Suppress("DEPRECATION")
+@Deprecated("Use LLWearable directly", ReplaceWith("LLWearable"))
+data class LLWearableAsset(
+    val version: Int = LLWearable.FORMAT_VERSION,
+    val name: String = "New Shape",
+    val description: String = "",
+    val wearableType: WearableType = WearableType.SHAPE,
+    val permissions: LLWearablePermissions = LLWearablePermissions(),
+    val saleInfo: LLWearableSaleInfo = LLWearableSaleInfo(),
+    val parameters: Map<Int, Float> = emptyMap(),
+    val textures: Map<Int, UUID> = emptyMap(),
+) {
+    internal fun toCanonical(): LLWearable = LLWearable(
+        version = version,
+        name = name,
+        description = description,
+        permissions = permissions.toCanonical(),
+        saleInfo = saleInfo.toCanonical(),
+        typeCode = wearableType.code,
+        parameters = parameters,
+        textures = textures,
+    )
+
+    companion object {
+        internal fun fromCanonical(wearable: LLWearable): LLWearableAsset {
+            val type = wearable.wearableType
+                ?: throw IllegalArgumentException("Unknown wearable type code: ${wearable.typeCode}")
+            return LLWearableAsset(
+                version = wearable.version,
+                name = wearable.name,
+                description = wearable.description,
+                wearableType = type,
+                permissions = LLWearablePermissions.fromCanonical(wearable.permissions),
+                saleInfo = LLWearableSaleInfo.fromCanonical(wearable.saleInfo),
+                parameters = wearable.parameters,
+                textures = wearable.textures,
+            )
+        }
+    }
+}
+
+/**
+ * Deprecated wrapper delegating all `LLWearable` v22 parsing, serialization, and visual-param
+ * mapping directly to [LLWearable].
+ */
+@Suppress("DEPRECATION")
+@Deprecated("Use LLWearable directly", ReplaceWith("LLWearable"))
+object LLWearableCodec {
+    const val FORMAT_VERSION: Int = LLWearable.FORMAT_VERSION
+    const val MIN_SUPPORTED_VERSION: Int = LLWearable.MIN_SUPPORTED_VERSION
+
+    fun parse(bytes: ByteArray): LLWearableAsset = LLWearableAsset.fromCanonical(LLWearable.parse(bytes))
+
+    fun parse(text: String): LLWearableAsset = LLWearableAsset.fromCanonical(LLWearable.parse(text))
+
+    fun serialize(asset: LLWearableAsset): ByteArray = asset.toCanonical().serializeBytes()
+
+    fun serializeToString(asset: LLWearableAsset): String = asset.toCanonical().serialize()
+
+    fun applyVisualParams(
+        base: LLWearableAsset,
+        visualParams: ByteArray,
+        specs: List<ShapeSliderSpec> = VisualParams.EDITABLE_SLIDERS,
+    ): LLWearableAsset = LLWearableAsset.fromCanonical(base.toCanonical().withVisualParams(visualParams, specs))
+
+    fun extractVisualParams(
+        asset: LLWearableAsset,
+        baseParams: ByteArray = VisualParams.defaultParams(),
+        specs: List<ShapeSliderSpec> = VisualParams.EDITABLE_SLIDERS,
+    ): ByteArray = asset.toCanonical().applyToVisualParams(baseParams, specs)
 }

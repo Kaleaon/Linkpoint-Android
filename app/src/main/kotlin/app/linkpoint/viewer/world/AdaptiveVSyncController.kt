@@ -62,6 +62,7 @@ data class DevicePowerState(
     val osPowerSaveMode: Boolean = false,
     val thermalThrottling: Boolean = false,
     val appBatterySaver: Boolean = false,
+    val inPictureInPicture: Boolean = false,
     val thermalHeadroom: Float? = null,
 ) {
     /** Validated thermal headroom forecast (`>= 0f`, finite), or `null` when unavailable/invalid. */
@@ -88,9 +89,10 @@ data class DevicePowerState(
     val isThermalPreThrottle: Boolean
         get() = thermalTier == ThermalHeadroomTier.PRE_THROTTLE
 
-    /** True when OS/app power saving, thermal pressure, or low unplugged battery warrants 30 FPS eco pacing. */
+    /** True when OS/app power saving, PiP mode, thermal pressure, or low unplugged battery warrants 30 FPS eco pacing. */
     val isPowerConstrained: Boolean
         get() = appBatterySaver ||
+            inPictureInPicture ||
             osPowerSaveMode ||
             isThermalProtectionActive ||
             (!isCharging && batteryPercent in 1..LOW_BATTERY_THRESHOLD_PERCENT)
@@ -195,22 +197,29 @@ class AdaptiveVSyncController(
     ): VSyncDecision {
         val refreshHz = sanitizeRefreshHz(displayRefreshHz)
 
-        // Explicit in-app Battery Saver always caps cleanly to 30 FPS regardless of V-Sync mode.
-        if (power.appBatterySaver) {
-            val ecoDivisor = divisorForTarget(refreshHz, WorldRenderOptimization.BATTERY_SAVER_TARGET_FPS.toFloat())
-            val ecoFps = (refreshHz / ecoDivisor).coerceAtMost(WorldRenderOptimization.BATTERY_SAVER_TARGET_FPS.toFloat())
+        // Picture-in-Picture and explicit in-app Battery Saver both cap cleanly to 30 FPS
+        // regardless of V-Sync mode to keep multitasking battery and thermal draw minimal.
+        if (power.inPictureInPicture || power.appBatterySaver) {
+            val targetCapFps = if (power.inPictureInPicture) {
+                WorldRenderOptimization.PIP_TARGET_FPS.toFloat()
+            } else {
+                WorldRenderOptimization.BATTERY_SAVER_TARGET_FPS.toFloat()
+            }
+            val ecoDivisor = divisorForTarget(refreshHz, targetCapFps)
+            val ecoFps = (refreshHz / ecoDivisor).coerceAtMost(targetCapFps)
+            val badgePrefix = if (power.inPictureInPicture) "PiP" else "Eco"
             return VSyncDecision(
                 mode = mode,
                 displayRefreshHz = refreshHz,
                 vsyncInterval = ecoDivisor,
                 targetFps = ecoFps,
-                surfaceFrameRateHint = WorldRenderOptimization.BATTERY_SAVER_TARGET_FPS.toFloat(),
+                surfaceFrameRateHint = targetCapFps,
                 headRoomRatio = 0.12f,
                 scaleRate = 0.15f,
                 historySize = 12,
                 fixedSourceCompatibility = true,
                 steppedDownForLoad = false,
-                statusBadge = "Eco ${ecoFps.roundToInt()}Hz",
+                statusBadge = "$badgePrefix ${ecoFps.roundToInt()}Hz",
             )
         }
 

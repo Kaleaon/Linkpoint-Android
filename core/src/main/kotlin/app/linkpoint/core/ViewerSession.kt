@@ -4,9 +4,6 @@ import app.linkpoint.core.appearance.AppearanceBakeCoordinator
 import app.linkpoint.core.appearance.AvatarLayerCompositor
 import app.linkpoint.core.appearance.BakedTextureLayer
 import app.linkpoint.core.appearance.LegacyBakeHasher
-import app.linkpoint.core.appearance.ParsedWearableAsset
-import app.linkpoint.core.appearance.WearableAssetParser
-import app.linkpoint.core.appearance.WearableAssetSerializer
 import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.env.EnvironmentSelection
@@ -40,9 +37,6 @@ import app.linkpoint.core.scene.BvhToAnimCompiler
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LLWearable
-import app.linkpoint.core.scene.LLWearableAsset
-import app.linkpoint.core.scene.LLWearableCodec
-import app.linkpoint.core.scene.LLWearablePermissions
 import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
 import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.MediaEntry
@@ -62,6 +56,8 @@ import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WaterPrim
 import app.linkpoint.core.scene.WaterPrimSettings
 import app.linkpoint.core.scene.WaterPrimTracker
+import app.linkpoint.core.scene.WearablePermissions
+import app.linkpoint.core.scene.WearableSaleInfo
 import app.linkpoint.core.scene.parseOverridePayload
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainDecoder
@@ -503,6 +499,7 @@ class ViewerSession(
         },
     )
     private val appearanceBakeJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
+    private val legacyBakeMutex = kotlinx.coroutines.sync.Mutex()
     private val cachedTextureSerial = AtomicInteger(1)
     private val cachedTextureWaits = ConcurrentHashMap<Int, CompletableDeferred<Incoming.AgentCachedTextureResponse>>()
     private val lastBakedTextures = ConcurrentHashMap<Int, UUID>()
@@ -8355,17 +8352,20 @@ class ViewerSession(
             return
         }
         val nextJob = scope.launch(Dispatchers.Default) {
-            _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
-            try {
-                performLegacyBake(forcedRebakeIndices)
-                _appearanceSyncState.value = AppearanceSyncState.Succeeded("Appearance synced to grid")
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _appearanceSyncState.value = AppearanceSyncState.Failed(
-                    message = e.message?.takeIf { it.isNotBlank() } ?: "Appearance bake failed.",
-                    retryable = true,
-                )
+            legacyBakeMutex.withLock {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
+                try {
+                    performLegacyBake(forcedRebakeIndices)
+                    _appearanceSyncState.value = AppearanceSyncState.Succeeded("Appearance synced to grid")
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _appearanceSyncState.value = AppearanceSyncState.Failed(
+                        message = e.message?.takeIf { it.isNotBlank() } ?: "Appearance bake failed.",
+                        retryable = true,
+                    )
+                }
             }
         }
         appearanceBakeJob.getAndSet(nextJob)?.cancel()
@@ -8414,7 +8414,7 @@ class ViewerSession(
         }
 
         val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
-        val parsedWearablesByAsset = HashMap<UUID, app.linkpoint.core.appearance.ParsedWearableAsset?>()
+        val parsedWearablesByAsset = HashMap<UUID, LLWearable?>()
         val hasSkirt = !wearablesSnapshot[WearableType.SKIRT].isNullOrEmpty() ||
             hasValidTextureForLayer(BakedTextureLayer.SKIRT, WearableType.UNIVERSAL, wearablesSnapshot, parsedWearablesByAsset, viewerAssetCap)
         val resolvedBaked = LinkedHashMap<Int, UUID>()
@@ -8502,7 +8502,7 @@ class ViewerSession(
         layer: BakedTextureLayer,
         wearableType: WearableType,
         wearables: Map<WearableType, List<WornWearable>>,
-        parsedCache: MutableMap<UUID, app.linkpoint.core.appearance.ParsedWearableAsset?>,
+        parsedCache: MutableMap<UUID, LLWearable?>,
         viewerAssetCap: String?,
     ): Boolean {
         val wornList = wearables[wearableType].orEmpty()
@@ -8529,7 +8529,7 @@ class ViewerSession(
     private suspend fun collectWearableLayerInputs(
         layer: BakedTextureLayer,
         wearables: Map<WearableType, List<WornWearable>>,
-        parsedCache: MutableMap<UUID, app.linkpoint.core.appearance.ParsedWearableAsset?>,
+        parsedCache: MutableMap<UUID, LLWearable?>,
     ): List<AvatarLayerCompositor.LayerInput> {
         val inputs = ArrayList<AvatarLayerCompositor.LayerInput>()
         val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
@@ -8566,13 +8566,13 @@ class ViewerSession(
     private suspend fun fetchWearableAsset(
         worn: WornWearable,
         viewerAssetCap: String?,
-    ): app.linkpoint.core.appearance.ParsedWearableAsset? {
+    ): LLWearable? {
         if (worn.assetId == Messages.NULL_UUID) return null
         val cachedBytes = withContext(Dispatchers.IO) {
             assetDiskCache?.get(wearableAssetCacheKey(worn.wearableType, worn.assetId))
         }
         if (cachedBytes != null && cachedBytes.isNotEmpty()) {
-            WearableAssetParser.parse(cachedBytes)?.let { return it }
+            runCatching { LLWearable.parse(cachedBytes) }.getOrNull()?.let { return it }
         }
         if (viewerAssetCap == null) return null
         val paramName = if (worn.wearableType.isBodyPart) "bodypart_id" else "clothing_id"
@@ -8582,7 +8582,7 @@ class ViewerSession(
             http.get(url, mapOf("Accept" to "application/octet-stream"), 15_000)
         }.getOrNull() ?: return null
         if (!resp.ok || resp.body.isEmpty()) return null
-        return WearableAssetParser.parse(resp.body)
+        return runCatching { LLWearable.parse(resp.body) }.getOrNull()
     }
 
     private suspend fun fetchRawTextureBytes(textureCap: String, textureId: UUID): ByteArray? {
@@ -8884,7 +8884,9 @@ class ViewerSession(
             return OutfitActionResult.Failed(msg)
         }
         if (!wearablesSyncedFromServer) {
-            circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+            if (wearablesRequestSent.compareAndSet(false, true)) {
+                circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+            }
             val msg = "Syncing current wearables from server; try again in a moment"
             _notices.tryEmit(ViewerNotice.Error(msg))
             return OutfitActionResult.Failed(msg)
@@ -9215,7 +9217,9 @@ class ViewerSession(
             return OutfitActionResult.Failed("Outfit folder is empty")
         }
         if (wearableItems.isNotEmpty() && !wearablesSyncedFromServer) {
-            circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+            if (wearablesRequestSent.compareAndSet(false, true)) {
+                circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+            }
             return OutfitActionResult.Failed("Syncing current wearables from server; try again in a moment")
         }
 
@@ -9511,7 +9515,7 @@ class ViewerSession(
         return item.canModify
     }
 
-    private suspend fun fetchWearableAsset(assetId: UUID, isBodyPart: Boolean): ParsedWearableAsset? {
+    private suspend fun fetchWearableAsset(assetId: UUID, isBodyPart: Boolean): LLWearable? {
         val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() } ?: return null
         if (assetId == Messages.NULL_UUID) return null
         val paramName = if (isBodyPart) "bodypart_id" else "clothing_id"
@@ -9525,7 +9529,7 @@ class ViewerSession(
             return null
         }
         if (!resp.ok || resp.body.isEmpty()) return null
-        return WearableAssetParser.parse(resp.body)
+        return runCatching { LLWearable.parse(resp.body) }.getOrNull()
     }
 
     /**
@@ -9601,13 +9605,21 @@ class ViewerSession(
                 baseName
             }.take(63)
 
-            val serializedShape = WearableAssetSerializer.serializeShape(
-                visualParams = visualParams,
+            val baseWearable = existingAsset?.copy(
                 name = targetName,
-                existingAsset = existingAsset,
-                ownerId = agentId,
-                creatorId = if (saveAsNew) agentId else (shapeItem?.creatorId ?: agentId),
+                typeCode = WearableType.SHAPE.code,
+            ) ?: LLWearable(
+                version = LLWearable.FORMAT_VERSION,
+                name = targetName,
+                description = "",
+                permissions = WearablePermissions(
+                    creatorId = if (saveAsNew) agentId else (shapeItem?.creatorId ?: agentId),
+                    ownerId = agentId,
+                ),
+                saleInfo = WearableSaleInfo(),
+                typeCode = WearableType.SHAPE.code,
             )
+            val serializedShape = baseWearable.withVisualParams(visualParams).serializeBytes()
 
             val newFileCap = _capabilities.value["NewFileAgentInventory"]?.takeIf { it.isNotBlank() }
             val inPlaceItem = shapeItem ?: wornShape?.takeUnless { it.itemId == Messages.NULL_UUID }?.let { worn ->
@@ -9784,7 +9796,7 @@ class ViewerSession(
                 sessionId = sessionId,
                 folderId = targetFolder,
                 transactionId = txId,
-                nextOwnerMask = LLWearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+                nextOwnerMask = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
                 assetType = 13,
                 invType = 18,
                 wearableType = WearableType.SHAPE.code,
@@ -9824,9 +9836,9 @@ class ViewerSession(
             flags = WearableType.SHAPE.code,
             creatorId = agentId,
             ownerId = agentId,
-            baseMask = LLWearablePermissions.PERM_ALL,
-            ownerMask = LLWearablePermissions.PERM_ALL,
-            nextOwnerMask = LLWearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+            baseMask = WearablePermissions.PERM_ALL,
+            ownerMask = WearablePermissions.PERM_ALL,
+            nextOwnerMask = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
         )
     }
 
@@ -9944,8 +9956,8 @@ class ViewerSession(
     /** True when a worn shape is present and the owner has modify rights (`PERM_MODIFY`). */
     fun canModifyWornShape(): Boolean {
         val item = wornShapeItem() ?: return false
-        return (item.ownerMask and LLWearablePermissions.PERM_MODIFY) != 0L &&
-            (item.baseMask and LLWearablePermissions.PERM_MODIFY) != 0L
+        return (item.ownerMask and WearablePermissions.PERM_MODIFY) != 0L &&
+            (item.baseMask and WearablePermissions.PERM_MODIFY) != 0L
     }
 
     /** Check RLVa restrictions governing shape edits and replacement. */
@@ -9960,7 +9972,7 @@ class ViewerSession(
      * Fetch and parse the currently worn `WearableType.SHAPE` asset via the region's `ViewerAsset`
      * capability (`?bodypart_id=<assetId>`), returning null when unavailable or unparseable.
      */
-    suspend fun fetchWornShapeAsset(): LLWearableAsset? {
+    suspend fun fetchWornShapeAsset(): LLWearable? {
         val worn = _wornWearables.value[WearableType.SHAPE]?.lastOrNull() ?: return null
         val assetId = worn.assetId.takeUnless { it == Messages.NULL_UUID }
             ?: wornShapeItem()?.assetId?.takeUnless { it == Messages.NULL_UUID }
@@ -9983,7 +9995,7 @@ class ViewerSession(
             r.body
         }
         return try {
-            LLWearableCodec.parse(bytes)
+            LLWearable.parse(bytes)
         } catch (_: Exception) {
             null
         }
@@ -10065,11 +10077,10 @@ class ViewerSession(
             return ShapeSaveResult.NotModifiable("The currently worn shape is no-modify. Use Save As to create an editable copy.")
         }
         return try {
-            val existingAsset = fetchWornShapeAsset() ?: LLWearableAsset(
+            val existingAsset = fetchWornShapeAsset() ?: LLWearable(
                 name = wornItem.name.ifBlank { "Body Shape" },
                 description = wornItem.description,
-                wearableType = WearableType.SHAPE,
-                permissions = LLWearablePermissions(
+                permissions = WearablePermissions(
                     baseMask = wornItem.baseMask,
                     ownerMask = wornItem.ownerMask,
                     groupMask = wornItem.groupMask,
@@ -10080,9 +10091,10 @@ class ViewerSession(
                     lastOwnerId = wornItem.lastOwnerId,
                     groupId = wornItem.groupId,
                 ),
+                typeCode = WearableType.SHAPE.code,
             )
-            val updatedAsset = LLWearableCodec.applyVisualParams(existingAsset, visualParams)
-            val payload = LLWearableCodec.serialize(updatedAsset)
+            val updatedAsset = existingAsset.withVisualParams(visualParams)
+            val payload = updatedAsset.serializeBytes()
             val (newAssetId, usedFallback) = uploadWearableAsset(wornItem, payload)
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put("wearable_$newAssetId", payload)
@@ -10138,26 +10150,26 @@ class ViewerSession(
         return try {
             val previousShapeId = _wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId
             val existingAsset = fetchWornShapeAsset()
-            val baseAsset = LLWearableAsset(
+            val baseAsset = LLWearable(
                 name = cleanName,
                 description = cleanDesc,
-                wearableType = WearableType.SHAPE,
-                permissions = LLWearablePermissions(
-                    baseMask = LLWearablePermissions.PERM_ALL,
-                    ownerMask = LLWearablePermissions.PERM_ALL,
+                permissions = WearablePermissions(
+                    baseMask = WearablePermissions.PERM_ALL,
+                    ownerMask = WearablePermissions.PERM_ALL,
                     groupMask = 0L,
                     everyoneMask = 0L,
-                    nextOwnerMask = LLWearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+                    nextOwnerMask = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
                     creatorId = agentId,
                     ownerId = agentId,
                     lastOwnerId = Messages.NULL_UUID,
                     groupId = Messages.NULL_UUID,
                 ),
+                typeCode = WearableType.SHAPE.code,
                 parameters = existingAsset?.parameters.orEmpty(),
                 textures = existingAsset?.textures.orEmpty(),
             )
-            val updatedAsset = LLWearableCodec.applyVisualParams(baseAsset, visualParams)
-            val payload = LLWearableCodec.serialize(updatedAsset)
+            val updatedAsset = baseAsset.withVisualParams(visualParams)
+            val payload = updatedAsset.serializeBytes()
 
             val beforeIds = _inventory.value.items[targetFolder].orEmpty().map { it.id }.toSet()
             val txId = UUID.randomUUID()
@@ -10167,7 +10179,7 @@ class ViewerSession(
                     sessionId = sessionId,
                     folderId = targetFolder,
                     transactionId = txId,
-                    nextOwnerMask = LLWearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+                    nextOwnerMask = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
                     assetType = 13,
                     invType = 18,
                     wearableType = WearableType.SHAPE.code,
@@ -10207,9 +10219,9 @@ class ViewerSession(
                 flags = WearableType.SHAPE.code,
                 creatorId = agentId,
                 ownerId = agentId,
-                baseMask = LLWearablePermissions.PERM_ALL,
-                ownerMask = LLWearablePermissions.PERM_ALL,
-                nextOwnerMask = LLWearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+                baseMask = WearablePermissions.PERM_ALL,
+                ownerMask = WearablePermissions.PERM_ALL,
+                nextOwnerMask = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
             ).also { fallback ->
                 _inventory.update { st ->
                     val cur = st.items[targetFolder].orEmpty()
@@ -16120,29 +16132,15 @@ class ViewerSession(
     fun teleportToAvatar(targetId: UUID): Boolean {
         requireConnected()
         if (targetId == agentId) return false
-        val sceneObj = scene.findByFullId(targetId)
-        val coarseAv = _nearby.value.firstOrNull { it.id == targetId }
-        val tx: Float
-        val ty: Float
-        val tz: Float
-        when {
-            sceneObj != null -> {
-                tx = sceneObj.position.x
-                ty = sceneObj.position.y
-                tz = sceneObj.position.z
-            }
-
-            coarseAv != null -> {
-                tx = coarseAv.x.toFloat()
-                ty = coarseAv.y.toFloat()
-                tz = coarseAv.z.toFloat().coerceAtLeast(_agentPosition.value?.z ?: 25f)
-            }
-
-            else -> {
-                _notices.tryEmit(ViewerNotice.Error("Resident is not in the current region"))
-                return false
-            }
+        val targetPos = resolveAvatarWorldPosition(targetId)
+        if (targetPos == null) {
+            _notices.tryEmit(ViewerNotice.Error("Resident is not in the current region"))
+            return false
         }
+        val coarseAv = _nearby.value.firstOrNull { it.id == targetId }
+        val tx = targetPos.x
+        val ty = targetPos.y
+        val tz = targetPos.z
         val myPos = _agentPosition.value
         val mx = myPos?.x ?: 128f
         val my = myPos?.y ?: 128f
@@ -16304,9 +16302,8 @@ class ViewerSession(
     fun startFollowAvatar(targetId: UUID, targetName: String? = null, stopDistanceMeters: Float = 2.5f): Boolean {
         requireConnected()
         if (targetId == agentId) return false
-        val sceneObj = scene.findByFullId(targetId)
         val coarseAv = _nearby.value.firstOrNull { it.id == targetId }
-        if (sceneObj == null && coarseAv == null) {
+        if (resolveAvatarWorldPosition(targetId) == null) {
             _notices.tryEmit(ViewerNotice.Error("Resident is not nearby to follow"))
             return false
         }
@@ -16381,34 +16378,28 @@ class ViewerSession(
         }
     }
 
-    private fun computeDistanceToAvatar(targetId: UUID): Float? {
+    /**
+     * Resolve [targetId]'s region-space world position by composing its [scene] parent chain
+     * (`scene.worldTransform(sceneObj)?.first`), falling back to `_nearby` coarse radar
+     * coordinates when the scene object or its parent chain is unavailable.
+     */
+    internal fun resolveAvatarWorldPosition(targetId: UUID): Vec3? {
+        val sceneObj = scene.findByFullId(targetId)
+        val scenePos = sceneObj?.let { scene.worldTransform(it)?.first }
+        if (scenePos != null) return scenePos
+        val coarseAv = _nearby.value.firstOrNull { it.id == targetId } ?: return null
+        return Vec3(coarseAv.x.toFloat(), coarseAv.y.toFloat(), coarseAv.z.toFloat())
+    }
+
+    internal fun computeDistanceToAvatar(targetId: UUID): Float? {
         val myPos = _agentPosition.value
         val mx = myPos?.x ?: 128f
         val my = myPos?.y ?: 128f
         val mz = myPos?.z ?: 30f
-        val sceneObj = scene.findByFullId(targetId)
-        val coarseAv = _nearby.value.firstOrNull { it.id == targetId }
-        val tx: Float
-        val ty: Float
-        val tz: Float
-        when {
-            sceneObj != null -> {
-                tx = sceneObj.position.x
-                ty = sceneObj.position.y
-                tz = sceneObj.position.z
-            }
-
-            coarseAv != null -> {
-                tx = coarseAv.x.toFloat()
-                ty = coarseAv.y.toFloat()
-                tz = coarseAv.z.toFloat()
-            }
-
-            else -> return null
-        }
-        val dx = tx - mx
-        val dy = ty - my
-        val dz = tz - mz
+        val targetPos = resolveAvatarWorldPosition(targetId) ?: return null
+        val dx = targetPos.x - mx
+        val dy = targetPos.y - my
+        val dz = targetPos.z - mz
         return kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
     }
 
@@ -16450,26 +16441,14 @@ class ViewerSession(
             }
 
             is AutoPilotState.Following -> {
-                val sceneObj = scene.findByFullId(ap.targetId)
-                val coarseAv = _nearby.value.firstOrNull { it.id == ap.targetId }
-                when {
-                    sceneObj != null -> {
-                        tx = sceneObj.position.x
-                        ty = sceneObj.position.y
-                        tz = sceneObj.position.z
-                    }
-
-                    coarseAv != null -> {
-                        tx = coarseAv.x.toFloat()
-                        ty = coarseAv.y.toFloat()
-                        tz = coarseAv.z.toFloat()
-                    }
-
-                    else -> {
-                        stopAutoPilot("${ap.targetName} is no longer nearby")
-                        return
-                    }
+                val targetPos = resolveAvatarWorldPosition(ap.targetId)
+                if (targetPos == null) {
+                    stopAutoPilot("${ap.targetName} is no longer nearby")
+                    return
                 }
+                tx = targetPos.x
+                ty = targetPos.y
+                tz = targetPos.z
             }
         }
 

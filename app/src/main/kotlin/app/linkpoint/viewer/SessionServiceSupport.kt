@@ -114,38 +114,67 @@ class SessionLifecycleTracker(
     private val _visibleActivityCount = MutableStateFlow(initialVisibleCount.coerceAtLeast(0))
     val visibleActivityCount: StateFlow<Int> = _visibleActivityCount.asStateFlow()
 
+    private val _inPictureInPicture = MutableStateFlow(false)
+    val inPictureInPicture: StateFlow<Boolean> = _inPictureInPicture.asStateFlow()
+
     private val _appInForeground = MutableStateFlow(initialVisibleCount > 0)
     val appInForeground: StateFlow<Boolean> = _appInForeground.asStateFlow()
 
     fun onActivityStarted() {
-        val becameForeground = synchronized(lock) {
-            val prev = _visibleActivityCount.value
-            val next = prev + 1
+        val transitionedTo = synchronized(lock) {
+            val prevForeground = _appInForeground.value
+            val next = _visibleActivityCount.value + 1
             _visibleActivityCount.value = next
-            val transitioned = prev == 0 && next > 0
-            if (transitioned) {
-                _appInForeground.value = true
+            val nextForeground = next > 0 || _inPictureInPicture.value
+            if (nextForeground != prevForeground) {
+                _appInForeground.value = nextForeground
+                nextForeground
+            } else {
+                null
             }
-            transitioned
         }
-        if (becameForeground) {
-            onTransition?.invoke(true)
+        if (transitionedTo != null) {
+            onTransition?.invoke(transitionedTo)
         }
     }
 
     fun onActivityStopped() {
-        val becameBackground = synchronized(lock) {
-            val prev = _visibleActivityCount.value
-            val next = (prev - 1).coerceAtLeast(0)
+        val transitionedTo = synchronized(lock) {
+            val prevForeground = _appInForeground.value
+            val next = (_visibleActivityCount.value - 1).coerceAtLeast(0)
             _visibleActivityCount.value = next
-            val transitioned = prev > 0 && next == 0
-            if (transitioned) {
-                _appInForeground.value = false
+            val nextForeground = next > 0 || _inPictureInPicture.value
+            if (nextForeground != prevForeground) {
+                _appInForeground.value = nextForeground
+                nextForeground
+            } else {
+                null
             }
-            transitioned
         }
-        if (becameBackground) {
-            onTransition?.invoke(false)
+        if (transitionedTo != null) {
+            onTransition?.invoke(transitionedTo)
+        }
+    }
+
+    /**
+     * Keeps the session in foreground (skipping `AgentPause`) while a Picture-in-Picture
+     * 3D viewport window is visible, and resumes normal background throttling once PiP closes
+     * and no UI Activity remains started.
+     */
+    fun setPictureInPicture(inPip: Boolean) {
+        val transitionedTo = synchronized(lock) {
+            val prevForeground = _appInForeground.value
+            _inPictureInPicture.value = inPip
+            val nextForeground = _visibleActivityCount.value > 0 || inPip
+            if (nextForeground != prevForeground) {
+                _appInForeground.value = nextForeground
+                nextForeground
+            } else {
+                null
+            }
+        }
+        if (transitionedTo != null) {
+            onTransition?.invoke(transitionedTo)
         }
     }
 

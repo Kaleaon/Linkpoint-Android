@@ -29,6 +29,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -147,6 +148,10 @@ fun ThemedButton(
  * Semantic look-driven text field wrapper replacing raw Material 3 `OutlinedTextField` / `TextField`
  * across screen files. Applies [LocalLinkpointLook] input shape, surface container, and WCAG 2.2 AA
  * border and text colors.
+ *
+ * When [errorMessage] is non-blank, sets `isError`, attaches TalkBack `SemanticsProperties.Error`
+ * via [Modifier.linkpointFieldError], and renders a polite live-region `supportingText` if the
+ * caller did not provide custom [supportingText].
  */
 @Composable
 fun ThemedTextField(
@@ -162,6 +167,7 @@ fun ThemedTextField(
     trailingIcon: (@Composable () -> Unit)? = null,
     supportingText: (@Composable () -> Unit)? = null,
     isError: Boolean = false,
+    errorMessage: String? = null,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
@@ -172,10 +178,23 @@ fun ThemedTextField(
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
+    val effectiveIsError = isError || !errorMessage.isNullOrBlank()
+    val resolvedSupportingText: (@Composable () -> Unit)? =
+        supportingText
+            ?: errorMessage
+                ?.takeIf { it.isNotBlank() }
+                ?.let { message ->
+                    {
+                        Text(
+                            text = message,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
+                    }
+                }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier,
+        modifier = modifier.linkpointFieldError(errorMessage),
         enabled = enabled,
         readOnly = readOnly,
         textStyle = textStyle,
@@ -183,8 +202,8 @@ fun ThemedTextField(
         placeholder = placeholder,
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
-        supportingText = supportingText,
-        isError = isError,
+        supportingText = resolvedSupportingText,
+        isError = effectiveIsError,
         visualTransformation = visualTransformation,
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,

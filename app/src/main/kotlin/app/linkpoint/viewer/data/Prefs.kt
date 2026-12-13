@@ -807,6 +807,11 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("keep_world_scene_in_background", true)
         set(v) = sp.edit { putBoolean("keep_world_scene_in_background", v) }
 
+    /** Opt-in Android Picture-in-Picture mode when leaving the live 3D World viewport (default off). */
+    var pictureInPictureEnabled: Boolean
+        get() = sp.getBoolean("picture_in_picture_enabled", false)
+        set(v) = sp.edit { putBoolean("picture_in_picture_enabled", v) }
+
     /** Show the collapsible Favorites bar below the top header across main viewer tabs. */
     var showFavoritesBar: Boolean
         get() = sp.getBoolean("show_favorites_bar", true)
@@ -928,6 +933,17 @@ class Prefs(private val sp: SharedPreferences) {
     fun saveAoProfile(accountKey: String, profile: app.linkpoint.core.tools.AoProfile) {
         val safe = ChatLogStore.sanitizeKey(accountKey)
         sp.edit { putString("ao_profile_$safe", app.linkpoint.core.tools.AoCodec.encode(profile)) }
+    }
+
+    /** Per-account/grid permanent Asset Blacklist entries (objects, avatars, textures, sounds). */
+    fun loadAssetBlacklist(accountKey: String): List<app.linkpoint.core.scene.AssetBlacklistEntry> {
+        val safe = ChatLogStore.sanitizeKey(accountKey)
+        return app.linkpoint.core.scene.AssetBlacklistCodec.decode(sp.getString("asset_blacklist_v1_$safe", null))
+    }
+
+    fun saveAssetBlacklist(accountKey: String, entries: List<app.linkpoint.core.scene.AssetBlacklistEntry>) {
+        val safe = ChatLogStore.sanitizeKey(accountKey)
+        sp.edit { putString("asset_blacklist_v1_$safe", app.linkpoint.core.scene.AssetBlacklistCodec.encode(entries)) }
     }
 
     /** Saved account metadata list for Linkpoint's one-tap Alt Switcher (passwords stay in SecretStore). */

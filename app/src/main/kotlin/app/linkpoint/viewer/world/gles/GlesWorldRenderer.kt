@@ -27,6 +27,8 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AnimFetcher
+import app.linkpoint.core.scene.AssetBlacklistSnapshot
+import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarBodyMesh
@@ -283,6 +285,16 @@ class GlesWorldRenderer(
             }
         }
 
+    @Volatile override var pictureInPictureMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                displayPowerMonitor.updatePictureInPictureMode(value)
+                vsyncDirty = true
+                lastRenderedFrameNanos = 0L
+            }
+        }
+
     @Volatile override var vsyncMode: VSyncMode = VSyncMode.DEFAULT
         set(value) {
             if (field != value) {
@@ -490,6 +502,16 @@ class GlesWorldRenderer(
         forceSync = true
     }
 
+    @Volatile private var assetBlacklist: AssetBlacklistSnapshot = AssetBlacklistSnapshot.EMPTY
+    private val blacklistVersion = AtomicLong(0L)
+
+    override fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot) {
+        if (assetBlacklist == snapshot) return
+        assetBlacklist = snapshot
+        blacklistVersion.incrementAndGet()
+        forceSync = true
+    }
+
     override fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport? = avatarTracker.complexityReportFor(avatarId)
 
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {
@@ -569,6 +591,7 @@ class GlesWorldRenderer(
                 aspect
             }.coerceAtLeast(0.2f)
         val ray = WorldPicker.centerRay(pose.eye, pose.center, fovDegrees, pickAspect)
+        val blacklist = assetBlacklist
         return WorldPicker.pick(
             ray = ray,
             scene = session.scene,
@@ -576,6 +599,8 @@ class GlesWorldRenderer(
             geometryProvider = ::cpuFacesForPick,
             transformProvider = ::pickTransformForObject,
             isRiggedProvider = ::isRiggedMeshObject,
+            derenderedIds = blacklist.objectAndAvatarIds,
+            selfAvatarId = session.selfId,
         )
     }
 
@@ -829,7 +854,11 @@ class GlesWorldRenderer(
                     predictiveUpgradedMips = tex.upgradedOnGpuCount,
                     batterySaverActive =
                     batterySaverEnabled || displayPowerMonitor.telemetry.value.powerState.osPowerSaveMode,
-                    maxRenderScalePercent = if (batterySaverEnabled) 72 else 100,
+                    maxRenderScalePercent = when {
+                        pictureInPictureMode -> 65
+                        batterySaverEnabled -> 72
+                        else -> 100
+                    },
                     vsyncStatus = decision.statusBadge,
                     targetFps = decision.targetFps.roundToInt(),
                 )
@@ -871,6 +900,10 @@ class GlesWorldRenderer(
             minMeters = session.rlva.minCameraDistanceMeters(),
             maxMeters = session.rlva.maxCameraDistanceMeters(),
         )
+        val seatTransform = selfAv?.takeIf { it.parentId != 0L }
+            ?.let { session.scene.get(it.parentId) }
+            ?.let { session.scene.interpolatedWorldTransform(it, nowNanos) }
+        cameraRig.updateSitFrame(seatTransform?.first, seatTransform?.second)
         val avatarPos = Vec3(targetX, targetY, targetZ)
         val eyeHeight = avatarTracker.eyeOffsetZ(selfAv, session.scene, session.isSeated.value)
         lastAvatarEyeHeight = eyeHeight
@@ -1060,6 +1093,10 @@ class GlesWorldRenderer(
         val sceneVersion = session.scene.structuralVersion
         val camVec = Vec3(camPos[0], camPos[1], camPos[2])
         val keep = HashSet<Long>()
+        val blacklist = assetBlacklist
+        val blVer = blacklistVersion.get()
+        val derenderedIds = blacklist.objectAndAvatarIds
+        val selfUuid = session.selfId
         val culling =
             bgPrepWorker.consumeIfFresh(
                 sceneVersion = sceneVersion,
@@ -1068,6 +1105,7 @@ class GlesWorldRenderer(
                 isMouselook = isMouselook,
                 filter = filter,
                 selfLocalId = selfLocalId,
+                blacklistVersion = blVer,
             ) ?: SharedSceneCuller.collectCandidates(
                 scene = session.scene,
                 camX = camPos[0],
@@ -1080,6 +1118,8 @@ class GlesWorldRenderer(
                 isMouselook = isMouselook,
                 waterHiddenLocalIds = waterHiddenLocalIds,
                 isJellyDolled = avatarTracker::isJellyDolled,
+                derenderedIds = derenderedIds,
+                selfAvatarId = selfUuid,
             )
         val jellySnapshot = HashSet<Long>()
         for (av in session.scene.avatars()) {
@@ -1095,6 +1135,9 @@ class GlesWorldRenderer(
             isMouselook = isMouselook,
             waterHiddenLocalIds = waterHiddenLocalIds,
             isJellyDolledSnapshot = jellySnapshot,
+            derenderedIds = derenderedIds,
+            selfAvatarId = selfUuid,
+            blacklistVersion = blVer,
         )
         val candidates = culling.candidates
         val avatarsCount = culling.avatarsCount
@@ -2072,9 +2115,15 @@ class GlesWorldRenderer(
         val seen = HashSet<Long>()
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         var totalParticles = 0
+        val blacklist = assetBlacklist
+        val derenderedIds = blacklist.objectAndAvatarIds
+        val blacklistedTexIds = blacklist.textureIds
+        val selfUuid = session.selfId
         for (o in session.scene.particleObjects()) {
             val ps = o.particles ?: continue
             if (AvatarTextureSlots.isInvisibleTexture(ps.textureId)) continue
+            if (blacklistedTexIds.isNotEmpty() && ps.textureId in blacklistedTexIds) continue
+            if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(o, session.scene, derenderedIds, selfUuid)) continue
             val wt = session.scene.worldTransform(o) ?: continue
             val dx = wt.first.x - camPos[0]
             val dy = wt.first.y - camPos[1]
@@ -2317,7 +2366,9 @@ class GlesWorldRenderer(
                     cameraFar = CAMERA_FAR,
                 )
             }
-            if (hudPass?.syncAndDraw(lib[GlesShaderProgramId.HUD], visibleHudIds, ::hudTransformFor) == true) {
+            if (!pictureInPictureMode &&
+                hudPass?.syncAndDraw(lib[GlesShaderProgramId.HUD], visibleHudIds, ::hudTransformFor) == true
+            ) {
                 attachedSurface?.invalidateVirtualNodes()
             }
         }
@@ -3161,6 +3212,7 @@ class GlesWorldRenderer(
                     fov,
                     eyeMap.aspect,
                 )
+            val blacklist = assetBlacklist
             val hit =
                 WorldPicker.pick(
                     ray = ray,
@@ -3169,6 +3221,8 @@ class GlesWorldRenderer(
                     geometryProvider = ::cpuFacesForPick,
                     transformProvider = ::pickTransformForObject,
                     isRiggedProvider = ::isRiggedMeshObject,
+                    derenderedIds = blacklist.objectAndAvatarIds,
+                    selfAvatarId = session.selfId,
                 )
             if (hit != null && !destroyed && pickGeneration.get() == gen) {
                 hostView.post { if (!destroyed) onWorldPick?.invoke(hit) }
