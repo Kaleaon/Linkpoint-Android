@@ -3270,6 +3270,8 @@ class GlesWorldRenderer(
                 height = height,
                 viewportOffsetX = 0,
                 viewportWidth = vpWidth,
+                nearPlane = CAMERA_NEAR,
+                farPlane = CAMERA_FAR,
             )
         if (hudNodes.isEmpty()) return sceneNodes
         val combined = ArrayList<VirtualWorldNode>(hudNodes.size + sceneNodes.size)

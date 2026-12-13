@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.world
 
 import android.content.Context
-import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -41,6 +40,7 @@ import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
+import app.linkpoint.viewer.world.shared.VirtualAccessibilityTarget
 import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
 import com.google.android.filament.*
 import java.nio.ByteBuffer
@@ -55,7 +55,6 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlin.math.tan
 
 /** What the 3D view reports about itself, for the overlay and diagnostics. */
 data class WorldStats(
@@ -1840,19 +1839,10 @@ class WorldRenderer(
         stepParticles(dt)
     }
 
-    private data class InteractiveSceneTarget(
-        val obj: SimObject,
-        val worldPos: Vec3,
-        val worldRot: Quat,
-        val distMeters: Float,
-        val label: String,
-        val roleDesc: String,
-    )
-
     @Volatile private var ownLocalId: Long? = null
     private var lastSyncedMouselook: Boolean = false
 
-    @Volatile private var nearbyInteractiveTargets: List<InteractiveSceneTarget> = emptyList()
+    @Volatile private var nearbyInteractiveTargets: List<VirtualAccessibilityTarget> = emptyList()
     private var lastA11yTargetsSyncNs: Long = 0L
 
     /**
@@ -2371,9 +2361,9 @@ class WorldRenderer(
      * interactive/named/scripted root objects from the already-sorted [candidates] list (<= 1 Hz)
      * so 15,000-object scenes never stall TalkBack exploration on the UI thread.
      */
-    private fun selectInteractiveTargets(candidates: List<SceneDrawCandidate>): List<InteractiveSceneTarget> {
-        val prioritized = ArrayList<InteractiveSceneTarget>(MAX_VIRTUAL_SCENE_NODES)
-        val fallbackPrims = ArrayList<InteractiveSceneTarget>(MAX_VIRTUAL_SCENE_NODES)
+    private fun selectInteractiveTargets(candidates: List<SceneDrawCandidate>): List<VirtualAccessibilityTarget> {
+        val prioritized = ArrayList<VirtualAccessibilityTarget>(MAX_VIRTUAL_SCENE_NODES)
+        val fallbackPrims = ArrayList<VirtualAccessibilityTarget>(MAX_VIRTUAL_SCENE_NODES)
         val self = ownLocalId
 
         for (c in candidates) {
@@ -2383,41 +2373,17 @@ class WorldRenderer(
             if (!o.isAvatar && o.parentId != 0L) continue
             if (c.distSq > MAX_A11Y_SCENE_DISTANCE * MAX_A11Y_SCENE_DISTANCE) break
 
-            val dist = sqrt(c.distSq)
-            val knownName = o.fullId?.let { session.knownName(it) }?.trim()?.takeIf { it.isNotEmpty() }
-            val hoverText = o.text?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }?.take(48)
-            val scripted = (o.updateFlags and FLAG_OBJECT_SCRIPTED) != 0L
-
-            if (o.isAvatar) {
-                val avName = knownName ?: hoverText ?: "Resident #${o.localId}"
-                prioritized += InteractiveSceneTarget(
-                    obj = o,
-                    worldPos = c.pos,
-                    worldRot = c.rot,
-                    distMeters = dist,
-                    label = "$avName, Resident, ${"%.1f".format(dist)} meters",
-                    roleDesc = "Resident",
-                )
-            } else {
-                val baseName = knownName ?: hoverText ?: "Object #${o.localId}"
-                val detail = when {
-                    knownName != null && hoverText != null && !knownName.equals(hoverText, ignoreCase = true) -> "$knownName: $hoverText"
-                    else -> baseName
-                }
-                val suffix = if (scripted) "Interactive object" else "Object"
-                val target = InteractiveSceneTarget(
-                    obj = o,
-                    worldPos = c.pos,
-                    worldRot = c.rot,
-                    distMeters = dist,
-                    label = "$detail, $suffix, ${"%.1f".format(dist)} meters",
-                    roleDesc = suffix,
-                )
-                if (scripted || knownName != null || hoverText != null) {
-                    prioritized += target
-                } else if (fallbackPrims.size < MAX_VIRTUAL_SCENE_NODES) {
-                    fallbackPrims += target
-                }
+            val (target, isPrioritized) = SharedSceneDiagnostics.resolveVirtualAccessibilityTarget(
+                session = session,
+                obj = o,
+                worldPos = c.pos,
+                worldRot = c.rot,
+                distMeters = sqrt(c.distSq),
+            )
+            if (isPrioritized) {
+                prioritized += target
+            } else if (fallbackPrims.size < MAX_VIRTUAL_SCENE_NODES) {
+                fallbackPrims += target
             }
             if (prioritized.size >= MAX_VIRTUAL_SCENE_NODES) break
         }
@@ -2432,14 +2398,14 @@ class WorldRenderer(
     }
 
     private fun interactiveTargetsChanged(
-        previous: List<InteractiveSceneTarget>,
-        next: List<InteractiveSceneTarget>,
+        previous: List<VirtualAccessibilityTarget>,
+        next: List<VirtualAccessibilityTarget>,
     ): Boolean {
         if (previous.size != next.size) return true
         for (i in previous.indices) {
             val a = previous[i]
             val b = next[i]
-            if (a.obj.localId != b.obj.localId || a.label != b.label) return true
+            if (a.obj.localId != b.obj.localId || a.label != b.label || a.roleDescription != b.roleDescription) return true
             if (abs(a.worldPos.x - b.worldPos.x) > 0.05f ||
                 abs(a.worldPos.y - b.worldPos.y) > 0.05f ||
                 abs(a.worldPos.z - b.worldPos.z) > 0.05f
@@ -2467,96 +2433,21 @@ class WorldRenderer(
         }
         val vpWidth = if (isStereo) (viewWidth / 2).coerceAtLeast(1) else viewWidth
         val pose = stereoEyes?.first ?: lastCameraPose
-        val fwd = (pose.center - pose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
-        val right = fwd.cross(pose.up).normalized(1e-6f, Vec3(1f, 0f, 0f))
-        val camUp = right.cross(fwd).normalized(1e-6f, Vec3(1f, 0f, 0f))
-        val tanHalfFov = tan(Math.toRadians((fovDegrees * 0.5).coerceIn(5.0, 85.0))).toFloat()
-        val safeAspect = (vpWidth.toFloat() / viewHeight.coerceAtLeast(1)).coerceAtLeast(0.2f)
-        val minTargetPx = minOf(48, vpWidth, viewHeight).coerceAtLeast(1)
-        val cornerSigns = floatArrayOf(-1f, 1f)
-
-        val sceneNodes = ArrayList<VirtualWorldNode>(targets.size)
-        for (t in targets) {
-            val relCenter = t.worldPos - pose.eye
-            val centerDepth = relCenter.dot(fwd)
-            if (centerDepth <= CAMERA_NEAR) continue
-
-            val o = t.obj
-            val half = if (o.isAvatar) {
-                val h = o.scale.z.coerceIn(0.6f, 4.0f)
-                Vec3(0.32f, 0.38f, h * 0.5f)
-            } else {
-                Vec3(
-                    (o.scale.x * 0.5f).coerceAtLeast(0.08f),
-                    (o.scale.y * 0.5f).coerceAtLeast(0.08f),
-                    (o.scale.z * 0.5f).coerceAtLeast(0.08f),
-                )
-            }
-
-            var minPx = Float.MAX_VALUE
-            var maxPx = -Float.MAX_VALUE
-            var minPy = Float.MAX_VALUE
-            var maxPy = -Float.MAX_VALUE
-            var anyInFront = false
-
-            for (sx in cornerSigns) {
-                for (sy in cornerSigns) {
-                    for (sz in cornerSigns) {
-                        val worldCorner = t.worldPos + t.worldRot.rotate(Vec3(sx * half.x, sy * half.y, sz * half.z))
-                        val v = worldCorner - pose.eye
-                        val zCam = v.dot(fwd)
-                        if (zCam <= CAMERA_NEAR) continue
-                        anyInFront = true
-                        val ndcX = v.dot(right) / (zCam * safeAspect * tanHalfFov)
-                        val ndcY = v.dot(camUp) / (zCam * tanHalfFov)
-                        val px = (ndcX + 1f) * 0.5f * vpWidth
-                        val py = (1f - ndcY) * 0.5f * viewHeight
-                        if (px < minPx) minPx = px
-                        if (px > maxPx) maxPx = px
-                        if (py < minPy) minPy = py
-                        if (py > maxPy) maxPy = py
-                    }
-                }
-            }
-
-            if (!anyInFront || maxPx < 0f || minPx > vpWidth.toFloat() || maxPy < 0f || minPy > viewHeight.toFloat()) {
-                continue
-            }
-
-            val centerNdcX = relCenter.dot(right) / (centerDepth * safeAspect * tanHalfFov)
-            val centerNdcY = relCenter.dot(camUp) / (centerDepth * tanHalfFov)
-            if (abs(centerNdcX) > 1.15f || abs(centerNdcY) > 1.15f) continue
-
-            val cx = ((centerNdcX + 1f) * 0.5f * vpWidth).coerceIn(0f, vpWidth.toFloat())
-            val cy = ((1f - centerNdcY) * 0.5f * viewHeight).coerceIn(0f, viewHeight.toFloat())
-            var left = minPx.roundToInt().coerceIn(0, vpWidth - 1)
-            var rightPx = maxPx.roundToInt().coerceIn(left + 1, vpWidth)
-            var top = minPy.roundToInt().coerceIn(0, viewHeight - 1)
-            var bottom = maxPy.roundToInt().coerceIn(top + 1, viewHeight)
-
-            if (rightPx - left < minTargetPx) {
-                val halfSpan = minTargetPx / 2
-                left = (cx.roundToInt() - halfSpan).coerceIn(0, (vpWidth - minTargetPx).coerceAtLeast(0))
-                rightPx = (left + minTargetPx).coerceAtMost(vpWidth)
-            }
-            if (bottom - top < minTargetPx) {
-                val halfSpan = minTargetPx / 2
-                top = (cy.roundToInt() - halfSpan).coerceIn(0, (viewHeight - minTargetPx).coerceAtLeast(0))
-                bottom = (top + minTargetPx).coerceAtMost(viewHeight)
-            }
-
-            sceneNodes += VirtualWorldNode(
-                virtualId = WorldSurfaceView.sceneVirtualId(o.localId),
-                boundsInParent = Rect(left, top, rightPx, bottom),
-                label = t.label,
-                roleDescription = t.roleDesc,
-                isHudPrim = false,
-                localId = o.localId,
-                centerXPx = cx,
-                centerYPx = cy,
-                hitPriority = -t.distMeters,
-            )
-        }
+        val sceneNodes = SharedSceneDiagnostics.buildVirtualAccessibilityNodes(
+            session = session,
+            pose = pose,
+            fovDegrees = fovDegrees,
+            nearPlane = CAMERA_NEAR,
+            farPlane = CAMERA_FAR,
+            selfLocalId = ownLocalId,
+            width = viewWidth,
+            height = viewHeight,
+            maxNodes = MAX_VIRTUAL_SCENE_NODES,
+            viewportOffsetX = 0,
+            viewportWidth = vpWidth,
+            maxDistanceMeters = MAX_A11Y_SCENE_DISTANCE,
+            preselectedTargets = targets,
+        )
 
         if (hudNodes.isEmpty()) return sceneNodes
         val combined = ArrayList<VirtualWorldNode>(hudNodes.size + sceneNodes.size)

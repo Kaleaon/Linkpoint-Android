@@ -132,24 +132,22 @@ internal object GlesSceneDiagnostics {
         waterHiddenLocalIds: Set<Long>,
         meshes: MeshFetcher,
         sculpts: SculptFetcher,
-    ): List<GlesPendingRayTarget> {
-        return SharedSceneDiagnostics.buildDiagnosticRayTargets(
-            session = session,
-            drawn = toDiagnosticRecords(drawn),
-            pose = pose,
-            fov = fov,
-            culler = culler,
-            selfLocalId = selfLocalId,
-            lodFactor = lodFactor,
-            waterHiddenLocalIds = waterHiddenLocalIds,
-            peekResidentTexture = { id ->
-                textures.peekResident(id)?.let { DiagnosticTextureInfo(it.isPreviewMip, it.isFullyTransparent) }
-            },
-            textureFetcher = textureFetcher,
-            meshes = meshes,
-            sculpts = sculpts,
-        ).map { GlesPendingRayTarget(it.entity, it.simObject, it.distanceMeters) }
-    }
+    ): List<GlesPendingRayTarget> = SharedSceneDiagnostics.buildDiagnosticRayTargets(
+        session = session,
+        drawn = toDiagnosticRecords(drawn),
+        pose = pose,
+        fov = fov,
+        culler = culler,
+        selfLocalId = selfLocalId,
+        lodFactor = lodFactor,
+        waterHiddenLocalIds = waterHiddenLocalIds,
+        peekResidentTexture = { id ->
+            textures.peekResident(id)?.let { DiagnosticTextureInfo(it.isPreviewMip, it.isFullyTransparent) }
+        },
+        textureFetcher = textureFetcher,
+        meshes = meshes,
+        sculpts = sculpts,
+    ).map { GlesPendingRayTarget(it.entity, it.simObject, it.distanceMeters) }
 
     fun captureSnapshot(
         session: ViewerSession,
@@ -179,39 +177,37 @@ internal object GlesSceneDiagnostics {
         includeMeshIntegrityCheck: Boolean,
         includeAllRegionObjects: Boolean,
         pipelineTelemetry: app.linkpoint.core.diagnostics.RenderPipelineTelemetry? = null,
-    ): SceneDiagnosticsSnapshot {
-        return SharedSceneDiagnostics.buildSnapshot(
-            session = session,
-            drawn = toDiagnosticRecords(drawn),
-            pose = pose,
-            fov = fov,
-            cameraModeLabel = cameraModeLabel,
-            drawDist = drawDist,
-            culler = culler,
-            filter = filter,
-            selfLocalId = selfLocalId,
-            lodFactor = lodFactor,
-            particlesCount = particlesCount,
-            lightsCount = lightsCount,
-            skyEnabled = skyEnabled,
-            cloudsActive = cloudsActive,
-            starsActive = starsActive,
-            terrainActive = terrainActive,
-            waterActive = waterActive,
-            materialStatuses = materialStatuses,
-            waterHiddenLocalIds = waterHiddenLocalIds,
-            isJellyDolled = avatarTracker::isJellyDolled,
-            peekResidentTexture = { id ->
-                textures.peekResident(id)?.let { DiagnosticTextureInfo(it.isPreviewMip, it.isFullyTransparent) }
-            },
-            textureFetcher = textureFetcher,
-            meshes = meshes,
-            sculpts = sculpts,
-            includeMeshIntegrityCheck = includeMeshIntegrityCheck,
-            includeAllRegionObjects = includeAllRegionObjects,
-            pipelineTelemetry = pipelineTelemetry,
-        )
-    }
+    ): SceneDiagnosticsSnapshot = SharedSceneDiagnostics.buildSnapshot(
+        session = session,
+        drawn = toDiagnosticRecords(drawn),
+        pose = pose,
+        fov = fov,
+        cameraModeLabel = cameraModeLabel,
+        drawDist = drawDist,
+        culler = culler,
+        filter = filter,
+        selfLocalId = selfLocalId,
+        lodFactor = lodFactor,
+        particlesCount = particlesCount,
+        lightsCount = lightsCount,
+        skyEnabled = skyEnabled,
+        cloudsActive = cloudsActive,
+        starsActive = starsActive,
+        terrainActive = terrainActive,
+        waterActive = waterActive,
+        materialStatuses = materialStatuses,
+        waterHiddenLocalIds = waterHiddenLocalIds,
+        isJellyDolled = avatarTracker::isJellyDolled,
+        peekResidentTexture = { id ->
+            textures.peekResident(id)?.let { DiagnosticTextureInfo(it.isPreviewMip, it.isFullyTransparent) }
+        },
+        textureFetcher = textureFetcher,
+        meshes = meshes,
+        sculpts = sculpts,
+        includeMeshIntegrityCheck = includeMeshIntegrityCheck,
+        includeAllRegionObjects = includeAllRegionObjects,
+        pipelineTelemetry = pipelineTelemetry,
+    )
 
     fun projectVirtualWorldNodes(
         session: ViewerSession,
@@ -220,22 +216,24 @@ internal object GlesSceneDiagnostics {
         selfLocalId: Long?,
         width: Int,
         height: Int,
-        maxNodes: Int = 24,
+        maxNodes: Int = SharedSceneDiagnostics.DEFAULT_MAX_VIRTUAL_SCENE_NODES,
         viewportOffsetX: Int = 0,
         viewportWidth: Int = width,
-    ): List<VirtualWorldNode> {
-        return SharedSceneDiagnostics.buildVirtualAccessibilityNodes(
-            session = session,
-            pose = pose,
-            fovDegrees = fovDegrees,
-            nearPlane = 0.1f,
-            farPlane = 512f,
-            selfLocalId = selfLocalId,
-            width = width,
-            height = height,
-            maxNodes = maxNodes,
-            viewportOffsetX = viewportOffsetX,
-            viewportWidth = viewportWidth,
-        )
-    }
+        nearPlane: Float = 0.1f,
+        farPlane: Float = 1000f,
+        maxDistanceMeters: Float = SharedSceneDiagnostics.DEFAULT_MAX_A11Y_SCENE_DISTANCE,
+    ): List<VirtualWorldNode> = SharedSceneDiagnostics.buildVirtualAccessibilityNodes(
+        session = session,
+        pose = pose,
+        fovDegrees = fovDegrees,
+        nearPlane = nearPlane,
+        farPlane = farPlane,
+        selfLocalId = selfLocalId,
+        width = width,
+        height = height,
+        maxNodes = maxNodes,
+        viewportOffsetX = viewportOffsetX,
+        viewportWidth = viewportWidth,
+        maxDistanceMeters = maxDistanceMeters,
+    )
 }
