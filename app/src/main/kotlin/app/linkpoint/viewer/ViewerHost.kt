@@ -755,7 +755,11 @@ class ViewerHost(
     )
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
-    val uiSounds = LocalUiSounds(scope, audioSettings)
+    val uiSounds = LocalUiSounds(
+        scope = scope,
+        settings = audioSettings,
+        cacheDir = File(app.cacheDir, "ui_sounds"),
+    )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
     val notificationPresentation = NotificationPresentationCoordinator(
@@ -1369,6 +1373,9 @@ class ViewerHost(
     val latestWorldStats = MutableStateFlow(WorldStats())
 
     init {
+        val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
+            uiSounds.release()
+        }
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
