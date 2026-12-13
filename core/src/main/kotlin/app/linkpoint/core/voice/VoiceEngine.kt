@@ -104,6 +104,9 @@ interface VoicePeerListener {
     fun onIceConnectionDisconnected() {}
     fun onIceConnectionConnected() {}
     fun onIceConnectionFailed()
+
+    /** Called when platform audio focus suspends or restores local microphone capture. */
+    fun onAudioFocusSuspendedChanged(suspended: Boolean) {}
 }
 
 /** The ordered "SLData" data channel, engine-side. Text frames only. */

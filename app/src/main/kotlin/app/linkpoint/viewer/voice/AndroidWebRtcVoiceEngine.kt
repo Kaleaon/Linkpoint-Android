@@ -13,6 +13,7 @@ import app.linkpoint.core.voice.VoiceException
 import app.linkpoint.core.voice.VoicePeerConnection
 import app.linkpoint.core.voice.VoicePeerListener
 import app.linkpoint.core.voice.VoiceProcessingSettings
+import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
@@ -46,6 +47,7 @@ import kotlin.coroutines.resumeWithException
  */
 class AndroidWebRtcVoiceEngine(
     private val context: Context,
+    private val audioFocusCoordinator: AppAudioFocusCoordinator? = null,
 ) : VoiceEngine {
 
     private val appContext = context.applicationContext
@@ -111,6 +113,7 @@ class AndroidWebRtcVoiceEngine(
             factory = f,
             rtcConfig = rtcConfig,
             processingProvider = { processing },
+            audioFocusCoordinator = audioFocusCoordinator,
             onClosed = { activePeers.remove(peer) },
         )
         activePeers.add(peer)
@@ -161,10 +164,18 @@ private class AndroidPeerConnection(
     private val factory: PeerConnectionFactory,
     rtcConfig: PeerConnection.RTCConfiguration,
     private val processingProvider: () -> VoiceProcessingSettings,
+    private val audioFocusCoordinator: AppAudioFocusCoordinator?,
     private val onClosed: () -> Unit,
 ) : VoicePeerConnection {
 
-    @Volatile override var listener: VoicePeerListener? = null
+    @Volatile
+    override var listener: VoicePeerListener? = null
+        set(value) {
+            field = value
+            if (value != null && focusSuspended) {
+                value.onAudioFocusSuspendedChanged(true)
+            }
+        }
     private val closed = AtomicBoolean(false)
     private val trackLock = Any()
 
@@ -180,14 +191,19 @@ private class AndroidPeerConnection(
         onFocusSuspended = { setFocusSuspended(true) },
         onFocusRestored = { setFocusSuspended(false) },
         onFocusLostPermanently = { setFocusSuspended(true) },
+        coordinator = audioFocusCoordinator,
     )
 
     private fun effectiveMicrophoneEnabled(): Boolean = userMicrophoneEnabled && !focusSuspended
 
     private fun setFocusSuspended(suspended: Boolean) {
+        val changed = focusSuspended != suspended
         focusSuspended = suspended
         synchronized(trackLock) {
             audioTrack?.setEnabled(effectiveMicrophoneEnabled())
+        }
+        if (changed) {
+            listener?.onAudioFocusSuspendedChanged(suspended)
         }
     }
 
@@ -234,7 +250,9 @@ private class AndroidPeerConnection(
         ?: throw VoiceException("WebRTC failed to create PeerConnection")
 
     init {
-        audioFocusController.acquire()
+        if (!audioFocusController.acquire()) {
+            setFocusSuspended(true)
+        }
     }
 
     override fun createDataChannel(label: String): VoiceDataChannel {
@@ -379,7 +397,19 @@ private class AndroidPeerConnection(
     }
 
     override fun setMicrophoneEnabled(enabled: Boolean) {
+        if (closed.get()) return
         userMicrophoneEnabled = enabled
+        if (enabled && (focusSuspended || !audioFocusController.isAcquired)) {
+            val granted = audioFocusController.reacquire()
+            if (granted) {
+                setFocusSuspended(false)
+                return
+            } else {
+                setFocusSuspended(true)
+                listener?.onAudioFocusSuspendedChanged(true)
+                return
+            }
+        }
         synchronized(trackLock) {
             audioTrack?.setEnabled(effectiveMicrophoneEnabled())
         }

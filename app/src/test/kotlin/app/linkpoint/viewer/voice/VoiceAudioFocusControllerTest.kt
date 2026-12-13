@@ -3,12 +3,12 @@ package app.linkpoint.viewer.voice
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class VoiceAudioFocusControllerTest {
 
@@ -20,6 +20,8 @@ class VoiceAudioFocusControllerTest {
         var currentSpeakerphoneOn: Boolean = initialSpeakerphone
         var focusRequestCount: Int = 0
         var focusAbandonCount: Int = 0
+        var lastAbandonExternalLoss: Boolean = false
+        var nextFocusResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var noisyRegistered: Boolean = false
         var scoReceiverRegistered: Boolean = false
         var commListenerRegistered: Boolean = false
@@ -39,18 +41,29 @@ class VoiceAudioFocusControllerTest {
         private var deviceCallback: (() -> Unit)? = null
 
         override fun getMode(): Int = currentMode
-        override fun setMode(mode: Int) { currentMode = mode }
+        override fun setMode(mode: Int) {
+            currentMode = mode
+        }
         override fun isSpeakerphoneOn(): Boolean = currentSpeakerphoneOn
-        override fun setSpeakerphoneOn(on: Boolean) { currentSpeakerphoneOn = on }
+        override fun setSpeakerphoneOn(on: Boolean) {
+            currentSpeakerphoneOn = on
+        }
 
         override fun requestAudioFocus(onFocusChange: (Int) -> Unit): Int {
             focusRequestCount++
-            focusListener = onFocusChange
-            return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            if (nextFocusResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                focusListener = onFocusChange
+            }
+            return nextFocusResult
         }
 
         override fun abandonAudioFocus() {
+            abandonAudioFocus(externalLoss = false)
+        }
+
+        override fun abandonAudioFocus(externalLoss: Boolean) {
             focusAbandonCount++
+            lastAbandonExternalLoss = externalLoss
             focusListener = null
         }
 
@@ -77,9 +90,15 @@ class VoiceAudioFocusControllerTest {
 
         override fun getAvailableOutputDeviceTypes(): List<Int> = availableOutputDevices
         override fun isBluetoothScoAvailableOffCall(): Boolean = scoAvailableOffCall
-        override fun startBluetoothSco() { scoStartedCount++ }
-        override fun stopBluetoothSco() { scoStoppedCount++ }
-        override fun setBluetoothScoOn(on: Boolean) { currentBluetoothScoOn = on }
+        override fun startBluetoothSco() {
+            scoStartedCount++
+        }
+        override fun stopBluetoothSco() {
+            scoStoppedCount++
+        }
+        override fun setBluetoothScoOn(on: Boolean) {
+            currentBluetoothScoOn = on
+        }
 
         override fun registerAudioDeviceCallback(onDevicesChanged: () -> Unit) {
             deviceCallbackRegistered = true
@@ -111,10 +130,18 @@ class VoiceAudioFocusControllerTest {
             scoListener = null
         }
 
-        fun dispatchFocusChange(change: Int) { focusListener?.invoke(change) }
-        fun dispatchNoisy() { noisyListener?.invoke() }
-        fun dispatchScoState(state: Int) { scoListener?.invoke(state) }
-        fun dispatchDevicesChanged() { deviceCallback?.invoke() }
+        fun dispatchFocusChange(change: Int) {
+            focusListener?.invoke(change)
+        }
+        fun dispatchNoisy() {
+            noisyListener?.invoke()
+        }
+        fun dispatchScoState(state: Int) {
+            scoListener?.invoke(state)
+        }
+        fun dispatchDevicesChanged() {
+            deviceCallback?.invoke()
+        }
     }
 
     @Test
@@ -167,8 +194,14 @@ class VoiceAudioFocusControllerTest {
         val controller = VoiceAudioFocusController(
             bridge = bridge,
             sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
-            onFocusSuspended = { focusSuspended = true; syncMic() },
-            onFocusRestored = { focusSuspended = false; syncMic() },
+            onFocusSuspended = {
+                focusSuspended = true
+                syncMic()
+            },
+            onFocusRestored = {
+                focusSuspended = false
+                syncMic()
+            },
         )
         controller.acquire()
 
@@ -305,6 +338,110 @@ class VoiceAudioFocusControllerTest {
         controller.release()
         assertFalse(bridge.scoReceiverRegistered)
         assertTrue(bridge.currentSpeakerphoneOn) // restored prior speakerphone state
+    }
+
+    @Test
+    fun api31ClearsCommunicationDeviceWhenNoPreferredDeviceExists() {
+        val bridge = FakeAudioBridge().apply {
+            availableCommDevices = listOf(AudioDeviceInfo.TYPE_WIRED_HEADSET)
+        }
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.S,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+        )
+        controller.acquire()
+        assertEquals(AudioDeviceInfo.TYPE_WIRED_HEADSET, bridge.selectedCommDeviceType)
+        assertEquals(0, bridge.clearCommDeviceCount)
+
+        // Headset disconnects on an earpiece-less tablet (only speaker remains).
+        bridge.availableCommDevices = listOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        bridge.dispatchDevicesChanged()
+        assertEquals(1, bridge.clearCommDeviceCount)
+        assertNull(bridge.selectedCommDeviceType)
+        assertNull(controller.activeCommunicationDeviceType)
+
+        controller.release()
+    }
+
+    @Test
+    @Suppress("DEPRECATION") // Exercises API 26-30 legacy SCO_AUDIO_STATE_DISCONNECTED reset path.
+    fun api26To30ScoDisconnectResetsScoRequestedSoReconnectRestartsSco() {
+        val bridge = FakeAudioBridge().apply {
+            availableOutputDevices = listOf(
+                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            )
+        }
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.Q, // API 29
+            onFocusSuspended = {},
+            onFocusRestored = {},
+        )
+        controller.acquire()
+        assertEquals(1, bridge.scoStartedCount)
+
+        // SCO disconnects via broadcast (e.g. headset dropped SCO link).
+        bridge.dispatchScoState(AudioManager.SCO_AUDIO_STATE_DISCONNECTED)
+        assertFalse(bridge.currentBluetoothScoOn)
+        assertFalse(bridge.currentSpeakerphoneOn)
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, controller.activeCommunicationDeviceType)
+
+        // Headset reconnects and audio devices change -> startBluetoothSco() MUST be called again.
+        bridge.availableOutputDevices = listOf(
+            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+        )
+        bridge.dispatchDevicesChanged()
+        assertEquals(2, bridge.scoStartedCount)
+        assertTrue(bridge.currentBluetoothScoOn)
+        assertEquals(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, controller.activeCommunicationDeviceType)
+
+        controller.release()
+    }
+
+    @Test
+    fun permanentFocusLossCanBeReacquiredAndRestoresModeAndRouting() {
+        val bridge = FakeAudioBridge(initialMode = AudioManager.MODE_NORMAL).apply {
+            availableCommDevices = listOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+        }
+        var permanentLossCount = 0
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+            onFocusLostPermanently = { permanentLossCount++ },
+        )
+        assertTrue(controller.acquire())
+
+        // External app triggers permanent AUDIOFOCUS_LOSS.
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        assertEquals(1, permanentLossCount)
+        assertTrue(controller.isFocusMuted)
+        assertFalse(controller.isAcquired)
+        assertTrue(bridge.lastAbandonExternalLoss)
+        assertEquals(AudioManager.MODE_NORMAL, bridge.currentMode)
+
+        // If Android denies focus during another active exclusive call, reacquire returns false.
+        bridge.nextFocusResult = AudioManager.AUDIOFOCUS_REQUEST_FAILED
+        assertFalse(controller.reacquire())
+        assertFalse(controller.isAcquired)
+        assertTrue(controller.isFocusMuted)
+
+        // Once Android grants focus again, reacquire restores mode, receivers, and routing.
+        bridge.nextFocusResult = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        assertTrue(controller.reacquire())
+        assertTrue(controller.isAcquired)
+        assertFalse(controller.isFocusMuted)
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, bridge.currentMode)
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, bridge.selectedCommDeviceType)
+        assertTrue(bridge.noisyRegistered)
+
+        controller.release()
+        assertFalse(bridge.lastAbandonExternalLoss)
     }
 
     @Test

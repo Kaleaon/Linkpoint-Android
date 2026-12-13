@@ -49,6 +49,10 @@ class VoiceControllerBehaviorTest {
         val channel = FakeDataChannel()
 
         @Volatile var micEnabled: Boolean? = null
+
+        @Volatile var focusSuspended: Boolean = false
+
+        @Volatile var reacquireSucceeds: Boolean = true
         var closed = false
         override fun createDataChannel(label: String): VoiceDataChannel = channel
         override fun addMicrophoneTrack(): Boolean = true
@@ -57,7 +61,25 @@ class VoiceControllerBehaviorTest {
         override fun updateIceServers(iceServers: List<IceServerConfig>) = Unit
         override suspend fun setRemoteDescription(sdp: String) = Unit
         override fun setMicrophoneEnabled(enabled: Boolean) {
+            if (enabled && focusSuspended) {
+                if (reacquireSucceeds) {
+                    focusSuspended = false
+                    listener?.onAudioFocusSuspendedChanged(false)
+                    micEnabled = true
+                } else {
+                    micEnabled = false
+                    listener?.onAudioFocusSuspendedChanged(true)
+                }
+                return
+            }
             micEnabled = enabled
+        }
+        fun simulateFocusSuspended(suspended: Boolean) {
+            focusSuspended = suspended
+            if (suspended) {
+                micEnabled = false
+            }
+            listener?.onAudioFocusSuspendedChanged(suspended)
         }
         override fun close() {
             closed = true
@@ -295,6 +317,109 @@ class VoiceControllerBehaviorTest {
             assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
             assertTrue(controller.isSpatialChannel.value)
             assertTrue(provisionBodies.last().contains("local"))
+        } finally {
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun externalFocusLossSyncsMuteAndAllowsOneTapAndPttRecovery() = runBlocking {
+        val sc = newScope()
+        try {
+            val engine = FakeEngine()
+            val controller = VoiceController(fakeHttp(), sc) { caps }.also { it.engine = engine }
+            controller.joinLocal()
+            val peer = engine.peers.last()
+
+            // Initially unmuted in open-mic mode.
+            assertFalse(controller.microphoneMuted.value)
+            assertFalse(controller.audioFocusSuspended.value)
+            assertEquals(true, peer.micEnabled)
+
+            // External AUDIOFOCUS_LOSS suspends mic -> UI mute state reflects suspended mic.
+            peer.simulateFocusSuspended(true)
+            waitUntil { controller.audioFocusSuspended.value && controller.microphoneMuted.value }
+            assertTrue(controller.audioFocusSuspended.value)
+            assertTrue(controller.microphoneMuted.value)
+            assertEquals(false, peer.micEnabled)
+
+            // If Android denies focus re-acquisition, UI stays muted.
+            peer.reacquireSucceeds = false
+            controller.setMicrophoneMuted(false)
+            assertTrue(controller.audioFocusSuspended.value)
+            assertTrue(controller.microphoneMuted.value)
+            assertEquals(false, peer.micEnabled)
+
+            // Once Android grants focus, tapping unmute recovers mic without rejoining.
+            peer.reacquireSucceeds = true
+            controller.setMicrophoneMuted(false)
+            waitUntil { !controller.audioFocusSuspended.value && !controller.microphoneMuted.value }
+            assertFalse(controller.audioFocusSuspended.value)
+            assertFalse(controller.microphoneMuted.value)
+            assertEquals(true, peer.micEnabled)
+
+            // In PTT mode, external focus loss clears pttActive and pressing PTT recovers focus.
+            controller.setPttEnabled(true)
+            controller.setUserPttState(true)
+            assertTrue(controller.pttActive.value)
+            assertFalse(controller.microphoneMuted.value)
+
+            peer.simulateFocusSuspended(true)
+            waitUntil { controller.audioFocusSuspended.value && !controller.pttActive.value && controller.microphoneMuted.value }
+            assertFalse(controller.pttActive.value)
+            assertTrue(controller.microphoneMuted.value)
+
+            controller.setUserPttState(true)
+            waitUntil { !controller.audioFocusSuspended.value && controller.pttActive.value && !controller.microphoneMuted.value }
+            assertTrue(controller.pttActive.value)
+            assertFalse(controller.microphoneMuted.value)
+            assertEquals(true, peer.micEnabled)
+        } finally {
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun focusRestoreNeverUnmutesManuallyMutedOrModeratorMutedUser() = runBlocking {
+        val sc = newScope()
+        try {
+            val selfId = UUID.fromString("44444444-4444-4444-4444-444444444444")
+            val engine = FakeEngine()
+            val controller = VoiceController(fakeHttp(), sc) { caps }.also {
+                it.engine = engine
+                it.localAgentId = selfId
+            }
+            controller.joinLocal()
+            val peer = engine.peers.last()
+            peer.channel.open()
+            peer.channel.incoming("""{"$selfId":{"j":{"p":true}}}""")
+            waitUntil { selfId in controller.participants.value }
+
+            // User manually mutes mic.
+            controller.setMicrophoneMuted(true)
+            assertTrue(controller.microphoneMuted.value)
+            assertEquals(false, peer.micEnabled)
+
+            // Transient focus loss + gain must NOT unmute manually muted user.
+            peer.simulateFocusSuspended(true)
+            waitUntil { controller.audioFocusSuspended.value }
+            peer.simulateFocusSuspended(false)
+            waitUntil { !controller.audioFocusSuspended.value }
+            assertTrue(controller.microphoneMuted.value)
+
+            // User unmutes, then moderator mutes user.
+            controller.setMicrophoneMuted(false)
+            assertFalse(controller.microphoneMuted.value)
+            peer.channel.incoming("""{"m":{"$selfId":true}}""")
+            waitUntil { controller.moderatorMuted.value && controller.microphoneMuted.value }
+
+            // Focus loss + gain must NOT unmute moderator-muted user.
+            peer.simulateFocusSuspended(true)
+            waitUntil { controller.audioFocusSuspended.value }
+            peer.simulateFocusSuspended(false)
+            waitUntil { !controller.audioFocusSuspended.value }
+            assertTrue(controller.moderatorMuted.value)
+            assertTrue(controller.microphoneMuted.value)
         } finally {
             sc.cancel()
         }

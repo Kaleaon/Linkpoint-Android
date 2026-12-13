@@ -112,6 +112,7 @@ import app.linkpoint.core.tools.ZhaoAoImportResult
 import app.linkpoint.core.tools.ZhaoAoNotecardParser
 import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
@@ -722,8 +723,11 @@ class ViewerHost(
         session.updateVoiceProcessingSettings(settings)
     }
 
+    /** Centralized Android audio focus arbitration between WebRTC voice and parcel audio streams. */
+    val audioFocusCoordinator = AppAudioFocusCoordinator(app)
+
     /** Native Android WebRTC voice engine wired into `session.voice.engine`. */
-    val voiceEngine = AndroidWebRtcVoiceEngine(app)
+    val voiceEngine = AndroidWebRtcVoiceEngine(app, audioFocusCoordinator)
 
     /** Unified hardware keyboard (SL defaults) + game controller input controller. */
     val worldInput = WorldInputController(InputConfig.parse(prefs.inputConfigRaw))
@@ -740,7 +744,15 @@ class ViewerHost(
     )
 
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
-    val parcelAudio = ParcelAudioPlayer(app, session, prefs, scope, audioSettings, streamingCache)
+    val parcelAudio = ParcelAudioPlayer(
+        context = app,
+        session = session,
+        prefs = prefs,
+        scope = scope,
+        settings = audioSettings,
+        cacheController = streamingCache,
+        audioFocusCoordinator = audioFocusCoordinator,
+    )
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
     val uiSounds = LocalUiSounds(scope, audioSettings)

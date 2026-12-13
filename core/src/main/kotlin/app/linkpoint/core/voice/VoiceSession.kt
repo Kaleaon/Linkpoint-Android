@@ -117,6 +117,11 @@ class VoiceChannelSession(
     /** Alias for [moderatorMuted] reflecting whether a moderator currently has the local user muted. */
     val selfModeratorMuted: StateFlow<Boolean> = _moderatorMuted
 
+    private val _audioFocusSuspended = MutableStateFlow(false)
+
+    /** True while platform audio focus has suspended local microphone capture. */
+    val audioFocusSuspended: StateFlow<Boolean> = _audioFocusSuspended
+
     @Volatile
     var isPrimary: Boolean = true
         private set
@@ -339,6 +344,7 @@ class VoiceChannelSession(
         _hasMicrophoneCapture.value = false
         _listenOnly.value = false
         _moderatorMuted.value = false
+        _audioFocusSuspended.value = false
     }
 
     // ------------------------------------------------------------------
@@ -689,6 +695,10 @@ class VoiceChannelSession(
             scope.launch {
                 handleIceFailure("ICE connection failed")
             }
+        }
+
+        override fun onAudioFocusSuspendedChanged(suspended: Boolean) {
+            _audioFocusSuspended.value = suspended
         }
     }
 
