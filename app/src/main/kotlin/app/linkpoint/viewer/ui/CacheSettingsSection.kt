@@ -366,6 +366,18 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    val limitErrorMessage =
+                        if (inputInvalid) {
+                            stringResource(
+                                if (inputInGb) {
+                                    R.string.settings_cache_limit_error_gb
+                                } else {
+                                    R.string.settings_cache_limit_error_mb
+                                },
+                            )
+                        } else {
+                            null
+                        }
                     ThemedTextField(
                         value = limitInput,
                         onValueChange = { limitInput = it },
@@ -376,13 +388,10 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                         },
                         singleLine = true,
                         isError = inputInvalid,
+                        errorMessage = limitErrorMessage,
                         supportingText = {
                             Text(
-                                if (inputInvalid) {
-                                    if (inputInGb) "Enter 0.25 to 100 GB" else "Enter 256 to 102400 MB"
-                                } else {
-                                    "Range: 256 MB (0.25 GB) – 100 GB (102,400 MB)"
-                                },
+                                limitErrorMessage ?: "Range: 256 MB (0.25 GB) – 100 GB (102,400 MB)",
                             )
                         },
                         keyboardOptions =

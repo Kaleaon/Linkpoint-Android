@@ -499,6 +499,7 @@ class ViewerSession(
         },
     )
     private val appearanceBakeJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
+    private val legacyBakeMutex = kotlinx.coroutines.sync.Mutex()
     private val cachedTextureSerial = AtomicInteger(1)
     private val cachedTextureWaits = ConcurrentHashMap<Int, CompletableDeferred<Incoming.AgentCachedTextureResponse>>()
     private val lastBakedTextures = ConcurrentHashMap<Int, UUID>()
@@ -8351,17 +8352,20 @@ class ViewerSession(
             return
         }
         val nextJob = scope.launch(Dispatchers.Default) {
-            _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
-            try {
-                performLegacyBake(forcedRebakeIndices)
-                _appearanceSyncState.value = AppearanceSyncState.Succeeded("Appearance synced to grid")
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _appearanceSyncState.value = AppearanceSyncState.Failed(
-                    message = e.message?.takeIf { it.isNotBlank() } ?: "Appearance bake failed.",
-                    retryable = true,
-                )
+            legacyBakeMutex.withLock {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
+                try {
+                    performLegacyBake(forcedRebakeIndices)
+                    _appearanceSyncState.value = AppearanceSyncState.Succeeded("Appearance synced to grid")
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _appearanceSyncState.value = AppearanceSyncState.Failed(
+                        message = e.message?.takeIf { it.isNotBlank() } ?: "Appearance bake failed.",
+                        retryable = true,
+                    )
+                }
             }
         }
         appearanceBakeJob.getAndSet(nextJob)?.cancel()
@@ -8880,7 +8884,9 @@ class ViewerSession(
             return OutfitActionResult.Failed(msg)
         }
         if (!wearablesSyncedFromServer) {
-            circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+            if (wearablesRequestSent.compareAndSet(false, true)) {
+                circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+            }
             val msg = "Syncing current wearables from server; try again in a moment"
             _notices.tryEmit(ViewerNotice.Error(msg))
             return OutfitActionResult.Failed(msg)
@@ -9211,7 +9217,9 @@ class ViewerSession(
             return OutfitActionResult.Failed("Outfit folder is empty")
         }
         if (wearableItems.isNotEmpty() && !wearablesSyncedFromServer) {
-            circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+            if (wearablesRequestSent.compareAndSet(false, true)) {
+                circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+            }
             return OutfitActionResult.Failed("Syncing current wearables from server; try again in a moment")
         }
 
@@ -16124,29 +16132,15 @@ class ViewerSession(
     fun teleportToAvatar(targetId: UUID): Boolean {
         requireConnected()
         if (targetId == agentId) return false
-        val sceneObj = scene.findByFullId(targetId)
-        val coarseAv = _nearby.value.firstOrNull { it.id == targetId }
-        val tx: Float
-        val ty: Float
-        val tz: Float
-        when {
-            sceneObj != null -> {
-                tx = sceneObj.position.x
-                ty = sceneObj.position.y
-                tz = sceneObj.position.z
-            }
-
-            coarseAv != null -> {
-                tx = coarseAv.x.toFloat()
-                ty = coarseAv.y.toFloat()
-                tz = coarseAv.z.toFloat().coerceAtLeast(_agentPosition.value?.z ?: 25f)
-            }
-
-            else -> {
-                _notices.tryEmit(ViewerNotice.Error("Resident is not in the current region"))
-                return false
-            }
+        val targetPos = resolveAvatarWorldPosition(targetId)
+        if (targetPos == null) {
+            _notices.tryEmit(ViewerNotice.Error("Resident is not in the current region"))
+            return false
         }
+        val coarseAv = _nearby.value.firstOrNull { it.id == targetId }
+        val tx = targetPos.x
+        val ty = targetPos.y
+        val tz = targetPos.z
         val myPos = _agentPosition.value
         val mx = myPos?.x ?: 128f
         val my = myPos?.y ?: 128f
@@ -16308,9 +16302,8 @@ class ViewerSession(
     fun startFollowAvatar(targetId: UUID, targetName: String? = null, stopDistanceMeters: Float = 2.5f): Boolean {
         requireConnected()
         if (targetId == agentId) return false
-        val sceneObj = scene.findByFullId(targetId)
         val coarseAv = _nearby.value.firstOrNull { it.id == targetId }
-        if (sceneObj == null && coarseAv == null) {
+        if (resolveAvatarWorldPosition(targetId) == null) {
             _notices.tryEmit(ViewerNotice.Error("Resident is not nearby to follow"))
             return false
         }
@@ -16385,34 +16378,28 @@ class ViewerSession(
         }
     }
 
-    private fun computeDistanceToAvatar(targetId: UUID): Float? {
+    /**
+     * Resolve [targetId]'s region-space world position by composing its [scene] parent chain
+     * (`scene.worldTransform(sceneObj)?.first`), falling back to `_nearby` coarse radar
+     * coordinates when the scene object or its parent chain is unavailable.
+     */
+    internal fun resolveAvatarWorldPosition(targetId: UUID): Vec3? {
+        val sceneObj = scene.findByFullId(targetId)
+        val scenePos = sceneObj?.let { scene.worldTransform(it)?.first }
+        if (scenePos != null) return scenePos
+        val coarseAv = _nearby.value.firstOrNull { it.id == targetId } ?: return null
+        return Vec3(coarseAv.x.toFloat(), coarseAv.y.toFloat(), coarseAv.z.toFloat())
+    }
+
+    internal fun computeDistanceToAvatar(targetId: UUID): Float? {
         val myPos = _agentPosition.value
         val mx = myPos?.x ?: 128f
         val my = myPos?.y ?: 128f
         val mz = myPos?.z ?: 30f
-        val sceneObj = scene.findByFullId(targetId)
-        val coarseAv = _nearby.value.firstOrNull { it.id == targetId }
-        val tx: Float
-        val ty: Float
-        val tz: Float
-        when {
-            sceneObj != null -> {
-                tx = sceneObj.position.x
-                ty = sceneObj.position.y
-                tz = sceneObj.position.z
-            }
-
-            coarseAv != null -> {
-                tx = coarseAv.x.toFloat()
-                ty = coarseAv.y.toFloat()
-                tz = coarseAv.z.toFloat()
-            }
-
-            else -> return null
-        }
-        val dx = tx - mx
-        val dy = ty - my
-        val dz = tz - mz
+        val targetPos = resolveAvatarWorldPosition(targetId) ?: return null
+        val dx = targetPos.x - mx
+        val dy = targetPos.y - my
+        val dz = targetPos.z - mz
         return kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
     }
 
@@ -16454,26 +16441,14 @@ class ViewerSession(
             }
 
             is AutoPilotState.Following -> {
-                val sceneObj = scene.findByFullId(ap.targetId)
-                val coarseAv = _nearby.value.firstOrNull { it.id == ap.targetId }
-                when {
-                    sceneObj != null -> {
-                        tx = sceneObj.position.x
-                        ty = sceneObj.position.y
-                        tz = sceneObj.position.z
-                    }
-
-                    coarseAv != null -> {
-                        tx = coarseAv.x.toFloat()
-                        ty = coarseAv.y.toFloat()
-                        tz = coarseAv.z.toFloat()
-                    }
-
-                    else -> {
-                        stopAutoPilot("${ap.targetName} is no longer nearby")
-                        return
-                    }
+                val targetPos = resolveAvatarWorldPosition(ap.targetId)
+                if (targetPos == null) {
+                    stopAutoPilot("${ap.targetName} is no longer nearby")
+                    return
                 }
+                tx = targetPos.x
+                ty = targetPos.y
+                tz = targetPos.z
             }
         }
 

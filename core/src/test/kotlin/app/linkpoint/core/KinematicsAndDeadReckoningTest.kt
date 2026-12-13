@@ -12,14 +12,14 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.Vec4
-import java.util.UUID
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 class KinematicsAndDeadReckoningTest {
 
@@ -156,6 +156,144 @@ class KinematicsAndDeadReckoningTest {
         // Child 101 advances along with moving parent 100 at dt = 0.2s -> 10 + 1 + 2 = 13.0
         val (childPos, _) = store.interpolatedWorldTransform(store.get(101L)!!, nowNs + 200_000_000L)!!
         assertEquals(13f, childPos.x, 0.02f)
+    }
+
+    @Test
+    fun seatedAvatarIgnoresVehicleEchoedLinearVelocityWithoutDoubleExtrapolation() {
+        var nowNs = 10_000_000_000L
+        val store = SceneStore(clockNanos = { nowNs })
+
+        // Moving vehicle root at (100, 50, 25)
+        store.putForTest(
+            SimObject(
+                localId = 200L,
+                fullId = UUID(5, 200),
+                pcode = PCode.PRIM,
+                position = Vec3(100f, 50f, 25f),
+                rotation = Quat.IDENTITY,
+            ),
+        )
+        // Seated avatar at local offset (0, 0, 0.5) on vehicle root 200
+        store.putForTest(
+            SimObject(
+                localId = 201L,
+                fullId = UUID(5, 201),
+                parentId = 200L,
+                pcode = PCode.AVATAR,
+                position = Vec3(0f, 0f, 0.5f),
+                rotation = Quat.IDENTITY,
+            ),
+        )
+
+        val vehicleVel = Vec3(12f, 0f, 0f)
+        val vehicleAcc = Vec3(4f, 0f, 0f)
+        // Both parent and seated avatar receive vehicle-echoed linear kinematics in terse updates.
+        store.process(
+            Received(
+                Msg.ImprovedTerseObjectUpdate,
+                ObjectPackets.terse(
+                    localId = 200L,
+                    pos = Vec3(100f, 50f, 25f),
+                    rot = Quat.IDENTITY,
+                    velocity = vehicleVel,
+                    acceleration = vehicleAcc,
+                ),
+            ),
+        )
+        store.process(
+            Received(
+                Msg.ImprovedTerseObjectUpdate,
+                ObjectPackets.terse(
+                    localId = 201L,
+                    pos = Vec3(0f, 0f, 0.5f),
+                    rot = Quat.IDENTITY,
+                    velocity = vehicleVel,
+                    acceleration = vehicleAcc,
+                    angularVelocity = Vec3(0f, 0f, 1.5f),
+                ),
+            ),
+        )
+
+        // Only the root vehicle should be tracked as an active mover; the seated avatar follows as a descendant.
+        assertEquals(1, store.activeMovingCount())
+        assertEquals(setOf(200L, 201L), store.activeMovingLocalIds(nowNs).toSet())
+
+        // At dt = 0.25s: vehicle x = 100 + 12*0.25 + 0.5*4*0.25^2 = 103.125
+        // Seated avatar must sit at exact parent-composed world position (103.125, 50, 25.5) with zero drift.
+        val t1 = nowNs + 250_000_000L
+        val (parentPos, parentRot) = store.interpolatedWorldTransform(store.get(200L)!!, t1)!!
+        val (avatarPos, avatarRot) = store.interpolatedWorldTransform(store.get(201L)!!, t1)!!
+        assertEquals(103.125f, parentPos.x, 0.02f)
+        assertEquals(parentPos.x, avatarPos.x, 1e-4f)
+        assertEquals(parentPos.y, avatarPos.y, 1e-4f)
+        assertEquals(parentPos.z + 0.5f, avatarPos.z, 1e-4f)
+        assertEquals(1f, abs(avatarRot.dot(parentRot)), 1e-4f)
+    }
+
+    @Test
+    fun childPrimPreservesLocalAngularVelocityWhileFollowingMovingParent() {
+        var nowNs = 20_000_000_000L
+        val store = SceneStore(clockNanos = { nowNs })
+
+        store.putForTest(
+            SimObject(
+                localId = 300L,
+                fullId = UUID(6, 300),
+                pcode = PCode.PRIM,
+                position = Vec3(40f, 20f, 22f),
+                rotation = Quat.IDENTITY,
+            ),
+        )
+        // Spinning wheel/propeller child prim at local offset (1, 0, 0)
+        store.putForTest(
+            SimObject(
+                localId = 301L,
+                fullId = UUID(6, 301),
+                parentId = 300L,
+                pcode = PCode.PRIM,
+                position = Vec3(1f, 0f, 0f),
+                rotation = Quat.IDENTITY,
+            ),
+        )
+
+        val vehicleVel = Vec3(8f, 0f, 0f)
+        val wheelSpin = Vec3(0f, 0f, (PI / 2.0).toFloat())
+        store.process(
+            Received(
+                Msg.ImprovedTerseObjectUpdate,
+                ObjectPackets.terse(
+                    localId = 300L,
+                    pos = Vec3(40f, 20f, 22f),
+                    rot = Quat.IDENTITY,
+                    velocity = vehicleVel,
+                ),
+            ),
+        )
+        store.process(
+            Received(
+                Msg.ImprovedTerseObjectUpdate,
+                ObjectPackets.terse(
+                    localId = 301L,
+                    pos = Vec3(1f, 0f, 0f),
+                    rot = Quat.IDENTITY,
+                    velocity = vehicleVel,
+                    angularVelocity = wheelSpin,
+                ),
+            ),
+        )
+
+        // Both parent (linear) and wheel child (local angular) remain active movers.
+        assertEquals(2, store.activeMovingCount())
+
+        // At dt = 0.25s: parent x = 40 + 8*0.25 = 42.0, wheel x = 43.0 (no double linear extrapolation),
+        // and wheel local yaw = (pi/2) * 0.25 = pi/8.
+        val t1 = nowNs + 250_000_000L
+        val (wheelPos, wheelRot) = store.interpolatedWorldTransform(store.get(301L)!!, t1)!!
+        assertEquals(43f, wheelPos.x, 0.02f)
+        assertEquals(20f, wheelPos.y, 0.02f)
+        assertEquals(22f, wheelPos.z, 0.02f)
+        val expectedRot = Quat.aroundZ((PI / 8.0).toFloat())
+        assertEquals(1f, abs(wheelRot.dot(expectedRot)), 1e-3f)
     }
 
     @Test

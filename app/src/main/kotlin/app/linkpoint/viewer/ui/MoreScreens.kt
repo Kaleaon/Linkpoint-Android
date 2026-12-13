@@ -1099,6 +1099,7 @@ private fun ContactEditor(
             label = { Text(stringResource(R.string.shell_more_username_id_or_address)) },
             singleLine = true,
             isError = error != null,
+            errorMessage = error,
             supportingText = {
                 error?.let {
                     Text(it, modifier = Modifier.linkpointPoliteStatus())
@@ -1984,6 +1985,12 @@ internal fun SettingsScreen(
                                     label = { Text(stringResource(R.string.settings_rlva_trusted_owner_uuid_label)) },
                                     singleLine = true,
                                     isError = rlvaTrustedOwnerInvalid,
+                                    errorMessage =
+                                    if (rlvaTrustedOwnerInvalid) {
+                                        stringResource(R.string.settings_rlva_trusted_owner_invalid)
+                                    } else {
+                                        null
+                                    },
                                     modifier =
                                     Modifier
                                         .weight(1f)
@@ -2012,13 +2019,6 @@ internal fun SettingsScreen(
                                 ) {
                                     Text(stringResource(R.string.settings_rlva_trusted_owner_add))
                                 }
-                            }
-                            if (rlvaTrustedOwnerInvalid) {
-                                Text(
-                                    text = stringResource(R.string.settings_rlva_trusted_owner_invalid),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.error,
-                                )
                             }
                             if (rlvaTrustedOwners.isEmpty()) {
                                 Text(

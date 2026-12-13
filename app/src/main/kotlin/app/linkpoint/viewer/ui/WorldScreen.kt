@@ -628,9 +628,16 @@ fun WorldScreen(
     var showToolsTeleports by remember { mutableStateOf(false) }
     var diagnosticPickMode by remember { mutableStateOf(false) }
     var topHudHeightPx by remember { mutableIntStateOf(0) }
+    var topEndHudWidthPx by remember { mutableIntStateOf(0) }
+    var topBannerHeightPx by remember { mutableIntStateOf(0) }
+    var movementPadHeightPx by remember { mutableIntStateOf(0) }
+    var actionClusterHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val hudTopClearance = computeHudTopClearance(
         measuredTopHudHeight = with(density) { topHudHeightPx.toDp() },
+    )
+    val topStartEndPadding = computeHudTopStartEndPadding(
+        measuredTopEndWidth = with(density) { topEndHudWidthPx.toDp() },
     )
 
     fun currentOverlayState(): WorldHudOverlayState = WorldHudOverlayState(
@@ -1775,7 +1782,10 @@ fun WorldScreen(
                         }
                     },
             ) {
-                val isCompactPhone = maxWidth < 600.dp
+                val isCompactPhone = maxWidth < HUD_COMPACT_PHONE_MAX_WIDTH
+                val isNarrowActionStack = maxWidth < HUD_NARROW_ACTION_STACK_MAX_WIDTH
+                val isCompactMinimap = maxWidth < HUD_COMPACT_MINIMAP_MAX_WIDTH
+                val isCompactChatBar = maxWidth < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
                 val viewportMaxHeight = maxHeight
                 val joystickDiameter = if (isCompactPhone) 112.dp else 136.dp
                 val bottomSlots = WorldHudSlotLayout.resolve(thumbstickPlacement)
@@ -1791,7 +1801,7 @@ fun WorldScreen(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .onSizeChanged { topHudHeightPx = it.height }
-                            .padding(start = 8.dp, top = 8.dp, end = 64.dp),
+                            .padding(start = 8.dp, top = 8.dp, end = topStartEndPadding),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         val secondaryToolActive = activeTool in setOf(
@@ -1943,7 +1953,8 @@ fun WorldScreen(
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(8.dp),
+                        .onSizeChanged { topEndHudWidthPx = it.width }
+                        .padding(top = 8.dp, end = 8.dp, bottom = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -2044,6 +2055,17 @@ fun WorldScreen(
                     autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
                     captureStatusVisible = !zenMode && !captureStatus.isNullOrBlank(),
                 )
+                LaunchedEffect(activeTopBanner) {
+                    if (activeTopBanner == null) {
+                        topBannerHeightPx = 0
+                    }
+                }
+                val minimapTopClearance = computeMinimapTopClearance(
+                    hudTopClearance = hudTopClearance,
+                    measuredBannerHeight = if (activeTopBanner != null) with(density) { topBannerHeightPx.toDp() } else 0.dp,
+                    isCompactPhone = isCompactPhone,
+                    bannerActive = activeTopBanner != null,
+                )
                 if (activeTopBanner != null) {
                     Box(
                         modifier = Modifier
@@ -2054,6 +2076,7 @@ fun WorldScreen(
                                 end = 12.dp,
                             )
                             .widthIn(max = 460.dp)
+                            .onSizeChanged { topBannerHeightPx = it.height }
                             .testTag("world_top_center_banner_slot"),
                         contentAlignment = Alignment.TopCenter,
                     ) {
@@ -2301,6 +2324,12 @@ fun WorldScreen(
 
                 // Slot 4 (Bottom Thumb-Zone): Configurable Movement Pad + opposing compact Cam/Fly cluster
                 // Accessible >= 48dp Movement Pad (mirrored cleanly between BottomStart and BottomEnd via ThumbstickPlacement)
+                LaunchedEffect(zenMode, imeVisible) {
+                    if (zenMode || imeVisible) {
+                        movementPadHeightPx = 0
+                        actionClusterHeightPx = 0
+                    }
+                }
                 if (!zenMode && !imeVisible) {
                     val layout = LocalLinkpointLayout.current
                     WorldMovementPadContainer(
@@ -2314,6 +2343,7 @@ fun WorldScreen(
                             modifier = Modifier
                                 .align(bottomSlots.movementPadAlignment)
                                 .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = hudBottomClearance)
+                                .onSizeChanged { movementPadHeightPx = it.height }
                                 .alpha(padAlpha),
                         ) {
                             if (bottomSlots.autoHideWhenIdle && !movementPadRevealed) {
@@ -2559,7 +2589,8 @@ fun WorldScreen(
                     Column(
                         Modifier
                             .align(bottomSlots.camFlyAlignment)
-                            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = hudBottomClearance),
+                            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = hudBottomClearance)
+                            .onSizeChanged { actionClusterHeightPx = it.height },
                         horizontalAlignment = bottomSlots.camFlyHorizontalAlignment,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -2653,25 +2684,7 @@ fun WorldScreen(
                                     }
                                 }
                             }
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                ThemedChip(
-                                    selected = hudEditLayoutMode,
-                                    onClick = {
-                                        performHaptic(HapticEffect.CHIP_TAP)
-                                        hudEditLayoutMode = !hudEditLayoutMode
-                                    },
-                                    shape = MaterialTheme.shapes.small,
-                                    leadingIcon = {
-                                        Icon(Icons.Filled.OpenWith, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    },
-                                    label = { Text(stringResource(R.string.world_world_adjust_hud)) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("world_hud_adjust_toggle"),
-                                )
+                            val renderHudPanToggle: @Composable () -> Unit = {
                                 FilledTonalIconButton(
                                     onClick = {
                                         performHaptic(HapticEffect.CHIP_TAP)
@@ -2690,6 +2703,8 @@ fun WorldScreen(
                                         contentDescription = stringResource(R.string.world_hud_pan_toggle_cd),
                                     )
                                 }
+                            }
+                            val renderHudScaleDown: @Composable () -> Unit = {
                                 FilledTonalIconButton(
                                     onClick = {
                                         renderer.adjustHudScale(-HUD_SCALE_STEP)
@@ -2705,6 +2720,8 @@ fun WorldScreen(
                                 ) {
                                     Icon(Icons.Filled.Remove, contentDescription = "Decrease HUD scale")
                                 }
+                            }
+                            val renderHudScaleUp: @Composable () -> Unit = {
                                 FilledTonalIconButton(
                                     onClick = {
                                         renderer.adjustHudScale(HUD_SCALE_STEP)
@@ -2720,6 +2737,8 @@ fun WorldScreen(
                                 ) {
                                     Icon(Icons.Filled.Add, contentDescription = "Increase HUD scale")
                                 }
+                            }
+                            val renderHudResetLayout: @Composable () -> Unit = {
                                 FilledTonalIconButton(
                                     onClick = {
                                         renderer.resetHudLayout()
@@ -2734,6 +2753,74 @@ fun WorldScreen(
                                         .testTag("world_hud_reset_layout"),
                                 ) {
                                     Icon(Icons.Filled.CenterFocusWeak, contentDescription = "Reset HUD scale and position")
+                                }
+                            }
+                            if (isNarrowActionStack) {
+                                // On narrow phones (< 430dp), collapse worn-HUD scale/pan buttons behind Adjust HUD until active.
+                                AnimatedVisibility(
+                                    visible = hudEditLayoutMode,
+                                    enter = fadeIn() + expandVertically(),
+                                    exit = fadeOut() + shrinkVertically(),
+                                ) {
+                                    Column(
+                                        horizontalAlignment = bottomSlots.camFlyHorizontalAlignment,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            renderHudPanToggle()
+                                            renderHudResetLayout()
+                                        }
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            renderHudScaleDown()
+                                            renderHudScaleUp()
+                                        }
+                                    }
+                                }
+                                ThemedChip(
+                                    selected = hudEditLayoutMode,
+                                    onClick = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        hudEditLayoutMode = !hudEditLayoutMode
+                                    },
+                                    shape = MaterialTheme.shapes.small,
+                                    leadingIcon = {
+                                        Icon(Icons.Filled.OpenWith, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    },
+                                    label = { Text(stringResource(R.string.world_world_adjust_hud)) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("world_hud_adjust_toggle"),
+                                )
+                            } else {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    ThemedChip(
+                                        selected = hudEditLayoutMode,
+                                        onClick = {
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            hudEditLayoutMode = !hudEditLayoutMode
+                                        },
+                                        shape = MaterialTheme.shapes.small,
+                                        leadingIcon = {
+                                            Icon(Icons.Filled.OpenWith, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        },
+                                        label = { Text(stringResource(R.string.world_world_adjust_hud)) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("world_hud_adjust_toggle"),
+                                    )
+                                    renderHudPanToggle()
+                                    renderHudScaleDown()
+                                    renderHudScaleUp()
+                                    renderHudResetLayout()
                                 }
                             }
                         }
@@ -2780,10 +2867,7 @@ fun WorldScreen(
                             )
                         }
 
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+                        val renderCamChip: @Composable () -> Unit = {
                             ThemedChip(
                                 selected = camControlsExpanded || abs(localHoverHeight) > 0.004f,
                                 onClick = {
@@ -2799,22 +2883,24 @@ fun WorldScreen(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("world_cam_controls_toggle"),
                             )
-                            if (!isSeated && !isFlying) {
-                                ThemedChip(
-                                    selected = false,
-                                    onClick = {
-                                        if (host.session.state.value == ConnectionState.CONNECTED) {
-                                            performHaptic(HapticEffect.CHIP_TAP)
-                                            host.session.sitOnGround()
-                                        }
-                                    },
-                                    shape = MaterialTheme.shapes.small,
-                                    label = { Text(stringResource(R.string.world_world_sit)) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("world_sit_ground_chip"),
-                                )
-                            }
+                        }
+                        val renderSitChip: @Composable () -> Unit = {
+                            ThemedChip(
+                                selected = false,
+                                onClick = {
+                                    if (host.session.state.value == ConnectionState.CONNECTED) {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        host.session.sitOnGround()
+                                    }
+                                },
+                                shape = MaterialTheme.shapes.small,
+                                label = { Text(stringResource(R.string.world_world_sit)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("world_sit_ground_chip"),
+                            )
+                        }
+                        val renderFlyChip: @Composable () -> Unit = {
                             if (!isSeated) {
                                 ThemedChip(
                                     selected = isFlying,
@@ -2841,117 +2927,151 @@ fun WorldScreen(
                                         .testTag("world_fly_chip"),
                                 )
                             }
-                            if (wornHuds.isNotEmpty()) {
-                                Box {
-                                    ThemedChip(
-                                        selected = visibleHudIds.isNotEmpty(),
-                                        onClick = {
-                                            performHaptic(HapticEffect.CHIP_TAP)
-                                            hudMenuOpen = true
-                                        },
-                                        shape = MaterialTheme.shapes.small,
-                                        label = {
-                                            Text(
-                                                if (visibleHudIds.size > 1) "HUD (${visibleHudIds.size})" else "HUD",
-                                            )
-                                        },
+                        }
+                        val renderHudMenuChip: @Composable () -> Unit = {
+                            Box {
+                                ThemedChip(
+                                    selected = visibleHudIds.isNotEmpty(),
+                                    onClick = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        hudMenuOpen = true
+                                    },
+                                    shape = MaterialTheme.shapes.small,
+                                    label = {
+                                        Text(
+                                            if (visibleHudIds.size > 1) "HUD (${visibleHudIds.size})" else "HUD",
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_hud_button"),
+                                )
+                                DropdownMenu(expanded = hudMenuOpen, onDismissRequest = { hudMenuOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.world_hud_show_all)) },
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("world_hud_button"),
+                                            .testTag("world_hud_show_all"),
+                                        onClick = {
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            renderer.showAllHuds()
+                                            visibleHudIds = renderer.visibleHudIds
+                                            displayedHud = renderer.displayedHudId
+                                            hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+                                        },
                                     )
-                                    DropdownMenu(expanded = hudMenuOpen, onDismissRequest = { hudMenuOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.world_hud_hide_all)) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("world_hud_hide_all"),
+                                        onClick = {
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            renderer.hideAllHuds()
+                                            visibleHudIds = renderer.visibleHudIds
+                                            displayedHud = renderer.displayedHudId
+                                            hudEditLayoutMode = false
+                                            hudMenuOpen = false
+                                        },
+                                    )
+                                    HorizontalDivider()
+                                    for (option in wornHuds) {
+                                        val isShown = option.localId in visibleHudIds
+                                        val statusLabel = stringResource(
+                                            if (isShown) R.string.world_hud_shown_badge else R.string.world_hud_hidden_badge,
+                                        )
                                         DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.world_hud_show_all)) },
+                                            text = { Text("${option.label} · $statusLabel") },
                                             modifier = Modifier
                                                 .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("world_hud_show_all"),
+                                                .testTag("world_hud_toggle_${option.localId}"),
                                             onClick = {
                                                 performHaptic(HapticEffect.CHIP_TAP)
-                                                renderer.showAllHuds()
+                                                renderer.toggleHudVisibility(option.localId)
                                                 visibleHudIds = renderer.visibleHudIds
                                                 displayedHud = renderer.displayedHudId
                                                 hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+                                                if (displayedHud == null) hudEditLayoutMode = false
                                             },
                                         )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.world_hud_hide_all)) },
+                                        Row(
                                             modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("world_hud_hide_all"),
-                                            onClick = {
-                                                performHaptic(HapticEffect.CHIP_TAP)
-                                                renderer.hideAllHuds()
-                                                visibleHudIds = renderer.visibleHudIds
-                                                displayedHud = renderer.displayedHudId
-                                                hudEditLayoutMode = false
-                                                hudMenuOpen = false
-                                            },
-                                        )
-                                        HorizontalDivider()
-                                        for (option in wornHuds) {
-                                            val isShown = option.localId in visibleHudIds
-                                            val statusLabel = stringResource(
-                                                if (isShown) R.string.world_hud_shown_badge else R.string.world_hud_hidden_badge,
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text("${option.label} · $statusLabel") },
-                                                modifier = Modifier
-                                                    .defaultMinSize(minHeight = 48.dp)
-                                                    .testTag("world_hud_toggle_${option.localId}"),
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 2.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            ThemedButton(
                                                 onClick = {
                                                     performHaptic(HapticEffect.CHIP_TAP)
-                                                    renderer.toggleHudVisibility(option.localId)
+                                                    renderer.startEditingHud(option.localId)
                                                     visibleHudIds = renderer.visibleHudIds
                                                     displayedHud = renderer.displayedHudId
                                                     hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
-                                                    if (displayedHud == null) hudEditLayoutMode = false
+                                                    hudEditLayoutMode = true
+                                                    hudMenuOpen = false
                                                 },
-                                            )
-                                            Row(
                                                 modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 12.dp, vertical = 2.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                    .testTag("world_hud_adjust_${option.localId}"),
+                                                variant = ThemedButtonVariant.TEXT,
                                             ) {
-                                                ThemedButton(
-                                                    onClick = {
-                                                        performHaptic(HapticEffect.CHIP_TAP)
-                                                        renderer.startEditingHud(option.localId)
-                                                        visibleHudIds = renderer.visibleHudIds
-                                                        displayedHud = renderer.displayedHudId
-                                                        hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
-                                                        hudEditLayoutMode = true
+                                                Text(stringResource(R.string.world_hud_action_adjust))
+                                            }
+                                            ThemedButton(
+                                                onClick = {
+                                                    val detached = host.session.detachWornObject(
+                                                        localId = option.localId,
+                                                        attachmentPointName = option.pointName,
+                                                    )
+                                                    performHaptic(if (detached) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                                                    if (detached) {
                                                         hudMenuOpen = false
-                                                    },
-                                                    modifier = Modifier
-                                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                        .testTag("world_hud_adjust_${option.localId}"),
-                                                    variant = ThemedButtonVariant.TEXT,
-                                                ) {
-                                                    Text(stringResource(R.string.world_hud_action_adjust))
-                                                }
-                                                ThemedButton(
-                                                    onClick = {
-                                                        val detached = host.session.detachWornObject(
-                                                            localId = option.localId,
-                                                            attachmentPointName = option.pointName,
-                                                        )
-                                                        performHaptic(if (detached) HapticEffect.CONFIRM else HapticEffect.REJECT)
-                                                        if (detached) {
-                                                            hudMenuOpen = false
-                                                        }
-                                                    },
-                                                    modifier = Modifier
-                                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                        .testTag("world_hud_detach_${option.localId}"),
-                                                    variant = ThemedButtonVariant.TEXT,
-                                                ) {
-                                                    Text(stringResource(R.string.world_hud_action_detach))
-                                                }
+                                                    }
+                                                },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                    .testTag("world_hud_detach_${option.localId}"),
+                                                variant = ThemedButtonVariant.TEXT,
+                                            ) {
+                                                Text(stringResource(R.string.world_hud_action_detach))
                                             }
                                         }
                                     }
                                 }
+                            }
+                        }
+
+                        if (isNarrowActionStack) {
+                            // Stack bottom-end action chips into two compact rows on narrow phones (< 430dp).
+                            val showSitChip = !isSeated && !isFlying
+                            val showHudChip = wornHuds.isNotEmpty()
+                            if (showSitChip || showHudChip) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (showSitChip) renderSitChip()
+                                    if (showHudChip) renderHudMenuChip()
+                                }
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                renderCamChip()
+                                renderFlyChip()
+                            }
+                        } else {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                renderCamChip()
+                                if (!isSeated && !isFlying) {
+                                    renderSitChip()
+                                }
+                                renderFlyChip()
+                                if (wornHuds.isNotEmpty()) renderHudMenuChip()
                             }
                         }
                     }
@@ -2963,6 +3083,21 @@ fun WorldScreen(
                     !showSnapshotPreview &&
                     activeTool.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT
                 if (!zenMode && (isSeated || banner != null || pick != null || dockedToolActive)) {
+                    val estimatedMinClusterHeight = if (bottomSlots.autoHideWhenIdle && !movementPadRevealed) {
+                        102.dp
+                    } else if (movementControlStyle == MovementControlStyle.DPAD) {
+                        208.dp
+                    } else {
+                        168.dp
+                    }
+                    val bottomCenterBandBottomPadding = computeBottomCenterBandBottomPadding(
+                        hudBottomClearance = hudBottomClearance,
+                        measuredMovementPadHeight = with(density) { movementPadHeightPx.toDp() },
+                        measuredActionClusterHeight = with(density) { actionClusterHeightPx.toDp() },
+                        isCompactPhone = isCompactPhone,
+                        bottomClustersVisible = !imeVisible,
+                        minClusterHeight = estimatedMinClusterHeight,
+                    )
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -2970,7 +3105,7 @@ fun WorldScreen(
                                 start = 12.dp,
                                 end = 12.dp,
                                 top = 12.dp,
-                                bottom = if (pick != null || dockedToolActive) 12.dp else 72.dp,
+                                bottom = if (pick != null || dockedToolActive) 12.dp else bottomCenterBandBottomPadding,
                             )
                             .widthIn(max = if (dockedToolActive) 560.dp else 480.dp)
                             .fillMaxWidth(),
@@ -3215,7 +3350,8 @@ fun WorldScreen(
                         cameraYawFlow = renderer.cameraRig.yawFlow,
                         rlvaEnabled = rlvaEnabled,
                         showMinimap = !anyBottomSheetExpanded,
-                        topClearance = hudTopClearance,
+                        topClearance = minimapTopClearance,
+                        compact = isCompactMinimap,
                         minimapRestoreFocusRequester = toolsMenuTriggerFocusRequester,
                     )
                 }
@@ -4042,6 +4178,7 @@ fun WorldScreen(
                                 requestViewportFocus(clearComposeFocus = true)
                             }
                         },
+                        compactLayout = isCompactChatBar,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(horizontal = 8.dp, vertical = 6.dp)
@@ -4354,6 +4491,7 @@ private fun BoxScope.WorldMinimapHud(
     rlvaEnabled: Boolean,
     showMinimap: Boolean,
     topClearance: Dp,
+    compact: Boolean = false,
     minimapRestoreFocusRequester: FocusRequester? = null,
 ) {
     val rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap()
@@ -4384,6 +4522,7 @@ private fun BoxScope.WorldMinimapHud(
         onCycleZoom = host::cycleMiniMapZoom,
         onToggleRotate = host::toggleMiniMapRotation,
         onClose = { host.setMiniMapVisible(false) },
+        compact = compact,
         restoreFocusRequester = minimapRestoreFocusRequester,
         modifier = Modifier
             .align(Alignment.TopEnd)

@@ -7,6 +7,7 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.viewer.world.TextureUploadBudget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,7 +39,7 @@ class SharedTextureCacheCoordinatorTest {
         val replacement: FakeHandle? = null,
     )
 
-    private class FakeBackend : TextureCacheBackend<FakeHandle> {
+    private open class FakeBackend : TextureCacheBackend<FakeHandle> {
         private val nextId = AtomicInteger(1)
         var failNextUpload: Boolean = false
         var failNextMediaCreate: Boolean = false
@@ -176,7 +177,6 @@ class SharedTextureCacheCoordinatorTest {
                     maxUploadsPerFrame = 2,
                     maxPreloadUploadsPerFrame = 1,
                     maxUploadBytesPerFrame = 4L * 1024L * 1024L,
-                    maxUploadTimeBudgetNs = 0L,
                     clockNs = { nowNs },
                 )
 
@@ -219,14 +219,15 @@ class SharedTextureCacheCoordinatorTest {
             val fetcher = TextureFetcher(dummyHttp(), scope, { null })
             var nowNs = 1_000_000L
             val slowBackend =
-                object : TextureCacheBackend<FakeHandle> by FakeBackend() {
+                object : FakeBackend() {
                     override fun upload(
                         id: UUID,
                         data: TextureData,
                         entry: SharedTextureEntry?,
                     ): FakeHandle {
-                        nowNs += 5_000_000L // Exceeds 4ms DEFAULT_MAX_TIME_BUDGET_NS after first upload
-                        return FakeHandle(1, data.isPreviewMip, data.width, data.height)
+                        // Exceeds 4ms DEFAULT_MAX_TIME_BUDGET_NS after first upload.
+                        nowNs += TextureUploadBudget.DEFAULT_MAX_TIME_BUDGET_NS + 1L
+                        return super.upload(id, data, entry)
                     }
                 }
             val coordinator =
@@ -252,8 +253,10 @@ class SharedTextureCacheCoordinatorTest {
             assertFalse(coordinator.isResidentFull(id2))
             assertFalse(coordinator.canAcceptForegroundUpload())
 
+            // Next frame resets the time budget and uploads the deferred texture.
             nowNs += 16_000_000L
             coordinator.beginFrameBudget()
+            assertTrue(coordinator.canAcceptForegroundUpload())
             val secondFrame = coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 8)
             assertEquals(setOf(id2), secondFrame)
             assertTrue(coordinator.isResidentFull(id2))
