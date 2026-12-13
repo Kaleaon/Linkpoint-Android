@@ -13,6 +13,7 @@ import app.linkpoint.core.env.ParcelEnvironmentTracker
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.Water
+import app.linkpoint.core.group.GroupAdminController
 import app.linkpoint.core.inventory.AisCapabilityUnavailableException
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpException
@@ -777,6 +778,45 @@ class ViewerSession(
 
     /** Per-group incrementally assembled member roster (`GroupMembersReply`, Low 367). */
     val groupMembers: StateFlow<Map<UUID, GroupMembersState>> = _groupMembers
+
+    private val groupAdmin: GroupAdminController = GroupAdminController(
+        http = http,
+        endpointPolicy = endpointPolicy,
+        banListCapUrl = { _capabilities.value["GroupBanList"] },
+        requireConnected = { requireConnected() },
+        agentId = { agentId },
+        sessionId = { sessionId },
+        sendPacket = { packet -> circuit!!.send(packet) },
+        requestNames = { ids -> requestNames(ids.toList()) },
+        requestGroupProfile = { gid -> requestGroupProfile(gid) },
+        requestGroupRoles = { gid -> requestGroupRoles(gid) },
+        requestAgentDataUpdate = {
+            if (_state.value == ConnectionState.CONNECTED) {
+                circuit?.send(Messages.agentDataUpdateRequest(agentId, sessionId))
+            }
+        },
+        onMembersBanned = { gid, bannedIds ->
+            val bannedSet = bannedIds.toSet()
+            _groupMembers.update { map ->
+                val state = map[gid] ?: return@update map
+                val remaining = state.members.filterNot { it.agentId in bannedSet }
+                map + (
+                    gid to state.copy(
+                        totalCount = (state.totalCount - bannedSet.size).coerceAtLeast(remaining.size),
+                        members = remaining,
+                    )
+                    )
+            }
+        },
+        onSystemMessage = { msg -> system(msg) },
+        onErrorNotice = { msg -> val _ = _notices.tryEmit(ViewerNotice.Error(msg)) },
+    )
+
+    /** Per-group ban list state fetched from the `GroupBanList` capability. */
+    val groupBanLists: StateFlow<Map<UUID, GroupBanListState>> get() = groupAdmin.groupBanLists
+
+    /** Per-group role assignments keyed as `groupId -> (memberId -> setOf(roleId))`. */
+    val groupRoleMembers: StateFlow<Map<UUID, Map<UUID, Set<UUID>>>> get() = groupAdmin.groupRoleMembers
     private val _groupNoticeSummaries = MutableStateFlow<Map<UUID, List<GroupNoticeSummary>>>(emptyMap())
 
     /** Per-group archived notice summaries returned by `GroupNoticesListReply` (Low 59). */
@@ -1739,6 +1779,7 @@ class ViewerSession(
         groupProfileWaits.clear()
         ejectGroupWaits.values.forEach { it.cancel() }
         ejectGroupWaits.clear()
+        groupAdmin.clear()
         pendingLinkRequests.values.forEach { it.deferred.complete(null) }
         pendingLinkRequests.clear()
         activeSearchQueryId = null
@@ -4182,6 +4223,10 @@ class ViewerSession(
                     }
                 }
             }
+
+            is Incoming.GroupRoleMembersReply -> groupAdmin.onGroupRoleMembersReply(m)
+
+            is Incoming.CreateGroupReply -> groupAdmin.onCreateGroupReply(m)
 
             is Incoming.EjectGroupMemberReply -> {
                 ejectGroupWaits.remove(m.groupId)?.complete(m.success)
@@ -10891,6 +10936,93 @@ class ViewerSession(
         return ok
     }
 
+    /** Returns `true` when the current region advertises the `GroupBanList` capability. */
+    fun hasGroupBanListCap(): Boolean = groupAdmin.hasGroupBanListCap()
+
+    /** Fetch the ban list for [groupId] via the `GroupBanList` capability. */
+    suspend fun fetchGroupBanList(groupId: UUID): GroupBanListState = groupAdmin.fetchGroupBanList(groupId)
+
+    /** Ban one or more residents from [groupId] via `GroupBanList`. */
+    suspend fun banGroupMembers(
+        groupId: UUID,
+        agentIds: List<UUID>,
+        protectedOwnerIds: Set<UUID> = emptySet(),
+    ): Boolean = groupAdmin.banGroupMembers(groupId, agentIds, protectedOwnerIds)
+
+    /** Unban one or more residents from [groupId] via `GroupBanList`. */
+    suspend fun unbanGroupMembers(groupId: UUID, agentIds: List<UUID>): Boolean = groupAdmin.unbanGroupMembers(groupId, agentIds)
+
+    /** Request role-to-member mappings for [groupId] (`GroupRoleMembersRequest`, Low 373). */
+    fun requestGroupRoleMembers(groupId: UUID) = groupAdmin.requestGroupRoleMembers(groupId)
+
+    /** Add and/or remove roles for [memberId] in [groupId] (`GroupRoleChanges`, Low 342). */
+    fun updateMemberRoles(
+        groupId: UUID,
+        memberId: UUID,
+        addRoleIds: Set<UUID>,
+        removeRoleIds: Set<UUID>,
+        ownerRoleId: UUID = Messages.NULL_UUID,
+        targetIsOwner: Boolean = false,
+    ): Boolean = groupAdmin.updateMemberRoles(
+        groupId = groupId,
+        memberId = memberId,
+        addRoleIds = addRoleIds,
+        removeRoleIds = removeRoleIds,
+        ownerRoleId = ownerRoleId,
+        targetIsOwner = targetIsOwner,
+    )
+
+    /** Create a new role in [groupId] (`GroupRoleUpdate`, `CREATE`). */
+    fun createGroupRole(
+        groupId: UUID,
+        name: String,
+        title: String,
+        description: String,
+        powers: Long,
+    ): UUID = groupAdmin.createGroupRole(groupId, name, title, description, powers)
+
+    /** Update an existing role in [groupId] (`GroupRoleUpdate`). */
+    fun updateGroupRole(
+        groupId: UUID,
+        roleId: UUID,
+        name: String,
+        title: String,
+        description: String,
+        powers: Long,
+        updateType: GroupRoleUpdateType = GroupRoleUpdateType.UPDATE_ALL,
+    ) = groupAdmin.updateGroupRole(groupId, roleId, name, title, description, powers, updateType)
+
+    /** Delete a non-default role from [groupId] (`GroupRoleUpdate`, `DELETE`). */
+    fun deleteGroupRole(
+        groupId: UUID,
+        roleId: UUID,
+        ownerRoleId: UUID = Messages.NULL_UUID,
+    ): Boolean = groupAdmin.deleteGroupRole(groupId, roleId, ownerRoleId)
+
+    /** Update group charter, insignia, fee, and enrollment flags (`UpdateGroupInfo`, Low 341). */
+    fun updateGroupInfo(update: GroupInfoUpdate) = groupAdmin.updateGroupInfo(update)
+
+    /** Create a new group (`CreateGroupRequest` -> `CreateGroupReply`, Low 339/340). */
+    suspend fun createGroup(
+        name: String,
+        charter: String = "",
+        showInList: Boolean = true,
+        insigniaId: UUID = Messages.NULL_UUID,
+        membershipFee: Int = 0,
+        openEnrollment: Boolean = false,
+        allowPublish: Boolean = true,
+        maturePublish: Boolean = false,
+    ): CreateGroupResult = groupAdmin.createGroup(
+        name = name,
+        charter = charter,
+        showInList = showInList,
+        insigniaId = insigniaId,
+        membershipFee = membershipFee,
+        openEnrollment = openEnrollment,
+        allowPublish = allowPublish,
+        maturePublish = maturePublish,
+    )
+
     /**
      * Attach an object/mesh inventory item to [attachmentPt] (0 = Default) via `RezSingleAttachmentFromInv`,
      * returning a typed [OutfitActionResult].
@@ -16730,6 +16862,7 @@ class ViewerSession(
         groupProfileWaits.clear()
         ejectGroupWaits.values.forEach { it.cancel() }
         ejectGroupWaits.clear()
+        groupAdmin.clear()
         pendingLinkRequests.values.forEach { it.deferred.complete(null) }
         pendingLinkRequests.clear()
         activeSearchQueryId = null
