@@ -576,6 +576,57 @@ class ViewerServiceLifecycleTest {
     }
 
     @Test
+    fun `in-place updateNotification explicitly clears stale statusText, nowPlaying, and voiceCallLabel`() {
+        val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM)
+        val startIntent = FakeIntent(
+            booleans = mapOf(ViewerService.EXTRA_ACTIVE_SESSION to true),
+            strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+        )
+        service.onStartCommand(startIntent, 0, 32)
+
+        assertTrue(
+            ViewerService.updateNotification(
+                context = service,
+                statusText = "Reconnecting…",
+                mediaActive = true,
+                nowPlaying = "SomaFM Groove Salad",
+                voiceActive = true,
+                voiceCallLabel = "Parcel Voice",
+            ),
+        )
+        assertEquals("Reconnecting…", service.lastStatusText)
+        assertEquals("SomaFM Groove Salad", service.lastNowPlaying)
+        assertEquals("Parcel Voice", service.lastVoiceCallLabel)
+
+        // Omitting optional parameters preserves cached values.
+        assertTrue(
+            ViewerService.updateNotification(
+                context = service,
+                masterMuted = true,
+            ),
+        )
+        assertEquals("Reconnecting…", service.lastStatusText)
+        assertEquals("SomaFM Groove Salad", service.lastNowPlaying)
+        assertEquals("Parcel Voice", service.lastVoiceCallLabel)
+
+        // Explicitly clearing resets statusText to DEFAULT_STATUS and clears nowPlaying and voiceCallLabel.
+        assertTrue(
+            ViewerService.updateNotification(
+                context = service,
+                clearStatusText = true,
+                mediaActive = false,
+                clearNowPlaying = true,
+                voiceActive = false,
+                clearVoiceCallLabel = true,
+            ),
+        )
+        assertEquals(ViewerService.DEFAULT_STATUS, service.lastStatusText)
+        assertEquals(null, service.lastNowPlaying)
+        assertEquals(null, service.lastVoiceCallLabel)
+        assertEquals("Connected", service.inPlaceNotifications.last())
+    }
+
+    @Test
     fun `ViewerService and ViewerHost sources uphold START_NOT_STICKY, reconnect continuity, and guarded starts`() {
         val serviceSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerService.kt").readText()
         val hostSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
@@ -592,7 +643,7 @@ class ViewerServiceLifecycleTest {
         assertTrue(hostSrc.contains("ViewerService.syncMediaAndVoice("))
         assertTrue(hostSrc.contains("private fun startOrUpdateViewerService("))
         // Ensure scheduleAutoReconnect does not call ContextCompat.startForegroundService directly.
-        val reconnectFn = hostSrc.substringAfter("private fun scheduleAutoReconnect()").substringBefore("private fun startBackgroundMessageNotifications()")
+        val reconnectFn = hostSrc.substringAfter("private fun scheduleAutoReconnect()").substringBefore("private fun startGroupNoticeChatLogging()")
         assertFalse(
             "scheduleAutoReconnect must not call startForegroundService directly",
             reconnectFn.contains("ContextCompat.startForegroundService"),

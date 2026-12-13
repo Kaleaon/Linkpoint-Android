@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.R
@@ -23,6 +24,87 @@ object BodyShapeEditorLogic {
 
     /** Filter [VisualParams.EDITABLE_SLIDERS] to the selected [category]. */
     fun slidersForCategory(category: String): List<ShapeSliderSpec> = VisualParams.slidersForCategory(category)
+
+    /** Return sliders for [slot] filtered to match avatar sex [isMale]. */
+    fun slidersForSlotAndSex(
+        slot: WearableType,
+        isMale: Boolean,
+    ): List<ShapeSliderSpec> = VisualParams.filterSlidersForSex(VisualParams.slidersFor(slot), isMale)
+
+    /** Group sliders for [slot] by display category, filtered to match avatar sex [isMale]. */
+    fun groupedSlidersForSlot(
+        slot: WearableType,
+        isMale: Boolean,
+    ): Map<String, List<ShapeSliderSpec>> = slidersForSlotAndSex(slot, isMale).groupBy { it.category }
+
+    /**
+     * Derive visible sliders from [slot], [selectedCategory], [query], and avatar sex [isMale].
+     * Always incorporates [slot] so switching from Skin/Clothing back to Shape never returns stale
+     * or empty results.
+     */
+    fun visibleSliders(
+        slot: WearableType,
+        selectedCategory: String,
+        query: String,
+        isMale: Boolean,
+    ): List<ShapeSliderSpec> {
+        val slotSliders = slidersForSlotAndSex(slot, isMale)
+        val trimmed = query.trim()
+        return when {
+            trimmed.isNotEmpty() -> slotSliders.filter { spec ->
+                spec.label.contains(trimmed, ignoreCase = true) ||
+                    spec.category.contains(trimmed, ignoreCase = true)
+            }
+
+            slot == WearableType.SHAPE -> slotSliders.filter { it.category == selectedCategory }
+
+            else -> slotSliders
+        }
+    }
+
+    /** Derive visible sliders grouped by category from [slot], [selectedCategory], [query], and [isMale]. */
+    fun visibleGroupedSliders(
+        slot: WearableType,
+        selectedCategory: String,
+        query: String,
+        isMale: Boolean,
+    ): Map<String, List<ShapeSliderSpec>> {
+        val slotSliders = slidersForSlotAndSex(slot, isMale)
+        val trimmed = query.trim()
+        return when {
+            trimmed.isNotEmpty() -> filterShapeSliders(slotSliders, trimmed)
+
+            slot == WearableType.SHAPE -> {
+                val catSliders = slotSliders.filter { it.category == selectedCategory }
+                if (catSliders.isEmpty()) emptyMap() else mapOf(selectedCategory to catSliders)
+            }
+
+            else -> slotSliders.groupBy { it.category }
+        }
+    }
+
+    /** True when the Appearance editor's in-place Save button should be enabled (blocks on load failure). */
+    internal fun canSaveWearableInPlace(
+        loadState: WearableLoadState?,
+        isSlotDirty: Boolean,
+        canModify: Boolean,
+        hasRequiredCap: Boolean,
+        saving: Boolean,
+        syncActive: Boolean,
+    ): Boolean = loadState is WearableLoadState.Loaded &&
+        isSlotDirty &&
+        canModify &&
+        hasRequiredCap &&
+        !saving &&
+        !syncActive
+
+    /** Localized caption indicating which sex-specific sliders are currently shown. */
+    @StringRes
+    fun sexFilterCaptionRes(isMale: Boolean): Int = if (isMale) {
+        R.string.settings_outfits_appearance_showing_male_sliders
+    } else {
+        R.string.settings_outfits_appearance_showing_female_sliders
+    }
 
     /** True when any editable slider byte differs between [current] and [savedBaseline]. */
     fun hasUnsavedChanges(

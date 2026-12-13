@@ -263,17 +263,26 @@ fun SoundScreen(host: ViewerHost) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    val isInvalidUrl =
+                        customUrlDraft.isNotBlank() && !StreamUrlResolver.isPlayableHttpUrl(customUrlDraft)
+                    val customStreamError =
+                        if (isInvalidUrl) {
+                            stringResource(R.string.world_sound_enter_an_http_or_https)
+                        } else {
+                            null
+                        }
                     ThemedTextField(
                         value = customUrlDraft,
                         onValueChange = { customUrlDraft = it },
                         label = { Text(stringResource(R.string.world_sound_custom_stream_url_override_optional)) },
                         placeholder = { Text(stringResource(R.string.world_sound_https_stream_example_com_listen)) },
                         singleLine = true,
-                        isError = customUrlDraft.isNotBlank() && !StreamUrlResolver.isPlayableHttpUrl(customUrlDraft),
+                        isError = isInvalidUrl,
+                        errorMessage = customStreamError,
                         supportingText = {
-                            if (customUrlDraft.isNotBlank() && !StreamUrlResolver.isPlayableHttpUrl(customUrlDraft)) {
+                            if (customStreamError != null) {
                                 Text(
-                                    text = stringResource(R.string.world_sound_enter_an_http_or_https),
+                                    text = customStreamError,
                                     modifier = Modifier.linkpointPoliteStatus(),
                                 )
                             }

@@ -1048,4 +1048,147 @@ class LoginTest {
         assertEquals("", unsafeLive.passwordUrl)
         assertEquals("", unsafeLive.helpUrl)
     }
+
+    private fun buildLargeNewUserLoginXml(
+        agentId: UUID,
+        sessionId: UUID,
+        secureSessionId: UUID,
+        inventoryRootId: UUID,
+        userFolderCount: Int,
+        libraryFolderCount: Int,
+    ): ByteArray {
+        val sb = StringBuilder(2 * 1024 * 1024)
+        sb.append("<?xml version=\"1.0\"?><methodResponse><params><param><value><struct>")
+        sb.append("<member><name>login</name><value><string>true</string></value></member>")
+        sb.append("<member><name>agent_id</name><value><string>$agentId</string></value></member>")
+        sb.append("<member><name>session_id</name><value><string>$sessionId</string></value></member>")
+        sb.append("<member><name>secure_session_id</name><value><string>$secureSessionId</string></value></member>")
+        sb.append("<member><name>circuit_code</name><value><i4>4242</i4></value></member>")
+        sb.append("<member><name>sim_ip</name><value><string>216.82.1.2</string></value></member>")
+        sb.append("<member><name>sim_port</name><value><i4>13001</i4></value></member>")
+        sb.append("<member><name>seed_capability</name><value><string>https://sim.agni.lindenlab.com/seed</string></value></member>")
+        sb.append("<member><name>first_name</name><value><string>NewUser</string></value></member>")
+        sb.append("<member><name>last_name</name><value><string>Resident</string></value></member>")
+        sb.append("<member><name>region_x</name><value><i4>256000</i4></value></member>")
+        sb.append("<member><name>region_y</name><value><i4>256256</i4></value></member>")
+        sb.append("<member><name>inventory-root</name><value><array><data><value><struct>")
+        sb.append("<member><name>folder_id</name><value><string>$inventoryRootId</string></value></member>")
+        sb.append("</struct></value></data></array></value></member>")
+
+        sb.append("<member><name>inventory-skeleton</name><value><array><data>")
+        for (i in 0 until userFolderCount) {
+            val folderId = UUID(0x1000L, i.toLong() + 1L)
+            sb.append("<value><struct>")
+            sb.append("<member><name>folder_id</name><value><string>$folderId</string></value></member>")
+            sb.append("<member><name>parent_id</name><value><string>$inventoryRootId</string></value></member>")
+            sb.append("<member><name>name</name><value><string>Starter Outfit Folder $i</string></value></member>")
+            sb.append("<member><name>type_default</name><value><i4>-1</i4></value></member>")
+            sb.append("<member><name>version</name><value><i4>1</i4></value></member>")
+            sb.append("</struct></value>")
+        }
+        sb.append("</data></array></value></member>")
+
+        val libRoot = UUID(0x2000L, 1L)
+        sb.append("<member><name>inventory-skel-lib</name><value><array><data>")
+        for (i in 0 until libraryFolderCount) {
+            val folderId = UUID(0x2000L, i.toLong() + 2L)
+            sb.append("<value><struct>")
+            sb.append("<member><name>folder_id</name><value><string>$folderId</string></value></member>")
+            sb.append("<member><name>parent_id</name><value><string>$libRoot</string></value></member>")
+            sb.append("<member><name>name</name><value><string>Second Life Library Starter Avatar Kit $i</string></value></member>")
+            sb.append("<member><name>type_default</name><value><i4>-1</i4></value></member>")
+            sb.append("<member><name>version</name><value><i4>1</i4></value></member>")
+            sb.append("</struct></value>")
+        }
+        sb.append("</data></array></value></member>")
+
+        sb.append("</struct></value></param></params></methodResponse>")
+        return sb.toString().toByteArray(Charsets.UTF_8)
+    }
+
+    @Test fun newUserLoginSucceedsWithLargeXmlRpcReply() = runBlocking {
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val secureSessionId = UUID.randomUUID()
+        val inventoryRootId = UUID.randomUUID()
+        val payload = buildLargeNewUserLoginXml(
+            agentId = agentId,
+            sessionId = sessionId,
+            secureSessionId = secureSessionId,
+            inventoryRootId = inventoryRootId,
+            userFolderCount = 500,
+            libraryFolderCount = 3_500,
+        )
+        assertTrue(
+            "Expected realistic new-user login XML-RPC payload to exceed 1 MiB, got ${payload.size} bytes",
+            payload.size > 1 * 1024 * 1024,
+        )
+        assertTrue(
+            "Expected default login cap (${LoginClient.MAX_XMLRPC_RESPONSE_BYTES}) to accommodate large new-user payload",
+            LoginClient.MAX_XMLRPC_RESPONSE_BYTES >= 16 * 1024 * 1024,
+        )
+
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        try {
+            server.createContext("/login") { ex ->
+                ex.responseHeaders.add("Content-Type", "text/xml")
+                ex.sendResponseHeaders(200, payload.size.toLong())
+                ex.responseBody.use { it.write(payload) }
+            }
+            server.start()
+            val grid = Grid.LOCAL.copy(loginUrl = "http://127.0.0.1:${server.address.port}/login")
+            val http = app.linkpoint.core.net.UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val result = LoginClient.login(http, req.copy(grid = grid, tosAccepted = true))
+            assertEquals(agentId.toString(), result.agentId)
+            assertEquals(inventoryRootId.toString(), result.inventoryRootId)
+            assertEquals(500, result.inventorySkeleton.size)
+            assertEquals("NewUser", result.firstName)
+            assertEquals("Resident", result.lastName)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test fun loginReplyExceedingSafetyCapReturnsStructuredLoginFailure() = runBlocking {
+        val payload = buildLargeNewUserLoginXml(
+            agentId = UUID.randomUUID(),
+            sessionId = UUID.randomUUID(),
+            secureSessionId = UUID.randomUUID(),
+            inventoryRootId = UUID.randomUUID(),
+            userFolderCount = 50,
+            libraryFolderCount = 250,
+        )
+        assertTrue("Expected test payload to exceed 64 KiB, got ${payload.size}", payload.size > 64 * 1024)
+
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        try {
+            server.createContext("/login-fixed") { ex ->
+                ex.responseHeaders.add("Content-Type", "text/xml")
+                ex.sendResponseHeaders(200, payload.size.toLong())
+                ex.responseBody.use { it.write(payload) }
+            }
+            server.createContext("/login-chunked") { ex ->
+                ex.responseHeaders.add("Content-Type", "text/xml")
+                ex.sendResponseHeaders(200, 0)
+                ex.responseBody.use { it.write(payload) }
+            }
+            server.start()
+            val http = app.linkpoint.core.net.UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+
+            for (path in listOf("/login-fixed", "/login-chunked")) {
+                val grid = Grid.LOCAL.copy(loginUrl = "http://127.0.0.1:${server.address.port}$path")
+                val err = runCatching {
+                    LoginClient.login(http, req.copy(grid = grid, tosAccepted = true), maxResponseBytes = 64 * 1024)
+                }.exceptionOrNull()
+                assertTrue("Expected structured LoginFailure for $path, got $err", err is LoginFailure)
+                val failure = err as LoginFailure
+                assertEquals("response_too_large", failure.code)
+                assertEquals("response_too_large", failure.reason)
+                assertFalse(failure.mfaRequired)
+                assertTrue("Expected user-facing cap message, got: ${failure.message}", failure.message.contains("64 KiB"))
+            }
+        } finally {
+            server.stop(0)
+        }
+    }
 }

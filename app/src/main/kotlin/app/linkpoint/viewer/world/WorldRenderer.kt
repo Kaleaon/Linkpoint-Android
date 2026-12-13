@@ -517,6 +517,8 @@ class WorldRenderer(
     private var stereoRefractionWidth: Int = 0
     private var stereoRefractionHeight: Int = 0
     private var appliedPostProcessPlan: FilamentPostProcessPlan? = null
+    private var appliedQualityPostOptions: WorldRenderOptimization.QualityPostOptionsProfile? = null
+    private var appliedQualityPostRequiresPost: Boolean = false
     private var appliedViewFogPlan: FilamentViewFogPlan? = null
     private var latestEnvSample: EnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
     private var latestAuroraFrame: AuroraAtmosphereFrame? = null
@@ -611,6 +613,16 @@ class WorldRenderer(
         avatarRenderer.avatarOverrides = overrides
     }
 
+    @Volatile private var assetBlacklist: AssetBlacklistSnapshot = AssetBlacklistSnapshot.EMPTY
+    private val blacklistVersion = AtomicLong(0L)
+
+    override fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot) {
+        if (assetBlacklist == snapshot) return
+        assetBlacklist = snapshot
+        blacklistVersion.incrementAndGet()
+        forceSync = true
+    }
+
     override fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport? = avatarRenderer.complexityReportFor(avatarId)
 
     private var lastAppliedFov = 60.0
@@ -672,6 +684,35 @@ class WorldRenderer(
      * [syncEnvironment] via [syncGlow].
      */
     @Volatile override var glowOn: Boolean = GLOW_DEFAULT
+
+    @Volatile private var qualityPostDirty: Boolean = true
+
+    /** Filament anti-aliasing mode (`Off`, `FXAA`, `TAA`, `MSAA 4x`). */
+    @Volatile override var antiAliasingMode: AntiAliasingMode = AntiAliasingMode.DEFAULT
+        set(value) {
+            if (field != value) {
+                field = value
+                qualityPostDirty = true
+            }
+        }
+
+    /** Filament Screen-Space Ambient Occlusion quality (`Off`, `Low`, `Medium`, `High`). */
+    @Volatile override var ssaoQuality: SsaoQuality = SsaoQuality.DEFAULT
+        set(value) {
+            if (field != value) {
+                field = value
+                qualityPostDirty = true
+            }
+        }
+
+    /** Filament Screen-Space Reflections toggle (requires Dynamic Sky IBL). */
+    @Volatile override var ssrEnabled: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                qualityPostDirty = true
+            }
+        }
 
     /** Aurora-Viewer shader, god-ray, aurora sky, fog, bloom, and progressive streaming config. */
     @Volatile override var auroraSettings: AuroraRenderSettings = AuroraRenderSettings.DEFAULT
@@ -742,6 +783,19 @@ class WorldRenderer(
             if (field != value) {
                 field = value
                 displayPowerMonitor.updateAppBatterySaver(value)
+                dynamicResDirty = true
+                qualityPostDirty = true
+                vsyncDirty = true
+                lastRenderedFrameNanos = 0L
+            }
+        }
+
+    /** Picture-in-Picture mode: caps 3D render resolution to 0.65x, caps frame rate to 30 FPS, and pauses HUD overlays. */
+    @Volatile override var pictureInPictureMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                displayPowerMonitor.updatePictureInPictureMode(value)
                 dynamicResDirty = true
                 vsyncDirty = true
                 lastRenderedFrameNanos = 0L
@@ -961,6 +1015,8 @@ class WorldRenderer(
         sharedPool.textureStreamer.onTexturePooled = sharedTexturePooledListener
         syncDynamicResolution()
         syncVSyncAndDisplayInfo()
+        syncGlow()
+        syncQualityPostOptions()
     }
 
     private fun syncDynamicResolution() {
@@ -974,6 +1030,7 @@ class WorldRenderer(
             drawDistanceMeters = drawDistanceMeters,
             maxDrawnObjects = maxDrawnObjects,
             batterySaverEnabled = batterySaverEnabled,
+            pictureInPictureMode = pictureInPictureMode,
             thermalTier = appliedThermalTier,
         )
         val opts = View.DynamicResolutionOptions()
@@ -1000,6 +1057,7 @@ class WorldRenderer(
             dynamicResDirty = true
             syncDynamicResolution()
             syncGlow()
+            syncQualityPostOptions()
         }
 
         if (telemetryChanged) {
@@ -1150,6 +1208,7 @@ class WorldRenderer(
                 fovYDegrees = fov,
                 aspect = eyeMap.aspect,
             )
+            val blacklist = assetBlacklist
             val hit = WorldPicker.pick(
                 ray = ray,
                 scene = session.scene,
@@ -1157,6 +1216,8 @@ class WorldRenderer(
                 geometryProvider = ::cpuFacesForPick,
                 transformProvider = ::pickTransformForObject,
                 isRiggedProvider = ::isRiggedMeshObject,
+                derenderedIds = blacklist.objectAndAvatarIds,
+                selfAvatarId = session.selfId,
             )
             if (hit != null && !destroyed && pickGeneration.get() == gen) {
                 hostView.post {
@@ -1432,7 +1493,9 @@ class WorldRenderer(
                         refractionPassActiveNow = false
                     }
                     renderer.render(view)
-                    hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
+                    if (!pictureInPictureMode) {
+                        hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
+                    }
                 }
             } finally {
                 renderer.endFrame()
@@ -1514,6 +1577,7 @@ class WorldRenderer(
             fovYDegrees = fovDegrees,
             aspect = eyeMap.aspect,
         )
+        val blacklist = assetBlacklist
         return WorldPicker.pick(
             ray = ray,
             scene = session.scene,
@@ -1521,6 +1585,8 @@ class WorldRenderer(
             geometryProvider = ::cpuFacesForPick,
             transformProvider = ::pickTransformForObject,
             isRiggedProvider = ::isRiggedMeshObject,
+            derenderedIds = blacklist.objectAndAvatarIds,
+            selfAvatarId = session.selfId,
         )
     }
 
@@ -1541,6 +1607,7 @@ class WorldRenderer(
             aspect.toFloat()
         }.coerceAtLeast(0.2f)
         val ray = WorldPicker.centerRay(pose.eye, pose.center, fovDegrees, pickAspect)
+        val blacklist = assetBlacklist
         return WorldPicker.pick(
             ray = ray,
             scene = session.scene,
@@ -1548,6 +1615,8 @@ class WorldRenderer(
             geometryProvider = ::cpuFacesForPick,
             transformProvider = ::pickTransformForObject,
             isRiggedProvider = ::isRiggedMeshObject,
+            derenderedIds = blacklist.objectAndAvatarIds,
+            selfAvatarId = session.selfId,
         )
     }
 
@@ -1599,6 +1668,10 @@ class WorldRenderer(
             minMeters = session.rlva.minCameraDistanceMeters(),
             maxMeters = session.rlva.maxCameraDistanceMeters(),
         )
+        val seatTransform = own?.takeIf { it.parentId != 0L }
+            ?.let { session.scene.get(it.parentId) }
+            ?.let { session.scene.interpolatedWorldTransform(it, now) }
+        cameraRig.updateSitFrame(seatTransform?.first, seatTransform?.second)
         val avatarPos = Vec3(targetX, targetY, targetZ)
         val eyeHeight = avatarRenderer.eyeOffsetZ(own, session.scene, session.isSeated.value)
         lastAvatarEyeHeight = eyeHeight
@@ -1756,6 +1829,7 @@ class WorldRenderer(
             }
         }
         syncGlow()
+        syncQualityPostOptions()
         syncAuroraFog(auroraFrame)
         stepParticles(dt)
     }
@@ -1877,6 +1951,9 @@ class WorldRenderer(
         val maxObjects = maxDrawnObjects
         val selfLocalId = ownLocalId
         val sceneVersion = session.scene.structuralVersion
+        val blacklist = assetBlacklist
+        val blVer = blacklistVersion.get()
+        val derenderedIds = blacklist.objectAndAvatarIds
         val culling = bgPrepWorker.consumeIfFresh(
             sceneVersion = sceneVersion,
             camPos = camVec,
@@ -1884,6 +1961,7 @@ class WorldRenderer(
             isMouselook = isMouselook,
             filter = filter,
             selfLocalId = selfLocalId,
+            blacklistVersion = blVer,
         ) ?: SharedSceneCuller.collectCandidates(
             scene = session.scene,
             camX = camPos[0],
@@ -1897,6 +1975,8 @@ class WorldRenderer(
             // Water prims stay in `drawn` with hidden faces so touch/edit picking continues working.
             waterHiddenLocalIds = emptySet(),
             isJellyDolled = avatarRenderer::isJellyDolled,
+            derenderedIds = derenderedIds,
+            selfAvatarId = me,
         )
         val jellySnapshot = HashSet<Long>()
         for (av in session.scene.avatars()) {
@@ -1912,6 +1992,9 @@ class WorldRenderer(
             isMouselook = isMouselook,
             waterHiddenLocalIds = emptySet(),
             isJellyDolledSnapshot = jellySnapshot,
+            derenderedIds = derenderedIds,
+            selfAvatarId = me,
+            blacklistVersion = blVer,
         )
         val candidates = culling.candidates
         val avatars = culling.avatarsCount
@@ -4045,8 +4128,9 @@ class WorldRenderer(
         // the direction/colour the entity needs in the same sync.
         syncSunShadows()
         // Glow / bloom (design §6, E-5): the Filament bloom options for
-        // this sync — post-processing on iff glow is on.
+        // this sync — post-processing on iff glow, grading, TAA, or SSR is active.
         syncGlow()
+        syncQualityPostOptions()
         // The sun follows the same Lighting the environment just updated: Filament
         // takes the direction the light travels, which is the negative of
         // Lighting.lightDir ("direction towards the light").
@@ -4187,12 +4271,30 @@ class WorldRenderer(
             filter = renderDebugFilter,
         )
         val grade = CinematicLook.resolve(cinematicLook)
-        if (appliedPostProcessPlan == plan && appliedCinematicGrade == grade && appliedPostFxCapped == capOptionalPostFx) return
+        val thermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling
+        val qualityRequiresPost = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = antiAliasingMode,
+            ssaoQuality = ssaoQuality,
+            ssrEnabled = ssrEnabled,
+            dynamicSkyIbl = dynamicSkyIbl,
+            postProcessingActive = true,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalThrottling = thermalThrottling,
+        ).requiresPostProcessing
+        if (
+            appliedPostProcessPlan == plan &&
+            appliedCinematicGrade == grade &&
+            appliedQualityPostRequiresPost == qualityRequiresPost &&
+            appliedPostFxCapped == capOptionalPostFx
+        ) {
+            return
+        }
         appliedPostProcessPlan = plan
         appliedCinematicGrade = grade
+        appliedQualityPostRequiresPost = qualityRequiresPost
         appliedPostFxCapped = capOptionalPostFx
 
-        val needsPost = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active
+        val needsPost = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active || qualityRequiresPost
         val bloom = View.BloomOptions()
         if (plan.bloomEnabled && plan.postProcessingEnabled) {
             bloom.enabled = true
@@ -4256,6 +4358,68 @@ class WorldRenderer(
             }
             view.isPostProcessingEnabled = false
         }
+        qualityPostDirty = true
+    }
+
+    /**
+     * Dirty-tracked synchronization of Filament 1.81.1 anti-aliasing (`FXAA`/`TAA`/`MSAA 4x`),
+     * Screen-Space Ambient Occlusion (`AmbientOcclusionOptions`), and Screen-Space Reflections
+     * (`ScreenSpaceReflectionsOptions`), respecting Battery Saver and thermal throttling.
+     */
+    private fun syncQualityPostOptions() {
+        val thermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling
+        val profile = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = antiAliasingMode,
+            ssaoQuality = ssaoQuality,
+            ssrEnabled = ssrEnabled,
+            dynamicSkyIbl = dynamicSkyIbl,
+            postProcessingActive = view.isPostProcessingEnabled,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalThrottling = thermalThrottling,
+        )
+        if (!qualityPostDirty && appliedQualityPostOptions == profile) return
+        qualityPostDirty = false
+        appliedQualityPostOptions = profile
+
+        view.antiAliasing = if (profile.fxaaEnabled) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
+
+        val taa = View.TemporalAntiAliasingOptions()
+        taa.enabled = profile.taaEnabled
+        if (profile.taaEnabled) {
+            taa.feedback = 0.04f
+        }
+        view.temporalAntiAliasingOptions = taa
+
+        val msaa = View.MultiSampleAntiAliasingOptions()
+        msaa.enabled = profile.msaaSampleCount > 1
+        msaa.sampleCount = profile.msaaSampleCount
+        view.multiSampleAntiAliasingOptions = msaa
+
+        val ao = View.AmbientOcclusionOptions()
+        ao.enabled = profile.ssaoEnabled
+        if (profile.ssaoEnabled) {
+            ao.resolution = profile.ssaoResolution
+            ao.radius = profile.ssaoRadius
+            ao.intensity = profile.ssaoIntensity
+            ao.bilateralThreshold = profile.ssaoBilateralThreshold
+            ao.quality = when (profile.ssaoQuality) {
+                SsaoQuality.LOW -> View.QualityLevel.LOW
+                SsaoQuality.MEDIUM -> View.QualityLevel.MEDIUM
+                SsaoQuality.HIGH -> View.QualityLevel.HIGH
+                SsaoQuality.OFF -> View.QualityLevel.LOW
+            }
+        }
+        view.ambientOcclusionOptions = ao
+
+        val ssr = View.ScreenSpaceReflectionsOptions()
+        ssr.enabled = profile.ssrEnabled
+        if (profile.ssrEnabled) {
+            ssr.thickness = profile.ssrThickness
+            ssr.bias = profile.ssrBias
+            ssr.maxDistance = profile.ssrMaxDistance
+            ssr.stride = profile.ssrStride
+        }
+        view.screenSpaceReflectionsOptions = ssr
     }
 
     private fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
@@ -4299,10 +4463,15 @@ class WorldRenderer(
         val divisor = budget.particleStepDivisor.coerceAtLeast(1)
         particleStepCounter++
         var totalBudgeted = 0
+        val blacklist = assetBlacklist
+        val derenderedIds = blacklist.objectAndAvatarIds
+        val blacklistedTexIds = blacklist.textureIds
         if ((filter.showParticles || isolatedId != null) && budget.maxParticles > 0) {
             for (o in session.scene.particleObjects()) {
                 val p = o.particles ?: continue
                 if (AvatarTextureSlots.isInvisibleTexture(p.textureId)) continue
+                if (blacklistedTexIds.isNotEmpty() && p.textureId in blacklistedTexIds) continue
+                if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(o, session.scene, derenderedIds, selfUuid)) continue
                 val attachRoot = if (!o.isAvatar) session.scene.attachmentRoot(o) else null
                 if (attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint)) continue
                 val ownerAvatar = if (attachRoot != null) {

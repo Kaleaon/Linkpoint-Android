@@ -648,6 +648,7 @@ fun WorldChatBar(
     modifier: Modifier = Modifier,
     onMessageSent: () -> Unit = {},
     onDismissed: () -> Unit = {},
+    compactLayout: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
@@ -885,7 +886,10 @@ fun WorldChatBar(
                     )
                 }
 
-                // Cycle Say / Shout / Whisper local range
+                val activeChannelLabel = resolveWorldChatChannelLabel(text, range)
+                val activeInputDescription = resolveWorldChatInputDescription(text, range)
+
+                // Cycle Say / Shout / Whisper local range (stacked with active channel on narrow phones < 420dp)
                 val rangeAccent = when (range) {
                     LocalChatRange.SAY -> cs.primaryContainer
                     LocalChatRange.SHOUT -> cs.tertiaryContainer
@@ -896,60 +900,109 @@ fun WorldChatBar(
                     LocalChatRange.SHOUT -> cs.onTertiaryContainer
                     LocalChatRange.WHISPER -> cs.onSecondaryContainer
                 }
-                Box(
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(MaterialTheme.shapes.small)
-                        .clickable(role = Role.Button) {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            range = range.next()
-                        }
-                        .semantics {
-                            contentDescription = "Chat range: ${range.shortLabel}. Double tap to switch."
-                        }
-                        .padding(horizontal = 2.dp, vertical = 8.dp)
-                        .testTag("world_chat_range_toggle"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.extraSmall,
-                        color = rangeAccent,
-                        contentColor = rangeOnAccent,
+                val rangeLabel = if (pack.uppercaseHeaders) range.shortLabel.uppercase() else range.shortLabel
+                if (compactLayout) {
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .clickable(role = Role.Button) {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                range = range.next()
+                            }
+                            .semantics {
+                                contentDescription = "Chat range: ${range.shortLabel}, $activeChannelLabel. Double tap to switch."
+                            }
+                            .padding(vertical = 4.dp)
+                            .testTag("world_chat_range_toggle"),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = if (pack.uppercaseHeaders) range.shortLabel.uppercase() else range.shortLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                        )
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = rangeAccent,
+                            contentColor = rangeOnAccent,
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(
+                                    text = rangeLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = activeChannelLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = rangeOnAccent.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("world_chat_channel_label"),
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .clickable(role = Role.Button) {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                range = range.next()
+                            }
+                            .semantics {
+                                contentDescription = "Chat range: ${range.shortLabel}. Double tap to switch."
+                            }
+                            .padding(horizontal = 2.dp, vertical = 8.dp)
+                            .testTag("world_chat_range_toggle"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Surface(
+                            shape = MaterialTheme.shapes.extraSmall,
+                            color = rangeAccent,
+                            contentColor = rangeOnAccent,
+                        ) {
+                            Text(
+                                text = rangeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            )
+                        }
                     }
                 }
 
                 // Local chat text field with persistent compact channel label
-                val activeChannelLabel = resolveWorldChatChannelLabel(text, range)
-                val activeInputDescription = resolveWorldChatInputDescription(text, range)
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
-                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                        .padding(horizontal = if (compactLayout) 2.dp else 4.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.extraSmall,
-                        color = cs.surfaceContainerHighest.copy(alpha = 0.72f),
-                        contentColor = cs.onSurfaceVariant,
-                        modifier = Modifier.testTag("world_chat_channel_label"),
-                    ) {
-                        Text(
-                            text = activeChannelLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                        )
+                    if (!compactLayout) {
+                        Surface(
+                            shape = MaterialTheme.shapes.extraSmall,
+                            color = cs.surfaceContainerHighest.copy(alpha = 0.72f),
+                            contentColor = cs.onSurfaceVariant,
+                            modifier = Modifier.testTag("world_chat_channel_label"),
+                        ) {
+                            Text(
+                                text = activeChannelLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                            )
+                        }
                     }
                     Box(
                         modifier = Modifier.weight(1f),

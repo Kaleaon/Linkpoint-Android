@@ -305,4 +305,30 @@ class WorldChatBarTest {
             chatBar.contains("SlashCommandAction.StopAutoPilot -> onStopAutoPilot(\"Auto-Pilot stopped\")"),
         )
     }
+
+    @Test
+    fun compactPhoneChatBarProvidesAtLeast180DpInputWidthAndKeepsRangeChannelLabels() {
+        val width360 = computeChatBarInputWidthDp(360f)
+        assertTrue(
+            "Expected >= 180dp usable BasicTextField width on 360dp phone, got ${width360}dp",
+            width360 >= 180f,
+        )
+        val width390 = computeChatBarInputWidthDp(390f)
+        assertTrue("Expected >= 210dp usable width on 390dp phone, got ${width390}dp", width390 >= 210f)
+        val width412 = computeChatBarInputWidthDp(412f)
+        assertTrue("Expected >= 230dp usable width on 412dp phone, got ${width412}dp", width412 >= 230f)
+
+        fun read(relPath: String): String {
+            val f = listOf(File(relPath), File("app", relPath)).first { it.exists() }
+            return f.readText()
+        }
+
+        val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val worldScreen = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        assertTrue("WorldChatBar must expose compactLayout parameter", chatBar.contains("compactLayout: Boolean = false"))
+        assertTrue("WorldChatBar must preserve world_chat_range_toggle", chatBar.contains("testTag(\"world_chat_range_toggle\")"))
+        assertTrue("WorldChatBar must preserve world_chat_channel_label", chatBar.contains("testTag(\"world_chat_channel_label\")"))
+        assertTrue("WorldChatBar must preserve world_chat_input", chatBar.contains("testTag(\"world_chat_input\")"))
+        assertTrue("WorldScreen must wire compactLayout = isCompactChatBar", worldScreen.contains("compactLayout = isCompactChatBar"))
+    }
 }
