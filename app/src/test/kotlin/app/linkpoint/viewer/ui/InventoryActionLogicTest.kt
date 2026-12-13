@@ -730,6 +730,121 @@ class InventoryActionLogicTest {
             items = baseState.items + (cofId to listOf(cofLink)),
         )
         assertTrue(InventoryActionLogic.isItemAttached(jacket, stateWithCof, emptySet()))
+
+        // Inventory link pointing to an attached mesh/object also reports attached
+        val outfitLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000003"),
+            parentId = nestedCustomId,
+            name = "Cyber Jacket (Mesh) Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 6,
+            description = "",
+            assetId = jacket.id,
+        )
+        val stateWithDirectAndLink = baseState.copy(
+            items = baseState.items + mapOf(
+                customFolderId to listOf(jacket),
+                nestedCustomId to listOf(outfitLink),
+            ),
+        )
+        assertFalse(InventoryActionLogic.isItemAttached(outfitLink, stateWithDirectAndLink, emptySet()))
+        assertTrue(InventoryActionLogic.isItemAttached(outfitLink, stateWithDirectAndLink, setOf(jacket.id)))
+        assertTrue(InventoryActionLogic.isItemAttached(outfitLink, stateWithCof, emptySet()))
+    }
+
+    @Test
+    fun wornTabIncludesLiveWornAttachmentIdsAndDeduplicatesAgainstWearablesAndCof() {
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val liveMeshJacket = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000011"),
+            parentId = customFolderId,
+            name = "Cyber Jacket (Mesh)",
+            assetType = InventoryActionLogic.ASSET_MESH,
+            invType = 22,
+            description = "Attached mesh jacket",
+            assetId = UUID.fromString("50000000-0000-4000-8000-000000000011"),
+        )
+        val cofHud = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000012"),
+            parentId = customFolderId,
+            name = "Neon Visor HUD",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "HUD attachment",
+            assetId = UUID.fromString("50000000-0000-4000-8000-000000000012"),
+        )
+        val cofHudLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000013"),
+            parentId = cofId,
+            name = "Neon Visor HUD",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 6,
+            description = "",
+            assetId = cofHud.id,
+        )
+        val classicPants = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000014"),
+            parentId = customFolderId,
+            name = "Leather Pants",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.fromString("50000000-0000-4000-8000-000000000014"),
+            flags = WearableType.PANTS.code,
+        )
+        val unwornObject = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000015"),
+            parentId = customFolderId,
+            name = "Backup Hair Rig",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.fromString("50000000-0000-4000-8000-000000000015"),
+        )
+
+        val base = sampleState()
+        val state = base.copy(
+            folders = base.folders + (cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1)),
+            items = base.items + mapOf(
+                customFolderId to listOf(liveMeshJacket, cofHud, classicPants, unwornObject),
+                cofId to listOf(cofHudLink),
+            ),
+            loaded = base.loaded + setOf(customFolderId, cofId),
+        )
+        val wornMap = mapOf(
+            WearableType.PANTS to listOf(
+                WornWearable(WearableType.PANTS, classicPants.id, classicPants.assetId!!, classicPants.name),
+            ),
+        )
+        val unloadedAttachmentId = UUID.fromString("99999999-0000-4000-8000-000000000099")
+
+        val wornView = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = InventoryFilterState(tab = InventoryTab.WORN),
+            wornWearables = wornMap,
+            wornAttachmentIds = setOf(liveMeshJacket.id, cofHud.id, unloadedAttachmentId),
+        )
+        assertEquals(
+            listOf("Cyber Jacket (Mesh)", "Leather Pants", "Neon Visor HUD"),
+            wornView.items.map { it.name },
+        )
+        assertFalse("Unworn items must not appear in Worn tab", wornView.items.any { it.id == unwornObject.id })
+
+        // Filter chips still apply to live wornAttachmentIds
+        val objectsOnly = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = InventoryFilterState(
+                tab = InventoryTab.WORN,
+                assetFilter = InventoryAssetFilter.OBJECTS,
+            ),
+            wornWearables = wornMap,
+            wornAttachmentIds = setOf(liveMeshJacket.id, cofHud.id),
+        )
+        assertEquals(listOf("Cyber Jacket (Mesh)", "Neon Visor HUD"), objectsOnly.items.map { it.name })
     }
 
     @Test

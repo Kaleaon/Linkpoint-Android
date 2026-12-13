@@ -530,6 +530,7 @@ object InventoryActionLogic {
         query: String,
         filter: InventoryFilterState,
         wornWearables: Map<WearableType, List<WornWearable>> = emptyMap(),
+        wornAttachmentIds: Set<UUID> = emptySet(),
         selectedAssetTypes: Set<Int> = emptySet(),
         minCreationDateSec: Int = 0,
         sortOrder: InventorySortOrder? = null,
@@ -623,7 +624,14 @@ object InventoryActionLogic {
                         }
                     }
                 }
-                // 2. Current Outfit Folder (FT_CURRENT_OUTFIT = 46) items & resolved links
+                // 2. Live attached items from ViewerSession.wornAttachmentIds
+                for (attachmentId in wornAttachmentIds) {
+                    val found = state.findItem(attachmentId)?.let { state.resolveItem(it) }
+                    if (found != null && seen.add(found.id)) {
+                        wornList.add(found)
+                    }
+                }
+                // 3. Current Outfit Folder (FT_CURRENT_OUTFIT = 46) items & resolved links
                 val cofId = state.currentOutfitFolderId()
                 if (cofId != null) {
                     for (raw in state.items[cofId].orEmpty()) {

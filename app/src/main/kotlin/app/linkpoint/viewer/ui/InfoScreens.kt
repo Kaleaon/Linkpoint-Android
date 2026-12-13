@@ -470,13 +470,24 @@ fun InventoryScreen(host: ViewerHost) {
             0
         }
     }
-    val visible = remember(inv, current, filterQuery, filterState, wornWearables, selectedAssetTypes, minCreationDateSec, sortOrder) {
+    val visible = remember(
+        inv,
+        current,
+        filterQuery,
+        filterState,
+        wornWearables,
+        wornAttachmentIds,
+        selectedAssetTypes,
+        minCreationDateSec,
+        sortOrder,
+    ) {
         InventoryActionLogic.resolveVisibleEntries(
             state = inv,
             currentFolderId = current,
             query = filterQuery,
             filter = filterState,
             wornWearables = wornWearables,
+            wornAttachmentIds = wornAttachmentIds,
             selectedAssetTypes = selectedAssetTypes,
             minCreationDateSec = minCreationDateSec,
             sortOrder = sortOrder,
@@ -1290,6 +1301,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 null
                             },
                             wornWearable = InventoryActionLogic.findWornWearable(inv, i, wornWearables),
+                            isAttached = InventoryActionLogic.isItemAttached(i, inv, wornAttachmentIds),
                             isMultiSelectMode = selectionState.isMultiSelectMode,
                             isSelected = i.id in selectionState.selectedIds,
                             onPrimaryTap = { handlePrimaryItemTap(i) },
@@ -2614,6 +2626,7 @@ private fun ItemRow(
     showLocation: Boolean,
     relativeAge: String? = null,
     wornWearable: WornWearable? = null,
+    isAttached: Boolean = false,
     isMultiSelectMode: Boolean = false,
     isSelected: Boolean = false,
     onPrimaryTap: () -> Unit,
@@ -2621,10 +2634,28 @@ private fun ItemRow(
     onToggleSelect: () -> Unit = {},
     onEnterMultiSelect: () -> Unit = {},
 ) {
-    val subtitle = remember(item, inv, showLocation, relativeAge, wornWearable) {
+    val isWorn = wornWearable != null || isAttached
+    val subtitle = remember(item, inv, showLocation, relativeAge, wornWearable, isAttached) {
         if (wornWearable != null) {
             buildString {
                 append("Worn · ${wornWearable.wearableType.label} layer")
+                if (showLocation) {
+                    append(" · ")
+                    append(inv.folderBreadcrumb(item.parentId))
+                }
+                if (relativeAge != null) {
+                    append(" · ")
+                    append(relativeAge)
+                }
+            }
+        } else if (isAttached) {
+            buildString {
+                append("Attached · ")
+                append(InventoryActionLogic.assetTypeLabel(inv, item))
+                if (!item.isLink) {
+                    append(" · ")
+                    append(item.permissionSummary())
+                }
                 if (showLocation) {
                     append(" · ")
                     append(inv.folderBreadcrumb(item.parentId))
@@ -2689,7 +2720,7 @@ private fun ItemRow(
                 text = subtitle,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                color = if (wornWearable != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (isWorn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
         leadingContent = if (isMultiSelectMode) {
@@ -2703,7 +2734,7 @@ private fun ItemRow(
                         Icon(
                             leadingIcon,
                             contentDescription = null,
-                            tint = if (wornWearable != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (isWorn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -2713,7 +2744,7 @@ private fun ItemRow(
                 Icon(
                     leadingIcon,
                     contentDescription = null,
-                    tint = if (wornWearable != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (isWorn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         } else {
@@ -2723,12 +2754,32 @@ private fun ItemRow(
             null
         } else {
             {
-                ThemedEntityIconButton(
-                    icon = Icons.Filled.MoreVert,
-                    actionLabel = "Item actions",
-                    entityName = item.name,
-                    onClick = onOpenActions,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (isAttached && wornWearable == null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)),
+                            modifier = Modifier.testTag("inventory_item_attached_badge"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.social_info_attached_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    ThemedEntityIconButton(
+                        icon = Icons.Filled.MoreVert,
+                        actionLabel = "Item actions",
+                        entityName = item.name,
+                        onClick = onOpenActions,
+                    )
+                }
             }
         },
         containerColor = if (isMultiSelectMode && isSelected) {
