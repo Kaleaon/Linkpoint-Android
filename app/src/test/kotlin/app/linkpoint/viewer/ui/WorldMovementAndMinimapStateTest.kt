@@ -275,7 +275,7 @@ class WorldMovementAndMinimapStateTest {
             assertTrue("haltWorldInputs must contain '$expected'", haltBody.contains(expected))
         }
 
-        val disposableEnd = worldScreen.indexOf("var stats by remember", ownerLine)
+        val disposableEnd = worldScreen.indexOf("DisposableEffect(renderer)", ownerLine)
         assertTrue(disposableEnd > ownerLine)
         val lifecycleBlock = worldScreen.substring(ownerLine, disposableEnd)
         assertTrue("syncActiveState/onDispose must invoke haltWorldInputs()", lifecycleBlock.contains("haltWorldInputs()"))
