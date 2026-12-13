@@ -430,7 +430,8 @@ if rsc
   end
 end
 
-# 3. Validate every .github/workflows/*.yml actions/upload-artifact step is rerun-safe
+# 3. Validate every .github/workflows/*.yml triggers, Android SDK cache keys, and rerun-safe artifact uploads
+expected_sdk_cache_key = "android-sdk-linux-37.0-37.0.0-v2"
 workflow_paths = Dir.glob(File.join(repo_root, ".github", "workflows", "*.yml")).sort
 errors << "workflows: no .github/workflows/*.yml files found" if workflow_paths.empty?
 
@@ -461,6 +462,17 @@ workflow_paths.each do |wf_path|
     next
   end
 
+  triggers = wf.key?("on") ? wf["on"] : wf[true]
+  trigger_names = case triggers
+                  when Hash then triggers.keys.map(&:to_s)
+                  when Array then triggers.map(&:to_s)
+                  when String then [triggers]
+                  else []
+                  end
+  if trigger_names.include?("pull_request_target")
+    errors << "#{wf_name}: must not use pull_request_target trigger (blocked on public repos by default; use issue_comment or workflow_dispatch)"
+  end
+
   (wf["jobs"] || {}).each do |job_id, job|
     next unless job.is_a?(Hash)
 
@@ -471,6 +483,19 @@ workflow_paths.each do |wf_path|
       next unless step.is_a?(Hash)
 
       uses = step["uses"].to_s
+
+      if uses.start_with?("actions/cache")
+        with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+        cache_key = with_cfg["key"].to_s.strip
+        cache_path = with_cfg["path"].to_s
+        if cache_key.include?("android-sdk") || cache_path.include?("android-37")
+          unless cache_key == expected_sdk_cache_key
+            step_label = step["name"] || "step ##{idx + 1}"
+            errors << "#{wf_name} (job #{job_id}, #{step_label.inspect}): Android SDK 37 cache key must be #{expected_sdk_cache_key.inspect} (got #{cache_key.inspect})"
+          end
+        end
+      end
+
       next unless uses.start_with?("actions/upload-artifact@")
 
       with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
@@ -579,5 +604,5 @@ unless errors.empty?
   exit 1
 end
 
-puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow artifact rerun-safety, pre-push hook, pre-commit/docs CI parity, and publish.yml build gate verified."
+puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow trigger/cache/artifact guardrails, pre-push hook, pre-commit/docs CI parity, and publish.yml build gate verified."
 ' "$REPO_ROOT"

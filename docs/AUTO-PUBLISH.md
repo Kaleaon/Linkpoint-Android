@@ -238,9 +238,13 @@ failing `:core` or `:app` unit test or new Android Lint error (fix the
 issue locally with `./gradlew :core:test :app:testDebugUnitTest :app:lintDebug --dependency-verification=strict`),
 a missing `gradlew` execute bit (guarded by `.githooks/pre-commit` and
 `chmod +x` in CI), a dependency verification failure after upgrading a
-library or plugin in `gradle/libs.versions.toml` (refresh
-`gradle/verification-metadata.xml` and `gradle/verification-keyring.keys`
-locally with
+library or plugin in `gradle/libs.versions.toml` (for open Dependabot Gradle
+PRs on `dependabot/gradle/*`, maintainers can run
+`.github/workflows/refresh-verification-metadata.yml` by commenting
+`/refresh-verification` on the PR or triggering `workflow_dispatch` with
+`pr_number` from the Actions tab or `gh workflow run refresh-verification-metadata.yml -f pr_number=<PR>`;
+otherwise refresh `gradle/verification-metadata.xml` and
+`gradle/verification-keyring.keys` locally with
 `./gradlew :core:test :mockgrid:test :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --write-verification-metadata pgp,sha256 --export-keys`,
 restore `<key-servers enabled="false"/>` with group-scoped `<trusted-keys>` and
 multi-OS `aapt2` SHA-256 digests, and re-verify with
