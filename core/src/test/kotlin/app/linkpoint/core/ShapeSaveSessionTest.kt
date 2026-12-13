@@ -326,6 +326,8 @@ class ShapeSaveSessionTest {
                     }
                     val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                    val updatePkt = eventually { sim.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updatePkt.second, expectedAsset))
                 }
 
                 val result = session.saveWornShape(editedParams)
@@ -389,6 +391,8 @@ class ShapeSaveSessionTest {
                         .bool(true)
                         .toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                    val updatePkt = eventually { sim.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updatePkt.second, expectedAsset))
                 }
 
                 val result = session.saveWornShape(VisualParams.defaultParams())
@@ -514,6 +518,8 @@ class ShapeSaveSessionTest {
                     }
                     val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                    val updatePkt = eventually { sim.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updatePkt.second, expectedAsset))
                 }
 
                 val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }

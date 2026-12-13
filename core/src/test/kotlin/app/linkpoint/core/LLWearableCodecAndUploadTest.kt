@@ -539,6 +539,9 @@ class LLWearableCodecAndUploadTest {
                 derivedAssetId = expectedAsset
                 val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                 sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                assertTrue(waitUntil { sim.packets.any { it.first == Msg.UpdateInventoryItem } })
+                val updatePkt = sim.packets.first { it.first == Msg.UpdateInventoryItem }
+                sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updatePkt.second, expectedAsset))
             }
 
             val newAsset = session.saveWearableInPlace(WearableType.SHAPE, edited, editedVisualParams)

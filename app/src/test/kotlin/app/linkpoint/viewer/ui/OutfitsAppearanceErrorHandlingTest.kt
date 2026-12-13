@@ -286,4 +286,82 @@ class OutfitsAppearanceErrorHandlingTest {
             !dialogSrc.contains("onClick = {}"),
         )
     }
+
+    @Test
+    fun wearableInPlaceSaveSurfacesErrorsInsteadOfSavedAndReportsSuccessOnlyWhenConfirmed() = runBlocking {
+        // 1. Disconnected -> error, not saved.
+        val offline = executeWearableInPlaceSave(
+            isConnected = false,
+            disconnectedError = "Disconnected",
+        ) {
+            error("Should not run when disconnected")
+        }
+        assertFalse(offline.saved)
+        assertEquals("Disconnected", offline.errorMessage)
+
+        // 2. Unconfirmed simulator update exception -> error banner, NOT saved.
+        val unconfirmed = executeWearableInPlaceSave(isConnected = true) {
+            throw IOException("Simulator did not confirm inventory update for \"My Shirt\". Try again or use Save As Copy.")
+        }
+        assertFalse(unconfirmed.saved)
+        assertEquals(
+            "Simulator did not confirm inventory update for \"My Shirt\". Try again or use Save As Copy.",
+            unconfirmed.errorMessage,
+        )
+
+        // 3. Metadata hydration failure -> error banner, NOT saved.
+        val metadataError = executeWearableInPlaceSave(isConnected = true) {
+            throw IllegalStateException("Could not load inventory metadata for worn shirt. Use Save As Copy instead.")
+        }
+        assertFalse(metadataError.saved)
+        assertEquals(
+            "Could not load inventory metadata for worn shirt. Use Save As Copy instead.",
+            metadataError.errorMessage,
+        )
+
+        // 4. AppearanceSyncState.Failed after upload -> error banner, NOT saved.
+        val bakeFailed = executeWearableInPlaceSave(
+            isConnected = true,
+            currentSyncState = { app.linkpoint.core.model.AppearanceSyncState.Failed("Bake timed out") },
+        ) {
+            // Upload succeeded but rebake failed.
+        }
+        assertFalse(bakeFailed.saved)
+        assertEquals("Bake timed out", bakeFailed.errorMessage)
+
+        // 5. Confirmed save with non-Failed sync state -> saved = true, no error.
+        var cleared = false
+        val ok = executeWearableInPlaceSave(
+            isConnected = true,
+            clearSyncStatus = { cleared = true },
+            currentSyncState = { app.linkpoint.core.model.AppearanceSyncState.Succeeded("Saved shirt") },
+        ) {
+            // Confirmed.
+        }
+        assertTrue(cleared)
+        assertTrue(ok.saved)
+        assertNull(ok.errorMessage)
+
+        // 6. CancellationException propagates.
+        try {
+            val _ = executeWearableInPlaceSave(isConnected = true) {
+                throw CancellationException("cancelled")
+            }
+            fail("Expected CancellationException to be rethrown")
+        } catch (_: CancellationException) {
+            // Expected.
+        }
+
+        // 7. Contract: OutfitsAppearanceScreen routes Save through executeWearableInPlaceSave and BodyShapeStudio handles !syncedOk.
+        val screenSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
+        assertTrue(
+            "OutfitsAppearanceScreen must route in-place wearable save through executeWearableInPlaceSave",
+            screenSrc.contains("executeWearableInPlaceSave("),
+        )
+        assertTrue(
+            "BodyShapeStudio must surface failure when saveAndSyncShape returns false",
+            studioSrc.contains("else if (!syncedOk)"),
+        )
+    }
 }

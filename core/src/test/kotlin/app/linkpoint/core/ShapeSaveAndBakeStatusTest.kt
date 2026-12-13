@@ -382,6 +382,8 @@ class ShapeSaveAndBakeStatusTest {
                     uploadedShapeText = receivedBytes.toString(Charsets.UTF_8)
                     val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                    val updatePkt = eventually { sim.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updatePkt.second, expectedAsset))
                 }
 
                 val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == 33 }
