@@ -195,6 +195,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -2467,6 +2468,29 @@ fun WorldScreen(
                                         horizontalMode = joystickHorizontalMode,
                                         onStateChanged = { touchJoystickState = it },
                                         diameter = joystickDiameter,
+                                        onDiscreteStep = { direction ->
+                                            when (direction) {
+                                                JoystickDirection.FORWARD -> pulseForwardStep(1)
+
+                                                JoystickDirection.BACKWARD -> pulseForwardStep(-1)
+
+                                                JoystickDirection.LEFT -> if (joystickHorizontalMode == app.linkpoint.viewer.data.JoystickHorizontalMode.TURN) {
+                                                    pulseTurnStep(1)
+                                                } else {
+                                                    pulseStrafeStep(1)
+                                                }
+
+                                                JoystickDirection.RIGHT -> if (joystickHorizontalMode == app.linkpoint.viewer.data.JoystickHorizontalMode.TURN) {
+                                                    pulseTurnStep(-1)
+                                                } else {
+                                                    pulseStrafeStep(-1)
+                                                }
+                                            }
+                                        },
+                                        onSwitchToDpad = {
+                                            touchJoystickState = TouchJoystickState.NEUTRAL
+                                            host.setMovementControlStyle(MovementControlStyle.DPAD)
+                                        },
                                     )
                                 } else {
                                     Column(
@@ -4598,14 +4622,44 @@ private fun ContextualFireButton(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
     val fireCd = stringResource(R.string.world_fire_button_cd)
+    val fireStateDesc = stringResource(
+        if (pressed) R.string.world_fire_button_state_firing else R.string.world_fire_button_state_ready,
+    )
     val latestOnPressedChanged by rememberUpdatedState(onPressedChanged)
+    var firePulseJob by remember { mutableStateOf<Job?>(null) }
     DisposableEffect(Unit) {
-        onDispose { latestOnPressedChanged(false) }
+        onDispose {
+            firePulseJob?.cancel()
+            latestOnPressedChanged(false)
+        }
     }
-    Surface(
+    ThemedHoldActionButton(
+        active = pressed,
+        onHoldStart = {
+            firePulseJob?.cancel()
+            latestOnPressedChanged(true)
+        },
+        onHoldEnd = {
+            firePulseJob?.cancel()
+            latestOnPressedChanged(false)
+        },
+        onAccessibleActivate = {
+            firePulseJob?.cancel()
+            latestOnPressedChanged(true)
+            firePulseJob = scope.launch {
+                try {
+                    delay(KEY_TAP_PULSE_MS)
+                } finally {
+                    latestOnPressedChanged(false)
+                }
+            }
+        },
+        contentDescription = fireCd,
+        stateDescription = fireStateDesc,
         shape = CircleShape,
-        color = if (pressed) cs.primary else cs.surface.copy(alpha = 0.84f),
+        containerColor = if (pressed) cs.primary else cs.surface.copy(alpha = 0.84f),
         contentColor = if (pressed) cs.onPrimary else cs.primary,
         border = BorderStroke(2.dp, cs.primary),
         tonalElevation = 4.dp,
@@ -4613,30 +4667,7 @@ private fun ContextualFireButton(
         modifier = modifier
             .defaultMinSize(minWidth = 64.dp, minHeight = 64.dp)
             .size(64.dp)
-            .semantics(mergeDescendants = true) {
-                contentDescription = fireCd
-                role = Role.Button
-            }
-            .testTag("world_fire_button")
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    down.consume()
-                    latestOnPressedChanged(true)
-                    try {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            change.consume()
-                            if (!change.pressed) {
-                                break
-                            }
-                        }
-                    } finally {
-                        latestOnPressedChanged(false)
-                    }
-                }
-            },
+            .testTag("world_fire_button"),
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),

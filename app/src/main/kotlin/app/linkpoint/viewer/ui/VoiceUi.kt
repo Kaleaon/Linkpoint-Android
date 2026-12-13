@@ -7,9 +7,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,15 +48,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,6 +76,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
@@ -633,34 +628,28 @@ fun VoiceControlsSheet(
                 } else {
                     stringResource(R.string.social_voice_ptt_hold_to_talk)
                 }
-                Surface(
+                val holdStateDesc = stringResource(
+                    if (pttActive) {
+                        R.string.social_voice_ptt_state_transmitting
+                    } else {
+                        R.string.social_voice_ptt_state_idle
+                    },
+                )
+                ThemedHoldActionButton(
+                    active = pttActive,
+                    onHoldStart = { voice.setUserPttState(true) },
+                    onHoldEnd = { voice.setUserPttState(false) },
+                    onAccessibleActivate = { voice.toggleUserPttState() },
+                    contentDescription = holdLabel,
+                    stateDescription = holdStateDesc,
                     shape = LocalLinkpointLook.current.chipShape,
-                    color = if (pttActive) cs.primary else cs.primaryContainer,
+                    containerColor = if (pttActive) cs.primary else cs.primaryContainer,
                     contentColor = if (pttActive) cs.onPrimary else cs.onPrimaryContainer,
                     border = if (pttActive) BorderStroke(2.dp, cs.onPrimary.copy(alpha = 0.35f)) else null,
+                    pointerInputKey = voice,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("voice_ptt_hold_button")
-                        .pointerInput(voice) {
-                            awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false)
-                                voice.setUserPttState(true)
-                                try {
-                                    waitForUpOrCancellation()
-                                } finally {
-                                    voice.setUserPttState(false)
-                                }
-                            }
-                        }
-                        .semantics(mergeDescendants = true) {
-                            role = Role.Button
-                            contentDescription = holdLabel
-                            onClick(label = holdLabel) {
-                                voice.toggleUserPttState()
-                                true
-                            }
-                        },
+                        .testTag("voice_ptt_hold_button"),
                 ) {
                     Row(
                         modifier = Modifier
