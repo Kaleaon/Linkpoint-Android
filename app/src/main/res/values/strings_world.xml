@@ -58,6 +58,10 @@
     <string name="world_build_studio_add_item_title">Add Inventory Item to Object</string>
     <string name="world_build_studio_add_item_search">Filter loaded inventory items</string>
     <string name="world_build_studio_add_item_empty">No loaded inventory items match. Open folders in Inventory to load items.</string>
+    <string name="world_build_studio_no_copy_badge">No Copy (moves out of Inventory)</string>
+    <string name="world_build_studio_move_no_copy_title">Move no-copy item?</string>
+    <string name="world_build_studio_move_no_copy_body">\"%1$s\" is no-copy. Moving it into this object will remove it from your Inventory.</string>
+    <string name="world_build_studio_move_no_copy_confirm">Move to Object</string>
     <string name="world_build_studio_edit_permissions">Edit Permissions</string>
     <string name="world_build_studio_price_l">Price (L$)</string>
     <string name="world_build_studio_set_sale">Set Sale</string>

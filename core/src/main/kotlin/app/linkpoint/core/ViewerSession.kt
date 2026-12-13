@@ -1869,7 +1869,11 @@ class ViewerSession(
     )
     private val inventoryCallbackSeq = AtomicLong(1L)
     private val pendingCreations = java.util.concurrent.CopyOnWriteArrayList<PendingInventoryCreation>()
-    private val pendingDeRezFolders = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
+    private data class PendingDeRez(
+        val destFolderId: UUID?,
+        val destFolderType: Int,
+    )
+    private val pendingDeRezFolders = java.util.concurrent.ConcurrentHashMap<UUID, PendingDeRez>()
     private val inFlightFolderFetches = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Unit>>()
 
     private fun nextInventoryCallbackId(): Long {
@@ -4316,10 +4320,31 @@ class ViewerSession(
             }
 
             is Incoming.DeRezAck -> {
-                val destFolder = pendingDeRezFolders.remove(m.transactionId)
-                if (m.success) {
-                    val target = destFolder ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id
-                    markInventoryFolderStale(target)
+                val pending = pendingDeRezFolders.remove(m.transactionId)
+                if (!m.success) {
+                    val actionLabel = when (pending?.destFolderType) {
+                        14 -> "move object to Trash"
+                        6 -> "take object"
+                        else -> "derez object"
+                    }
+                    system("Could not $actionLabel: simulator rejected the request.")
+                } else {
+                    val folderType = pending?.destFolderType ?: 6
+                    val target = pending?.destFolderId
+                        ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == folderType }?.id
+                        ?: _inventory.value.rootId
+                    if (target != null && target != Messages.NULL_UUID) {
+                        markInventoryFolderStale(target)
+                        scope.launch {
+                            try {
+                                fetchInventoryFolder(target, force = true)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Throwable) {
+                                // Best-effort refresh; folder remains marked stale for next open.
+                            }
+                        }
+                    }
                 }
             }
 
@@ -7891,8 +7916,11 @@ class ViewerSession(
         val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         val txId = UUID.randomUUID()
+        pendingDeRezFolders[txId] = PendingDeRez(
+            destFolderId = objFolder.takeIf { it != Messages.NULL_UUID },
+            destFolderType = 6,
+        )
         if (objFolder != Messages.NULL_UUID) {
-            pendingDeRezFolders[txId] = objFolder
             markInventoryFolderStale(objFolder)
         }
         circuit!!.send(
@@ -7914,8 +7942,11 @@ class ViewerSession(
         val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         val txId = UUID.randomUUID()
+        pendingDeRezFolders[txId] = PendingDeRez(
+            destFolderId = objFolder.takeIf { it != Messages.NULL_UUID },
+            destFolderType = 6,
+        )
         if (objFolder != Messages.NULL_UUID) {
-            pendingDeRezFolders[txId] = objFolder
             markInventoryFolderStale(objFolder)
         }
         circuit!!.send(
@@ -7953,8 +7984,11 @@ class ViewerSession(
         val trashFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 14 }?.id ?: UUID(0, 0)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         val txId = UUID.randomUUID()
+        pendingDeRezFolders[txId] = PendingDeRez(
+            destFolderId = trashFolder.takeIf { it != Messages.NULL_UUID },
+            destFolderType = 14,
+        )
         if (trashFolder != Messages.NULL_UUID) {
-            pendingDeRezFolders[txId] = trashFolder
             markInventoryFolderStale(trashFolder)
         }
         circuit!!.send(
@@ -13074,8 +13108,32 @@ class ViewerSession(
     fun copyInventoryToTask(localId: Long, item: InventoryItem) {
         requireConnected()
         circuit!!.send(Messages.updateTaskInventory(agentId, sessionId, localId, item))
-        circuit!!.send(Messages.requestTaskInventory(agentId, sessionId, localId))
-        system("Added \"${item.name}\" to object #$localId")
+        if (!item.canOwnerCopy) {
+            updateInventoryState { st, index ->
+                index.remove(item.id)
+                val updatedItems = st.items.mapValues { (_, list) ->
+                    if (list.any { it.id == item.id }) {
+                        list.filterNot { it.id == item.id }
+                    } else {
+                        list
+                    }
+                }
+                st.copy(items = updatedItems)
+            }
+        }
+        scope.launch {
+            delay(250L)
+            if (state.value == ConnectionState.CONNECTED) {
+                circuit?.send(Messages.requestTaskInventory(agentId, sessionId, localId))
+            }
+        }
+        system(
+            if (item.canOwnerCopy) {
+                "Added \"${item.name}\" to object #$localId"
+            } else {
+                "Moved \"${item.name}\" to object #$localId"
+            },
+        )
     }
 
     fun removeTaskInventoryItem(localId: Long, objectId: UUID, itemId: UUID) {

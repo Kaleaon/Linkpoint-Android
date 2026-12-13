@@ -2377,8 +2377,30 @@ object Messages {
     ): Outgoing {
         val effectiveCreator = if (item.creatorId == NULL_UUID) agentId else item.creatorId
         val effectiveOwner = if (item.ownerId == NULL_UUID) agentId else item.ownerId
-        val assetOrTx = item.assetId ?: NULL_UUID
-        val crc = item.effectiveCrc32
+        val crc = if (effectiveCreator != item.creatorId || effectiveOwner != item.ownerId) {
+            InventoryItem.computeCrc32(
+                itemId = item.id,
+                parentId = item.parentId,
+                creatorId = effectiveCreator,
+                ownerId = effectiveOwner,
+                lastOwnerId = item.lastOwnerId,
+                groupId = item.groupId,
+                baseMask = item.baseMask,
+                ownerMask = item.ownerMask,
+                everyoneMask = item.everyoneMask,
+                groupMask = item.groupMask,
+                nextOwnerMask = item.nextOwnerMask,
+                assetId = item.assetId ?: NULL_UUID,
+                assetType = item.assetType,
+                invType = item.invType,
+                flags = item.flags,
+                salePrice = item.salePrice,
+                saleType = item.saleType,
+                creationDate = item.creationDate,
+            )
+        } else {
+            item.effectiveCrc32
+        }
         val w = agentData(agentId, sessionId)
             // UpdateData
             .u32(localId)
@@ -2395,7 +2417,7 @@ object Messages {
             .u32(item.everyoneMask and 0xFFFFFFFFL)
             .u32(item.nextOwnerMask and 0xFFFFFFFFL)
             .bool(item.groupOwned)
-            .uuid(assetOrTx) // TransactionID
+            .uuid(NULL_UUID) // TransactionID (NULL_UUID for existing inventory items)
             .u8(item.assetType and 0xFF)
             .u8(item.invType and 0xFF)
             .u32(item.flags.toLong() and 0xFFFFFFFFL)

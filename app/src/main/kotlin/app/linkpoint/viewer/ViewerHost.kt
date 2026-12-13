@@ -4945,20 +4945,14 @@ class ViewerHost(
     }
 
     /** Copy a single item from an in-world object's task inventory into the resident's Inventory. */
-    fun copyTaskItemToInventory(obj: SimObject, item: TaskInventoryItem) {
-        if (session.state.value != ConnectionState.CONNECTED) return
-        scope.launch {
-            val destFolderId = session.inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id
-                ?: session.inventory.value.rootId
-                ?: UUID(0, 0)
-            runCatching {
-                session.copyTaskInventoryToFolder(obj.localId, destFolderId, item.itemId)
-                delay(350L)
-                session.fetchInventoryFolder(destFolderId)
-            }.onFailure { err ->
-                if (err is kotlinx.coroutines.CancellationException) throw err
-            }
+    suspend fun copyTaskItemToInventory(obj: SimObject, item: TaskInventoryItem) {
+        check(session.state.value == ConnectionState.CONNECTED) {
+            "Not connected to simulator"
         }
+        val destFolderId = session.defaultFolderForAssetType(item.assetType)
+        session.copyTaskInventoryToFolder(obj.localId, destFolderId, item.itemId)
+        delay(350L)
+        session.fetchInventoryFolder(destFolderId)
     }
 
     /**
