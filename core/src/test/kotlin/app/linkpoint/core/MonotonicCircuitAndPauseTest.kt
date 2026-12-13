@@ -466,12 +466,28 @@ class MonotonicCircuitAndPauseTest {
                 val resumeSerial2 = resumeReader.u32()
                 assertEquals(2L, resumeSerial2)
 
-                // Rebind resets pause state cleanly while paused.
+                // Background rebind preserves simulator pause parity; subsequent foreground return sends AgentResume with incremented serial.
                 session.setForeground(false)
                 fakeMono.addAndGet(10_000L)
                 eventually { session.agentPaused.value.takeIf { it } }
+                eventually { sim.packets.count { it.first == Msg.AgentPause }.takeIf { it >= 2 } }
+                val resumeCountBeforeRebind = sim.packets.count { it.first == Msg.AgentResume }
                 assertTrue(session.rebindActiveTransport())
-                assertFalse("rebindActiveTransport must reset agentPaused flag", session.agentPaused.value)
+                assertTrue("background rebindActiveTransport must preserve agentPaused parity", session.agentPaused.value)
+                assertEquals(2_000L, session.idleAgentUpdateIntervalMs())
+                delay(120)
+                assertEquals(resumeCountBeforeRebind, sim.packets.count { it.first == Msg.AgentResume })
+
+                session.setForeground(true)
+                val resumeAfterRebindBody = eventually {
+                    sim.packets.filter { it.first == Msg.AgentResume }.drop(resumeCountBeforeRebind).firstOrNull()?.second
+                }
+                assertFalse(session.agentPaused.value)
+                assertEquals(1_000L, session.idleAgentUpdateIntervalMs())
+                val resumeAfterRebindReader = WireReader(resumeAfterRebindBody)
+                assertEquals(sim.agent, resumeAfterRebindReader.uuid())
+                resumeAfterRebindReader.uuid() // sessionId
+                assertEquals(4L, resumeAfterRebindReader.u32())
             } finally {
                 session.logout()
                 assertFalse("teardown must reset agentPaused flag", session.agentPaused.value)
@@ -512,6 +528,114 @@ class MonotonicCircuitAndPauseTest {
                     "Expected paused AgentUpdate count ($pausedCount) to be strictly lower than foreground ($foregroundCount)",
                     pausedCount < foregroundCount,
                 )
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun unconfirmedSitOnGroundAndStandUpRespectMonotonicClockAndThrottleWhenBackgroundPaused(): Unit = runBlocking {
+        FakeSim("SitClockSim").use { sim ->
+            val fakeWall = AtomicLong(1_750_000_000_000L)
+            val fakeMono = AtomicLong(1_000L)
+            val sc = scope()
+            val session = ViewerSession(
+                http = noHttp,
+                scope = sc,
+                clock = fakeWall::get,
+                monotonicClock = fakeMono::get,
+                backgroundPauseDelayMs = 10_000L,
+                foregroundIdleUpdateIntervalMs = 1_000L,
+                backgroundIdleUpdateIntervalMs = 2_000L,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(login(sim.socket.localPort, sim.agent))
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+                // Pause in background first.
+                session.setForeground(false)
+                fakeMono.addAndGet(10_000L)
+                eventually { session.agentPaused.value.takeIf { it } }
+                assertEquals(2_000L, session.agentUpdateDelayMs())
+
+                // Unconfirmed sitOnGround(): latch must be stamped on monotonicClock() (~11,000ms), not epoch wall clock.
+                assertTrue(session.sitOnGround())
+                assertTrue(session.sitOnGroundLatchUntilMs > 0L)
+                assertTrue(
+                    "sitOnGroundLatchUntilMs must use monotonic clock, not wall epoch",
+                    session.sitOnGroundLatchUntilMs < 1_000_000_000L,
+                )
+                assertEquals(100L, session.agentUpdateDelayMs())
+
+                // After SIT_ON_GROUND_LATCH_MS (600ms) on monotonicClock(), agentUpdateDelayMs() must throttle back to paused interval.
+                fakeMono.addAndGet(600L)
+                assertEquals(2_000L, session.agentUpdateDelayMs())
+
+                // After SIT_TRANSITION_GRACE_MS (3,000ms) without simulator confirmation, followOwnAvatar() resets sitOnGroundLatchUntilMs to 0L.
+                fakeMono.addAndGet(2_400L)
+                session.followOwnAvatar()
+                assertEquals(0L, session.sitOnGroundLatchUntilMs)
+
+                // Unconfirmed standUp(): latch must also expire on monotonicClock() and return to paused interval.
+                assertTrue(session.standUp())
+                assertEquals(100L, session.agentUpdateDelayMs())
+                fakeMono.addAndGet(600L)
+                assertEquals(2_000L, session.agentUpdateDelayMs())
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun returningFromReconnectingToConnectedWhileBackgroundedArmsBackgroundPauseTimer(): Unit = runBlocking {
+        FakeSim("ReconnectPauseSim").use { sim ->
+            val fakeMono = AtomicLong(1_000L)
+            val sc = scope()
+            val session = ViewerSession(
+                http = noHttp,
+                scope = sc,
+                monotonicClock = fakeMono::get,
+                backgroundPauseDelayMs = 10_000L,
+                reconnectProbeMs = 200L,
+                foregroundIdleUpdateIntervalMs = 1_000L,
+                backgroundIdleUpdateIntervalMs = 2_000L,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(login(sim.socket.localPort, sim.agent))
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+                // Ignore the first rebound socket so probeOrReconnectAfterHandover() enters RECONNECTING,
+                // then allow the follow-up rebound socket so it transitions RECONNECTING -> CONNECTED.
+                sim.ignoreFirstClients = 1
+                val handoverJob = sc.launch { session.probeOrReconnectAfterHandover() }
+
+                eventually { sim.distinctClients.takeIf { it >= 2 } }
+                // Advance monotonic clock past the first probe deadline so handover enters RECONNECTING.
+                fakeMono.addAndGet(250L)
+                eventually { session.state.value.takeIf { it == ConnectionState.RECONNECTING } }
+
+                // Background while RECONNECTING (when setForeground does not arm pauseTimerJob).
+                session.setForeground(false)
+                assertFalse(session.inForeground.value)
+                assertFalse(session.agentPaused.value)
+
+                // Wait for the follow-up rebind to succeed and restore CONNECTED.
+                handoverJob.join()
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                assertFalse(session.agentPaused.value)
+                assertEquals(0, sim.packets.count { it.first == Msg.AgentPause })
+
+                // Advance monotonic clock by backgroundPauseDelayMs -> armed pauseTimerJob must send AgentPause.
+                fakeMono.addAndGet(10_000L)
+                eventually { sim.packets.firstOrNull { it.first == Msg.AgentPause } }
+                assertTrue(session.agentPaused.value)
+                assertEquals(2_000L, session.idleAgentUpdateIntervalMs())
             } finally {
                 session.logout()
                 sc.cancel()

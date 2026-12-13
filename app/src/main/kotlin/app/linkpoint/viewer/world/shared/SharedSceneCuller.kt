@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.shared
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.WorldRenderOptimization
+import java.util.UUID
 
 /**
  * Prioritized visible draw candidate produced by [SharedSceneCuller] for both Filament and
@@ -55,6 +56,8 @@ object SharedSceneCuller {
         isMouselook: Boolean,
         waterHiddenLocalIds: Set<Long>,
         isJellyDolled: (Long) -> Boolean,
+        derenderedIds: Set<UUID> = emptySet(),
+        selfAvatarId: UUID? = null,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val candidates = ArrayList<SceneDrawCandidate>(all.size.coerceAtMost(2048))
@@ -66,6 +69,10 @@ object SharedSceneCuller {
         // Pass 1: avatars
         for (o in all) {
             if (!o.isAvatar) continue
+            if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(o, scene, derenderedIds, selfAvatarId)) {
+                culledAvatarIds += o.localId
+                continue
+            }
             val wt = scene.worldTransform(o) ?: continue
             avatars++
             val dx = wt.first.x - camX
@@ -110,6 +117,7 @@ object SharedSceneCuller {
         // Pass 2: body attachments and world prims/meshes/sculpts
         for (o in all) {
             if (o.isAvatar) continue
+            if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(o, scene, derenderedIds, selfAvatarId)) continue
             if (o.localId in waterHiddenLocalIds && filter.isolatedLocalId != o.localId) continue
             val attachRoot = scene.attachmentRoot(o)
             val isMeshObj = o.sculpt?.kind == SculptKind.MESH
@@ -220,11 +228,16 @@ object SharedSceneCuller {
         isMouselook: Boolean,
         waterHiddenLocalIds: Set<Long>,
         isJellyDolled: (Long) -> Boolean,
+        derenderedIds: Set<UUID> = emptySet(),
+        selfAvatarId: UUID? = null,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val isolatedId = filter.isolatedLocalId
         if (isolatedId != null) {
             val single = scene.get(isolatedId) ?: return SceneCullingResult(emptyList(), 0, 0, 0, emptySet())
+            if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(single, scene, derenderedIds, selfAvatarId)) {
+                return SceneCullingResult(emptyList(), 0, 0, 0, emptySet())
+            }
             val attachRoot = scene.attachmentRoot(single)
             val ownerAv = attachRoot?.let { scene.get(it.parentId)?.takeIf { av -> av.isAvatar } }
             val wt = if (ownerAv != null) scene.worldTransform(ownerAv) else scene.worldTransform(single)
@@ -258,6 +271,10 @@ object SharedSceneCuller {
         // Pass 1: avatars + their non-HUD body attachments (O(avatars + visible attachments)).
         val avatarList = scene.avatars()
         for (av in avatarList) {
+            if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(av, scene, derenderedIds, selfAvatarId)) {
+                culledAvatarIds += av.localId
+                continue
+            }
             val wt = scene.worldTransform(av) ?: continue
             avatars++
             val dx = wt.first.x - camX
@@ -300,6 +317,7 @@ object SharedSceneCuller {
             val bodyAtts = scene.bodyAttachmentsOf(av.localId)
             val jelly = isJellyDolled(av.localId)
             for (attObj in bodyAtts) {
+                if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(attObj, scene, derenderedIds, selfAvatarId)) continue
                 if (attObj.localId in waterHiddenLocalIds) continue
                 attachments++
                 if (jelly) continue
@@ -352,6 +370,7 @@ object SharedSceneCuller {
             onCulled = { count -> culled += count },
         )
         for (o in visibleWorld) {
+            if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(o, scene, derenderedIds, selfAvatarId)) continue
             if (o.localId in waterHiddenLocalIds) continue
             val wt = scene.worldTransform(o) ?: continue
             val dx = wt.first.x - camX

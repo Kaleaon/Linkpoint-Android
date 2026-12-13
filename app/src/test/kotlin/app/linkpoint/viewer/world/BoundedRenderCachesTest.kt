@@ -6,6 +6,7 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.WeatherSettings
+import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarRenderOverride
@@ -116,6 +117,7 @@ class BoundedRenderCachesTest {
 
         override fun setVramBudgetMb(mb: Int) = Unit
         override fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>) = Unit
+        override fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot) = Unit
         override fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport? = null
         override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) = Unit
         override fun resetRenderDebugFilter(preserveMouselookPref: Boolean) = Unit

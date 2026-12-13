@@ -31,6 +31,7 @@ class BackgroundFramePrepWorker(
         val isMouselook: Boolean,
         val filter: RenderDebugFilter,
         val selfLocalId: Long?,
+        val blacklistVersion: Long = 0L,
         val culling: SceneCullingResult,
     ) {
         fun matches(
@@ -40,9 +41,11 @@ class BackgroundFramePrepWorker(
             isMouselook: Boolean,
             filter: RenderDebugFilter,
             selfLocalId: Long?,
+            blacklistVersion: Long = 0L,
             toleranceMetersSq: Float = 2.25f,
         ): Boolean {
             if (this.sceneVersion != sceneVersion) return false
+            if (this.blacklistVersion != blacklistVersion) return false
             if (this.drawDistanceMeters != drawDistanceMeters) return false
             if (this.isMouselook != isMouselook) return false
             if (this.filter != filter) return false
@@ -78,10 +81,14 @@ class BackgroundFramePrepWorker(
         isMouselook: Boolean,
         waterHiddenLocalIds: Set<Long>,
         isJellyDolledSnapshot: Set<Long>,
+        derenderedIds: Set<UUID> = emptySet(),
+        selfAvatarId: UUID? = null,
+        blacklistVersion: Long = 0L,
     ) {
         if (closed || !busy.compareAndSet(false, true)) return
         val versionAtStart = scene.structuralVersion
         val hiddenCopy = if (waterHiddenLocalIds.isEmpty()) emptySet() else HashSet(waterHiddenLocalIds)
+        val derenderedCopy = if (derenderedIds.isEmpty()) emptySet() else HashSet(derenderedIds)
         runCatching {
             executor.execute {
                 try {
@@ -99,6 +106,8 @@ class BackgroundFramePrepWorker(
                             isMouselook = isMouselook,
                             waterHiddenLocalIds = hiddenCopy,
                             isJellyDolled = { id -> id in isJellyDolledSnapshot },
+                            derenderedIds = derenderedCopy,
+                            selfAvatarId = selfAvatarId,
                         )
                     if (!closed) {
                         latest =
@@ -109,6 +118,7 @@ class BackgroundFramePrepWorker(
                                 isMouselook = isMouselook,
                                 filter = filter,
                                 selfLocalId = selfLocalId,
+                                blacklistVersion = blacklistVersion,
                                 culling = result,
                             )
                     }
@@ -129,9 +139,10 @@ class BackgroundFramePrepWorker(
         isMouselook: Boolean,
         filter: RenderDebugFilter,
         selfLocalId: Long?,
+        blacklistVersion: Long = 0L,
     ): SceneCullingResult? {
         val snap = latest ?: return null
-        if (!snap.matches(sceneVersion, camPos, drawDistanceMeters, isMouselook, filter, selfLocalId)) {
+        if (!snap.matches(sceneVersion, camPos, drawDistanceMeters, isMouselook, filter, selfLocalId, blacklistVersion)) {
             return null
         }
         latest = null

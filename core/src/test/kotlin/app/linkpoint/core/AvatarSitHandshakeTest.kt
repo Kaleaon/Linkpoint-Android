@@ -490,11 +490,14 @@ class AvatarSitHandshakeTest {
                 assertTrue(session.standUp())
                 assertEquals(100L, session.agentUpdateDelayMs())
 
-                // Expire pendingSitUntilMs on wall clock while monotonic latch is still within 600ms.
+                // Wall-clock jumps alone must not expire pendingSitUntilMs; advance monotonic clock past SIT_TRANSITION_GRACE_MS.
                 wallClock.addAndGet(3_500L)
                 monoClock.addAndGet(50L)
+                assertEquals(100L, session.agentUpdateDelayMs())
+
+                monoClock.addAndGet(3_000L)
                 eventually(what = "background idle 2000ms restored after stand-up timeout") {
-                    if (session.agentUpdateDelayMs() == 2_000L) true else null
+                    if (session.agentUpdateDelayMs() == 2_000L && session.isSeated.value) true else null
                 }
                 assertTrue("Avatar remains seated after unconfirmed stand-up timeout", session.isSeated.value)
 
