@@ -87,6 +87,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".notifications.ChatDirectReplyReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name="app.linkpoint.viewer.widgets.PresenceGlanceWidgetReceiver"
             android:exported="true"
             android:label="@string/presence_widget_label">
