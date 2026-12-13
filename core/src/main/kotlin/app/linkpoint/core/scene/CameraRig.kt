@@ -517,6 +517,7 @@ class CameraRig {
     }
 
     fun focusOn(target: Vec3, focusDistance: Float = 4.5f) {
+        clearSitCamera()
         mode = CameraMode.FOCUS
         focusTarget = target
         distance = focusDistance.coerceIn(1.2f, 48f)
@@ -525,6 +526,7 @@ class CameraRig {
 
     /** Switch to movement follow mode locked directly behind the avatar's head. */
     fun enterMovementFollow(avatarYaw: Float) {
+        clearSitCamera()
         mode = CameraMode.ORBIT
         focusTarget = null
         freeOffset = Vec3.ZERO
@@ -534,6 +536,7 @@ class CameraRig {
 
     /** Switch to camera-only free orbit around the avatar without moving or turning the avatar. */
     fun enterCameraOnlyOrbit() {
+        clearSitCamera()
         mode = CameraMode.FOCUS
         focusTarget = null
         freeOffset = Vec3.ZERO
@@ -541,6 +544,7 @@ class CameraRig {
 
     /** Switch to camera-only pan mode starting from the current view without moving the avatar. */
     fun enterCameraOnlyPan() {
+        clearSitCamera()
         if (mode != CameraMode.FREE_PAN) {
             mode = CameraMode.FREE_PAN
             focusTarget = null
@@ -549,6 +553,7 @@ class CameraRig {
     }
 
     fun toggleMouselook(avatarYaw: Float? = null) {
+        clearSitCamera()
         mouselookZoomOutAccum = 0f
         if (mode == CameraMode.MOUSELOOK) {
             mode = CameraMode.ORBIT
@@ -567,6 +572,7 @@ class CameraRig {
     }
 
     fun cycleMode(avatarYaw: Float? = null) {
+        clearSitCamera()
         mode = when (mode) {
             CameraMode.ORBIT -> CameraMode.FOCUS
             CameraMode.FOCUS -> CameraMode.FREE_PAN
@@ -602,6 +608,7 @@ class CameraRig {
 
     /** Snap camera cleanly to a preset angle relative to [avatarYaw] without cumulative drift. */
     fun snapToPreset(preset: CameraSnapPreset, avatarYaw: Float) {
+        clearSitCamera()
         mouselookZoomOutAccum = 0f
         focusTarget = null
         freeOffset = Vec3.ZERO
@@ -620,6 +627,7 @@ class CameraRig {
 
     /** Snap camera to a user-saved custom angle relative to [avatarYaw]. */
     fun snapToCustomAngle(angle: CameraSnapAngle, avatarYaw: Float) {
+        clearSitCamera()
         mouselookZoomOutAccum = 0f
         focusTarget = null
         freeOffset = Vec3.ZERO
@@ -670,6 +678,7 @@ class CameraRig {
     }
 
     fun applyBookmark(b: CameraBookmark) {
+        clearSitCamera()
         mouselookZoomOutAccum = 0f
         _mode = b.mode
         focusTarget = if (b.mode == CameraMode.FOCUS) b.focusTarget else null
