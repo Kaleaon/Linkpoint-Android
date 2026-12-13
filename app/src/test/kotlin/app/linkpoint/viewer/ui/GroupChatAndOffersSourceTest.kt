@@ -38,12 +38,13 @@ class GroupChatAndOffersSourceTest {
 
     @Test
     fun offersBannerAndGroupsScreenExposeEnrollmentFeeAttachmentsAndIcsExport() {
+        val systemDialogHostSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt").readText()
         val infoSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText()
-        assertTrue(infoSource.contains("pending_offers_banner"))
-        assertTrue(infoSource.contains("group_invite_fee_badge"))
-        assertTrue(infoSource.contains("Enrollment fee: L$"))
-        assertTrue(infoSource.contains("offer_accept_button"))
-        assertTrue(infoSource.contains("offer_decline_button"))
+        assertTrue(systemDialogHostSource.contains("pending_offers_banner"))
+        assertTrue(systemDialogHostSource.contains("group_invite_fee_badge"))
+        assertTrue(systemDialogHostSource.contains("Enrollment fee: L$"))
+        assertTrue(systemDialogHostSource.contains("offer_accept_button"))
+        assertTrue(systemDialogHostSource.contains("offer_decline_button"))
         assertTrue(infoSource.contains("notice_accept_attachment_"))
         assertTrue(infoSource.contains("notice_decline_attachment_"))
         assertTrue(infoSource.contains("notice_export_ics_"))

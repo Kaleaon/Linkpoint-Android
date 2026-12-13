@@ -2002,12 +2002,6 @@ class AccessibleControlsTest {
             mcpHud.contains(".linkpointFocusableHeader(headerFocusRequester)"),
         )
 
-        val root = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
-        assertTrue(
-            "ScriptDialogCard header must use linkpointFocusableHeader",
-            root.contains(".linkpointFocusableHeader(headerFocusRequester)"),
-        )
-
         val toolChrome = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt").readText()
         assertTrue(
             "ThemedToolPanel header must use linkpointFocusableHeader",

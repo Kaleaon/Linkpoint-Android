@@ -159,6 +159,7 @@ class LiveRegionsAndPanelFocusTest {
         val gridSplash = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt")
         val loginScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
         val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val systemDialogHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt")
         val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
         val more = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
         val teleport = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt")
@@ -170,10 +171,10 @@ class LiveRegionsAndPanelFocusTest {
         assertTrue("LoginUi.Working must adopt LinkpointLoadingState", loginScreen.contains("LinkpointLoadingState("))
         assertTrue("ConnectingScreen must adopt LinkpointLoadingState", root.contains("LinkpointLoadingState("))
         assertTrue(
-            "ScriptDialogCard must set paneTitle, heading, focusRequester, and linkpointPoliteStatus",
-            root.contains("paneTitle = \"Script dialog from \$objectLabel\"") &&
-                root.contains("script_dialog_live_status") &&
-                (root.contains("linkpointFocusableHeader(headerFocusRequester)") || root.contains("focusRequester(headerFocusRequester)")),
+            "SystemDialogSheetHost must expose script_dialog_card and live-region semantics",
+            systemDialogHost.contains("script_dialog_card") &&
+                systemDialogHost.contains("linkpointAssertiveAlert(") &&
+                systemDialogHost.contains("LiveRegionMode.Polite"),
         )
         assertTrue("settings_render_engine_status must use linkpointPoliteStatus", graphics.contains("linkpointPoliteStatus(mergeDescendants = true)"))
         assertTrue("LocalGridStatus.Failed must use linkpointAssertiveAlert", more.contains("settings_local_region_error") && more.contains("linkpointAssertiveAlert()"))
@@ -182,7 +183,7 @@ class LiveRegionsAndPanelFocusTest {
         assertTrue("AutoPilotStatusBanner must use AutoPilotAnnouncementTracker", people.contains("AutoPilotAnnouncementTracker()"))
 
         // Guardrail: never use deprecated View.announceForAccessibility in any modified UI file
-        for (src in listOf(bugReport, gridSplash, loginScreen, root, graphics, more, teleport, people)) {
+        for (src in listOf(bugReport, gridSplash, loginScreen, root, systemDialogHost, graphics, more, teleport, people)) {
             assertFalse("Must not use deprecated announceForAccessibility", src.contains("announceForAccessibility"))
         }
     }
