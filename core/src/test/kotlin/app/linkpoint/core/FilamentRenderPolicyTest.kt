@@ -238,6 +238,8 @@ class FilamentRenderPolicyTest {
                 godRaysActive = true,
                 godRaysStrength = 0.15f,
                 refractionPassActive = false,
+                shaderVariantsWarmed = 5,
+                shaderVariantsScheduled = 8,
             ),
         )
         val md = SceneDiagnosticsFormatter.toMarkdown(snap)
@@ -245,6 +247,7 @@ class FilamentRenderPolicyTest {
         assertTrue(md.contains("Filament (OpenGL ES)"))
         assertTrue(md.contains("highlightClamp=`4.00`"))
         assertTrue(md.contains("**Filament View Fog:** enabled=`false`, iblColor=`false`"))
+        assertTrue(md.contains("**Shader Variant Warmup:** warmed=`5/8`"))
     }
 
     @Test
