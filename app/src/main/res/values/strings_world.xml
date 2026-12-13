@@ -396,6 +396,9 @@
     <string name="world_cam_section_hover">Hover Height</string>
     <string name="world_quick_prefs_thumbstick_section">Thumbstick Placement</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick Horizontal</string>
+    <string name="world_quick_prefs_labels_section">Labels &amp; Nameplates</string>
+    <string name="world_quick_prefs_hover_text">Hover Text</string>
+    <string name="world_quick_prefs_avatar_nameplates">Avatar Nameplates</string>
     <string name="world_joystick_mode_turn">Turn</string>
     <string name="world_joystick_mode_strafe">Strafe</string>
     <string name="world_always_run_on_cd">Always Run enabled. Tap to walk</string>

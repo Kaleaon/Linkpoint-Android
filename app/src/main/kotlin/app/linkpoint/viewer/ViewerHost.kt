@@ -868,6 +868,12 @@ class ViewerHost(
     /** Glow / bloom (design §6, E-5): the viewer's RenderGlow, on by default. */
     val glowOn = MutableStateFlow(prefs.glowOn)
 
+    /** Projected in-world `llSetText` object hover text overlay toggle (default on). */
+    val showHoverText = MutableStateFlow(prefs.showHoverText)
+
+    /** Projected nearby avatar nameplate overlay toggle (default on, gated by RLVa). */
+    val showAvatarNameplates = MutableStateFlow(prefs.showAvatarNameplates)
+
     /** Filament anti-aliasing mode (`Off`, `FXAA`, `TAA`, `MSAA 4x`). */
     val antiAliasingMode = MutableStateFlow(prefs.antiAliasingMode)
 
@@ -3061,6 +3067,16 @@ class ViewerHost(
     fun setGlowOn(on: Boolean) {
         prefs.glowOn = on
         glowOn.value = on
+    }
+
+    fun setShowHoverText(enabled: Boolean) {
+        prefs.showHoverText = enabled
+        showHoverText.value = enabled
+    }
+
+    fun setShowAvatarNameplates(enabled: Boolean) {
+        prefs.showAvatarNameplates = enabled
+        showAvatarNameplates.value = enabled
     }
 
     fun setAntiAliasingMode(mode: AntiAliasingMode) {
