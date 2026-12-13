@@ -7,8 +7,8 @@
         // Material KHR_texture_transform, applied after the TE transform (design §6,
         // step 4; pinned textureUtilV.glsl — TE matrix first, KHR second). Identity
         // when no material texture supplies one.
-        uv = khrUv(uv, materialParams.uKhrXform, materialParams.uKhrRotation);
-        vec4 tex = texture(materialParams_uTexture, uv);
+        vec2 baseUv = khrUv(uv, materialParams.uKhrXform, materialParams.uKhrRotation);
+        vec4 tex = texture(materialParams_uTexture, baseUv);
         // sRGB decode (design §6, sRGB bullet; pinned pbropaqueF.glsl:72-73):
         // the diffuse texture is uploaded linear and the shader decodes RGB only;
         // alpha stays as-is (the viewer's discard tests basecolor.a after decode).
