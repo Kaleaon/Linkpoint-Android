@@ -387,4 +387,18 @@
     <string name="settings_connection_auto_reconnect_summary_on">Active — if the connection drops or you switch networks, Linkpoint logs back in at your last location automatically</string>
     <string name="settings_connection_auto_reconnect_summary_off">Off — a dropped connection stays logged out until you sign in again</string>
     <string name="settings_notification_drawer_settings_cd">Notification settings</string>
+    <string name="settings_graphics_aa_title">Anti-Aliasing</string>
+    <string name="settings_graphics_aa_summary">Smooths jagged edges using FXAA, temporal TAA, or 4x MSAA on Filament</string>
+    <string name="settings_graphics_aa_summary_battery_saver">TAA and MSAA paused while Battery Saver is active</string>
+    <string name="settings_graphics_aa_summary_gles">Anti-aliasing modes require the Filament PBR engine</string>
+    <string name="settings_graphics_ssao_title">Ambient Occlusion (SSAO)</string>
+    <string name="settings_graphics_ssao_summary">Adds soft contact shading in corners and crevices (half-res on Low/Med, full-res on High)</string>
+    <string name="settings_graphics_ssao_summary_battery_saver">Paused while Battery Saver is active to protect frame pacing</string>
+    <string name="settings_graphics_ssao_summary_gles">Screen-space ambient occlusion requires the Filament PBR engine</string>
+    <string name="settings_graphics_ssr_title">Screen-Space Reflections (SSR)</string>
+    <string name="settings_graphics_ssr_summary_on">Active — reflects nearby surfaces over glossy PBR floors and water</string>
+    <string name="settings_graphics_ssr_summary_off">Off — uses sky IBL reflections only (faster on mobile GPUs)</string>
+    <string name="settings_graphics_ssr_summary_needs_ibl">Enable Atmospheric / Dynamic Sky Lighting above to activate SSR</string>
+    <string name="settings_graphics_ssr_summary_battery_saver">Paused while Battery Saver is active to protect frame pacing</string>
+    <string name="settings_graphics_ssr_summary_gles">Screen-space reflections require the Filament PBR engine</string>
 </resources>

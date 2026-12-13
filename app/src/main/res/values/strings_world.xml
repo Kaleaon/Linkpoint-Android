@@ -462,4 +462,11 @@
     <string name="world_touch_joystick_action_strafe_left">Strafe left</string>
     <string name="world_touch_joystick_action_strafe_right">Strafe right</string>
     <string name="world_touch_joystick_action_switch_dpad">Switch to D-Pad</string>
+    <string name="world_phototools_quality_overrides">Snapshot Quality Overrides</string>
+    <string name="world_phototools_quality_aa_label">Anti-Aliasing</string>
+    <string name="world_phototools_quality_ssao_label">Ambient Occlusion (SSAO)</string>
+    <string name="world_phototools_quality_ssr_title">Screen-Space Reflections (SSR)</string>
+    <string name="world_phototools_quality_ssr_summary">Boosts reflections for snapshots (requires Dynamic Sky IBL)</string>
+    <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, and SSR are paused while Battery Saver is active.</string>
+    <string name="world_phototools_quality_gles_note">Filament PBR is required for SSAO, TAA/MSAA, and SSR overrides.</string>
 </resources>

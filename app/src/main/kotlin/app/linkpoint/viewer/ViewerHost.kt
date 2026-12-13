@@ -143,6 +143,7 @@ import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
+import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -154,6 +155,7 @@ import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SavedGraphicsPreset
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.SnapshotCapture
+import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
@@ -853,6 +855,15 @@ class ViewerHost(
 
     /** Glow / bloom (design §6, E-5): the viewer's RenderGlow, on by default. */
     val glowOn = MutableStateFlow(prefs.glowOn)
+
+    /** Filament anti-aliasing mode (`Off`, `FXAA`, `TAA`, `MSAA 4x`). */
+    val antiAliasingMode = MutableStateFlow(prefs.antiAliasingMode)
+
+    /** Filament Screen-Space Ambient Occlusion quality (`Off`, `Low`, `Medium`, `High`). */
+    val ssaoQuality = MutableStateFlow(prefs.ssaoQuality)
+
+    /** Filament Screen-Space Reflections toggle (active when Dynamic Sky IBL is also on). */
+    val ssrEnabled = MutableStateFlow(prefs.ssrEnabled)
 
     /** Firestorm-compatible RLVa toggle — strictly OFF by default. */
     val rlvaEnabled = MutableStateFlow(prefs.rlvaEnabled)
@@ -2985,6 +2996,21 @@ class ViewerHost(
         glowOn.value = on
     }
 
+    fun setAntiAliasingMode(mode: AntiAliasingMode) {
+        prefs.antiAliasingMode = mode
+        antiAliasingMode.value = mode
+    }
+
+    fun setSsaoQuality(quality: SsaoQuality) {
+        prefs.ssaoQuality = quality
+        ssaoQuality.value = quality
+    }
+
+    fun setSsrEnabled(enabled: Boolean) {
+        prefs.ssrEnabled = enabled
+        ssrEnabled.value = enabled
+    }
+
     fun setRlvaEnabled(on: Boolean) {
         prefs.rlvaEnabled = on
         rlvaEnabled.value = on
@@ -3723,6 +3749,9 @@ class ViewerHost(
         gpuSkinningEnabled = gpuSkinningEnabled.value,
         vramBudgetMb = vramBudgetMb.value,
         maxAvatarComplexity = maxAvatarComplexity.value,
+        antiAliasingMode = antiAliasingMode.value,
+        ssaoQuality = ssaoQuality.value,
+        ssrEnabled = ssrEnabled.value,
     )
 
     fun applyGraphicsSnapshot(snapshot: GraphicsQualitySnapshot) {
@@ -3738,6 +3767,9 @@ class ViewerHost(
         setGpuSkinningEnabled(s.gpuSkinningEnabled)
         setVramBudgetMb(s.vramBudgetMb)
         setMaxAvatarComplexity(s.maxAvatarComplexity)
+        setAntiAliasingMode(s.antiAliasingMode)
+        setSsaoQuality(s.ssaoQuality)
+        setSsrEnabled(s.ssrEnabled)
     }
 
     fun applyGraphicsPreset(preset: GraphicsPreset) {

@@ -60,6 +60,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.AdaptiveVSyncController
+import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -67,6 +68,7 @@ import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
+import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.xr.OpenXrSessionManager
@@ -221,6 +223,9 @@ internal fun GraphicsSettingsPanel(
     val shadowScale by host.shadowResolutionScale.collectAsState()
     val gpuSkinning by host.gpuSkinningEnabled.collectAsState()
     val glowOn by host.glowOn.collectAsState()
+    val antiAliasingMode by host.antiAliasingMode.collectAsState()
+    val ssaoQuality by host.ssaoQuality.collectAsState()
+    val ssrEnabled by host.ssrEnabled.collectAsState()
     val auroraSettings by host.auroraSettings.collectAsState()
     val drawDistanceMeters by host.drawDistanceMeters.collectAsState()
     val maxDrawnObjects by host.maxDrawnObjects.collectAsState()
@@ -278,6 +283,9 @@ internal fun GraphicsSettingsPanel(
         gpuSkinning,
         vramBudgetMb,
         maxArc,
+        antiAliasingMode,
+        ssaoQuality,
+        ssrEnabled,
     ) {
         GraphicsQualitySnapshot(
             drawDistanceMeters = drawDistanceMeters,
@@ -291,6 +299,9 @@ internal fun GraphicsSettingsPanel(
             gpuSkinningEnabled = gpuSkinning,
             vramBudgetMb = vramBudgetMb,
             maxAvatarComplexity = maxArc,
+            antiAliasingMode = antiAliasingMode,
+            ssaoQuality = ssaoQuality,
+            ssrEnabled = ssrEnabled,
         )
     }
 
@@ -840,6 +851,115 @@ internal fun GraphicsSettingsPanel(
                     checked = glowOn,
                     onCheckedChange = { host.setGlowOn(it) },
                     modifier = Modifier.testTag("settings_glow_toggle"),
+                )
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                val filamentQualityEnabled = !backendCap.isGlesActive
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemedSectionTitle(stringResource(R.string.settings_graphics_aa_title))
+                        if (!filamentQualityEnabled) {
+                            BackendCapabilityBadge(FILAMENT_ONLY_BADGE)
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        for (mode in AntiAliasingMode.entries) {
+                            val modeAllowed = filamentQualityEnabled &&
+                                (!batterySaver || (mode != AntiAliasingMode.TAA && mode != AntiAliasingMode.MSAA_4X))
+                            ThemedHudChip(
+                                label = mode.shortLabel,
+                                selected = antiAliasingMode == mode,
+                                enabled = modeAllowed,
+                                accent = panelAccent,
+                                role = Role.RadioButton,
+                                onClick = { host.setAntiAliasingMode(mode) },
+                                modifier = Modifier.testTag("settings_aa_${mode.key}"),
+                            )
+                        }
+                    }
+                    Text(
+                        text = stringResource(
+                            when {
+                                !filamentQualityEnabled -> R.string.settings_graphics_aa_summary_gles
+                                batterySaver -> R.string.settings_graphics_aa_summary_battery_saver
+                                else -> R.string.settings_graphics_aa_summary
+                            },
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemedSectionTitle(stringResource(R.string.settings_graphics_ssao_title))
+                        if (!filamentQualityEnabled) {
+                            BackendCapabilityBadge(FILAMENT_ONLY_BADGE)
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        for (quality in SsaoQuality.entries) {
+                            ThemedHudChip(
+                                label = quality.shortLabel,
+                                selected = ssaoQuality == quality,
+                                enabled = filamentQualityEnabled && !batterySaver,
+                                accent = panelAccent,
+                                role = Role.RadioButton,
+                                onClick = { host.setSsaoQuality(quality) },
+                                modifier = Modifier.testTag("settings_ssao_${quality.key}"),
+                            )
+                        }
+                    }
+                    Text(
+                        text = stringResource(
+                            when {
+                                !filamentQualityEnabled -> R.string.settings_graphics_ssao_summary_gles
+                                batterySaver -> R.string.settings_graphics_ssao_summary_battery_saver
+                                else -> R.string.settings_graphics_ssao_summary
+                            },
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+                ThemedSwitchRow(
+                    title = stringResource(R.string.settings_graphics_ssr_title),
+                    summary = stringResource(
+                        when {
+                            !filamentQualityEnabled -> R.string.settings_graphics_ssr_summary_gles
+                            batterySaver -> R.string.settings_graphics_ssr_summary_battery_saver
+                            !skyIbl -> R.string.settings_graphics_ssr_summary_needs_ibl
+                            ssrEnabled -> R.string.settings_graphics_ssr_summary_on
+                            else -> R.string.settings_graphics_ssr_summary_off
+                        },
+                    ),
+                    checked = filamentQualityEnabled && skyIbl && !batterySaver && ssrEnabled,
+                    enabled = filamentQualityEnabled && skyIbl && !batterySaver,
+                    onCheckedChange = { host.setSsrEnabled(it) },
+                    titleAccessory = if (!filamentQualityEnabled) {
+                        { BackendCapabilityBadge(FILAMENT_ONLY_BADGE) }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.testTag("settings_ssr_toggle"),
                 )
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                 ThemedSectionTitle("Aurora Atmosphere & Shaders")

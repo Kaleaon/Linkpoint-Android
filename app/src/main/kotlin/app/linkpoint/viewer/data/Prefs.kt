@@ -13,6 +13,8 @@ import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.Contacts
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
+import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.SsaoQuality
 import java.util.UUID
 
 /** Small on-device settings store. Saved passwords & MFA device hashes are encrypted via Android Keystore AES-GCM. */
@@ -192,6 +194,18 @@ class Prefs(private val sp: SharedPreferences) {
     var glowOn: Boolean
         get() = sp.getBoolean("glow_on", app.linkpoint.core.scene.GLOW_DEFAULT)
         set(v) = sp.edit { putBoolean("glow_on", v) }
+
+    var antiAliasingMode: AntiAliasingMode
+        get() = AntiAliasingMode.byKey(sp.getString("anti_aliasing_mode", AntiAliasingMode.DEFAULT.key))
+        set(v) = sp.edit { putString("anti_aliasing_mode", v.key) }
+
+    var ssaoQuality: SsaoQuality
+        get() = SsaoQuality.byKey(sp.getString("ssao_quality", SsaoQuality.DEFAULT.key))
+        set(v) = sp.edit { putString("ssao_quality", v.key) }
+
+    var ssrEnabled: Boolean
+        get() = sp.getBoolean("ssr_enabled", false)
+        set(v) = sp.edit { putBoolean("ssr_enabled", v) }
 
     // Object-media auto-play (design §6, Phase 5 playback): the viewer's
     // ParcelMediaAutoPlayEnable (S32, default 1 — 0 no autoplay, 1 autoplay,

@@ -132,6 +132,9 @@ interface WorldRenderEngine {
     var shadowDetail: Int
     var shadowResolutionScale: Float
     var glowOn: Boolean
+    var antiAliasingMode: AntiAliasingMode
+    var ssaoQuality: SsaoQuality
+    var ssrEnabled: Boolean
     var gpuSkinningEnabled: Boolean
     var stereoPreviewEnabled: Boolean
     var stereoHeadTrackingPaused: Boolean
