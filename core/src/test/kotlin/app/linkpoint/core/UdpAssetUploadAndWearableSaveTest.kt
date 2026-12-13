@@ -86,7 +86,14 @@ class UdpAssetUploadAndWearableSaveTest {
         shapeOwnerMask: Long = InventoryItem.PERM_ALL,
         onNewFileUpload: ((ByteArray) -> Pair<UUID, UUID>)? = null,
     ): Http = object : Http {
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+            url.contains("bodypart_id=") -> HttpResponse(
+                200,
+                LLWearable.createDefault(WearableType.SHAPE, "Everyday Shape").serializeBytes(),
+            )
+
+            else -> HttpResponse(404, ByteArray(0))
+        }
 
         override suspend fun post(
             url: String,
@@ -99,6 +106,7 @@ class UdpAssetUploadAndWearableSaveTest {
             "http://sim.test/seed" -> {
                 val caps = linkedMapOf(
                     "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                    "ViewerAsset" to "http://sim.test/viewer-asset",
                 )
                 if (includeNewFileCap) {
                     caps["NewFileAgentInventory"] = "http://sim.test/new-file"
@@ -433,6 +441,29 @@ class UdpAssetUploadAndWearableSaveTest {
 
                     val complete = WireWriter().uuid(derivedAsset).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, complete, true))
+                    val updatePkt = eventually { sim.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
+                    val upd = parseUpdateInventoryItem(updatePkt.second)
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = upd.headerTransactionId,
+                            callbackId = upd.callbackId,
+                            item = InventoryItem(
+                                id = upd.itemId,
+                                parentId = upd.parentId,
+                                name = upd.name,
+                                assetType = upd.assetType,
+                                invType = upd.invType,
+                                description = upd.description,
+                                assetId = derivedAsset,
+                                flags = upd.flags,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                            ),
+                        ),
+                    )
                 }
 
                 val savedAssetId = session.saveWearableInPlace(WearableType.SHAPE, largeWearable)
@@ -636,7 +667,7 @@ class UdpAssetUploadAndWearableSaveTest {
                 injectWornShape(sim)
                 eventually { session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId?.takeIf { it == oldShapeAssetId } }
 
-                // 1. Non-SSA saveAsNew = false: must upload via UDP + UpdateInventoryItem BEFORE AgentSetAppearance.
+                // 1. Non-SSA saveAsNew = false: must upload via UDP + acknowledged UpdateInventoryItem BEFORE AgentSetAppearance.
                 var inPlaceDerivedAsset: UUID? = null
                 val responder = scope.launch {
                     val req = eventually { sim.packets.firstOrNull { it.first == Msg.AssetUploadRequest } }
@@ -647,6 +678,29 @@ class UdpAssetUploadAndWearableSaveTest {
                     inPlaceDerivedAsset = derived
                     val reply = WireWriter().uuid(derived).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                    val updatePkt = eventually { sim.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
+                    val upd = parseUpdateInventoryItem(updatePkt.second)
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = upd.headerTransactionId,
+                            callbackId = upd.callbackId,
+                            item = InventoryItem(
+                                id = upd.itemId,
+                                parentId = upd.parentId,
+                                name = upd.name,
+                                assetType = upd.assetType,
+                                invType = upd.invType,
+                                description = upd.description,
+                                assetId = derived,
+                                flags = upd.flags,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                            ),
+                        ),
+                    )
                 }
 
                 val okInPlace = session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false)
@@ -662,17 +716,81 @@ class UdpAssetUploadAndWearableSaveTest {
                 assertTrue("AssetUploadRequest must precede UpdateInventoryItem", uploadIdx in 0 until updateIdx)
                 assertTrue("UpdateInventoryItem must precede AgentSetAppearance", updateIdx in 0 until setAppIdx)
 
-                // 2. Non-SSA saveAsNew = true: must persist new wearable asset and send AgentSetAppearance.
+                // 2. Non-SSA saveAsNew = true: must persist new wearable via UDP CreateInventoryItem + AssetUploadRequest + UpdateInventoryItem, NEVER NewFileAgentInventory.
                 val setAppCountBefore = sim.received.count { it == Msg.AgentSetAppearance }
+                val uploadsBefore = sim.packets.count { it.first == Msg.AssetUploadRequest }
+                val updatesBefore = sim.packets.count { it.first == Msg.UpdateInventoryItem }
+                var copyDerivedAsset: UUID? = null
+                val copyResponder = scope.launch {
+                    val createPkt = eventually { sim.packets.firstOrNull { it.first == Msg.CreateInventoryItem } }
+                    val created = parseCreateInventoryItem(createPkt.second)
+                    assertEquals(WearableType.SHAPE.code, created.wearableType)
+                    assertEquals(13, created.assetType)
+                    assertEquals(18, created.invType)
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = created.transactionId,
+                            callbackId = created.callbackId,
+                            item = InventoryItem(
+                                id = newCapItemId,
+                                parentId = created.folderId,
+                                name = created.name,
+                                assetType = created.assetType,
+                                invType = created.invType,
+                                description = created.description,
+                                assetId = null,
+                                flags = created.wearableType,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                                nextOwnerMask = created.nextOwnerMask,
+                            ),
+                        ),
+                    )
+                    val req = eventually { sim.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(uploadsBefore) }
+                    val rr = WireReader(req.second)
+                    val txId = rr.uuid()
+                    val assetType = rr.u8()
+                    val derived = UdpAssetUploader.deriveAssetId(txId, secureId)
+                    copyDerivedAsset = derived
+                    val reply = WireWriter().uuid(derived).u8(assetType).bool(true).toByteArray()
+                    sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                    val updatePkt = eventually { sim.packets.filter { it.first == Msg.UpdateInventoryItem }.getOrNull(updatesBefore) }
+                    val upd = parseUpdateInventoryItem(updatePkt.second)
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = upd.headerTransactionId,
+                            callbackId = upd.callbackId,
+                            item = InventoryItem(
+                                id = upd.itemId,
+                                parentId = upd.parentId,
+                                name = upd.name,
+                                assetType = upd.assetType,
+                                invType = upd.invType,
+                                description = upd.description,
+                                assetId = derived,
+                                flags = upd.flags,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                            ),
+                        ),
+                    )
+                }
                 val okNew = session.saveAndSyncShape(
                     visualParams = VisualParams.defaultParams(),
                     saveAsNew = true,
                     newShapeName = "OpenSim Custom Shape",
                 )
+                copyResponder.join()
                 assertTrue("Non-SSA saveAsNew saveAndSyncShape must succeed", okNew)
-                assertTrue("NewFileAgentInventory upload must have completed", newFileUploaded)
+                assertFalse("NewFileAgentInventory must NOT be called for wearable copy saves", newFileUploaded)
                 assertEquals(newCapItemId, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.itemId)
-                assertEquals(newCapAssetId, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId)
+                assertEquals(copyDerivedAsset, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId)
                 eventually {
                     if (sim.received.count { it == Msg.AgentSetAppearance } > setAppCountBefore) true else null
                 }

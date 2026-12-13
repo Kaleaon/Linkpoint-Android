@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ShapeSaveResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
@@ -326,6 +327,29 @@ class ShapeSaveSessionTest {
                     }
                     val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                    val updatePkt = eventually { sim.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
+                    val upd = parseUpdateInventoryItem(updatePkt.second)
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = upd.headerTransactionId,
+                            callbackId = upd.callbackId,
+                            item = InventoryItem(
+                                id = upd.itemId,
+                                parentId = upd.parentId,
+                                name = upd.name,
+                                assetType = upd.assetType,
+                                invType = upd.invType,
+                                description = upd.description,
+                                assetId = expectedAsset,
+                                flags = upd.flags,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                            ),
+                        ),
+                    )
                 }
 
                 val result = session.saveWornShape(editedParams)
@@ -389,6 +413,29 @@ class ShapeSaveSessionTest {
                         .bool(true)
                         .toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                    val updatePkt = eventually { sim.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
+                    val upd = parseUpdateInventoryItem(updatePkt.second)
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = upd.headerTransactionId,
+                            callbackId = upd.callbackId,
+                            item = InventoryItem(
+                                id = upd.itemId,
+                                parentId = upd.parentId,
+                                name = upd.name,
+                                assetType = upd.assetType,
+                                invType = upd.invType,
+                                description = upd.description,
+                                assetId = expectedAsset,
+                                flags = upd.flags,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                            ),
+                        ),
+                    )
                 }
 
                 val result = session.saveWornShape(VisualParams.defaultParams())
@@ -461,7 +508,9 @@ class ShapeSaveSessionTest {
                 var derivedAssetId: UUID? = null
                 var uploadedBytes: ByteArray? = null
                 val responder = scope.launch {
-                    eventually { sim.received.firstOrNull { it == Msg.CreateInventoryItem } }
+                    val createPkt = eventually { sim.packets.firstOrNull { it.first == Msg.CreateInventoryItem } }
+                    val created = parseCreateInventoryItem(createPkt.second)
+                    assertEquals(WearableType.SHAPE.code, created.wearableType)
                     createdItems += mapOf<String, Any?>(
                         "item_id" to newShapeItemId,
                         "parent_id" to bodyPartsId,
@@ -471,6 +520,28 @@ class ShapeSaveSessionTest {
                         "flags" to WearableType.SHAPE.code,
                         "desc" to "",
                         "asset_id" to Messages.NULL_UUID,
+                    )
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = created.transactionId,
+                            callbackId = created.callbackId,
+                            item = InventoryItem(
+                                id = newShapeItemId,
+                                parentId = created.folderId,
+                                name = created.name,
+                                assetType = created.assetType,
+                                invType = created.invType,
+                                description = created.description,
+                                assetId = null,
+                                flags = created.wearableType,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                                nextOwnerMask = created.nextOwnerMask,
+                            ),
+                        ),
                     )
                     val req = eventually { sim.packets.firstOrNull { it.first == Msg.AssetUploadRequest } }
                     val r = WireReader(req.second)
@@ -514,6 +585,29 @@ class ShapeSaveSessionTest {
                     }
                     val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                    val updatePkt = eventually { sim.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
+                    val upd = parseUpdateInventoryItem(updatePkt.second)
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = upd.headerTransactionId,
+                            callbackId = upd.callbackId,
+                            item = InventoryItem(
+                                id = upd.itemId,
+                                parentId = upd.parentId,
+                                name = upd.name,
+                                assetType = upd.assetType,
+                                invType = upd.invType,
+                                description = upd.description,
+                                assetId = expectedAsset,
+                                flags = upd.flags,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                            ),
+                        ),
+                    )
                 }
 
                 val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }

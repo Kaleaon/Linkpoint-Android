@@ -177,6 +177,31 @@ class AppearanceBakingPipelineTest {
                         onAssetUpload?.invoke(this, txId, assetType, inlineData)
                     }
 
+                    Msg.UpdateInventoryItem -> {
+                        val upd = parseUpdateInventoryItem(p.body)
+                        send(
+                            encodeUpdateCreateInventoryItem(
+                                agentId = agent,
+                                transactionId = upd.headerTransactionId,
+                                callbackId = upd.callbackId,
+                                item = InventoryItem(
+                                    id = upd.itemId,
+                                    parentId = upd.parentId,
+                                    name = upd.name,
+                                    assetType = upd.assetType,
+                                    invType = upd.invType,
+                                    description = upd.description,
+                                    assetId = null,
+                                    flags = upd.flags,
+                                    creatorId = agent,
+                                    ownerId = agent,
+                                    baseMask = InventoryItem.PERM_ALL,
+                                    ownerMask = InventoryItem.PERM_ALL,
+                                ),
+                            ),
+                        )
+                    }
+
                     Msg.LogoutRequest -> {
                         send(
                             Outgoing(
