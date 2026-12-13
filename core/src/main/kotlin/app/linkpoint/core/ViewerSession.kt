@@ -9553,17 +9553,70 @@ class ViewerSession(
         _appearanceEditingDirty.value = dirty
     }
 
+    private fun findLoadedWornItem(
+        wearableType: WearableType,
+        state: InventoryState = _inventory.value,
+    ): InventoryItem? {
+        val worn = _wornWearables.value[wearableType]?.lastOrNull() ?: return null
+        if (worn.itemId == Messages.NULL_UUID) return null
+        val found = state.findItem(worn.itemId) ?: return null
+        val resolved = state.resolveItem(found)
+        return resolved.takeUnless { it.assetType == AT_LINK }
+    }
+
+    private suspend fun resolveAuthoritativeInventoryItem(itemId: UUID): InventoryItem? {
+        if (itemId == Messages.NULL_UUID) return null
+        var inv = _inventory.value
+        var raw = inv.findItem(itemId)
+        if (raw == null) {
+            if (_state.value == ConnectionState.CONNECTED && circuit != null && hasItemFetchCapability()) {
+                val _ = fetchInventoryItems(listOf(itemId))
+                inv = _inventory.value
+                raw = inv.findItem(itemId)
+            }
+            if (raw == null) return null
+        }
+        if (raw.assetType == AT_LINK) {
+            if (_state.value == ConnectionState.CONNECTED && circuit != null) {
+                ensureLinkTargetsLoaded(listOf(raw))
+                inv = _inventory.value
+            }
+        }
+        val resolved = inv.resolveItem(raw)
+        return resolved.takeUnless { it.assetType == AT_LINK }
+    }
+
+    private suspend fun resolveAuthoritativeWornItem(wearableType: WearableType): InventoryItem? {
+        val worn = _wornWearables.value[wearableType]?.lastOrNull()
+        if (worn != null && worn.itemId != Messages.NULL_UUID) {
+            return resolveAuthoritativeInventoryItem(worn.itemId)
+        }
+        if (wearableType == WearableType.SHAPE) {
+            val cofId = currentOutfitFolderId() ?: return null
+            val cofItems = _inventory.value.items[cofId].orEmpty()
+            for (entry in cofItems) {
+                if (resolveWearableSlot(entry, _inventory.value) == WearableType.SHAPE) {
+                    return resolveAuthoritativeInventoryItem(entry.id)
+                }
+            }
+        }
+        return null
+    }
+
     /** Resolve the currently worn Shape wearable's [InventoryItem], if present in loaded inventory. */
     fun wornShapeInventoryItem(state: InventoryState = _inventory.value): InventoryItem? {
         val worn = _wornWearables.value[WearableType.SHAPE]?.firstOrNull()
         if (worn != null && worn.itemId != Messages.NULL_UUID) {
-            state.findItem(worn.itemId)?.let { return state.resolveItem(it) }
+            val found = state.findItem(worn.itemId) ?: return null
+            val resolved = state.resolveItem(found)
+            return resolved.takeUnless { it.assetType == AT_LINK }
         }
         val cofId = currentOutfitFolderId() ?: return null
         val cofItems = state.items[cofId].orEmpty()
         for (entry in cofItems) {
             if (resolveWearableSlot(entry, state) == WearableType.SHAPE) {
-                return state.resolveItem(entry)
+                val resolved = state.resolveItem(entry)
+                if (resolved.assetType != AT_LINK) return resolved
             }
         }
         return null
@@ -9641,9 +9694,20 @@ class ViewerSession(
         }
 
         return try {
-            val inv = _inventory.value
             val wornShape = _wornWearables.value[WearableType.SHAPE]?.firstOrNull()
-            val shapeItem = wornShapeInventoryItem(inv)
+            val shapeItem = if (saveAsNew) {
+                wornShapeInventoryItem(_inventory.value)
+            } else {
+                resolveAuthoritativeWornItem(WearableType.SHAPE)
+            }
+            if (!saveAsNew && shapeItem == null) {
+                _appearanceSyncState.value = AppearanceSyncState.Failed(
+                    message = "Could not load worn Shape inventory item. Use Save as New Shape or retry after loading its folder.",
+                    requiresSaveAsNew = true,
+                    retryable = true,
+                )
+                return false
+            }
             if (!saveAsNew && shapeItem != null && !shapeItem.canModify) {
                 _appearanceSyncState.value = AppearanceSyncState.Failed(
                     message = "Worn Shape is no-modify. Use Save as New Shape to create an editable copy.",
@@ -9655,6 +9719,14 @@ class ViewerSession(
 
             val existingAssetId = shapeItem?.assetId ?: wornShape?.assetId ?: Messages.NULL_UUID
             val existingAsset = fetchWearableAsset(existingAssetId, isBodyPart = true)
+            if (!saveAsNew && existingAsset != null && !existingAsset.permissions.isModifiable) {
+                _appearanceSyncState.value = AppearanceSyncState.Failed(
+                    message = "Worn Shape is no-modify. Use Save as New Shape to create an editable copy.",
+                    requiresSaveAsNew = true,
+                    retryable = false,
+                )
+                return false
+            }
             val baseName = shapeItem?.name?.takeIf { it.isNotBlank() }
                 ?: wornShape?.name?.takeIf { it.isNotBlank() }
                 ?: existingAsset?.name?.takeIf { it.isNotBlank() }
@@ -9671,63 +9743,58 @@ class ViewerSession(
             ) ?: LLWearable(
                 version = LLWearable.FORMAT_VERSION,
                 name = targetName,
-                description = "",
-                permissions = WearablePermissions(
-                    creatorId = if (saveAsNew) agentId else (shapeItem?.creatorId ?: agentId),
-                    ownerId = agentId,
-                ),
+                description = if (saveAsNew) "" else shapeItem?.description.orEmpty(),
+                permissions = if (saveAsNew || shapeItem == null) {
+                    WearablePermissions(
+                        creatorId = agentId,
+                        ownerId = agentId,
+                    )
+                } else {
+                    WearablePermissions(
+                        baseMask = shapeItem.baseMask,
+                        ownerMask = shapeItem.ownerMask,
+                        groupMask = shapeItem.groupMask,
+                        everyoneMask = shapeItem.everyoneMask,
+                        nextOwnerMask = shapeItem.nextOwnerMask,
+                        creatorId = shapeItem.creatorId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                        ownerId = shapeItem.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                        lastOwnerId = shapeItem.lastOwnerId,
+                        groupId = shapeItem.groupId,
+                    )
+                },
                 saleInfo = WearableSaleInfo(),
                 typeCode = WearableType.SHAPE.code,
             )
             val serializedShape = baseWearable.withVisualParams(visualParams).serializeBytes()
 
             val newFileCap = _capabilities.value["NewFileAgentInventory"]?.takeIf { it.isNotBlank() }
-            val inPlaceItem = shapeItem ?: wornShape?.takeUnless { it.itemId == Messages.NULL_UUID }?.let { worn ->
-                val fallbackFolder = bodyPartsFolderId() ?: inv.rootId ?: Messages.NULL_UUID
-                InventoryItem(
-                    id = worn.itemId,
-                    parentId = fallbackFolder,
-                    name = targetName,
-                    assetType = 13,
-                    invType = 18,
-                    description = "",
-                    assetId = worn.assetId.takeUnless { it == Messages.NULL_UUID },
-                    flags = WearableType.SHAPE.code,
-                    creatorId = agentId,
-                    ownerId = agentId,
-                    baseMask = InventoryItem.PERM_ALL,
-                    ownerMask = InventoryItem.PERM_ALL,
-                )
-            }
-            val shouldUpdateInPlace = !saveAsNew && inPlaceItem != null
+            val shouldUpdateInPlace = !saveAsNew && shapeItem != null
 
             _appearanceSyncState.value = AppearanceSyncState.Uploading(
                 if (saveAsNew) "Saving new Shape wearable…" else "Uploading Shape wearable…",
             )
 
             if (shouldUpdateInPlace) {
-                val (newAssetId, _) = uploadWearableAsset(inPlaceItem, serializedShape)
+                val (newAssetId, _) = uploadWearableAsset(shapeItem, serializedShape)
                 withContext(Dispatchers.IO) {
                     assetDiskCache?.put("wearable_$newAssetId", serializedShape)
                     assetDiskCache?.put(wearableAssetCacheKey(WearableType.SHAPE, newAssetId), serializedShape)
                 }
-                if (shapeItem != null) {
-                    updateInventoryState { st, _ ->
-                        val list = st.items[shapeItem.parentId] ?: return@updateInventoryState st
-                        st.copy(
-                            items = st.items + (
-                                shapeItem.parentId to list.map { cur ->
-                                    if (cur.id == shapeItem.id) cur.copy(assetId = newAssetId) else cur
-                                }
-                                ),
-                        )
-                    }
+                updateInventoryState { st, _ ->
+                    val list = st.items[shapeItem.parentId] ?: return@updateInventoryState st
+                    st.copy(
+                        items = st.items + (
+                            shapeItem.parentId to list.map { cur ->
+                                if (cur.id == shapeItem.id) cur.copy(assetId = newAssetId) else cur
+                            }
+                            ),
+                    )
                 }
                 val updatedWearables = LinkedHashMap(_wornWearables.value)
                 val prevList = updatedWearables[WearableType.SHAPE].orEmpty()
                 if (prevList.isNotEmpty()) {
                     updatedWearables[WearableType.SHAPE] = prevList.mapIndexed { idx, prev ->
-                        if (prev.itemId == inPlaceItem.id || idx == 0) prev.copy(assetId = newAssetId) else prev
+                        if (prev.itemId == shapeItem.id || idx == 0) prev.copy(assetId = newAssetId) else prev
                     }
                     _wornWearables.value = updatedWearables
                     transmitWornWearables(updatedWearables)
@@ -9992,32 +10059,13 @@ class ViewerSession(
         }
     }
 
-    /** Currently worn `WearableType.SHAPE` inventory item, or null if no shape is worn. */
-    fun wornShapeItem(): InventoryItem? {
-        val worn = _wornWearables.value[WearableType.SHAPE]?.lastOrNull() ?: return null
-        val inv = _inventory.value
-        val found = inv.findItem(worn.itemId)
-        if (found != null) return inv.resolveItem(found)
-        val fallbackFolder = bodyPartsFolderId() ?: inv.rootId ?: Messages.NULL_UUID
-        return InventoryItem(
-            id = worn.itemId,
-            parentId = fallbackFolder,
-            name = worn.name.ifBlank { WearableType.SHAPE.label },
-            assetType = 13,
-            invType = 18,
-            description = "",
-            assetId = worn.assetId.takeUnless { it == Messages.NULL_UUID },
-            flags = WearableType.SHAPE.code,
-            creatorId = agentId,
-            ownerId = agentId,
-        )
-    }
+    /** Currently worn `WearableType.SHAPE` inventory item, or null if no shape is worn or loaded. */
+    fun wornShapeItem(): InventoryItem? = findLoadedWornItem(WearableType.SHAPE)
 
-    /** True when a worn shape is present and the owner has modify rights (`PERM_MODIFY`). */
+    /** True when a worn shape is loaded in inventory and the owner has modify rights (`PERM_MODIFY`). */
     fun canModifyWornShape(): Boolean {
         val item = wornShapeItem() ?: return false
-        return (item.ownerMask and WearablePermissions.PERM_MODIFY) != 0L &&
-            (item.baseMask and WearablePermissions.PERM_MODIFY) != 0L
+        return item.canModify
     }
 
     /** Check RLVa restrictions governing shape edits and replacement. */
@@ -10131,13 +10179,22 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error(msg))
             return ShapeSaveResult.BlockedByRlva(msg)
         }
-        val wornItem = wornShapeItem()
-            ?: return ShapeSaveResult.Error("No worn shape found to update. Use Save As to create a new shape.")
-        if (!canModifyWornShape()) {
+        if (_wornWearables.value[WearableType.SHAPE].isNullOrEmpty()) {
+            return ShapeSaveResult.Error("No worn shape found to update. Use Save As to create a new shape.")
+        }
+        val wornItem = resolveAuthoritativeWornItem(WearableType.SHAPE)
+            ?: return ShapeSaveResult.Error(
+                "Could not load worn shape inventory item. Use Save As to create a new shape or retry after loading its folder.",
+            )
+        if (!wornItem.canModify) {
             return ShapeSaveResult.NotModifiable("The currently worn shape is no-modify. Use Save As to create an editable copy.")
         }
         return try {
-            val existingAsset = fetchWornShapeAsset() ?: LLWearable(
+            val loadedAsset = fetchWornShapeAsset()
+            if (loadedAsset != null && !loadedAsset.permissions.isModifiable) {
+                return ShapeSaveResult.NotModifiable("The currently worn shape is no-modify. Use Save As to create an editable copy.")
+            }
+            val existingAsset = loadedAsset ?: LLWearable(
                 name = wornItem.name.ifBlank { "Body Shape" },
                 description = wornItem.description,
                 permissions = WearablePermissions(
@@ -10360,16 +10417,15 @@ class ViewerSession(
     /** Fetch the currently worn wearable asset for [wearableType], or null if nothing is worn in that slot. */
     suspend fun fetchWornWearable(wearableType: WearableType): LLWearable? {
         val worn = _wornWearables.value[wearableType]?.lastOrNull() ?: return null
-        val item = _inventory.value.findItem(worn.itemId)?.let { resolveLinkedItem(it) }
+        val item = resolveAuthoritativeWornItem(wearableType)
         val assetId = worn.assetId.takeUnless { it == Messages.NULL_UUID } ?: item?.assetId
         if (assetId == null || assetId == Messages.NULL_UUID) return null
         return fetchWearableAsset(assetId, wearableType)
     }
 
-    /** True when the worn wearable in [wearableType] has owner modify permission (`PERM_MODIFY`). */
+    /** True when the worn wearable in [wearableType] is loaded in inventory and has owner modify permission (`PERM_MODIFY`). */
     fun canModifyWearable(wearableType: WearableType): Boolean {
-        val worn = _wornWearables.value[wearableType]?.lastOrNull() ?: return false
-        val item = _inventory.value.findItem(worn.itemId)?.let { resolveLinkedItem(it) } ?: return true
+        val item = findLoadedWornItem(wearableType) ?: return false
         return item.canModify
     }
 
@@ -10400,8 +10456,11 @@ class ViewerSession(
         requireConnected()
         val worn = _wornWearables.value[wearableType]?.lastOrNull()
             ?: throw java.io.IOException("No ${wearableType.label.lowercase()} wearable is currently worn.")
-        val invItem = _inventory.value.findItem(worn.itemId)?.let { resolveLinkedItem(it) }
-        if (invItem != null && !invItem.canModify) {
+        val invItem = resolveAuthoritativeWornItem(wearableType)
+            ?: throw IllegalStateException(
+                "Could not load worn ${wearableType.label.lowercase()} inventory item. Use Save As Copy or retry after loading its folder.",
+            )
+        if (!invItem.canModify || !wearable.permissions.isModifiable) {
             throw IllegalStateException("\"${invItem.name}\" is no-modify. Use Save As Copy instead.")
         }
         val layerName = wearableType.rlvaName
@@ -10411,30 +10470,9 @@ class ViewerSession(
             throw IllegalStateException(msg)
         }
 
-        val targetItemId = invItem?.id ?: worn.itemId
-        val isBodyPart = wearableType.isBodyPart
-        val targetItem = invItem ?: InventoryItem(
-            id = targetItemId,
-            parentId = (if (isBodyPart) bodyPartsFolderId() else null) ?: _inventory.value.rootId ?: Messages.NULL_UUID,
-            name = wearable.name.ifBlank { worn.name.ifBlank { wearableType.label } }.take(63),
-            assetType = if (isBodyPart) 13 else 5,
-            invType = 18,
-            description = wearable.description.take(127),
-            assetId = worn.assetId.takeUnless { it == Messages.NULL_UUID },
-            flags = wearableType.code,
-            creatorId = wearable.permissions.creatorId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
-            ownerId = wearable.permissions.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
-            lastOwnerId = wearable.permissions.lastOwnerId,
-            groupId = wearable.permissions.groupId,
-            baseMask = wearable.permissions.baseMask,
-            ownerMask = wearable.permissions.ownerMask,
-            groupMask = wearable.permissions.groupMask,
-            everyoneMask = wearable.permissions.everyoneMask,
-            nextOwnerMask = wearable.permissions.nextOwnerMask,
-        )
-
+        val targetItemId = invItem.id
         val payload = wearable.copy(typeCode = wearableType.code).serializeBytes()
-        val (newAssetId, _) = uploadWearableAsset(targetItem, payload)
+        val (newAssetId, _) = uploadWearableAsset(invItem, payload)
 
         withContext(Dispatchers.IO) {
             assetDiskCache?.put(wearableAssetCacheKey(wearableType, newAssetId), payload)
