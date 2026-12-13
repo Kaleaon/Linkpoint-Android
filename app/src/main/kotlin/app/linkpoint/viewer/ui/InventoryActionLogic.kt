@@ -5,9 +5,11 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.OutfitLinkDiff
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import java.util.UUID
+import app.linkpoint.core.model.computeOutfitLinkDiff as coreComputeOutfitLinkDiff
 
 sealed interface InventoryTarget {
     val id: UUID
@@ -921,4 +923,102 @@ object InventoryActionLogic {
             else -> "No items were changed."
         }
     }
+
+    /**
+     * Resolve the active base outfit folder UUID from Current Outfit Folder `AT_LINK_FOLDER`
+     * entries using [InventoryState.resolveLinkedFolderId].
+     */
+    fun resolveActiveBaseOutfitFolderId(
+        state: InventoryState,
+        cofId: UUID?,
+    ): UUID? {
+        if (cofId == null) return null
+        val cofItems = state.items[cofId].orEmpty()
+        for (item in cofItems) {
+            if (item.assetType != ASSET_LINK_FOLDER) continue
+            val resolved = state.resolveLinkedFolderId(item)
+            if (resolved != null) return resolved
+        }
+        return null
+    }
+
+    /**
+     * Filter saved outfit [folders] by case-insensitive substring [query] against the folder name
+     * or any already-loaded child item name (without crawling unloaded folders).
+     */
+    fun filterSavedOutfits(
+        folders: List<InventoryFolder>,
+        state: InventoryState,
+        query: String,
+    ): List<InventoryFolder> {
+        val needle = query.trim()
+        if (needle.isEmpty()) return folders
+        return folders.filter { folder ->
+            if (folder.name.contains(needle, ignoreCase = true)) {
+                true
+            } else {
+                val children = state.items[folder.id].orEmpty()
+                children.any { child ->
+                    if (child.assetType == ASSET_LINK_FOLDER) {
+                        false
+                    } else {
+                        child.name.contains(needle, ignoreCase = true) ||
+                            state.resolveItem(child).name.contains(needle, ignoreCase = true)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Filter currently worn [wearables] by case-insensitive substring [query] against item name
+     * or wearable slot label.
+     */
+    fun filterWornWearables(
+        wearables: List<WornWearable>,
+        query: String,
+    ): List<WornWearable> {
+        val needle = query.trim()
+        if (needle.isEmpty()) return wearables
+        return wearables.filter { worn ->
+            worn.name.contains(needle, ignoreCase = true) ||
+                worn.wearableType.label.contains(needle, ignoreCase = true)
+        }
+    }
+
+    /**
+     * Filter currently worn [attachments] by case-insensitive substring [query] against item name
+     * or resolved attachment slot label.
+     */
+    fun filterWornAttachments(
+        attachments: List<InventoryItem>,
+        query: String,
+        slotLabelFor: (InventoryItem) -> String,
+    ): List<InventoryItem> {
+        val needle = query.trim()
+        if (needle.isEmpty()) return attachments
+        return attachments.filter { item ->
+            item.name.contains(needle, ignoreCase = true) ||
+                slotLabelFor(item).contains(needle, ignoreCase = true)
+        }
+    }
+
+    /**
+     * Resolve a concise human-readable type or wearable slot label for an item inside a saved
+     * outfit folder (e.g., `"Shirt"`, `"Shape"`, `"Object link"`).
+     */
+    fun resolveOutfitContentLabel(
+        state: InventoryState,
+        item: InventoryItem,
+    ): String {
+        val wearableType = state.resolveWearableType(item)
+        if (wearableType != null) return wearableType.label
+        return assetTypeLabel(state, item)
+    }
+
+    /** Compute the minimal link diff to reconcile an existing outfit folder with [desiredTargetIds]. */
+    fun computeOutfitLinkDiff(
+        existingItems: List<InventoryItem>,
+        desiredTargetIds: Collection<UUID>,
+    ): OutfitLinkDiff = coreComputeOutfitLinkDiff(existingItems, desiredTargetIds)
 }

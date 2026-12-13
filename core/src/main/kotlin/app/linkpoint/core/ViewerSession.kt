@@ -8157,6 +8157,23 @@ class ViewerSession(
     /** Standard SL My Outfits folder (`typeDefault == 48`). */
     fun myOutfitsFolderId(): UUID? = _inventory.value.folders.values.firstOrNull { it.typeDefault == 48 }?.id
 
+    /**
+     * Resolve the active base outfit folder UUID from Current Outfit Folder `AT_LINK_FOLDER`
+     * entries using [InventoryState.resolveLinkedFolderId], or `null` when no linked base outfit
+     * folder is present.
+     */
+    fun activeBaseOutfitFolderId(): UUID? {
+        val inv = _inventory.value
+        val cofId = currentOutfitFolderId() ?: return null
+        val cofItems = inv.items[cofId].orEmpty()
+        for (item in cofItems) {
+            if (item.assetType != AT_LINK_FOLDER) continue
+            val resolvedFolderId = inv.resolveLinkedFolderId(item)
+            if (resolvedFolderId != null) return resolvedFolderId
+        }
+        return null
+    }
+
     /** Standard SL Body Parts folder (`typeDefault == 13`). */
     fun bodyPartsFolderId(): UUID? = _inventory.value.folders.values.firstOrNull { it.typeDefault == 13 }?.id
 
@@ -9170,6 +9187,103 @@ class ViewerSession(
      * Refuses to remove mandatory base body parts without a replacement.
      */
     fun takeOffOrDetachItem(item: InventoryItem): Boolean = takeOffOrDetachItemResult(item).isSuccess
+
+    /**
+     * Remove all currently worn non-mandatory clothing wearables in a single
+     * [transmitWornWearables] call and a single [CofSyncCoordinator] sync.
+     *
+     * Mandatory body parts (`SHAPE`, `SKIN`, `HAIR`, `EYES`) and RLVa-restricted slots
+     * (`@remoutfit=n`) are preserved, and skipped RLVa-locked items are reported in the returned
+     * [OutfitActionResult].
+     */
+    fun removeAllClothesResult(): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
+        val current = _wornWearables.value
+        val inv = _inventory.value
+        val cofId = currentOutfitFolderId()
+        val updated = LinkedHashMap<WearableType, List<WornWearable>>(current.size)
+        val removedTargetIds = LinkedHashSet<UUID>()
+        var removedCount = 0
+        var skippedRlvaCount = 0
+        val canModifyOutfit = rlva.canModifyOutfit()
+
+        for ((slot, layers) in current.entries.sortedBy { it.key.code }) {
+            if (layers.isEmpty()) continue
+            if (slot.isBodyPart) {
+                updated[slot] = layers
+                continue
+            }
+            if (!canModifyOutfit || !rlva.canRemoveOutfit(slot.rlvaName)) {
+                updated[slot] = layers
+                skippedRlvaCount += layers.size
+                continue
+            }
+            for (worn in layers) {
+                removedTargetIds.add(worn.itemId)
+                removedCount++
+            }
+        }
+
+        val cofLinkIdsToRemove = LinkedHashSet<UUID>()
+        if (cofId != null) {
+            val cofItems = inv.items[cofId].orEmpty()
+            for (item in cofItems) {
+                if (item.assetType == AT_LINK_FOLDER) continue
+                if (!item.isDeletableCofLink()) continue
+                if (!isWearableItem(item, inv) || isBodyPartItem(item, inv)) continue
+                val targetId = inv.linkTargetId(item)
+                if (targetId in removedTargetIds || item.id in removedTargetIds) continue
+                val slot = resolveWearableSlot(item, inv) ?: continue
+                if (slot.isBodyPart) continue
+                if (!canModifyOutfit || !rlva.canRemoveOutfit(slot.rlvaName)) {
+                    skippedRlvaCount++
+                    continue
+                }
+                cofLinkIdsToRemove.add(item.id)
+                removedTargetIds.add(targetId)
+                removedCount++
+            }
+        }
+
+        if (removedCount == 0) {
+            if (skippedRlvaCount > 0) {
+                val msg = "All removable clothing is restricted by RLVa ($skippedRlvaCount locked)"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return OutfitActionResult.BlockedByRlva(msg)
+            }
+            return OutfitActionResult.NotWorn("No removable clothing is currently worn.")
+        }
+
+        val wearablesChanged = updated != current
+        if (wearablesChanged) {
+            _wornWearables.value = updated
+            transmitWornWearables(updated)
+        }
+        val allCofRemovalTargets = LinkedHashSet<UUID>(removedTargetIds.size + cofLinkIdsToRemove.size).apply {
+            addAll(removedTargetIds)
+            addAll(cofLinkIdsToRemove)
+        }
+        if (cofId != null) {
+            appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                val _ = cofCoordinator.removeLinksMatching(cofId, allCofRemovalTargets)
+            }
+        } else {
+            syncAppearanceToGrid()
+        }
+
+        val itemWord = if (removedCount == 1) "clothing item" else "clothing items"
+        val detail =
+            if (skippedRlvaCount > 0) {
+                "Removed $removedCount $itemWord ($skippedRlvaCount locked by RLVa)"
+            } else {
+                "Removed $removedCount $itemWord"
+            }
+        system(detail)
+        return OutfitActionResult.Success(itemCount = removedCount, detail = detail)
+    }
 
     /**
      * Wear an outfit folder (fetching contents if needed) and return a typed [OutfitActionResult]
@@ -11055,6 +11169,187 @@ class ViewerSession(
 
     /** Detach an attachment back into inventory (or remove a clothing wearable). Respects RLVa `@detach=n` / `@remoutfit=n`. */
     fun detachInventoryItem(itemId: UUID, attachmentPointName: String = ""): Boolean = detachInventoryItemResult(itemId, attachmentPointName).isSuccess
+
+    /**
+     * Detach all currently worn attachments (optionally including HUDs when [includeHuds] is true).
+     *
+     * Scene-resolved attachment roots are batched via [Messages.objectDetach] in chunks of up to
+     * [MAX_OBJECT_DETACH_BATCH] (255) local IDs per packet. Unresolved COF attachment links fall
+     * back to [Messages.detachAttachmentIntoInv]. Respects RLVa `@detach=n` restrictions and
+     * performs a single [CofSyncCoordinator] sync.
+     */
+    fun detachAllAttachmentsResult(includeHuds: Boolean = false): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
+        if (!rlva.canDetach()) {
+            val msg = "Detaching is restricted by RLVa"
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            return OutfitActionResult.BlockedByRlva(msg)
+        }
+
+        val inv = _inventory.value
+        val cofId = currentOutfitFolderId()
+        val wornWearableIds = allWornWearables().map { it.itemId }.toSet()
+        val selfObj = scene.findByFullId(agentId)
+
+        val sceneLocalIdsToDetach = ArrayList<Long>()
+        val sceneSeenLocalIds = HashSet<Long>()
+        val sceneResolvedItemIds = HashSet<UUID>()
+        val lockedItemIds = HashSet<UUID>()
+        val skippedHudItemIds = HashSet<UUID>()
+        val detachedTargetIds = LinkedHashSet<UUID>()
+        val rlvaReleaseIds = LinkedHashSet<UUID>()
+        var skippedRlvaCount = 0
+
+        if (selfObj != null) {
+            val hudRoots = scene.wornHudCandidates(selfObj.localId)
+            for (hud in hudRoots) {
+                if (!includeHuds) {
+                    hud.attachItemId?.let { skippedHudItemIds.add(it) }
+                    hud.fullId?.let { skippedHudItemIds.add(it) }
+                    continue
+                }
+                val candidates = WornAttachmentTracker.rlvaCandidateNames("", hud.attachmentPoint)
+                if (candidates.any { !rlva.canDetach(it) }) {
+                    skippedRlvaCount++
+                    hud.attachItemId?.let { lockedItemIds.add(it) }
+                    hud.fullId?.let { lockedItemIds.add(it) }
+                    continue
+                }
+                if (sceneSeenLocalIds.add(hud.localId)) {
+                    sceneLocalIdsToDetach.add(hud.localId)
+                    hud.attachItemId?.let {
+                        sceneResolvedItemIds.add(it)
+                        detachedTargetIds.add(it)
+                        rlvaReleaseIds.add(it)
+                    }
+                    hud.fullId?.let {
+                        sceneResolvedItemIds.add(it)
+                        detachedTargetIds.add(it)
+                        rlvaReleaseIds.add(it)
+                    }
+                }
+            }
+
+            val bodyAttachments = scene.bodyAttachmentsOf(selfObj.localId)
+            for (obj in bodyAttachments) {
+                if (obj.parentId != selfObj.localId || obj.attachmentPoint <= 0) continue
+                val candidates = WornAttachmentTracker.rlvaCandidateNames("", obj.attachmentPoint)
+                if (candidates.any { !rlva.canDetach(it) }) {
+                    skippedRlvaCount++
+                    obj.attachItemId?.let { lockedItemIds.add(it) }
+                    obj.fullId?.let { lockedItemIds.add(it) }
+                    continue
+                }
+                if (sceneSeenLocalIds.add(obj.localId)) {
+                    sceneLocalIdsToDetach.add(obj.localId)
+                    obj.attachItemId?.let {
+                        sceneResolvedItemIds.add(it)
+                        detachedTargetIds.add(it)
+                        rlvaReleaseIds.add(it)
+                    }
+                    obj.fullId?.let {
+                        sceneResolvedItemIds.add(it)
+                        detachedTargetIds.add(it)
+                        rlvaReleaseIds.add(it)
+                    }
+                }
+            }
+        }
+
+        val fallbackItemIdsToDetach = ArrayList<UUID>()
+        val fallbackSeenTargets = HashSet<UUID>()
+        if (cofId != null) {
+            val cofItems = inv.items[cofId].orEmpty()
+            for (item in cofItems) {
+                if (item.assetType == AT_LINK_FOLDER) continue
+                val targetId = inv.linkTargetId(item)
+                if (item.id in wornWearableIds ||
+                    targetId in wornWearableIds ||
+                    (item.assetId != null && item.assetId in wornWearableIds) ||
+                    isWearableItem(item, inv) ||
+                    isBodyPartItem(item, inv)
+                ) {
+                    continue
+                }
+                if (item.id in sceneResolvedItemIds || targetId in sceneResolvedItemIds) {
+                    detachedTargetIds.add(item.id)
+                    detachedTargetIds.add(targetId)
+                    continue
+                }
+                if (item.id in lockedItemIds || targetId in lockedItemIds) continue
+                if (item.id in skippedHudItemIds || targetId in skippedHudItemIds) continue
+
+                val resolvedPointId = resolveAttachmentPointId(targetId) ?: resolveAttachmentPointId(item.id)
+                if (!includeHuds && resolvedPointId != null && AttachmentPoint.isHud(resolvedPointId)) {
+                    continue
+                }
+                val candidates = WornAttachmentTracker.rlvaCandidateNames("", resolvedPointId)
+                if (candidates.any { !rlva.canDetach(it) }) {
+                    skippedRlvaCount++
+                    continue
+                }
+                if (fallbackSeenTargets.add(targetId)) {
+                    fallbackItemIdsToDetach.add(targetId)
+                    detachedTargetIds.add(item.id)
+                    detachedTargetIds.add(targetId)
+                    rlvaReleaseIds.add(targetId)
+                    rlvaReleaseIds.add(item.id)
+                }
+            }
+        }
+
+        val detachedCount = sceneLocalIdsToDetach.size + fallbackItemIdsToDetach.size
+        if (detachedCount == 0) {
+            if (skippedRlvaCount > 0) {
+                val msg = "All worn attachments are restricted by RLVa ($skippedRlvaCount locked)"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return OutfitActionResult.BlockedByRlva(msg)
+            }
+            return OutfitActionResult.NotWorn("No attachments are currently worn.")
+        }
+
+        val c = circuit!!
+        for (chunk in chunkObjectDetachIds(sceneLocalIdsToDetach)) {
+            c.send(Messages.objectDetach(agentId, sessionId, chunk))
+        }
+        for (targetId in fallbackItemIdsToDetach) {
+            c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
+        }
+
+        for (id in detachedTargetIds) {
+            attachedItemIds.remove(id)
+            wornAttachmentTracker.removeFallback(id)
+        }
+        syncWornAttachmentIds()
+        for (id in rlvaReleaseIds) {
+            rlva.releaseObject(id)
+        }
+        if (rlva.enabled) {
+            _rlvaRestrictions.value = rlva.activeRestrictions()
+            _rlvaVisionSphere.value = rlva.visionSphereState()
+        }
+
+        if (cofId != null && detachedTargetIds.isNotEmpty()) {
+            appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                val _ = cofCoordinator.removeLinksMatching(cofId, detachedTargetIds)
+            }
+        } else {
+            syncAppearanceToGrid()
+        }
+
+        val itemWord = if (detachedCount == 1) "attachment" else "attachments"
+        val detail =
+            if (skippedRlvaCount > 0) {
+                "Detached $detachedCount $itemWord ($skippedRlvaCount locked by RLVa)"
+            } else {
+                "Detached $detachedCount $itemWord"
+            }
+        system(detail)
+        return OutfitActionResult.Success(itemCount = detachedCount, detail = detail)
+    }
 
     /**
      * Offer an inventory item to another resident via `ImprovedInstantMessage` (`ImDialog.INVENTORY_OFFERED`)
@@ -13358,6 +13653,139 @@ class ViewerSession(
         }
         system("Saved outfit \"$cleanName\" ($sentCount linked items)")
         return newFolderId
+    }
+
+    /**
+     * Update an existing outfit folder ([targetFolderId]) in place so its `AT_LINK` entries match
+     * the currently worn COF items and wearables, without creating a new folder or losing existing
+     * links on network error.
+     */
+    suspend fun updateCurrentOutfitInPlace(targetFolderId: UUID): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
+        val targetFolder = _inventory.value.folders[targetFolderId]
+            ?: return OutfitActionResult.Failed("Target outfit folder not found.")
+        val cofId = currentOutfitFolderId()
+        try {
+            if (cofId != null) {
+                appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                    val _ = cofCoordinator.ensureCofLoaded(cofId)
+                }
+            }
+            if (targetFolderId !in _inventory.value.loaded) {
+                fetchInventoryFolders(listOf(targetFolderId))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not load outfit folder."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            return OutfitActionResult.Failed(msg)
+        }
+
+        val inv = _inventory.value
+        val wornItems = if (cofId != null) inv.items[cofId].orEmpty() else emptyList()
+        val desiredLinksByTarget = LinkedHashMap<UUID, AisLinkRequest>()
+        for (item in wornItems) {
+            if (item.assetType == AT_LINK_FOLDER) continue
+            val resolved = inv.resolveItem(item)
+            val targetId = inv.linkTargetId(item)
+            if (targetId == Messages.NULL_UUID || targetId in desiredLinksByTarget) continue
+            val effType = inv.effectiveAssetType(item)
+            val linkInvType = if (effType == 5 || effType == 13) 18 else resolved.invType
+            desiredLinksByTarget[targetId] = AisLinkRequest(
+                targetId = targetId.toString(),
+                assetType = AT_LINK,
+                invType = linkInvType,
+                name = resolved.name.ifBlank { item.name },
+                description = resolved.description,
+            )
+        }
+        for ((slot, layers) in _wornWearables.value.entries.sortedBy { it.key.code }) {
+            for (worn in layers) {
+                if (worn.itemId == Messages.NULL_UUID || worn.itemId in desiredLinksByTarget) continue
+                val resolved = inv.findItem(worn.itemId)
+                val label = worn.name.ifBlank { resolved?.name ?: slot.label }
+                desiredLinksByTarget[worn.itemId] = AisLinkRequest(
+                    targetId = worn.itemId.toString(),
+                    assetType = AT_LINK,
+                    invType = 18,
+                    name = label,
+                    description = resolved?.description ?: "",
+                )
+            }
+        }
+
+        val existingItems = inv.items[targetFolderId].orEmpty()
+        val diff = computeOutfitLinkDiff(existingItems, desiredLinksByTarget.keys)
+        val repo = inventoryRepository()
+
+        // Create missing links BEFORE deleting stale links so a network failure never strips
+        // the existing outfit folder.
+        if (diff.missingTargetIds.isNotEmpty()) {
+            val missingRequests = diff.missingTargetIds.mapNotNull { desiredLinksByTarget[it] }
+            val createResult =
+                try {
+                    repo.createLinksWithVersions(targetFolderId.toString(), missingRequests)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not update outfit links."
+                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    return OutfitActionResult.Failed(msg)
+                }
+            applyCategoryVersions(parseCategoryVersionUuids(createResult.categoryVersions))
+            if (createResult.value.size < missingRequests.size || createResult.value.any { it.isNullOrBlank() }) {
+                updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
+                val msg = "Could not create all outfit links; existing links were preserved."
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return OutfitActionResult.Failed(msg)
+            }
+        }
+
+        if (diff.staleLinkIds.isNotEmpty()) {
+            val deleteResult =
+                try {
+                    repo.deleteItemsWithVersions(
+                        itemIds = diff.staleLinkIds.map { it.toString() },
+                        parentFolderId = targetFolderId.toString(),
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
+                    val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not remove stale outfit links."
+                    _notices.tryEmit(ViewerNotice.Error(msg))
+                    return OutfitActionResult.Failed(msg)
+                }
+            applyCategoryVersions(parseCategoryVersionUuids(deleteResult.categoryVersions))
+            if (deleteResult.value.any { !it }) {
+                updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
+                val msg = "Some stale outfit links could not be removed."
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return OutfitActionResult.Failed(msg)
+            }
+        }
+
+        if (!diff.isEmpty) {
+            updateInventoryState { st, index ->
+                st.items[targetFolderId]?.forEach { item ->
+                    if (index[item.id] == targetFolderId) index.remove(item.id)
+                }
+                st.copy(items = st.items - targetFolderId, loaded = st.loaded - targetFolderId)
+            }
+        }
+        if (activeBaseOutfitFolderId() != targetFolderId) {
+            appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
+                val _ = cofCoordinator.syncAddItems(itemsToLink = emptyList(), baseOutfitFolder = targetFolder)
+            }
+        }
+        val totalLinked = desiredLinksByTarget.size
+        val detail = "Updated \"${targetFolder.name}\" ($totalLinked linked items)"
+        system(detail)
+        return OutfitActionResult.Success(itemCount = totalLinked, detail = detail)
     }
 
     // ---- Profile Updates, Picks, Classifieds, Private Notes, Estate & Parcel Actions -----------
@@ -17346,6 +17774,21 @@ class ViewerSession(
 
         /** Second Life limit on total simultaneously worn wearables per avatar. */
         const val MAX_WORN_WEARABLES = 60
+
+        /** Maximum local object IDs per `ObjectDetach` UDP packet (`u8` count field). */
+        const val MAX_OBJECT_DETACH_BATCH = 255
+
+        /** Split [localIds] into non-empty chunks of at most [maxPerPacket] IDs for `Messages.objectDetach`. */
+        fun chunkObjectDetachIds(
+            localIds: List<Long>,
+            maxPerPacket: Int = MAX_OBJECT_DETACH_BATCH,
+        ): List<List<Long>> {
+            require(maxPerPacket in 1..MAX_OBJECT_DETACH_BATCH) {
+                "maxPerPacket must be in 1..$MAX_OBJECT_DETACH_BATCH"
+            }
+            if (localIds.isEmpty()) return emptyList()
+            return localIds.chunked(maxPerPacket)
+        }
 
         /**
          * Extract landmark items from the `Favorites` system folder (`typeDefault == 23`),
