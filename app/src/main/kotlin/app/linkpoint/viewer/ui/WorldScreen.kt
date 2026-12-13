@@ -2253,6 +2253,7 @@ fun WorldScreen(
                                         queueCount = mcpPendingApprovals.size,
                                         onDecision = host::resolveMcpApproval,
                                         onKillSwitch = { host.triggerMcpKillSwitch("Approval Card") },
+                                        onExtend = host::extendMcpApproval,
                                         restoreFocusRequester = if (mcpChipVisible) mcpKillChipFocusRequester else null,
                                     )
                                 }

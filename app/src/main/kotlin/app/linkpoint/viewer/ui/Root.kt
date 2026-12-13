@@ -241,6 +241,7 @@ fun LinkpointApp(host: ViewerHost) {
                             queueCount = mcpPending.size,
                             onDecision = { id, choice -> host.resolveMcpApproval(id, choice) },
                             onKillSwitch = { host.triggerMcpKillSwitch("Global App Overlay") },
+                            onExtend = { id -> host.extendMcpApproval(id) },
                             modifier = Modifier.widthIn(max = 460.dp),
                         )
                     }
