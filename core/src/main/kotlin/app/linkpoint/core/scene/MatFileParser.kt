@@ -17,6 +17,7 @@ data class ParsedMatFile(
     val name: String,
     val shadingModel: String = "lit",
     val blending: String = "opaque",
+    val transparency: String = "default",
     val vertexDomain: String = "object",
     val culling: String = "back",
     val doubleSided: Boolean = false,
@@ -103,6 +104,7 @@ object MatFileParser {
             name = scalars["name"] ?: "unnamed",
             shadingModel = scalars["shadingModel"] ?: "lit",
             blending = scalars["blending"] ?: "opaque",
+            transparency = scalars["transparency"] ?: "default",
             vertexDomain = scalars["vertexDomain"] ?: "object",
             culling = scalars["culling"] ?: "back",
             doubleSided = scalars["doubleSided"]?.equals("true", ignoreCase = true) ?: false,
@@ -153,6 +155,7 @@ object MatFileParser {
         while (i < src.length) {
             when (src[i]) {
                 '{' -> depth++
+
                 '}' -> {
                     depth--
                     if (depth == 0) {
@@ -173,6 +176,7 @@ object MatFileParser {
         while (i < src.length) {
             when (src[i]) {
                 '[' -> depth++
+
                 ']' -> {
                     depth--
                     if (depth == 0) {

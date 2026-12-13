@@ -5,6 +5,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -303,11 +305,16 @@ class VoiceController(
         _peerVolumes.value = emptyMap()
         _pttActive.value = false
         _microphoneMuted.value = if (_pttEnabled.value) true else openMicMuted
-        val disconnectedSession = detachActiveSession(clearSpatialIntent = !preserveIntent, currentJob = null)
-        if (disconnectedSession != null) {
+        val (disconnectedSession, jobsToCancel) = detachActiveSession(clearSpatialIntent = !preserveIntent, currentJob = null)
+        if (disconnectedSession != null || jobsToCancel.isNotEmpty()) {
             scope.launch {
+                withContext(NonCancellable) {
+                    for (job in jobsToCancel) {
+                        job.join()
+                    }
+                }
                 try {
-                    disconnectedSession.leave()
+                    disconnectedSession?.leave()
                 } catch (e: Exception) { /* already tearing down */ }
             }
         }
@@ -542,10 +549,21 @@ class VoiceController(
         )
         session = s
         synchronized(knownParticipantsLock) { knownSessionParticipants.clear() }
-        mirrorJobs += scope.launch { s.state.collect { _state.value = it } }
-        mirrorJobs += scope.launch { s.failure.collect { _failure.value = it } }
-        mirrorJobs += scope.launch {
+        mirrorJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            s.state.collect {
+                if (session !== s) return@collect
+                _state.value = it
+            }
+        }
+        mirrorJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            s.failure.collect {
+                if (session !== s) return@collect
+                _failure.value = it
+            }
+        }
+        mirrorJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
             s.participants.collect { current ->
+                if (session !== s) return@collect
                 _participants.value = current
                 val newlyJoined = synchronized(knownParticipantsLock) {
                     val added = current.keys.filter { it !in knownSessionParticipants }
@@ -562,24 +580,32 @@ class VoiceController(
                 }
             }
         }
-        mirrorJobs += scope.launch {
+        mirrorJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
             s.hasMicrophoneCapture.collect { hasCapture ->
+                if (session !== s) return@collect
                 _hasMicrophoneCapture.value = hasCapture
                 if (!hasCapture && s.state.value == VoiceSessionState.CONNECTED) {
                     _microphoneMuted.value = true
                 }
             }
         }
-        mirrorJobs += scope.launch {
+        mirrorJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
             s.listenOnly.collect { isListenOnly ->
+                if (session !== s) return@collect
                 _listenOnly.value = isListenOnly
                 if (isListenOnly) _microphoneMuted.value = true
             }
         }
-        mirrorJobs += scope.launch { s.moderatorMuted.collect { _moderatorMuted.value = it } }
+        mirrorJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            s.moderatorMuted.collect {
+                if (session !== s) return@collect
+                _moderatorMuted.value = it
+            }
+        }
         mirrorJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
             var first = true
             s.audioFocusSuspended.collect { suspended ->
+                if (session !== s) return@collect
                 _audioFocusSuspended.value = suspended
                 if (!first || suspended) {
                     reconcileMicrophoneMutedForFocus(suspended)
@@ -587,8 +613,9 @@ class VoiceController(
                 first = false
             }
         }
-        mirrorJobs += scope.launch {
+        mirrorJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
             s.parcelVoice.collect { info ->
+                if (session !== s) return@collect
                 if (info != null) {
                     _parcelVoice.value = info
                     activeChannelUri = info.channelUri.ifEmpty { null }
@@ -597,6 +624,7 @@ class VoiceController(
         }
         mirrorJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
             s.events.collect { event ->
+                if (session !== s) return@collect
                 if (event is VoiceEvent.SelfModeratorMuted) {
                     _moderatorMuted.value = event.muted
                     if (event.muted) {
@@ -673,7 +701,7 @@ class VoiceController(
     private fun detachActiveSession(
         clearSpatialIntent: Boolean,
         currentJob: Job?,
-    ): VoiceChannelSession? {
+    ): Pair<VoiceChannelSession?, List<Job>> {
         if (clearSpatialIntent) {
             spatialJoinDesired = false
             pendingParcelForRejoin = null
@@ -688,12 +716,13 @@ class VoiceController(
         session = null
         activeSpec = null
         activeChannelUri = null
+        val jobsToCancel = mirrorJobs.toList()
+        mirrorJobs.clear()
+        jobsToCancel.forEach { it.cancel() }
         _isSpatialChannel.value = false
         if (clearSpatialIntent) {
             _activeCallLabel.value = null
         }
-        mirrorJobs.forEach { it.cancel() }
-        mirrorJobs.clear()
         _hasMicrophoneCapture.value = false
         _pttActive.value = false
         _microphoneMuted.value = if (_pttEnabled.value) true else openMicMuted
@@ -704,20 +733,23 @@ class VoiceController(
         if (s != null) {
             _state.value = VoiceSessionState.IDLE
             _participants.value = emptyMap()
-            _hasMicrophoneCapture.value = false
-            _listenOnly.value = false
-            _moderatorMuted.value = false
-            _audioFocusSuspended.value = false
             if (clearSpatialIntent) {
                 _activeCallLabel.value = null
             }
         }
-        return s
+        return s to jobsToCancel
     }
 
     private suspend fun leaveInternal(clearSpatialIntent: Boolean) {
         val currentJob = currentCoroutineContext()[Job]
-        val s = detachActiveSession(clearSpatialIntent = clearSpatialIntent, currentJob = currentJob)
+        val (s, jobsToCancel) = detachActiveSession(clearSpatialIntent = clearSpatialIntent, currentJob = currentJob)
+        withContext(NonCancellable) {
+            for (job in jobsToCancel) {
+                if (job !== currentJob) {
+                    job.join()
+                }
+            }
+        }
         if (s != null) {
             s.leave()
             if (session == null) {

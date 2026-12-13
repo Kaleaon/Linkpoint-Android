@@ -747,25 +747,30 @@ object WorldRenderOptimization {
         HIDDEN,
         OPAQUE_LIT,
         MASKED_LIT,
+        BLEND_LIT,
         UNLIT_OPAQUE,
         UNLIT_BLEND,
     }
 
     /**
-     * Map [resolvedAlpha] plus [fullbright], [glow], and [hud] to the exact Filament shader path.
+     * Map [resolvedAlpha] plus [fullbright], [glow], [hud], and [allowLitBlend] to the exact
+     * Filament shader path.
      *
      * - HUD faces always use the unlit HUD path (`prim` or `prim_blend`).
      * - `HIDDEN` faces use masked discard (`prim_lit_skinned_mask` / `prim_lit_mask`).
      * - `OPAQUE` faces use `prim_lit` / `prim_lit_skinned` unless `fullbright` forces unlit opaque.
      * - `MASK` faces use `prim_lit_mask` / `prim_lit_skinned_mask` unless `fullbright` or `glow > 0f`
      *   routes them to the unlit blend shader (matching `LitMaterial.litVariant` / `canRenderAsMask`).
-     * - `BLEND` faces route to `prim_unlit_skinned` (GPU-skinned) or `prim_blend` (CPU-skinned).
+     * - `BLEND` faces route to `prim_lit_blend` / `prim_lit_skinned_blend` when not `fullbright` and
+     *   [allowLitBlend] is true, falling back to `prim_blend` / `prim_unlit_skinned` otherwise
+     *   (e.g. fullbright faces or Battery Saver / Low-tier overdraw budget override).
      */
     fun selectFilamentFaceShader(
         resolvedAlpha: ResolvedFaceAlpha,
         fullbright: Boolean,
         glow: Float = 0f,
         hud: Boolean = false,
+        allowLitBlend: Boolean = true,
     ): FilamentFaceShader {
         if (hud) {
             return if (resolvedAlpha.isBlended) FilamentFaceShader.UNLIT_BLEND else FilamentFaceShader.UNLIT_OPAQUE
@@ -779,7 +784,8 @@ object WorldRenderOptimization {
             ResolvedAlphaKind.MASK ->
                 if (fullbright || glow > 0f) FilamentFaceShader.UNLIT_BLEND else FilamentFaceShader.MASKED_LIT
 
-            ResolvedAlphaKind.BLEND -> FilamentFaceShader.UNLIT_BLEND
+            ResolvedAlphaKind.BLEND ->
+                if (!fullbright && allowLitBlend) FilamentFaceShader.BLEND_LIT else FilamentFaceShader.UNLIT_BLEND
         }
     }
 
@@ -805,6 +811,8 @@ object WorldRenderOptimization {
         legacyAlphaMode: LegacyAlphaMode? = null,
         legacyAlphaCutoff: Float = 0f,
         pbrAlphaCutoff: Float = 0.5f,
+        hasBlendSkinnedShader: Boolean = true,
+        allowLitBlend: Boolean = true,
     ): Boolean {
         val resolvedAlpha = AlphaResolver.resolve(
             hud = false,
@@ -818,8 +826,17 @@ object WorldRenderOptimization {
             legacyAlphaMode = legacyAlphaMode,
             legacyAlphaCutoff = legacyAlphaCutoff,
         )
-        return when (selectFilamentFaceShader(resolvedAlpha, fullbright = fullbright, glow = glow, hud = false)) {
+        return when (
+            selectFilamentFaceShader(
+                resolvedAlpha,
+                fullbright = fullbright,
+                glow = glow,
+                hud = false,
+                allowLitBlend = allowLitBlend,
+            )
+        ) {
             FilamentFaceShader.HIDDEN, FilamentFaceShader.MASKED_LIT -> !hasMaskedSkinnedShader
+            FilamentFaceShader.BLEND_LIT -> !hasBlendSkinnedShader && !hasUnlitSkinnedShader
             FilamentFaceShader.UNLIT_OPAQUE, FilamentFaceShader.UNLIT_BLEND -> !hasUnlitSkinnedShader
             FilamentFaceShader.OPAQUE_LIT -> false
         }
