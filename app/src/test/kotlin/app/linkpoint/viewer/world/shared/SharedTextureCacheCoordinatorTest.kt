@@ -7,6 +7,7 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.viewer.world.TextureUploadBudget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,7 +39,7 @@ class SharedTextureCacheCoordinatorTest {
         val replacement: FakeHandle? = null,
     )
 
-    private class FakeBackend : TextureCacheBackend<FakeHandle> {
+    private open class FakeBackend : TextureCacheBackend<FakeHandle> {
         private val nextId = AtomicInteger(1)
         var failNextUpload: Boolean = false
         var failNextMediaCreate: Boolean = false
@@ -165,6 +166,7 @@ class SharedTextureCacheCoordinatorTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val pool = SharedRenderResourcePool()
         try {
+            var nowNs = 1_000_000L
             val fetcher = TextureFetcher(dummyHttp(), scope, { null })
             val backend = FakeBackend()
             val coordinator =
@@ -175,6 +177,7 @@ class SharedTextureCacheCoordinatorTest {
                     maxUploadsPerFrame = 2,
                     maxPreloadUploadsPerFrame = 1,
                     maxUploadBytesPerFrame = 4L * 1024L * 1024L,
+                    nanoClock = { nowNs },
                 )
 
             val id1 = UUID.randomUUID()
@@ -196,6 +199,7 @@ class SharedTextureCacheCoordinatorTest {
             assertFalse(coordinator.canAcceptForegroundUpload())
 
             // Next frame resets the budget and uploads the deferred texture.
+            nowNs += 16_666_667L
             coordinator.beginFrameBudget()
             assertTrue(coordinator.canAcceptForegroundUpload())
             val secondFrame = coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 8)
@@ -208,10 +212,67 @@ class SharedTextureCacheCoordinatorTest {
     }
 
     @Test
+    fun `upload time budget defers subsequent textures when nanoClock exceeds frame budget`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            var nowNs = 1_000_000L
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend =
+                object : FakeBackend() {
+                    override fun upload(
+                        id: UUID,
+                        data: TextureData,
+                        entry: SharedTextureEntry?,
+                    ): FakeHandle {
+                        // Simulate an upload taking longer than the default 4ms per-frame time budget.
+                        nowNs += TextureUploadBudget.DEFAULT_MAX_TIME_BUDGET_NS + 1L
+                        return super.upload(id, data, entry)
+                    }
+                }
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 2,
+                    maxPreloadUploadsPerFrame = 1,
+                    maxUploadBytesPerFrame = 4L * 1024L * 1024L,
+                    nanoClock = { nowNs },
+                )
+
+            val id1 = UUID.randomUUID()
+            val id2 = UUID.randomUUID()
+            pool.putTexture(id1, sampleTexture(16))
+            pool.putTexture(id2, sampleTexture(16))
+            pool.enqueueReadyForGpuIfPooled(id1, PriorityTextureLoadQueue.TIER_SELF_AVATAR, 1f, highPriority = true)
+            pool.enqueueReadyForGpuIfPooled(id2, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 4f, highPriority = false)
+
+            coordinator.beginFrameBudget()
+            val firstFrame = coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 8)
+            assertEquals(setOf(id1), firstFrame)
+            assertTrue(coordinator.isResidentFull(id1))
+            assertFalse(coordinator.isResidentFull(id2))
+            assertFalse(coordinator.canAcceptForegroundUpload())
+
+            // Next frame resets the time budget and uploads the deferred texture.
+            coordinator.beginFrameBudget()
+            assertTrue(coordinator.canAcceptForegroundUpload())
+            val secondFrame = coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 8)
+            assertEquals(setOf(id2), secondFrame)
+            assertTrue(coordinator.isResidentFull(id2))
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `preview mip warms and promotes in place with destroyPromotedPreview hook`() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val pool = SharedRenderResourcePool()
         try {
+            val nowNs = 1_000_000L
             val fetcher = TextureFetcher(dummyHttp(), scope, { null })
             val backend = FakeBackend()
             val coordinator =
@@ -220,6 +281,7 @@ class SharedTextureCacheCoordinatorTest {
                     sharedPool = pool,
                     backend = backend,
                     maxUploadsPerFrame = 8,
+                    nanoClock = { nowNs },
                 )
 
             val id = UUID.randomUUID()
