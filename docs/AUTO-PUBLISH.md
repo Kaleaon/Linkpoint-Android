@@ -51,7 +51,7 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
 
 - **Dedicated lockstep groups (isolated from all other dependencies):**
   - `kotlin-plugins` (`org.jetbrains.kotlin.*`, `org.jetbrains.kotlin:*` — keeps Kotlin compiler and Gradle plugins aligned in one dedicated PR)
-  - `filament-runtime` (`com.google.android.filament:*` — keeps Filament AAR artifacts aligned in one dedicated PR for manual `matc` sync)
+  - `filament-runtime` (`com.google.android.filament:*` — keeps Filament AAR artifacts aligned in one dedicated PR when unheld; currently held in `.github/dependabot.yml` and `gradle/libs.versions.toml` because upgrades require matching `matc` checksums and shader recompilation)
 - **Routine library groups (`minor` and `patch` only):**
   - `androidx` (`androidx.*` — Compose, Activity, Lifecycle, Media3)
   - `kotlinx` (`org.jetbrains.kotlinx:*` — Coroutines, Serialization)
@@ -60,7 +60,7 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
 - **Isolated standalone PRs:**
   - Any `major` version bump for routine libraries or GitHub Actions.
   - Standalone high-risk toolchain and networking dependencies: `com.android.*` (AGP), Gradle wrapper, `com.squareup.okhttp3:*`, `com.diffplug.spotless`, and KSP.
-  - Note: updating `filament` in `gradle/libs.versions.toml` still requires a manual sync of the pinned `matc` version and SHA-256 in `.github/workflows/ci.yml` and `.github/workflows/publish.yml`.
+  - Note: `com.google.android.filament:*` updates are held in `.github/dependabot.yml` and `gradle/libs.versions.toml`; manual Filament upgrades must update `filament` (and its `# dependabot-hold:` / ignore version or lift the hold), add the matching Linux release archive digest in `tools/ci/filament_matc.sha256`, and recompile `app/src/main/assets/materials/*.filamat` with `./tools/compile_materials.sh`.
 
 ## OpenSim live protocol verification (`.github/workflows/opensim-live.yml`)
 
