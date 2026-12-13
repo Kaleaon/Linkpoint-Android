@@ -391,6 +391,22 @@ sealed class Incoming {
         val params: List<String>,
     ) : Incoming()
 
+    /** RequestXfer (Low 156): simulator requesting an outbound Xfer stream (e.g. for a >1000-byte asset upload). */
+    data class RequestXfer(
+        val xferId: Long,
+        val filename: String,
+        val filePath: Int,
+        val deleteOnCompletion: Boolean,
+        val useBigPackets: Boolean,
+        val vFileId: UUID,
+        val vFileType: Int,
+    ) : Incoming()
+
+    /** ConfirmXferPacket (High 19): simulator acknowledging receipt of an outbound Xfer chunk. */
+    data class ConfirmXferPacket(val xferId: Long, val packet: Long) : Incoming() {
+        val packetNum: Int get() = (packet and 0x0FFFFFFFL).toInt()
+    }
+
     /** SendXferPacket (High 18): one Xfer chunk; bit 0x80000000 on [packet] marks EOF, and packet 0 prefixes a 4-byte S32 total size. */
     data class SendXferPacket(val xferId: Long, val packet: Long, val data: ByteArray) : Incoming() {
         val packetNum: Int get() = (packet and 0x0FFFFFFFL).toInt()
@@ -1678,6 +1694,46 @@ object Messages {
             .u64(regionHandle).vec3(position.x, position.y, position.z).f32(gain)
             .toByteArray(),
         false,
+    )
+
+    /**
+     * Submit an in-world abuse/complaint report over UDP (`UserReport`, Low 133, NotTrusted,
+     * Zerocoded in `message_template.msg`). Used when `SendUserReportWithScreenshot` is absent or
+     * when no screenshot is attached.
+     */
+    fun userReport(
+        agentId: UUID,
+        sessionId: UUID,
+        reportType: Int,
+        category: Int,
+        position: Vec3,
+        checkFlags: Int = 0,
+        screenshotId: UUID = NULL_UUID,
+        objectId: UUID = NULL_UUID,
+        abuserId: UUID = NULL_UUID,
+        abuseRegionName: String = "",
+        abuseRegionId: UUID = NULL_UUID,
+        summary: String,
+        details: String = "",
+        versionString: String = "",
+    ): Outgoing = Outgoing(
+        Msg.UserReport,
+        agentData(agentId, sessionId)
+            .u8(reportType and 0xFF)
+            .u8(category and 0xFF)
+            .vec3(position.x, position.y, position.z)
+            .u8(checkFlags and 0xFF)
+            .uuid(screenshotId)
+            .uuid(objectId)
+            .uuid(abuserId)
+            .str1(truncateUtf8Bytes(abuseRegionName, 254))
+            .uuid(abuseRegionId)
+            .str1(truncateUtf8Bytes(summary, 254))
+            .str2(truncateUtf8Bytes(details, 65534))
+            .str1(truncateUtf8Bytes(versionString, 254))
+            .toByteArray(),
+        reliable = true,
+        zeroCoded = true,
     )
 
     // ---- Grid Directory Search (Dir*Query Low 33..42) ----
@@ -3483,6 +3539,21 @@ object Messages {
                 val params = List(paramCount) { r.str1() }
                 Incoming.GenericMessage(aid, sid, tid, method, invoice, params)
             }
+
+            Msg.RequestXfer -> Incoming.RequestXfer(
+                xferId = r.u64(),
+                filename = r.str1(),
+                filePath = r.u8(),
+                deleteOnCompletion = r.bool(),
+                useBigPackets = r.bool(),
+                vFileId = r.uuid(),
+                vFileType = r.s16(),
+            )
+
+            Msg.ConfirmXferPacket -> Incoming.ConfirmXferPacket(
+                xferId = r.u64(),
+                packet = r.u32(),
+            )
 
             Msg.SendXferPacket -> Incoming.SendXferPacket(r.u64(), r.u32(), r.bin2())
 

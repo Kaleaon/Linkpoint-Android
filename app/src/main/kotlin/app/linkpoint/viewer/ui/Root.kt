@@ -341,6 +341,7 @@ private fun Main(
     val region by session.region.collectAsState()
     val balance by session.balance.collectAsState()
     val profileTarget by host.profileTarget.collectAsState()
+    val abuseReportTarget by host.abuseReportTarget.collectAsState()
     val snack = remember { SnackbarHostState() }
     val imTarget by host.imTarget.collectAsState()
     LaunchedEffect(imTarget) {
@@ -578,9 +579,7 @@ private fun Main(
 
                                             ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
                                                 "outfits" -> stringResource(R.string.settings_outfits_appearance_outfits)
-                                                "shape" -> stringResource(R.string.settings_outfits_appearance_shape_tab)
-                                                "appearance" -> stringResource(R.string.settings_outfits_appearance_body_shape)
-                                                else -> stringResource(R.string.settings_outfits_appearance_body_shape_studio)
+                                                else -> stringResource(R.string.settings_outfits_appearance_body_shape)
                                             }
 
                                             else -> entry.label
@@ -624,9 +623,7 @@ private fun Main(
 
                                             ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
                                                 "outfits" -> "outfits_tab_outfits"
-                                                "shape" -> "outfits_tab_shape"
-                                                "appearance" -> "outfits_tab_appearance"
-                                                else -> "outfits_tab_shape_studio"
+                                                else -> "outfits_tab_appearance"
                                             }
 
                                             else -> "subview_tab_${shellSubViewKey.lowercase()}_${entry.id}"
@@ -954,6 +951,13 @@ private fun Main(
                 onDismiss = host::dismissProfile,
             )
         }
+        abuseReportTarget?.let { target ->
+            ReportAbuseDialog(
+                host = host,
+                target = target,
+                onDismiss = host::dismissAbuseReport,
+            )
+        }
         ExternalTeleportConfirmDialog(host)
         UriChatCommandConfirmDialog(host)
         UriGroupInspectorDialog(host)
@@ -963,6 +967,12 @@ private fun Main(
             NotificationCenterDrawer(
                 host = host,
                 onDismiss = host::closeNotificationDrawer,
+                onOpenNotificationSettings = {
+                    host.closeNotificationDrawer()
+                    host.openSettingsTargetKey.value = SETTINGS_NOTIFICATIONS_PANEL_KEY
+                    host.openSettingsRequested.value = true
+                    destination = NavDestination.MORE
+                },
             )
         }
         val showPlacesDrawer by host.placesDrawerOpen.collectAsState()

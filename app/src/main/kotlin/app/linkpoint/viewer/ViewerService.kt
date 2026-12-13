@@ -922,18 +922,31 @@ open class ViewerService : Service() {
             voiceConnecting: Boolean? = null,
             voiceMuted: Boolean? = null,
             voiceCallLabel: String? = null,
+            clearStatusText: Boolean = false,
+            clearNowPlaying: Boolean = false,
+            clearVoiceCallLabel: Boolean = false,
         ): Boolean {
             if (!isRunning) return false
             val instance = activeInstance
-            val resolvedStatus = statusText?.takeIf { it.isNotBlank() }
-                ?: instance?.lastStatusText
-                ?: DEFAULT_STATUS
+            val resolvedStatus = when {
+                clearStatusText -> DEFAULT_STATUS
+                statusText != null -> statusText.takeIf { it.isNotBlank() } ?: DEFAULT_STATUS
+                else -> instance?.lastStatusText ?: DEFAULT_STATUS
+            }
             val resolvedVoice = voiceActive ?: instance?.lastVoiceActive ?: false
             val resolvedVoiceConnecting = voiceConnecting ?: instance?.lastVoiceConnecting ?: false
             val resolvedVoiceMuted = voiceMuted ?: instance?.lastVoiceMuted ?: false
-            val resolvedVoiceCallLabel = voiceCallLabel?.takeIf { it.isNotBlank() } ?: instance?.lastVoiceCallLabel
+            val resolvedVoiceCallLabel = when {
+                clearVoiceCallLabel -> null
+                voiceCallLabel != null -> voiceCallLabel.takeIf { it.isNotBlank() }
+                else -> instance?.lastVoiceCallLabel
+            }
             val resolvedMedia = mediaActive ?: instance?.lastMediaActive ?: false
-            val resolvedNowPlaying = nowPlaying?.takeIf { it.isNotBlank() } ?: instance?.lastNowPlaying
+            val resolvedNowPlaying = when {
+                clearNowPlaying -> null
+                nowPlaying != null -> nowPlaying.takeIf { it.isNotBlank() }
+                else -> instance?.lastNowPlaying
+            }
             val resolvedState = connectionState ?: instance?.lastConnectionState ?: ConnectionState.CONNECTED
             val resolvedGrid = gridName?.takeIf { it.isNotBlank() } ?: instance?.lastGridName
             val resolvedRegion = regionName?.takeIf { it.isNotBlank() } ?: instance?.lastRegionName
@@ -1029,10 +1042,12 @@ open class ViewerService : Service() {
                 voiceActive = voiceActive,
                 mediaActive = mediaActive,
                 nowPlaying = resolvedNowPlaying,
+                clearNowPlaying = resolvedNowPlaying == null,
                 masterMuted = masterMuted,
                 voiceConnecting = voiceConnecting,
                 voiceMuted = voiceMuted,
                 voiceCallLabel = voiceCallLabel,
+                clearVoiceCallLabel = voiceCallLabel.isNullOrBlank(),
             )
         }
 

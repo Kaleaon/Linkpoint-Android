@@ -137,6 +137,50 @@ class WorldRenderOptimizationTest {
         assertEquals(0.80f, normal.minScale, 0.001f)
         assertEquals(1.0f, normal.maxScale, 0.001f)
         assertTrue(normal.highQualityUpscaling)
+        assertFalse(normal.capOptionalPostFx)
+    }
+
+    @Test
+    fun `resolveRenderResolutionProfile maps thermal headroom tiers to progressive scale and post-FX caps`() {
+        val normal = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = false,
+            drawDistanceMeters = 320f,
+            maxDrawnObjects = 2000,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.NORMAL,
+        )
+        assertFalse(normal.enabled)
+        assertEquals(1.0f, normal.maxScale, 0.001f)
+        assertTrue(normal.highQualityUpscaling)
+        assertFalse(normal.capOptionalPostFx)
+
+        // 0.75f..0.90f: step down dynamic resolution ceiling by 10% (0.90f) and cap optional post-FX.
+        val preThrottle = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = false,
+            drawDistanceMeters = 320f,
+            maxDrawnObjects = 2000,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
+        )
+        assertTrue(preThrottle.enabled)
+        assertEquals(0.80f, preThrottle.minScale, 0.001f)
+        assertEquals(WorldRenderOptimization.THERMAL_PRE_THROTTLE_MAX_RES_SCALE, preThrottle.maxScale, 0.001f)
+        assertTrue(preThrottle.highQualityUpscaling)
+        assertTrue(preThrottle.capOptionalPostFx)
+
+        // >= 0.90f or THERMAL_STATUS_MODERATE: engage full thermal protection (reduced render scale + post-FX cap).
+        val throttled = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = false,
+            drawDistanceMeters = 320f,
+            maxDrawnObjects = 2000,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.THROTTLED,
+        )
+        assertTrue(throttled.enabled)
+        assertEquals(WorldRenderOptimization.THERMAL_PROTECT_MIN_RES_SCALE, throttled.minScale, 0.001f)
+        assertEquals(WorldRenderOptimization.THERMAL_PROTECT_MAX_RES_SCALE, throttled.maxScale, 0.001f)
+        assertFalse(throttled.highQualityUpscaling)
+        assertTrue(throttled.capOptionalPostFx)
     }
 
     @Test
@@ -171,22 +215,46 @@ class WorldRenderOptimizationTest {
     @Test
     fun `avatarStreamingPriorityTier prioritizes own avatar then nearby avatars ahead of world prims`() {
         val selfAvatar = WorldRenderOptimization.avatarStreamingPriorityTier(
-            isAvatar = true, isSelfAvatar = true, isBodyAttachment = false, isSelfAttachment = false, distSq = 25f,
+            isAvatar = true,
+            isSelfAvatar = true,
+            isBodyAttachment = false,
+            isSelfAttachment = false,
+            distSq = 25f,
         )
         val selfAttachment = WorldRenderOptimization.avatarStreamingPriorityTier(
-            isAvatar = false, isSelfAvatar = false, isBodyAttachment = true, isSelfAttachment = true, distSq = 25f,
+            isAvatar = false,
+            isSelfAvatar = false,
+            isBodyAttachment = true,
+            isSelfAttachment = true,
+            distSq = 25f,
         )
         val nearbyOtherAvatar = WorldRenderOptimization.avatarStreamingPriorityTier(
-            isAvatar = true, isSelfAvatar = false, isBodyAttachment = false, isSelfAttachment = false, distSq = 15f * 15f,
+            isAvatar = true,
+            isSelfAvatar = false,
+            isBodyAttachment = false,
+            isSelfAttachment = false,
+            distSq = 15f * 15f,
         )
         val nearbyOtherAttachment = WorldRenderOptimization.avatarStreamingPriorityTier(
-            isAvatar = false, isSelfAvatar = false, isBodyAttachment = true, isSelfAttachment = false, distSq = 20f * 20f,
+            isAvatar = false,
+            isSelfAvatar = false,
+            isBodyAttachment = true,
+            isSelfAttachment = false,
+            distSq = 20f * 20f,
         )
         val distantOtherAvatar = WorldRenderOptimization.avatarStreamingPriorityTier(
-            isAvatar = true, isSelfAvatar = false, isBodyAttachment = false, isSelfAttachment = false, distSq = 60f * 60f,
+            isAvatar = true,
+            isSelfAvatar = false,
+            isBodyAttachment = false,
+            isSelfAttachment = false,
+            distSq = 60f * 60f,
         )
         val nearbyWorldPrim = WorldRenderOptimization.avatarStreamingPriorityTier(
-            isAvatar = false, isSelfAvatar = false, isBodyAttachment = false, isSelfAttachment = false, distSq = 2f * 2f,
+            isAvatar = false,
+            isSelfAvatar = false,
+            isBodyAttachment = false,
+            isSelfAttachment = false,
+            distSq = 2f * 2f,
         )
 
         assertEquals(0, selfAvatar)
@@ -209,47 +277,75 @@ class WorldRenderOptimizationTest {
         // Opaque non-alpha face stays on GPU skinning.
         assertFalse(
             WorldRenderOptimization.faceRequiresCpuSkinning(
-                fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
-                textureHasAlpha = false, textureFullyTransparent = false,
+                fullbright = false,
+                alpha = 1f,
+                isInvisible = false,
+                isBom = false,
+                textureHasAlpha = false,
+                textureFullyTransparent = false,
             ),
         )
         // BoM classic alpha-wearable (all-zero alpha with RGB skin) renders opaque on GPU skinning.
         assertFalse(
             WorldRenderOptimization.faceRequiresCpuSkinning(
-                fullbright = false, alpha = 1f, isInvisible = false, isBom = true,
-                textureHasAlpha = true, textureFullyTransparent = true,
+                fullbright = false,
+                alpha = 1f,
+                isInvisible = false,
+                isBom = true,
+                textureHasAlpha = true,
+                textureFullyTransparent = true,
             ),
         )
         // Alpha-cutout hair / eyelashes / partial BoM cutout stay on GPU skinning when masked shader is ready.
         assertFalse(
             WorldRenderOptimization.faceRequiresCpuSkinning(
-                fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
-                textureHasAlpha = true, textureFullyTransparent = false,
+                fullbright = false,
+                alpha = 1f,
+                isInvisible = false,
+                isBom = false,
+                textureHasAlpha = true,
+                textureFullyTransparent = false,
             ),
         )
         assertFalse(
             WorldRenderOptimization.faceRequiresCpuSkinning(
-                fullbright = false, alpha = 1f, isInvisible = false, isBom = true,
-                textureHasAlpha = true, textureFullyTransparent = false,
+                fullbright = false,
+                alpha = 1f,
+                isInvisible = false,
+                isBom = true,
+                textureHasAlpha = true,
+                textureFullyTransparent = false,
             ),
         )
         // Hidden (IMG_INVISIBLE), fullbright, and translucent alpha stay on GPU skinning when unlit skinned shader is ready.
         assertFalse(
             WorldRenderOptimization.faceRequiresCpuSkinning(
-                fullbright = false, alpha = 1f, isInvisible = true, isBom = true,
-                textureHasAlpha = false, textureFullyTransparent = false,
+                fullbright = false,
+                alpha = 1f,
+                isInvisible = true,
+                isBom = true,
+                textureHasAlpha = false,
+                textureFullyTransparent = false,
             ),
         )
         assertFalse(
             WorldRenderOptimization.faceRequiresCpuSkinning(
-                fullbright = true, alpha = 1f, isInvisible = false, isBom = false,
-                textureHasAlpha = false, textureFullyTransparent = false,
+                fullbright = true,
+                alpha = 1f,
+                isInvisible = false,
+                isBom = false,
+                textureHasAlpha = false,
+                textureFullyTransparent = false,
             ),
         )
         assertFalse(
             WorldRenderOptimization.faceRequiresCpuSkinning(
-                fullbright = false, alpha = 0.5f, isInvisible = false, isBom = false,
-                textureHasAlpha = false, textureFullyTransparent = false,
+                fullbright = false,
+                alpha = 0.5f,
+                isInvisible = false,
+                isBom = false,
+                textureHasAlpha = false,
+                textureFullyTransparent = false,
             ),
         )
 
@@ -257,8 +353,12 @@ class WorldRenderOptimizationTest {
         // Partial-alpha BoM without an explicit mask mode routes to alpha blending (unlit skinned shader).
         assertTrue(
             WorldRenderOptimization.faceRequiresCpuSkinning(
-                fullbright = false, alpha = 1f, isInvisible = false, isBom = true,
-                textureHasAlpha = true, textureFullyTransparent = false,
+                fullbright = false,
+                alpha = 1f,
+                isInvisible = false,
+                isBom = true,
+                textureHasAlpha = true,
+                textureFullyTransparent = false,
                 hasMaskedSkinnedShader = true,
                 hasUnlitSkinnedShader = false,
             ),
@@ -276,15 +376,23 @@ class WorldRenderOptimizationTest {
         )
         assertTrue(
             WorldRenderOptimization.faceRequiresCpuSkinning(
-                fullbright = true, alpha = 1f, isInvisible = false, isBom = false,
-                textureHasAlpha = false, textureFullyTransparent = false,
+                fullbright = true,
+                alpha = 1f,
+                isInvisible = false,
+                isBom = false,
+                textureHasAlpha = false,
+                textureFullyTransparent = false,
                 hasUnlitSkinnedShader = false,
             ),
         )
         assertTrue(
             WorldRenderOptimization.faceRequiresCpuSkinning(
-                fullbright = false, alpha = 0.5f, isInvisible = false, isBom = false,
-                textureHasAlpha = false, textureFullyTransparent = false,
+                fullbright = false,
+                alpha = 0.5f,
+                isInvisible = false,
+                isBom = false,
+                textureHasAlpha = false,
+                textureFullyTransparent = false,
                 hasUnlitSkinnedShader = false,
             ),
         )
@@ -292,56 +400,88 @@ class WorldRenderOptimizationTest {
         // Whole-mesh gate rejects partially rigged meshes or previously fallen-back entities.
         assertTrue(
             WorldRenderOptimization.canUseOpaqueGpuSkinning(
-                gpuSkinningEnabled = true, materialReady = true, cpuSkinRequired = false,
-                boneCount = 26, allFacesRigged = true, anyFaceRequiresCpu = false,
+                gpuSkinningEnabled = true,
+                materialReady = true,
+                cpuSkinRequired = false,
+                boneCount = 26,
+                allFacesRigged = true,
+                anyFaceRequiresCpu = false,
             ),
         )
         assertFalse(
             WorldRenderOptimization.canUseOpaqueGpuSkinning(
-                gpuSkinningEnabled = true, materialReady = true, cpuSkinRequired = false,
-                boneCount = 26, allFacesRigged = false, anyFaceRequiresCpu = false,
+                gpuSkinningEnabled = true,
+                materialReady = true,
+                cpuSkinRequired = false,
+                boneCount = 26,
+                allFacesRigged = false,
+                anyFaceRequiresCpu = false,
             ),
         )
         assertFalse(
             WorldRenderOptimization.canUseOpaqueGpuSkinning(
-                gpuSkinningEnabled = true, materialReady = true, cpuSkinRequired = true,
-                boneCount = 26, allFacesRigged = true, anyFaceRequiresCpu = false,
+                gpuSkinningEnabled = true,
+                materialReady = true,
+                cpuSkinRequired = true,
+                boneCount = 26,
+                allFacesRigged = true,
+                anyFaceRequiresCpu = false,
             ),
         )
         // glTF PBR OPAQUE, MASK, and BLEND stay on GPU skinning when masked/unlit skinned shaders exist.
         assertFalse(
             WorldRenderOptimization.faceRequiresCpuSkinning(
-                fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
-                textureHasAlpha = false, textureFullyTransparent = false,
+                fullbright = false,
+                alpha = 1f,
+                isInvisible = false,
+                isBom = false,
+                textureHasAlpha = false,
+                textureFullyTransparent = false,
                 alphaMode = app.linkpoint.core.scene.AlphaMode.OPAQUE,
             ),
         )
         assertFalse(
             WorldRenderOptimization.faceRequiresCpuSkinning(
-                fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
-                textureHasAlpha = false, textureFullyTransparent = false,
+                fullbright = false,
+                alpha = 1f,
+                isInvisible = false,
+                isBom = false,
+                textureHasAlpha = false,
+                textureFullyTransparent = false,
                 alphaMode = app.linkpoint.core.scene.AlphaMode.MASK,
             ),
         )
         assertFalse(
             WorldRenderOptimization.faceRequiresCpuSkinning(
-                fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
-                textureHasAlpha = false, textureFullyTransparent = false,
+                fullbright = false,
+                alpha = 1f,
+                isInvisible = false,
+                isBom = false,
+                textureHasAlpha = false,
+                textureFullyTransparent = false,
                 alphaMode = app.linkpoint.core.scene.AlphaMode.BLEND,
             ),
         )
         assertTrue(
             WorldRenderOptimization.faceRequiresCpuSkinning(
-                fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
-                textureHasAlpha = false, textureFullyTransparent = false,
+                fullbright = false,
+                alpha = 1f,
+                isInvisible = false,
+                isBom = false,
+                textureHasAlpha = false,
+                textureFullyTransparent = false,
                 alphaMode = app.linkpoint.core.scene.AlphaMode.MASK,
                 hasMaskedSkinnedShader = false,
             ),
         )
         assertTrue(
             WorldRenderOptimization.faceRequiresCpuSkinning(
-                fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
-                textureHasAlpha = false, textureFullyTransparent = false,
+                fullbright = false,
+                alpha = 1f,
+                isInvisible = false,
+                isBom = false,
+                textureHasAlpha = false,
+                textureFullyTransparent = false,
                 alphaMode = app.linkpoint.core.scene.AlphaMode.BLEND,
                 hasUnlitSkinnedShader = false,
             ),
@@ -442,49 +582,80 @@ class WorldRenderOptimizationTest {
         // Built-in invisible textures (IMG_INVISIBLE / TEXTURE_TRANSPARENT) always hide in world view.
         assertTrue(
             WorldRenderOptimization.shouldHideTransparentFace(
-                hud = false, isInvisibleTexture = true, alpha = 1f, isBom = false, pbrAlphaMode = null,
+                hud = false,
+                isInvisibleTexture = true,
+                alpha = 1f,
+                isBom = false,
+                pbrAlphaMode = null,
             ),
         )
         assertTrue(
             WorldRenderOptimization.shouldHideTransparentFace(
-                hud = false, isInvisibleTexture = true, alpha = 1f, isBom = false, pbrAlphaMode = app.linkpoint.core.scene.AlphaMode.OPAQUE,
+                hud = false,
+                isInvisibleTexture = true,
+                alpha = 1f,
+                isBom = false,
+                pbrAlphaMode = app.linkpoint.core.scene.AlphaMode.OPAQUE,
             ),
         )
         // Zero-alpha world prims (e.g. invisible collision spheres / poseballs / shields) hide cleanly.
         assertTrue(
             WorldRenderOptimization.shouldHideTransparentFace(
-                hud = false, isInvisibleTexture = false, alpha = 0f, isBom = false, pbrAlphaMode = null,
+                hud = false,
+                isInvisibleTexture = false,
+                alpha = 0f,
+                isBom = false,
+                pbrAlphaMode = null,
             ),
         )
         assertTrue(
             WorldRenderOptimization.shouldHideTransparentFace(
-                hud = false, isInvisibleTexture = false, alpha = 0.005f, isBom = true, pbrAlphaMode = null,
+                hud = false,
+                isInvisibleTexture = false,
+                alpha = 0.005f,
+                isBom = true,
+                pbrAlphaMode = null,
             ),
         )
         // Semi-transparent glass / water stays visible (rendered via premultiplied prim_blend).
         assertFalse(
             WorldRenderOptimization.shouldHideTransparentFace(
-                hud = false, isInvisibleTexture = false, alpha = 0.35f, isBom = false, pbrAlphaMode = null,
+                hud = false,
+                isInvisibleTexture = false,
+                alpha = 0.35f,
+                isBom = false,
+                pbrAlphaMode = null,
             ),
         )
         // Decoded all-zero-alpha texture hides non-BoM prims, but stays visible on BoM meshes
         // (classic alpha wearables clear alpha while keeping baked skin in RGB).
         assertTrue(
             WorldRenderOptimization.shouldHideTransparentFace(
-                hud = false, isInvisibleTexture = false, alpha = 1f, isBom = false, pbrAlphaMode = null,
+                hud = false,
+                isInvisibleTexture = false,
+                alpha = 1f,
+                isBom = false,
+                pbrAlphaMode = null,
                 textureFullyTransparent = true,
             ),
         )
         assertFalse(
             WorldRenderOptimization.shouldHideTransparentFace(
-                hud = false, isInvisibleTexture = false, alpha = 1f, isBom = true, pbrAlphaMode = null,
+                hud = false,
+                isInvisibleTexture = false,
+                alpha = 1f,
+                isBom = true,
+                pbrAlphaMode = null,
                 textureFullyTransparent = true,
             ),
         )
         // Explicit glTF PBR AlphaMode.OPAQUE ignores alpha channels.
         assertFalse(
             WorldRenderOptimization.shouldHideTransparentFace(
-                hud = false, isInvisibleTexture = false, alpha = 0f, isBom = false,
+                hud = false,
+                isInvisibleTexture = false,
+                alpha = 0f,
+                isBom = false,
                 pbrAlphaMode = app.linkpoint.core.scene.AlphaMode.OPAQUE,
                 textureFullyTransparent = true,
             ),
@@ -492,21 +663,33 @@ class WorldRenderOptimizationTest {
         // HUDs are handled by the HUD blend path instead of world-space masked discard.
         assertFalse(
             WorldRenderOptimization.shouldHideTransparentFace(
-                hud = true, isInvisibleTexture = true, alpha = 0f, isBom = false, pbrAlphaMode = null,
+                hud = true,
+                isInvisibleTexture = true,
+                alpha = 0f,
+                isBom = false,
+                pbrAlphaMode = null,
                 textureFullyTransparent = true,
             ),
         )
         // Legacy PRIM_ALPHA_MODE_NONE and EMISSIVE ignore texture alpha so fully transparent textures do not hide.
         assertFalse(
             WorldRenderOptimization.shouldHideTransparentFace(
-                hud = false, isInvisibleTexture = false, alpha = 1f, isBom = false, pbrAlphaMode = null,
+                hud = false,
+                isInvisibleTexture = false,
+                alpha = 1f,
+                isBom = false,
+                pbrAlphaMode = null,
                 textureFullyTransparent = true,
                 legacyAlphaMode = LegacyAlphaMode.NONE,
             ),
         )
         assertFalse(
             WorldRenderOptimization.shouldHideTransparentFace(
-                hud = false, isInvisibleTexture = false, alpha = 1f, isBom = false, pbrAlphaMode = null,
+                hud = false,
+                isInvisibleTexture = false,
+                alpha = 1f,
+                isBom = false,
+                pbrAlphaMode = null,
                 textureFullyTransparent = true,
                 legacyAlphaMode = LegacyAlphaMode.EMISSIVE,
             ),

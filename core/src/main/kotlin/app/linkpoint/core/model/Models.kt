@@ -141,6 +141,8 @@ data class RegionInfo(
     val simOwner: UUID? = null,
     /** Whether the local agent is an estate manager in this region (`RegionHandshake.IsEstateManager`). */
     val isEstateManager: Boolean = false,
+    /** Region UUID from `RegionHandshake.RegionInfo2.RegionID`, when provided. */
+    val regionId: UUID? = null,
 ) {
     /** Region grid coordinates (region index, not metres) from the region handle. */
     val gridX: Int get() = ((handle ushr 32) / 256).toInt()
