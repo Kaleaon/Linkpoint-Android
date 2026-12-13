@@ -1409,4 +1409,155 @@ class AccessibleControlsTest {
             }
         }
     }
+
+    @Test
+    fun shouldRunDecorativeAnimationRespectsRequestAndReducedMotion() {
+        assertTrue(
+            AccessibleControlsDefaults.shouldRunDecorativeAnimation(
+                requested = true,
+                reducedMotion = false,
+            ),
+        )
+        assertFalse(
+            AccessibleControlsDefaults.shouldRunDecorativeAnimation(
+                requested = true,
+                reducedMotion = true,
+            ),
+        )
+        assertFalse(
+            AccessibleControlsDefaults.shouldRunDecorativeAnimation(
+                requested = false,
+                reducedMotion = false,
+            ),
+        )
+        assertFalse(
+            AccessibleControlsDefaults.shouldRunDecorativeAnimation(
+                requested = false,
+                reducedMotion = true,
+            ),
+        )
+    }
+
+    @Test
+    fun infiniteTransitionSourceGuardrailRequiresReducedMotionGate() {
+        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertTrue("Expected UI directory to exist: ${uiDir.path}", uiDir.isDirectory)
+        val ktFiles =
+            uiDir
+                .walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.path }
+                .toList()
+        val transitionCallPattern = Regex("""\brememberInfiniteTransition\s*\(""")
+        val funDeclPattern = Regex("""\bfun\s+(?:<[^>]+>\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(""")
+        val violations = mutableListOf<String>()
+        var checkedCallSites = 0
+
+        for (file in ktFiles) {
+            val source = file.readText()
+            if (!transitionCallPattern.containsMatchIn(source)) continue
+
+            // Extract every block-bodied function declaration and its brace range in this file.
+            val functions = mutableListOf<Triple<String, Int, Int>>()
+            for (funMatch in funDeclPattern.findAll(source)) {
+                // First balance the parameter list parentheses so default lambda args `{}` are skipped.
+                var parenDepth = 0
+                var idx = funMatch.range.last
+                var inStr = false
+                var escaped = false
+                while (idx < source.length) {
+                    val ch = source[idx]
+                    if (inStr) {
+                        if (escaped) {
+                            escaped = false
+                        } else if (ch == '\\') {
+                            escaped = true
+                        } else if (ch == '"') {
+                            inStr = false
+                        }
+                    } else {
+                        when (ch) {
+                            '"' -> inStr = true
+
+                            '(' -> parenDepth++
+
+                            ')' -> {
+                                parenDepth--
+                                if (parenDepth == 0) break
+                            }
+                        }
+                    }
+                    idx++
+                }
+                val openBrace = source.indexOf('{', startIndex = (idx + 1).coerceAtMost(source.length))
+                if (openBrace < 0) continue
+                var braceDepth = 0
+                var i = openBrace
+                inStr = false
+                escaped = false
+                while (i < source.length) {
+                    val ch = source[i]
+                    if (inStr) {
+                        if (escaped) {
+                            escaped = false
+                        } else if (ch == '\\') {
+                            escaped = true
+                        } else if (ch == '"') {
+                            inStr = false
+                        }
+                    } else {
+                        when (ch) {
+                            '"' -> inStr = true
+
+                            '{' -> braceDepth++
+
+                            '}' -> {
+                                braceDepth--
+                                if (braceDepth == 0) break
+                            }
+                        }
+                    }
+                    i++
+                }
+                functions += Triple(funMatch.groupValues[1], openBrace, (i + 1).coerceAtMost(source.length))
+            }
+
+            for (match in transitionCallPattern.findAll(source)) {
+                val lineStart =
+                    source.lastIndexOf('\n', startIndex = match.range.first).let { if (it < 0) 0 else it + 1 }
+                val linePrefix = source.substring(lineStart, match.range.first).trimStart()
+                if (linePrefix.startsWith("//") || linePrefix.startsWith("*") || linePrefix.startsWith("import ")) {
+                    continue
+                }
+                checkedCallSites++
+                val line = source.substring(0, match.range.first).count { it == '\n' } + 1
+                val enclosing =
+                    functions
+                        .filter { (_, start, end) -> match.range.first in start until end }
+                        .minByOrNull { (_, start, end) -> end - start }
+                if (enclosing == null) {
+                    violations +=
+                        "${file.name}:$line calls rememberInfiniteTransition without an enclosing composable body"
+                } else {
+                    val (fnName, start, end) = enclosing
+                    val body = source.substring(start, end)
+                    if (!body.contains("rememberReducedMotionEnabled()")) {
+                        violations +=
+                            "${file.name}:$line ($fnName) calls rememberInfiniteTransition without " +
+                            "rememberReducedMotionEnabled()"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Expected at least 2 rememberInfiniteTransition call sites to be audited, found $checkedCallSites",
+            checkedCallSites >= 2,
+        )
+        assertTrue(
+            "Found rememberInfiniteTransition call sites missing a rememberReducedMotionEnabled() gate:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
 }

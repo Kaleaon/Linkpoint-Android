@@ -176,6 +176,9 @@ class GlesWorldRenderer(
     private var lastRegionHandle = 0L
     private val pendingTrim = PendingTrimSignal()
     private val drawn = HashMap<Long, GlesDrawnObject>()
+    private val dynamicDrawnIndex = GlesDynamicDrawnIndex()
+    private val animatedDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.animatedDrawnIds
+    private val flexDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.flexDrawnIds
     private var readyAttachmentsVersion: Long = 0L
     private val primCache = BoundedGpuGeometryCache<PrimCacheKey, GlesMeshBuffer>(
         maxEntries = MAX_PRIM_CACHE_ENTRIES,
@@ -435,6 +438,7 @@ class GlesWorldRenderer(
     private val scratchDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     private val retainedDrawCache = RetainedGlesDrawCache<GlesMeshBuffer>()
     private var hasPendingDrawTextures: Boolean = true
+    private var lastMaterialCompletionVersion: Long = -1L
     private val frameGovernor = AdaptiveFrameGovernor()
 
     @Volatile private var currentBudget = frameGovernor.currentSnapshot
@@ -1132,6 +1136,7 @@ class GlesWorldRenderer(
             if (d != null && d.signature != sig) {
                 d.destroy()
                 drawn.remove(o.localId)
+                dynamicDrawnIndex.remove(o.localId)
                 readyAttachmentsVersion++
                 d = null
                 drawSetMutated = true
@@ -1152,6 +1157,7 @@ class GlesWorldRenderer(
                     continue
                 }
                 drawn[o.localId] = d
+                dynamicDrawnIndex.register(o, d)
                 readyAttachmentsVersion++
                 created++
                 drawSetMutated = true
@@ -1165,6 +1171,7 @@ class GlesWorldRenderer(
         val toRemove = drawn.keys.filter { it !in keep }
         for (id in toRemove) {
             drawn.remove(id)?.destroy()
+            dynamicDrawnIndex.remove(id)
             readyAttachmentsVersion++
             drawSetMutated = true
         }
@@ -1732,51 +1739,20 @@ class GlesWorldRenderer(
         skin: LlMesh.MeshSkin,
         pose: AvatarPose,
         rawFaces: List<MeshFace>,
-    ) {
-        val faceJoints = d.faceActiveJoints
-        if (faceJoints != null) {
-            val flatPal = avatarTracker.flattenBonePalette(skin, pose, d.boneScratch)
-            d.boneScratch = flatPal
-            val scratch =
-                d.faceBoneScratch?.takeIf { it.size == d.faces.size }
-                    ?: arrayOfNulls<FloatArray?>(d.faces.size).also { d.faceBoneScratch = it }
-            var cpuPal: Array<FloatArray>? = null
-            for (i in d.faces.indices) {
-                val active = faceJoints.getOrNull(i)
-                if (active != null && d.faces[i].isRigged) {
-                    scratch[i] = MeshSkinner.flattenCompactedPalette(flatPal, active, scratch[i])
-                } else {
-                    val rawFace = rawFaces.firstOrNull { it.faceIndex == d.faces[i].faceIndex } ?: rawFaces.getOrNull(i)
-                    if (rawFace != null) {
-                        val pal =
-                            cpuPal ?: Array(skin.jointNames.size) { j ->
-                                flatPal.copyOfRange(j * 16, j * 16 + 16)
-                            }.also { cpuPal = it }
-                        GlesGeometryBuilder.updateStaticVertices(
-                            d.faces[i],
-                            MeshSkinner.skinFace(rawFace, skin, pose, pal),
-                            scratchPool = sharedPool.geometryScratchPool,
-                        )
-                    }
-                }
-            }
-            return
-        }
-        if (d.isGpuSkinned) {
-            d.boneScratch = avatarTracker.flattenBonePalette(skin, pose, d.boneScratch)
-            return
-        }
-        val pal = MeshSkinner.palette(skin, pose)
-        for (i in d.faces.indices) {
-            if (i < rawFaces.size) {
-                GlesGeometryBuilder.updateStaticVertices(
-                    d.faces[i],
-                    MeshSkinner.skinFace(rawFaces[i], skin, pose, pal),
-                    scratchPool = sharedPool.geometryScratchPool,
-                )
-            }
-        }
-    }
+    ): Boolean = updateGlesRiggedPoseInPlace(
+        d = d,
+        skin = skin,
+        pose = pose,
+        rawFaces = rawFaces,
+        flattenBonePalette = avatarTracker::flattenBonePalette,
+        updateStaticVertices = { buf, face ->
+            GlesGeometryBuilder.updateStaticVertices(
+                buf,
+                face,
+                scratchPool = sharedPool.geometryScratchPool,
+            )
+        },
+    )
 
     private fun updateObjectTransform(
         d: GlesDrawnObject,
@@ -1849,102 +1825,138 @@ class GlesWorldRenderer(
     )
 
     private fun stepDynamicGeometry(dt: Float, nowNanos: Long) {
-        var drawCacheInvalidated = false
+        val drawCacheInvalidated =
+            GlesDynamicGeometryStepper.step(
+                drawn = drawn,
+                animatedDrawnIds = animatedDrawnIds,
+                flexDrawnIds = flexDrawnIds,
+                scene = session.scene,
+                avatarTracker = avatarTracker,
+                dt = dt,
+                nowNanos = nowNanos,
+                elapsedSeconds = elapsedSeconds,
+                updateObjectTransform = ::updateObjectTransform,
+                updateRiggedPose = ::updateRiggedPose,
+                updateStaticVertices = { buf, face ->
+                    GlesGeometryBuilder.updateStaticVertices(
+                        buf,
+                        face,
+                        scratchPool = sharedPool.geometryScratchPool,
+                    )
+                },
+            )
+        if (drawCacheInvalidated) retainedDrawCache.invalidate()
+    }
 
-        fun reskinRiggedIfNeeded(
-            d: GlesDrawnObject,
-            ownerLocalId: Long,
-            isAnimesh: Boolean,
-        ) {
-            val decoded = d.riggedDecoded ?: return
-            val skin = decoded.skin ?: return
-            val pose: AvatarPose
-            val poseRevision: Long
-            if (isAnimesh) {
-                val st = avatarTracker.animeshStateFor(ownerLocalId) ?: return
-                pose = st.pose
-                poseRevision = st.poseRevision
-            } else {
-                val st = avatarTracker.stateFor(ownerLocalId) ?: return
-                if (st.jellyDolled) return
-                pose = st.pose
-                poseRevision = st.poseRevision
-            }
-            if (d.appliedPoseRevision != poseRevision) {
-                updateRiggedPose(d, skin, pose, decoded.faces)
-                d.appliedPoseRevision = poseRevision
-                drawCacheInvalidated = true
-            }
-        }
-        for ((localId, d) in drawn.entries) {
-            val o = session.scene.get(localId) ?: continue
-            if (o.isAvatar) {
-                session.scene.interpolatedWorldTransform(o, nowNanos)?.let { wt ->
-                    updateObjectTransform(d, o, wt.first, wt.second, null, null)
+    /**
+     * Pure-Kotlin dynamic-geometry stepper backing [stepDynamicGeometry]: iterates only tracked
+     * [animatedDrawnIds] and [flexDrawnIds] instead of scanning every entry in [drawn], and
+     * returns `true` only when [RetainedGlesDrawCache] must be invalidated (JellyDoll state
+     * transition or newly allocated/resized bone scratch arrays).
+     */
+    internal object GlesDynamicGeometryStepper {
+        fun step(
+            drawn: Map<Long, GlesDrawnObject>,
+            animatedDrawnIds: Set<Long>,
+            flexDrawnIds: Set<Long>,
+            scene: SceneStore,
+            avatarTracker: SharedAvatarPoseCoordinator,
+            dt: Float,
+            nowNanos: Long,
+            elapsedSeconds: Float,
+            updateObjectTransform: (GlesDrawnObject, SimObject, Vec3, Quat, SimObject?, SimObject?) -> Unit,
+            updateRiggedPose: (GlesDrawnObject, LlMesh.MeshSkin, AvatarPose, List<MeshFace>) -> Boolean,
+            updateStaticVertices: (GlesMeshBuffer, MeshFace) -> Unit,
+        ): Boolean {
+            var drawCacheInvalidated = false
+
+            fun reskinRiggedIfNeeded(
+                d: GlesDrawnObject,
+                ownerLocalId: Long,
+                isAnimesh: Boolean,
+            ) {
+                val decoded = d.riggedDecoded ?: return
+                val skin = decoded.skin ?: return
+                val pose: AvatarPose
+                val poseRevision: Long
+                if (isAnimesh) {
+                    val st = avatarTracker.animeshStateFor(ownerLocalId) ?: return
+                    pose = st.pose
+                    poseRevision = st.poseRevision
+                } else {
+                    val st = avatarTracker.stateFor(ownerLocalId) ?: return
+                    if (st.jellyDolled) return
+                    pose = st.pose
+                    poseRevision = st.poseRevision
                 }
-                val st = avatarTracker.stateFor(localId) ?: continue
-                if (d.appliedJellyDoll != st.jellyDolled) {
-                    d.appliedJellyDoll = st.jellyDolled
-                    drawCacheInvalidated = true
+                if (d.appliedPoseRevision != poseRevision) {
+                    if (updateRiggedPose(d, skin, pose, decoded.faces)) {
+                        drawCacheInvalidated = true
+                    }
+                    d.appliedPoseRevision = poseRevision
                 }
-                if (d.appliedPoseRevision != st.poseRevision) {
-                    if (d.isGpuSkinned) {
-                        updateRiggedPose(d, AvatarBodyMesh.SKIN, st.pose, AvatarBodyMesh.FACES)
-                    } else {
-                        val skinned = AvatarBodyMesh.skinFor(st.pose)
-                        for (i in d.faces.indices) {
-                            if (i < skinned.size) {
-                                GlesGeometryBuilder.updateStaticVertices(
-                                    d.faces[i],
-                                    skinned[i],
-                                    scratchPool = sharedPool.geometryScratchPool,
-                                )
+            }
+
+            for (localId in animatedDrawnIds) {
+                val d = drawn[localId] ?: continue
+                val o = scene.get(localId) ?: continue
+                if (o.isAvatar) {
+                    scene.interpolatedWorldTransform(o, nowNanos)?.let { wt ->
+                        updateObjectTransform(d, o, wt.first, wt.second, null, null)
+                    }
+                    val st = avatarTracker.stateFor(localId) ?: continue
+                    if (d.appliedJellyDoll != st.jellyDolled) {
+                        d.appliedJellyDoll = st.jellyDolled
+                        drawCacheInvalidated = true
+                    }
+                    if (d.appliedPoseRevision != st.poseRevision) {
+                        if (d.isGpuSkinned) {
+                            if (updateRiggedPose(d, AvatarBodyMesh.SKIN, st.pose, AvatarBodyMesh.FACES)) {
+                                drawCacheInvalidated = true
+                            }
+                        } else {
+                            val skinned = AvatarBodyMesh.skinFor(st.pose)
+                            for (i in d.faces.indices) {
+                                if (i < skinned.size) {
+                                    updateStaticVertices(d.faces[i], skinned[i])
+                                }
                             }
                         }
+                        d.appliedPoseRevision = st.poseRevision
                     }
-                    d.appliedPoseRevision = st.poseRevision
-                    drawCacheInvalidated = true
-                }
-            } else if (d.isBodyAttachment && d.ownerAvatarLocalId != null) {
-                val ownerAv = session.scene.get(d.ownerAvatarLocalId)
-                val attachRoot = session.scene.attachmentRoot(o)
-                if (ownerAv != null && attachRoot != null) {
-                    session.scene.interpolatedWorldTransform(ownerAv, nowNanos)?.let { avWt ->
-                        updateObjectTransform(d, o, avWt.first, avWt.second, ownerAv, attachRoot)
+                } else if (d.isBodyAttachment && d.ownerAvatarLocalId != null) {
+                    val ownerAv = scene.get(d.ownerAvatarLocalId)
+                    val attachRoot = scene.attachmentRoot(o)
+                    if (ownerAv != null && attachRoot != null) {
+                        scene.interpolatedWorldTransform(ownerAv, nowNanos)?.let { avWt ->
+                            updateObjectTransform(d, o, avWt.first, avWt.second, ownerAv, attachRoot)
+                        }
                     }
+                    if (d.isRiggedAttachment && d.riggedDecoded?.skin != null) {
+                        reskinRiggedIfNeeded(d, d.ownerAvatarLocalId, isAnimesh = false)
+                    }
+                } else if (d.isAnimesh && d.riggedDecoded?.skin != null) {
+                    reskinRiggedIfNeeded(d, localId, isAnimesh = true)
                 }
-                if (d.isRiggedAttachment && d.riggedDecoded?.skin != null) {
-                    reskinRiggedIfNeeded(d, d.ownerAvatarLocalId, isAnimesh = false)
-                } else if (d.baseFlexMesh != null && o.flexible != null && dt > 0f) {
-                    val flex = o.flexible!!
+            }
+
+            if (dt > 0f && flexDrawnIds.isNotEmpty()) {
+                for (localId in flexDrawnIds) {
+                    val d = drawn[localId] ?: continue
+                    val baseFlex = d.baseFlexMesh ?: continue
+                    val o = scene.get(localId) ?: continue
+                    val flex = o.flexible ?: continue
                     for (i in d.faces.indices) {
-                        if (i < d.baseFlexMesh.size) {
-                            val deformed = flex.deformFace(d.baseFlexMesh[i], elapsedSeconds)
-                            GlesGeometryBuilder.updateStaticVertices(
-                                d.faces[i],
-                                deformed,
-                                scratchPool = sharedPool.geometryScratchPool,
-                            )
+                        if (i < baseFlex.size) {
+                            val deformed = flex.deformFace(baseFlex[i], elapsedSeconds)
+                            updateStaticVertices(d.faces[i], deformed)
                         }
                     }
                 }
-            } else if (d.isAnimesh && d.riggedDecoded?.skin != null) {
-                reskinRiggedIfNeeded(d, localId, isAnimesh = true)
-            } else if (d.baseFlexMesh != null && o.flexible != null && dt > 0f) {
-                val flex = o.flexible!!
-                for (i in d.faces.indices) {
-                    if (i < d.baseFlexMesh.size) {
-                        val deformed = flex.deformFace(d.baseFlexMesh[i], elapsedSeconds)
-                        GlesGeometryBuilder.updateStaticVertices(
-                            d.faces[i],
-                            deformed,
-                            scratchPool = sharedPool.geometryScratchPool,
-                        )
-                    }
-                }
             }
+
+            return drawCacheInvalidated
         }
-        if (drawCacheInvalidated) retainedDrawCache.invalidate()
     }
 
     private fun syncLights(eye: Vec3) {
@@ -2132,9 +2144,17 @@ class GlesWorldRenderer(
 
         sharedPool.pumpAsyncStreams(textureFetcher, prepareTopDownSlab = false)
         val preUploaded = tex.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
-        if (preUploaded.isNotEmpty()) {
+        val matVersion = materialFetcher?.completionVersion ?: 0L
+        if (shouldInvalidateDrawCacheForTextures(
+                preUploadedCount = preUploaded.size,
+                hasPendingDrawTextures = hasPendingDrawTextures,
+                materialVersion = matVersion,
+                lastMaterialVersion = lastMaterialCompletionVersion,
+            )
+        ) {
             retainedDrawCache.invalidate()
         }
+        lastMaterialCompletionVersion = matVersion
         @Suppress("ktlint:standard:multiline-expression-wrapping")
         val buckets = retainedDrawCache.getOrRebuild(
             sceneVersion = session.scene.structuralVersion,
@@ -2142,7 +2162,7 @@ class GlesWorldRenderer(
             camX = camPos[0],
             camY = camPos[1],
             camZ = camPos[2],
-            hasPendingTextures = hasPendingDrawTextures,
+            hasPendingTextures = false,
         ) {
             var pending = buildDrawItems(tex)
             if (pending && tex.canAcceptForegroundUpload()) {
@@ -2155,7 +2175,6 @@ class GlesWorldRenderer(
             hasPendingDrawTextures = pending || tex.uploadsDeferredThisFrame
             scratchDrawItems
         }
-        if (hasPendingDrawTextures) retainedDrawCache.invalidate()
 
         val lookSnap = cinematicLook
         val grade = CinematicLook.resolve(lookSnap)
@@ -3334,6 +3353,7 @@ class GlesWorldRenderer(
         if (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow()) {
             for (d in drawn.values) d.destroy()
             drawn.clear()
+            dynamicDrawnIndex.clear()
             readyAttachmentsVersion++
             retainedDrawCache.clear()
             particleBatches.clear()
@@ -3437,3 +3457,121 @@ internal fun modulateSunLightForLightning(
     outRgb[2] = (baseLightRgb[2] * scale).coerceAtMost(3.5f)
     return outRgb
 }
+
+/**
+ * Tracks the subset of drawn OpenGL ES objects that require per-frame dynamic updates
+ * (avatars, body attachments, rigged Animesh, and flexible prims) so
+ * [GlesWorldRenderer.GlesDynamicGeometryStepper] avoids scanning static world prims on every 60 Hz frame.
+ */
+internal class GlesDynamicDrawnIndex {
+    val animatedDrawnIds = HashSet<Long>()
+    val flexDrawnIds = HashSet<Long>()
+
+    fun register(
+        o: SimObject,
+        d: GlesDrawnObject,
+    ) {
+        val id = o.localId
+        if (o.isAvatar ||
+            (d.isBodyAttachment && d.ownerAvatarLocalId != null) ||
+            (d.isAnimesh && d.riggedDecoded?.skin != null)
+        ) {
+            animatedDrawnIds += id
+        } else {
+            animatedDrawnIds.remove(id)
+        }
+        if (d.baseFlexMesh != null && o.flexible != null) {
+            flexDrawnIds += id
+        } else {
+            flexDrawnIds.remove(id)
+        }
+    }
+
+    fun remove(localId: Long) {
+        animatedDrawnIds.remove(localId)
+        flexDrawnIds.remove(localId)
+    }
+
+    fun clear() {
+        animatedDrawnIds.clear()
+        flexDrawnIds.clear()
+    }
+}
+
+/**
+ * Updates bone palettes or CPU-skinned vertices in place for a rigged [GlesDrawnObject].
+ *
+ * Returns `true` only when a backing `FloatArray` (or `faceBoneScratch` array) reference changed
+ * (first allocation or size growth), indicating that cached [GlesDrawItem.boneMatrices] pointers
+ * must be rebuilt. Steady-state in-place updates return `false`.
+ */
+internal fun updateGlesRiggedPoseInPlace(
+    d: GlesDrawnObject,
+    skin: LlMesh.MeshSkin,
+    pose: AvatarPose,
+    rawFaces: List<MeshFace>,
+    flattenBonePalette: (LlMesh.MeshSkin, AvatarPose, FloatArray?) -> FloatArray,
+    updateStaticVertices: (GlesMeshBuffer, MeshFace) -> Unit,
+): Boolean {
+    val faceJoints = d.faceActiveJoints
+    if (faceJoints != null) {
+        val prevBoneScratch = d.boneScratch
+        val flatPal = flattenBonePalette(skin, pose, prevBoneScratch)
+        d.boneScratch = flatPal
+        var refChanged = flatPal !== prevBoneScratch
+        val prevFaceScratch = d.faceBoneScratch
+        val scratch =
+            prevFaceScratch?.takeIf { it.size == d.faces.size }
+                ?: arrayOfNulls<FloatArray?>(d.faces.size).also {
+                    d.faceBoneScratch = it
+                    refChanged = true
+                }
+        var cpuPal: Array<FloatArray>? = null
+        for (i in d.faces.indices) {
+            val active = faceJoints.getOrNull(i)
+            if (active != null && d.faces[i].isRigged) {
+                val prevFaceArr = scratch[i]
+                val nextFaceArr = MeshSkinner.flattenCompactedPalette(flatPal, active, prevFaceArr)
+                scratch[i] = nextFaceArr
+                if (nextFaceArr !== prevFaceArr) {
+                    refChanged = true
+                }
+            } else {
+                val rawFace = rawFaces.firstOrNull { it.faceIndex == d.faces[i].faceIndex } ?: rawFaces.getOrNull(i)
+                if (rawFace != null) {
+                    val pal =
+                        cpuPal ?: Array(skin.jointNames.size) { j ->
+                            flatPal.copyOfRange(j * 16, j * 16 + 16)
+                        }.also { cpuPal = it }
+                    updateStaticVertices(d.faces[i], MeshSkinner.skinFace(rawFace, skin, pose, pal))
+                }
+            }
+        }
+        return refChanged
+    }
+    if (d.isGpuSkinned) {
+        val prevBoneScratch = d.boneScratch
+        val flatPal = flattenBonePalette(skin, pose, prevBoneScratch)
+        d.boneScratch = flatPal
+        return flatPal !== prevBoneScratch
+    }
+    val pal = MeshSkinner.palette(skin, pose)
+    for (i in d.faces.indices) {
+        if (i < rawFaces.size) {
+            updateStaticVertices(d.faces[i], MeshSkinner.skinFace(rawFaces[i], skin, pose, pal))
+        }
+    }
+    return false
+}
+
+/**
+ * Pure-Kotlin helper deciding whether [RetainedGlesDrawCache] should be invalidated before drawing
+ * a frame based on actual texture uploads or newly completed materials rather than unconditionally
+ * invalidating whenever pending textures remain in flight.
+ */
+internal fun shouldInvalidateDrawCacheForTextures(
+    preUploadedCount: Int,
+    hasPendingDrawTextures: Boolean,
+    materialVersion: Long,
+    lastMaterialVersion: Long,
+): Boolean = preUploadedCount > 0 || (hasPendingDrawTextures && materialVersion != lastMaterialVersion)

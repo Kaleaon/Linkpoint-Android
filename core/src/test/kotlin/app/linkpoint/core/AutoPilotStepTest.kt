@@ -78,13 +78,15 @@ class AutoPilotStepTest {
                 assertTrue("3.75m dz must engage flight", s.locomotion.value.isFlying)
                 assertEquals("3.75m dz must apply upward thrust", 1, s.locomotion.value.up)
 
-                // Once within arrival Z tolerance (3.4m), autopilot arrives cleanly.
+                // Once within arrival Z tolerance (3.4m), autopilot arrives cleanly and hovers without dropping flight.
                 s.setAgentPositionForTest(Vec3(128f, 128f, 30.35f))
                 s.stepAutoPilot()
                 assertEquals(AutoPilotState.Idle, s.autoPilot.value)
-                assertFalse(s.locomotion.value.isFlying)
+                assertTrue(s.locomotion.value.isFlying)
+                assertEquals(0, s.locomotion.value.up)
 
                 // Symmetric downward check: 3.75m below engages flight with downward thrust.
+                s.setFlying(false)
                 s.setAgentPositionForTest(Vec3(128f, 128f, 40f))
                 assertTrue(s.startAutoPilotTo(128f, 128f, 36.25f, label = "Lower Ledge"))
                 assertTrue(s.locomotion.value.isFlying)
@@ -116,11 +118,13 @@ class AutoPilotStepTest {
                     assertEquals(1, s.locomotion.value.forward)
                 }
 
-                // Arrival lands cleanly.
+                // Arrival halts directional movement while preserving hover flight.
                 s.setAgentPositionForTest(Vec3(127.5f, 128f, 41.0f))
                 s.stepAutoPilot()
                 assertEquals(AutoPilotState.Idle, s.autoPilot.value)
-                assertFalse(s.locomotion.value.isFlying)
+                assertTrue(s.locomotion.value.isFlying)
+                assertEquals(0, s.locomotion.value.forward)
+                assertEquals(0, s.locomotion.value.up)
             } finally {
                 s.logout()
                 sc.cancel()

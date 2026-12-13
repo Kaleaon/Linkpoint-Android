@@ -189,4 +189,67 @@ class AdaptiveVSyncControllerTest {
             ),
         )
     }
+
+    @Test
+    fun `continuous thermal headroom tiers map 0_5f, 0_8f, 0_95f, and NaN accurately`() {
+        val controller = AdaptiveVSyncController()
+
+        // < 0.75f (e.g. 0.5f): NORMAL tier, full quality and target refresh rate.
+        val cool = DevicePowerState(isCharging = true, batteryPercent = 90, thermalHeadroom = 0.5f)
+        assertEquals(ThermalHeadroomTier.NORMAL, cool.thermalTier)
+        assertFalse(cool.isThermalPreThrottle)
+        assertFalse(cool.isThermalProtectionActive)
+        assertFalse(cool.isPowerConstrained)
+        val cool120 = controller.resolve(VSyncMode.ADAPTIVE, 120f, cool)
+        assertEquals(1, cool120.vsyncInterval)
+        assertEquals(120f, cool120.targetFps, 0.1f)
+
+        // 0.75f..<0.90f (e.g. 0.75f, 0.8f): PRE_THROTTLE tier keeps target refresh rate (resolution/post-FX stepped down).
+        for (warmValue in listOf(0.75f, 0.8f, 0.89f)) {
+            val warm = DevicePowerState(isCharging = true, batteryPercent = 90, thermalHeadroom = warmValue)
+            assertEquals("Expected PRE_THROTTLE for headroom=$warmValue", ThermalHeadroomTier.PRE_THROTTLE, warm.thermalTier)
+            assertTrue(warm.isThermalPreThrottle)
+            assertFalse(warm.isThermalProtectionActive)
+            assertFalse(warm.isPowerConstrained)
+            val warm120 = controller.resolve(VSyncMode.ADAPTIVE, 120f, warm)
+            assertEquals(1, warm120.vsyncInterval)
+            assertEquals(120f, warm120.targetFps, 0.1f)
+        }
+
+        // >= 0.90f (e.g. 0.90f, 0.95f): THROTTLED tier engages full thermal protection (30 FPS step-down).
+        for (hotValue in listOf(0.90f, 0.95f, 1.15f)) {
+            val hot = DevicePowerState(isCharging = true, batteryPercent = 90, thermalHeadroom = hotValue)
+            assertEquals("Expected THROTTLED for headroom=$hotValue", ThermalHeadroomTier.THROTTLED, hot.thermalTier)
+            assertTrue(hot.isThermalProtectionActive)
+            assertTrue(hot.isPowerConstrained)
+            val hot120 = controller.resolve(VSyncMode.ADAPTIVE, 120f, hot)
+            assertEquals(4, hot120.vsyncInterval)
+            assertEquals(30f, hot120.targetFps, 0.1f)
+            assertTrue(hot120.statusBadge.contains("thermal"))
+
+            val hot60 = controller.resolve(VSyncMode.ADAPTIVE, 60f, hot)
+            assertEquals(2, hot60.vsyncInterval)
+            assertEquals(30f, hot60.targetFps, 0.1f)
+        }
+
+        // NaN, negative, infinite, and null headroom are ignored -> NORMAL tier (unless thermalThrottling is set).
+        for (invalid in listOf(Float.NaN, -0.5f, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, null)) {
+            val state = DevicePowerState(isCharging = true, batteryPercent = 90, thermalHeadroom = invalid)
+            assertEquals("Expected NORMAL for headroom=$invalid", ThermalHeadroomTier.NORMAL, state.thermalTier)
+            assertFalse(state.isPowerConstrained)
+            val decision = controller.resolve(VSyncMode.ADAPTIVE, 120f, state)
+            assertEquals(120f, decision.targetFps, 0.1f)
+        }
+
+        // THERMAL_STATUS_MODERATE (thermalThrottling=true) still engages THROTTLED even if headroom is < 0.75f or NaN.
+        val moderateWithCoolHeadroom = DevicePowerState(
+            isCharging = true,
+            batteryPercent = 90,
+            thermalThrottling = true,
+            thermalHeadroom = 0.5f,
+        )
+        assertEquals(ThermalHeadroomTier.THROTTLED, moderateWithCoolHeadroom.thermalTier)
+        assertTrue(moderateWithCoolHeadroom.isThermalProtectionActive)
+        assertEquals(30f, controller.resolve(VSyncMode.ADAPTIVE, 60f, moderateWithCoolHeadroom).targetFps, 0.1f)
+    }
 }

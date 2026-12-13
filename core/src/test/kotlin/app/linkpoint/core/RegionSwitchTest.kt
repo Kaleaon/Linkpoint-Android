@@ -2,16 +2,22 @@ package app.linkpoint.core
 
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ViewerNotice
+import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -26,9 +32,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 
@@ -733,6 +742,157 @@ class RegionSwitchTest {
                 assertEquals("Away", s.region.value?.name)
                 s.logout()
                 scope.cancel()
+            }
+        }
+    }
+
+    private fun controlFlagsOf(agentUpdateBody: ByteArray): Long = ByteBuffer.wrap(agentUpdateBody).order(ByteOrder.LITTLE_ENDIAN).getInt(109).toLong() and 0xFFFFFFFFL
+
+    @Test fun eventQueueAndUdpCrossedRegionPreserveFlightWhileClearingAutoPilotAndPendingSit() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            FakeSim("East", 1001, 1001).use { east ->
+                val caps = Caps()
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val s = ViewerSession(
+                    caps.http(),
+                    scope,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                try {
+                    s.connect(login(west, caps.seed("west")))
+                    eventually { s.region.value?.takeIf { it.name == "West" } }
+
+                    // Fly with active AutoPilot and a stand-up latch before EventQueue crossing.
+                    s.setAgentPositionForTest(Vec3(250f, 128f, 60f))
+                    assertTrue(s.standUp())
+                    s.setFlying(true)
+                    assertTrue(s.startAutoPilotTo(x = 255f, y = 128f, z = 65f, label = "Border"))
+                    assertTrue(s.isFlying.value)
+                    assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
+
+                    caps.queue("west").add(simEvent("CrossedRegion", "RegionData", east, caps.seed("east")))
+                    eventually { s.region.value?.takeIf { it.name == "East" } }
+
+                    assertTrue("EventQueue CrossedRegion must preserve isFlying", s.isFlying.value)
+                    assertTrue("EventQueue CrossedRegion must preserve locomotion.isFlying", s.locomotion.value.isFlying)
+                    assertEquals("CrossedRegion must cancel active AutoPilot", AutoPilotState.Idle, s.autoPilot.value)
+                    val eastFlags = eventually {
+                        east.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
+                            (f and AgentControl.FLY) != 0L && (f and AgentControl.STAND_UP) == 0L
+                        }
+                    }
+                    assertEquals(AgentControl.FLY, eastFlags)
+
+                    // Cross back via UDP Incoming.CrossedRegion with a pending sit request and confirm flight stays active.
+                    assertTrue(s.sitOn(UUID.randomUUID()))
+                    val westHandle = (1000L * 256 shl 32) or (1001L * 256)
+                    val udpCross = WireWriter()
+                        .uuid(west.agent)
+                        .uuid(UUID.randomUUID())
+                        .u8(127).u8(0).u8(0).u8(1)
+                        .u8((west.socket.localPort ushr 8) and 0xFF)
+                        .u8(west.socket.localPort and 0xFF)
+                        .u64(westHandle)
+                        .str2(caps.seed("west"))
+                        .vec3(250f, 128f, 60f)
+                        .vec3(1f, 0f, 0f)
+                    west.agentUpdates.clear()
+                    east.inject(Outgoing(Msg.CrossedRegion, udpCross.toByteArray(), reliable = true))
+                    eventually { s.region.value?.takeIf { it.name == "West" } }
+
+                    assertTrue("UDP CrossedRegion must preserve isFlying", s.isFlying.value)
+                    assertTrue("UDP CrossedRegion must preserve locomotion.isFlying", s.locomotion.value.isFlying)
+                    val westFlags = eventually {
+                        west.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { (it and AgentControl.FLY) != 0L }
+                    }
+                    assertTrue((westFlags and AgentControl.FLY) != 0L)
+                } finally {
+                    s.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test fun remoteTeleportClearsAutoPilotFlightSitStateCameraAndLatches() = runBlocking {
+        FakeSim("Origin", 1000, 1001).use { origin ->
+            FakeSim("Destination", 2000, 2001).use { dest ->
+                val caps = Caps()
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val s = ViewerSession(
+                    caps.http(),
+                    scope,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                try {
+                    s.connect(login(origin, caps.seed("origin")))
+                    eventually { s.region.value?.takeIf { it.name == "Origin" } }
+                    s.setAgentPositionForTest(Vec3(128f, 128f, 30f))
+
+                    // Phase 1: Seated with custom sitCamera -> remote teleport clears seated state and sitCamera.
+                    val seatId = UUID.randomUUID()
+                    assertTrue(s.sitOn(seatId))
+                    val sitResp = WireWriter()
+                        .uuid(seatId)
+                        .bool(false)
+                        .vec3(0f, 0f, 0.5f)
+                        .quat(0f, 0f, 0f)
+                        .vec3(0f, -2f, 1f)
+                        .vec3(0f, 0f, 0.5f)
+                        .bool(false)
+                    origin.inject(Outgoing(Msg.AvatarSitResponse, sitResp.toByteArray(), reliable = true))
+                    eventually { s.sitCamera.value }
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 42L,
+                            fullId = origin.agent,
+                            parentId = 99L,
+                            pcode = PCode.AVATAR,
+                            position = Vec3(128f, 128f, 30f),
+                            scale = Vec3(0.5f, 0.5f, 1.8f),
+                            rotation = Quat.IDENTITY,
+                        ),
+                    )
+                    eventually { if (s.isSeated.value) true else null }
+
+                    caps.queue("origin").add(simEvent("TeleportFinish", "Info", dest, caps.seed("dest")))
+                    eventually { s.region.value?.takeIf { it.name == "Destination" } }
+
+                    assertFalse(s.isSeated.value)
+                    assertFalse(s.isGroundSitting.value)
+                    assertFalse(s.locomotion.value.isSeated)
+                    assertFalse(s.locomotion.value.isGroundSitting)
+                    assertNull(s.sitCamera.value)
+
+                    // Phase 2: Airborne AutoPilot + stand-up latch -> remote teleport clears AutoPilot, flight, and latches.
+                    s.setAgentPositionForTest(Vec3(128f, 128f, 30f))
+                    assertTrue(s.standUp())
+                    s.setFlying(true)
+                    assertTrue(s.startAutoPilotTo(x = 180f, y = 180f, z = 80f, label = "Sky Goal"))
+                    assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
+                    assertTrue(s.isFlying.value)
+
+                    origin.agentUpdates.clear()
+                    caps.queue("dest").add(simEvent("TeleportFinish", "Info", origin, caps.seed("origin")))
+                    eventually { s.region.value?.takeIf { it.name == "Origin" } }
+
+                    assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                    assertFalse(s.isFlying.value)
+                    assertFalse(s.locomotion.value.isFlying)
+
+                    val originFlags = eventually {
+                        origin.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
+                            (f and AgentControl.FLY) == 0L &&
+                                (f and AgentControl.AT_POS) == 0L &&
+                                (f and AgentControl.STAND_UP) == 0L &&
+                                (f and AgentControl.SIT_ON_GROUND) == 0L
+                        }
+                    }
+                    assertEquals(0L, originFlags)
+                } finally {
+                    s.logout()
+                    scope.cancel()
+                }
             }
         }
     }

@@ -104,6 +104,8 @@ import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.core.tools.ZhaoAoImportResult
+import app.linkpoint.core.tools.ZhaoAoNotecardParser
 import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.audio.AudioSettings
@@ -129,10 +131,6 @@ import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.OkHttpViewerHttp
-import app.linkpoint.viewer.notifications.ActiveChatView
-import app.linkpoint.viewer.notifications.BackgroundChatNotificationManager
-import app.linkpoint.viewer.notifications.ChatDeepLinkTarget
-import app.linkpoint.viewer.notifications.ConversationKey
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
@@ -142,6 +140,7 @@ import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.CapturedSnapshot
+import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
@@ -150,6 +149,7 @@ import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SavedGraphicsPreset
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
+import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
@@ -437,9 +437,7 @@ class ScreenSubViewRegistry(
             ),
             SCREEN_OUTFITS to listOf(
                 SubViewEntry(id = "outfits", label = "Outfits", shortLabel = "WORN", code = "01"),
-                SubViewEntry(id = "shape", label = "Body Shape", shortLabel = "SHP", code = "02"),
-                SubViewEntry(id = "appearance", label = "Appearance", shortLabel = "APP", code = "03"),
-                SubViewEntry(id = "studio", label = "Shape Studio", shortLabel = "STD", code = "04"),
+                SubViewEntry(id = "appearance", label = "Appearance", shortLabel = "APP", code = "02"),
             ),
             SCREEN_OBJECTS to listOf(
                 SubViewEntry(id = "nearby", label = "Nearby", shortLabel = "NEARBY", code = "01"),
@@ -914,9 +912,6 @@ class ViewerHost(
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
 
-    /** Lumiya-style background chat notification manager (separate channels, unread grouping, deep links). */
-    val chatNotifications = BackgroundChatNotificationManager(app)
-
     /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
     val keepWifiOn = MutableStateFlow(prefs.keepWifiOn)
 
@@ -952,7 +947,6 @@ class ViewerHost(
 
     private fun onAppForegroundChanged(inForeground: Boolean) {
         session.setAppForeground(inForeground)
-        chatNotifications.setAppInForeground(inForeground)
         bugReporter.recordBreadcrumb("lifecycle", if (inForeground) "App entered foreground" else "App moved to background")
         session.setForeground(inForeground)
         if (inForeground) {
@@ -1092,15 +1086,29 @@ class ViewerHost(
         RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
     )
 
+    /** Selected Filament graphics API preference (Auto, Vulkan, or OpenGL ES). */
+    val filamentGraphicsApi = MutableStateFlow(
+        FilamentGraphicsApi.byKey(prefs.filamentGraphicsApiKey),
+    )
+
     /** Live 3D render engine capability probe & Filament -> OpenGL ES auto-fallback state. */
     val renderBackendStatus = MutableStateFlow(
         RenderBackendProbe.detectDeviceGlEsVersion(app).let { (major, minor) ->
-            RenderBackendProbe.evaluatePreFlight(renderEngineBackend.value, major, minor)
+            RenderBackendProbe.evaluatePreFlight(
+                requested = renderEngineBackend.value,
+                glesMajor = major,
+                glesMinor = minor,
+                filamentApiPreference = filamentGraphicsApi.value,
+                vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(app),
+            )
         },
     )
 
     /** One-shot request for MoreScreen to open Settings directly (e.g. from the fallback notice). */
     val openSettingsRequested = MutableStateFlow(false)
+
+    /** Optional one-shot LazyColumn item key for [SettingsScreen] to scroll to on open. */
+    val openSettingsTargetKey = MutableStateFlow<String?>(null)
 
     /** Developer Mode switch gating the floating 3D Render Diagnostics Inspector on WorldScreen. */
     val developerModeEnabled = MutableStateFlow(prefs.developerModeEnabled)
@@ -1171,6 +1179,9 @@ class ViewerHost(
 
     /** Active resident profile modal target (self or another resident), or null when closed. */
     val profileTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+
+    /** Active Report Abuse modal target (resident, object, or general region report), or null when closed. */
+    val abuseReportTarget = MutableStateFlow<AbuseReportTarget?>(null)
 
     /** Set when the resident opens a group chat from Groups; the chat screen switches to Groups and starts the session. */
     val groupTarget = MutableStateFlow<Pair<UUID, String>?>(null)
@@ -1470,6 +1481,7 @@ class ViewerHost(
                     parcelInspectorJob?.cancel()
                     parcelInspectorState.value = null
                     paymentTarget.value = null
+                    abuseReportTarget.value = null
                     groupTarget.value = null
                     groupNoticeTarget.value = null
                     peopleHubTab.value = null
@@ -1478,7 +1490,6 @@ class ViewerHost(
                     pendingMapRegionQuery.value = null
                     notificationPresentation.reset()
                     backgroundNotifications.cancelAllBackgroundNotifications()
-                    chatNotifications.clearAll()
                     subViews.reset()
                     unpackProgress.value = UnpackProgressState.Idle
                     miniMapState.update { it.copy(activeWaypoint = null) }
@@ -2502,6 +2513,9 @@ class ViewerHost(
                     val label = deepLink.displayName?.takeIf { it.isNotBlank() }
                         ?: session.groups.value.firstOrNull { it.id == groupId }?.name
                         ?: "Group"
+                    if (deepLink.showNotices) {
+                        groupNoticeTarget.value = groupId
+                    }
                     groupTarget.value = groupId to label
                     backgroundNotifications.clearGroupChat(groupId)
                 } else {
@@ -2520,67 +2534,11 @@ class ViewerHost(
         }
     }
 
-    fun setActiveChatView(view: ActiveChatView) {
-        chatNotifications.setActiveChatView(view)
-    }
-
-    fun handleChatNotificationDeepLink(target: ChatDeepLinkTarget) {
-        when (target) {
-            ChatDeepLinkTarget.LocalChat -> {
-                chatTabTarget.value = (++chatNavSeq) to 0
-                chatNotifications.markConversationRead(ConversationKey.LocalChat)
-            }
-
-            ChatDeepLinkTarget.MessagesList -> {
-                chatTabTarget.value = (++chatNavSeq) to 1
-            }
-
-            ChatDeepLinkTarget.GroupsList -> {
-                chatTabTarget.value = (++chatNavSeq) to 2
-            }
-
-            is ChatDeepLinkTarget.PrivateIm -> {
-                val resolvedPeerId = target.peerId
-                    ?: target.sessionId?.let { sid ->
-                        session.chat.value.lastOrNull { it.kind == ChatKind.IM && it.sessionId == sid && !it.outgoing }?.fromId
-                            ?: session.chat.value.lastOrNull { it.kind == ChatKind.IM && it.sessionId == sid }?.fromId
-                    }
-                val resolvedName = target.peerName.ifBlank {
-                    resolvedPeerId?.let { session.knownName(it) } ?: "Resident"
-                }
-                val resolvedSessionId = target.sessionId ?: resolvedPeerId
-                if (resolvedSessionId != null) {
-                    chatNotifications.markConversationRead(
-                        ConversationKey.PrivateIm(peerId = resolvedPeerId, sessionId = resolvedSessionId),
-                    )
-                }
-                if (resolvedPeerId != null) {
-                    imTarget.value = resolvedPeerId to resolvedName
-                } else {
-                    chatTabTarget.value = (++chatNavSeq) to 1
-                }
-            }
-
-            is ChatDeepLinkTarget.GroupChat -> {
-                val resolvedName = target.groupName.ifBlank {
-                    session.groups.value.firstOrNull { it.id == target.groupId }?.name ?: "Group"
-                }
-                chatNotifications.markConversationRead(ConversationKey.GroupChat(target.groupId))
-                if (target.showNotices) {
-                    groupNoticeTarget.value = target.groupId
-                }
-                groupTarget.value = target.groupId to resolvedName
-            }
-        }
-    }
-
     /**
      * Observes incoming group notices for chat-log persistence and background group-notice
-     * notifications via [chatNotifications] (while [backgroundNotifications] handles private IMs,
-     * group chat, local chat, and world alerts).
+     * notifications via [backgroundNotifications].
      */
     private fun startBackgroundMessageNotifications() {
-        chatNotifications.ensureChannels()
         scope.launch {
             val seenNoticeIds = HashSet<UUID>()
             var firstEmission = true
@@ -2621,10 +2579,7 @@ class ViewerHost(
                             )
                         }
                     }
-                    chatNotifications.onIncomingGroupNotice(
-                        notice = notice,
-                        notifyImGroup = notifyGroupChat.value,
-                    )
+                    backgroundNotifications.onIncomingGroupNotice(notice)
                 }
             }
         }
@@ -2637,11 +2592,11 @@ class ViewerHost(
         userInitiatedLogout = true
         lastDisconnectNotice.value = null
         backgroundNotifications.cancelAllBackgroundNotifications()
-        chatNotifications.clearAll()
         scope.launch {
             activeBeacon.value = null
             paymentTarget.value = null
             profileTarget.value = null
+            abuseReportTarget.value = null
             peopleHubTab.value = null
             pendingTeleportPrompt.value = null
             pendingMapDestination.value = null
@@ -2685,6 +2640,48 @@ class ViewerHost(
         profileTarget.value = null
     }
 
+    /** Pre-filled target context for [app.linkpoint.viewer.ui.ReportAbuseDialog]. */
+    data class AbuseReportTarget(
+        val abuserId: UUID? = null,
+        val abuserName: String? = null,
+        val objectId: UUID? = null,
+        val objectName: String? = null,
+        val position: Vec3? = null,
+        val regionName: String? = null,
+        val regionId: UUID? = null,
+    )
+
+    /** Open the Report Abuse dialog with optional pre-populated offender, object, and location metadata. */
+    fun openAbuseReport(target: AbuseReportTarget = AbuseReportTarget()) {
+        val currentRegion = session.region.value
+        val resolvedPos = target.position ?: session.agentPosition.value
+        val resolvedRegionName = target.regionName?.takeIf { it.isNotBlank() } ?: currentRegion?.name
+        val resolvedRegionId = target.regionId ?: currentRegion?.regionId
+        abuseReportTarget.value = target.copy(
+            position = resolvedPos,
+            regionName = resolvedRegionName,
+            regionId = resolvedRegionId,
+        )
+    }
+
+    fun dismissAbuseReport() {
+        abuseReportTarget.value = null
+    }
+
+    /**
+     * Capture the current 3D viewport (or reuse the latest cached viewport snapshot) and encode it
+     * to JPEG2000 (`.j2c`) via [SnapshotCapture] and [app.linkpoint.core.image.J2kEncoder].
+     */
+    suspend fun captureAbuseReportScreenshotJ2k(maxDimension: Int = 512): ByteArray? {
+        val bundle = captureFullSceneForBugReport(
+            includeScene = false,
+            includeSnapshot = true,
+            resolveMissingNames = false,
+        )
+        val snap = bundle.snapshot ?: return null
+        return SnapshotCapture.encodeJpegBytesToJ2c(snap.jpegBytes, maxDimension = maxDimension)?.bytes
+    }
+
     /** Persist and apply the resident display name format preference immediately across the active session. */
     fun setDisplayNameFormat(format: app.linkpoint.core.model.DisplayNameFormat) {
         prefs.displayNameFormat = format
@@ -2721,6 +2718,16 @@ class ViewerHost(
     /** Switch to the Map tab and prefill [dest] so the resident can inspect or teleport from the map. */
     fun openLocationOnMap(dest: SlurlDestination) {
         pendingMapDestination.value = dest
+        requestAppNavigation(tab = "MAP")
+    }
+
+    /** Query [friendId]'s live global position (`FindAgent`) and switch to the Map tab. */
+    fun locateFriendOnMap(friendId: UUID) {
+        try {
+            session.findFriendOnMap(friendId)
+        } catch (_: IllegalStateException) {
+            // Session disconnected while tapping Locate on Map; still switch to Map tab.
+        }
         requestAppNavigation(tab = "MAP")
     }
 
@@ -3599,6 +3606,21 @@ class ViewerHost(
             requested = backend,
             glesMajor = cur.detectedGlesMajor,
             glesMinor = cur.detectedGlesMinor,
+            filamentApiPreference = filamentGraphicsApi.value,
+            vulkanCapability = cur.vulkanCapability,
+        )
+    }
+
+    fun setFilamentGraphicsApi(api: FilamentGraphicsApi) {
+        prefs.filamentGraphicsApiKey = api.key
+        filamentGraphicsApi.value = api
+        val cur = renderBackendStatus.value
+        renderBackendStatus.value = RenderBackendProbe.evaluatePreFlight(
+            requested = renderEngineBackend.value,
+            glesMajor = cur.detectedGlesMajor,
+            glesMinor = cur.detectedGlesMinor,
+            filamentApiPreference = api,
+            vulkanCapability = cur.vulkanCapability,
         )
     }
 
@@ -4300,6 +4322,73 @@ class ViewerHost(
         }
     }
 
+    /**
+     * Fetches a ZHAO-II / Firestorm AO configuration notecard from inventory, loads its parent
+     * folder if unloaded, resolves referenced animation names against sibling folder items first
+     * and loaded inventory animations second, and creates a new [AoSet] (or populates
+     * [targetSetId] when provided).
+     */
+    suspend fun importZhaoAoNotecard(
+        notecard: InventoryItem,
+        targetSetId: String? = null,
+    ): ZhaoAoImportResult {
+        val text = session.fetchNotecardText(notecard)
+        val parsed = ZhaoAoNotecardParser.parse(text)
+        val parentFolderId = notecard.parentId
+        if (parentFolderId !in session.inventory.value.loaded) {
+            try {
+                session.fetchInventoryFolder(parentFolderId)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort sibling folder fetch; fall back to currently loaded inventory.
+            }
+        }
+        val inv = session.inventory.value
+        val siblings = inv.items[parentFolderId].orEmpty()
+        val allLoaded = inv.items.values.flatten()
+        val existingTarget = targetSetId?.let { id -> aoProfile.value.sets.firstOrNull { it.id == id } }
+        val resolvedSetName = existingTarget?.name
+            ?: notecard.name.trim().ifBlank { "AO Set ${aoProfile.value.sets.size + 1}" }.take(40)
+        val resolution = ZhaoAoNotecardParser.resolve(
+            parsed = parsed,
+            preferredAnimations = siblings,
+            fallbackAnimations = allLoaded,
+            setName = resolvedSetName,
+        )
+        if (resolution.importedCount == 0) {
+            return resolution
+        }
+        var resultSetId: String? = null
+        updateAoProfile { profile ->
+            val target = targetSetId?.let { id -> profile.sets.firstOrNull { it.id == id } }
+            if (target != null) {
+                var merged: AoSet = target
+                for ((slot, entries) in resolution.resolvedSlots) {
+                    for (entry in entries) {
+                        merged = merged.withAnimationAdded(slot, entry)
+                    }
+                }
+                resultSetId = merged.id
+                profile.copy(
+                    activeSetId = merged.id,
+                    sets = profile.sets.map { if (it.id == merged.id) merged else it },
+                )
+            } else {
+                val newSet = AoSet(
+                    name = resolvedSetName,
+                    slots = resolution.resolvedSlots,
+                )
+                resultSetId = newSet.id
+                profile.copy(
+                    activeSetId = newSet.id,
+                    sets = profile.sets + newSet,
+                )
+            }
+        }
+        return resolution.copy(setId = resultSetId, setName = resolvedSetName)
+    }
+
     // ---- Multi-Account Alt Switcher ------------------------------------------------------------
 
     fun removeSavedAccount(profile: SavedAccountProfile, alsoClearPassword: Boolean = true) {
@@ -4336,6 +4425,7 @@ class ViewerHost(
                 activeBeacon.value = null
                 paymentTarget.value = null
                 profileTarget.value = null
+                abuseReportTarget.value = null
                 pendingTeleportPrompt.value = null
                 pendingMapDestination.value = null
                 session.logout()

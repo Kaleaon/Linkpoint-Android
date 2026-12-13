@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.gles
 
 import android.opengl.GLES20
+import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
@@ -40,6 +41,10 @@ internal class GlesTextureCache(
     private val uploadPool = sharedPool?.textureStagingPool ?: NativeBufferPool(maxTotalRetainedBytes = 8L * 1024L * 1024L)
     private var preferCompactOpaqueRgb565: Boolean = false
 
+    init {
+        fetcher.configureCompression(TextureCompressionProfile.UNCOMPRESSED, null)
+    }
+
     private val backend = object : TextureCacheBackend<GlesTexture> {
         override fun isPreviewMip(texture: GlesTexture): Boolean = texture.isPreviewMip
         override fun isValid(texture: GlesTexture): Boolean = texture.glId != 0
@@ -71,7 +76,6 @@ internal class GlesTextureCache(
         maxPreloadUploadsPerFrame = MAX_PRELOAD_UPLOADS_PER_FRAME,
         maxUploadBytesPerFrame = MAX_UPLOAD_BYTES_PER_FRAME,
     )
-
     val uploadsDeferredThisFrame: Boolean
         get() = coordinator.uploadsDeferredThisFrame
 
@@ -162,6 +166,7 @@ internal class GlesTextureCache(
     ): GlesTexture? = coordinator.get(id, highPriority, targetMaxDimension)
 
     private fun shouldUseCompactRgb565(d: TextureData): Boolean = preferCompactOpaqueRgb565 && !d.hasAlpha && !d.isPreviewMip && !d.isFullyTransparent &&
+        !d.pixelFormat.isCompressed && d.levels.isNotEmpty() &&
         d.width > 0 && d.height > 0 && d.levels[0].size == d.width * d.height * 4
 
     private fun estimatedGlBytes(d: TextureData): Long {
@@ -219,6 +224,9 @@ internal class GlesTextureCache(
         id: UUID,
         d: TextureData,
     ): GlesTexture {
+        if (d.pixelFormat.isCompressed || d.levels.isEmpty()) {
+            return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
+        }
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
         val texId = ids[0]
