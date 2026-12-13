@@ -616,7 +616,7 @@ class ViewerHost(
 
     /** Cached HTTP GET client for general asset/tile/download traffic. */
     val cachingHttp: Http = CachingHttp(http, caches.downloads)
-    val cacheOverview = MutableStateFlow(caches.overview())
+    val cacheOverview = MutableStateFlow(caches.initialOverview())
     val cacheTotalLimitMb = MutableStateFlow(prefs.cacheTotalLimitMb)
     val cacheAutoPurgeEnabled = MutableStateFlow(prefs.cacheAutoPurgeEnabled)
     val cacheMinFreeDiskMb = MutableStateFlow(prefs.cacheMinFreeDiskMb)
