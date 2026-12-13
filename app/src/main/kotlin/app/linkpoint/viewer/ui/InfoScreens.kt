@@ -399,8 +399,8 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
-    // Fetch a folder's contents the first time it is opened, or whenever the user taps Refresh.
-    LaunchedEffect(current, inventoryLoadAttempt, forceRefreshNonce) {
+    // Fetch a folder's contents the first time it is opened, when invalidated, or whenever the user taps Refresh.
+    LaunchedEffect(current, current in inv.loaded, inventoryLoadAttempt, forceRefreshNonce) {
         val isForcedRefresh = forceRefreshNonce != lastHandledRefreshNonce
         if (isForcedRefresh) {
             lastHandledRefreshNonce = forceRefreshNonce
@@ -522,13 +522,14 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
-    // Eagerly load Inbox (typeDefault == 50) or Current Outfit (typeDefault == 46) when those tabs are opened.
-    LaunchedEffect(filterState.tab, inv.folders) {
-        val targetFolderId = when (filterState.tab) {
-            InventoryTab.INBOX -> inv.receivedItemsFolderId()
-            InventoryTab.WORN -> inv.currentOutfitFolderId()
-            else -> null
-        } ?: return@LaunchedEffect
+    // Eagerly load Inbox (typeDefault == 50) or Current Outfit (typeDefault == 46) when those tabs are opened or invalidated.
+    val tabTargetFolderId = when (filterState.tab) {
+        InventoryTab.INBOX -> inv.receivedItemsFolderId()
+        InventoryTab.WORN -> inv.currentOutfitFolderId()
+        else -> null
+    }
+    LaunchedEffect(filterState.tab, inv.folders, tabTargetFolderId != null && tabTargetFolderId in inv.loaded) {
+        val targetFolderId = tabTargetFolderId ?: return@LaunchedEffect
         if (targetFolderId in inv.loaded) return@LaunchedEffect
         loading = true
         error = null

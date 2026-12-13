@@ -4493,10 +4493,13 @@ class ViewerSession(
 
             ImDialog.INVENTORY_OFFERED, ImDialog.TASK_INVENTORY_OFFERED -> {
                 val cfg = _presenceConfig.value
-                if (!isOffline && cfg.status == PresenceStatus.BUSY && cfg.busyAutoDeclineInventory && _state.value == ConnectionState.CONNECTED) {
+                val busyAutoDecline = cfg.status == PresenceStatus.BUSY && cfg.busyAutoDeclineInventory
+                val dndActive = _doNotDisturb.value
+                if (!isOffline && (busyAutoDecline || dndActive) && _state.value == ConnectionState.CONNECTED) {
                     val replyText = if (m.dialog == ImDialog.INVENTORY_OFFERED) cfg.activeAutoReplyText().orEmpty() else ""
                     autoDeclineInventoryOffer(m, replyText = replyText)
-                    system("Auto-declined inventory offer from ${m.fromName} while Busy")
+                    val reason = if (busyAutoDecline) "Busy" else "Do Not Disturb"
+                    system("Auto-declined inventory offer from ${m.fromName} while $reason")
                     return
                 }
                 val parsed = Messages.parseInventoryOfferBucket(m.binaryBucket)
@@ -15448,10 +15451,24 @@ class ViewerSession(
                         binaryBucket = Messages.uuidBytes(destFolder),
                     ),
                 )
-                if (offer.isTaskOffer) {
-                    markInventoryFolderStale(destFolder)
+                val foldersToRefresh = if (offer.isTaskOffer) {
+                    listOf(destFolder)
                 } else {
-                    markInventoryFolderStale(destFolder, receivedItemsOrObjectsFolderId())
+                    listOf(destFolder, receivedItemsOrObjectsFolderId())
+                }.filter { it != Messages.NULL_UUID }.distinct()
+                markInventoryFolderStale(*foldersToRefresh.toTypedArray())
+                if (foldersToRefresh.isNotEmpty()) {
+                    scope.launch {
+                        for (folderId in foldersToRefresh) {
+                            try {
+                                fetchInventoryFolder(folderId)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Throwable) {
+                                // Best-effort background refresh; folder remains stale for UI/manual retry.
+                            }
+                        }
+                    }
                 }
             }
 
