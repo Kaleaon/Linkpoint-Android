@@ -542,6 +542,7 @@ class ViewerSession(
             scheduleLegacyBake(isRebake, forcedRebakeIndices)
         },
         onBakeState = { _appearanceSyncState.value = it },
+        awaitCofBeforeLegacySync = { !_capabilities.value["InventoryAPIv3"].isNullOrBlank() },
     )
 
     @Volatile private var rlvaSharedEffectsChannel: Channel<RlvaEffect>? = null

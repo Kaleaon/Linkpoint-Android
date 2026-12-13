@@ -64,6 +64,7 @@ class AppearanceBakeCoordinator(
     private val fallbackSsaCapUrl: () -> String? = { null },
     private val onLegacyAppearanceWithIndices: ((isRebake: Boolean, forcedRebakeIndices: Set<Int>) -> Unit)? = null,
     private val onBakeState: (AppearanceSyncState) -> Unit = {},
+    private val awaitCofBeforeLegacySync: () -> Boolean = { true },
 ) {
     private val _regionConfig = MutableStateFlow(RegionSsaConfig())
     val regionConfig: StateFlow<RegionSsaConfig> = _regionConfig
@@ -199,7 +200,7 @@ class AppearanceBakeCoordinator(
         triggerSync: Boolean = true,
         mutation: suspend () -> Unit,
     ) {
-        if (!isSsaEnabled) {
+        if (!isSsaEnabled && !awaitCofBeforeLegacySync()) {
             scope.launch {
                 mutationMutex.withLock {
                     val _ = runCatching { mutation() }
@@ -221,7 +222,7 @@ class AppearanceBakeCoordinator(
         scope.launch {
             try {
                 mutationMutex.withLock {
-                    runCatching { mutation() }
+                    val _ = runCatching { mutation() }
                 }
             } finally {
                 val remaining = pendingMutations.decrementAndGet()
@@ -327,6 +328,7 @@ class AppearanceBakeCoordinator(
             val (effectiveRebake, combinedIndices) = synchronized(scheduleLock) {
                 bakeJob?.cancel()
                 bakeJob = null
+                pendingSyncNeeded = false
                 val r = pendingRebake || isRebake
                 pendingRebake = false
                 val all = LinkedHashSet(pendingForcedRebakeIndices)
