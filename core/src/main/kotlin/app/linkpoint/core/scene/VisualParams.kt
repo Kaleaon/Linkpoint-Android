@@ -275,6 +275,7 @@ object VisualParams {
     const val IDX_WAIST_HEIGHT = IDX_HIP_LENGTH // id=842 (Hip Length / Waist Height)
     const val IDX_PACKAGE = 209 // id=879
     const val IDX_HOVER = 248 // id=11001
+    const val PARAM_ID_HOVER = 11001
 
     private const val RESOURCE_PATH = "avatar/shape_params.json"
     private val JSON = Json { ignoreUnknownKeys = true }
@@ -481,14 +482,59 @@ object VisualParams {
         return Vec3(DEFAULT_AVATAR_SIZE.x, DEFAULT_AVATAR_SIZE.y, heightMeters)
     }
 
+    /** Return true when [visualParams] indicates a male avatar (`IDX_MALE`, id=80 >= 0.5). */
+    fun isMaleAvatar(visualParams: ByteArray): Boolean {
+        val maleParam = table.maleParam
+        val maleWeight = if (maleParam != null) wireWeight(visualParams, maleParam) else 0f
+        return maleWeight >= 0.5f
+    }
+
+    /** Return true when [spec] applies to an avatar with sex [isMale]. */
+    fun matchesAvatarSex(spec: ShapeSliderSpec, isMale: Boolean): Boolean = matchesSex(spec.sex, isMale)
+
+    /** Filter [sliders] to those applicable to an avatar with sex [isMale]. */
+    fun filterSlidersForSex(sliders: List<ShapeSliderSpec>, isMale: Boolean): List<ShapeSliderSpec> = sliders.filter { matchesSex(it.sex, isMale) }
+
+    /** Filter [sliders] to those applicable to the avatar sex encoded in [visualParams]. */
+    fun filterSlidersForParams(sliders: List<ShapeSliderSpec>, visualParams: ByteArray): List<ShapeSliderSpec> = filterSlidersForSex(sliders, isMaleAvatar(visualParams))
+
+    /**
+     * Compute the avatar hover-height Z offset in meters from the `Hover` visual parameter
+     * ([IDX_HOVER], `id = 11001`, range `-2.0f..+2.0f`, neutral `0.0f`).
+     * Returns `0f` when [IDX_HOVER] is absent or at the neutral midpoint (`127`/`128`).
+     */
+    fun hoverHeightZ(visualParams: ByteArray): Float {
+        if (IDX_HOVER !in visualParams.indices) return 0f
+        val rawByte = visualParams[IDX_HOVER].toInt() and 0xFF
+        if (rawByte == 127 || rawByte == 128) return 0f
+        val normalized = rawByte / 255f
+        return (-2.0f + normalized * 4.0f).coerceIn(-2.0f, 2.0f)
+    }
+
+    /**
+     * Resolve the live preview `hoverHeight` vector after a slider edit or reset.
+     *
+     * When [editedSpec] is the `Hover` slider ([IDX_HOVER] / [PARAM_ID_HOVER]) or `null`
+     * (e.g. Revert / Reset Neutral), recomputes Z from [visualParams]. When another slider
+     * is edited, preserves [previousHoverHeight] so unrelated edits do not clobber hover height.
+     */
+    fun resolvePreviewHoverHeight(
+        editedSpec: ShapeSliderSpec?,
+        visualParams: ByteArray,
+        previousHoverHeight: Vec3 = Vec3.ZERO,
+    ): Vec3 {
+        if (editedSpec != null && editedSpec.paramIndex != IDX_HOVER && editedSpec.id != PARAM_ID_HOVER) {
+            return previousHoverHeight
+        }
+        return Vec3(previousHoverHeight.x, previousHoverHeight.y, hoverHeightZ(visualParams))
+    }
+
     /** Decode a [visualParams] byte array of any length into an [AvatarShapeMorph]. */
     fun decode(visualParams: ByteArray): AvatarShapeMorph {
         if (visualParams.isEmpty()) return AvatarShapeMorph.IDENTITY
 
         val tbl = table
-        val maleParam = tbl.maleParam
-        val maleWeight = if (maleParam != null) wireWeight(visualParams, maleParam) else 0f
-        val isMale = maleWeight >= 0.5f
+        val isMale = isMaleAvatar(visualParams)
 
         val scaleDeltas = HashMap<String, FloatArray>(64)
         val offsetDeltas = HashMap<String, FloatArray>(64)
