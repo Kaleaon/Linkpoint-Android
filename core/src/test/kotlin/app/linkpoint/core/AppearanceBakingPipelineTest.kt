@@ -50,6 +50,7 @@ import java.net.InetAddress
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class AppearanceBakingPipelineTest {
 
@@ -170,10 +171,10 @@ class AppearanceBakingPipelineTest {
                         val r = WireReader(p.body)
                         val txId = r.uuid()
                         val assetType = r.u8()
-                        r.bool()
-                        r.bool()
-                        val data = r.bin2()
-                        onAssetUpload?.invoke(this, txId, assetType, data)
+                        r.bool() // tempfile
+                        r.bool() // storeLocal
+                        val inlineData = r.bin2()
+                        onAssetUpload?.invoke(this, txId, assetType, inlineData)
                     }
 
                     Msg.LogoutRequest -> {
@@ -1056,7 +1057,7 @@ class AppearanceBakingPipelineTest {
         val shirtItemId = UUID.randomUUID()
         val oldShirtAssetId = UUID.randomUUID()
         val secureSessionId = UUID.randomUUID()
-        var newShirtAssetId: UUID? = null
+        val uploadedShirtAssetId = AtomicReference<UUID?>(null)
         val shirtTexId = UUID.randomUUID()
         val staleUpperBakeId = UUID.randomUUID()
         val cachedHeadId = UUID.randomUUID()
@@ -1076,13 +1077,13 @@ class AppearanceBakingPipelineTest {
             components = 4,
             pixels = ByteArray(16 * 16 * 4) { (-1).toByte() },
         ).bytes
-        var latestSavedWearableBytes = ByteArray(0)
+        val latestSavedWearableBytes = AtomicReference(ByteArray(0))
         val uploadedBakedIds = CopyOnWriteArrayList<UUID>()
 
         val uploadedBakedPayloads = CopyOnWriteArrayList<Pair<UUID, ByteArray>>()
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
-                newShirtAssetId != null && url.contains("clothing_id=$newShirtAssetId") -> HttpResponse(200, latestSavedWearableBytes)
+                uploadedShirtAssetId.get()?.let { url.contains("clothing_id=$it") } == true -> HttpResponse(200, latestSavedWearableBytes.get())
                 url.contains("texture_id=$shirtTexId") -> HttpResponse(200, whiteShirtJ2k)
                 else -> HttpResponse(404, ByteArray(0))
             }
@@ -1129,10 +1130,10 @@ class AppearanceBakingPipelineTest {
                 }
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
-            onAssetUpload = { sim, txId, assetType, data ->
+            onAssetUpload = { sim, txId, assetType, payload ->
                 val derivedAsset = UdpAssetUploader.deriveAssetId(txId, secureSessionId)
-                newShirtAssetId = derivedAsset
-                latestSavedWearableBytes = data.copyOf()
+                latestSavedWearableBytes.set(payload.copyOf())
+                uploadedShirtAssetId.set(derivedAsset)
                 val reply = WireWriter().uuid(derivedAsset).u8(assetType).bool(true).toByteArray()
                 sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
             },
@@ -1200,7 +1201,8 @@ class AppearanceBakingPipelineTest {
                 )
                 val beforeSavePackets = sim.appearancePackets.size
                 val savedAsset = session.saveWearableInPlace(WearableType.SHIRT, editedShirt)
-                assertEquals(newShirtAssetId, savedAsset)
+                assertNotNull("Expected UDP AssetUploadRequest for edited wearable", uploadedShirtAssetId.get())
+                assertEquals(uploadedShirtAssetId.get(), savedAsset)
 
                 assertTrue("Expected legacy bake upload for edited shirt", uploadedBakedIds.contains(freshUpperBakeId))
                 waitUntil(timeoutMs = 5_000) { sim.appearancePackets.size > beforeSavePackets }
