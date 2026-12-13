@@ -790,7 +790,13 @@ fun WorldScreen(
         host.worldInput.overlayOpen = if (isActive) anyOverlayOpen else false
     }
     LaunchedEffect(isActive, anyOverlayOpen, surfaceViewRef, hudTouchRestoreNonce) {
-        if (isActive && !anyOverlayOpen && !host.worldInput.textInputFocused) {
+        if (shouldRestoreViewportFocusAfterOverlayClose(
+                isActive = isActive,
+                isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                anyOverlayOpen = anyOverlayOpen,
+                textInputFocused = host.worldInput.textInputFocused,
+            )
+        ) {
             requestViewportFocus(clearComposeFocus = true)
         }
     }
@@ -4897,6 +4903,13 @@ internal fun shouldRestoreViewportFocusAfterHudTouch(
     anyOverlayOpen: Boolean,
     textInputFocused: Boolean,
 ): Boolean = isTouchMode && !anyOverlayOpen && !textInputFocused
+
+internal fun shouldRestoreViewportFocusAfterOverlayClose(
+    isActive: Boolean,
+    isTouchMode: Boolean,
+    anyOverlayOpen: Boolean,
+    textInputFocused: Boolean,
+): Boolean = isActive && isTouchMode && !anyOverlayOpen && !textInputFocused
 
 internal fun shouldRestoreViewportFocusAfterChatDismissal(
     isActive: Boolean,
