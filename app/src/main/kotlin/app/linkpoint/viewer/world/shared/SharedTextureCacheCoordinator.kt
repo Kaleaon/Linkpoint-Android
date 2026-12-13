@@ -58,6 +58,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         maxPreloadUploadsPerFrame = maxPreloadUploadsPerFrame,
         maxBytesPerFrame = maxUploadBytesPerFrame,
         maxTimeBudgetNs = maxUploadTimeBudgetNs,
+        nanoClock = clockNs,
     )
     private val loadQueue = PriorityTextureLoadQueue()
 

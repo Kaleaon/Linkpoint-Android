@@ -343,11 +343,24 @@ class CameraRig {
     /** Optional simulator-supplied sit camera look-at offset (from `AvatarSitResponse`). */
     var sitAtOffset: Vec3? = null
 
+    /** Live world-space origin of the active seat/vehicle parent prim, updated per frame by renderers. */
+    var sitFrameOrigin: Vec3? = null
+        private set
+
+    /** Live world-space rotation of the active seat/vehicle parent prim, updated per frame by renderers. */
+    var sitFrameRotation: Quat? = null
+        private set
+
+    /** Update the live world-space transform of the active seat/vehicle prim (or clear with nulls). */
+    fun updateSitFrame(origin: Vec3?, rotation: Quat?) {
+        sitFrameOrigin = origin
+        sitFrameRotation = rotation
+    }
+
     /** Apply simulator-supplied sit camera offsets and optional forced mouselook from `AvatarSitResponse`. */
     fun applySitCamera(eyeOffset: Vec3, atOffset: Vec3, forceMouselook: Boolean) {
         if (forceMouselook) {
-            sitEyeOffset = null
-            sitAtOffset = null
+            clearSitCamera()
             mode = CameraMode.MOUSELOOK
             lockedYawOffset = 0f
             focusTarget = null
@@ -369,6 +382,8 @@ class CameraRig {
     fun clearSitCamera() {
         sitEyeOffset = null
         sitAtOffset = null
+        sitFrameOrigin = null
+        sitFrameRotation = null
     }
 
     /** Effective minimum orbit distance respecting optional [minDistanceLimit] and [maxDistanceLimit]. */
@@ -412,6 +427,8 @@ class CameraRig {
         mouselookZoomOutAccum = 0f
         sitEyeOffset = other.sitEyeOffset
         sitAtOffset = other.sitAtOffset
+        sitFrameOrigin = other.sitFrameOrigin
+        sitFrameRotation = other.sitFrameRotation
     }
 
     fun orbit(deltaYaw: Float, deltaPitch: Float) {
@@ -679,8 +696,14 @@ class CameraRig {
                 val eyeOff = sitEyeOffset
                 val atOff = sitAtOffset
                 if (eyeOff != null && atOff != null && (eyeOff != Vec3.ZERO || atOff != Vec3.ZERO)) {
-                    val eye = avatarPos + eyeOff
-                    val center = if (atOff != Vec3.ZERO) avatarPos + atOff else head
+                    val frameOrigin = sitFrameOrigin ?: avatarPos
+                    val frameRot = sitFrameRotation
+                    val eye = frameOrigin + (frameRot?.rotate(eyeOff) ?: eyeOff)
+                    val center = if (atOff != Vec3.ZERO) {
+                        frameOrigin + (frameRot?.rotate(atOff) ?: atOff)
+                    } else {
+                        head
+                    }
                     CameraPose(eye = eye, center = center, fovYDegrees = fovDegrees)
                 } else {
                     orbitPoseAround(head)

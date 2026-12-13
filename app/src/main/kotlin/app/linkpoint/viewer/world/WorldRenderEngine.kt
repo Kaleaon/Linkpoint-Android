@@ -140,6 +140,7 @@ interface WorldRenderEngine {
     var lodFactor: Float
     var dynamicResolutionEnabled: Boolean
     var batterySaverEnabled: Boolean
+    var pictureInPictureMode: Boolean
     var vsyncMode: VSyncMode
     var hapticsEnabled: Boolean
     var predictiveTexturePreloadingEnabled: Boolean

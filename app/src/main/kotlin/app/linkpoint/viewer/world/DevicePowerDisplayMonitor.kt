@@ -97,6 +97,8 @@ class DevicePowerDisplayMonitor(
 
     @Volatile private var appBatterySaverFlag = false
 
+    @Volatile private var pictureInPictureFlag = false
+
     @Volatile private var trackedDisplayId: Int = Display.DEFAULT_DISPLAY
 
     private val thermalHeadroomPollRunnable = object : Runnable {
@@ -196,6 +198,14 @@ class DevicePowerDisplayMonitor(
         }
     }
 
+    fun updatePictureInPictureMode(enabled: Boolean) {
+        pictureInPictureFlag = enabled
+        val cur = _telemetry.value
+        if (cur.powerState.inPictureInPicture != enabled) {
+            _telemetry.value = cur.copy(powerState = cur.powerState.copy(inPictureInPicture = enabled))
+        }
+    }
+
     fun updateDisplay(display: Display?) {
         if (display != null) {
             trackedDisplayId = display.displayId
@@ -267,6 +277,7 @@ class DevicePowerDisplayMonitor(
                 osPowerSaveMode = osPowerSave,
                 thermalThrottling = thermalThrottling,
                 appBatterySaver = appBatterySaver,
+                inPictureInPicture = pictureInPictureFlag,
                 thermalHeadroom = thermalHeadroom,
             ),
         )
