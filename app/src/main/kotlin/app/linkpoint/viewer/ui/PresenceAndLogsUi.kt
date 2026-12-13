@@ -130,21 +130,21 @@ fun PresenceStatusChip(
     val shape = MaterialTheme.shapes.small
     val (container, content, border) = when (presence.status) {
         PresenceStatus.ONLINE -> Triple(
-            cs.primaryContainer.copy(alpha = 0.55f),
+            cs.primaryContainer,
+            cs.onPrimaryContainer,
             cs.primary,
-            cs.primary.copy(alpha = 0.55f),
         )
 
         PresenceStatus.AWAY -> Triple(
-            cs.tertiaryContainer.copy(alpha = 0.7f),
+            cs.tertiaryContainer,
             cs.onTertiaryContainer,
-            cs.tertiary.copy(alpha = 0.65f),
+            cs.tertiary,
         )
 
         PresenceStatus.BUSY -> Triple(
-            cs.errorContainer.copy(alpha = 0.75f),
+            cs.errorContainer,
             cs.onErrorContainer,
-            cs.error.copy(alpha = 0.7f),
+            cs.error,
         )
     }
 
