@@ -298,10 +298,13 @@ class VoiceController(
         _peerVolumes.value = emptyMap()
         _pttActive.value = false
         _microphoneMuted.value = if (_pttEnabled.value) true else openMicMuted
-        scope.launch {
-            try {
-                leaveInternal(clearSpatialIntent = !preserveIntent)
-            } catch (e: Exception) { /* already tearing down */ }
+        val disconnectedSession = detachActiveSession(clearSpatialIntent = !preserveIntent, currentJob = null)
+        if (disconnectedSession != null) {
+            scope.launch {
+                try {
+                    disconnectedSession.leave()
+                } catch (e: Exception) { /* already tearing down */ }
+            }
         }
         _availability.value = VoiceAvailability.Unknown
         _parcelVoice.value = null
@@ -647,13 +650,15 @@ class VoiceController(
         leaveInternal(clearSpatialIntent = true)
     }
 
-    private suspend fun leaveInternal(clearSpatialIntent: Boolean) {
+    private fun detachActiveSession(
+        clearSpatialIntent: Boolean,
+        currentJob: Job?,
+    ): VoiceChannelSession? {
         if (clearSpatialIntent) {
             spatialJoinDesired = false
             pendingParcelForRejoin = null
             pendingMultiagentForRejoin = null
         }
-        val currentJob = currentCoroutineContext()[Job]
         val retryJob = iceRetryJob
         if (retryJob != null && retryJob !== currentJob) {
             retryJob.cancel()
@@ -676,11 +681,26 @@ class VoiceController(
         mirrorJobs.forEach { it.cancel() }
         mirrorJobs.clear()
         if (s != null) {
-            s.leave()
             _state.value = VoiceSessionState.IDLE
             _participants.value = emptyMap()
             if (clearSpatialIntent) {
                 _activeCallLabel.value = null
+            }
+        }
+        return s
+    }
+
+    private suspend fun leaveInternal(clearSpatialIntent: Boolean) {
+        val currentJob = currentCoroutineContext()[Job]
+        val s = detachActiveSession(clearSpatialIntent = clearSpatialIntent, currentJob = currentJob)
+        if (s != null) {
+            s.leave()
+            if (session == null) {
+                _state.value = VoiceSessionState.IDLE
+                _participants.value = emptyMap()
+                if (clearSpatialIntent) {
+                    _activeCallLabel.value = null
+                }
             }
         }
     }

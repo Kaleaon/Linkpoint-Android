@@ -2480,6 +2480,19 @@ class ViewerHost(
             openChatTab = { requestAppNavigation(tab = "CHAT") },
             openWorldAlerts = { openNotificationDrawer() },
         )
+        if (deepLink.reconnect) {
+            when (session.state.value) {
+                ConnectionState.RECONNECTING -> retryActiveRecovery()
+
+                ConnectionState.DISCONNECTED -> {
+                    userWantsConnected = true
+                    autoReconnectController.resetIfExhausted()
+                    scheduleAutoReconnect()
+                }
+
+                else -> Unit
+            }
+        }
     }
 
     /**

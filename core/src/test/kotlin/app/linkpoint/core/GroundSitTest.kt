@@ -214,15 +214,19 @@ class GroundSitTest {
                 assertTrue(session.sitOnGround())
                 assertEquals(100L, session.agentUpdateDelayMs())
 
-                // Expire pendingSitUntilMs on wall clock while monotonic latch is still active;
-                // followOwnAvatar() timeout branch must clear sitOnGroundLatchUntilMs.
+                // Wall-clock jumps alone must not expire pendingSitUntilMs; advance monotonic clock past
+                // SIT_TRANSITION_GRACE_MS so followOwnAvatar() timeout branch clears sitOnGroundLatchUntilMs.
                 wallClock.addAndGet(3_500L)
                 monoClock.addAndGet(50L)
+                assertEquals(100L, session.agentUpdateDelayMs())
+
+                monoClock.addAndGet(3_000L)
                 eventually(what = "background idle 2000ms restored after ground-sit timeout") {
-                    if (session.agentUpdateDelayMs() == 2_000L) true else null
+                    if (session.agentUpdateDelayMs() == 2_000L && !session.isSeated.value) true else null
                 }
                 assertFalse("Avatar reverts to standing after unconfirmed ground-sit timeout", session.isSeated.value)
                 assertFalse(session.isGroundSitting.value)
+                assertEquals(0L, session.sitOnGroundLatchUntilMs)
 
                 // Also verify monotonic 600ms expiry alone restores 2000ms in background paused mode.
                 assertTrue(session.sitOnGround())

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,14 +11,11 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
@@ -45,7 +41,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -619,13 +614,14 @@ fun BodyShapeStudioSheet(
     host: ViewerHost,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    embeddedInSheet: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     var expanded by rememberSaveable { mutableStateOf(true) }
     val sheetModifier = if (expanded) {
         modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.55f)
+            .then(if (embeddedInSheet) Modifier else Modifier.fillMaxHeight(0.55f))
             .testTag("body_shape_studio_sheet")
     } else {
         modifier
@@ -633,79 +629,39 @@ fun BodyShapeStudioSheet(
             .testTag("body_shape_studio_sheet")
     }
 
-    Surface(
+    ThemedToolPanel(
+        title = stringResource(R.string.settings_outfits_appearance_body_shape_studio),
+        accentColor = cs.primary,
+        onClose = onClose,
+        closeTestTag = "shape_sheet_close",
+        closeContentDescription = stringResource(R.string.settings_outfits_appearance_close_sheet),
+        showBody = expanded,
+        headerActions = {
+            IconButton(
+                onClick = { expanded = !expanded },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("shape_sheet_toggle"),
+            ) {
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+                    contentDescription = stringResource(
+                        if (expanded) {
+                            R.string.settings_outfits_appearance_collapse_sheet
+                        } else {
+                            R.string.settings_outfits_appearance_expand_sheet
+                        },
+                    ),
+                )
+            }
+        },
+        embeddedInSheet = embeddedInSheet,
         modifier = sheetModifier,
-        shape = MaterialTheme.shapes.extraLarge,
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant),
-        tonalElevation = 4.dp,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // Centered drag handle
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(36.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(cs.outlineVariant),
-                )
-            }
-            // Studio title bar with collapse/expand and close actions
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_outfits_appearance_body_shape_studio),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = cs.onSurface,
-                    modifier = Modifier.weight(1f).padding(start = 4.dp),
-                )
-                IconButton(
-                    onClick = { expanded = !expanded },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("shape_sheet_toggle"),
-                ) {
-                    Icon(
-                        imageVector = if (expanded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
-                        contentDescription = stringResource(
-                            if (expanded) {
-                                R.string.settings_outfits_appearance_collapse_sheet
-                            } else {
-                                R.string.settings_outfits_appearance_expand_sheet
-                            },
-                        ),
-                    )
-                }
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("shape_sheet_close"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.settings_outfits_appearance_close_sheet),
-                    )
-                }
-            }
-            if (expanded) {
-                BodyShapeStudioContent(
-                    host = host,
-                    compactHeader = true,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
+        BodyShapeStudioContent(
+            host = host,
+            compactHeader = true,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
