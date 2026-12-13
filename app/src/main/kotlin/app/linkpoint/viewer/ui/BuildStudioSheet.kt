@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Layers
@@ -56,6 +58,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,7 +104,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -148,6 +150,7 @@ fun BuildStudioSheet(
     onLinkSelected: () -> Unit = {},
     onClearMultiSelect: () -> Unit = {},
     onClose: () -> Unit,
+    embeddedInSheet: Boolean = false,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -222,6 +225,8 @@ fun BuildStudioSheet(
     val canLink = effectiveSelectedIds.size >= 2
     val rootLocalId = effectiveSelectedIds.lastOrNull() ?: selectedObject?.localId
 
+    var collapsed by rememberSaveable { mutableStateOf(false) }
+
     ThemedToolPanel(
         title =
         if (selectedObject ==
@@ -245,6 +250,28 @@ fun BuildStudioSheet(
         },
         accentColor = cs.primary,
         onClose = onClose,
+        showBody = !collapsed,
+        headerActions = {
+            IconButton(
+                onClick = { collapsed = !collapsed },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("build_studio_collapse_toggle"),
+            ) {
+                Icon(
+                    imageVector = if (collapsed) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = stringResource(
+                        if (collapsed) {
+                            R.string.world_tool_dock_expand
+                        } else {
+                            R.string.world_tool_dock_collapse
+                        },
+                    ),
+                )
+            }
+        },
+        scrollableBody = true,
+        embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("build_studio_sheet"),
     ) {
         if (!isConnected) {
@@ -370,12 +397,7 @@ fun BuildStudioSheet(
         }
 
         Column(
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false)
-                .heightIn(max = 420.dp)
-                .verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             when (activeTab) {
@@ -1425,7 +1447,7 @@ fun BuildStudioSheet(
                                                     )
                                                 },
                                                 isError = legacyTexUuidError != null,
-                                                supportingText = legacyTexUuidError?.let { err -> { Text(err) } },
+                                                errorMessage = legacyTexUuidError,
                                                 singleLine = true,
                                                 modifier =
                                                 Modifier
@@ -2118,7 +2140,7 @@ fun BuildStudioSheet(
                                     Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .clickable(enabled = isConnected) {
+                                        .clickable(enabled = isConnected, role = Role.Button) {
                                             if (runConnectedSessionAction(
                                                     session = session,
                                                     disconnectedMessage = disconnectedMsg,
@@ -2171,24 +2193,13 @@ private fun PermissionSwitchRow(
     testTag: String,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        ThemedSwitch(
-            checked = checked,
-            enabled = enabled,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier.testTag(testTag),
-        )
-    }
+    ThemedSwitchRow(
+        title = label,
+        checked = checked,
+        enabled = enabled,
+        onCheckedChange = onCheckedChange,
+        modifier = Modifier.testTag(testTag),
+    )
 }
 
 @Composable
@@ -2850,7 +2861,7 @@ private fun BuildStudioPbrSection(
                     },
                     label = { Text(stringResource(R.string.world_build_studio_pbr_base_material_uuid)) },
                     isError = baseMatUuidError != null,
-                    supportingText = baseMatUuidError?.let { err -> { Text(err) } },
+                    errorMessage = baseMatUuidError,
                     singleLine = true,
                     modifier =
                     Modifier
@@ -3068,23 +3079,13 @@ private fun BuildStudioPbrSection(
         onValueChangeFinished = { commitPbrEdit(MaterialEdit.AlphaCutoff(alphaCutoff)) },
         modifier = Modifier.testTag("build_pbr_alpha_cutoff"),
     )
-    Row(
-        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.world_build_studio_pbr_double_sided),
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (controlsEnabled) cs.onSurface else cs.onSurfaceVariant,
-        )
-        ThemedSwitch(
-            checked = editorState.material.doubleSided,
-            enabled = controlsEnabled,
-            onCheckedChange = { commitPbrEdit(MaterialEdit.DoubleSided(it)) },
-            modifier = Modifier.testTag("build_pbr_double_sided"),
-        )
-    }
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_build_studio_pbr_double_sided),
+        checked = editorState.material.doubleSided,
+        enabled = controlsEnabled,
+        onCheckedChange = { commitPbrEdit(MaterialEdit.DoubleSided(it)) },
+        modifier = Modifier.testTag("build_pbr_double_sided"),
+    )
 
     // PBR Textures
     ThemedSectionTitle(stringResource(R.string.world_build_studio_pbr_textures))
@@ -3427,7 +3428,7 @@ private fun PbrTextureSlotRow(
                     label = { Text(label) },
                     enabled = enabled,
                     isError = uuidError != null,
-                    supportingText = uuidError?.let { err -> { Text(err) } },
+                    errorMessage = uuidError,
                     singleLine = true,
                     modifier =
                     Modifier

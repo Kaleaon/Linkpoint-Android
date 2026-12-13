@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.OndemandVideo
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Unarchive
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -61,6 +63,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.ObjectMediaPlayback
@@ -361,6 +364,42 @@ fun WorldActionSheet(
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_mute"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(R.string.world_action_derender_temp),
+                            icon = Icons.Filled.VisibilityOff,
+                            onClick = {
+                                if (host.derenderTemporary(targetId, displayName, AssetBlacklistType.AVATAR)) {
+                                    onDismiss()
+                                }
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_derender_temp"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(R.string.world_action_derender_perm),
+                            icon = Icons.Filled.VisibilityOff,
+                            accent = cs.error,
+                            onClick = {
+                                if (host.derenderPermanent(targetId, displayName, AssetBlacklistType.AVATAR)) {
+                                    onDismiss()
+                                }
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_derender_perm"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(R.string.report_abuse_title),
+                            icon = Icons.Filled.Flag,
+                            accent = cs.error,
+                            onClick = {
+                                host.openAbuseReport(
+                                    ViewerHost.AbuseReportTarget(
+                                        abuserId = targetId,
+                                        abuserName = displayName,
+                                        position = hit.worldPoint,
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_report_abuse"),
                         )
                     }
                 }
@@ -697,7 +736,53 @@ fun WorldActionSheet(
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_mute"),
                         )
+                        val derenderRoot =
+                            attachRoot ?: session.scene.root(obj)?.takeUnless { it.isAvatar } ?: obj
+                        val derenderTargetId = derenderRoot.fullId ?: targetId
+                        if (derenderTargetId != session.selfId) {
+                            ThemedHudChip(
+                                label = stringResource(R.string.world_action_derender_temp),
+                                icon = Icons.Filled.VisibilityOff,
+                                onClick = {
+                                    if (host.derenderTemporary(derenderTargetId, displayName, AssetBlacklistType.OBJECT)) {
+                                        onDismiss()
+                                    }
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_derender_temp"),
+                            )
+                            ThemedHudChip(
+                                label = stringResource(R.string.world_action_derender_perm),
+                                icon = Icons.Filled.VisibilityOff,
+                                accent = cs.error,
+                                onClick = {
+                                    if (host.derenderPermanent(derenderTargetId, displayName, AssetBlacklistType.OBJECT)) {
+                                        onDismiss()
+                                    }
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_derender_perm"),
+                            )
+                        }
                     }
+                    ThemedHudChip(
+                        label = stringResource(R.string.report_abuse_title),
+                        icon = Icons.Filled.Flag,
+                        accent = cs.error,
+                        onClick = {
+                            val resolvedOwnerId = ownerId?.takeUnless {
+                                it.mostSignificantBits == 0L && it.leastSignificantBits == 0L
+                            }
+                            host.openAbuseReport(
+                                ViewerHost.AbuseReportTarget(
+                                    abuserId = resolvedOwnerId,
+                                    abuserName = ownerName.takeUnless { it == "—" },
+                                    objectId = targetId,
+                                    objectName = displayName,
+                                    position = hit.worldPoint,
+                                ),
+                            )
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_report_abuse"),
+                    )
                 }
             }
 

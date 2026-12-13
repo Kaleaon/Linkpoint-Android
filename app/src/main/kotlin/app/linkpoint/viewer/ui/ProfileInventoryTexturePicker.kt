@@ -383,6 +383,7 @@ internal fun EditDisplayNameDialog(
                     },
                     label = { Text(stringResource(R.string.social_profile_display_name_input_label, codePoints)) },
                     isError = validationError != null || serverError != null,
+                    errorMessage = serverError ?: validationError,
                     supportingText = {
                         val msg = serverError ?: validationError ?: cooldownHint
                         Text(text = msg)

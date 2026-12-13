@@ -6,10 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,6 +23,7 @@ import app.linkpoint.core.env.Sky
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -44,9 +43,11 @@ fun QuickPrefsDrawer(
     host: ViewerHost,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    embeddedInSheet: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val thumbstickPlacement by host.thumbstickPlacement.collectAsState()
+    val joystickHorizontalMode by host.joystickHorizontalMode.collectAsState()
     val drawDistance by host.drawDistanceMeters.collectAsState()
     val maxComplexity by host.maxAvatarComplexity.collectAsState()
     val glowOn by host.glowOn.collectAsState()
@@ -59,13 +60,12 @@ fun QuickPrefsDrawer(
         subtitle = "Presence · Thumbstick · Lighting · Graphics",
         accentColor = cs.primary,
         onClose = onClose,
+        scrollableBody = true,
+        embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("world_quick_prefs_drawer"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 440.dp)
-                .verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // Presence quick bar
@@ -108,6 +108,37 @@ fun QuickPrefsDrawer(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("quick_prefs_thumbstick_${placement.name.lowercase()}"),
+                    )
+                }
+            }
+
+            // Joystick Horizontal Mode (Turn / Strafe)
+            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_joystick_horizontal_section))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (mode in JoystickHorizontalMode.entries) {
+                    ThemedChip(
+                        selected = joystickHorizontalMode == mode,
+                        onClick = { host.setJoystickHorizontalMode(mode) },
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (mode == JoystickHorizontalMode.STRAFE) {
+                                        R.string.world_joystick_mode_strafe
+                                    } else {
+                                        R.string.world_joystick_mode_turn
+                                    },
+                                ),
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("quick_prefs_joystick_horizontal_${mode.name.lowercase()}"),
                     )
                 }
             }

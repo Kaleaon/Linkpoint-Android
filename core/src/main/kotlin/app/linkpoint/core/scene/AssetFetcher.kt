@@ -254,6 +254,9 @@ class MaterialFetcher(
     /** Monotonic version incremented whenever a material finishes downloading or is cleared. */
     val completionVersion: Long get() = cache.completionVersion
 
+    /** Reactive stream of [completionVersion] for UI observers (e.g. BoM hidden classic slots). */
+    val completionRevision: kotlinx.coroutines.flow.StateFlow<Long> get() = cache.completionRevision
+
     /** The parsed material if it has arrived, null while pending, failed or unavailable. */
     fun peek(id: UUID): GltfMaterial? = cache.peek(id)
 

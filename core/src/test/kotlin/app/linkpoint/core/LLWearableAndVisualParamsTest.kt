@@ -1,6 +1,8 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.LLWearableAsset
 import app.linkpoint.core.scene.LLWearableCodec
 import app.linkpoint.core.scene.LLWearablePermissions
@@ -9,6 +11,7 @@ import app.linkpoint.core.scene.VisualParams
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import java.util.UUID
 
@@ -53,7 +56,7 @@ class LLWearableAndVisualParamsTest {
             0 $texId
             """.trimIndent()
 
-        val parsed = LLWearableCodec.parse(rawText)
+        val parsed = LLWearable.parse(rawText)
         assertEquals(22, parsed.version)
         assertEquals("Classic Female Shape", parsed.name)
         assertEquals("Custom baseline shape", parsed.description)
@@ -78,16 +81,18 @@ class LLWearableAndVisualParamsTest {
         // Edit only Height (paramId 33) and Egg Head (paramId 646) via VisualParams byte array.
         val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
         val eggHeadSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_EGG_HEAD }
-        var vp = LLWearableCodec.extractVisualParams(parsed)
+        var vp = parsed.applyToVisualParams(VisualParams.defaultParams(), VisualParams.EDITABLE_SLIDERS)
         vp = VisualParams.writeSlider(vp, heightSpec, 0.80f)
         vp = VisualParams.writeSlider(vp, eggHeadSpec, 0.25f)
 
-        val updated = LLWearableCodec.applyVisualParams(parsed, vp)
-        val encodedBytes = LLWearableCodec.serialize(updated)
-        val reparsed = LLWearableCodec.parse(encodedBytes)
+        val updated = parsed.withVisualParams(vp)
+        val encodedBytes = updated.serializeBytes()
+        val encodedText = encodedBytes.toString(Charsets.UTF_8)
+        val reparsed = LLWearable.parse(encodedBytes)
 
-        // Header and metadata preserved
-        assertTrue(encodedBytes.toString(Charsets.UTF_8).startsWith("LLWearable version 22\n"))
+        // Header and metadata preserved without extra blank line before permissions
+        assertTrue(encodedText.startsWith("LLWearable version 22\n"))
+        assertTrue(encodedText.contains("Custom baseline shape\n\tpermissions 0\n"))
         assertEquals(parsed.name, reparsed.name)
         assertEquals(parsed.description, reparsed.description)
         assertEquals(parsed.permissions, reparsed.permissions)
@@ -103,6 +108,7 @@ class LLWearableAndVisualParamsTest {
         assertEquals(-0.75f, reparsed.parameters[12345]!!, 0.0001f)
     }
 
+    @Suppress("DEPRECATION")
     @Test
     fun serializerSupportsNonShapeWearableTypesAndNoModifyPermissions() {
         val asset =
@@ -126,6 +132,138 @@ class LLWearableAndVisualParamsTest {
         assertFalse(roundTripped.permissions.isModifiable)
         assertEquals(0.75f, roundTripped.parameters[800]!!, 0.001f)
         assertEquals(asset.textures, roundTripped.textures)
+    }
+
+    @Test
+    fun all64NonUnitShapeSlidersRoundTripLosslesslyThroughCanonicalWearableCodec() {
+        val sliders = VisualParams.EDITABLE_SLIDERS
+        assertEquals(83, sliders.size)
+        val nonUnitSliders = sliders.filter { it.valueMin != 0f || it.valueMax != 1f }
+        assertEquals("Expected 64 non-unit shape parameters in shape_params.json", 64, nonUnitSliders.size)
+
+        val heightSpec = sliders.first { it.id == 33 }
+        assertEquals(-2.3f, heightSpec.valueMin, 1e-5f)
+        assertEquals(2.0f, heightSpec.valueMax, 1e-5f)
+        val shoulderSpec = sliders.first { it.id == 36 }
+        assertEquals(-1.8f, shoulderSpec.valueMin, 1e-5f)
+        assertEquals(1.4f, shoulderSpec.valueMax, 1e-5f)
+
+        // Curated non-shape sliders present in wireParams must also receive their true bounds.
+        val skinColor = VisualParams.SKIN_SLIDERS.first { it.id == 110 }
+        assertEquals(0f, skinColor.valueMin, 1e-5f)
+        assertEquals(0.1f, skinColor.valueMax, 1e-5f)
+        val shoeHeight = VisualParams.CLOTHING_SLIDERS.first { it.id == 654 }
+        assertEquals(0f, shoeHeight.valueMin, 1e-5f)
+        assertEquals(2.0f, shoeHeight.valueMax, 1e-5f)
+
+        // Verify every single one of the 83 sliders (including all 64 non-unit params) round-trips
+        // through withSliderNormalized -> serialize -> parse -> readSliderNormalized -> applyToVisualParams
+        // without clamping to 0..1.
+        var wearable = LLWearable.createDefault(WearableType.SHAPE, "Full Range Shape", "All 83 sliders")
+        val expectedNormalized = LinkedHashMap<Int, Float>(sliders.size)
+        for ((index, spec) in sliders.withIndex()) {
+            val targetNorm = when (index % 4) {
+                0 -> 0.05f
+                1 -> 0.35f
+                2 -> 0.72f
+                else -> 0.95f
+            }
+            expectedNormalized[spec.id] = targetNorm
+            wearable = wearable.withSliderNormalized(spec, targetNorm)
+            val expectedFloat = VisualParams.normalizedToWearableFloat(spec, targetNorm)
+            assertEquals(
+                "withSliderNormalized must write avatar_lad.xml float for ${spec.label} (id=${spec.id})",
+                expectedFloat,
+                wearable.parameters[spec.id]!!,
+                1e-5f,
+            )
+        }
+
+        val reparsed = LLWearable.parse(wearable.serializeBytes())
+        val appliedVisualParams = reparsed.applyToVisualParams(VisualParams.defaultParams())
+        for (spec in sliders) {
+            val targetNorm = expectedNormalized[spec.id]!!
+            val expectedFloat = VisualParams.normalizedToWearableFloat(spec, targetNorm)
+            assertEquals(
+                "Serialized float mismatch for ${spec.label} (id=${spec.id})",
+                expectedFloat,
+                reparsed.parameters[spec.id]!!,
+                1e-4f,
+            )
+            assertEquals(
+                "readSliderNormalized mismatch for ${spec.label} (id=${spec.id})",
+                targetNorm,
+                reparsed.readSliderNormalized(spec),
+                1e-4f,
+            )
+            assertEquals(
+                "applyToVisualParams mismatch for ${spec.label} (id=${spec.id})",
+                targetNorm,
+                VisualParams.readSlider(appliedVisualParams, spec),
+                0.01f,
+            )
+        }
+    }
+
+    @Test
+    fun canonicalParserValidatesVersionRangeStripsBomAndNulAndRetainsNullUuidTextures() {
+        val validTex = UUID.fromString("cccccccc-0000-4000-8000-000000000001")
+        for (version in 16..22) {
+            val body = buildString {
+                append("LLWearable version $version\n")
+                append("Legacy v$version Shape\n")
+                append("Description line\n")
+                append("\tpermissions 0\n")
+                append("\t{\n")
+                append("\t\tbase_mask\t7fffffff\n")
+                append("\t\towner_mask\t7fffffff\n")
+                append("\t}\n")
+                append("\tsale_info\t0\n")
+                append("\t{\n")
+                append("\t\tsale_type\tnot\n")
+                append("\t\tsale_price\t0\n")
+                append("\t}\n")
+                append("type 0\n")
+                append("parameters 2\n")
+                append("36 -1.5\n")
+                append("33 1.75\n")
+                append("textures 2\n")
+                append("0 $validTex\n")
+                append("1 ${Messages.NULL_UUID}\n")
+            }
+            val bytesWithBomAndNuls = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) +
+                body.toByteArray(Charsets.UTF_8) +
+                byteArrayOf(0, 0)
+            val parsed = LLWearable.parse(bytesWithBomAndNuls)
+            assertEquals(version, parsed.version)
+            assertEquals("Legacy v$version Shape", parsed.name)
+            assertEquals("Description line", parsed.description)
+            assertEquals(listOf(36, 33), parsed.parameters.keys.toList())
+            assertEquals(-1.5f, parsed.parameters[36]!!, 1e-5f)
+            assertEquals(1.75f, parsed.parameters[33]!!, 1e-5f)
+            assertEquals(listOf(0, 1), parsed.textures.keys.toList())
+            assertEquals(validTex, parsed.textures[0])
+            assertEquals(Messages.NULL_UUID, parsed.textures[1])
+
+            // Serializing upgrades to version 22 with no blank line before permissions and preserves order.
+            val serialized = parsed.serialize()
+            assertTrue(serialized.startsWith("LLWearable version 22\nLegacy v$version Shape\nDescription line\n\tpermissions 0\n"))
+            val reparsed = LLWearable.parse(serialized)
+            assertEquals(22, reparsed.version)
+            assertEquals(listOf(36, 33), reparsed.parameters.keys.toList())
+            assertEquals(listOf(0, 1), reparsed.textures.keys.toList())
+            assertEquals(Messages.NULL_UUID, reparsed.textures[1])
+        }
+
+        for (badVersion in listOf(15, 23)) {
+            val badText = "LLWearable version $badVersion\nBad\n\ttype 0\nparameters 0\ntextures 0\n"
+            try {
+                val _ = LLWearable.parse(badText)
+                fail("Expected IllegalArgumentException for unsupported version $badVersion")
+            } catch (_: IllegalArgumentException) {
+                // Expected
+            }
+        }
     }
 
     @Test
@@ -182,13 +320,63 @@ class LLWearableAndVisualParamsTest {
     }
 
     @Test
+    fun sexFilteringAndHoverHeightPreviewHelpersBehaveConsistently() {
+        val femaleParams = VisualParams.defaultParams().also { it[VisualParams.IDX_MALE] = 0 }
+        val maleParams = VisualParams.defaultParams().also { it[VisualParams.IDX_MALE] = 255.toByte() }
+        assertFalse(VisualParams.isMaleAvatar(femaleParams))
+        assertTrue(VisualParams.isMaleAvatar(maleParams))
+
+        val femaleSliders = VisualParams.filterSlidersForParams(VisualParams.EDITABLE_SLIDERS, femaleParams)
+        val maleSliders = VisualParams.filterSlidersForParams(VisualParams.EDITABLE_SLIDERS, maleParams)
+        val femaleIds = femaleSliders.map { it.id }.toSet()
+        val maleIds = maleSliders.map { it.id }.toSet()
+
+        // Female-only sliders (e.g. Breast Size 105, Breast Buoyancy 507) appear only for female.
+        assertTrue(105 in femaleIds)
+        assertFalse(105 in maleIds)
+        // Male-only sliders (e.g. Pectorals 678) appear only for male.
+        assertTrue(678 in maleIds)
+        assertFalse(678 in femaleIds)
+        // Unisex sliders (Height 33, Hover 11001) appear for both.
+        assertTrue(33 in femaleIds && 33 in maleIds)
+        assertTrue(VisualParams.PARAM_ID_HOVER in femaleIds && VisualParams.PARAM_ID_HOVER in maleIds)
+
+        val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == VisualParams.PARAM_ID_HOVER }
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val neutralHover = VisualParams.hoverHeightZ(VisualParams.defaultParams())
+        assertEquals(0f, neutralHover, 0.02f)
+
+        val raisedParams = VisualParams.writeSlider(VisualParams.defaultParams(), hoverSpec, 0.75f)
+        val raisedHover = VisualParams.hoverHeightZ(raisedParams)
+        assertTrue("Expected positive hover Z for 0.75 normalized, got $raisedHover", raisedHover > 0.5f)
+
+        // Dragging an unrelated slider preserves existing hover height.
+        val previousHover = app.linkpoint.core.scene.Vec3(0f, 0f, 0.35f)
+        assertEquals(
+            previousHover,
+            VisualParams.resolvePreviewHoverHeight(heightSpec, raisedParams, previousHover),
+        )
+        // Dragging the Hover slider updates hover height Z.
+        assertEquals(
+            raisedHover,
+            VisualParams.resolvePreviewHoverHeight(hoverSpec, raisedParams, previousHover).z,
+            0.001f,
+        )
+        // Reset/revert (editedSpec == null) refreshes hover height Z from params.
+        assertEquals(
+            raisedHover,
+            VisualParams.resolvePreviewHoverHeight(null, raisedParams, previousHover).z,
+            0.001f,
+        )
+    }
+
+    @Test
     fun llWearableApplyToVisualParamsNormalizesAlignedBoundsAndPreservesNonWireSliders() {
         val skinColorSpec = VisualParams.sliderFor(WearableType.SKIN, 110)!!
         val lipglossSpec = VisualParams.sliderFor(WearableType.SKIN, 118)!!
         assertEquals(37, skinColorSpec.paramIndex)
         assertEquals(-1, lipglossSpec.paramIndex)
         assertEquals(0.1f, skinColorSpec.valueMax, 1e-6f)
-        assertEquals(skinColorSpec.valueMax, skinColorSpec.maxValue, 1e-6f)
 
         val skin = app.linkpoint.core.scene.LLWearable.createDefault(WearableType.SKIN, "Tone Skin")
             .withSliderNormalized(skinColorSpec, 0.5f)

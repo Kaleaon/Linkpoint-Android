@@ -324,13 +324,17 @@ class AppearanceBakeCoordinator(
             return
         }
         if (immediate && !isSsaEnabled) {
-            val combinedIndices = synchronized(scheduleLock) {
+            val (effectiveRebake, combinedIndices) = synchronized(scheduleLock) {
+                bakeJob?.cancel()
+                bakeJob = null
+                val r = pendingRebake || isRebake
+                pendingRebake = false
                 val all = LinkedHashSet(pendingForcedRebakeIndices)
                 all.addAll(forcedRebakeIndices)
                 pendingForcedRebakeIndices.clear()
-                all
+                r to all
             }
-            dispatchLegacyAppearance(isRebake, combinedIndices)
+            dispatchLegacyAppearance(effectiveRebake, combinedIndices)
             return
         }
         scheduleBakeLockedOrUnlocked(

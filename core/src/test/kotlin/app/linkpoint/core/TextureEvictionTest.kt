@@ -2,9 +2,10 @@ package app.linkpoint.core
 
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
-import java.util.UUID
+import app.linkpoint.core.image.TexturePixelFormat
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.UUID
 
 /** Pins the GPU texture eviction policy (design §6, session 231). */
 class TextureEvictionTest {
@@ -74,5 +75,64 @@ class TextureEvictionTest {
 
     @Test fun defaultBudgetIs256MiB() {
         assertEquals(256L * 1024 * 1024, TextureEviction.DEFAULT_BUDGET_BYTES)
+    }
+
+    @Test fun gpuBytesForAstc4x4AndEtc2Formats() {
+        // 512x512 full mip pyramid (10 levels: 512..1):
+        // RGBA8: 512*512*4 + 256*256*4 + ... + 1*1*4 = 1,398,100 bytes (~1.33 MiB).
+        val rgba512 = TextureEviction.gpuBytes(512, 512, TexturePixelFormat.RGBA8)
+        assertEquals(1_398_100L, rgba512)
+
+        // ASTC 4x4 (1.0 B/px, 16 B per 4x4 block; 2x2 and 1x1 mips each round up to 1 block = 16 B):
+        // 128^2*16 + 64^2*16 + 32^2*16 + 16^2*16 + 8^2*16 + 4^2*16 + 2^2*16 + 1*16 + 1*16 + 1*16 = 349,552 bytes.
+        val astc512 = TextureEviction.gpuBytes(512, 512, TexturePixelFormat.ASTC_4X4)
+        assertEquals(349_552L, astc512)
+        assertEquals(astc512, TextureEviction.gpuBytes(512, 512, TexturePixelFormat.ETC2_EAC_RGBA8))
+
+        // ETC2 RGB8 (0.5 B/px, 8 B per 4x4 block) = exactly half of ASTC 4x4 / ETC2 EAC RGBA8.
+        val etc2Rgb512 = TextureEviction.gpuBytes(512, 512, TexturePixelFormat.ETC2_RGB8)
+        assertEquals(174_776L, etc2Rgb512)
+        assertEquals(astc512 / 2L, etc2Rgb512)
+
+        // Verify ~4x reduction for ASTC 4x4 / ETC2 RGBA8 and ~8x for ETC2 RGB8.
+        assertTrue(rgba512.toDouble() / astc512.toDouble() > 3.99)
+        assertTrue(rgba512.toDouble() / etc2Rgb512.toDouble() > 7.99)
+    }
+
+    @Test fun gpuBytesSumsPreGeneratedCompressedMipChain() {
+        // 8x8 ASTC 4x4 mip chain: 8x8 (4 blocks = 64 B), 4x4 (16 B), 2x2 (16 B), 1x1 (16 B) = 112 B.
+        val astcLevels = listOf(ByteArray(64), ByteArray(16), ByteArray(16), ByteArray(16))
+        val astcData = TextureData(8, 8, true, astcLevels, pixelFormat = TexturePixelFormat.ASTC_4X4)
+        assertEquals(112L, TextureEviction.gpuBytes(astcData))
+        assertEquals(112L, TextureEviction.gpuBytes(8, 8, TexturePixelFormat.ASTC_4X4))
+
+        // Single-level compressed TextureData still computes full compressed pyramid.
+        val singleAstc = TextureData(8, 8, true, listOf(ByteArray(64)), pixelFormat = TexturePixelFormat.ASTC_4X4)
+        assertEquals(112L, TextureEviction.gpuBytes(singleAstc))
+
+        // 8x8 ETC2 RGB8: 32 + 8 + 8 + 8 = 56 B.
+        val etc2Levels = listOf(ByteArray(32), ByteArray(8), ByteArray(8), ByteArray(8))
+        val etc2Data = TextureData(8, 8, false, etc2Levels, pixelFormat = TexturePixelFormat.ETC2_RGB8)
+        assertEquals(56L, TextureEviction.gpuBytes(etc2Data))
+        assertEquals(56L, TextureEviction.gpuBytes(8, 8, TexturePixelFormat.ETC2_RGB8))
+    }
+
+    @Test fun compressedTexturesAdmitFourTimesMoreResidentsInSameVramBudget() {
+        val budget = 16L * 1024 * 1024 // 16 MiB
+        val rgbaSize = TextureEviction.gpuBytes(512, 512, TexturePixelFormat.RGBA8)
+        val astcSize = TextureEviction.gpuBytes(512, 512, TexturePixelFormat.ASTC_4X4)
+
+        val rgbaCapacity = (budget / rgbaSize).toInt()
+        val astcCapacity = (budget / astcSize).toInt()
+        // 16 MiB holds 12 RGBA8 512x512 textures vs 47 ASTC 4x4 textures (~3.92x due to 16 B block rounding on 2x2/1x1 mips).
+        assertEquals(12, rgbaCapacity)
+        assertEquals(47, astcCapacity)
+
+        // Simulate admitting 40 textures: RGBA8 evicts heavily, ASTC 4x4 evicts zero!
+        val astcEntries = (1..39).map { entry(it, astcSize, it.toLong()) }
+        assertTrue(TextureEviction.selectVictims(astcEntries, astcSize, budget, emptySet()).isEmpty())
+
+        val rgbaEntries = (1..rgbaCapacity).map { entry(it, rgbaSize, it.toLong()) }
+        assertFalse(TextureEviction.selectVictims(rgbaEntries, rgbaSize, budget, emptySet()).isEmpty())
     }
 }

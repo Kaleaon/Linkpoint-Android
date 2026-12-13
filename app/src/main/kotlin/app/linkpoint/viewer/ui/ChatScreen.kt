@@ -56,7 +56,6 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.notifications.ActiveChatView
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -126,11 +125,7 @@ fun ChatScreen(host: ViewerHost) {
         if (activeSubView == "local") {
             host.session.markLocalChatRead()
             host.backgroundNotifications.clearLocalChat()
-            host.setActiveChatView(ActiveChatView.LocalChat)
         }
-    }
-    DisposableEffect(host) {
-        onDispose { host.setActiveChatView(ActiveChatView.None) }
     }
     LaunchedEffect(activeSubView, chatUnread.localCount) {
         if (activeSubView == "local" && chatUnread.localCount > 0) {
@@ -427,25 +422,8 @@ private fun Messages(host: ViewerHost, ims: List<ChatEntry>, target: Pair<UUID, 
             host.imTarget.value = null
         }
     }
-    val selfId = host.session.selfId
-    val openSessionId = remember(selfId, openId) {
-        val currentOpenId = openId
-        if (selfId != null && currentOpenId != null) {
-            app.linkpoint.core.net.Messages.imSessionId(selfId, currentOpenId)
-        } else {
-            null
-        }
-    }
-    LaunchedEffect(openId, openSessionId) {
-        val currentOpenId = openId
-        currentOpenId?.let { host.backgroundNotifications.clearPrivateIm(it) }
-        host.setActiveChatView(
-            if (currentOpenId != null) {
-                ActiveChatView.PrivateIm(peerId = currentOpenId, sessionId = openSessionId)
-            } else {
-                ActiveChatView.None
-            },
-        )
+    LaunchedEffect(openId) {
+        openId?.let { host.backgroundNotifications.clearPrivateIm(it) }
     }
 
     val threads = remember(ims, offers, openId, openName, me) {
@@ -805,11 +783,7 @@ private fun GroupsChat(host: ViewerHost, groupTarget: Pair<UUID, String>?) {
         }
     }
     LaunchedEffect(openGroupId) {
-        val currentGroupId = openGroupId
-        currentGroupId?.let { host.backgroundNotifications.clearGroupChat(it) }
-        host.setActiveChatView(
-            if (currentGroupId != null) ActiveChatView.GroupChat(currentGroupId) else ActiveChatView.None,
-        )
+        openGroupId?.let { host.backgroundNotifications.clearGroupChat(it) }
     }
 
     val allGroups = remember(groups, groupChat, activeSessions, groupNotices) {

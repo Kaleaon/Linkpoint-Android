@@ -13,6 +13,8 @@ import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.Contacts
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
+import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.SsaoQuality
 import java.util.UUID
 
 /** Small on-device settings store. Saved passwords & MFA device hashes are encrypted via Android Keystore AES-GCM. */
@@ -192,6 +194,18 @@ class Prefs(private val sp: SharedPreferences) {
     var glowOn: Boolean
         get() = sp.getBoolean("glow_on", app.linkpoint.core.scene.GLOW_DEFAULT)
         set(v) = sp.edit { putBoolean("glow_on", v) }
+
+    var antiAliasingMode: AntiAliasingMode
+        get() = AntiAliasingMode.byKey(sp.getString("anti_aliasing_mode", AntiAliasingMode.DEFAULT.key))
+        set(v) = sp.edit { putString("anti_aliasing_mode", v.key) }
+
+    var ssaoQuality: SsaoQuality
+        get() = SsaoQuality.byKey(sp.getString("ssao_quality", SsaoQuality.DEFAULT.key))
+        set(v) = sp.edit { putString("ssao_quality", v.key) }
+
+    var ssrEnabled: Boolean
+        get() = sp.getBoolean("ssr_enabled", false)
+        set(v) = sp.edit { putBoolean("ssr_enabled", v) }
 
     // Object-media auto-play (design §6, Phase 5 playback): the viewer's
     // ParcelMediaAutoPlayEnable (S32, default 1 — 0 no autoplay, 1 autoplay,
@@ -807,6 +821,11 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("keep_world_scene_in_background", true)
         set(v) = sp.edit { putBoolean("keep_world_scene_in_background", v) }
 
+    /** Opt-in Android Picture-in-Picture mode when leaving the live 3D World viewport (default off). */
+    var pictureInPictureEnabled: Boolean
+        get() = sp.getBoolean("picture_in_picture_enabled", false)
+        set(v) = sp.edit { putBoolean("picture_in_picture_enabled", v) }
+
     /** Show the collapsible Favorites bar below the top header across main viewer tabs. */
     var showFavoritesBar: Boolean
         get() = sp.getBoolean("show_favorites_bar", true)
@@ -818,6 +837,14 @@ class Prefs(private val sp: SharedPreferences) {
             ?: app.linkpoint.viewer.world.RenderEngineBackend.DEFAULT.key
         set(v) = sp.edit {
             putString("render_engine_backend", app.linkpoint.viewer.world.RenderEngineBackend.byKey(v).key)
+        }
+
+    /** Selected Filament graphics API preference (`auto`, `vulkan`, or `opengl_es`; default `auto`). */
+    var filamentGraphicsApiKey: String
+        get() = sp.getString("filament_graphics_api", app.linkpoint.viewer.world.FilamentGraphicsApi.DEFAULT.key)
+            ?: app.linkpoint.viewer.world.FilamentGraphicsApi.DEFAULT.key
+        set(v) = sp.edit {
+            putString("filament_graphics_api", app.linkpoint.viewer.world.FilamentGraphicsApi.byKey(v).key)
         }
 
     /** Sun/moon radial god rays shader pass toggle. */
@@ -920,6 +947,17 @@ class Prefs(private val sp: SharedPreferences) {
     fun saveAoProfile(accountKey: String, profile: app.linkpoint.core.tools.AoProfile) {
         val safe = ChatLogStore.sanitizeKey(accountKey)
         sp.edit { putString("ao_profile_$safe", app.linkpoint.core.tools.AoCodec.encode(profile)) }
+    }
+
+    /** Per-account/grid permanent Asset Blacklist entries (objects, avatars, textures, sounds). */
+    fun loadAssetBlacklist(accountKey: String): List<app.linkpoint.core.scene.AssetBlacklistEntry> {
+        val safe = ChatLogStore.sanitizeKey(accountKey)
+        return app.linkpoint.core.scene.AssetBlacklistCodec.decode(sp.getString("asset_blacklist_v1_$safe", null))
+    }
+
+    fun saveAssetBlacklist(accountKey: String, entries: List<app.linkpoint.core.scene.AssetBlacklistEntry>) {
+        val safe = ChatLogStore.sanitizeKey(accountKey)
+        sp.edit { putString("asset_blacklist_v1_$safe", app.linkpoint.core.scene.AssetBlacklistCodec.encode(entries)) }
     }
 
     /** Saved account metadata list for Linkpoint's one-tap Alt Switcher (passwords stay in SecretStore). */

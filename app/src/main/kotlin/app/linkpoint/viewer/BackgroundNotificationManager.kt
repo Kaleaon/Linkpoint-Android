@@ -10,17 +10,22 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.viewer.notifications.ChatDirectReply
+import app.linkpoint.viewer.notifications.DirectReplyRequest
+import app.linkpoint.viewer.notifications.DirectReplyTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -49,7 +54,7 @@ enum class BackgroundNotificationChannel(
     GROUP_CHAT(
         channelId = "group_chat",
         displayName = "Group Chat",
-        description = "Incoming group chat messages while Linkpoint is in the background",
+        description = "Incoming group chat messages and group notices while Linkpoint is in the background",
         importance = NotificationManager.IMPORTANCE_DEFAULT,
     ),
     LOCAL_CHAT(
@@ -87,11 +92,15 @@ data class NotificationDeepLink(
     val destination: NotificationDestination,
     val targetId: UUID? = null,
     val displayName: String? = null,
+    val showNotices: Boolean = false,
+    val reconnect: Boolean = false,
 ) {
     fun toExtrasMap(): Map<String, String> = buildMap {
         put(EXTRA_DESTINATION, destination.wireValue)
         targetId?.let { put(EXTRA_TARGET_ID, it.toString()) }
         displayName?.takeIf { it.isNotBlank() }?.let { put(EXTRA_DISPLAY_NAME, it) }
+        if (showNotices) put(EXTRA_SHOW_NOTICES, "true")
+        if (reconnect) put(EXTRA_RECONNECT, "true")
     }
 
     fun applyToIntent(intent: Intent): Intent = intent.apply {
@@ -104,30 +113,41 @@ data class NotificationDeepLink(
         const val EXTRA_DESTINATION = "app.linkpoint.extra.NOTIFICATION_DESTINATION"
         const val EXTRA_TARGET_ID = "app.linkpoint.extra.NOTIFICATION_TARGET_ID"
         const val EXTRA_DISPLAY_NAME = "app.linkpoint.extra.NOTIFICATION_DISPLAY_NAME"
+        const val EXTRA_SHOW_NOTICES = "app.linkpoint.extra.NOTIFICATION_SHOW_NOTICES"
+        const val EXTRA_RECONNECT = "app.linkpoint.extra.NOTIFICATION_RECONNECT"
 
         fun parseFromExtras(
             destination: String?,
             targetId: String?,
             displayName: String?,
+            showNotices: String? = null,
+            reconnect: String? = null,
         ): NotificationDeepLink? {
             val dest = NotificationDestination.fromWireValue(destination) ?: return null
             val parsedUuid = targetId?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
                 runCatching { UUID.fromString(raw) }.getOrNull()
             }
             val cleanName = displayName?.trim()?.takeIf { it.isNotEmpty() }
+            val parsedShowNotices = showNotices.equals("true", ignoreCase = true)
             return NotificationDeepLink(
                 destination = dest,
                 targetId = parsedUuid,
                 displayName = cleanName,
+                showNotices = parsedShowNotices,
+                reconnect = reconnect.equals("true", ignoreCase = true),
             )
         }
 
         fun parseFromIntent(intent: Intent?): NotificationDeepLink? {
             if (intent == null) return null
+            val rawShowNotices = intent.getStringExtra(EXTRA_SHOW_NOTICES)
+                ?: if (intent.getBooleanExtra(EXTRA_SHOW_NOTICES, false)) "true" else null
             return parseFromExtras(
                 destination = intent.getStringExtra(EXTRA_DESTINATION),
                 targetId = intent.getStringExtra(EXTRA_TARGET_ID),
                 displayName = intent.getStringExtra(EXTRA_DISPLAY_NAME),
+                showNotices = rawShowNotices,
+                reconnect = intent.getStringExtra(EXTRA_RECONNECT),
             )
         }
 
@@ -136,6 +156,8 @@ data class NotificationDeepLink(
             intent.removeExtra(EXTRA_DESTINATION)
             intent.removeExtra(EXTRA_TARGET_ID)
             intent.removeExtra(EXTRA_DISPLAY_NAME)
+            intent.removeExtra(EXTRA_SHOW_NOTICES)
+            intent.removeExtra(EXTRA_RECONNECT)
         }
     }
 }
@@ -186,9 +208,11 @@ internal data class UnreadLine(
     val text: String,
     val timestampMs: Long,
     val entryKey: String? = null,
+    val senderName: String? = null,
+    val outgoing: Boolean = false,
 )
 
-/** Immutable snapshot of a conversation's unread state ready for `InboxStyle` rendering. */
+/** Immutable snapshot of a conversation's unread state ready for `InboxStyle` or `MessagingStyle` rendering. */
 internal data class UnreadConversationSnapshot(
     val conversationKey: String,
     val notificationId: Int,
@@ -199,6 +223,7 @@ internal data class UnreadConversationSnapshot(
     val inboxLines: List<String>,
     val latestLine: String,
     val latestTimestampMs: Long,
+    val messages: List<UnreadLine> = emptyList(),
 )
 
 /** Immutable snapshot of the grouped summary card across all active background conversations. */
@@ -242,6 +267,7 @@ internal class UnreadNotificationStore(
         timestampMs: Long,
         deepLink: NotificationDeepLink,
         entryKey: String? = null,
+        senderName: String? = null,
     ): UnreadConversationSnapshot? {
         val cleanLine = lineText.trim().take(MAX_LINE_LENGTH)
         if (cleanLine.isEmpty()) return null
@@ -264,7 +290,45 @@ internal class UnreadNotificationStore(
         convo.title = cleanTitle
         convo.deepLink = deepLink
         convo.totalUnreadCount += 1
-        convo.lines.addLast(UnreadLine(text = cleanLine, timestampMs = timestampMs, entryKey = entryKey))
+        convo.lines.addLast(
+            UnreadLine(
+                text = cleanLine,
+                timestampMs = timestampMs,
+                entryKey = entryKey,
+                senderName = senderName?.trim()?.takeIf { it.isNotEmpty() },
+                outgoing = false,
+            ),
+        )
+        while (convo.lines.size > MAX_INBOX_LINES) {
+            convo.lines.removeFirst()
+        }
+        return convo.toSnapshot()
+    }
+
+    /**
+     * Appends an outgoing direct reply sent from the notification shade to an active conversation
+     * without incrementing [MutableConversation.totalUnreadCount], returning the updated snapshot
+     * so the notification can be re-posted immediately to clear Android's inline reply spinner.
+     */
+    @Synchronized
+    fun recordOutgoingReply(
+        conversationKey: String,
+        senderName: String,
+        text: String,
+        timestampMs: Long,
+    ): UnreadConversationSnapshot? {
+        val convo = conversations[conversationKey] ?: return null
+        val cleanText = text.trim().take(MAX_LINE_LENGTH)
+        if (cleanText.isEmpty()) return null
+        val cleanSender = senderName.trim().ifEmpty { "You" }
+        convo.lines.addLast(
+            UnreadLine(
+                text = cleanText,
+                timestampMs = timestampMs,
+                senderName = cleanSender,
+                outgoing = true,
+            ),
+        )
         while (convo.lines.size > MAX_INBOX_LINES) {
             convo.lines.removeFirst()
         }
@@ -342,8 +406,16 @@ internal class UnreadNotificationStore(
     }
 
     private fun MutableConversation.toSnapshot(): UnreadConversationSnapshot {
-        val inbox = lines.map { it.text }
-        val last = lines.last()
+        val messageList = lines.toList()
+        val inbox = messageList.map { line ->
+            if (line.outgoing) {
+                val sender = line.senderName?.takeIf { it.isNotBlank() } ?: "You"
+                "$sender: ${line.text}"
+            } else {
+                line.text
+            }
+        }
+        val last = messageList.last()
         return UnreadConversationSnapshot(
             conversationKey = conversationKey,
             notificationId = notificationId,
@@ -352,8 +424,9 @@ internal class UnreadNotificationStore(
             deepLink = deepLink,
             totalUnreadCount = totalUnreadCount,
             inboxLines = inbox,
-            latestLine = last.text,
+            latestLine = inbox.last(),
             latestTimestampMs = last.timestampMs,
+            messages = messageList,
         )
     }
 
@@ -376,10 +449,12 @@ internal interface BackgroundNotificationPoster {
     fun postConversation(snapshot: UnreadConversationSnapshot)
     fun postSummary(snapshot: UnreadSummarySnapshot)
     fun cancel(notificationId: Int)
+    fun postDirectReplySent(request: DirectReplyRequest, senderName: String, timestampMs: Long) = Unit
+    fun postDirectReplyDisconnected(request: DirectReplyRequest) = Unit
 }
 
-/** Android implementation using [NotificationManager] and [NotificationCompat.InboxStyle]. */
-private class AndroidBackgroundNotificationPoster(
+/** Android implementation using [NotificationManager], `MessagingStyle` for replyable chats, and `InboxStyle`. */
+internal class AndroidBackgroundNotificationPoster(
     private val context: Context,
 ) : BackgroundNotificationPoster {
 
@@ -389,13 +464,16 @@ private class AndroidBackgroundNotificationPoster(
     override fun ensureChannelsRegistered() {
         if (channelsRegistered) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        for (ch in BackgroundNotificationChannel.entries) {
-            val channel = NotificationChannel(ch.channelId, ch.displayName, ch.importance).apply {
-                description = ch.description
-                setShowBadge(ch.showBadge)
-            }
-            nm.createNotificationChannel(channel)
-        }
+        registerChannelsAndDeleteLegacy(
+            deleteChannel = { legacyId -> nm.deleteNotificationChannel(legacyId) },
+            createChannel = { ch ->
+                val channel = NotificationChannel(ch.channelId, ch.displayName, ch.importance).apply {
+                    description = ch.description
+                    setShowBadge(ch.showBadge)
+                }
+                nm.createNotificationChannel(channel)
+            },
+        )
         channelsRegistered = true
     }
 
@@ -405,17 +483,40 @@ private class AndroidBackgroundNotificationPoster(
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
 
         val pendingIntent = buildContentIntent(snapshot.notificationId, snapshot.deepLink)
-        val style = NotificationCompat.InboxStyle()
-            .setBigContentTitle(
-                if (snapshot.totalUnreadCount > 1) {
-                    "${snapshot.title} (${snapshot.totalUnreadCount})"
-                } else {
-                    snapshot.title
-                },
+        val replyTarget = when {
+            snapshot.channel == BackgroundNotificationChannel.PRIVATE_IM &&
+                snapshot.deepLink.destination == NotificationDestination.PRIVATE_IM &&
+                snapshot.deepLink.targetId != null -> DirectReplyTarget.PrivateIm(
+                peerId = snapshot.deepLink.targetId,
+                sessionId = null,
+                peerName = snapshot.title,
             )
-            .setSummaryText(summaryFooterFor(snapshot.channel, snapshot.totalUnreadCount))
-        for (line in snapshot.inboxLines) {
-            style.addLine(line)
+
+            snapshot.channel == BackgroundNotificationChannel.GROUP_CHAT &&
+                snapshot.deepLink.targetId != null -> DirectReplyTarget.GroupChat(
+                groupId = snapshot.deepLink.targetId,
+                groupName = snapshot.title,
+            )
+
+            else -> null
+        }
+
+        val style: NotificationCompat.Style = if (replyTarget != null) {
+            buildMessagingStyle(snapshot, isGroup = replyTarget is DirectReplyTarget.GroupChat)
+        } else {
+            val inboxStyle = NotificationCompat.InboxStyle()
+                .setBigContentTitle(
+                    if (snapshot.totalUnreadCount > 1) {
+                        "${snapshot.title} (${snapshot.totalUnreadCount})"
+                    } else {
+                        snapshot.title
+                    },
+                )
+                .setSummaryText(summaryFooterFor(snapshot.channel, snapshot.totalUnreadCount))
+            for (line in snapshot.inboxLines) {
+                inboxStyle.addLine(line)
+            }
+            inboxStyle
         }
 
         val icon = when (snapshot.channel) {
@@ -427,7 +528,7 @@ private class AndroidBackgroundNotificationPoster(
             else -> NotificationCompat.CATEGORY_MESSAGE
         }
 
-        val notification = NotificationCompat.Builder(context, snapshot.channel.channelId)
+        val builder = NotificationCompat.Builder(context, snapshot.channel.channelId)
             .setSmallIcon(icon)
             .setContentTitle(snapshot.title)
             .setContentText(snapshot.latestLine)
@@ -440,10 +541,133 @@ private class AndroidBackgroundNotificationPoster(
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
+
+        if (replyTarget != null) {
+            ChatDirectReply.buildReplyAction(
+                context = context,
+                target = replyTarget,
+                notificationId = snapshot.notificationId,
+                channelId = snapshot.channel.channelId,
+                groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+            )?.let { builder.addAction(it) }
+        }
+
+        safeNotify(nm, snapshot.notificationId, builder.build())
+    }
+
+    override fun postDirectReplySent(request: DirectReplyRequest, senderName: String, timestampMs: Long) {
+        if (!canPostNotifications()) return
+        ensureChannelsRegistered()
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+
+        val pendingIntent = buildContentIntent(request.notificationId, request.target.toDeepLink())
+        val selfPerson = Person.Builder()
+            .setName(senderName.ifBlank { resolveSelfReplyLabel() })
+            .build()
+        val isGroup = request.target is DirectReplyTarget.GroupChat
+        val style = NotificationCompat.MessagingStyle(selfPerson)
+            .setConversationTitle(request.target.conversationTitle)
+            .setGroupConversation(isGroup)
+            .addMessage(request.replyText, timestampMs, selfPerson)
+
+        val builder = NotificationCompat.Builder(context, request.channelId)
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(request.target.conversationTitle)
+            .setContentText(request.replyText)
+            .setStyle(style)
+            .setWhen(timestampMs)
+            .setShowWhen(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setGroup(request.groupKey)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+
+        ChatDirectReply.buildReplyAction(
+            context = context,
+            target = request.target,
+            notificationId = request.notificationId,
+            channelId = request.channelId,
+            groupKey = request.groupKey,
+        )?.let { builder.addAction(it) }
+
+        safeNotify(nm, request.notificationId, builder.build())
+    }
+
+    override fun postDirectReplyDisconnected(request: DirectReplyRequest) {
+        if (!canPostNotifications()) return
+        ensureChannelsRegistered()
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+
+        val reconnectIntent = buildContentIntent(
+            requestCode = request.notificationId + 1,
+            deepLink = request.target.toDeepLink(reconnect = true),
+        )
+        val failureText = runCatching { context.getString(R.string.notif_direct_reply_disconnected_text) }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?: "Reply not sent — disconnected. Tap to reconnect."
+        val reconnectLabel = runCatching { context.getString(R.string.notif_direct_reply_disconnected_action) }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?: "Reconnect"
+
+        val notification = NotificationCompat.Builder(context, request.channelId)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle(request.target.conversationTitle)
+            .setContentText(failureText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(failureText))
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
+            .setGroup(request.groupKey)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setContentIntent(reconnectIntent)
+            .setAutoCancel(true)
+            .addAction(
+                android.R.drawable.ic_popup_sync,
+                reconnectLabel,
+                reconnectIntent,
+            )
             .build()
 
-        safeNotify(nm, snapshot.notificationId, notification)
+        safeNotify(nm, request.notificationId, notification)
     }
+
+    private fun buildMessagingStyle(
+        snapshot: UnreadConversationSnapshot,
+        isGroup: Boolean,
+    ): NotificationCompat.MessagingStyle {
+        val selfPerson = Person.Builder()
+            .setName(resolveSelfReplyLabel())
+            .build()
+        val style = NotificationCompat.MessagingStyle(selfPerson)
+            .setConversationTitle(snapshot.title)
+            .setGroupConversation(isGroup)
+        if (snapshot.messages.isNotEmpty()) {
+            for (msg in snapshot.messages) {
+                val person = if (msg.outgoing) {
+                    selfPerson
+                } else {
+                    Person.Builder()
+                        .setName(msg.senderName?.takeIf { it.isNotBlank() } ?: snapshot.title)
+                        .build()
+                }
+                style.addMessage(msg.text, msg.timestampMs, person)
+            }
+        } else {
+            val sender = Person.Builder().setName(snapshot.title).build()
+            style.addMessage(snapshot.latestLine, snapshot.latestTimestampMs, sender)
+        }
+        return style
+    }
+
+    private fun resolveSelfReplyLabel(): String = runCatching { context.getString(R.string.notif_direct_reply_you) }
+        .getOrNull()
+        ?.takeIf { it.isNotBlank() }
+        ?: "You"
 
     override fun postSummary(snapshot: UnreadSummarySnapshot) {
         if (!canPostNotifications()) return
@@ -552,6 +776,8 @@ class BackgroundNotificationManager internal constructor(
     private val poster: BackgroundNotificationPoster,
     internal val store: UnreadNotificationStore = UnreadNotificationStore(),
     private val clock: () -> Long = { System.currentTimeMillis() },
+    private val groupChatFlow: StateFlow<Map<UUID, List<GroupChatEntry>>> = session.groupChat,
+    private val groupNoticesFlow: StateFlow<List<GroupNotice>> = session.groupNotices,
 ) {
     constructor(
         context: Context,
@@ -588,6 +814,7 @@ class BackgroundNotificationManager internal constructor(
         poster.ensureChannelsRegistered()
         observeChat()
         observeGroupChat()
+        observeGroupNotices()
         observeOffers()
         observeDialogs()
         observeScriptPermissions()
@@ -634,8 +861,34 @@ class BackgroundNotificationManager internal constructor(
         syncSummary()
     }
 
+    /**
+     * Records an outgoing inline direct reply in the tracked conversation (without inflating unread
+     * counts) and re-posts the notification immediately to clear Android's inline reply spinner.
+     * Returns `true` if a tracked conversation was updated, `false` otherwise.
+     */
+    fun onDirectReplySent(
+        request: DirectReplyRequest,
+        senderName: String,
+        timestampMs: Long = clock(),
+    ): Boolean {
+        val key = request.target.toConversationKey() ?: return false
+        val updated = store.recordOutgoingReply(
+            conversationKey = key,
+            senderName = senderName,
+            text = request.replyText,
+            timestampMs = timestampMs,
+        ) ?: return false
+        poster.postConversation(updated)
+        return true
+    }
+
+    /** Posts a concise failure notification with a tap-to-reconnect deep link when a reply cannot be sent. */
+    fun onDirectReplyDisconnected(request: DirectReplyRequest) {
+        poster.postDirectReplyDisconnected(request)
+    }
+
     internal fun onIncomingChatEntry(entry: ChatEntry) {
-        if (appInForeground.value || entry.outgoing) return
+        if (appInForeground.value || session.doNotDisturb.value || entry.outgoing) return
         when (entry.kind) {
             ChatKind.IM -> {
                 if (!notifyPrivateIm.value) return
@@ -655,6 +908,7 @@ class BackgroundNotificationManager internal constructor(
                         targetId = targetId,
                         displayName = senderName,
                     ),
+                    senderName = senderName,
                 ) ?: return
                 poster.postConversation(snapshot)
                 syncSummary()
@@ -704,7 +958,7 @@ class BackgroundNotificationManager internal constructor(
     }
 
     internal fun onIncomingGroupMessage(groupId: UUID, groupName: String, entry: GroupChatEntry) {
-        if (appInForeground.value || entry.outgoing || !notifyGroupChat.value) return
+        if (appInForeground.value || session.doNotDisturb.value || entry.outgoing || !notifyGroupChat.value) return
         val cleanGroup = groupName.ifBlank { "Group" }
         val sender = entry.fromName.ifBlank { "Member" }
         val snapshot = store.appendMessage(
@@ -718,6 +972,32 @@ class BackgroundNotificationManager internal constructor(
                 targetId = groupId,
                 displayName = cleanGroup,
             ),
+            senderName = sender,
+        ) ?: return
+        poster.postConversation(snapshot)
+        syncSummary()
+    }
+
+    fun onIncomingGroupNotice(notice: GroupNotice) {
+        if (appInForeground.value || session.doNotDisturb.value || !notifyGroupChat.value) return
+        val cleanGroup = notice.groupName.trim().takeIf { it.isNotEmpty() && it != "—" }
+            ?: session.groups.value.firstOrNull { it.id == notice.groupId }?.name?.trim()?.takeIf { it.isNotEmpty() }
+            ?: "Group"
+        val sender = notice.senderName.trim().ifBlank { cleanGroup }
+        val noticeBody = formatGroupNoticeLine(notice)
+        val snapshot = store.appendMessage(
+            conversationKey = groupChatKey(notice.groupId),
+            channel = BackgroundNotificationChannel.GROUP_CHAT,
+            title = cleanGroup,
+            lineText = "$sender: $noticeBody",
+            timestampMs = notice.timestampMs.takeIf { it > 0L } ?: clock(),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.GROUP_CHAT,
+                targetId = notice.groupId,
+                displayName = cleanGroup,
+                showNotices = true,
+            ),
+            entryKey = groupNoticeKey(notice),
         ) ?: return
         poster.postConversation(snapshot)
         syncSummary()
@@ -794,21 +1074,59 @@ class BackgroundNotificationManager internal constructor(
 
     private fun observeGroupChat() {
         scope.launch {
-            val seenCounts = HashMap<UUID, Int>()
-            session.groupChat.collect { byGroup ->
-                seenCounts.keys.retainAll(byGroup.keys)
+            val lastIdsByGroup = HashMap<UUID, Long>()
+            var firstEmission = true
+            groupChatFlow.collect { byGroup ->
+                if (firstEmission) {
+                    firstEmission = false
+                    for ((gid, list) in byGroup) {
+                        if (list.isNotEmpty()) {
+                            lastIdsByGroup[gid] = list.maxOf { it.id }
+                        }
+                    }
+                    return@collect
+                }
+                if (byGroup.isEmpty()) {
+                    lastIdsByGroup.clear()
+                    return@collect
+                }
+                lastIdsByGroup.keys.retainAll(byGroup.keys)
                 for ((gid, list) in byGroup) {
-                    val prev = seenCounts[gid]
-                    if (prev == null || list.size < prev) {
-                        seenCounts[gid] = list.size
+                    if (list.isEmpty()) {
+                        lastIdsByGroup.remove(gid)
                         continue
                     }
-                    seenCounts[gid] = list.size
-                    if (list.size == prev) continue
+                    val lastId = lastIdsByGroup[gid] ?: -1L
+                    val fresh = list.filter { it.id > lastId }
+                    lastIdsByGroup[gid] = maxOf(lastId, list.maxOf { it.id })
+                    if (fresh.isEmpty()) continue
                     val groupName = session.groups.value.firstOrNull { it.id == gid }?.name ?: "Group"
-                    for (idx in prev until list.size) {
-                        onIncomingGroupMessage(gid, groupName, list[idx])
+                    for (entry in fresh) {
+                        onIncomingGroupMessage(gid, groupName, entry)
                     }
+                }
+            }
+        }
+    }
+
+    private fun observeGroupNotices() {
+        scope.launch {
+            val seenNoticeIds = HashSet<UUID>()
+            var firstEmission = true
+            groupNoticesFlow.collect { notices ->
+                if (notices.isEmpty()) {
+                    seenNoticeIds.clear()
+                    firstEmission = false
+                    return@collect
+                }
+                if (firstEmission) {
+                    firstEmission = false
+                    for (notice in notices) seenNoticeIds.add(notice.id)
+                    return@collect
+                }
+                for (notice in notices) {
+                    if (!seenNoticeIds.add(notice.id)) continue
+                    onIncomingGroupNotice(notice)
                 }
             }
         }
@@ -914,9 +1232,29 @@ class BackgroundNotificationManager internal constructor(
 
     companion object {
         const val GROUP_KEY_MESSAGES = "linkpoint_messages"
+        val LEGACY_CHANNEL_IDS: List<String> = listOf("localChat", "groupChat", "privateIM")
+
+        /** Legacy channel IDs from the retired parallel chat notification manager, deleted on registration. */
+        val RETIRED_LEGACY_CHANNEL_IDS: List<String> = listOf(
+            "localChat",
+            "groupChat",
+            "privateIM",
+        )
 
         fun privateImKey(targetId: UUID): String = "im:$targetId"
         fun groupChatKey(groupId: UUID): String = "group:$groupId"
+        internal fun groupNoticeKey(notice: GroupNotice): String = "notice:${notice.id}"
+
+        internal fun formatGroupNoticeLine(notice: GroupNotice): String = buildString {
+            val subject = notice.subject.trim()
+            val body = notice.body.trim().replace('\n', ' ')
+            if (subject.isNotEmpty()) append("[Notice] ").append(subject)
+            if (body.isNotEmpty()) {
+                if (isNotEmpty()) append(" — ")
+                append(body)
+            }
+            if (isEmpty()) append("[Group Notice]")
+        }
 
         internal fun offerAlertKey(offer: PendingOffer): String = "offer:${offer.id}"
 
@@ -985,5 +1323,38 @@ class BackgroundNotificationManager internal constructor(
             putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
             putExtra(Settings.EXTRA_CHANNEL_ID, channel.channelId)
         }
+    }
+}
+
+/**
+ * Registers the four canonical [BackgroundNotificationChannel] entries and deletes retired
+ * legacy channel IDs (`localChat`, `groupChat`, `privateIM`) so Android system settings show
+ * only the consolidated channels.
+ */
+internal fun registerBackgroundChannels(
+    createChannel: (BackgroundNotificationChannel) -> Unit,
+    deleteLegacyChannel: (String) -> Unit,
+) {
+    for (ch in BackgroundNotificationChannel.entries) {
+        createChannel(ch)
+    }
+    for (legacyId in BackgroundNotificationManager.RETIRED_LEGACY_CHANNEL_IDS) {
+        deleteLegacyChannel(legacyId)
+    }
+}
+
+internal fun registerChannelsAndDeleteLegacy(
+    deleteChannel: (String) -> Unit,
+    createChannel: (BackgroundNotificationChannel) -> Unit,
+) {
+    for (legacyId in BackgroundNotificationManager.LEGACY_CHANNEL_IDS) {
+        try {
+            deleteChannel(legacyId)
+        } catch (_: Exception) {
+            // Ignore OEM NotificationManager failures when cleaning up orphaned legacy channels.
+        }
+    }
+    for (ch in BackgroundNotificationChannel.entries) {
+        createChannel(ch)
     }
 }

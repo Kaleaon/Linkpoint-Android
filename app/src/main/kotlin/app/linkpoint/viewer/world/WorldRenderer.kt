@@ -103,8 +103,8 @@ data class WorldStats(
     val predictiveUpgradedMips: Int = 0,
     /** Average measured frame interval in milliseconds across the latest FPS window. */
     val frameTimeMs: Float = 0f,
-    /** Human-readable active 3D backend badge (e.g., `Filament`, `GLES 3.0`, `GLES 2.0`). */
-    val engineLabel: String = "Filament",
+    /** Human-readable active 3D backend badge (e.g., `Filament (Vulkan)`, `Filament (OpenGL ES)`, `GLES 3.0`, `GLES 2.0`). */
+    val engineLabel: String = FilamentBackendApi.OPENGL_ES.engineLabel,
 )
 
 /**
@@ -136,6 +136,50 @@ internal object CameraInsideAlphaPolicy {
 }
 
 /**
+ * Result of initializing Filament's native [Engine] with automatic Vulkan -> OpenGL ES fallback.
+ */
+internal data class FilamentEngineInitResult<E>(
+    val engine: E,
+    val activeApi: FilamentBackendApi,
+    val fallbackReason: RenderFallbackReason? = null,
+)
+
+/**
+ * Pure-Kotlin guarded factory that attempts [FilamentBackendApi.VULKAN] when requested and falls
+ * back cleanly to [FilamentBackendApi.OPENGL_ES] with a structured [RenderFallbackReason.VulkanInitFailed]
+ * if native Vulkan initialization throws.
+ */
+internal fun <E> createFilamentEngineWithFallback(
+    requestedApi: FilamentBackendApi,
+    createEngine: (FilamentBackendApi) -> E,
+    onVulkanInitFailed: (Throwable) -> Unit = {},
+): FilamentEngineInitResult<E> {
+    if (requestedApi == FilamentBackendApi.VULKAN) {
+        return try {
+            FilamentEngineInitResult(
+                engine = createEngine(FilamentBackendApi.VULKAN),
+                activeApi = FilamentBackendApi.VULKAN,
+                fallbackReason = null,
+            )
+        } catch (t: Throwable) {
+            onVulkanInitFailed(t)
+            val detail = t.message?.trim()?.takeIf { it.isNotEmpty() }?.take(120)
+                ?: t::class.java.simpleName
+            FilamentEngineInitResult(
+                engine = createEngine(FilamentBackendApi.OPENGL_ES),
+                activeApi = FilamentBackendApi.OPENGL_ES,
+                fallbackReason = RenderFallbackReason.VulkanInitFailed(detail),
+            )
+        }
+    }
+    return FilamentEngineInitResult(
+        engine = createEngine(FilamentBackendApi.OPENGL_ES),
+        activeApi = FilamentBackendApi.OPENGL_ES,
+        fallbackReason = null,
+    )
+}
+
+/**
  * Draws the region with Filament: prims and meshes from the scene store, full avatars
  * (skinned system bodies, Bakes on Mesh, `.anim` keyframe blending, VisualParams morphs,
  * Animesh, and rigged/rigid body attachments), particles, 3D beacons, terrain and water.
@@ -153,13 +197,28 @@ class WorldRenderer(
     private val legacyMaterialFetcher: LegacyMaterialFetcher? = null,
     preloadedCorePayloads: Map<String, PreparedMaterialPayload>? = null,
     deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
+    requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
 ) : WorldRenderEngine,
     SurfaceHolder.Callback,
     Choreographer.FrameCallback {
 
     override val backend: RenderEngineBackend = RenderEngineBackend.FILAMENT
 
-    private val engine: Engine = Engine.create(Engine.Backend.OPENGL)
+    private val engineInitResult: FilamentEngineInitResult<Engine> = createFilamentEngineWithFallback(
+        requestedApi = requestedFilamentApi,
+        createEngine = { api ->
+            when (api) {
+                FilamentBackendApi.VULKAN -> Engine.create(Engine.Backend.VULKAN)
+                FilamentBackendApi.OPENGL_ES -> Engine.create(Engine.Backend.OPENGL)
+            }
+        },
+        onVulkanInitFailed = { t ->
+            android.util.Log.w("WorldRenderer", "Filament Vulkan init failed; falling back to OpenGL ES", t)
+        },
+    )
+    private val engine: Engine = engineInitResult.engine
+    val activeFilamentApi: FilamentBackendApi = engineInitResult.activeApi
+    val vulkanFallbackReason: RenderFallbackReason? = engineInitResult.fallbackReason
     private val renderer: Renderer = engine.createRenderer()
     private val scene: Scene = engine.createScene()
     private val view: View = engine.createView()
@@ -189,6 +248,7 @@ class WorldRenderer(
         context = context,
         preloadedCorePayloads = preloadedCorePayloads,
         deferOptionalMaterials = deferOptionalMaterials,
+        targetApi = activeFilamentApi.toMaterialTargetApi(),
     )
     private val gpuTextures = GpuTextures(engine, textureFetcher, sharedPool)
     private val textureFetcherRef = textureFetcher
@@ -457,6 +517,8 @@ class WorldRenderer(
     private var stereoRefractionWidth: Int = 0
     private var stereoRefractionHeight: Int = 0
     private var appliedPostProcessPlan: FilamentPostProcessPlan? = null
+    private var appliedQualityPostOptions: WorldRenderOptimization.QualityPostOptionsProfile? = null
+    private var appliedQualityPostRequiresPost: Boolean = false
     private var appliedViewFogPlan: FilamentViewFogPlan? = null
     private var latestEnvSample: EnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
     private var latestAuroraFrame: AuroraAtmosphereFrame? = null
@@ -551,6 +613,16 @@ class WorldRenderer(
         avatarRenderer.avatarOverrides = overrides
     }
 
+    @Volatile private var assetBlacklist: AssetBlacklistSnapshot = AssetBlacklistSnapshot.EMPTY
+    private val blacklistVersion = AtomicLong(0L)
+
+    override fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot) {
+        if (assetBlacklist == snapshot) return
+        assetBlacklist = snapshot
+        blacklistVersion.incrementAndGet()
+        forceSync = true
+    }
+
     override fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport? = avatarRenderer.complexityReportFor(avatarId)
 
     private var lastAppliedFov = 60.0
@@ -612,6 +684,35 @@ class WorldRenderer(
      * [syncEnvironment] via [syncGlow].
      */
     @Volatile override var glowOn: Boolean = GLOW_DEFAULT
+
+    @Volatile private var qualityPostDirty: Boolean = true
+
+    /** Filament anti-aliasing mode (`Off`, `FXAA`, `TAA`, `MSAA 4x`). */
+    @Volatile override var antiAliasingMode: AntiAliasingMode = AntiAliasingMode.DEFAULT
+        set(value) {
+            if (field != value) {
+                field = value
+                qualityPostDirty = true
+            }
+        }
+
+    /** Filament Screen-Space Ambient Occlusion quality (`Off`, `Low`, `Medium`, `High`). */
+    @Volatile override var ssaoQuality: SsaoQuality = SsaoQuality.DEFAULT
+        set(value) {
+            if (field != value) {
+                field = value
+                qualityPostDirty = true
+            }
+        }
+
+    /** Filament Screen-Space Reflections toggle (requires Dynamic Sky IBL). */
+    @Volatile override var ssrEnabled: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                qualityPostDirty = true
+            }
+        }
 
     /** Aurora-Viewer shader, god-ray, aurora sky, fog, bloom, and progressive streaming config. */
     @Volatile override var auroraSettings: AuroraRenderSettings = AuroraRenderSettings.DEFAULT
@@ -682,6 +783,19 @@ class WorldRenderer(
             if (field != value) {
                 field = value
                 displayPowerMonitor.updateAppBatterySaver(value)
+                dynamicResDirty = true
+                qualityPostDirty = true
+                vsyncDirty = true
+                lastRenderedFrameNanos = 0L
+            }
+        }
+
+    /** Picture-in-Picture mode: caps 3D render resolution to 0.65x, caps frame rate to 30 FPS, and pauses HUD overlays. */
+    @Volatile override var pictureInPictureMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                displayPowerMonitor.updatePictureInPictureMode(value)
                 dynamicResDirty = true
                 vsyncDirty = true
                 lastRenderedFrameNanos = 0L
@@ -833,8 +947,11 @@ class WorldRenderer(
 
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
     private val vsyncController = AdaptiveVSyncController()
+    private val performanceHintController = RenderPerformanceHintController.create(context)
 
     @Volatile private var vsyncDirty: Boolean = true
+    private var appliedThermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL
+    private var appliedPostFxCapped: Boolean = false
 
     @Volatile private var currentVSyncDecision: VSyncDecision = vsyncController.resolve(
         mode = VSyncMode.DEFAULT,
@@ -852,7 +969,7 @@ class WorldRenderer(
     private var frames = 0
     private var fpsClock = 0L
 
-    @Volatile override var stats = WorldStats()
+    @Volatile override var stats = WorldStats(engineLabel = activeFilamentApi.engineLabel)
         private set
     private var started = false
     private var aspect = 1.0
@@ -898,6 +1015,8 @@ class WorldRenderer(
         sharedPool.textureStreamer.onTexturePooled = sharedTexturePooledListener
         syncDynamicResolution()
         syncVSyncAndDisplayInfo()
+        syncGlow()
+        syncQualityPostOptions()
     }
 
     private fun syncDynamicResolution() {
@@ -911,6 +1030,8 @@ class WorldRenderer(
             drawDistanceMeters = drawDistanceMeters,
             maxDrawnObjects = maxDrawnObjects,
             batterySaverEnabled = batterySaverEnabled,
+            pictureInPictureMode = pictureInPictureMode,
+            thermalTier = appliedThermalTier,
         )
         val opts = View.DynamicResolutionOptions()
         opts.enabled = profile.enabled
@@ -928,6 +1049,16 @@ class WorldRenderer(
         val telemetry = displayPowerMonitor.telemetry.value
         val telemetryChanged = telemetry != appliedDisplayTelemetry
         if (!telemetryChanged && !vsyncDirty) return
+
+        val thermalTier = telemetry.powerState.thermalTier
+        val thermalTierChanged = thermalTier != appliedThermalTier
+        if (thermalTierChanged) {
+            appliedThermalTier = thermalTier
+            dynamicResDirty = true
+            syncDynamicResolution()
+            syncGlow()
+            syncQualityPostOptions()
+        }
 
         if (telemetryChanged) {
             renderer.displayInfo = Renderer.DisplayInfo(
@@ -954,6 +1085,7 @@ class WorldRenderer(
                 decision.vsyncInterval,
             )
             applySurfaceFrameRate(attachedSurface?.holder?.surface, decision)
+            performanceHintController.updateTargetFps(decision.targetFps)
             stats = stats.copy(
                 vsyncStatus = decision.statusBadge,
                 targetFps = decision.targetFps.roundToInt(),
@@ -1076,6 +1208,7 @@ class WorldRenderer(
                 fovYDegrees = fov,
                 aspect = eyeMap.aspect,
             )
+            val blacklist = assetBlacklist
             val hit = WorldPicker.pick(
                 ray = ray,
                 scene = session.scene,
@@ -1083,6 +1216,8 @@ class WorldRenderer(
                 geometryProvider = ::cpuFacesForPick,
                 transformProvider = ::pickTransformForObject,
                 isRiggedProvider = ::isRiggedMeshObject,
+                derenderedIds = blacklist.objectAndAvatarIds,
+                selfAvatarId = session.selfId,
             )
             if (hit != null && !destroyed && pickGeneration.get() == gen) {
                 hostView.post {
@@ -1242,7 +1377,8 @@ class WorldRenderer(
                     }
                     val stereoForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
                     val lowBudgetOrOverloaded = vsyncController.isSteppedDownForLoad ||
-                        currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE
+                        currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ||
+                        appliedThermalTier != ThermalHeadroomTier.NORMAL
                     val runStereoRefractionBase = FilamentRenderPolicy.shouldRunRefractionPass(
                         showWater = renderDebugFilter.showWater,
                         isolatedObject = renderDebugFilter.isolatedLocalId != null,
@@ -1323,7 +1459,8 @@ class WorldRenderer(
                     }
                     val camForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
                     val lowBudgetOrOverloaded = vsyncController.isSteppedDownForLoad ||
-                        currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE
+                        currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ||
+                        appliedThermalTier != ThermalHeadroomTier.NORMAL
                     val runRefraction = FilamentRenderPolicy.shouldRunRefractionPass(
                         showWater = renderDebugFilter.showWater,
                         isolatedObject = renderDebugFilter.isolatedLocalId != null,
@@ -1356,13 +1493,17 @@ class WorldRenderer(
                         refractionPassActiveNow = false
                     }
                     renderer.render(view)
-                    hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
+                    if (!pictureInPictureMode) {
+                        hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
+                    }
                 }
             } finally {
                 renderer.endFrame()
             }
+            val workNanos = System.nanoTime() - workStartNs
+            performanceHintController.reportActualWorkDuration(workNanos, targetFps = decision.targetFps)
             currentBudget = frameGovernor.recordFrameTimeNanos(
-                frameDurationNanos = System.nanoTime() - workStartNs,
+                frameDurationNanos = workNanos,
                 targetFps = decision.targetFps,
                 batterySaverEnabled = batterySaverEnabled,
             )
@@ -1436,6 +1577,7 @@ class WorldRenderer(
             fovYDegrees = fovDegrees,
             aspect = eyeMap.aspect,
         )
+        val blacklist = assetBlacklist
         return WorldPicker.pick(
             ray = ray,
             scene = session.scene,
@@ -1443,6 +1585,8 @@ class WorldRenderer(
             geometryProvider = ::cpuFacesForPick,
             transformProvider = ::pickTransformForObject,
             isRiggedProvider = ::isRiggedMeshObject,
+            derenderedIds = blacklist.objectAndAvatarIds,
+            selfAvatarId = session.selfId,
         )
     }
 
@@ -1463,6 +1607,7 @@ class WorldRenderer(
             aspect.toFloat()
         }.coerceAtLeast(0.2f)
         val ray = WorldPicker.centerRay(pose.eye, pose.center, fovDegrees, pickAspect)
+        val blacklist = assetBlacklist
         return WorldPicker.pick(
             ray = ray,
             scene = session.scene,
@@ -1470,6 +1615,8 @@ class WorldRenderer(
             geometryProvider = ::cpuFacesForPick,
             transformProvider = ::pickTransformForObject,
             isRiggedProvider = ::isRiggedMeshObject,
+            derenderedIds = blacklist.objectAndAvatarIds,
+            selfAvatarId = session.selfId,
         )
     }
 
@@ -1521,6 +1668,10 @@ class WorldRenderer(
             minMeters = session.rlva.minCameraDistanceMeters(),
             maxMeters = session.rlva.maxCameraDistanceMeters(),
         )
+        val seatTransform = own?.takeIf { it.parentId != 0L }
+            ?.let { session.scene.get(it.parentId) }
+            ?.let { session.scene.interpolatedWorldTransform(it, now) }
+        cameraRig.updateSitFrame(seatTransform?.first, seatTransform?.second)
         val avatarPos = Vec3(targetX, targetY, targetZ)
         val eyeHeight = avatarRenderer.eyeOffsetZ(own, session.scene, session.isSeated.value)
         lastAvatarEyeHeight = eyeHeight
@@ -1678,6 +1829,7 @@ class WorldRenderer(
             }
         }
         syncGlow()
+        syncQualityPostOptions()
         syncAuroraFog(auroraFrame)
         stepParticles(dt)
     }
@@ -1799,6 +1951,9 @@ class WorldRenderer(
         val maxObjects = maxDrawnObjects
         val selfLocalId = ownLocalId
         val sceneVersion = session.scene.structuralVersion
+        val blacklist = assetBlacklist
+        val blVer = blacklistVersion.get()
+        val derenderedIds = blacklist.objectAndAvatarIds
         val culling = bgPrepWorker.consumeIfFresh(
             sceneVersion = sceneVersion,
             camPos = camVec,
@@ -1806,6 +1961,7 @@ class WorldRenderer(
             isMouselook = isMouselook,
             filter = filter,
             selfLocalId = selfLocalId,
+            blacklistVersion = blVer,
         ) ?: SharedSceneCuller.collectCandidates(
             scene = session.scene,
             camX = camPos[0],
@@ -1819,6 +1975,8 @@ class WorldRenderer(
             // Water prims stay in `drawn` with hidden faces so touch/edit picking continues working.
             waterHiddenLocalIds = emptySet(),
             isJellyDolled = avatarRenderer::isJellyDolled,
+            derenderedIds = derenderedIds,
+            selfAvatarId = me,
         )
         val jellySnapshot = HashSet<Long>()
         for (av in session.scene.avatars()) {
@@ -1834,6 +1992,9 @@ class WorldRenderer(
             isMouselook = isMouselook,
             waterHiddenLocalIds = emptySet(),
             isJellyDolledSnapshot = jellySnapshot,
+            derenderedIds = derenderedIds,
+            selfAvatarId = me,
+            blacklistVersion = blVer,
         )
         val candidates = culling.candidates
         val avatars = culling.avatarsCount
@@ -3967,8 +4128,9 @@ class WorldRenderer(
         // the direction/colour the entity needs in the same sync.
         syncSunShadows()
         // Glow / bloom (design §6, E-5): the Filament bloom options for
-        // this sync — post-processing on iff glow is on.
+        // this sync — post-processing on iff glow, grading, TAA, or SSR is active.
         syncGlow()
+        syncQualityPostOptions()
         // The sun follows the same Lighting the environment just updated: Filament
         // takes the direction the light travels, which is the negative of
         // Lighting.lightDir ("direction towards the light").
@@ -4101,18 +4263,38 @@ class WorldRenderer(
     }
 
     private fun syncGlow() {
+        val capOptionalPostFx = appliedThermalTier != ThermalHeadroomTier.NORMAL
         val plan = FilamentRenderPolicy.resolvePostProcess(
-            glowOn = glowOn,
+            glowOn = glowOn && !capOptionalPostFx,
             auroraSettings = auroraSettings,
             auroraFrame = latestAuroraFrame,
             filter = renderDebugFilter,
         )
         val grade = CinematicLook.resolve(cinematicLook)
-        if (appliedPostProcessPlan == plan && appliedCinematicGrade == grade) return
+        val thermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling
+        val qualityRequiresPost = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = antiAliasingMode,
+            ssaoQuality = ssaoQuality,
+            ssrEnabled = ssrEnabled,
+            dynamicSkyIbl = dynamicSkyIbl,
+            postProcessingActive = true,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalThrottling = thermalThrottling,
+        ).requiresPostProcessing
+        if (
+            appliedPostProcessPlan == plan &&
+            appliedCinematicGrade == grade &&
+            appliedQualityPostRequiresPost == qualityRequiresPost &&
+            appliedPostFxCapped == capOptionalPostFx
+        ) {
+            return
+        }
         appliedPostProcessPlan = plan
         appliedCinematicGrade = grade
+        appliedQualityPostRequiresPost = qualityRequiresPost
+        appliedPostFxCapped = capOptionalPostFx
 
-        val needsPost = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active
+        val needsPost = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active || qualityRequiresPost
         val bloom = View.BloomOptions()
         if (plan.bloomEnabled && plan.postProcessingEnabled) {
             bloom.enabled = true
@@ -4133,7 +4315,7 @@ class WorldRenderer(
         view.setBloomOptions(bloom)
 
         val dof = View.DepthOfFieldOptions()
-        dof.enabled = grade.dofEnabled && needsPost
+        dof.enabled = grade.dofEnabled && needsPost && !capOptionalPostFx
         if (dof.enabled) {
             dof.cocScale = grade.dofCocScale
             camera.setFocusDistance(grade.dofFocusDistanceMeters)
@@ -4176,6 +4358,68 @@ class WorldRenderer(
             }
             view.isPostProcessingEnabled = false
         }
+        qualityPostDirty = true
+    }
+
+    /**
+     * Dirty-tracked synchronization of Filament 1.81.1 anti-aliasing (`FXAA`/`TAA`/`MSAA 4x`),
+     * Screen-Space Ambient Occlusion (`AmbientOcclusionOptions`), and Screen-Space Reflections
+     * (`ScreenSpaceReflectionsOptions`), respecting Battery Saver and thermal throttling.
+     */
+    private fun syncQualityPostOptions() {
+        val thermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling
+        val profile = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = antiAliasingMode,
+            ssaoQuality = ssaoQuality,
+            ssrEnabled = ssrEnabled,
+            dynamicSkyIbl = dynamicSkyIbl,
+            postProcessingActive = view.isPostProcessingEnabled,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalThrottling = thermalThrottling,
+        )
+        if (!qualityPostDirty && appliedQualityPostOptions == profile) return
+        qualityPostDirty = false
+        appliedQualityPostOptions = profile
+
+        view.antiAliasing = if (profile.fxaaEnabled) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
+
+        val taa = View.TemporalAntiAliasingOptions()
+        taa.enabled = profile.taaEnabled
+        if (profile.taaEnabled) {
+            taa.feedback = 0.04f
+        }
+        view.temporalAntiAliasingOptions = taa
+
+        val msaa = View.MultiSampleAntiAliasingOptions()
+        msaa.enabled = profile.msaaSampleCount > 1
+        msaa.sampleCount = profile.msaaSampleCount
+        view.multiSampleAntiAliasingOptions = msaa
+
+        val ao = View.AmbientOcclusionOptions()
+        ao.enabled = profile.ssaoEnabled
+        if (profile.ssaoEnabled) {
+            ao.resolution = profile.ssaoResolution
+            ao.radius = profile.ssaoRadius
+            ao.intensity = profile.ssaoIntensity
+            ao.bilateralThreshold = profile.ssaoBilateralThreshold
+            ao.quality = when (profile.ssaoQuality) {
+                SsaoQuality.LOW -> View.QualityLevel.LOW
+                SsaoQuality.MEDIUM -> View.QualityLevel.MEDIUM
+                SsaoQuality.HIGH -> View.QualityLevel.HIGH
+                SsaoQuality.OFF -> View.QualityLevel.LOW
+            }
+        }
+        view.ambientOcclusionOptions = ao
+
+        val ssr = View.ScreenSpaceReflectionsOptions()
+        ssr.enabled = profile.ssrEnabled
+        if (profile.ssrEnabled) {
+            ssr.thickness = profile.ssrThickness
+            ssr.bias = profile.ssrBias
+            ssr.maxDistance = profile.ssrMaxDistance
+            ssr.stride = profile.ssrStride
+        }
+        view.screenSpaceReflectionsOptions = ssr
     }
 
     private fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
@@ -4219,10 +4463,15 @@ class WorldRenderer(
         val divisor = budget.particleStepDivisor.coerceAtLeast(1)
         particleStepCounter++
         var totalBudgeted = 0
+        val blacklist = assetBlacklist
+        val derenderedIds = blacklist.objectAndAvatarIds
+        val blacklistedTexIds = blacklist.textureIds
         if ((filter.showParticles || isolatedId != null) && budget.maxParticles > 0) {
             for (o in session.scene.particleObjects()) {
                 val p = o.particles ?: continue
                 if (AvatarTextureSlots.isInvisibleTexture(p.textureId)) continue
+                if (blacklistedTexIds.isNotEmpty() && p.textureId in blacklistedTexIds) continue
+                if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(o, session.scene, derenderedIds, selfUuid)) continue
                 val attachRoot = if (!o.isAvatar) session.scene.attachmentRoot(o) else null
                 if (attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint)) continue
                 val ownerAvatar = if (attachRoot != null) {
@@ -4753,6 +5002,7 @@ class WorldRenderer(
         bgPrepWorker.shutdown()
         pickingSupport.clearSculptFaceCache()
         stop()
+        performanceHintController.close()
         engine.flushAndWait() // let in-flight frames finish before resources go away
         for (d in drawn.values) destroyDrawn(d)
         drawn.clear()

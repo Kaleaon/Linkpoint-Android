@@ -12,10 +12,12 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.UdpAssetUploader
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import app.linkpoint.core.scene.LLWearableCodec
-import app.linkpoint.core.scene.LLWearablePermissions
+import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.core.scene.WearablePermissions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,7 +59,7 @@ class ShapeSaveSessionTest {
     private fun buildLogin(sim: FakeSim) = LoginResult(
         agentId = sim.agent.toString(),
         sessionId = UUID.randomUUID().toString(),
-        secureSessionId = "",
+        secureSessionId = UUID.randomUUID().toString(),
         circuitCode = 101,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
@@ -104,7 +106,7 @@ class ShapeSaveSessionTest {
 
     private fun buildHttp(
         includeUpdateCap: Boolean,
-        shapeOwnerMask: Long = LLWearablePermissions.PERM_ALL,
+        shapeOwnerMask: Long = WearablePermissions.PERM_ALL,
         calls: MutableList<HttpCall>,
         createdShapeItems: MutableList<Map<String, Any?>> = mutableListOf(),
     ): Http = object : Http {
@@ -249,23 +251,26 @@ class ShapeSaveSessionTest {
     }
 
     @Test
-    fun updateAgentInventoryIsRequestedInCapsWanted() {
-        assertTrue("UpdateAgentInventory" in Caps.WANTED)
+    fun updateAgentInventoryIsExcludedFromCapsWanted() {
+        assertFalse("UpdateAgentInventory" in Caps.WANTED)
+        assertFalse("UpdateWearableAgentInventory" in Caps.WANTED)
     }
 
     @Test
-    fun saveWornShapeUploadsV22AssetViaUpdateAgentInventoryAndSyncsWearables(): Unit = runBlocking {
+    fun saveWornShapeUploadsV22AssetViaUdpAndSyncsWearables(): Unit = runBlocking {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val session = ViewerSession(
-                buildHttp(includeUpdateCap = true, calls = calls),
+                buildHttp(includeUpdateCap = false, calls = calls),
                 scope,
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["UpdateAgentInventory"] }
+                val login = buildLogin(sim)
+                val secureId = UUID.fromString(login.secureSessionId)
+                session.connect(login)
+                eventually { session.capabilities.value["ViewerAsset"] }
                 session.fetchInventoryFolder(bodyPartsId)
                 session.fetchInventoryFolder(cofId)
                 injectWornShapeFromSim(sim)
@@ -276,26 +281,74 @@ class ShapeSaveSessionTest {
                 val eggHead = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_EGG_HEAD }
                 val editedParams = VisualParams.writeSlider(VisualParams.defaultParams(), eggHead, 0.80f)
 
+                var uploadedBytes: ByteArray? = null
+                var derivedAssetId: UUID? = null
+                val responder = scope.launch {
+                    val req = eventually { sim.packets.firstOrNull { it.first == Msg.AssetUploadRequest } }
+                    val r = WireReader(req.second)
+                    val txId = r.uuid()
+                    val assetType = r.u8()
+                    r.bool()
+                    r.bool()
+                    val inlineData = r.bin2()
+                    val expectedAsset = UdpAssetUploader.deriveAssetId(txId, secureId)
+                    derivedAssetId = expectedAsset
+                    uploadedBytes = if (inlineData.isNotEmpty()) {
+                        inlineData
+                    } else {
+                        val xferId = 5001L
+                        sim.inject(
+                            Messages.requestXfer(
+                                xferId = xferId,
+                                filename = "",
+                                filePath = 0,
+                                deleteOnCompletion = false,
+                                useBigPackets = false,
+                                vFileId = expectedAsset,
+                                vFileType = assetType,
+                            ),
+                        )
+                        val out = java.io.ByteArrayOutputStream()
+                        var nextPkt = 0
+                        while (true) {
+                            val pkt = eventually {
+                                sim.packets.asSequence()
+                                    .filter { it.first == Msg.SendXferPacket }
+                                    .map { Messages.parse(Msg.SendXferPacket, it.second) as app.linkpoint.core.net.Incoming.SendXferPacket }
+                                    .firstOrNull { it.xferId == xferId && it.packetNum == nextPkt }
+                            }
+                            if (pkt.packetNum == 0) out.write(pkt.data, 4, pkt.data.size - 4) else out.write(pkt.data)
+                            sim.inject(Messages.confirmXferPacket(xferId, pkt.packetNum.toLong()))
+                            if (pkt.isLastPacket) break
+                            nextPkt++
+                        }
+                        out.toByteArray()
+                    }
+                    val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
+                    sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                }
+
                 val result = session.saveWornShape(editedParams)
+                responder.join()
                 assertTrue("Expected Success, got $result", result is ShapeSaveResult.Success)
                 val ok = result as ShapeSaveResult.Success
-                assertEquals(uploadedAssetId, ok.assetId)
-                assertFalse(ok.usedUdpFallback)
+                assertEquals(derivedAssetId, ok.assetId)
+                assertTrue(ok.usedUdpFallback)
 
-                // Verify ViewerAsset fetch & 2-step UpdateAgentInventory upload payload
+                // Verify ViewerAsset fetch & UDP AssetUploadRequest payload
                 assertTrue(calls.any { it.url.contains("bodypart_id=$shapeAssetId") })
-                val uploadCall = calls.firstOrNull { it.url == "http://sim.test/uploader" }
-                assertNotNull("Expected step-2 wearable upload POST", uploadCall)
-                val uploadedWearable = LLWearableCodec.parse(uploadCall!!.body!!)
+                assertNotNull("Expected UDP AssetUploadRequest payload", uploadedBytes)
+                val uploadedWearable = LLWearable.parse(uploadedBytes!!)
                 assertEquals(22, uploadedWearable.version)
                 assertEquals(0.37f, uploadedWearable.parameters[8888]!!, 0.001f)
                 assertEquals(VisualParams.normalizedToWearableFloat(eggHead, 0.80f), uploadedWearable.parameters[646]!!, 0.02f)
 
-                // Verify AgentIsNowWearing & AgentSetAppearance were transmitted
+                // Verify UpdateInventoryItem, AgentIsNowWearing & AgentSetAppearance were transmitted
+                eventually { sim.received.firstOrNull { it == Msg.UpdateInventoryItem } }
                 eventually { sim.received.firstOrNull { it == Msg.AgentIsNowWearing } }
                 eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
                 assertFalse(sim.received.any { it == Msg.AgentWearablesUpdate })
-                assertEquals(uploadedAssetId, session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.assetId)
+                assertEquals(derivedAssetId, session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.assetId)
             } finally {
                 session.logout()
                 scope.cancel()
@@ -304,7 +357,7 @@ class ShapeSaveSessionTest {
     }
 
     @Test
-    fun saveWornShapeFallsBackToUdpWhenUpdateAgentInventoryIsAbsent(): Unit = runBlocking {
+    fun saveWornShapeUsesUdpAssetUploadWithoutCapabilities(): Unit = runBlocking {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -314,17 +367,25 @@ class ShapeSaveSessionTest {
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                session.connect(buildLogin(sim))
+                val login = buildLogin(sim)
+                val secureId = UUID.fromString(login.secureSessionId)
+                session.connect(login)
                 eventually { session.capabilities.value["ViewerAsset"] }
                 session.fetchInventoryFolder(bodyPartsId)
                 injectWornShapeFromSim(sim)
                 eventually { session.wornWearables.value[WearableType.SHAPE]?.lastOrNull() }
 
+                var derivedAssetId: UUID? = null
                 val responder = scope.launch {
-                    eventually { sim.received.firstOrNull { it == Msg.AssetUploadRequest } }
+                    val req = eventually { sim.packets.firstOrNull { it.first == Msg.AssetUploadRequest } }
+                    val r = WireReader(req.second)
+                    val txId = r.uuid()
+                    val assetType = r.u8()
+                    val expectedAsset = UdpAssetUploader.deriveAssetId(txId, secureId)
+                    derivedAssetId = expectedAsset
                     val reply = WireWriter()
-                        .uuid(uploadedAssetId)
-                        .u8(13)
+                        .uuid(expectedAsset)
+                        .u8(assetType)
                         .bool(true)
                         .toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
@@ -332,10 +393,10 @@ class ShapeSaveSessionTest {
 
                 val result = session.saveWornShape(VisualParams.defaultParams())
                 responder.join()
-                assertTrue("Expected Success via UDP fallback, got $result", result is ShapeSaveResult.Success)
+                assertTrue("Expected Success via UDP upload, got $result", result is ShapeSaveResult.Success)
                 val ok = result as ShapeSaveResult.Success
                 assertTrue(ok.usedUdpFallback)
-                assertEquals(uploadedAssetId, ok.assetId)
+                assertEquals(derivedAssetId, ok.assetId)
                 eventually { sim.received.firstOrNull { it == Msg.AssetUploadRequest } }
                 eventually { sim.received.firstOrNull { it == Msg.UpdateInventoryItem } }
                 eventually { sim.received.firstOrNull { it == Msg.AgentIsNowWearing } }
@@ -352,7 +413,7 @@ class ShapeSaveSessionTest {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val noModMask = LLWearablePermissions.PERM_COPY or LLWearablePermissions.PERM_TRANSFER
+            val noModMask = WearablePermissions.PERM_COPY or WearablePermissions.PERM_TRANSFER
             val session = ViewerSession(
                 buildHttp(includeUpdateCap = true, shapeOwnerMask = noModMask, calls = calls),
                 scope,
@@ -388,13 +449,17 @@ class ShapeSaveSessionTest {
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["UpdateAgentInventory"] }
+                val login = buildLogin(sim)
+                val secureId = UUID.fromString(login.secureSessionId)
+                session.connect(login)
+                eventually { session.capabilities.value["ViewerAsset"] }
                 session.fetchInventoryFolder(bodyPartsId)
                 session.fetchInventoryFolder(cofId)
                 injectWornShapeFromSim(sim)
                 eventually { session.wornWearables.value[WearableType.SHAPE]?.lastOrNull() }
 
+                var derivedAssetId: UUID? = null
+                var uploadedBytes: ByteArray? = null
                 val responder = scope.launch {
                     eventually { sim.received.firstOrNull { it == Msg.CreateInventoryItem } }
                     createdItems += mapOf<String, Any?>(
@@ -407,16 +472,65 @@ class ShapeSaveSessionTest {
                         "desc" to "",
                         "asset_id" to Messages.NULL_UUID,
                     )
+                    val req = eventually { sim.packets.firstOrNull { it.first == Msg.AssetUploadRequest } }
+                    val r = WireReader(req.second)
+                    val txId = r.uuid()
+                    val assetType = r.u8()
+                    r.bool()
+                    r.bool()
+                    val inlineData = r.bin2()
+                    val expectedAsset = UdpAssetUploader.deriveAssetId(txId, secureId)
+                    derivedAssetId = expectedAsset
+                    uploadedBytes = if (inlineData.isNotEmpty()) {
+                        inlineData
+                    } else {
+                        val xferId = 5002L
+                        sim.inject(
+                            Messages.requestXfer(
+                                xferId = xferId,
+                                filename = "",
+                                filePath = 0,
+                                deleteOnCompletion = false,
+                                useBigPackets = false,
+                                vFileId = expectedAsset,
+                                vFileType = assetType,
+                            ),
+                        )
+                        val out = java.io.ByteArrayOutputStream()
+                        var nextPkt = 0
+                        while (true) {
+                            val pkt = eventually {
+                                sim.packets.asSequence()
+                                    .filter { it.first == Msg.SendXferPacket }
+                                    .map { Messages.parse(Msg.SendXferPacket, it.second) as app.linkpoint.core.net.Incoming.SendXferPacket }
+                                    .firstOrNull { it.xferId == xferId && it.packetNum == nextPkt }
+                            }
+                            if (pkt.packetNum == 0) out.write(pkt.data, 4, pkt.data.size - 4) else out.write(pkt.data)
+                            sim.inject(Messages.confirmXferPacket(xferId, pkt.packetNum.toLong()))
+                            if (pkt.isLastPacket) break
+                            nextPkt++
+                        }
+                        out.toByteArray()
+                    }
+                    val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
+                    sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
                 }
 
                 val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
-                val params = VisualParams.writeSlider(VisualParams.defaultParams(), heightSpec, 0.90f)
+                val shoulderSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_SHOULDER_WIDTH }
+                var params = VisualParams.writeSlider(VisualParams.defaultParams(), heightSpec, 0.90f)
+                params = VisualParams.writeSlider(params, shoulderSpec, 0.10f)
                 val result = session.saveWornShapeAs("Tall Cyber Shape", params)
                 responder.join()
                 assertTrue("Expected Success, got $result", result is ShapeSaveResult.Success)
                 val ok = result as ShapeSaveResult.Success
                 assertEquals(newShapeItemId, ok.item.id)
-                assertEquals(newShapeAssetId, ok.assetId)
+                assertEquals(derivedAssetId, ok.assetId)
+
+                assertNotNull("Expected UDP AssetUploadRequest payload for Save As", uploadedBytes)
+                val uploadedWearable = LLWearable.parse(uploadedBytes!!)
+                assertEquals(VisualParams.normalizedToWearableFloat(heightSpec, 0.90f), uploadedWearable.parameters[33]!!, 0.03f)
+                assertEquals(VisualParams.normalizedToWearableFloat(shoulderSpec, 0.10f), uploadedWearable.parameters[36]!!, 0.03f)
 
                 // Verify new shape is worn, transmitted, and COF old link replaced with new link
                 assertEquals(newShapeItemId, session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId)

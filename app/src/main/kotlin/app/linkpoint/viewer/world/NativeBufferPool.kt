@@ -147,6 +147,7 @@ class TextureUploadBudget(
     private val maxPreloadUploadsPerFrame: Int = DEFAULT_MAX_PRELOAD_UPLOADS_PER_FRAME,
     private val maxBytesPerFrame: Long = DEFAULT_MAX_BYTES_PER_FRAME,
     private val maxTimeBudgetNs: Long = DEFAULT_MAX_TIME_BUDGET_NS,
+    private val nanoClock: () -> Long = System::nanoTime,
 ) {
     private var activeMaxUploads: Int = maxUploadsPerFrame
     private var activeMaxPreloadUploads: Int = maxPreloadUploadsPerFrame
@@ -178,7 +179,7 @@ class TextureUploadBudget(
         maxUploads: Int = activeMaxUploads,
         maxPreloadUploads: Int = activeMaxPreloadUploads,
         maxBytes: Long = activeMaxBytes,
-        nowNanos: Long = System.nanoTime(),
+        nowNanos: Long = nanoClock(),
     ) {
         activeTimeBudgetNs = timeBudgetNs.coerceAtLeast(0L)
         activeMaxUploads = maxUploads.coerceAtLeast(1)
@@ -195,7 +196,7 @@ class TextureUploadBudget(
      * byte, and wall-clock time budgets. Always admits at least one texture per frame even if a
      * single texture exceeds [activeMaxBytes] or [activeTimeBudgetNs] so textures never starve.
      */
-    fun canUpload(estimatedBytes: Long, nowNanos: Long = System.nanoTime()): Boolean {
+    fun canUpload(estimatedBytes: Long, nowNanos: Long = nanoClock()): Boolean {
         if (uploadsThisFrame == 0) return true
         if (uploadsThisFrame >= activeMaxUploads) return false
         if (activeTimeBudgetNs > 0L && nowNanos - frameStartNs >= activeTimeBudgetNs) return false
@@ -203,13 +204,13 @@ class TextureUploadBudget(
     }
 
     /** Returns true when a background predictive preview-mip upload fits within spare frame budget. */
-    fun canPreload(estimatedBytes: Long, nowNanos: Long = System.nanoTime()): Boolean {
+    fun canPreload(estimatedBytes: Long, nowNanos: Long = nanoClock()): Boolean {
         if (uploadsThisFrame >= activeMaxPreloadUploads) return false
         if (activeTimeBudgetNs > 0L && nowNanos - frameStartNs >= activeTimeBudgetNs) return false
         return bytesUploadedThisFrame + estimatedBytes.coerceAtLeast(0L) <= activeMaxBytes
     }
 
-    fun elapsedFrameNanos(nowNanos: Long = System.nanoTime()): Long = (nowNanos - frameStartNs).coerceAtLeast(0L)
+    fun elapsedFrameNanos(nowNanos: Long = nanoClock()): Long = (nowNanos - frameStartNs).coerceAtLeast(0L)
 
     fun recordUpload(estimatedBytes: Long) {
         uploadsThisFrame++

@@ -177,7 +177,7 @@ class MobileNetworkHandoverAndDisconnectUiTest {
         assertTrue(loginSrc.contains("login_auto_reconnect_banner"))
         assertTrue(loginSrc.contains("login_auto_reconnect_cancel"))
 
-        // ViewerHost wires ActivityVisibilityTracker -> session.setAppForeground and AutoReconnectController.
+        // ViewerHost wires SessionLifecycleTracker -> session.setAppForeground and AutoReconnectController.
         val mainActivitySrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/MainActivity.kt").readText()
         assertTrue(mainActivitySrc.contains("host.onActivityStarted()"))
         assertTrue(mainActivitySrc.contains("host.onActivityStopped()"))
@@ -188,41 +188,41 @@ class MobileNetworkHandoverAndDisconnectUiTest {
     }
 
     @Test
-    fun activityVisibilityTrackerReferenceCountsForegroundTransitionsCleanly() {
+    fun sessionLifecycleTrackerReferenceCountsForegroundTransitionsCleanly() {
         val transitions = mutableListOf<Boolean>()
-        val tracker = ActivityVisibilityTracker { transitions += it }
+        val tracker = SessionLifecycleTracker(onTransition = { transitions += it })
 
-        assertFalse(tracker.inForeground.value)
-        assertEquals(0, tracker.visibleCount)
+        assertFalse(tracker.appInForeground.value)
+        assertEquals(0, tracker.visibleActivityCount.value)
 
         // First activity starts -> foreground.
         tracker.onActivityStarted()
-        assertTrue(tracker.inForeground.value)
-        assertEquals(1, tracker.visibleCount)
+        assertTrue(tracker.appInForeground.value)
+        assertEquals(1, tracker.visibleActivityCount.value)
         assertEquals(listOf(true), transitions)
 
         // Second activity starts before first stops (e.g. activity transition) -> stays foreground without duplicate emit.
         tracker.onActivityStarted()
-        assertEquals(2, tracker.visibleCount)
+        assertEquals(2, tracker.visibleActivityCount.value)
         tracker.onActivityStopped()
-        assertTrue(tracker.inForeground.value)
-        assertEquals(1, tracker.visibleCount)
+        assertTrue(tracker.appInForeground.value)
+        assertEquals(1, tracker.visibleActivityCount.value)
         assertEquals(listOf(true), transitions)
 
         // Last visible activity stops -> background.
         tracker.onActivityStopped()
-        assertFalse(tracker.inForeground.value)
-        assertEquals(0, tracker.visibleCount)
+        assertFalse(tracker.appInForeground.value)
+        assertEquals(0, tracker.visibleActivityCount.value)
         assertEquals(listOf(true, false), transitions)
 
         // Extra stop does not underflow or re-emit.
         tracker.onActivityStopped()
-        assertEquals(0, tracker.visibleCount)
+        assertEquals(0, tracker.visibleActivityCount.value)
         assertEquals(listOf(true, false), transitions)
 
         // Returning to foreground emits true again.
         tracker.onActivityStarted()
-        assertTrue(tracker.inForeground.value)
+        assertTrue(tracker.appInForeground.value)
         assertEquals(listOf(true, false, true), transitions)
     }
 }

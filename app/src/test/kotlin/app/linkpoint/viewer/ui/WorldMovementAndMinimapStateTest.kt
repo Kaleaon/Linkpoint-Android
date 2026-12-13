@@ -5,12 +5,12 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapZoom
 import app.linkpoint.core.scene.Vec3
-import java.io.File
-import kotlin.math.PI
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import kotlin.math.PI
 
 class WorldMovementAndMinimapStateTest {
 
@@ -233,5 +233,68 @@ class WorldMovementAndMinimapStateTest {
         assertEquals(100f, ry1, 0.01f)
         assertEquals(144f, rx2, 0.01f)
         assertEquals(108f, ry2, 0.01f)
+    }
+
+    @Test
+    fun worldScreenGatesMovementLoopOnLifecycleResumeAndHaltsInputsOnPause() {
+        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+
+        assertTrue(
+            "WorldScreen must track isLifecycleResumed from Lifecycle.State.RESUMED",
+            worldScreen.contains("var isLifecycleResumed by remember(owner)") &&
+                worldScreen.contains("owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)"),
+        )
+        assertTrue(
+            "WorldScreen must derive isWorldResumed from isActive && isLifecycleResumed",
+            worldScreen.contains("val isWorldResumed = isActive && isLifecycleResumed"),
+        )
+        assertTrue(
+            "syncActiveState must update isLifecycleResumed and keep shouldWarmInBackground unchanged",
+            worldScreen.contains("isLifecycleResumed = resumed") &&
+                worldScreen.contains("val shouldWarmInBackground = !isActive && resumed && keepWorldInBackground && !batterySaver"),
+        )
+
+        val haltFnStart = worldScreen.indexOf("fun haltWorldInputs()")
+        val ownerLine = worldScreen.indexOf("val owner = LocalLifecycleOwner.current", haltFnStart)
+        assertTrue("haltWorldInputs helper must be defined before lifecycle observer", haltFnStart > 0 && ownerLine > haltFnStart)
+        val haltBody = worldScreen.substring(haltFnStart, ownerLine)
+        for (expected in listOf(
+            "fwdStepJob?.cancel()",
+            "strafeStepJob?.cancel()",
+            "turnStepJob?.cancel()",
+            "upStepJob?.cancel()",
+            "stepFwd = 0",
+            "stepStrafe = 0",
+            "stepTurn = 0",
+            "stepUp = 0",
+            "touchFirePressed = false",
+            "touchJoystickState = TouchJoystickState.NEUTRAL",
+            "host.worldInput.clearHeld()",
+            "host.session.haltMovement()",
+        )) {
+            assertTrue("haltWorldInputs must contain '$expected'", haltBody.contains(expected))
+        }
+
+        val disposableEnd = worldScreen.indexOf("var wornHuds by remember", ownerLine)
+        assertTrue(disposableEnd > ownerLine)
+        val lifecycleBlock = worldScreen.substring(ownerLine, disposableEnd)
+        assertTrue("syncActiveState/onDispose must invoke haltWorldInputs()", lifecycleBlock.contains("haltWorldInputs()"))
+
+        assertTrue(
+            "60 Hz movement loop must be keyed on (isWorldResumed, renderer)",
+            worldScreen.contains("LaunchedEffect(isWorldResumed, renderer)"),
+        )
+        assertFalse(
+            "60 Hz movement loop must not be keyed only on (isActive, renderer)",
+            worldScreen.contains("LaunchedEffect(isActive, renderer)"),
+        )
+        assertTrue(
+            "movementPulses and actions collectors must be keyed on (host.worldInput, isWorldResumed, renderer)",
+            worldScreen.contains("LaunchedEffect(host.worldInput, isWorldResumed, renderer)"),
+        )
+        assertFalse(
+            "movementPulses and actions collectors must not be keyed on (host.worldInput, isActive, renderer)",
+            worldScreen.contains("LaunchedEffect(host.worldInput, isActive, renderer)"),
+        )
     }
 }

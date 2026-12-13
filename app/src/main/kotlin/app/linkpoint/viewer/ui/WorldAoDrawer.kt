@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -34,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.tools.AoSlot
+import app.linkpoint.core.tools.ZhaoAoImportResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -68,6 +71,7 @@ fun WorldAoDrawer(
     host: ViewerHost,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    embeddedInSheet: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val profile by host.aoProfile.collectAsState()
@@ -83,12 +87,26 @@ fun WorldAoDrawer(
     var showAnimPicker by remember { mutableStateOf(false) }
     var animSearch by remember { mutableStateOf("") }
     var loadingAnimFolder by remember { mutableStateOf(false) }
+    var showNotecardPicker by remember { mutableStateOf(false) }
+    var notecardSearch by remember { mutableStateOf("") }
+    var loadingNotecardFolder by remember { mutableStateOf(false) }
+    var importingNotecard by remember { mutableStateOf(false) }
+    var importError by remember { mutableStateOf<String?>(null) }
+    var importResult by remember { mutableStateOf<ZhaoAoImportResult?>(null) }
 
     val loadedAnimations =
         remember(inv.items) {
             inv.items.values
                 .flatten()
                 .filter { it.assetType == InventoryActionLogic.ASSET_ANIMATION }
+                .distinctBy { it.id }
+                .sortedBy { it.name.lowercase() }
+        }
+    val loadedNotecards =
+        remember(inv.items) {
+            inv.items.values
+                .flatten()
+                .filter { it.assetType == InventoryActionLogic.ASSET_NOTECARD }
                 .distinctBy { it.id }
                 .sortedBy { it.name.lowercase() }
         }
@@ -106,14 +124,12 @@ fun WorldAoDrawer(
         subtitle = liveSubtitle,
         accentColor = cs.primary,
         onClose = onClose,
+        scrollableBody = true,
+        embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("world_ao_drawer"),
     ) {
         Column(
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = 430.dp)
-                .verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ThemedSwitchRow(
@@ -150,6 +166,34 @@ fun WorldAoDrawer(
                         showCreateSetDialog = true
                     },
                     modifier = Modifier.testTag("ao_new_set_button"),
+                )
+                ThemedHudChip(
+                    label = stringResource(R.string.world_world_ao_import_notecard),
+                    icon = Icons.Filled.Description,
+                    onClick = {
+                        notecardSearch = ""
+                        importError = null
+                        showNotecardPicker = true
+                        val notecardFolder =
+                            inv.folders.values.firstOrNull {
+                                it.typeDefault == InventoryActionLogic.ASSET_NOTECARD
+                            }
+                        if (notecardFolder != null && notecardFolder.id !in inv.loaded) {
+                            scope.launch {
+                                loadingNotecardFolder = true
+                                try {
+                                    host.session.fetchInventoryFolder(notecardFolder.id)
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    // Best-effort folder load.
+                                } finally {
+                                    loadingNotecardFolder = false
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("ao_import_notecard_button"),
                 )
                 if (profile.sets.size > 1) {
                     IconButton(
@@ -504,6 +548,235 @@ fun WorldAoDrawer(
                 ThemedButton(onClick = {
                     showAnimPicker = false
                 }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.world_world_ao_done)) }
+            },
+        )
+    }
+
+    if (showNotecardPicker) {
+        val filteredNotecards =
+            remember(loadedNotecards, notecardSearch) {
+                val q = notecardSearch.trim().lowercase()
+                if (q.isEmpty()) {
+                    loadedNotecards
+                } else {
+                    loadedNotecards.filter { it.name.lowercase().contains(q) }
+                }
+            }
+        AlertDialog(
+            onDismissRequest = {
+                if (!importingNotecard) {
+                    showNotecardPicker = false
+                }
+            },
+            modifier = Modifier.testTag("ao_notecard_picker_dialog"),
+            title = { Text(stringResource(R.string.world_world_ao_import_zhao_title)) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedTextField(
+                        value = notecardSearch,
+                        onValueChange = { notecardSearch = it },
+                        label = { Text(stringResource(R.string.world_world_ao_filter_notecards)) },
+                        singleLine = true,
+                        modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("ao_notecard_picker_search"),
+                    )
+                    if (loadingNotecardFolder) {
+                        Text(
+                            text = stringResource(R.string.world_world_ao_loading_notecards_folder),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.primary,
+                        )
+                    }
+                    if (importingNotecard) {
+                        Text(
+                            text = stringResource(R.string.world_world_ao_importing_notecard),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.primary,
+                        )
+                    }
+                    importError?.let { err ->
+                        Text(
+                            text = stringResource(R.string.world_world_ao_import_failed, err),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.error,
+                        )
+                    }
+                    if (filteredNotecards.isEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(R.string.world_world_ao_no_loaded_notecards_found),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                            val notecardFolder =
+                                inv.folders.values.firstOrNull {
+                                    it.typeDefault == InventoryActionLogic.ASSET_NOTECARD
+                                }
+                            if (notecardFolder != null) {
+                                ThemedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            loadingNotecardFolder = true
+                                            try {
+                                                host.session.fetchInventoryFolder(notecardFolder.id)
+                                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                                throw e
+                                            } catch (_: Exception) {
+                                                // Best-effort folder load.
+                                            } finally {
+                                                loadingNotecardFolder = false
+                                            }
+                                        }
+                                    },
+                                    enabled = !loadingNotecardFolder && !importingNotecard,
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                ) {
+                                    Text(stringResource(R.string.world_world_ao_load_notecards_folder))
+                                }
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 280.dp)
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            for (item in filteredNotecards.take(80)) {
+                                val folderName = inv.folders[item.parentId]?.name?.takeIf { it.isNotBlank() }
+                                SafeListItem(
+                                    headlineContent = {
+                                        Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    },
+                                    supportingContent =
+                                    folderName?.let { folder ->
+                                        { Text(folder, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                    },
+                                    modifier =
+                                    Modifier
+                                        .clickable(enabled = !importingNotecard, role = Role.Button) {
+                                            scope.launch {
+                                                importingNotecard = true
+                                                importError = null
+                                                try {
+                                                    val res = host.importZhaoAoNotecard(item)
+                                                    showNotecardPicker = false
+                                                    importResult = res
+                                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                                    throw e
+                                                } catch (e: Exception) {
+                                                    importError =
+                                                        e.message?.takeIf { it.isNotBlank() }
+                                                            ?: e::class.simpleName
+                                                            ?: "error"
+                                                } finally {
+                                                    importingNotecard = false
+                                                }
+                                            }
+                                        },
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                ThemedButton(
+                    onClick = { showNotecardPicker = false },
+                    enabled = !importingNotecard,
+                    variant = ThemedButtonVariant.TEXT,
+                ) { Text(stringResource(R.string.world_world_ao_cancel)) }
+            },
+        )
+    }
+
+    importResult?.let { result ->
+        AlertDialog(
+            onDismissRequest = { importResult = null },
+            modifier = Modifier.testTag("ao_import_result_dialog"),
+            title = { Text(stringResource(R.string.world_world_ao_import_result_title)) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (result.importedCount > 0) {
+                        val animCountLabel =
+                            pluralStringResource(
+                                R.plurals.world_world_ao_animation_count,
+                                result.importedCount,
+                                result.importedCount,
+                            )
+                        val slotCountLabel =
+                            pluralStringResource(
+                                R.plurals.world_world_ao_slot_count,
+                                result.populatedSlotCount,
+                                result.populatedSlotCount,
+                            )
+                        Text(
+                            text =
+                            stringResource(
+                                R.string.world_world_ao_import_summary,
+                                animCountLabel,
+                                slotCountLabel,
+                                result.setName,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(R.string.world_world_ao_import_none_matched, result.setName),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.error,
+                        )
+                    }
+                    if (result.missingAnimations.isNotEmpty()) {
+                        Text(
+                            text =
+                            stringResource(
+                                R.string.world_world_ao_import_missing_heading,
+                                result.missingAnimations.size,
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = cs.onSurface,
+                        )
+                        Column(
+                            modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 180.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            for (missingName in result.missingAnimations) {
+                                Text(
+                                    text = "• $missingName",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Text(
+                            text = stringResource(R.string.world_world_ao_import_missing_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                ThemedButton(
+                    onClick = { importResult = null },
+                    modifier = Modifier.testTag("ao_import_result_done"),
+                ) { Text(stringResource(R.string.world_world_ao_done)) }
             },
         )
     }

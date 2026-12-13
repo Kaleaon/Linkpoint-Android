@@ -7,6 +7,7 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.WeatherSettings
+import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarRenderOverride
@@ -17,6 +18,8 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.R
+import com.google.android.filament.Engine
+import com.google.android.filament.filamat.MaterialBuilder
 import java.util.UUID
 
 /**
@@ -45,8 +48,71 @@ enum class RenderEngineBackend(
     companion object {
         val DEFAULT: RenderEngineBackend = FILAMENT
 
-        fun byKey(key: String?): RenderEngineBackend =
-            entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: DEFAULT
+        fun byKey(key: String?): RenderEngineBackend = entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: DEFAULT
+    }
+}
+
+/**
+ * User-selectable graphics API preference for Filament's [WorldRenderer].
+ */
+enum class FilamentGraphicsApi(
+    val key: String,
+    @param:StringRes val displayNameRes: Int,
+    val shortLabel: String,
+    @param:StringRes val subtitleRes: Int,
+) {
+    AUTO(
+        key = "auto",
+        displayNameRes = R.string.filament_api_auto_name,
+        shortLabel = "Auto",
+        subtitleRes = R.string.filament_api_auto_subtitle,
+    ),
+    VULKAN(
+        key = "vulkan",
+        displayNameRes = R.string.filament_api_vulkan_name,
+        shortLabel = "Vulkan",
+        subtitleRes = R.string.filament_api_vulkan_subtitle,
+    ),
+    OPENGL_ES(
+        key = "opengl_es",
+        displayNameRes = R.string.filament_api_opengl_es_name,
+        shortLabel = "OpenGL ES",
+        subtitleRes = R.string.filament_api_opengl_es_subtitle,
+    ),
+    ;
+
+    companion object {
+        val DEFAULT: FilamentGraphicsApi = AUTO
+
+        fun byKey(key: String?): FilamentGraphicsApi = entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: DEFAULT
+    }
+}
+
+/**
+ * Resolved native Filament graphics backend API active in [WorldRenderer].
+ */
+enum class FilamentBackendApi(
+    val label: String,
+    val engineLabel: String,
+) {
+    VULKAN(
+        label = "Vulkan",
+        engineLabel = "Filament (Vulkan)",
+    ),
+    OPENGL_ES(
+        label = "OpenGL ES",
+        engineLabel = "Filament (OpenGL ES)",
+    ),
+    ;
+
+    fun toEngineBackend(): Engine.Backend = when (this) {
+        VULKAN -> Engine.Backend.VULKAN
+        OPENGL_ES -> Engine.Backend.OPENGL
+    }
+
+    fun toMaterialTargetApi(): MaterialBuilder.TargetApi = when (this) {
+        VULKAN -> MaterialBuilder.TargetApi.VULKAN
+        OPENGL_ES -> MaterialBuilder.TargetApi.OPENGL
     }
 }
 
@@ -66,6 +132,9 @@ interface WorldRenderEngine {
     var shadowDetail: Int
     var shadowResolutionScale: Float
     var glowOn: Boolean
+    var antiAliasingMode: AntiAliasingMode
+    var ssaoQuality: SsaoQuality
+    var ssrEnabled: Boolean
     var gpuSkinningEnabled: Boolean
     var stereoPreviewEnabled: Boolean
     var stereoHeadTrackingPaused: Boolean
@@ -74,6 +143,7 @@ interface WorldRenderEngine {
     var lodFactor: Float
     var dynamicResolutionEnabled: Boolean
     var batterySaverEnabled: Boolean
+    var pictureInPictureMode: Boolean
     var vsyncMode: VSyncMode
     var hapticsEnabled: Boolean
     var predictiveTexturePreloadingEnabled: Boolean
@@ -104,6 +174,7 @@ interface WorldRenderEngine {
 
     fun setVramBudgetMb(mb: Int)
     fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>)
+    fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot)
     fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport?
 
     fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter)

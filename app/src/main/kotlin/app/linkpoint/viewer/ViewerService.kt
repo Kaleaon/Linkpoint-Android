@@ -20,6 +20,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 
@@ -154,6 +155,15 @@ open class ViewerService : Service() {
     @Volatile
     internal var lastMasterMuted: Boolean = false
 
+    @Volatile
+    internal var lastOnlineFriendsCount: Int = 0
+
+    @Volatile
+    internal var lastUnreadImCount: Int = 0
+
+    @Volatile
+    internal var lastPresenceStatus: PresenceStatus = PresenceStatus.ONLINE
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -210,6 +220,7 @@ open class ViewerService : Service() {
             activeInstance = null
         }
         currentFgsType = 0
+        val _ = SessionPresenceStore.publish(this, SessionPresenceSnapshot.OFFLINE, forceImmediate = true)
         resolveLockManager()?.releaseAll()
         fallbackLockManager = null
         super.onDestroy()
@@ -400,6 +411,24 @@ open class ViewerService : Service() {
             requestedFgsType = desiredType,
             baseFgsType = baseType,
         )
+        publishCurrentPresenceSnapshot()
+    }
+
+    internal fun publishCurrentPresenceSnapshot(forceImmediate: Boolean = false) {
+        val snapshot = if (isRunning && isSessionActive()) {
+            SessionPresenceSnapshot(
+                connected = true,
+                regionName = lastRegionName,
+                onlineFriendsCount = lastOnlineFriendsCount,
+                unreadImCount = lastUnreadImCount,
+                voiceActive = lastVoiceActive,
+                voiceMuted = lastVoiceMuted,
+                presenceStatus = lastPresenceStatus,
+            )
+        } else {
+            SessionPresenceSnapshot.OFFLINE
+        }
+        val _ = SessionPresenceStore.publish(this, snapshot, forceImmediate = forceImmediate)
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_DISCONNECT) {
@@ -407,6 +436,7 @@ open class ViewerService : Service() {
             if (activeInstance === this) {
                 activeInstance = null
             }
+            val _ = SessionPresenceStore.publish(this, SessionPresenceSnapshot.OFFLINE, forceImmediate = true)
             resolveHost()?.logout()
             resolveLockManager()?.releaseAll()
             val _ = runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
@@ -503,6 +533,11 @@ open class ViewerService : Service() {
         lastMediaActive = mediaActive
         lastNowPlaying = nowPlaying
         lastMasterMuted = masterMuted
+        host?.let { h ->
+            lastOnlineFriendsCount = h.session.friends.value.count { it.online == true }
+            lastUnreadImCount = h.session.chatUnreadState.value.imTotal
+            lastPresenceStatus = h.session.presenceConfig.value.status
+        }
 
         val notification = buildNotification(
             context = this,
@@ -531,6 +566,7 @@ open class ViewerService : Service() {
             isRunning = true
             activeInstance = this
             syncWifiLock()
+            publishCurrentPresenceSnapshot(forceImmediate = true)
         } else {
             requestStopSelf(startId)
         }
@@ -886,18 +922,31 @@ open class ViewerService : Service() {
             voiceConnecting: Boolean? = null,
             voiceMuted: Boolean? = null,
             voiceCallLabel: String? = null,
+            clearStatusText: Boolean = false,
+            clearNowPlaying: Boolean = false,
+            clearVoiceCallLabel: Boolean = false,
         ): Boolean {
             if (!isRunning) return false
             val instance = activeInstance
-            val resolvedStatus = statusText?.takeIf { it.isNotBlank() }
-                ?: instance?.lastStatusText
-                ?: DEFAULT_STATUS
+            val resolvedStatus = when {
+                clearStatusText -> DEFAULT_STATUS
+                statusText != null -> statusText.takeIf { it.isNotBlank() } ?: DEFAULT_STATUS
+                else -> instance?.lastStatusText ?: DEFAULT_STATUS
+            }
             val resolvedVoice = voiceActive ?: instance?.lastVoiceActive ?: false
             val resolvedVoiceConnecting = voiceConnecting ?: instance?.lastVoiceConnecting ?: false
             val resolvedVoiceMuted = voiceMuted ?: instance?.lastVoiceMuted ?: false
-            val resolvedVoiceCallLabel = voiceCallLabel?.takeIf { it.isNotBlank() } ?: instance?.lastVoiceCallLabel
+            val resolvedVoiceCallLabel = when {
+                clearVoiceCallLabel -> null
+                voiceCallLabel != null -> voiceCallLabel.takeIf { it.isNotBlank() }
+                else -> instance?.lastVoiceCallLabel
+            }
             val resolvedMedia = mediaActive ?: instance?.lastMediaActive ?: false
-            val resolvedNowPlaying = nowPlaying?.takeIf { it.isNotBlank() } ?: instance?.lastNowPlaying
+            val resolvedNowPlaying = when {
+                clearNowPlaying -> null
+                nowPlaying != null -> nowPlaying.takeIf { it.isNotBlank() }
+                else -> instance?.lastNowPlaying
+            }
             val resolvedState = connectionState ?: instance?.lastConnectionState ?: ConnectionState.CONNECTED
             val resolvedGrid = gridName?.takeIf { it.isNotBlank() } ?: instance?.lastGridName
             val resolvedRegion = regionName?.takeIf { it.isNotBlank() } ?: instance?.lastRegionName
@@ -923,6 +972,7 @@ open class ViewerService : Service() {
                     nowPlaying = resolvedNowPlaying,
                 )
                 instance.postNotificationInPlace(notification)
+                instance.publishCurrentPresenceSnapshot()
                 return true
             }
 
@@ -992,11 +1042,57 @@ open class ViewerService : Service() {
                 voiceActive = voiceActive,
                 mediaActive = mediaActive,
                 nowPlaying = resolvedNowPlaying,
+                clearNowPlaying = resolvedNowPlaying == null,
                 masterMuted = masterMuted,
                 voiceConnecting = voiceConnecting,
                 voiceMuted = voiceMuted,
                 voiceCallLabel = voiceCallLabel,
+                clearVoiceCallLabel = voiceCallLabel.isNullOrBlank(),
             )
+        }
+
+        /**
+         * Publishes a compact, throttled [SessionPresenceSnapshot] into [SessionPresenceStore]
+         * from the active [ViewerService] state (or [SessionPresenceSnapshot.OFFLINE] when disconnected).
+         */
+        fun publishPresenceSnapshot(
+            context: Context,
+            connectionState: ConnectionState,
+            regionName: String?,
+            onlineFriendsCount: Int,
+            unreadImCount: Int,
+            voiceActive: Boolean,
+            voiceMuted: Boolean,
+            presenceStatus: PresenceStatus,
+            forceImmediate: Boolean = false,
+        ): Boolean {
+            val connected = isRunning &&
+                connectionState != ConnectionState.DISCONNECTED &&
+                connectionState != ConnectionState.LOGGING_OUT
+            val instance = activeInstance
+            if (instance != null) {
+                instance.lastConnectionState = connectionState
+                instance.lastRegionName = regionName?.takeIf { it.isNotBlank() }
+                instance.lastOnlineFriendsCount = onlineFriendsCount.coerceAtLeast(0)
+                instance.lastUnreadImCount = unreadImCount.coerceAtLeast(0)
+                instance.lastVoiceActive = voiceActive
+                instance.lastVoiceMuted = voiceMuted
+                instance.lastPresenceStatus = presenceStatus
+            }
+            val snapshot = if (connected) {
+                SessionPresenceSnapshot(
+                    connected = true,
+                    regionName = regionName,
+                    onlineFriendsCount = onlineFriendsCount,
+                    unreadImCount = unreadImCount,
+                    voiceActive = voiceActive,
+                    voiceMuted = voiceMuted,
+                    presenceStatus = presenceStatus,
+                )
+            } else {
+                SessionPresenceSnapshot.OFFLINE
+            }
+            return SessionPresenceStore.publish(context, snapshot, forceImmediate = forceImmediate)
         }
     }
 }

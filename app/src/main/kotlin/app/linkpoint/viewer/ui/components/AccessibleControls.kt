@@ -8,8 +8,15 @@ import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -49,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -56,10 +64,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -71,8 +90,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
@@ -90,6 +111,8 @@ import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import java.util.Locale
 import java.util.UUID
 import java.util.WeakHashMap
@@ -602,6 +625,15 @@ object AccessibleControlsDefaults {
         inAppReduceMotion: Boolean = false,
     ): Boolean = inAppReduceMotion || animatorDurationScale <= 0f
 
+    /**
+     * Pure gate for decorative animations combining a caller's animation request
+     * with the active reduced-motion preference (WCAG 2.2 SC 2.2.2 / SC 2.3.3).
+     */
+    fun shouldRunDecorativeAnimation(
+        requested: Boolean,
+        reducedMotion: Boolean,
+    ): Boolean = requested && !reducedMotion
+
     fun readSystemAnimatorDurationScale(context: Context): Float = runCatching {
         Settings.Global.getFloat(
             context.contentResolver,
@@ -984,6 +1016,80 @@ fun NonModalPanelFocusEffect(
         }
     }
 }
+
+/**
+ * Draws a WCAG 2.2 SC 2.4.7 / SC 1.4.11 / SC 2.4.13 two-color focus indicator (2 dp primary ring
+ * backed by a 1 dp contrasting halo per Techniques G195 & C40) in the content draw phase when
+ * [interactionSource] reports focus. Drawing via [drawWithContent] avoids layout shifts and
+ * prevents clipping inside fixed-height rows.
+ */
+fun Modifier.linkpointFocusRing(
+    interactionSource: InteractionSource,
+    shape: Shape? = null,
+    ringWidth: Dp = 2.dp,
+    haloWidth: Dp = 1.dp,
+): Modifier = composed {
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val look = LocalLinkpointLook.current
+    val resolvedShape = shape ?: look.tileShape
+    drawWithContent {
+        drawContent()
+        if (isFocused) {
+            val ringPx = ringWidth.toPx()
+            val haloPx = haloWidth.toPx()
+            val outline = resolvedShape.createOutline(size, layoutDirection, this)
+            drawOutline(
+                outline = outline,
+                color = look.focusRingHaloColor,
+                style = Stroke(width = ringPx + haloPx * 2f),
+            )
+            drawOutline(
+                outline = outline,
+                color = look.focusRingColor,
+                style = Stroke(width = ringPx),
+            )
+        }
+    }
+}
+
+/**
+ * Makes a non-clickable interactive surface or custom control keyboard/D-pad/Switch-Access
+ * focusable with a contrast-verified two-color focus ring (WCAG 2.2 SC 2.4.7, SC 1.4.11, F78).
+ */
+fun Modifier.linkpointFocusable(
+    shape: Shape? = null,
+    enabled: Boolean = true,
+    interactionSource: MutableInteractionSource? = null,
+    ringWidth: Dp = 2.dp,
+    haloWidth: Dp = 1.dp,
+): Modifier = composed {
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    this
+        .linkpointFocusRing(
+            interactionSource = resolvedInteractionSource,
+            shape = shape,
+            ringWidth = ringWidth,
+            haloWidth = haloWidth,
+        )
+        .focusable(
+            enabled = enabled,
+            interactionSource = resolvedInteractionSource,
+        )
+}
+
+/**
+ * Focus-managed panel or overlay heading composing [focusRequester], [linkpointFocusable], and
+ * `semantics { heading() }` so initial focus landings from [NonModalPanelFocusEffect] and Tab
+ * navigation always display a visible focus ring (WCAG 2.2 SC 2.4.3, SC 2.4.7).
+ */
+fun Modifier.linkpointFocusableHeader(
+    focusRequester: FocusRequester,
+    shape: Shape? = null,
+    enabled: Boolean = true,
+): Modifier = this
+    .focusRequester(focusRequester)
+    .linkpointFocusable(shape = shape, enabled = enabled)
+    .semantics { heading() }
 
 /**
  * Attaches Android Autofill [ContentType] semantics to a form input (WCAG 2.2 SC 1.3.5).
@@ -1787,5 +1893,263 @@ fun ThemedStatusBadge(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+/**
+ * Pure, JVM-testable accessibility and keyboard-hold helper for [ThemedHoldActionButton]
+ * (WCAG 2.2 SC 2.1.1 Keyboard, SC 2.4.7 Focus Visible, SC 4.1.2 Name, Role, Value).
+ */
+object HoldActionAccessibility {
+    val ACTIVATION_KEYS: Set<Key> = setOf(
+        Key.Enter,
+        Key.NumPadEnter,
+        Key.Spacebar,
+        Key.DirectionCenter,
+    )
+
+    fun isActivationKey(key: Key): Boolean = key in ACTIVATION_KEYS
+
+    /**
+     * Handles press-and-hold key events on a focused hold-action control.
+     * - Consumes `KeyDown` for activation keys, invoking [onHoldStart] on the initial press (ignoring repeats).
+     * - Consumes `KeyUp` for activation keys, invoking [onHoldEnd] when [active] is `true`.
+     * - Returns `false` for non-activation keys so focus navigation (Tab, arrows, Escape) works normally.
+     */
+    fun handleHoldKeyEvent(
+        key: Key,
+        type: KeyEventType,
+        active: Boolean,
+        onHoldStart: () -> Unit,
+        onHoldEnd: () -> Unit,
+    ): Boolean {
+        if (!isActivationKey(key)) return false
+        return when (type) {
+            KeyEventType.KeyDown -> {
+                if (!active) {
+                    onHoldStart()
+                }
+                true
+            }
+
+            KeyEventType.KeyUp -> {
+                if (active) {
+                    onHoldEnd()
+                }
+                true
+            }
+
+            else -> false
+        }
+    }
+
+    /**
+     * Releases any keyboard-held action immediately when the control loses focus so active states
+     * never stick across focus transfers or dialog openings.
+     */
+    fun handleFocusChanged(
+        isFocused: Boolean,
+        keyboardHeld: Boolean,
+        onRelease: () -> Unit,
+    ) {
+        if (!isFocused && keyboardHeld) {
+            onRelease()
+        }
+    }
+
+    /**
+     * Builds programmatic button semantics (`Role.Button`, `contentDescription`, `stateDescription`,
+     * and TalkBack/Switch `onClick` fallback) for [ThemedHoldActionButton].
+     */
+    fun buildHoldActionSemantics(
+        contentDescription: String,
+        stateDescription: String,
+        onAccessibleActivate: () -> Unit,
+        clickLabel: String = contentDescription,
+    ): SemanticsPropertyReceiver.() -> Unit = {
+        role = Role.Button
+        this.contentDescription = contentDescription
+        this.stateDescription = stateDescription
+        onClick(label = clickLabel) {
+            onAccessibleActivate()
+            true
+        }
+    }
+
+    /**
+     * Resolves a WCAG 2.2 AA (`>= 3.0:1`) contrast-verified focus indicator color against the
+     * surrounding [surface] (paired with a surface-colored separation halo per WCAG 2.2 G195).
+     */
+    fun resolveFocusIndicatorColor(
+        preferredFocusColor: Color,
+        surface: Color,
+    ): Color = ColorContrast.ensureMinContrast(
+        fg = preferredFocusColor.copy(alpha = 1f),
+        bg = surface.copy(alpha = 1f),
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+}
+
+/**
+ * Shared accessible press-and-hold action button supporting:
+ * 1. Touch press-and-hold (`pointerInput` down -> up/cancel with guaranteed release).
+ * 2. Keyboard and D-pad press-and-hold (`focusable`, `onKeyEvent` on Enter/NumPadEnter/Space/D-pad Center,
+ *    and automatic release on focus loss or composition disposal).
+ * 3. Assistive activation (`semantics(mergeDescendants = true)` with `Role.Button`, `contentDescription`,
+ *    `stateDescription`, and `onClick` fallback for TalkBack and single-switch users).
+ * 4. Contrast-verified visible keyboard focus indicator using [LocalLinkpointLook] and [LocalLinkpointLayout].
+ */
+@Composable
+fun ThemedHoldActionButton(
+    active: Boolean,
+    onHoldStart: () -> Unit,
+    onHoldEnd: () -> Unit,
+    onAccessibleActivate: () -> Unit,
+    contentDescription: String,
+    stateDescription: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape = LocalLinkpointLook.current.chipShape,
+    containerColor: Color = if (active) {
+        LocalLinkpointLook.current.primaryButtonContainer
+    } else {
+        LocalLinkpointLook.current.tonalButtonContainer
+    },
+    contentColor: Color = if (active) {
+        LocalLinkpointLook.current.primaryButtonContent
+    } else {
+        LocalLinkpointLook.current.tonalButtonContent
+    },
+    border: BorderStroke? = null,
+    tonalElevation: Dp = 0.dp,
+    shadowElevation: Dp = 0.dp,
+    pointerInputKey: Any? = Unit,
+    clickLabel: String = contentDescription,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
+
+    var isFocused by remember { mutableStateOf(false) }
+    var keyboardHeld by remember { mutableStateOf(false) }
+    var pointerHeld by remember { mutableStateOf(false) }
+
+    val currentActive by rememberUpdatedState(active)
+    val currentEnabled by rememberUpdatedState(enabled)
+    val currentOnHoldStart by rememberUpdatedState(onHoldStart)
+    val currentOnHoldEnd by rememberUpdatedState(onHoldEnd)
+    val currentOnAccessibleActivate by rememberUpdatedState(onAccessibleActivate)
+
+    DisposableEffect(Unit) {
+        onDispose {
+            if (keyboardHeld || pointerHeld || currentActive) {
+                keyboardHeld = false
+                pointerHeld = false
+                currentOnHoldEnd()
+            }
+        }
+    }
+
+    val focusRingModifier = if (isFocused) {
+        val focusColor = HoldActionAccessibility.resolveFocusIndicatorColor(
+            preferredFocusColor = look.inputFocusedBorder,
+            surface = cs.surface,
+        )
+        Modifier
+            .border(
+                width = (layout.borderWidth + 2.dp).coerceAtLeast(3.dp),
+                color = focusColor,
+                shape = shape,
+            )
+            .padding(2.dp)
+    } else {
+        Modifier
+    }
+
+    Surface(
+        shape = shape,
+        color = containerColor,
+        contentColor = contentColor,
+        border = border,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
+        modifier = modifier
+            .then(focusRingModifier)
+            .defaultMinSize(
+                minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+            )
+            .onFocusChanged { focusState ->
+                isFocused = focusState.isFocused
+                HoldActionAccessibility.handleFocusChanged(
+                    isFocused = focusState.isFocused,
+                    keyboardHeld = keyboardHeld,
+                    onRelease = {
+                        keyboardHeld = false
+                        currentOnHoldEnd()
+                    },
+                )
+            }
+            .focusable(enabled = enabled)
+            .onKeyEvent { event ->
+                if (!currentEnabled) {
+                    false
+                } else {
+                    HoldActionAccessibility.handleHoldKeyEvent(
+                        key = event.key,
+                        type = event.type,
+                        active = keyboardHeld,
+                        onHoldStart = {
+                            keyboardHeld = true
+                            currentOnHoldStart()
+                        },
+                        onHoldEnd = {
+                            keyboardHeld = false
+                            currentOnHoldEnd()
+                        },
+                    )
+                }
+            }
+            .semantics(
+                mergeDescendants = true,
+                properties = HoldActionAccessibility.buildHoldActionSemantics(
+                    contentDescription = contentDescription,
+                    stateDescription = stateDescription,
+                    onAccessibleActivate = {
+                        if (currentEnabled) {
+                            currentOnAccessibleActivate()
+                        }
+                    },
+                    clickLabel = clickLabel,
+                ),
+            )
+            .pointerInput(pointerInputKey) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    if (!currentEnabled) return@awaitEachGesture
+                    pointerHeld = true
+                    currentOnHoldStart()
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            change.consume()
+                            if (!change.pressed) {
+                                break
+                            }
+                        }
+                    } finally {
+                        pointerHeld = false
+                        currentOnHoldEnd()
+                    }
+                }
+            },
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            content = content,
+        )
     }
 }
