@@ -649,6 +649,8 @@ fun WorldChatBar(
     onMessageSent: () -> Unit = {},
     onDismissed: () -> Unit = {},
     compactLayout: Boolean = false,
+    feedExpanded: Boolean? = null,
+    onFeedExpandedChange: ((Boolean) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
@@ -672,7 +674,12 @@ fun WorldChatBar(
 
     var text by rememberSaveable { mutableStateOf("") }
     var range by rememberSaveable { mutableStateOf(LocalChatRange.SAY) }
-    var showFeed by rememberSaveable { mutableStateOf(false) }
+    var internalShowFeed by rememberSaveable { mutableStateOf(false) }
+    val showFeed = feedExpanded ?: internalShowFeed
+    fun setShowFeed(expanded: Boolean) {
+        internalShowFeed = expanded
+        onFeedExpandedChange?.invoke(expanded)
+    }
     var inputFocused by remember { mutableStateOf(false) }
     var commandError by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -872,7 +879,7 @@ fun WorldChatBar(
                 IconButton(
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
-                        showFeed = !showFeed
+                        setShowFeed(!showFeed)
                     },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

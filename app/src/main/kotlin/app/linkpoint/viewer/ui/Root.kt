@@ -536,7 +536,7 @@ private fun Main(
                         if (showFavoritesBar) {
                             FavoritesBar(host = host)
                         }
-                        if (!isZen) {
+                        if (shouldShowRootLovenseConsentBanner(isZen = isZen, destination = currentDestination)) {
                             LovenseConsentBanner(host)
                         }
                         val shellSubViewSelections by host.subViews.activeSubViews.collectAsState()
@@ -748,9 +748,7 @@ private fun Main(
                         onSelectRecentLocation = { host.teleportToHistoryLocation(it) },
                         onClearRecentHistory = { host.clearRecentTeleportLocations() },
                     )
-                    if (!isZen && currentDestination != NavDestination.RADAR &&
-                        currentDestination != NavDestination.FRIENDS
-                    ) {
+                    if (shouldShowRootAutoPilotChip(isZen = isZen, destination = currentDestination)) {
                         AutoPilotFloatingChip(
                             autoPilot = autoPilot,
                             onStop = { session.stopAutoPilot("Auto-Pilot stopped") },
@@ -3793,3 +3791,26 @@ internal fun resolveSubViewKey(
         else -> null
     }
 }
+
+/**
+ * Global outer-shell Lovense consent banner is suppressed on [NavDestination.WORLD] where
+ * [WorldHudBannerQueue] renders a single coordinated top-center banner, while remaining
+ * active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
+ */
+internal fun shouldShowRootLovenseConsentBanner(
+    isZen: Boolean,
+    destination: NavDestination,
+): Boolean = !isZen && destination != NavDestination.WORLD
+
+/**
+ * Global outer-shell Auto-Pilot chip is suppressed on [NavDestination.WORLD] (handled by
+ * [WorldHudBannerQueue]), as well as RADAR and FRIENDS where inline navigation strips exist,
+ * while remaining active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
+ */
+internal fun shouldShowRootAutoPilotChip(
+    isZen: Boolean,
+    destination: NavDestination,
+): Boolean = !isZen &&
+    destination != NavDestination.WORLD &&
+    destination != NavDestination.RADAR &&
+    destination != NavDestination.FRIENDS

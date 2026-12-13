@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.NearbyAvatar
@@ -211,6 +212,8 @@ fun WorldMinimapOverlay(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    canvasSizeOverride: Dp? = null,
+    collapsedToPill: Boolean = false,
     restoreFocusRequester: FocusRequester? = null,
 ) {
     if (!state.visible || !rlvaCanShowMinimap) return
@@ -234,7 +237,52 @@ fun WorldMinimapOverlay(
     }
 
     val widthModifier = if (compact) Modifier.width(168.dp) else Modifier.width(196.dp)
-    val radarCanvasSize = if (compact) HUD_MINIMAP_COMPACT_CANVAS else HUD_MINIMAP_STANDARD_CANVAS
+    val radarCanvasSize = canvasSizeOverride ?: if (compact) HUD_MINIMAP_COMPACT_CANVAS else HUD_MINIMAP_STANDARD_CANVAS
+
+    if (collapsedToPill) {
+        ThemedHudSurface(
+            modifier = modifier
+                .then(widthModifier)
+                .defaultMinSize(minHeight = 48.dp)
+                .semantics { paneTitle = "Mini-Map" }
+                .testTag("world_minimap_overlay"),
+            accentColor = cs.primary,
+            showTopStrip = true,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 10.dp, end = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (rlvaCanShowLocation) {
+                        "${selfPos.x.roundToInt()}, ${selfPos.y.roundToInt()}"
+                    } else {
+                        "Mini-Map"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .linkpointFocusableHeader(headerFocusRequester),
+                )
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("minimap_close_button"),
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = "Close Mini-Map", modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        return
+    }
 
     ThemedHudSurface(
         modifier = modifier
