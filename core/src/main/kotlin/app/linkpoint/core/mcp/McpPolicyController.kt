@@ -80,8 +80,7 @@ class McpPolicyController(
     private val _killSwitchEngaged = MutableStateFlow(false)
     val killSwitchEngaged: StateFlow<Boolean> = _killSwitchEngaged.asStateFlow()
 
-    fun permissionFor(toolName: String): McpToolPermission =
-        permissionsMap[toolName] ?: McpToolPermission.OFF
+    fun permissionFor(toolName: String): McpToolPermission = permissionsMap[toolName] ?: McpToolPermission.OFF
 
     /**
      * Update a tool's permission level. Tools with [McpToolDefinition.requireConfirmationFloor]
@@ -107,11 +106,13 @@ class McpPolicyController(
         for (tool in McpCatalog.TOOLS) {
             val next = when (profile) {
                 McpPermissionProfile.SAFE_DEFAULT -> tool.defaultPermission
+
                 McpPermissionProfile.INTERACTIVE_ASK -> when {
                     tool.category == McpToolCategory.READ_ONLY || tool.name == "stop_movement" -> McpToolPermission.ALLOW
                     tool.requireConfirmationFloor -> McpToolPermission.OFF
                     else -> McpToolPermission.ASK
                 }
+
                 McpPermissionProfile.FULL_APP_TEST -> when {
                     tool.requireConfirmationFloor -> McpToolPermission.ASK
                     else -> McpToolPermission.ALLOW
@@ -136,8 +137,17 @@ class McpPolicyController(
         }
     }
 
-    fun exportPermissions(): Map<String, String> =
-        permissionsMap.mapValues { it.value.name }
+    /** Reset permissions to catalog defaults and apply [saved] overrides (used after settings import/reset). */
+    fun reloadPersistedPermissions(saved: Map<String, String>) {
+        sessionApprovedTools.clear()
+        for (tool in McpCatalog.TOOLS) {
+            permissionsMap[tool.name] = tool.defaultPermission
+        }
+        applyPersistedPermissions(saved)
+        _permissions.value = permissionsMap.toMap()
+    }
+
+    fun exportPermissions(): Map<String, String> = permissionsMap.mapValues { it.value.name }
 
     /** Resolve a live approval card from the 3D HUD or Agent Control Center. */
     fun resolveApproval(requestId: String, choice: McpApprovalChoice): Boolean {
@@ -273,16 +283,19 @@ class McpPolicyController(
                         text = "Approval timed out after ${approvalTimeoutMs / 1000}s; action safely denied.",
                     )
                 }
+
                 McpApprovalChoice.DENY -> {
                     recordAudit(clientName, toolName, summary, McpAuditDecision.DENIED_BY_USER, "User denied")
                     return McpExecutionResult(isError = true, text = "Action denied by user.")
                 }
+
                 McpApprovalChoice.APPROVE_FOR_SESSION -> {
                     if (!def.requireConfirmationFloor) {
                         sessionApprovedTools += toolName
                     }
                     decisionForAudit = McpAuditDecision.APPROVED_SESSION
                 }
+
                 McpApprovalChoice.APPROVE_ONCE -> {
                     decisionForAudit = McpAuditDecision.APPROVED_ONCE
                 }

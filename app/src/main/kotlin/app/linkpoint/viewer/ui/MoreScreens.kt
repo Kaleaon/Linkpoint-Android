@@ -2100,6 +2100,12 @@ internal fun SettingsScreen(
                 )
             }
             storageAndCacheSettingsItems(host)
+            item(key = "settings_backup_restore_reset_panel") {
+                BackupRestoreResetSection(
+                    host = host,
+                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.STORAGE, activeGroup, cs, lp),
+                )
+            }
             item(key = "settings_diagnostics_panel") {
                 ThemedToolPanel(
                     title = "Developer Settings, Diagnostics & Bug Reporting",
