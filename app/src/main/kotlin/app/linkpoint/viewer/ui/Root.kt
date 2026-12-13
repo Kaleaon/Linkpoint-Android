@@ -539,7 +539,6 @@ private fun Main(
                         if (!isZen) {
                             LovenseConsentBanner(host)
                         }
-                        val shellSubViewSelections by host.subViews.activeSubViews.collectAsState()
                         val shellActiveMore by host.activeMoreSubscreen.collectAsState()
                         val shellActiveWorldTool by host.activeWorldToolName.collectAsState()
                         val shellActivePeopleHubTab by host.activePeopleHubTab.collectAsState()
@@ -549,90 +548,11 @@ private fun Main(
                             activeWorldToolName = shellActiveWorldTool,
                             activePeopleHubTab = shellActivePeopleHubTab,
                         )
-                        if (!isZen &&
-                            shellSubViewKey != null &&
-                            shellSubViewKey != ScreenSubViewRegistry.SCREEN_WORLD &&
-                            shellSubViewKey != ScreenSubViewRegistry.SCREEN_BUILD
-                        ) {
-                            val subEntries = remember(shellSubViewKey) { host.subViews.entriesFor(shellSubViewKey) }
-                            if (subEntries.isNotEmpty()) {
-                                val activeSubId = shellSubViewSelections[shellSubViewKey] ?: subEntries.first().id
-                                val chatUnread by session.chatUnreadState.collectAsState()
-                                val unreadNotices by session.unreadNoticeCount.collectAsState()
-                                val unreadLocal = chatUnread.localCount
-                                val unreadImTotal = chatUnread.imTotal
-                                val unreadGroupTotal = chatUnread.groupTotal + unreadNotices
-                                ThemedSegmentedSubViewBar(
-                                    entries = subEntries,
-                                    selectedId = activeSubId,
-                                    onSelect = { selected ->
-                                        host.subViews.select(shellSubViewKey, selected)
-                                        if (shellSubViewKey == ScreenSubViewRegistry.SCREEN_CHAT && selected == "local") {
-                                            session.markLocalChatRead()
-                                        }
-                                    },
-                                    labelProvider = { entry ->
-                                        when (shellSubViewKey) {
-                                            ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
-                                                "local" -> stringResource(R.string.social_chat_local)
-                                                "im" -> stringResource(R.string.social_chat_messages)
-                                                else -> stringResource(R.string.social_chat_groups)
-                                            }
-
-                                            ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
-                                                "outfits" -> stringResource(R.string.settings_outfits_appearance_outfits)
-                                                else -> stringResource(R.string.settings_outfits_appearance_body_shape)
-                                            }
-
-                                            else -> entry.label
-                                        }
-                                    },
-                                    badgeCountProvider = { entry ->
-                                        if (shellSubViewKey == ScreenSubViewRegistry.SCREEN_CHAT) {
-                                            when (entry.id) {
-                                                "local" -> unreadLocal
-                                                "im" -> unreadImTotal
-                                                else -> unreadGroupTotal
-                                            }
-                                        } else {
-                                            0
-                                        }
-                                    },
-                                    badgeTagProvider = { entry ->
-                                        if (shellSubViewKey == ScreenSubViewRegistry.SCREEN_CHAT) {
-                                            when (entry.id) {
-                                                "local" -> "chat_tab_local_badge"
-                                                "im" -> "chat_tab_messages_badge"
-                                                else -> "chat_tab_groups_badge"
-                                            }
-                                        } else {
-                                            null
-                                        }
-                                    },
-                                    testTagProvider = { entry ->
-                                        when (shellSubViewKey) {
-                                            ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
-                                                "local" -> "chat_tab_local"
-                                                "im" -> "chat_tab_messages"
-                                                else -> "chat_tab_groups"
-                                            }
-
-                                            ScreenSubViewRegistry.SCREEN_PEOPLE -> "people_tab_${entry.id}"
-
-                                            ScreenSubViewRegistry.SCREEN_RADAR -> "radar_tab_${entry.id}"
-
-                                            ScreenSubViewRegistry.SCREEN_MAP -> "map_tab_${entry.id}"
-
-                                            ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
-                                                "outfits" -> "outfits_tab_outfits"
-                                                else -> "outfits_tab_appearance"
-                                            }
-
-                                            else -> "subview_tab_${shellSubViewKey.lowercase()}_${entry.id}"
-                                        }
-                                    },
-                                )
-                            }
+                        if (!isZen) {
+                            SubViewBarHost(
+                                host = host,
+                                screenKey = shellSubViewKey,
+                            )
                         }
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                             val availWidth = maxWidth
@@ -2706,7 +2626,7 @@ private fun LcarsSplitFrameShell(
                                 activeWorldToolName = activeWorldToolName,
                                 activePeopleHubTab = activePeopleHubTab,
                             )
-                            val subEntries = if (subViewKey != null) {
+                            val subEntries = if (subViewKey != null && ScreenSubViewRegistry.hasLiveShellConsumer(subViewKey)) {
                                 host.subViews.entriesFor(subViewKey)
                             } else {
                                 emptyList()
@@ -3738,6 +3658,114 @@ fun ScriptDialogCard(host: ViewerHost) {
 }
 
 /**
+ * Shared segmented sub-view bar host used by both the main shell and [AdaptiveSplitCockpitPane].
+ * Only renders when [screenKey] is in [ScreenSubViewRegistry.LIVE_SHELL_SCREENS] so screens with
+ * local tabs or single-list layouts never display inert or duplicate bars.
+ */
+@Composable
+internal fun SubViewBarHost(
+    host: ViewerHost,
+    screenKey: String?,
+    modifier: Modifier = Modifier,
+    hideOnLcars: Boolean = true,
+) {
+    if (screenKey == null || !ScreenSubViewRegistry.hasLiveShellConsumer(screenKey)) return
+    val subEntries = remember(screenKey) { host.subViews.entriesFor(screenKey) }
+    if (subEntries.isEmpty()) return
+
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val activeSubId = subViewSelections[screenKey] ?: subEntries.first().id
+    val isChat = screenKey == ScreenSubViewRegistry.SCREEN_CHAT
+    val unreadLocal: Int
+    val unreadImTotal: Int
+    val unreadGroupTotal: Int
+    if (isChat) {
+        val chatUnread by host.session.chatUnreadState.collectAsState()
+        val unreadNotices by host.session.unreadNoticeCount.collectAsState()
+        unreadLocal = chatUnread.localCount
+        unreadImTotal = chatUnread.imTotal
+        unreadGroupTotal = chatUnread.groupTotal + unreadNotices
+    } else {
+        unreadLocal = 0
+        unreadImTotal = 0
+        unreadGroupTotal = 0
+    }
+
+    ThemedSegmentedSubViewBar(
+        entries = subEntries,
+        selectedId = activeSubId,
+        onSelect = { selected ->
+            host.subViews.select(screenKey, selected)
+            if (isChat && selected == "local") {
+                host.session.markLocalChatRead()
+            }
+        },
+        modifier = modifier,
+        hideOnLcars = hideOnLcars,
+        labelProvider = { entry ->
+            when (screenKey) {
+                ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
+                    "local" -> stringResource(R.string.social_chat_local)
+                    "im" -> stringResource(R.string.social_chat_messages)
+                    else -> stringResource(R.string.social_chat_groups)
+                }
+
+                ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
+                    "outfits" -> stringResource(R.string.settings_outfits_appearance_outfits)
+                    else -> stringResource(R.string.settings_outfits_appearance_body_shape)
+                }
+
+                else -> entry.label
+            }
+        },
+        badgeCountProvider = { entry ->
+            if (isChat) {
+                when (entry.id) {
+                    "local" -> unreadLocal
+                    "im" -> unreadImTotal
+                    else -> unreadGroupTotal
+                }
+            } else {
+                0
+            }
+        },
+        badgeTagProvider = { entry ->
+            if (isChat) {
+                when (entry.id) {
+                    "local" -> "chat_tab_local_badge"
+                    "im" -> "chat_tab_messages_badge"
+                    else -> "chat_tab_groups_badge"
+                }
+            } else {
+                null
+            }
+        },
+        testTagProvider = { entry ->
+            when (screenKey) {
+                ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
+                    "local" -> "chat_tab_local"
+                    "im" -> "chat_tab_messages"
+                    else -> "chat_tab_groups"
+                }
+
+                ScreenSubViewRegistry.SCREEN_PEOPLE -> "people_tab_${entry.id}"
+
+                ScreenSubViewRegistry.SCREEN_RADAR -> "radar_tab_${entry.id}"
+
+                ScreenSubViewRegistry.SCREEN_MAP -> "map_tab_${entry.id}"
+
+                ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
+                    "outfits" -> "outfits_tab_outfits"
+                    else -> "outfits_tab_appearance"
+                }
+
+                else -> "subview_tab_${screenKey.lowercase()}_${entry.id}"
+            }
+        },
+    )
+}
+
+/**
  * Resolves the canonical [ScreenSubViewRegistry] key for the active navigation destination,
  * shared between the LCARS spine rail and the unified shell-hosted [ThemedSegmentedSubViewBar].
  */
@@ -3752,6 +3780,7 @@ internal fun resolveSubViewKey(
     NavDestination.FRIENDS -> when (activePeopleHubTab) {
         PeopleHubTab.NEARBY.name -> ScreenSubViewRegistry.SCREEN_RADAR
         PeopleHubTab.GROUPS.name -> ScreenSubViewRegistry.SCREEN_GROUPS
+        PeopleHubTab.CONTACTS.name -> null
         else -> ScreenSubViewRegistry.SCREEN_PEOPLE
     }
 
