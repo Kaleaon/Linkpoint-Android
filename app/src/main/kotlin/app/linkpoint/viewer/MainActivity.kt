@@ -24,6 +24,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import app.linkpoint.viewer.voice.VoiceCallNotifications
+import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
+import app.linkpoint.viewer.widgets.PresenceWidgetDestination
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.LinkpointApp as Root
@@ -282,6 +284,14 @@ class MainActivity :
             intent.getBooleanExtra(app.linkpoint.viewer.voice.VoiceCallNotifications.EXTRA_OPEN_VOICE_UI, false)
         ) {
             host.openVoiceCallUi()
+            return
+        }
+        PresenceWidgetDeepLink.parseFromIntent(intent)?.let { destination ->
+            PresenceWidgetDeepLink.clearFromIntent(intent)
+            if (destination == PresenceWidgetDestination.PEOPLE) {
+                host.peopleHubTab.value = app.linkpoint.viewer.ui.PeopleHubTab.FRIENDS
+            }
+            host.requestAppNavigation(tab = destination.tabName)
             return
         }
         NotificationDeepLink.parseFromIntent(intent)?.let { deepLink ->
