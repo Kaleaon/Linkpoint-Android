@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -50,7 +48,6 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -68,12 +65,15 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
+import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.cos
@@ -215,6 +215,7 @@ fun WorldMinimapOverlay(
     if (!state.visible || !rlvaCanShowMinimap) return
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
     val headerFocusRequester = remember { FocusRequester() }
     NonModalPanelFocusEffect(
         panelFocusRequester = headerFocusRequester,
@@ -254,10 +255,7 @@ fun WorldMinimapOverlay(
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
-                    modifier = Modifier
-                        .focusRequester(headerFocusRequester)
-                        .focusable()
-                        .semantics { heading() },
+                    modifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
                 )
                 IconButton(
                     onClick = onClose,
@@ -292,7 +290,7 @@ fun WorldMinimapOverlay(
                 modifier = Modifier
                     .size(160.dp)
                     .align(Alignment.CenterHorizontally)
-                    .focusable()
+                    .linkpointFocusable(shape = look.tileShape)
                     .onKeyEvent { event ->
                         MinimapAccessibility.handleMinimapKeyEvent(
                             key = event.key,
