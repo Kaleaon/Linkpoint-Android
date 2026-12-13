@@ -64,7 +64,7 @@ class AppearanceBakingPipelineTest {
 
     private class BakingFakeSim(
         private val onCachedTexture: ((BakingFakeSim, Int, List<Pair<Int, UUID>>) -> Unit)? = null,
-        private val onAssetUploadRequest: ((BakingFakeSim, UUID, Int, ByteArray) -> Unit)? = null,
+        private val onAssetUpload: ((BakingFakeSim, UUID, ByteArray) -> Unit)? = null,
     ) : AutoCloseable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
         val agent: UUID = UUID.randomUUID()
@@ -174,7 +174,15 @@ class AppearanceBakingPipelineTest {
                         r.bool() // tempfile
                         r.bool() // storeLocal
                         val inlineData = r.bin2()
-                        onAssetUploadRequest?.invoke(this, txId, assetType, inlineData)
+                        val derivedAssetId = UdpAssetUploader.deriveAssetId(txId, Messages.NULL_UUID)
+                        onAssetUpload?.invoke(this, derivedAssetId, inlineData)
+                        send(
+                            Outgoing(
+                                Msg.AssetUploadComplete,
+                                WireWriter().uuid(derivedAssetId).u8(assetType).bool(true).toByteArray(),
+                                true,
+                            ),
+                        )
                     }
 
                     Msg.LogoutRequest -> {
@@ -1127,17 +1135,9 @@ class AppearanceBakingPipelineTest {
                 }
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
-            onAssetUploadRequest = { sim, txId, assetType, inlineData ->
-                val derivedAssetId = UdpAssetUploader.deriveAssetId(txId, Messages.NULL_UUID)
-                latestSavedWearableBytes.set(inlineData.copyOf())
-                uploadedShirtAssetId.set(derivedAssetId)
-                sim.inject(
-                    Outgoing(
-                        Msg.AssetUploadComplete,
-                        WireWriter().uuid(derivedAssetId).u8(assetType).bool(true).toByteArray(),
-                        true,
-                    ),
-                )
+            onAssetUpload = { _, assetId, payload ->
+                latestSavedWearableBytes.set(payload.copyOf())
+                uploadedShirtAssetId.set(assetId)
             },
         ).use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -1203,7 +1203,7 @@ class AppearanceBakingPipelineTest {
                 )
                 val beforeSavePackets = sim.appearancePackets.size
                 val savedAsset = session.saveWearableInPlace(WearableType.SHIRT, editedShirt)
-                assertNotNull("Expected UDP AssetUploadRequest to assign a wearable asset ID", uploadedShirtAssetId.get())
+                assertNotNull("Expected UDP AssetUploadRequest for edited wearable", uploadedShirtAssetId.get())
                 assertEquals(uploadedShirtAssetId.get(), savedAsset)
 
                 assertTrue("Expected legacy bake upload for edited shirt", uploadedBakedIds.contains(freshUpperBakeId))
