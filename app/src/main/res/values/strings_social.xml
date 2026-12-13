@@ -396,4 +396,8 @@
     <string name="radar_object_focus">Focus</string>
     <string name="radar_object_beacon">Track</string>
     <string name="radar_object_unnamed">Unnamed Object</string>
+    <string name="social_alt_switch_biometric_title">Unlock Saved Account</string>
+    <string name="social_alt_switch_biometric_subtitle">Verify your identity to sign in as %1$s</string>
+    <string name="social_alt_switch_biometric_cancelled">Biometric unlock cancelled. Account switch aborted.</string>
+    <string name="social_alt_switch_biometric_failed">Biometric unlock failed: %1$s</string>
 </resources>
