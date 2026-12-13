@@ -2775,7 +2775,7 @@ object TaskInventoryParser {
                         "inv_type" -> invType = value.toIntOrNull() ?: (invTypeMap[value.lowercase()] ?: -1)
                         "flags" -> flags = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "owner_mask" -> ownerMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
-                        "next_mask" -> nextMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
+                        "next_owner_mask", "next_mask" -> nextMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                     }
                 }
             }

@@ -309,7 +309,11 @@
     <string name="social_info_filter_all">All</string>
     <string name="social_info_include_trash">Include Trash</string>
     <string name="social_info_no_matching_destination_folders">No matching destination folders.</string>
+    <string name="social_info_take_box">Take Box</string>
     <string name="social_info_delete_box">Delete Box</string>
+    <string name="social_info_delete_box_confirm_title">Delete in-world box?</string>
+    <string name="social_info_delete_box_confirm_message">Delete \"%1$s\" from the region? Delivery of its copied items was not confirmed. You can choose Take Box instead to return it safely to Inventory.</string>
+    <string name="social_info_delete_box_confirm_no_copy_message">Warning: \"%1$s\" contains no-copy items whose delivery was not confirmed. Deleting this box may permanently lose those items. Choose Take Box to return it safely to Inventory.</string>
     <string name="social_info_open_theme_layout_studio">Open Theme &amp; Layout Studio</string>
     <string name="social_chat_lure_from">From %1$s</string>
     <string name="social_info_search_loaded_folders_items">Search loaded folders &amp; items…</string>

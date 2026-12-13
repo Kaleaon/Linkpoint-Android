@@ -501,7 +501,12 @@ sealed class UnpackProgressState {
     data object Idle : UnpackProgressState()
     data class Working(val itemName: String, val stepLabel: String) : UnpackProgressState()
     data class Done(val itemName: String, val summary: String) : UnpackProgressState()
-    data class Unconfirmed(val itemName: String, val reason: String, val boxLocalId: Long) : UnpackProgressState()
+    data class Unconfirmed(
+        val itemName: String,
+        val reason: String,
+        val boxLocalId: Long,
+        val hasNoCopyContents: Boolean = false,
+    ) : UnpackProgressState()
     data class Error(val itemName: String, val reason: String) : UnpackProgressState()
 }
 
@@ -4638,7 +4643,15 @@ class ViewerHost(
         unpackProgress.value = UnpackProgressState.Idle
     }
 
-    /** Manual cleanup invoked only when the resident explicitly taps the banner button. */
+    /** Manual safe recovery invoked when the resident taps Take Box on the unconfirmed banner. */
+    fun takeUnpackedBox(localId: Long) {
+        if (session.state.value == ConnectionState.CONNECTED) {
+            val _ = runCatching { session.takeObject(localId) }
+        }
+        unpackProgress.value = UnpackProgressState.Idle
+    }
+
+    /** Manual cleanup invoked only when the resident explicitly confirms box deletion. */
     fun deleteUnpackedBox(localId: Long) {
         if (session.state.value == ConnectionState.CONNECTED) {
             val _ = runCatching { session.deleteObject(localId) }
@@ -4667,26 +4680,32 @@ class ViewerHost(
                 val rezTarget = session.rezInventoryItem(item)
 
                 var rezzedObj: SimObject? = null
-                repeat(16) {
+                val inspectedLocalIds = HashSet<Long>()
+                for (attempt in 0 until 16) {
                     delay(300L)
                     val candidates = session.scene.snapshot().filter { obj ->
                         obj.localId !in beforeLocalIds && !obj.isAvatar && obj.parentId == 0L
                     }
                     if (selfId != null) {
                         for (obj in candidates) {
-                            if (obj.ownerId == selfId && obj.fullId != null && !session.objectProperties.value.containsKey(obj.fullId)) {
+                            val ownerMatchesOrUnknown = obj.ownerId == null || obj.ownerId == selfId
+                            val needsProps = obj.fullId == null || !session.objectProperties.value.containsKey(obj.fullId)
+                            if (ownerMatchesOrUnknown && needsProps && inspectedLocalIds.add(obj.localId)) {
                                 val _ = runCatching { session.inspectObject(obj.localId) }
                             }
                         }
                     }
-                    rezzedObj = selectRezzedBoxCandidate(
+                    val matched = selectRezzedBoxCandidate(
                         candidates = candidates,
                         selfId = selfId,
                         boxName = boxName,
                         objectProperties = session.objectProperties.value,
                         rezTarget = rezTarget,
                     )
-                    if (rezzedObj != null) return@repeat
+                    if (matched != null) {
+                        rezzedObj = matched
+                        break
+                    }
                 }
 
                 val targetObj = rezzedObj
@@ -4705,25 +4724,25 @@ class ViewerHost(
                 val objId = targetObj.fullId
                 var contents: List<TaskInventoryItem>? = null
                 var loadFailure: String? = null
-                repeat(20) {
+                for (attempt in 0 until 20) {
                     delay(350L)
                     if (objId != null) {
                         when (val st = session.taskInventoryStates.value[objId]) {
                             is TaskInventoryLoadState.Loaded -> {
                                 contents = st.items
-                                return@repeat
+                                break
                             }
 
                             is TaskInventoryLoadState.Failed -> {
                                 loadFailure = st.reason
-                                return@repeat
+                                break
                             }
 
                             TaskInventoryLoadState.Loading, null -> {
                                 val fetched = session.taskInventories.value[objId]
                                 if (!fetched.isNullOrEmpty()) {
                                     contents = fetched
-                                    return@repeat
+                                    break
                                 }
                             }
                         }
@@ -4788,7 +4807,7 @@ class ViewerHost(
 
                     unpackProgress.value = UnpackProgressState.Working(boxName, "Verifying copied items in Inventory…")
                     var verified = false
-                    repeat(6) {
+                    for (attempt in 0 until 6) {
                         delay(500L)
                         runCatching { session.fetchInventoryFolder(destFolderId) }.onFailure { err ->
                             if (err is kotlinx.coroutines.CancellationException) throw err
@@ -4796,7 +4815,7 @@ class ViewerHost(
                         val newItems = session.inventory.value.items[destFolderId].orEmpty().count { it.id !in existingItemIds }
                         if (newItems > 0 || deliveredCounter.get() > 0) {
                             verified = true
-                            return@repeat
+                            break
                         }
                     }
                     if (verified) {
@@ -4807,10 +4826,12 @@ class ViewerHost(
                             "Copied $copied item${if (copied == 1) "" else "s"} into \"$boxName\" and returned the box to Inventory.",
                         )
                     } else {
+                        val hasNoCopyContents = resolvedContents.any { (it.ownerMask and InventoryItem.PERM_COPY) == 0L }
                         unpackProgress.value = UnpackProgressState.Unconfirmed(
                             itemName = boxName,
                             reason = "Copied items have not appeared in \"$boxName\" yet, so the box stayed in-world.",
                             boxLocalId = targetObj.localId,
+                            hasNoCopyContents = hasNoCopyContents,
                         )
                     }
                 } finally {
@@ -4855,25 +4876,25 @@ class ViewerHost(
                 if (resolvedContents == null) {
                     session.requestTaskInventory(obj.localId)
                     var loadFailure: String? = null
-                    repeat(20) {
+                    for (attempt in 0 until 20) {
                         delay(350L)
                         if (objId != null) {
                             when (val st = session.taskInventoryStates.value[objId]) {
                                 is TaskInventoryLoadState.Loaded -> {
                                     resolvedContents = st.items
-                                    return@repeat
+                                    break
                                 }
 
                                 is TaskInventoryLoadState.Failed -> {
                                     loadFailure = st.reason
-                                    return@repeat
+                                    break
                                 }
 
                                 TaskInventoryLoadState.Loading, null -> {
                                     val fetched = session.taskInventories.value[objId]
                                     if (!fetched.isNullOrEmpty()) {
                                         resolvedContents = fetched
-                                        return@repeat
+                                        break
                                     }
                                 }
                             }
@@ -4904,9 +4925,7 @@ class ViewerHost(
                     boxName,
                     "Copying ${contents.size} item${if (contents.size == 1) "" else "s"} to Inventory…",
                 )
-                val parentId = session.inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id
-                    ?: session.inventory.value.rootId
-                    ?: UUID(0, 0)
+                val parentId = session.receivedItemsOrObjectsFolderId()
                 val destFolderId = runCatching {
                     session.createInventoryFolderAsync(parentId, boxName)
                 }.getOrElse { err ->
@@ -4917,12 +4936,12 @@ class ViewerHost(
                     session.copyTaskInventoryToFolder(obj.localId, destFolderId, entry.itemId)
                     delay(60L)
                 }
-                repeat(4) {
+                for (attempt in 0 until 4) {
                     delay(400L)
                     runCatching { session.fetchInventoryFolder(destFolderId) }.onFailure { err ->
                         if (err is kotlinx.coroutines.CancellationException) throw err
                     }
-                    if (session.inventory.value.items[destFolderId].orEmpty().isNotEmpty()) return@repeat
+                    if (session.inventory.value.items[destFolderId].orEmpty().isNotEmpty()) break
                 }
                 if (alsoWear) {
                     runCatching { session.wearFolderOutfitItems(destFolderId) }.onFailure { err ->
