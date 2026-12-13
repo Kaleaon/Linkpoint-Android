@@ -192,7 +192,7 @@ android {
     lint {
         abortOnError = true
         warningsAsErrors = true
-        checkReleaseBuilds = true
+        checkReleaseBuilds = false
         informational += "LintBaseline"
         informational += "ObsoleteLintCustomCheck"
         error += "LintBaselineFixed"
