@@ -386,7 +386,11 @@ fun AlertToastHost(
                     Modifier
                         .fillMaxWidth()
                         .alertToastLiveRegion(item)
-                        .clickable(onClick = { host.dismissAlertToast(item.id) })
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(R.string.shell_notification_center_dismiss),
+                            onClick = { host.dismissAlertToast(item.id) },
+                        )
                         .testTag("alert_toast_card_${item.id}")
                 },
             ) {
@@ -823,6 +827,8 @@ fun NotificationCenterDrawer(
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.shell_notification_center_dismiss),
                     onClick = onDismiss,
                 )
                 .testTag("notification_center_scrim"),
@@ -1106,7 +1112,7 @@ private fun NotificationCard(
             .clip(MaterialTheme.shapes.medium)
             .then(
                 if (isUnread) {
-                    Modifier.clickable { host.session.markNotificationRead(item.id) }
+                    Modifier.clickable(role = Role.Button) { host.session.markNotificationRead(item.id) }
                 } else {
                     Modifier
                 },
