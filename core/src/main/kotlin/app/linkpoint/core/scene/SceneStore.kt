@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.exp
 
 /**
@@ -106,6 +107,7 @@ class SceneStore(
     private val dirtyMediaLocalIds = ConcurrentHashMap.newKeySet<Long>()
     private val dirtyWaterLocalIds = ConcurrentHashMap.newKeySet<Long>()
     private val killedFullIds = ConcurrentHashMap.newKeySet<java.util.UUID>()
+    private val attachmentLifecycleEvents = ConcurrentLinkedQueue<AttachmentLifecycleEvent>()
     private val motionStates = ConcurrentHashMap<Long, MotionState>()
     private val activeMovingIds = ConcurrentHashMap.newKeySet<Long>()
     private val motionQueues = Array(MotionConsumer.entries.size) { BoundedMotionQueue(MAX_DIRTY_MOTION_IDS) }
@@ -260,6 +262,32 @@ class SceneStore(
         return out
     }
 
+    /**
+     * Drain simulator-driven attachment lifecycle events (attached roots gaining/updating `attachItemId`
+     * and killed attachments carrying `attachItemId` and `fullId`) belonging to [ownerLocalId].
+     *
+     * When [ownerLocalId] is null (own avatar not yet received), events remain buffered (bounded)
+     * until the own avatar arrives; once [ownerLocalId] is known, events for other avatars are discarded.
+     */
+    fun drainAttachmentLifecycleEvents(ownerLocalId: Long?): List<AttachmentLifecycleEvent> {
+        if (ownerLocalId == null || attachmentLifecycleEvents.isEmpty()) return emptyList()
+        val out = ArrayList<AttachmentLifecycleEvent>()
+        while (true) {
+            val ev = attachmentLifecycleEvents.poll() ?: break
+            if (ev.parentId == ownerLocalId) {
+                out += ev
+            }
+        }
+        return out
+    }
+
+    private fun enqueueAttachmentLifecycleEvent(event: AttachmentLifecycleEvent) {
+        if (attachmentLifecycleEvents.size >= MAX_ATTACHMENT_LIFECYCLE_EVENTS) {
+            attachmentLifecycleEvents.poll()
+        }
+        attachmentLifecycleEvents.add(event)
+    }
+
     /** Drain bounded moved `localId`s for [consumer] since the last drain. */
     fun drainMotionDirty(consumer: MotionConsumer): MotionDirtyBatch = motionQueues[consumer.ordinal].drain()
 
@@ -318,6 +346,7 @@ class SceneStore(
         dirtyMediaLocalIds.clear()
         dirtyWaterLocalIds.clear()
         killedFullIds.clear()
+        attachmentLifecycleEvents.clear()
         motionStates.clear()
         activeMovingIds.clear()
         for (q in motionQueues) q.clear()
@@ -577,6 +606,46 @@ class SceneStore(
                     recordMotionState(prev, incoming, now)
                     onObjectReplaced(prev, incoming)
                     recordMediaAndWaterDirty(prev, incoming)
+                    val prevAttachItemId = prev?.attachItemId
+                    if (
+                        prev != null &&
+                        prevAttachItemId != null &&
+                        prev.parentId != 0L &&
+                        prev.attachmentPoint > 0 &&
+                        (incoming.attachItemId != prevAttachItemId || incoming.parentId != prev.parentId)
+                    ) {
+                        enqueueAttachmentLifecycleEvent(
+                            AttachmentLifecycleEvent.Detached(
+                                localId = prev.localId,
+                                fullId = prev.fullId,
+                                parentId = prev.parentId,
+                                attachmentPoint = prev.attachmentPoint,
+                                attachItemId = prevAttachItemId,
+                            ),
+                        )
+                    }
+                    val incomingAttachItemId = incoming.attachItemId
+                    if (
+                        incomingAttachItemId != null &&
+                        incoming.parentId != 0L &&
+                        incoming.attachmentPoint > 0 &&
+                        (
+                            prev == null ||
+                                prev.attachItemId != incomingAttachItemId ||
+                                prev.parentId != incoming.parentId ||
+                                prev.attachmentPoint != incoming.attachmentPoint
+                            )
+                    ) {
+                        enqueueAttachmentLifecycleEvent(
+                            AttachmentLifecycleEvent.Attached(
+                                localId = incoming.localId,
+                                fullId = incoming.fullId,
+                                parentId = incoming.parentId,
+                                attachmentPoint = incoming.attachmentPoint,
+                                attachItemId = incomingAttachItemId,
+                            ),
+                        )
+                    }
                     if (incoming.isAvatar && incoming.fullId != null && incoming.textures != null && existingAuthState == null) {
                         val id = incoming.fullId
                         val te = incoming.textures
@@ -670,6 +739,18 @@ class SceneStore(
                         dirtyMediaLocalIds.remove(removed.localId)
                         dirtyWaterLocalIds.remove(removed.localId)
                         removed.fullId?.let { killedFullIds.add(it) }
+                        val removedAttachItemId = removed.attachItemId
+                        if (removedAttachItemId != null && removed.parentId != 0L && removed.attachmentPoint > 0) {
+                            enqueueAttachmentLifecycleEvent(
+                                AttachmentLifecycleEvent.Detached(
+                                    localId = removed.localId,
+                                    fullId = removed.fullId,
+                                    parentId = removed.parentId,
+                                    attachmentPoint = removed.attachmentPoint,
+                                    attachItemId = removedAttachItemId,
+                                ),
+                            )
+                        }
                         if (removed.isAvatar && removed.fullId != null) {
                             if (avatarStates.remove(removed.fullId) != null) {
                                 appearanceChanged = true
@@ -1124,8 +1205,34 @@ class SceneStore(
         }
     }
 
+    /** Simulator-driven attachment lifecycle event emitted by [SceneStore.process]. */
+    sealed interface AttachmentLifecycleEvent {
+        val localId: Long
+        val fullId: java.util.UUID?
+        val parentId: Long
+        val attachmentPoint: Int
+        val attachItemId: java.util.UUID
+
+        data class Attached(
+            override val localId: Long,
+            override val fullId: java.util.UUID?,
+            override val parentId: Long,
+            override val attachmentPoint: Int,
+            override val attachItemId: java.util.UUID,
+        ) : AttachmentLifecycleEvent
+
+        data class Detached(
+            override val localId: Long,
+            override val fullId: java.util.UUID?,
+            override val parentId: Long,
+            override val attachmentPoint: Int,
+            override val attachItemId: java.util.UUID,
+        ) : AttachmentLifecycleEvent
+    }
+
     companion object {
         const val MAX_DIRTY_MOTION_IDS = 2_048
+        private const val MAX_ATTACHMENT_LIFECYCLE_EVENTS = 512
         const val MAX_EXTRAPOLATION_SECONDS = 0.5f
         const val ERROR_DECAY_TAU_SECONDS = 0.10f
         const val ERROR_SETTLE_SECONDS = 0.8f
