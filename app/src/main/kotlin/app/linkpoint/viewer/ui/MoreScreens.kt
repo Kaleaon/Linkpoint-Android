@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -1376,6 +1377,21 @@ internal fun SettingsScreen(
 
     val listGap = SettingsThemeStyle.listSpacing(activeLayout)
     val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
+    val settingsListState = rememberLazyListState()
+    val pendingScrollTargetKey by host.openSettingsTargetKey.collectAsState()
+    LaunchedEffect(pendingScrollTargetKey) {
+        val targetKey = pendingScrollTargetKey ?: return@LaunchedEffect
+        val targetIndex =
+            when (targetKey) {
+                SETTINGS_NOTIFICATIONS_PANEL_KEY -> 3
+                SETTINGS_CONNECTION_PANEL_KEY -> 4
+                else -> -1
+            }
+        if (targetIndex >= 0) {
+            settingsListState.animateScrollToItem(targetIndex)
+        }
+        host.openSettingsTargetKey.value = null
+    }
 
     Box(
         modifier =
@@ -1386,6 +1402,7 @@ internal fun SettingsScreen(
         contentAlignment = Alignment.TopCenter,
     ) {
         LazyColumn(
+            state = settingsListState,
             modifier =
             Modifier
                 .fillMaxSize()
@@ -1454,6 +1471,18 @@ internal fun SettingsScreen(
                         )
                     }
                 }
+            }
+            item(key = SETTINGS_NOTIFICATIONS_PANEL_KEY) {
+                NotificationsSettingsPanel(
+                    host = host,
+                    presetGroup = activeGroup,
+                )
+            }
+            item(key = SETTINGS_CONNECTION_PANEL_KEY) {
+                ConnectionSettingsPanel(
+                    host = host,
+                    presetGroup = activeGroup,
+                )
             }
             item(key = "settings_graphics_panel") {
                 GraphicsSettingsPanel(

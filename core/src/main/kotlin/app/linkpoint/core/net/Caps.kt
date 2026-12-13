@@ -113,6 +113,7 @@ object Caps {
         seedUrl: String,
         names: List<String> = WANTED,
         endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+        maxResponseBytes: Int = MAX_SEED_RESPONSE_BYTES,
     ): SeedResult {
         endpointPolicy.validateUrl(seedUrl, allowUnresolvedHost = true)
         val r = http.post(
@@ -121,7 +122,7 @@ object Caps {
             "application/llsd+xml",
             mapOf("Accept" to "application/llsd+xml"),
             30_000,
-            maxResponseBytes = MAX_SEED_RESPONSE_BYTES,
+            maxResponseBytes = maxResponseBytes,
         )
         if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "Seed capability")
         if (!r.ok) throw HttpStatusException(r.status, "Seed capability answered HTTP ${r.status}")
@@ -138,7 +139,8 @@ object Caps {
         seedUrl: String,
         names: List<String> = WANTED,
         endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
-    ): Map<String, String> = fetchWithFeatures(http, seedUrl, names, endpointPolicy).caps
+        maxResponseBytes: Int = MAX_SEED_RESPONSE_BYTES,
+    ): Map<String, String> = fetchWithFeatures(http, seedUrl, names, endpointPolicy, maxResponseBytes).caps
 }
 
 class SimEvent(val message: String, val body: Map<String, Any?>)
@@ -158,6 +160,7 @@ class EventQueue(
     private val initialAck: Int? = null,
     private val onAckUpdated: (Int) -> Unit = {},
     private val pollTimeoutMs: Int = 45_000,
+    private val maxResponseBytes: Int = Caps.MAX_EVENT_QUEUE_RESPONSE_BYTES,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000L },
     private val minHeldPollMs: Long = DEFAULT_MIN_HELD_POLL_MS,
 ) {
@@ -200,7 +203,7 @@ class EventQueue(
                     "application/llsd+xml",
                     mapOf("Accept" to "application/llsd+xml"),
                     pollTimeoutMs,
-                    maxResponseBytes = Caps.MAX_EVENT_QUEUE_RESPONSE_BYTES,
+                    maxResponseBytes = maxResponseBytes,
                 )
                 val elapsedMs = (clock() - pollStartedAt).coerceAtLeast(0L)
                 onStatus(r.status)

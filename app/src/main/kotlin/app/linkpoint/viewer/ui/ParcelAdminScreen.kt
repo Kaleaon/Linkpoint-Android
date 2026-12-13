@@ -670,7 +670,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 Column(
                                     Modifier
                                         .weight(1f)
-                                        .clickable {
+                                        .clickable(role = Role.Button) {
                                             selectedResident = suggestion
                                             residentSearchError = null
                                             addUuidError = null

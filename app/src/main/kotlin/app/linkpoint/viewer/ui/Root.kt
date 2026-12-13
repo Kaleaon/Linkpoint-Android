@@ -967,6 +967,12 @@ private fun Main(
             NotificationCenterDrawer(
                 host = host,
                 onDismiss = host::closeNotificationDrawer,
+                onOpenNotificationSettings = {
+                    host.closeNotificationDrawer()
+                    host.openSettingsTargetKey.value = SETTINGS_NOTIFICATIONS_PANEL_KEY
+                    host.openSettingsRequested.value = true
+                    destination = NavDestination.MORE
+                },
             )
         }
         val showPlacesDrawer by host.placesDrawerOpen.collectAsState()
