@@ -546,15 +546,17 @@ object AccessibleControlsDefaults {
         )
     }
 
-    fun formatChatSenderHeader(entry: ChatEntry): String {
-        val prefix = chatAuthorshipPrefix(entry)
-        val sender = entry.fromName.trim()
+    fun formatChatSenderHeader(fromName: String, outgoing: Boolean): String {
+        val prefix = if (outgoing) "You" else "Incoming"
+        val sender = fromName.trim()
         return if (sender.isEmpty() || sender.equals(prefix, ignoreCase = true)) {
             prefix
         } else {
             "$prefix · $sender"
         }
     }
+
+    fun formatChatSenderHeader(entry: ChatEntry): String = formatChatSenderHeader(fromName = entry.fromName, outgoing = entry.outgoing)
 
     fun formatChatBodyText(entry: ChatEntry): String = when {
         entry.kind == ChatKind.LOCAL && entry.chatType == 0 -> "(whispers) ${entry.text}"
