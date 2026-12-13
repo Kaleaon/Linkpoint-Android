@@ -46,7 +46,9 @@ class StackedWearablesTest {
         val sock = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
         val port: Int get() = sock.localPort
         val agent: UUID = UUID.randomUUID()
+
         @Volatile private var clientAddr: SocketAddress? = null
+
         @Volatile private var running = true
         private var seq = 0
 
@@ -87,12 +89,14 @@ class StackedWearablesTest {
                             zero = true,
                         )
                     }
+
                     Msg.AgentWearablesUpdate -> {
                         val parsed = Messages.parse(pkt.messageId, pkt.body)
                         if (parsed is Incoming.AgentWearablesUpdate) {
                             wearablesUpdates += parsed
                         }
                     }
+
                     Msg.AgentIsNowWearing -> {
                         val r = WireReader(pkt.body)
                         r.uuid()
@@ -106,6 +110,7 @@ class StackedWearablesTest {
                         }
                         nowWearing += entries
                     }
+
                     Msg.LinkInventoryItem -> {
                         val r = WireReader(pkt.body)
                         r.uuid()
@@ -155,6 +160,7 @@ class StackedWearablesTest {
                             ),
                         )
                     }
+
                     Msg.RemoveInventoryItem -> {
                         val r = WireReader(pkt.body)
                         r.uuid()
@@ -162,6 +168,7 @@ class StackedWearablesTest {
                         val count = r.u8()
                         repeat(count) { removedItems += r.uuid() }
                     }
+
                     Msg.LogoutRequest -> {
                         send(
                             Outgoing(
@@ -171,10 +178,14 @@ class StackedWearablesTest {
                             ),
                         )
                     }
+
                     else -> Unit
                 }
             }
-        }, "stacked-wearables-fake-sim").apply { isDaemon = true; start() }
+        }, "stacked-wearables-fake-sim").apply {
+            isDaemon = true
+            start()
+        }
 
         fun inject(outgoing: Outgoing) = send(outgoing)
 
@@ -194,8 +205,7 @@ class StackedWearablesTest {
     }
 
     private fun noopHttp(): Http = object : Http {
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-            HttpResponse(404, ByteArray(0))
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
         override suspend fun post(
             url: String,
@@ -246,17 +256,16 @@ class StackedWearablesTest {
         flow.value = flow.value.copy(items = items, loaded = items.keys)
     }
 
-    private fun clothingItem(parentId: UUID, name: String, type: WearableType): InventoryItem =
-        InventoryItem(
-            id = UUID.randomUUID(),
-            parentId = parentId,
-            name = name,
-            assetType = if (type.isBodyPart) 13 else 5,
-            invType = 18,
-            description = "",
-            assetId = UUID.randomUUID(),
-            flags = type.code,
-        )
+    private fun clothingItem(parentId: UUID, name: String, type: WearableType): InventoryItem = InventoryItem(
+        id = UUID.randomUUID(),
+        parentId = parentId,
+        name = name,
+        assetType = if (type.isBodyPart) 13 else 5,
+        invType = 18,
+        description = "",
+        assetId = UUID.randomUUID(),
+        flags = type.code,
+    )
 
     private suspend fun waitUntil(timeoutMs: Long = 3_000L, cond: () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMs
@@ -340,7 +349,8 @@ class StackedWearablesTest {
 
                 waitUntil {
                     sim.nowWearing.size >= 5 &&
-                        sim.linkedItems.count { it.first == cofId } == 4
+                        sim.linkedItems.count { it.first == cofId } == 4 &&
+                        session.inventory.value.items[cofId].orEmpty().size == 4
                 }
 
                 // Client must never send server-only AgentWearablesUpdate; AgentIsNowWearing must contain all 4 items sorted by WearableType.code (ALPHA=13, TATTOO=14)

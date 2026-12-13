@@ -138,6 +138,9 @@ data class ResolvedLook(
     val checkboxShape: Shape,
     val radioShape: Shape,
     val sliderTrackStyle: SliderTrackStyle,
+    // Focus indicator tokens (WCAG 2.2 SC 2.4.7 / SC 1.4.11 / Techniques G195 & C40)
+    val focusRingColor: Color,
+    val focusRingHaloColor: Color,
     // Profile, login, and preview card chrome tokens
     val avatarClipShape: Shape,
     val loginHeaderStyle: LoginHeaderStyle,
@@ -809,6 +812,13 @@ object LookResolver {
             cardSurface,
             ColorContrast.WCAG_AA_CHROME,
         )
+        // Focus indicator tokens (WCAG 2.2 SC 2.4.7 / SC 1.4.11 / Techniques G195 & C40)
+        val (focusRingColor, focusRingHaloColor) = resolveFocusRingPair(
+            preferred = colorScheme.primary,
+            cardSurface = cardSurface,
+            panelSurface = panelSurface,
+            headerBackground = headerBg,
+        )
 
         return ResolvedLook(
             look = look,
@@ -870,6 +880,8 @@ object LookResolver {
             checkboxShape = checkboxShapeFor(layout),
             radioShape = radioShapeFor(layout),
             sliderTrackStyle = sliderTrackStyleFor(layout),
+            focusRingColor = focusRingColor,
+            focusRingHaloColor = focusRingHaloColor,
             avatarClipShape = avatarClipShapeFor(layout),
             loginHeaderStyle = loginHeaderStyleFor(layout),
             previewCardChrome = previewCardChromeFor(layout),
@@ -878,6 +890,40 @@ object LookResolver {
             uppercaseLabels = layout.uppercaseHeaders,
             measure = look.measure,
         )
+    }
+
+    /**
+     * Resolves a WCAG 2.2 Technique G195 / C40 two-color focus indicator pair
+     * (`focusRingColor`, `focusRingHaloColor`) such that:
+     * 1. `focusRingColor` meets `>= 3.0:1` ([ColorContrast.WCAG_AA_CHROME]) against [cardSurface]
+     *    (and against [panelSurface] and [headerBackground] whenever a single color can satisfy all three).
+     * 2. `focusRingHaloColor` meets `>= 3.0:1` against `focusRingColor`.
+     * 3. For every surface in `[cardSurface, panelSurface, headerBackground]`, the two-color
+     *    indicator guarantees `max(contrast(ring, bg), contrast(halo, bg)) >= 3.0:1`.
+     */
+    private fun resolveFocusRingPair(
+        preferred: Color,
+        cardSurface: Color,
+        panelSurface: Color,
+        headerBackground: Color,
+    ): Pair<Color, Color> {
+        val minRatio = ColorContrast.WCAG_AA_CHROME
+        val surfaces = listOf(cardSurface, panelSurface, headerBackground).map { it.copy(alpha = 1f) }
+        val allSatisfied = ColorContrast.ensureMinContrastAgainstAll(preferred, surfaces, minRatio)
+        val ring = if (surfaces.all { ColorContrast.contrastRatio(allSatisfied, it) >= minRatio }) {
+            allSatisfied
+        } else {
+            // When surfaces span dark + accent/light extremes (e.g. LCARS or Win95 sweep headers),
+            // anchor the primary ring on cardSurface with >= 4.5:1 contrast so it stays vibrant
+            // and the contrasting halo guarantees >= 3.0:1 visibility against every surface (C40).
+            ColorContrast.ensureMinContrast(preferred, cardSurface, ColorContrast.WCAG_AA_TEXT)
+        }
+        val halo = ColorContrast.ensureMinContrast(
+            cardSurface,
+            ring,
+            9.0,
+        )
+        return ring to halo
     }
 
     /** Default fallback [ResolvedLook] for [LocalLinkpointLook] outside [LinkpointTheme]. */

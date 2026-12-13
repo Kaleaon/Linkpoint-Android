@@ -208,8 +208,8 @@ class ThemedToolPanelStyleTest {
             panelBody.contains("semantics { paneTitle = title }"),
         )
         assertTrue(
-            "ThemedToolPanel must attach focusRequester and focusable to the header title when provided",
-            panelBody.contains(".focusRequester(headerFocusRequester)") && panelBody.contains(".focusable()"),
+            "ThemedToolPanel must attach focusable header modifier when headerFocusRequester is provided",
+            panelBody.contains(".linkpointFocusableHeader(headerFocusRequester)"),
         )
         assertTrue(
             "ThemedToolPanel must reset LocalPanelHeaderFocusRequester to null for nested content",
