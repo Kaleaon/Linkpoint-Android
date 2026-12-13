@@ -508,6 +508,7 @@ class ViewerSession(
         },
     )
     private val appearanceBakeJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
+    private val legacyBakeMutex = kotlinx.coroutines.sync.Mutex()
     private val cachedTextureSerial = AtomicInteger(1)
     private val cachedTextureWaits = ConcurrentHashMap<Int, CompletableDeferred<Incoming.AgentCachedTextureResponse>>()
     private val lastBakedTextures = ConcurrentHashMap<Int, UUID>()
@@ -8411,17 +8412,20 @@ class ViewerSession(
             return
         }
         val nextJob = scope.launch(Dispatchers.Default) {
-            _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
-            try {
-                performLegacyBake(forcedRebakeIndices)
-                _appearanceSyncState.value = AppearanceSyncState.Succeeded("Appearance synced to grid")
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _appearanceSyncState.value = AppearanceSyncState.Failed(
-                    message = e.message?.takeIf { it.isNotBlank() } ?: "Appearance bake failed.",
-                    retryable = true,
-                )
+            legacyBakeMutex.withLock {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
+                try {
+                    performLegacyBake(forcedRebakeIndices)
+                    _appearanceSyncState.value = AppearanceSyncState.Succeeded("Appearance synced to grid")
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _appearanceSyncState.value = AppearanceSyncState.Failed(
+                        message = e.message?.takeIf { it.isNotBlank() } ?: "Appearance bake failed.",
+                        retryable = true,
+                    )
+                }
             }
         }
         appearanceBakeJob.getAndSet(nextJob)?.cancel()
@@ -8940,7 +8944,9 @@ class ViewerSession(
             return OutfitActionResult.Failed(msg)
         }
         if (!wearablesSyncedFromServer) {
-            circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+            if (wearablesRequestSent.compareAndSet(false, true)) {
+                circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+            }
             val msg = "Syncing current wearables from server; try again in a moment"
             _notices.tryEmit(ViewerNotice.Error(msg))
             return OutfitActionResult.Failed(msg)
@@ -9271,7 +9277,9 @@ class ViewerSession(
             return OutfitActionResult.Failed("Outfit folder is empty")
         }
         if (wearableItems.isNotEmpty() && !wearablesSyncedFromServer) {
-            circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+            if (wearablesRequestSent.compareAndSet(false, true)) {
+                circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+            }
             return OutfitActionResult.Failed("Syncing current wearables from server; try again in a moment")
         }
 
