@@ -179,12 +179,18 @@ class ScriptControlHudTest {
         val fireButtonBody = world.substringAfter("private fun ContextualFireButton(")
             .substringBefore("internal fun resolveSitTargetId(")
         assertTrue(
-            "ContextualFireButton must consume pointer down and tracked pointer events for down.id",
-            fireButtonBody.contains("val down = awaitFirstDown(requireUnconsumed = false)") &&
-                fireButtonBody.contains("down.consume()") &&
-                fireButtonBody.contains("val event = awaitPointerEvent()") &&
-                fireButtonBody.contains("event.changes.firstOrNull { it.id == down.id }") &&
-                fireButtonBody.contains("change.consume()"),
+            "ContextualFireButton must delegate to ThemedHoldActionButton",
+            fireButtonBody.contains("ThemedHoldActionButton("),
+        )
+        val accessibleControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt")
+        val holdButtonBody = accessibleControls.substringAfter("fun ThemedHoldActionButton(")
+        assertTrue(
+            "ThemedHoldActionButton must consume pointer down and tracked pointer events for down.id",
+            holdButtonBody.contains("val down = awaitFirstDown(requireUnconsumed = false)") &&
+                holdButtonBody.contains("down.consume()") &&
+                holdButtonBody.contains("val event = awaitPointerEvent()") &&
+                holdButtonBody.contains("event.changes.firstOrNull { it.id == down.id }") &&
+                holdButtonBody.contains("change.consume()"),
         )
     }
 }
