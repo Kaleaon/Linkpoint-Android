@@ -100,6 +100,137 @@ class AdaptiveOptimizationPipelineTest {
         val saver = gov.recordFrameTimeNanos(8_000_000L, targetFps = 30f, batterySaverEnabled = true)
         assertEquals(BudgetTier.CONSERVE, saver.tier)
         assertFalse(saver.predictivePreloadsAllowed)
+        assertEquals(0.72f, saver.dynamicResMaxScale, 0.001f)
+        assertEquals(0.50f, saver.dynamicResMinScale, 0.001f)
+        assertEquals(0.60f, saver.drawDistanceScale, 0.001f)
+        assertEquals(2, saver.sunCascadeReduction)
+        assertFalse(saver.allowSpotShadows)
+        assertFalse(saver.allowWaterRefraction)
+    }
+
+    @Test
+    fun `adaptive frame governor handles elevated and throttling thermal pressure and gpu overload hysteresis`() {
+        val gov = AdaptiveFrameGovernor(stepDownThresholdFrames = 3, stepUpThresholdFrames = 5)
+        val full = gov.currentSnapshot
+        assertEquals(BudgetTier.FULL, full.tier)
+        assertEquals(1.0f, full.dynamicResMaxScale, 0.001f)
+        assertEquals(1.0f, full.drawDistanceScale, 0.001f)
+        assertEquals(0, full.sunCascadeReduction)
+        assertTrue(full.allowSpotShadows)
+        assertTrue(full.allowWaterRefraction)
+
+        // ELEVATED thermal pressure immediately caps FULL -> BALANCED and holds there on fast frames.
+        val elevated = gov.recordFrameTimeNanos(
+            frameDurationNanos = 8_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.ELEVATED,
+        )
+        assertEquals(BudgetTier.BALANCED, elevated.tier)
+        assertEquals(0.90f, elevated.dynamicResMaxScale, 0.001f)
+        assertEquals(0.60f, elevated.dynamicResMinScale, 0.001f)
+        assertEquals(0.80f, elevated.drawDistanceScale, 0.001f)
+        assertEquals(1, elevated.sunCascadeReduction)
+        assertFalse(elevated.allowSpotShadows)
+        assertFalse(elevated.allowWaterRefraction)
+
+        repeat(10) {
+            val _ = gov.recordFrameTimeNanos(
+                frameDurationNanos = 8_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.ELEVATED,
+            )
+        }
+        assertEquals(BudgetTier.BALANCED, gov.currentSnapshot.tier)
+
+        // THROTTLING forces immediate CONSERVE regardless of fast CPU work duration.
+        val throttling = gov.recordFrameTimeNanos(
+            frameDurationNanos = 8_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.THROTTLING,
+        )
+        assertEquals(BudgetTier.CONSERVE, throttling.tier)
+        assertEquals(0.72f, throttling.dynamicResMaxScale, 0.001f)
+        assertEquals(0.60f, throttling.drawDistanceScale, 0.001f)
+        assertEquals(2, throttling.sunCascadeReduction)
+
+        // Dropping thermal pressure back to ELEVATED allows CONSERVE -> BALANCED recovery but not FULL.
+        repeat(10) {
+            val _ = gov.recordFrameTimeNanos(
+                frameDurationNanos = 8_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.ELEVATED,
+            )
+        }
+        assertEquals(BudgetTier.BALANCED, gov.currentSnapshot.tier)
+
+        // Clearing thermal pressure to NONE restores BALANCED -> FULL after step-up window.
+        repeat(10) {
+            val _ = gov.recordFrameTimeNanos(
+                frameDurationNanos = 8_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+            )
+        }
+        assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
+        assertTrue(gov.currentSnapshot.allowSpotShadows)
+        assertTrue(gov.currentSnapshot.allowWaterRefraction)
+
+        // Sustained GPU overload steps down FULL -> BALANCED -> CONSERVE even with fast CPU frame times.
+        repeat(3) {
+            val _ = gov.recordFrameTimeNanos(
+                frameDurationNanos = 6_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                gpuOverloaded = true,
+            )
+        }
+        assertEquals(BudgetTier.BALANCED, gov.currentSnapshot.tier)
+        assertFalse(gov.currentSnapshot.allowWaterRefraction)
+        assertFalse(gov.currentSnapshot.allowSpotShadows)
+
+        repeat(3) {
+            val _ = gov.recordFrameTimeNanos(
+                frameDurationNanos = 6_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                gpuOverloaded = true,
+            )
+        }
+        assertEquals(BudgetTier.CONSERVE, gov.currentSnapshot.tier)
+
+        // Once GPU overload clears and frames stay healthy, governor steps back up cleanly to FULL.
+        repeat(12) {
+            val _ = gov.recordFrameTimeNanos(
+                frameDurationNanos = 6_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                gpuOverloaded = false,
+            )
+        }
+        assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
+    }
+
+    @Test
+    fun `world renderer tracks gpu frame health across all vsync modes and drives shedding from currentBudget`() {
+        val filamentSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        assertFalse(
+            "WorldRenderer must not restrict vsyncController.recordFrameHealth to VSyncMode.ADAPTIVE",
+            filamentSource.contains("vsyncMode == VSyncMode.ADAPTIVE && !batterySaverEnabled"),
+        )
+        assertTrue(filamentSource.contains("currentBudget.dynamicResMaxScale"))
+        assertTrue(filamentSource.contains("currentBudget.dynamicResMinScale"))
+        assertTrue(filamentSource.contains("currentBudget.drawDistanceScale"))
+        assertTrue(filamentSource.contains("currentBudget.allowWaterRefraction"))
+        assertTrue(filamentSource.contains("currentBudget.allowSpotShadows"))
+        assertTrue(filamentSource.contains("sunCascadeReduction"))
     }
 
     @Test

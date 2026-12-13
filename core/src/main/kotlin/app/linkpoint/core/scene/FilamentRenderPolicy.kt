@@ -217,16 +217,22 @@ object FilamentRenderPolicy {
 
     /** Opaque sky dome draws first in opaque pass (depthWrite off, depthCulling on). */
     const val PRIORITY_SKY: Int = 0
+
     /** Additive stars & sky aurora curtains draw first in transparent pass, behind clouds. */
     const val PRIORITY_STARS_AND_AURORA: Int = 1
+
     /** Overhead Z-up cloud layer draws over stars/aurora and behind water/prims. */
     const val PRIORITY_CLOUDS: Int = 2
+
     /** Default opaque terrain, prims, and avatars. */
     const val PRIORITY_OPAQUE_WORLD: Int = 4
+
     /** Region water surface, underwater surface, and custom water prims/walls. */
     const val PRIORITY_WATER: Int = 5
+
     /** Alpha-blended prims and camera-facing particles draw cleanly over water. */
     const val PRIORITY_TRANSPARENT_AND_PARTICLES: Int = 6
+
     /** Crepuscular god-ray shafts draw last in transparent pass while depth-occluded by world geometry. */
     const val PRIORITY_GOD_RAYS: Int = 7
 
@@ -240,6 +246,7 @@ object FilamentRenderPolicy {
 
     /** Maximum altitude above region water before refraction pass skips when looking level/up with no water prims. */
     const val REFRACTION_LOOK_UP_ALTITUDE_METERS: Float = 64f
+
     /** Absolute altitude above region water where ocean refraction detail is negligible (skyboxes/platforms). */
     const val REFRACTION_MAX_ALTITUDE_METERS: Float = 180f
 
@@ -338,6 +345,7 @@ object FilamentRenderPolicy {
         shadowDetail: Int,
         gpuOverloaded: Boolean = false,
         batterySaver: Boolean = false,
+        cascadeReduction: Int = 0,
     ): Int {
         if (shadowDetail <= 0) return 0
         val baseCascades = when (shadowDetail) {
@@ -345,10 +353,16 @@ object FilamentRenderPolicy {
             2 -> 3
             else -> 4
         }
-        return when {
+        val reduced = when {
             gpuOverloaded -> (baseCascades - 1).coerceAtLeast(1)
             batterySaver -> baseCascades.coerceAtMost(2)
             else -> baseCascades
+        }
+        val safeReduction = cascadeReduction.coerceAtLeast(0)
+        return if (safeReduction > 0) {
+            minOf(reduced, (baseCascades - safeReduction).coerceAtLeast(1))
+        } else {
+            reduced
         }
     }
 
@@ -391,10 +405,12 @@ object FilamentRenderPolicy {
                 val pad2 = ((pad1 + 1f) * 0.5f).coerceIn(pad1 + 0.005f, 0.995f)
                 floatArrayOf(s1, pad1, pad2)
             }
+
             3 -> {
                 val pad2 = ((s2 + 1f) * 0.5f).coerceIn(s2 + 0.005f, 0.995f)
                 floatArrayOf(s0, s2, pad2)
             }
+
             else -> floatArrayOf(s0, s1, s2)
         }
     }
@@ -446,8 +462,7 @@ object FilamentRenderPolicy {
      * Suppress rendering of textured particle batches while their texture is still downloading so
      * pending particle systems never show up as solid opaque white squares.
      */
-    fun shouldRenderParticleBatch(hasRequestedTexture: Boolean, textureResident: Boolean): Boolean =
-        !hasRequestedTexture || textureResident
+    fun shouldRenderParticleBatch(hasRequestedTexture: Boolean, textureResident: Boolean): Boolean = !hasRequestedTexture || textureResident
 
     /** Clamp particle sprite dimensions to Second Life's valid `[0.01m, 4.0m]` range. */
     fun sanitizeParticleScale(rawSize: Float): Float {

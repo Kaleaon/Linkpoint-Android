@@ -396,6 +396,7 @@ object WorldRenderOptimization {
     const val MIN_DRAW_DISTANCE_METERS = 32f
     const val MAX_DRAW_DISTANCE_METERS = 512f
     const val DEFAULT_DRAW_DISTANCE_METERS = 128f
+    const val MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS = 64f
 
     const val MIN_DRAWN_OBJECTS = 300
     const val MAX_DRAWN_OBJECTS = 2500
@@ -541,6 +542,23 @@ object WorldRenderOptimization {
 
     fun clampDrawDistance(meters: Float): Float = meters.coerceIn(MIN_DRAW_DISTANCE_METERS, MAX_DRAW_DISTANCE_METERS)
 
+    /**
+     * Apply a governor [drawDistanceScale] to the user's configured [userDrawDistanceMeters]
+     * without mutating the saved preference, clamping above [MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS]
+     * (64 m) whenever the user's draw distance is at least 64 m so nearby avatars and terrain
+     * never disappear.
+     */
+    fun resolveEffectiveDrawDistanceMeters(
+        userDrawDistanceMeters: Float,
+        drawDistanceScale: Float,
+    ): Float {
+        val clampedUser = clampDrawDistance(userDrawDistanceMeters)
+        val safeScale = drawDistanceScale.coerceIn(0.1f, 1.0f)
+        if (safeScale >= 0.999f) return clampedUser
+        val floor = minOf(clampedUser, MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS)
+        return (clampedUser * safeScale).coerceAtLeast(floor)
+    }
+
     fun clampMaxObjects(count: Int): Int = count.coerceIn(MIN_DRAWN_OBJECTS, MAX_DRAWN_OBJECTS)
 
     fun clampLodFactor(factor: Float): Float = factor.coerceIn(MIN_LOD_FACTOR, MAX_LOD_FACTOR)
@@ -615,41 +633,66 @@ object WorldRenderOptimization {
         batterySaverEnabled: Boolean,
         pictureInPictureMode: Boolean = false,
         thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
-    ): RenderResolutionProfile = when {
-        pictureInPictureMode -> RenderResolutionProfile(
-            enabled = true,
-            minScale = PIP_MIN_RES_SCALE,
-            maxScale = PIP_MAX_RES_SCALE,
-            highQualityUpscaling = false,
-            capOptionalPostFx = true,
-        )
-
-        batterySaverEnabled || thermalTier == ThermalHeadroomTier.THROTTLED -> RenderResolutionProfile(
-            enabled = true,
-            minScale = THERMAL_PROTECT_MIN_RES_SCALE,
-            maxScale = THERMAL_PROTECT_MAX_RES_SCALE,
-            highQualityUpscaling = false,
-            capOptionalPostFx = true,
-        )
-
-        thermalTier == ThermalHeadroomTier.PRE_THROTTLE -> {
-            val baseMin = dynamicResolutionMinScale(drawDistanceMeters, maxDrawnObjects)
-            RenderResolutionProfile(
+        governorMaxScale: Float = 1.0f,
+        governorMinScale: Float? = null,
+    ): RenderResolutionProfile {
+        val clampedGovMax = governorMaxScale.coerceIn(0.50f, 1.0f)
+        val baseMin = dynamicResolutionMinScale(drawDistanceMeters, maxDrawnObjects)
+        return when {
+            pictureInPictureMode -> RenderResolutionProfile(
                 enabled = true,
-                minScale = baseMin.coerceAtMost(THERMAL_PRE_THROTTLE_MAX_RES_SCALE),
-                maxScale = THERMAL_PRE_THROTTLE_MAX_RES_SCALE,
-                highQualityUpscaling = true,
+                minScale = PIP_MIN_RES_SCALE,
+                maxScale = PIP_MAX_RES_SCALE,
+                highQualityUpscaling = false,
                 capOptionalPostFx = true,
             )
-        }
 
-        else -> RenderResolutionProfile(
-            enabled = dynamicResolutionEnabled,
-            minScale = dynamicResolutionMinScale(drawDistanceMeters, maxDrawnObjects),
-            maxScale = 1.0f,
-            highQualityUpscaling = true,
-            capOptionalPostFx = false,
-        )
+            batterySaverEnabled || thermalTier == ThermalHeadroomTier.THROTTLED -> {
+                val effectiveMax = minOf(THERMAL_PROTECT_MAX_RES_SCALE, clampedGovMax)
+                val effectiveMin = minOf(
+                    THERMAL_PROTECT_MIN_RES_SCALE,
+                    governorMinScale?.coerceIn(0.50f, effectiveMax) ?: THERMAL_PROTECT_MIN_RES_SCALE,
+                ).coerceAtMost(effectiveMax)
+                RenderResolutionProfile(
+                    enabled = true,
+                    minScale = effectiveMin,
+                    maxScale = effectiveMax,
+                    highQualityUpscaling = false,
+                    capOptionalPostFx = true,
+                )
+            }
+
+            thermalTier == ThermalHeadroomTier.PRE_THROTTLE -> {
+                val effectiveMax = minOf(THERMAL_PRE_THROTTLE_MAX_RES_SCALE, clampedGovMax)
+                val effectiveMin = minOf(
+                    baseMin,
+                    governorMinScale?.coerceIn(0.50f, effectiveMax) ?: baseMin,
+                ).coerceAtMost(effectiveMax)
+                RenderResolutionProfile(
+                    enabled = true,
+                    minScale = effectiveMin,
+                    maxScale = effectiveMax,
+                    highQualityUpscaling = effectiveMax > THERMAL_PROTECT_MAX_RES_SCALE,
+                    capOptionalPostFx = true,
+                )
+            }
+
+            else -> {
+                val governorScalingActive = clampedGovMax < 0.999f
+                val effectiveMin = if (governorScalingActive && governorMinScale != null) {
+                    minOf(baseMin, governorMinScale.coerceIn(0.50f, clampedGovMax))
+                } else {
+                    baseMin.coerceAtMost(clampedGovMax)
+                }
+                RenderResolutionProfile(
+                    enabled = dynamicResolutionEnabled || governorScalingActive,
+                    minScale = effectiveMin,
+                    maxScale = clampedGovMax,
+                    highQualityUpscaling = clampedGovMax > THERMAL_PROTECT_MAX_RES_SCALE,
+                    capOptionalPostFx = governorScalingActive,
+                )
+            }
+        }
     }
 
     /**
