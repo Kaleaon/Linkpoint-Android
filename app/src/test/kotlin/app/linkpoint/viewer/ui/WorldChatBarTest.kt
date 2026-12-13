@@ -331,4 +331,49 @@ class WorldChatBarTest {
         assertTrue("WorldChatBar must preserve world_chat_input", chatBar.contains("testTag(\"world_chat_input\")"))
         assertTrue("WorldScreen must wire compactLayout = isCompactChatBar", worldScreen.contains("compactLayout = isCompactChatBar"))
     }
+
+    @Test
+    fun mergeDictatedTextPreservesChannelPrefixesEmotesAndExistingText() {
+        assertEquals("hello everyone", mergeDictatedText("", "  hello everyone  "))
+        assertEquals("hello everyone", mergeDictatedText("   ", "hello everyone"))
+        assertEquals("/1 dance", mergeDictatedText("/1", "dance"))
+        assertEquals("/1 dance", mergeDictatedText("/1 ", "dance"))
+        assertEquals("/-42 reset hud", mergeDictatedText("/-42", "reset hud"))
+        assertEquals("/me waves hello", mergeDictatedText("/me", "waves hello"))
+        assertEquals("Hi there how are you", mergeDictatedText("Hi there", "how are you"))
+        assertEquals("/1", mergeDictatedText("/1", "   "))
+
+        // Merged dictated text with channel prefix still parses cleanly under Say/Shout/Whisper
+        val mergedShout = mergeDictatedText("/7", "attention please")
+        assertEquals(
+            ParsedLocalChatCommand("attention please", chatType = LocalChatRange.SHOUT.chatType, channel = 7),
+            parseLocalChatCommand(mergedShout, LocalChatRange.SHOUT),
+        )
+        val mergedWhisper = mergeDictatedText("", "quiet note")
+        assertEquals(
+            ParsedLocalChatCommand("quiet note", chatType = LocalChatRange.WHISPER.chatType, channel = 0),
+            parseLocalChatCommand(mergedWhisper, LocalChatRange.WHISPER),
+        )
+    }
+
+    @Test
+    fun worldChatBarWiresVoiceDictationControlsAndManifestQuery() {
+        fun read(relPath: String): String {
+            val f = listOf(File(relPath), File("app", relPath)).first { it.exists() }
+            return f.readText()
+        }
+
+        val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val manifest = read("src/main/AndroidManifest.xml")
+        val settings = read("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
+
+        assertTrue("WorldChatBar must create ChatVoiceDictationController", chatBar.contains("ChatVoiceDictationController("))
+        assertTrue("WorldChatBar must gate mic button on recognition availability", chatBar.contains("isRecognitionAvailable("))
+        assertTrue("WorldChatBar must request RECORD_AUDIO permission", chatBar.contains("Manifest.permission.RECORD_AUDIO"))
+        assertTrue("WorldChatBar must expose world_chat_dictate mic button", chatBar.contains("testTag(\"world_chat_dictate\")"))
+        assertTrue("WorldChatBar must expose world_chat_dictate_status listening indicator", chatBar.contains("testTag(\"world_chat_dictate_status\")"))
+        assertTrue("WorldChatBar must read host.autoSendDictatedChat", chatBar.contains("host.autoSendDictatedChat"))
+        assertTrue("SettingsScreen must expose auto-send dictated chat toggle", settings.contains("settings_auto_send_dictated_chat_toggle"))
+        assertTrue("AndroidManifest must declare RecognitionService query for Android 11+", manifest.contains("android.speech.RecognitionService"))
+    }
 }
