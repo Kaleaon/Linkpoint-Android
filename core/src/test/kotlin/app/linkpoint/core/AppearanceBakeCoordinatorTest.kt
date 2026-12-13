@@ -1679,4 +1679,52 @@ class AppearanceBakeCoordinatorTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun immediateLegacySyncCancelsPendingDebouncedLegacyBake() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val legacyCalls = CopyOnWriteArrayList<Pair<Boolean, Set<Int>>>()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+        }
+        val coordinator = AppearanceBakeCoordinator(
+            http = http,
+            scope = scope,
+            cofVersionProvider = { 1 },
+            refreshCof = { 1 },
+            sendLegacyAppearance = {},
+            isConnected = { true },
+            debounceMs = 80L,
+            onLegacyAppearanceWithIndices = { isRebake, indices ->
+                legacyCalls += isRebake to indices
+            },
+        )
+        try {
+            coordinator.configureRegion(updateAvatarAppearanceUrl = null, centralBakeVersion = 0)
+            // Schedule a debounced non-forced legacy bake (as wearItem does)
+            coordinator.enqueueCofMutationAndSync(triggerSync = true) {}
+            // Immediately dispatch a forced rebake (as RebakeAvatarTextures does) before debounce elapses
+            coordinator.requestSync(isRebake = false, immediate = true, forcedRebakeIndices = setOf(0))
+
+            // Wait longer than debounceMs to ensure the superseded debounced job never fires
+            delay(180L)
+
+            assertEquals(
+                "Immediate legacy sync must cancel pending debounced bake so it cannot clobber forcedRebakeIndices",
+                listOf(false to setOf(0)),
+                legacyCalls.toList(),
+            )
+        } finally {
+            coordinator.onDisconnected()
+            scope.cancel()
+        }
+    }
 }

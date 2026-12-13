@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
@@ -285,5 +286,160 @@ class WorldHudCoordinatorTest {
             val snippet = minimap.substring((idx - 140).coerceAtLeast(0), idx)
             assertTrue("$tag must declare 48.dp minimum touch target", snippet.contains("minHeight = 48.dp"))
         }
+    }
+
+    @Test
+    fun topBannerAndMinimapSlotsHaveZeroOverlapAcrossCompactPhoneViewports() {
+        val viewports = listOf(360f to 780f, 390f to 844f, 412f to 915f)
+        val mcpCases = listOf(
+            Triple(false, 0f, "MCP off"),
+            Triple(true, 112f, "MCP running (Kill MCP)"),
+            Triple(true, 124f, "MCP halted (MCP Halted)"),
+        )
+        val bannerCases = listOf(
+            Triple(false, 0f, "No banner"),
+            Triple(true, 56f, "Autopilot strip"),
+            Triple(true, 180f, "MCP approval card"),
+        )
+
+        for ((width, _) in viewports) {
+            for ((mcpVisible, mcpWidth, mcpLabel) in mcpCases) {
+                for ((bannerActive, bannerHeight, bannerLabel) in bannerCases) {
+                    val geom = WorldHudSlotLayout.solveTopSlots(
+                        viewportWidthDp = width,
+                        zenMode = false,
+                        mcpKillSwitchVisible = mcpVisible,
+                        mcpKillSwitchWidthDp = mcpWidth,
+                        bannerActive = bannerActive,
+                        bannerHeightDp = bannerHeight,
+                        minimapVisible = true,
+                    )
+                    val topStart = requireNotNull(geom.topStartBounds)
+                    val minimap = requireNotNull(geom.minimapBounds)
+
+                    assertFalse(
+                        "Top-start must not overlap top-end at ${width}dp ($mcpLabel)",
+                        topStart.overlaps(geom.topEndBounds),
+                    )
+                    assertTrue(
+                        "Top-start must leave >= 8dp gap before top-end at ${width}dp ($mcpLabel), got ${topStart.horizontalGapTo(geom.topEndBounds)}",
+                        topStart.horizontalGapTo(geom.topEndBounds) >= 8f,
+                    )
+                    assertEquals(
+                        "Compact phone minimap (< 420dp) must be 168dp wide at ${width}dp",
+                        168f,
+                        minimap.width,
+                        1e-3f,
+                    )
+                    assertFalse(
+                        "Minimap must not overlap top-end at ${width}dp",
+                        minimap.overlaps(geom.topEndBounds),
+                    )
+                    assertFalse(
+                        "Minimap must not overlap top-start at ${width}dp",
+                        minimap.overlaps(topStart),
+                    )
+
+                    val banner = geom.bannerBounds
+                    if (banner != null) {
+                        assertFalse(
+                            "Banner ($bannerLabel) must not overlap top-start at ${width}dp",
+                            banner.overlaps(topStart),
+                        )
+                        assertFalse(
+                            "Banner ($bannerLabel) must not overlap top-end at ${width}dp",
+                            banner.overlaps(geom.topEndBounds),
+                        )
+                        assertFalse(
+                            "Minimap must not overlap $bannerLabel at ${width}dp",
+                            minimap.overlaps(banner),
+                        )
+                        assertTrue(
+                            "Minimap must sit >= 8dp below $bannerLabel at ${width}dp, got ${banner.verticalGapTo(minimap)}",
+                            banner.verticalGapTo(minimap) >= 8f,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun bottomThumbZoneSlotsHaveZeroOverlapAcrossPlacementsControlStylesAndSeatedHudStates() {
+        val viewports = listOf(360f to 780f, 390f to 844f, 412f to 915f)
+        for ((width, height) in viewports) {
+            for (placement in ThumbstickPlacement.entries) {
+                for (useDpad in listOf(false, true)) {
+                    for (isSeated in listOf(false, true)) {
+                        for (hasWornHud in listOf(false, true)) {
+                            val geom = WorldHudSlotLayout.solveBottomSlots(
+                                viewportWidthDp = width,
+                                viewportHeightDp = height,
+                                placement = placement,
+                                useDpad = useDpad,
+                                movementPadRevealed = true,
+                                isSeated = isSeated,
+                                hasWornHud = hasWornHud,
+                                hudAdjustActive = false,
+                                chatBarVisible = true,
+                            )
+                            val label = "${width.toInt()}x${height.toInt()} $placement dpad=$useDpad seated=$isSeated hud=$hasWornHud"
+                            assertTrue("Compact action rows expected at $label", geom.compactActionRows)
+                            assertFalse(
+                                "Movement pad must not overlap opposing action cluster ($label)",
+                                geom.movementPadBounds.overlaps(geom.actionClusterBounds),
+                            )
+                            val chatBar = requireNotNull(geom.chatBarBounds)
+                            assertFalse(
+                                "Movement pad must not overlap chat bar ($label)",
+                                geom.movementPadBounds.overlaps(chatBar),
+                            )
+                            assertFalse(
+                                "Action cluster must not overlap chat bar ($label)",
+                                geom.actionClusterBounds.overlaps(chatBar),
+                            )
+                            if (isSeated) {
+                                val stand = requireNotNull(geom.standButtonBounds)
+                                assertFalse(
+                                    "Seated Stand button must not overlap movement pad ($label)",
+                                    stand.overlaps(geom.movementPadBounds),
+                                )
+                                assertFalse(
+                                    "Seated Stand button must not overlap opposing action cluster ($label)",
+                                    stand.overlaps(geom.actionClusterBounds),
+                                )
+                                assertFalse(
+                                    "Seated Stand button must not overlap chat bar ($label)",
+                                    stand.overlaps(chatBar),
+                                )
+                                assertTrue(
+                                    "Seated Stand button must sit >= 8dp above movement pad ($label)",
+                                    stand.verticalGapTo(geom.movementPadBounds) >= 8f,
+                                )
+                                assertTrue(
+                                    "Seated Stand button must sit >= 8dp above action cluster ($label)",
+                                    stand.verticalGapTo(geom.actionClusterBounds) >= 8f,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun worldScreenMeasuresTopEndWidthBannerHeightAndBottomClustersForCompactSlots() {
+        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val minimap = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt")
+
+        assertTrue("WorldScreen must measure top-end row width dynamically", world.contains(".onSizeChanged { topEndHudWidthPx = it.width }"))
+        assertTrue("WorldScreen must compute top-start trailing padding via computeHudTopStartEndPadding", world.contains("computeHudTopStartEndPadding("))
+        assertFalse("WorldScreen must not hardcode end = 64.dp on top-start column", world.contains("end = 64.dp"))
+        assertTrue("WorldScreen must measure top-center banner height", world.contains(".onSizeChanged { topBannerHeightPx = it.height }"))
+        assertTrue("WorldScreen must compute minimap clearance via computeMinimapTopClearance", world.contains("computeMinimapTopClearance("))
+        assertTrue("WorldScreen must compute seated Stand band via computeBottomCenterBandBottomPadding", world.contains("computeBottomCenterBandBottomPadding("))
+        assertTrue("WorldMinimapOverlay must support 168.dp compact width", minimap.contains(".width(168.dp)"))
+        assertTrue("WorldMinimapOverlay must use 140.dp compact radar canvas constant", minimap.contains("HUD_MINIMAP_COMPACT_CANVAS"))
     }
 }
