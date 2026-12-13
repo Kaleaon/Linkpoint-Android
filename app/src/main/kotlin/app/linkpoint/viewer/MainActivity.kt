@@ -5,14 +5,18 @@ import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.graphics.drawable.Icon
+import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.util.Rational
+import android.view.Display
 import android.view.KeyEvent
 import android.view.KeyboardShortcutGroup
 import android.view.Menu
@@ -26,6 +30,7 @@ import androidx.lifecycle.lifecycleScope
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
 import app.linkpoint.viewer.widgets.PresenceWidgetDestination
+import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.LinkpointApp as Root
@@ -54,13 +59,16 @@ class MainActivity :
             handleIncomingIntent(host, intent)
         }
         host.setPictureInPictureMode(isInPictureInPictureMode)
+        updateWindowColorMode(host.batterySaverEnabled.value)
         observePictureInPictureState()
+        observeWindowColorMode()
         setContent { Root(host) }
     }
 
     override fun onStart() {
         super.onStart()
         if (::host.isInitialized) {
+            updateWindowColorMode(host.batterySaverEnabled.value)
             host.onActivityStarted()
             ensureVoiceCallAcceptCoordinator(host).onActivityStarted()
         }
@@ -109,6 +117,51 @@ class MainActivity :
         }
         inputManager?.unregisterInputDeviceListener(this)
         super.onDestroy()
+    }
+
+    private fun observeWindowColorMode() {
+        lifecycleScope.launch {
+            host.batterySaverEnabled.collect { batterySaver ->
+                updateWindowColorMode(batterySaver)
+            }
+        }
+    }
+
+    private fun isDisplayWideColorGamut(): Boolean {
+        val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { display }.getOrNull()
+        } else {
+            null
+        } ?: getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+        return runCatching { activeDisplay?.isWideColorGamut == true }.getOrDefault(false)
+    }
+
+    private fun updateWindowColorMode(batterySaverEnabled: Boolean) {
+        val powerManager = getSystemService(PowerManager::class.java)
+        val osPowerSaveMode = runCatching { powerManager?.isPowerSaveMode == true }.getOrDefault(false)
+        val thermalThrottling = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                (powerManager?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE) >=
+                    PowerManager.THERMAL_STATUS_MODERATE
+            }.getOrDefault(false)
+        } else {
+            false
+        }
+        val profile = WorldRenderOptimization.resolveColorGradingOutputProfile(
+            phototoolsGradingActive = false,
+            displayWideColorGamut = isDisplayWideColorGamut(),
+            batterySaverEnabled = batterySaverEnabled,
+            osPowerSaveMode = osPowerSaveMode,
+            thermalThrottling = thermalThrottling,
+        )
+        val desiredColorMode = if (profile.wideColorGamutEnabled) {
+            ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
+        } else {
+            ActivityInfo.COLOR_MODE_DEFAULT
+        }
+        if (window.colorMode != desiredColorMode) {
+            window.colorMode = desiredColorMode
+        }
     }
 
     private fun isDevicePipSupported(): Boolean = packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)

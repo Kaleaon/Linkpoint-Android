@@ -409,6 +409,7 @@ class WorldRenderer(
     private var appliedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD
     private var appliedColorGrading: ColorGrading? = null
     private var appliedCinematicGrade: ResolvedCinematicGrade? = null
+    private var appliedColorGradingProfile: WorldRenderOptimization.ColorGradingOutputProfile? = null
     private var lastWeatherShelterCheckNs: Long = 0L
     private var cachedWeatherSheltered: Boolean = false
     private var appliedLightningBoost: Float = 0f
@@ -1056,6 +1057,14 @@ class WorldRenderer(
         val telemetryChanged = telemetry != appliedDisplayTelemetry
         if (!telemetryChanged && !vsyncDirty) return
 
+        val previousTelemetry = appliedDisplayTelemetry
+        val colorOrPowerChanged =
+            previousTelemetry == null ||
+                telemetry.isWideColorGamut != previousTelemetry.isWideColorGamut ||
+                telemetry.powerState.osPowerSaveMode != previousTelemetry.powerState.osPowerSaveMode ||
+                telemetry.powerState.appBatterySaver != previousTelemetry.powerState.appBatterySaver ||
+                telemetry.powerState.thermalThrottling != previousTelemetry.powerState.thermalThrottling
+
         val thermalTier = telemetry.powerState.thermalTier
         val thermalTierChanged = thermalTier != appliedThermalTier
         if (thermalTierChanged) {
@@ -1064,6 +1073,8 @@ class WorldRenderer(
             syncDynamicResolution()
             syncGlow()
             syncQualityPostOptions()
+        } else if (colorOrPowerChanged) {
+            syncGlow()
         }
 
         if (telemetryChanged) {
@@ -1259,7 +1270,11 @@ class WorldRenderer(
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (!destroyed && holder.surface.isValid) {
             lastBackgroundWarmupNanos = 0L
-            swapChainCoordinator.onSurfaceCreated { engine.createSwapChain(holder.surface) }
+            // Use CONFIG_DEFAULT so Display P3 wide-color-gamut Activity windows are not clamped to
+            // sRGB and unlit sRGB materials are never double-encoded when post-processing is off.
+            swapChainCoordinator.onSurfaceCreated {
+                engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+            }
             surfaceFrameRateApplier.reset()
             vsyncDirty = true
         }
@@ -4328,7 +4343,17 @@ class WorldRenderer(
             filter = renderDebugFilter,
         )
         val grade = CinematicLook.resolve(cinematicLook)
-        val thermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling
+        val telemetry = displayPowerMonitor.telemetry.value
+        val powerState = telemetry.powerState
+        val thermalThrottling = powerState.thermalThrottling
+        val colorGradingProfile = WorldRenderOptimization.resolveColorGradingOutputProfile(
+            phototoolsGradingActive = grade.active,
+            displayWideColorGamut = telemetry.isWideColorGamut,
+            batterySaverEnabled = batterySaverEnabled,
+            osPowerSaveMode = powerState.osPowerSaveMode,
+            thermalThrottling = thermalThrottling,
+            thermalTier = appliedThermalTier,
+        )
         val qualityRequiresPost = WorldRenderOptimization.resolveQualityPostOptions(
             antiAliasingMode = antiAliasingMode,
             ssaoQuality = ssaoQuality,
@@ -4341,6 +4366,7 @@ class WorldRenderer(
         if (
             appliedPostProcessPlan == plan &&
             appliedCinematicGrade == grade &&
+            appliedColorGradingProfile == colorGradingProfile &&
             appliedQualityPostRequiresPost == qualityRequiresPost &&
             appliedPostFxCapped == capOptionalPostFx
         ) {
@@ -4348,6 +4374,7 @@ class WorldRenderer(
         }
         appliedPostProcessPlan = plan
         appliedCinematicGrade = grade
+        appliedColorGradingProfile = colorGradingProfile
         appliedQualityPostRequiresPost = qualityRequiresPost
         appliedPostFxCapped = capOptionalPostFx
 
@@ -4388,7 +4415,14 @@ class WorldRenderer(
                 ToneMapperCurve.NEUTRAL -> ToneMapper.Linear()
             }
             val threeWay = CinematicLook.threeWayWeights(grade)
+            val lutQuality = when (colorGradingProfile.lutQuality) {
+                ColorGradingLutQuality.MEDIUM -> ColorGrading.QualityLevel.MEDIUM
+                ColorGradingLutQuality.HIGH -> ColorGrading.QualityLevel.HIGH
+                ColorGradingLutQuality.ULTRA -> ColorGrading.QualityLevel.ULTRA
+            }
             val newGrading = ColorGrading.Builder()
+                .quality(lutQuality)
+                .gamutMapping(!colorGradingProfile.wideColorGamutEnabled && grade.active)
                 .toneMapper(toneMapper)
                 .exposure(grade.exposureEv)
                 .contrast(grade.contrast)
@@ -4402,6 +4436,11 @@ class WorldRenderer(
                 )
                 .build(engine)
             view.colorGrading = newGrading
+            view.dithering = if (colorGradingProfile.temporalDitheringEnabled) {
+                View.Dithering.TEMPORAL
+            } else {
+                View.Dithering.NONE
+            }
             appliedColorGrading = newGrading
             if (oldGrading != null) {
                 engine.destroyColorGrading(oldGrading)
@@ -4409,6 +4448,7 @@ class WorldRenderer(
             view.isPostProcessingEnabled = true
         } else {
             view.colorGrading = null
+            view.dithering = View.Dithering.NONE
             appliedColorGrading = null
             if (oldGrading != null) {
                 engine.destroyColorGrading(oldGrading)
