@@ -63,6 +63,7 @@ import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
+import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -1283,7 +1284,7 @@ fun LoginScreen(host: ViewerHost) {
                                     Column {
                                         Text(g.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
-                                            g.loginUrl,
+                                            if (g.kind == DestinationKind.LINKPOINT_WORLD) "World · seed ${g.worldSeed}" else g.loginUrl,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = cs.onSurfaceVariant,
                                             maxLines = 1,
@@ -1338,799 +1339,828 @@ fun LoginScreen(host: ViewerHost) {
                     )
                 }
             }
-            val needsMfa = ui as? LoginUi.NeedsMfa
-            val showMfaField = LoginMfaUiLogic.shouldShowMfaField(ui, grid.key, mfa)
-            val submitBlocker = LoginMfaUiLogic.submitBlockerReason(
-                ui = ui,
-                gridLabel = grid.label,
-                name = name,
-                password = password,
-                tosAccepted = tosAccepted,
-                customStartMode = customStartMode,
-                hasSelectedDestination = selectedDest != null,
-                mfaInput = mfa,
-                requiresTos = requiresTos,
-                passwordOptional = passwordOptional,
-            )
-            val canSubmit = submitBlocker == null
-            val submitLogin = {
-                host.login(grid, name, password, rememberMe, start, mfa, savePassword, effectiveTosAccepted)
-            }
-            ThemedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text(stringResource(R.string.shell_login_avatar_name)) },
-                singleLine = true,
-                keyboardOptions = LoginCredentialInputDefaults.usernameKeyboardOptions,
-                keyboardActions = KeyboardActions(
-                    onNext = { focusManager.moveFocus(FocusDirection.Next) },
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .linkpointAutofill(ContentType.Username)
-                    .testTag("login_name_input"),
-                enabled = !working,
-            )
-            ThemedTextField(
-                value = password,
-                onValueChange = {
-                    password = it
-                    passwordEditedManually = true
-                },
-                label = {
-                    Text(
-                        stringResource(
-                            if (passwordOptional) R.string.shell_login_password_optional else R.string.shell_login_password,
-                        ),
-                    )
-                },
-                singleLine = true,
-                enabled = !working,
-                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = LoginCredentialInputDefaults.passwordKeyboardOptions(showMfaField),
-                keyboardActions = KeyboardActions(
-                    onNext = { focusManager.moveFocus(FocusDirection.Next) },
-                    onDone = {
-                        if (canSubmit) submitLogin()
-                    },
-                ),
-                trailingIcon = {
-                    IconButton(
-                        onClick = { passwordVisible = !passwordVisible },
-                        modifier = Modifier.testTag("login_password_visibility_button"),
-                    ) {
-                        Icon(
-                            imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                            contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                        )
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .linkpointAutofill(ContentType.Password)
-                    .testTag("login_password_input"),
-            )
-            if (needsMfa != null) {
-                Text(
-                    text = needsMfa.message,
-                    color = if (needsMfa.rejectedCode) cs.error else cs.tertiary,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier
-                        .linkpointPoliteStatus()
-                        .testTag("login_mfa_status"),
+            if (grid.kind == DestinationKind.LINKPOINT_WORLD) {
+                // Manifold world: display name + Enter. No password, MFA,
+                // splash or ToS — those are SL-login-only, and federated
+                // identity/cache stay segregated from SL credentials/cache.
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Display name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("world_display_name_input"),
                 )
-            }
-            if (showMfaField) {
-                val mfaError = if (needsMfa?.rejectedCode == true && LoginClient.sanitizeMfaToken(mfa).isEmpty()) {
-                    "Wait for the next 6-digit code in your authenticator app and try again."
-                } else {
-                    null
+                Text(
+                    "Your own offline planet, generated from seed ${grid.worldSeed}. " +
+                        "Walk all the way around it — over both poles. No account needed.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                )
+                Button(
+                    onClick = { host.enterWorld(grid, name) },
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("world_enter_button"),
+                ) {
+                    Text("Enter My World")
+                }
+            } else {
+                val needsMfa = ui as? LoginUi.NeedsMfa
+                val showMfaField = LoginMfaUiLogic.shouldShowMfaField(ui, grid.key, mfa)
+                val submitBlocker = LoginMfaUiLogic.submitBlockerReason(
+                    ui = ui,
+                    gridLabel = grid.label,
+                    name = name,
+                    password = password,
+                    tosAccepted = tosAccepted,
+                    customStartMode = customStartMode,
+                    hasSelectedDestination = selectedDest != null,
+                    mfaInput = mfa,
+                    requiresTos = requiresTos,
+                    passwordOptional = passwordOptional,
+                )
+                val canSubmit = submitBlocker == null
+                val submitLogin = {
+                    host.login(grid, name, password, rememberMe, start, mfa, savePassword, effectiveTosAccepted)
                 }
                 ThemedTextField(
-                    value = mfa,
-                    onValueChange = { raw ->
-                        // Accept digits and optional backup-code characters; strip spaces/dashes cleanly.
-                        mfa = LoginMfaUiLogic.filterMfaInput(raw)
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.shell_login_avatar_name)) },
+                    singleLine = true,
+                    keyboardOptions = LoginCredentialInputDefaults.usernameKeyboardOptions,
+                    keyboardActions = KeyboardActions(
+                        onNext = { focusManager.moveFocus(FocusDirection.Next) },
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointAutofill(ContentType.Username)
+                        .testTag("login_name_input"),
+                    enabled = !working,
+                )
+                ThemedTextField(
+                    value = password,
+                    onValueChange = {
+                        password = it
+                        passwordEditedManually = true
                     },
                     label = {
                         Text(
-                            if (needsMfa != null) {
-                                "Authenticator code (required)"
-                            } else {
-                                "Authenticator code (optional)"
-                            },
-                        )
-                    },
-                    placeholder = { Text(stringResource(R.string.shell_login_6_digit_code_from_authenticator)) },
-                    supportingText = {
-                        Text(
-                            mfaError ?: "Leave blank if 2FA is not enabled on this account.",
+                            stringResource(
+                                if (passwordOptional) R.string.shell_login_password_optional else R.string.shell_login_password,
+                            ),
                         )
                     },
                     singleLine = true,
                     enabled = !working,
-                    isError = mfaError != null,
-                    keyboardOptions = LoginCredentialInputDefaults.mfaKeyboardOptions,
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = LoginCredentialInputDefaults.passwordKeyboardOptions(showMfaField),
                     keyboardActions = KeyboardActions(
+                        onNext = { focusManager.moveFocus(FocusDirection.Next) },
                         onDone = {
                             if (canSubmit) submitLogin()
                         },
                     ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointAutofill(ContentType.SmsOtpCode)
-                        .linkpointFieldError(mfaError)
-                        .testTag("login_mfa_input"),
-                )
-            }
-            val startLabel = LoginStartSelectorLogic.resolveStartLabel(
-                start = start,
-                customStartMode = customStartMode,
-                selectedDest = selectedDest,
-                selectedFavoriteName = selectedFavoriteName,
-                favorites = favoriteOptions,
-                recents = recentOptions,
-            )
-            val startSelectionKind = LoginStartSelectorLogic.resolveSelectionKind(
-                start = start,
-                customStartMode = customStartMode,
-                selectedFavoriteName = selectedFavoriteName,
-                favorites = favoriteOptions,
-                recents = recentOptions,
-            )
-            val normalizedCurrentStartUri = LoginStartSelectorLogic.normalizedUriOrNull(start)
-            val startLeadingIcon = when (startSelectionKind) {
-                StartSelectionKind.LAST -> Icons.Filled.History
-                StartSelectionKind.HOME -> Icons.Filled.Home
-                StartSelectionKind.FAVORITE -> Icons.Filled.Star
-                StartSelectionKind.RECENT -> Icons.Filled.Schedule
-                StartSelectionKind.CUSTOM -> Icons.Filled.Explore
-            }
-            val startLeadingTint = when (startSelectionKind) {
-                StartSelectionKind.FAVORITE, StartSelectionKind.CUSTOM -> cs.primary
-                else -> cs.onSurfaceVariant
-            }
-            ExposedDropdownMenuBox(expanded = startMenu, onExpandedChange = { startMenu = it }) {
-                ThemedTextField(
-                    value = startLabel,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text(stringResource(R.string.shell_login_start_at)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = startLeadingIcon,
-                            contentDescription = null,
-                            tint = startLeadingTint,
-                            modifier = Modifier.size(18.dp),
-                        )
+                    trailingIcon = {
+                        IconButton(
+                            onClick = { passwordVisible = !passwordVisible },
+                            modifier = Modifier.testTag("login_password_visibility_button"),
+                        ) {
+                            Icon(
+                                imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                            )
+                        }
                     },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(startMenu) },
                     modifier = Modifier
-                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                         .fillMaxWidth()
-                        .testTag("login_start_selector"),
+                        .linkpointAutofill(ContentType.Password)
+                        .testTag("login_password_input"),
                 )
-                ExposedDropdownMenu(expanded = startMenu, onDismissRequest = { startMenu = false }) {
-                    val isLastSelected = startSelectionKind == StartSelectionKind.LAST
-                    DropdownMenuItem(
+                if (needsMfa != null) {
+                    Text(
+                        text = needsMfa.message,
+                        color = if (needsMfa.rejectedCode) cs.error else cs.tertiary,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("login_mfa_status"),
+                    )
+                }
+                if (showMfaField) {
+                    val mfaError = if (needsMfa?.rejectedCode == true && LoginClient.sanitizeMfaToken(mfa).isEmpty()) {
+                        "Wait for the next 6-digit code in your authenticator app and try again."
+                    } else {
+                        null
+                    }
+                    ThemedTextField(
+                        value = mfa,
+                        onValueChange = { raw ->
+                            // Accept digits and optional backup-code characters; strip spaces/dashes cleanly.
+                            mfa = LoginMfaUiLogic.filterMfaInput(raw)
+                        },
+                        label = {
+                            Text(
+                                if (needsMfa != null) {
+                                    "Authenticator code (required)"
+                                } else {
+                                    "Authenticator code (optional)"
+                                },
+                            )
+                        },
+                        placeholder = { Text(stringResource(R.string.shell_login_6_digit_code_from_authenticator)) },
+                        supportingText = {
+                            Text(
+                                mfaError ?: "Leave blank if 2FA is not enabled on this account.",
+                            )
+                        },
+                        singleLine = true,
+                        enabled = !working,
+                        isError = mfaError != null,
+                        keyboardOptions = LoginCredentialInputDefaults.mfaKeyboardOptions,
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                if (canSubmit) submitLogin()
+                            },
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .linkpointAutofill(ContentType.SmsOtpCode)
+                            .linkpointFieldError(mfaError)
+                            .testTag("login_mfa_input"),
+                    )
+                }
+                val startLabel = LoginStartSelectorLogic.resolveStartLabel(
+                    start = start,
+                    customStartMode = customStartMode,
+                    selectedDest = selectedDest,
+                    selectedFavoriteName = selectedFavoriteName,
+                    favorites = favoriteOptions,
+                    recents = recentOptions,
+                )
+                val startSelectionKind = LoginStartSelectorLogic.resolveSelectionKind(
+                    start = start,
+                    customStartMode = customStartMode,
+                    selectedFavoriteName = selectedFavoriteName,
+                    favorites = favoriteOptions,
+                    recents = recentOptions,
+                )
+                val normalizedCurrentStartUri = LoginStartSelectorLogic.normalizedUriOrNull(start)
+                val startLeadingIcon = when (startSelectionKind) {
+                    StartSelectionKind.LAST -> Icons.Filled.History
+                    StartSelectionKind.HOME -> Icons.Filled.Home
+                    StartSelectionKind.FAVORITE -> Icons.Filled.Star
+                    StartSelectionKind.RECENT -> Icons.Filled.Schedule
+                    StartSelectionKind.CUSTOM -> Icons.Filled.Explore
+                }
+                val startLeadingTint = when (startSelectionKind) {
+                    StartSelectionKind.FAVORITE, StartSelectionKind.CUSTOM -> cs.primary
+                    else -> cs.onSurfaceVariant
+                }
+                ExposedDropdownMenuBox(expanded = startMenu, onExpandedChange = { startMenu = it }) {
+                    ThemedTextField(
+                        value = startLabel,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text(stringResource(R.string.shell_login_start_at)) },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.History,
+                                imageVector = startLeadingIcon,
                                 contentDescription = null,
-                                tint = if (isLastSelected) cs.primary else cs.onSurfaceVariant,
+                                tint = startLeadingTint,
+                                modifier = Modifier.size(18.dp),
                             )
                         },
-                        text = {
-                            Text(
-                                text = stringResource(R.string.shell_login_last_location),
-                                color = if (isLastSelected) cs.primary else cs.onSurface,
-                            )
-                        },
-                        trailingIcon = if (isLastSelected) {
-                            {
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(startMenu) },
+                        modifier = Modifier
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth()
+                            .testTag("login_start_selector"),
+                    )
+                    ExposedDropdownMenu(expanded = startMenu, onDismissRequest = { startMenu = false }) {
+                        val isLastSelected = startSelectionKind == StartSelectionKind.LAST
+                        DropdownMenuItem(
+                            leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.Check,
+                                    imageVector = Icons.Filled.History,
                                     contentDescription = null,
-                                    tint = cs.primary,
-                                    modifier = Modifier.size(18.dp),
+                                    tint = if (isLastSelected) cs.primary else cs.onSurfaceVariant,
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.shell_login_last_location),
+                                    color = if (isLastSelected) cs.primary else cs.onSurface,
+                                )
+                            },
+                            trailingIcon = if (isLastSelected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            onClick = {
+                                customStartMode = false
+                                selectedDest = null
+                                selectedFavoriteName = null
+                                start = "last"
+                                startMenu = false
+                            },
+                            modifier = Modifier
+                                .background(if (isLastSelected) cs.primaryContainer.copy(alpha = 0.15f) else Color.Transparent)
+                                .testTag("login_start_option_last"),
+                        )
+                        val isHomeSelected = startSelectionKind == StartSelectionKind.HOME
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Home,
+                                    contentDescription = null,
+                                    tint = if (isHomeSelected) cs.primary else cs.onSurfaceVariant,
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.shell_login_home),
+                                    color = if (isHomeSelected) cs.primary else cs.onSurface,
+                                )
+                            },
+                            trailingIcon = if (isHomeSelected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            onClick = {
+                                customStartMode = false
+                                selectedDest = null
+                                selectedFavoriteName = null
+                                start = "home"
+                                startMenu = false
+                            },
+                            modifier = Modifier
+                                .background(if (isHomeSelected) cs.primaryContainer.copy(alpha = 0.15f) else Color.Transparent)
+                                .testTag("login_start_option_home"),
+                        )
+                        if (favoriteOptions.isNotEmpty()) {
+                            HorizontalDivider(color = cs.outlineVariant)
+                            Text(
+                                text = stringResource(R.string.shell_login_start_favorites).uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                                    .testTag("login_start_section_favorites"),
+                            )
+                            favoriteOptions.forEachIndexed { index, fav ->
+                                val isSelected = !customStartMode &&
+                                    normalizedCurrentStartUri != null &&
+                                    fav.startUri.equals(normalizedCurrentStartUri, ignoreCase = true) &&
+                                    (selectedFavoriteName == null || selectedFavoriteName == fav.title)
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Star,
+                                            contentDescription = null,
+                                            tint = if (isSelected) cs.primary else cs.tertiary,
+                                        )
+                                    },
+                                    text = {
+                                        Column {
+                                            Text(
+                                                text = fav.title,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                                                color = if (isSelected) cs.primary else cs.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = fav.subtitle,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (isSelected) cs.primary.copy(alpha = 0.8f) else cs.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    },
+                                    trailingIcon = if (isSelected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = null,
+                                                tint = cs.primary,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        customStartMode = false
+                                        selectedDest = fav.destination
+                                        selectedFavoriteName = fav.title
+                                        start = fav.startUri
+                                        startMenu = false
+                                    },
+                                    modifier = Modifier
+                                        .background(if (isSelected) cs.primaryContainer.copy(alpha = 0.15f) else Color.Transparent)
+                                        .testTag("login_start_favorite_$index"),
                                 )
                             }
-                        } else {
-                            null
-                        },
-                        onClick = {
-                            customStartMode = false
-                            selectedDest = null
-                            selectedFavoriteName = null
-                            start = "last"
-                            startMenu = false
-                        },
-                        modifier = Modifier
-                            .background(if (isLastSelected) cs.primaryContainer.copy(alpha = 0.15f) else Color.Transparent)
-                            .testTag("login_start_option_last"),
-                    )
-                    val isHomeSelected = startSelectionKind == StartSelectionKind.HOME
-                    DropdownMenuItem(
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.Home,
-                                contentDescription = null,
-                                tint = if (isHomeSelected) cs.primary else cs.onSurfaceVariant,
-                            )
-                        },
-                        text = {
+                        }
+                        if (recentOptions.isNotEmpty()) {
+                            HorizontalDivider(color = cs.outlineVariant)
                             Text(
-                                text = stringResource(R.string.shell_login_home),
-                                color = if (isHomeSelected) cs.primary else cs.onSurface,
+                                text = stringResource(R.string.shell_login_start_recent_locations).uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                                    .testTag("login_start_section_recent"),
                             )
-                        },
-                        trailingIcon = if (isHomeSelected) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = null,
-                                    tint = cs.primary,
-                                    modifier = Modifier.size(18.dp),
+                            recentOptions.forEachIndexed { index, recent ->
+                                val isSelected = !customStartMode &&
+                                    selectedFavoriteName == null &&
+                                    normalizedCurrentStartUri != null &&
+                                    recent.startUri.equals(normalizedCurrentStartUri, ignoreCase = true)
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Schedule,
+                                            contentDescription = null,
+                                            tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                                        )
+                                    },
+                                    text = {
+                                        Column {
+                                            Text(
+                                                text = recent.title,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                                                color = if (isSelected) cs.primary else cs.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = recent.subtitle,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (isSelected) cs.primary.copy(alpha = 0.8f) else cs.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    },
+                                    trailingIcon = if (isSelected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = null,
+                                                tint = cs.primary,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        customStartMode = false
+                                        selectedDest = recent.destination
+                                        selectedFavoriteName = null
+                                        start = recent.startUri
+                                        startMenu = false
+                                    },
+                                    modifier = Modifier
+                                        .background(if (isSelected) cs.primaryContainer.copy(alpha = 0.15f) else Color.Transparent)
+                                        .testTag("login_start_recent_$index"),
                                 )
                             }
-                        } else {
-                            null
-                        },
-                        onClick = {
-                            customStartMode = false
-                            selectedDest = null
-                            selectedFavoriteName = null
-                            start = "home"
-                            startMenu = false
-                        },
-                        modifier = Modifier
-                            .background(if (isHomeSelected) cs.primaryContainer.copy(alpha = 0.15f) else Color.Transparent)
-                            .testTag("login_start_option_home"),
-                    )
-                    if (favoriteOptions.isNotEmpty()) {
-                        HorizontalDivider(color = cs.outlineVariant)
-                        Text(
-                            text = stringResource(R.string.shell_login_start_favorites).uppercase(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier
-                                .padding(horizontal = 16.dp, vertical = 6.dp)
-                                .testTag("login_start_section_favorites"),
-                        )
-                        favoriteOptions.forEachIndexed { index, fav ->
-                            val isSelected = !customStartMode &&
-                                normalizedCurrentStartUri != null &&
-                                fav.startUri.equals(normalizedCurrentStartUri, ignoreCase = true) &&
-                                (selectedFavoriteName == null || selectedFavoriteName == fav.title)
-                            DropdownMenuItem(
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Filled.Star,
-                                        contentDescription = null,
-                                        tint = if (isSelected) cs.primary else cs.tertiary,
-                                    )
-                                },
-                                text = {
-                                    Column {
-                                        Text(
-                                            text = fav.title,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                                            color = if (isSelected) cs.primary else cs.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = fav.subtitle,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (isSelected) cs.primary.copy(alpha = 0.8f) else cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                },
-                                trailingIcon = if (isSelected) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = null,
-                                            tint = cs.primary,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                                onClick = {
-                                    customStartMode = false
-                                    selectedDest = fav.destination
-                                    selectedFavoriteName = fav.title
-                                    start = fav.startUri
-                                    startMenu = false
-                                },
-                                modifier = Modifier
-                                    .background(if (isSelected) cs.primaryContainer.copy(alpha = 0.15f) else Color.Transparent)
-                                    .testTag("login_start_favorite_$index"),
-                            )
                         }
-                    }
-                    if (recentOptions.isNotEmpty()) {
                         HorizontalDivider(color = cs.outlineVariant)
-                        Text(
-                            text = stringResource(R.string.shell_login_start_recent_locations).uppercase(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier
-                                .padding(horizontal = 16.dp, vertical = 6.dp)
-                                .testTag("login_start_section_recent"),
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Explore,
+                                    contentDescription = null,
+                                    tint = cs.primary,
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.shell_login_custom_region_or_slurl),
+                                    color = cs.primary,
+                                )
+                            },
+                            onClick = {
+                                customStartMode = true
+                                selectedFavoriteName = null
+                                val parsed = SlurlParser.parse(customStartInput)
+                                selectedDest = parsed
+                                if (parsed != null) {
+                                    start = parsed.toStartLocationUri()
+                                    SlurlParser.resolveGridKey(parsed.gridHost, customGrids)?.let { gridKey = it }
+                                }
+                                startMenu = false
+                            },
+                            modifier = Modifier.testTag("login_start_option_custom"),
                         )
-                        recentOptions.forEachIndexed { index, recent ->
-                            val isSelected = !customStartMode &&
-                                selectedFavoriteName == null &&
-                                normalizedCurrentStartUri != null &&
-                                recent.startUri.equals(normalizedCurrentStartUri, ignoreCase = true)
-                            DropdownMenuItem(
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Filled.Schedule,
-                                        contentDescription = null,
-                                        tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
-                                    )
-                                },
-                                text = {
-                                    Column {
-                                        Text(
-                                            text = recent.title,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                                            color = if (isSelected) cs.primary else cs.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = recent.subtitle,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (isSelected) cs.primary.copy(alpha = 0.8f) else cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                },
-                                trailingIcon = if (isSelected) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = null,
-                                            tint = cs.primary,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                                onClick = {
-                                    customStartMode = false
-                                    selectedDest = recent.destination
-                                    selectedFavoriteName = null
-                                    start = recent.startUri
-                                    startMenu = false
-                                },
-                                modifier = Modifier
-                                    .background(if (isSelected) cs.primaryContainer.copy(alpha = 0.15f) else Color.Transparent)
-                                    .testTag("login_start_recent_$index"),
-                            )
-                        }
                     }
-                    HorizontalDivider(color = cs.outlineVariant)
-                    DropdownMenuItem(
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.Explore,
-                                contentDescription = null,
-                                tint = cs.primary,
-                            )
-                        },
-                        text = {
-                            Text(
-                                text = stringResource(R.string.shell_login_custom_region_or_slurl),
-                                color = cs.primary,
-                            )
-                        },
-                        onClick = {
-                            customStartMode = true
-                            selectedFavoriteName = null
-                            val parsed = SlurlParser.parse(customStartInput)
+                }
+                if (customStartMode) {
+                    val customStartError = if (customStartInput.isNotBlank() && selectedDest == null) {
+                        stringResource(R.string.shell_login_enter_a_valid_region_name)
+                    } else {
+                        null
+                    }
+                    ThemedTextField(
+                        value = customStartInput,
+                        onValueChange = { raw ->
+                            customStartInput = raw
+                            val parsed = SlurlParser.parse(raw)
                             selectedDest = parsed
                             if (parsed != null) {
                                 start = parsed.toStartLocationUri()
                                 SlurlParser.resolveGridKey(parsed.gridHost, customGrids)?.let { gridKey = it }
                             }
-                            startMenu = false
                         },
-                        modifier = Modifier.testTag("login_start_option_custom"),
+                        label = { Text(stringResource(R.string.shell_login_region_region_x_y_z)) },
+                        placeholder = { Text(stringResource(R.string.shell_login_ahern_128_128_30_or)) },
+                        singleLine = true,
+                        enabled = !working,
+                        isError = customStartError != null,
+                        supportingText = {
+                            when {
+                                customStartError != null ->
+                                    Text(customStartError)
+
+                                selectedDest != null ->
+                                    Text(stringResource(R.string.shell_login_destination, selectedDest!!.toDisplayLabel()))
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .linkpointFieldError(customStartError)
+                            .testTag("login_custom_start_input"),
                     )
                 }
-            }
-            if (customStartMode) {
-                val customStartError = if (customStartInput.isNotBlank() && selectedDest == null) {
-                    stringResource(R.string.shell_login_enter_a_valid_region_name)
-                } else {
-                    null
-                }
-                ThemedTextField(
-                    value = customStartInput,
-                    onValueChange = { raw ->
-                        customStartInput = raw
-                        val parsed = SlurlParser.parse(raw)
-                        selectedDest = parsed
-                        if (parsed != null) {
-                            start = parsed.toStartLocationUri()
-                            SlurlParser.resolveGridKey(parsed.gridHost, customGrids)?.let { gridKey = it }
-                        }
-                    },
-                    label = { Text(stringResource(R.string.shell_login_region_region_x_y_z)) },
-                    placeholder = { Text(stringResource(R.string.shell_login_ahern_128_128_30_or)) },
-                    singleLine = true,
-                    enabled = !working,
-                    isError = customStartError != null,
-                    supportingText = {
-                        when {
-                            customStartError != null ->
-                                Text(customStartError)
-
-                            selectedDest != null ->
-                                Text(stringResource(R.string.shell_login_destination, selectedDest!!.toDisplayLabel()))
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointFieldError(customStartError)
-                        .testTag("login_custom_start_input"),
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                ThemedCheckboxRow(
-                    title = "Remember my name on this device",
-                    checked = rememberMe,
-                    onCheckedChange = { checked ->
-                        rememberMe = checked
-                        if (!checked) savePassword = false
-                    },
-                    enabled = !working,
-                    modifier = Modifier.testTag("login_remember_name_checkbox"),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     ThemedCheckboxRow(
-                        title = "Save password (encrypted)",
-                        checked = savePassword,
+                        title = "Remember my name on this device",
+                        checked = rememberMe,
                         onCheckedChange = { checked ->
-                            savePassword = checked
-                            if (checked) rememberMe = true
+                            rememberMe = checked
+                            if (!checked) savePassword = false
                         },
                         enabled = !working,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("login_save_password_checkbox"),
+                        modifier = Modifier.testTag("login_remember_name_checkbox"),
                     )
-                    if (hasSavedPasswordForAccount) {
-                        ThemedButton(
-                            onClick = {
-                                host.clearSavedPasswordFor(grid.key, name)
-                                hasSavedPasswordForAccount = false
-                                password = ""
-                                passwordEditedManually = false
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedCheckboxRow(
+                            title = "Save password (encrypted)",
+                            checked = savePassword,
+                            onCheckedChange = { checked ->
+                                savePassword = checked
+                                if (checked) rememberMe = true
                             },
                             enabled = !working,
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("login_clear_saved_password_button"),
-                            variant = ThemedButtonVariant.TEXT,
-                        ) {
-                            Text(stringResource(R.string.shell_login_clear_saved))
+                                .weight(1f)
+                                .testTag("login_save_password_checkbox"),
+                        )
+                        if (hasSavedPasswordForAccount) {
+                            ThemedButton(
+                                onClick = {
+                                    host.clearSavedPasswordFor(grid.key, name)
+                                    hasSavedPasswordForAccount = false
+                                    password = ""
+                                    passwordEditedManually = false
+                                },
+                                enabled = !working,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("login_clear_saved_password_button"),
+                                variant = ThemedButtonVariant.TEXT,
+                            ) {
+                                Text(stringResource(R.string.shell_login_clear_saved))
+                            }
                         }
                     }
                 }
-            }
-            if (requiresTos) {
-                // Terms of Service presentation + explicit acceptance (TPV compliance).
-                // Login stays blocked until the user accepts THIS grid's terms; acceptance
-                // is persisted per grid and is the only source of the agree_to_tos assertion.
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (grid.termsUrl.isNotBlank()) {
-                        ThemedButton(
-                            onClick = { val _ = runCatching { uriHandler.openUri(grid.termsUrl) } },
-                            enabled = !working,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("login_tos_link"),
-                            variant = ThemedButtonVariant.TEXT,
-                        ) {
-                            Text(stringResource(R.string.shell_login_read_the_terms_of_service, grid.label))
+                if (requiresTos) {
+                    // Terms of Service presentation + explicit acceptance (TPV compliance).
+                    // Login stays blocked until the user accepts THIS grid's terms; acceptance
+                    // is persisted per grid and is the only source of the agree_to_tos assertion.
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (grid.termsUrl.isNotBlank()) {
+                            ThemedButton(
+                                onClick = { val _ = runCatching { uriHandler.openUri(grid.termsUrl) } },
+                                enabled = !working,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("login_tos_link"),
+                                variant = ThemedButtonVariant.TEXT,
+                            ) {
+                                Text(stringResource(R.string.shell_login_read_the_terms_of_service, grid.label))
+                            }
+                        } else {
+                            Text(
+                                stringResource(R.string.shell_login_before_logging_in_read_the, grid.label),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
                         }
-                    } else {
-                        Text(
-                            stringResource(R.string.shell_login_before_logging_in_read_the, grid.label),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                        ThemedCheckboxRow(
+                            title = "I agree to the Terms of Service of the grid I'm logging into",
+                            checked = tosAccepted,
+                            onCheckedChange = { checked ->
+                                tosAccepted = checked
+                                prefs.setTosAccepted(grid.key, checked)
+                            },
+                            enabled = !working,
+                            modifier = Modifier.testTag("login_tos_checkbox"),
                         )
                     }
-                    ThemedCheckboxRow(
-                        title = "I agree to the Terms of Service of the grid I'm logging into",
-                        checked = tosAccepted,
-                        onCheckedChange = { checked ->
-                            tosAccepted = checked
-                            prefs.setTosAccepted(grid.key, checked)
-                        },
-                        enabled = !working,
-                        modifier = Modifier.testTag("login_tos_checkbox"),
-                    )
-                }
-            } else {
-                val (localStatusText, localStatusIsError) = when (val st = localGridStatus) {
-                    LocalGridStatus.Stopped ->
-                        "Local simulator: Stopped — starts automatically when you tap Log in." to false
+                } else {
+                    val (localStatusText, localStatusIsError) = when (val st = localGridStatus) {
+                        LocalGridStatus.Stopped ->
+                            "Local simulator: Stopped — starts automatically when you tap Log in." to false
 
-                    LocalGridStatus.Starting ->
-                        "Local simulator: Starting…" to false
+                        LocalGridStatus.Starting ->
+                            "Local simulator: Starting…" to false
 
-                    is LocalGridStatus.Hosting ->
-                        (if (st.shareable) "Local simulator: Running (Wi-Fi/LAN)" else "Local simulator: Running (this device only)") to false
+                        is LocalGridStatus.Hosting ->
+                            (if (st.shareable) "Local simulator: Running (Wi-Fi/LAN)" else "Local simulator: Running (this device only)") to false
 
-                    is LocalGridStatus.Failed ->
-                        "Local simulator failed: ${st.message}" to true
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 2.dp)
-                        .linkpointPoliteStatus(localStatusText, mergeDescendants = true)
-                        .testTag("login_local_grid_status"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    when {
-                        localGridStatus is LocalGridStatus.Starting ->
-                            CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
-
-                        localStatusIsError ->
-                            Icon(
-                                imageVector = Icons.Filled.Warning,
-                                contentDescription = null,
-                                tint = cs.error,
-                                modifier = Modifier.size(16.dp),
-                            )
-
-                        else ->
-                            Icon(
-                                imageVector = Icons.Filled.Info,
-                                contentDescription = null,
-                                tint = cs.primary,
-                                modifier = Modifier.size(16.dp),
-                            )
+                        is LocalGridStatus.Failed ->
+                            "Local simulator failed: ${st.message}" to true
                     }
-                    Text(
-                        text = localStatusText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (localStatusIsError) cs.error else cs.onSurfaceVariant,
-                    )
-                }
-            }
-            val registerUrl = remember(grid) { LoginRecoveryUiLogic.registerUrl(grid) }
-            val passwordUrl = remember(grid) { LoginRecoveryUiLogic.passwordUrl(grid) }
-            val helpUrl = remember(grid) { LoginRecoveryUiLogic.helpUrl(grid) }
-            when (val u = ui) {
-                is LoginUi.Failed -> {
-                    val showResetInError = LoginRecoveryUiLogic.shouldShowResetPassword(u, grid)
-                    val showHelpInError = LoginRecoveryUiLogic.shouldShowHelpInError(u, grid)
-                    Surface(
-                        shape = LocalLinkpointLook.current.cardShape,
-                        color = cs.errorContainer.copy(alpha = 0.35f),
-                        contentColor = cs.onErrorContainer,
-                        border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f)),
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .linkpointAssertiveAlert()
-                            .testTag("login_error_alert"),
+                            .padding(vertical = 2.dp)
+                            .linkpointPoliteStatus(localStatusText, mergeDescendants = true)
+                            .testTag("login_local_grid_status"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
+                        when {
+                            localGridStatus is LocalGridStatus.Starting ->
+                                CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+
+                            localStatusIsError ->
                                 Icon(
                                     imageVector = Icons.Filled.Warning,
                                     contentDescription = null,
                                     tint = cs.error,
-                                    modifier = Modifier
-                                        .padding(top = 2.dp)
-                                        .size(20.dp),
+                                    modifier = Modifier.size(16.dp),
                                 )
-                                Text(
-                                    text = u.message,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onErrorContainer,
+
+                            else ->
+                                Icon(
+                                    imageVector = Icons.Filled.Info,
+                                    contentDescription = null,
+                                    tint = cs.primary,
+                                    modifier = Modifier.size(16.dp),
                                 )
-                            }
-                            if (showResetInError || showHelpInError) {
-                                FlowRow(
-                                    modifier = Modifier.padding(start = 26.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                        }
+                        Text(
+                            text = localStatusText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (localStatusIsError) cs.error else cs.onSurfaceVariant,
+                        )
+                    }
+                }
+                val registerUrl = remember(grid) { LoginRecoveryUiLogic.registerUrl(grid) }
+                val passwordUrl = remember(grid) { LoginRecoveryUiLogic.passwordUrl(grid) }
+                val helpUrl = remember(grid) { LoginRecoveryUiLogic.helpUrl(grid) }
+                when (val u = ui) {
+                    is LoginUi.Failed -> {
+                        val showResetInError = LoginRecoveryUiLogic.shouldShowResetPassword(u, grid)
+                        val showHelpInError = LoginRecoveryUiLogic.shouldShowHelpInError(u, grid)
+                        Surface(
+                            shape = LocalLinkpointLook.current.cardShape,
+                            color = cs.errorContainer.copy(alpha = 0.35f),
+                            contentColor = cs.onErrorContainer,
+                            border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .linkpointAssertiveAlert()
+                                .testTag("login_error_alert"),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    if (showResetInError && passwordUrl != null) {
-                                        ThemedButton(
-                                            onClick = { val _ = runCatching { uriHandler.openUri(passwordUrl) } },
-                                            enabled = !working,
-                                            colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("login_reset_password_button"),
-                                            variant = ThemedButtonVariant.TEXT,
-                                        ) {
-                                            Text(stringResource(R.string.shell_login_reset_password))
+                                    Icon(
+                                        imageVector = Icons.Filled.Warning,
+                                        contentDescription = null,
+                                        tint = cs.error,
+                                        modifier = Modifier
+                                            .padding(top = 2.dp)
+                                            .size(20.dp),
+                                    )
+                                    Text(
+                                        text = u.message,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = cs.onErrorContainer,
+                                    )
+                                }
+                                if (showResetInError || showHelpInError) {
+                                    FlowRow(
+                                        modifier = Modifier.padding(start = 26.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        if (showResetInError && passwordUrl != null) {
+                                            ThemedButton(
+                                                onClick = { val _ = runCatching { uriHandler.openUri(passwordUrl) } },
+                                                enabled = !working,
+                                                colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("login_reset_password_button"),
+                                                variant = ThemedButtonVariant.TEXT,
+                                            ) {
+                                                Text(stringResource(R.string.shell_login_reset_password))
+                                            }
                                         }
-                                    }
-                                    if (showHelpInError && helpUrl != null) {
-                                        ThemedButton(
-                                            onClick = { val _ = runCatching { uriHandler.openUri(helpUrl) } },
-                                            enabled = !working,
-                                            colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("login_error_help_button"),
-                                            variant = ThemedButtonVariant.TEXT,
-                                        ) {
-                                            Text(stringResource(R.string.shell_login_need_help_logging_in))
+                                        if (showHelpInError && helpUrl != null) {
+                                            ThemedButton(
+                                                onClick = { val _ = runCatching { uriHandler.openUri(helpUrl) } },
+                                                enabled = !working,
+                                                colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("login_error_help_button"),
+                                                variant = ThemedButtonVariant.TEXT,
+                                            ) {
+                                                Text(stringResource(R.string.shell_login_need_help_logging_in))
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                else -> Unit
-            }
-            if (working) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
+                    else -> Unit
+                }
+                if (working) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        ThemedButton(
+                            onClick = {},
+                            enabled = false,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("login_submit_button"),
+                        ) {
+                            val connectingLabel = stringResource(R.string.shell_login_connecting)
+                            LinkpointLoadingState(
+                                layout = LinkpointLoadingLayout.Inline,
+                                size = 18.dp,
+                                label = if (layout.uppercaseHeaders) connectingLabel.uppercase() else connectingLabel,
+                                contentPadding = PaddingValues(0.dp),
+                                labelColor = LocalContentColor.current,
+                            )
+                        }
+                        ThemedButton(
+                            onClick = { host.cancelLogin() },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("login_cancel_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            val cancelLabel = stringResource(R.string.action_cancel)
+                            Text(if (layout.uppercaseHeaders) cancelLabel.uppercase() else cancelLabel)
+                        }
+                    }
+                } else {
                     ThemedButton(
-                        onClick = {},
-                        enabled = false,
+                        onClick = submitLogin,
+                        enabled = canSubmit,
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("login_submit_button"),
                     ) {
-                        val connectingLabel = stringResource(R.string.shell_login_connecting)
-                        LinkpointLoadingState(
-                            layout = LinkpointLoadingLayout.Inline,
-                            size = 18.dp,
-                            label = if (layout.uppercaseHeaders) connectingLabel.uppercase() else connectingLabel,
-                            contentPadding = PaddingValues(0.dp),
-                            labelColor = LocalContentColor.current,
-                        )
+                        val submitLabel = when {
+                            needsMfa != null && layout.uppercaseHeaders -> "VERIFY & LOG IN"
+                            needsMfa != null -> "Verify & Log in"
+                            layout.uppercaseHeaders -> "LOG IN"
+                            else -> "Log in"
+                        }
+                        Text(submitLabel)
                     }
-                    ThemedButton(
-                        onClick = { host.cancelLogin() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("login_cancel_button"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        val cancelLabel = stringResource(R.string.action_cancel)
-                        Text(if (layout.uppercaseHeaders) cancelLabel.uppercase() else cancelLabel)
+                    submitBlocker?.let { blocker ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 2.dp)
+                                .linkpointPoliteStatus(blocker, mergeDescendants = true)
+                                .testTag("login_submit_blocker_reason"),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Info,
+                                contentDescription = null,
+                                tint = cs.primary,
+                                modifier = Modifier
+                                    .padding(top = 1.dp)
+                                    .size(16.dp),
+                            )
+                            Text(
+                                text = blocker,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
-            } else {
-                ThemedButton(
-                    onClick = submitLogin,
-                    enabled = canSubmit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("login_submit_button"),
-                ) {
-                    val submitLabel = when {
-                        needsMfa != null && layout.uppercaseHeaders -> "VERIFY & LOG IN"
-                        needsMfa != null -> "Verify & Log in"
-                        layout.uppercaseHeaders -> "LOG IN"
-                        else -> "Log in"
-                    }
-                    Text(submitLabel)
-                }
-                submitBlocker?.let { blocker ->
+                if (registerUrl != null || helpUrl != null) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 2.dp)
-                            .linkpointPoliteStatus(blocker, mergeDescendants = true)
-                            .testTag("login_submit_blocker_reason"),
-                        verticalAlignment = Alignment.Top,
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Info,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier
-                                .padding(top = 1.dp)
-                                .size(16.dp),
-                        )
-                        Text(
-                            text = blocker,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-            if (registerUrl != null || helpUrl != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (registerUrl != null) {
-                        ThemedButton(
-                            onClick = { val _ = runCatching { uriHandler.openUri(registerUrl) } },
-                            enabled = !working,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("login_create_account_button"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.shell_login_create_account),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        if (registerUrl != null) {
+                            ThemedButton(
+                                onClick = { val _ = runCatching { uriHandler.openUri(registerUrl) } },
+                                enabled = !working,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("login_create_account_button"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.shell_login_create_account),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
-                    }
-                    if (helpUrl != null) {
-                        ThemedButton(
-                            onClick = { val _ = runCatching { uriHandler.openUri(helpUrl) } },
-                            enabled = !working,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("login_help_button"),
-                            variant = ThemedButtonVariant.TEXT,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.shell_login_need_help_logging_in),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        if (helpUrl != null) {
+                            ThemedButton(
+                                onClick = { val _ = runCatching { uriHandler.openUri(helpUrl) } },
+                                enabled = !working,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("login_help_button"),
+                                variant = ThemedButtonVariant.TEXT,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.shell_login_need_help_logging_in),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
+                Text(
+                    if (savePassword) {
+                        "Saved passwords and MFA hashes are encrypted at rest in Android Keystore and sent only to your selected grid."
+                    } else {
+                        "Passwords are sent only to the grid's login service and are not saved on this device."
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+                Text(
+                    stringResource(R.string.shell_login_linkpoint_is_an_open_source),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("login_linden_disclosure"),
+                )
             }
-            Text(
-                if (savePassword) {
-                    "Saved passwords and MFA hashes are encrypted at rest in Android Keystore and sent only to your selected grid."
-                } else {
-                    "Passwords are sent only to the grid's login service and are not saved on this device."
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
-            Text(
-                stringResource(R.string.shell_login_linkpoint_is_an_open_source),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("login_linden_disclosure"),
-            )
         }
 
         val look = LocalLinkpointLook.current
