@@ -636,6 +636,7 @@ class ViewerHost(
         muteCacheStore = prefs.muteCacheStore,
         notificationStore = prefs.notificationStore,
         assetDiskCache = caches.meshesAssets,
+        textureDiskCache = caches.textures,
         networkMonitor = networkMonitor,
         errorRecoveryManager = errorRecoveryManager,
         monotonicClock = SystemClock::elapsedRealtime,
