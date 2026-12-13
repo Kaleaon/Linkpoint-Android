@@ -400,4 +400,103 @@ class BodyShapeStudioTest {
         assertFalse("OutfitsAppearanceScreen must not have sub-48dp minHeight", sub48MinHeight.containsMatchIn(outfitsSrc))
         assertFalse("BuyLandModal must not have sub-48dp minHeight", sub48MinHeight.containsMatchIn(buyLandSrc))
     }
+
+    @Test
+    fun discardResetNeutralAndUndoPreserveActiveGridHoverHeightInSceneStore() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val initialParams = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 180.toByte() }
+        scene.applyAvatarAppearance(
+            avatarId = selfId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = initialParams,
+            appearanceVersion = 1,
+            cofVersion = 1,
+            hoverHeight = Vec3(0f, 0f, 0.25f),
+        )
+        scene.setAvatarHoverHeight(selfId, 0.25f)
+
+        // User edits Height slider while +0.25m Grid Hover Offset is active.
+        val editedParams = VisualParams.writeSlider(initialParams, heightSpec, 0.90f)
+        applyShapePreviewToSceneStore(
+            scene = scene,
+            selfId = selfId,
+            nextParams = editedParams,
+            activeGridHoverZ = 0.25f,
+            editedSpec = heightSpec,
+        )
+        assertEquals(0.25f, scene.avatarAppearance(selfId)!!.hoverHeight.z, 1e-4f)
+
+        // Reset Neutral (editedSpec = null, neutral params) must preserve active +0.25m Grid Hover Offset.
+        applyShapePreviewToSceneStore(
+            scene = scene,
+            selfId = selfId,
+            nextParams = VisualParams.defaultParams(),
+            activeGridHoverZ = 0.25f,
+            editedSpec = null,
+        )
+        assertEquals(
+            "Reset Neutral must preserve active AgentPreferences hover offset",
+            0.25f,
+            scene.avatarAppearance(selfId)!!.hoverHeight.z,
+            1e-4f,
+        )
+
+        // Undo (editedSpec = null, previous params) must preserve active +0.25m Grid Hover Offset.
+        applyShapePreviewToSceneStore(
+            scene = scene,
+            selfId = selfId,
+            nextParams = editedParams,
+            activeGridHoverZ = 0.25f,
+            editedSpec = null,
+        )
+        assertEquals(
+            "Undo must preserve active AgentPreferences hover offset",
+            0.25f,
+            scene.avatarAppearance(selfId)!!.hoverHeight.z,
+            1e-4f,
+        )
+
+        // Discard (editedSpec = null, baseline params) must preserve active +0.25m Grid Hover Offset.
+        applyShapePreviewToSceneStore(
+            scene = scene,
+            selfId = selfId,
+            nextParams = initialParams,
+            activeGridHoverZ = 0.25f,
+            editedSpec = null,
+        )
+        assertEquals(
+            "Discard must preserve active AgentPreferences hover offset",
+            0.25f,
+            scene.avatarAppearance(selfId)!!.hoverHeight.z,
+            1e-4f,
+        )
+    }
+
+    @Test
+    fun hoverHeightUiControlsSupportFullTwoMeterRangeAndAuthoritativeSync() {
+        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val hostSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+        val prefsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt")
+        val stringsSrc = readAppSource("src/main/res/values/strings.xml")
+
+        // OutfitsAppearanceScreen: Grid Hover Offset card (-2.00m..+2.00m), +/-0.01m steppers, Wearable Shape Hover label.
+        assertTrue("strings.xml must define Grid Hover Offset title", stringsSrc.contains(">Grid Hover Offset<"))
+        assertTrue("strings.xml must define Wearable Shape Hover label", stringsSrc.contains(">Wearable Shape Hover<"))
+        assertTrue("OutfitsAppearanceScreen must use -2.0f..2.0f hover slider range", outfitsSrc.contains("valueRange = -2.0f..2.0f"))
+        assertTrue("OutfitsAppearanceScreen must expose shape_hover_minus stepper", outfitsSrc.contains("\"shape_hover_minus\""))
+        assertTrue("OutfitsAppearanceScreen must expose shape_hover_plus stepper", outfitsSrc.contains("\"shape_hover_plus\""))
+        assertTrue("OutfitsAppearanceScreen must differentiate PARAM_ID_HOVER", outfitsSrc.contains("VisualParams.PARAM_ID_HOVER"))
+
+        // WorldScreen: widened -2.0f..2.0f hover slider range.
+        assertTrue("WorldScreen must use -2.0f..2.0f hover slider range", worldSrc.contains("valueRange = -2.0f..2.0f"))
+        assertFalse("WorldScreen must not clamp hover slider to -0.5f..0.5f", worldSrc.contains("localHoverHeight.coerceIn(-0.5f, 0.5f)"))
+
+        // Prefs & ViewerHost: -2.0f..2.0f clamp, skip near-zero connect override, sync authoritative self hover height.
+        assertTrue("Prefs must clamp avatarHoverHeight to -2.0f..2.0f", prefsSrc.contains("coerceIn(-2.0f, 2.0f)"))
+        assertTrue("ViewerHost must skip setLocalHoverHeight on connect when savedHover is near zero", hostSrc.contains("if (kotlin.math.abs(savedHover) > 0.005f)"))
+        assertTrue("ViewerHost must collect session.authoritativeSelfHoverHeight", hostSrc.contains("session.authoritativeSelfHoverHeight.collect"))
+    }
 }

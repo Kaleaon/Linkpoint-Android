@@ -2225,6 +2225,8 @@ class ViewerSession(
         // simulator begins streaming terrain and objects as soon as it accepts us, and those must not be wiped.
         previousJobs.forEach { it.cancel() }
         appearanceBakeCoordinator.onRegionChanging()
+        clearLocalHoverHeightOverride()
+        _authoritativeSelfHoverHeight.value = null
         // Release RLVa restrictions from non-attached scene objects before wiping the old region,
         // while preserving worn attachment restrictions across region crossings and teleports.
         var releasedRlvaOnRegionChange = false
@@ -3875,8 +3877,16 @@ class ViewerSession(
                 if (isSelf && m.cofVersion < lastAppliedSelfCofVersion.get()) {
                     // Drop stale out-of-order AvatarAppearance packet so local textures never roll back.
                 } else {
-                    val effectiveHover = if (isSelf && localHoverHeightOverride != null) {
-                        app.linkpoint.core.scene.Vec3(m.hoverHeight.x, m.hoverHeight.y, localHoverHeightOverride!!)
+                    val pendingOverride = if (isSelf) localHoverHeightOverride else null
+                    val effectiveHover = if (pendingOverride != null) {
+                        val confirmed = kotlin.math.abs(m.hoverHeight.z - pendingOverride) <= HOVER_CONFIRM_EPSILON
+                        val expired = (hoverClockMs() - localHoverHeightOverrideSetAtMs) >= HOVER_OVERRIDE_GRACE_MS
+                        if (confirmed || expired) {
+                            clearLocalHoverHeightOverride()
+                            m.hoverHeight
+                        } else {
+                            app.linkpoint.core.scene.Vec3(m.hoverHeight.x, m.hoverHeight.y, pendingOverride)
+                        }
                     } else {
                         m.hoverHeight
                     }
@@ -3897,6 +3907,13 @@ class ViewerSession(
                     if (isSelf && applied) {
                         lastAppliedSelfCofVersion.updateAndGet { prev ->
                             if (m.cofVersion > prev) m.cofVersion else prev
+                        }
+                        if (localHoverHeightOverride == null) {
+                            val serverHoverZ = effectiveHover.z
+                                .takeIf { it.isFinite() }
+                                ?.coerceIn(MIN_HOVER_HEIGHT, MAX_HOVER_HEIGHT)
+                                ?: 0f
+                            _authoritativeSelfHoverHeight.value = authoritativeHoverSeq.incrementAndGet() to serverHoverZ
                         }
                     }
                 }
@@ -8323,6 +8340,7 @@ class ViewerSession(
                 visualParams = params,
                 textureEntry = teBytes,
                 wearableData = wearableData,
+                hoverZ = activeAvatarHoverZ(appearance),
             ),
         )
     }
@@ -8550,6 +8568,7 @@ class ViewerSession(
                 visualParams = params,
                 textureEntry = teBytes,
                 wearableData = wearableData,
+                hoverZ = activeAvatarHoverZ(appearance),
             ),
         )
         if (failedLayers.isNotEmpty()) {
@@ -9517,6 +9536,33 @@ class ViewerSession(
     suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean = true): Boolean = wearOutfitFolderResult(folderId, replace).isSuccess
 
     @Volatile private var localHoverHeightOverride: Float? = null
+
+    @Volatile private var localHoverHeightOverrideSetAtMs: Long = 0L
+    internal var hoverClockMs: () -> Long = System::currentTimeMillis
+    private val authoritativeHoverSeq = AtomicLong(0L)
+    private val _authoritativeSelfHoverHeight = MutableStateFlow<Pair<Long, Float>?>(null)
+
+    /**
+     * Emits `(sequence, hoverZ)` whenever an authoritative self `AvatarAppearance` updates
+     * `SceneStore.hoverHeight.z` without an active pending local override.
+     */
+    val authoritativeSelfHoverHeight: StateFlow<Pair<Long, Float>?> = _authoritativeSelfHoverHeight.asStateFlow()
+
+    /** True while a local hover-height adjustment is awaiting simulator confirmation or grace expiry. */
+    val hasPendingHoverHeightOverride: Boolean
+        get() = localHoverHeightOverride != null
+
+    private fun clearLocalHoverHeightOverride() {
+        localHoverHeightOverride = null
+        localHoverHeightOverrideSetAtMs = 0L
+    }
+
+    private fun activeAvatarHoverZ(
+        appearance: app.linkpoint.core.scene.AvatarAppearanceState? = scene.avatarAppearance(selfId),
+    ): Float {
+        val raw = localHoverHeightOverride ?: appearance?.hoverHeight?.z ?: 0f
+        return if (raw.isFinite()) raw.coerceIn(MIN_HOVER_HEIGHT, MAX_HOVER_HEIGHT) else 0f
+    }
     private val udpAssetUploader = UdpAssetUploader(
         scope = scope,
         sendPacket = { packet -> circuit?.send(packet) },
@@ -10604,19 +10650,28 @@ class ViewerSession(
     }
 
     /**
-     * Immediately apply a quick hover-height adjustment (in meters, clamped to [-0.50, +0.50])
-     * to the local avatar in the scene and optionally persist `hover_height` via the
-     * `AgentPreferences` capability (matching `LLVOAvatarSelf::sendHoverHeight`).
-     *
-     * Never mutates `VisualParam` bytes or sends `AgentSetAppearance`.
+     * Immediately apply a quick hover-height adjustment (in meters, clamped to [-2.00, +2.00])
+     * to the local avatar in the scene and optionally sync it to the grid:
+     * - When the `AgentPreferences` capability is advertised, posts `hover_height` via HTTP LLSD
+     *   without mutating `VisualParam` bytes or sending `AgentSetAppearance` (matching
+     *   `LLVOAvatarSelf::sendHoverHeight`).
+     * - When `AgentPreferences` is absent (e.g. legacy OpenSimulator regions), falls back to
+     *   sending `AgentSetAppearance` with the trailing `AppearanceHover` block.
      */
     fun setLocalHoverHeight(zMeters: Float, syncToGrid: Boolean = true) {
-        val clamped = zMeters.coerceIn(-0.5f, 0.5f)
+        val clamped = if (zMeters.isFinite()) zMeters.coerceIn(MIN_HOVER_HEIGHT, MAX_HOVER_HEIGHT) else 0f
         localHoverHeightOverride = clamped
+        localHoverHeightOverrideSetAtMs = hoverClockMs()
         val myId = selfId ?: return
         scene.setAvatarHoverHeight(myId, clamped)
         if (!syncToGrid || _state.value != ConnectionState.CONNECTED) return
-        val capUrl = _capabilities.value["AgentPreferences"] ?: return
+        val capUrl = _capabilities.value["AgentPreferences"]?.takeIf { it.isNotBlank() }
+        if (capUrl == null) {
+            hoverPreferencesJob?.cancel()
+            hoverPreferencesJob = null
+            sendAgentSetAppearance()
+            return
+        }
         val payload = Llsd.toXml(mapOf("hover_height" to clamped.toDouble())).toByteArray()
         hoverPreferencesJob?.cancel()
         hoverPreferencesJob = scope.launch(Dispatchers.IO) {
@@ -16745,7 +16800,8 @@ class ViewerSession(
         wearableSerial.set(1L)
         hoverPreferencesJob?.cancel()
         hoverPreferencesJob = null
-        localHoverHeightOverride = null
+        clearLocalHoverHeightOverride()
+        _authoritativeSelfHoverHeight.value = null
         appearanceBakeJob.getAndSet(null)?.cancel()
         cachedTextureWaits.values.forEach { it.cancel() }
         cachedTextureWaits.clear()
@@ -17346,6 +17402,16 @@ class ViewerSession(
 
         /** Second Life limit on total simultaneously worn wearables per avatar. */
         const val MAX_WORN_WEARABLES = 60
+
+        /** Full Second Life / OpenSimulator avatar hover-height range in meters. */
+        const val MIN_HOVER_HEIGHT = -2.0f
+        const val MAX_HOVER_HEIGHT = 2.0f
+
+        /** Tolerance (meters) for treating incoming `AvatarAppearance.hoverHeight.z` as confirming a pending override. */
+        internal const val HOVER_CONFIRM_EPSILON = 0.01f
+
+        /** Grace window (ms) after which an unconfirmed local hover override expires so server updates apply. */
+        internal const val HOVER_OVERRIDE_GRACE_MS = 5_000L
 
         /**
          * Extract landmark items from the `Favorites` system folder (`typeDefault == 23`),

@@ -430,12 +430,12 @@ class SceneStore(
     }
 
     /**
-     * Immediately apply a client-side hover-height Z offset (in meters, clamped to [-0.50, +0.50])
+     * Immediately apply a client-side hover-height Z offset (in meters, clamped to [-2.00, +2.00])
      * to [avatarId] and bump [version] so both Filament and OpenGL ES reflect the adjustment on
      * the very next frame (Aurora-Viewer quick hover-height flow).
      */
     fun setAvatarHoverHeight(avatarId: java.util.UUID, hoverZMeters: Float) {
-        val clamped = hoverZMeters.coerceIn(-0.5f, 0.5f)
+        val clamped = if (hoverZMeters.isFinite()) hoverZMeters.coerceIn(-2.0f, 2.0f) else 0f
         var changed = false
         avatarStates.compute(avatarId) { _, prev ->
             val current = prev ?: AvatarAppearanceState(avatarId)

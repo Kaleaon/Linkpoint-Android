@@ -1299,7 +1299,7 @@ class ViewerHost(
         ).normalized(),
     )
 
-    /** Live avatar quick hover-height offset in meters (`-0.50..+0.50`). */
+    /** Live avatar quick hover-height offset in meters (`-2.00..+2.00`). */
     val localHoverHeight = MutableStateFlow(0f)
     private var hoverSyncJob: kotlinx.coroutines.Job? = null
 
@@ -1506,11 +1506,19 @@ class ViewerHost(
                     val selfId = session.selfId
                     if (selfId != null) {
                         val savedHover = prefs.avatarHoverHeight(selfId)
-                        localHoverHeight.value = savedHover
-                        session.setLocalHoverHeight(
-                            zMeters = savedHover,
-                            syncToGrid = kotlin.math.abs(savedHover) > 0.005f,
-                        )
+                        if (kotlin.math.abs(savedHover) > 0.005f) {
+                            localHoverHeight.value = savedHover
+                            session.setLocalHoverHeight(
+                                zMeters = savedHover,
+                                syncToGrid = true,
+                            )
+                        } else {
+                            val serverHover = session.scene.avatarAppearance(selfId)?.hoverHeight?.z
+                                ?.takeIf { it.isFinite() }
+                                ?.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
+                                ?: 0f
+                            localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
+                        }
                     }
                     aoProfile.value = prefs.loadAoProfile(activeAccountKey())
                     assetBlacklistStore.loadPermanent(
@@ -1580,6 +1588,17 @@ class ViewerHost(
                         scheduleAutoReconnect()
                     }
                     wasConnected = false
+                }
+            }
+        }
+        // Synchronize UI hover sliders to authoritative server AvatarAppearance.hoverHeight.z
+        // whenever no local hover override is pending.
+        scope.launch {
+            session.authoritativeSelfHoverHeight.collect { update ->
+                val (_, serverHoverZ) = update ?: return@collect
+                if (!session.hasPendingHoverHeightOverride) {
+                    val clamped = serverHoverZ.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
+                    localHoverHeight.value = if (kotlin.math.abs(clamped) < 0.004f) 0f else clamped
                 }
             }
         }
@@ -3753,7 +3772,7 @@ class ViewerHost(
     }
 
     fun setLocalHoverHeight(zMeters: Float, syncImmediately: Boolean = false) {
-        val raw = zMeters.coerceIn(-0.5f, 0.5f)
+        val raw = if (zMeters.isFinite()) zMeters.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT) else 0f
         val clamped = if (kotlin.math.abs(raw) < 0.004f) 0f else raw
         localHoverHeight.value = clamped
         session.selfId?.let { prefs.setAvatarHoverHeight(it, clamped) }

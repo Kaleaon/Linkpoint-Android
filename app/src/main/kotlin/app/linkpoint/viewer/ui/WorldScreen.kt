@@ -3743,7 +3743,7 @@ fun WorldScreen(
                             }
                             ThemedLabeledSlider(
                                 label = stringResource(R.string.world_cam_section_hover),
-                                value = localHoverHeight.coerceIn(-0.5f, 0.5f),
+                                value = localHoverHeight.coerceIn(-2.0f, 2.0f),
                                 onValueChange = { next ->
                                     val prevZero = abs(localHoverHeight) < 0.005f
                                     val snapped = if (abs(next) < 0.015f) 0f else next
@@ -3752,7 +3752,7 @@ fun WorldScreen(
                                     }
                                     host.setLocalHoverHeight(snapped)
                                 },
-                                valueRange = -0.5f..0.5f,
+                                valueRange = -2.0f..2.0f,
                                 valueFormatter = AccessibleControlsDefaults::formatSignedMeters,
                                 showHeader = false,
                                 sliderModifier = Modifier.testTag("world_hover_slider"),

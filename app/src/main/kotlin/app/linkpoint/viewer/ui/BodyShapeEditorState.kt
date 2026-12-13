@@ -245,7 +245,8 @@ internal data class BodyShapeEditorState(
 
 /**
  * Push live shape slider preview params (and Hover `id=11001` preview `hoverHeight`) to [SceneStore]
- * so all three shape editors update the live 3D avatar consistently.
+ * so all three shape editors update the live 3D avatar consistently while preserving any active
+ * non-zero Grid Hover Offset (`AgentPreferences`) during Discard, Reset Neutral, and Undo.
  */
 internal fun applyShapePreviewToScene(
     host: ViewerHost,
@@ -254,14 +255,33 @@ internal fun applyShapePreviewToScene(
     editedSpec: ShapeSliderSpec? = null,
     authoritative: Boolean = false,
 ) {
+    applyShapePreviewToSceneStore(
+        scene = host.session.scene,
+        selfId = selfId,
+        nextParams = nextParams,
+        activeGridHoverZ = host.localHoverHeight.value,
+        editedSpec = editedSpec,
+        authoritative = authoritative,
+    )
+}
+
+internal fun applyShapePreviewToSceneStore(
+    scene: app.linkpoint.core.scene.SceneStore,
+    selfId: java.util.UUID?,
+    nextParams: ByteArray,
+    activeGridHoverZ: Float = 0f,
+    editedSpec: ShapeSliderSpec? = null,
+    authoritative: Boolean = false,
+) {
     if (selfId == null) return
-    val prev = host.session.scene.avatarAppearance(selfId)
+    val prev = scene.avatarAppearance(selfId)
     val nextHover = VisualParams.resolvePreviewHoverHeight(
         editedSpec = editedSpec,
         visualParams = nextParams,
         previousHoverHeight = prev?.hoverHeight ?: Vec3.ZERO,
+        activeGridHoverZ = activeGridHoverZ,
     )
-    host.session.scene.applyAvatarAppearance(
+    scene.applyAvatarAppearance(
         avatarId = selfId,
         textureEntryBytes = ByteArray(0),
         visualParams = nextParams,

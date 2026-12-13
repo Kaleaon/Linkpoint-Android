@@ -2451,6 +2451,7 @@ object Messages {
         visualParams: ByteArray,
         textureEntry: ByteArray = ByteArray(0),
         wearableData: List<Pair<Int, UUID>> = emptyList(),
+        hoverZ: Float = 0f,
     ): Outgoing {
         val candidateSize = size ?: VisualParams.computeAvatarSize(visualParams)
         val resolvedSize = if (
@@ -2462,6 +2463,7 @@ object Messages {
         } else {
             DEFAULT_AVATAR_BOUNDING_SIZE
         }
+        val safeHoverZ = if (hoverZ.isFinite()) hoverZ.coerceIn(-2.0f, 2.0f) else 0f
         val wearableList = wearableData.take(255)
         val count = visualParams.size.coerceAtMost(255)
         val w = agentData(agentId, sessionId)
@@ -2476,6 +2478,7 @@ object Messages {
         for (i in 0 until count) {
             w.u8(visualParams[i].toInt() and 0xFF)
         }
+        w.vec3(0f, 0f, safeHoverZ)
         return Outgoing(Msg.AgentSetAppearance, w.toByteArray(), true, zeroCoded = true)
     }
 
