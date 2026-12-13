@@ -1410,4 +1410,27 @@ class InventoryActionLogicTest {
         assertTrue("Must invoke bulk share on ViewerSession", infoSrc.contains("shareInventoryTargetsBulkAsync("))
         assertTrue("Must show completion snackbar summary", infoSrc.contains("formatBulkActionSummary("))
     }
+
+    @Test
+    fun inventoryScreenUsesSharedDestinationFolderPickerDialogWithConsistentTestTags() {
+        val candidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
+        )
+        val infoSrc = candidates.firstOrNull { it.exists() }?.readText()
+            ?: error("Could not locate InfoScreens.kt")
+        assertTrue(
+            "Must define shared InventoryDestinationFolderPickerDialog helper",
+            infoSrc.contains("private fun InventoryDestinationFolderPickerDialog("),
+        )
+        assertTrue(
+            "Must call shared InventoryDestinationFolderPickerDialog",
+            infoSrc.contains("InventoryDestinationFolderPickerDialog("),
+        )
+        assertTrue("Must expose move folder filter testTag", infoSrc.contains("inventory_move_folder_filter"))
+        assertTrue("Must expose copy folder filter testTag", infoSrc.contains("inventory_copy_folder_filter"))
+        assertTrue("Must expose link folder filter testTag", infoSrc.contains("inventory_link_folder_filter"))
+        assertTrue("Must expose bulk move folder filter testTag", infoSrc.contains("inventory_bulk_move_filter"))
+        assertTrue("Must expose bulk move dialog testTag", infoSrc.contains("inventory_bulk_move_dialog"))
+    }
 }
