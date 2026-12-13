@@ -15,19 +15,26 @@ val ktlintVersion =
         .get()
         .requiredVersion
 
-val spotlessRatchetFrom =
-    providers
-        .gradleProperty("spotlessRatchetFrom")
-        .map(String::trim)
-        .filter(String::isNotEmpty)
-        .orElse("origin/main")
+val spotlessTaskRequested =
+    gradle.startParameter.taskNames.any { taskName ->
+        taskName.contains("spotless", ignoreCase = true) ||
+            taskName == "check" ||
+            taskName.endsWith(":check")
+    }
 
 spotless {
-    if (layout.projectDirectory
+    if (spotlessTaskRequested &&
+        layout.projectDirectory
             .file(".git")
             .asFile
             .exists()
     ) {
+        val spotlessRatchetFrom =
+            providers
+                .gradleProperty("spotlessRatchetFrom")
+                .map(String::trim)
+                .filter(String::isNotEmpty)
+                .orElse("origin/main")
         ratchetFrom(spotlessRatchetFrom.get())
     }
     kotlin {
