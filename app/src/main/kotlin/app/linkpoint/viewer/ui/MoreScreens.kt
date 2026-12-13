@@ -2191,8 +2191,7 @@ internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.
                 .putExtra(LocalGridService.EXTRA_ENABLED, run)
                 .putExtra(LocalGridService.EXTRA_SHAREABLE, lan)
         if (run) {
-            androidx.core.content.ContextCompat
-                .startForegroundService(context, intent)
+            context.startForegroundService(intent)
         } else {
             context.stopService(intent)
             LocalGridRuntime.update(LocalGridStatus.Stopped)

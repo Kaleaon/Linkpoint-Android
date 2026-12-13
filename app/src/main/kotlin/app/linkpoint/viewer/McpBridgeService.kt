@@ -58,7 +58,9 @@ object McpRuntime {
     val relayState: StateFlow<McpRelayConnectionState> = _relayState.asStateFlow()
 
     @Volatile var policyController: McpPolicyController? = null
+
     @Volatile var sessionBridge: McpSessionBridge? = null
+
     @Volatile var isSessionConnected: () -> Boolean = { false }
 
     internal fun updateStatus(next: McpRuntimeStatus) {
@@ -83,8 +85,11 @@ object McpRuntime {
  */
 open class McpBridgeService : Service() {
     @Volatile internal var server: McpLocalServer? = null
+
     @Volatile internal var relayClient: McpOkHttpRelayClient? = null
+
     @Volatile private var idleWatchdogExecutor: ScheduledExecutorService? = null
+
     @Volatile private var idleWatchdogFuture: ScheduledFuture<*>? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -156,6 +161,7 @@ open class McpBridgeService : Service() {
             if (accessScope == McpAccessScope.REMOTE_PUBLIC && rawPublicUrl.isNotBlank()) {
                 when (val check = McpRelayProtocol.validatePublicEndpointUrl(rawPublicUrl)) {
                     is McpUrlValidation.Invalid -> throw IllegalArgumentException(check.reason)
+
                     is McpUrlValidation.Valid -> {
                         validatedPublicUrl = check.normalizedUrl
                         publicHosts = setOf(check.host)
@@ -343,7 +349,7 @@ open class McpBridgeService : Service() {
     }
 
     internal open fun stopForegroundNotification() {
-        val _ = runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
+        val _ = runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
     }
 
     internal open fun requestStopSelf() {
@@ -449,6 +455,7 @@ open class McpBridgeService : Service() {
             McpAccessScope.REMOTE_PUBLIC,
             McpAccessScope.INTERNET_RELAY,
             -> McpLocalServer.DEFAULT_LOOPBACK_HOST to McpLocalServer.DEFAULT_LOOPBACK_HOST
+
             McpAccessScope.LAN -> {
                 val wifiIp = wifiIpv4Provider()?.takeIf { isPrivateLanAddress(it) }
                     ?: throw IllegalStateException(
@@ -458,15 +465,13 @@ open class McpBridgeService : Service() {
             }
         }
 
-        internal fun selectWifiIpv4Address(candidates: List<Pair<String, String>>): String? =
-            candidates
-                .firstOrNull { (ifaceName, host) ->
-                    isWifiInterfaceName(ifaceName) && isPrivateLanAddress(host)
-                }
-                ?.second
+        internal fun selectWifiIpv4Address(candidates: List<Pair<String, String>>): String? = candidates
+            .firstOrNull { (ifaceName, host) ->
+                isWifiInterfaceName(ifaceName) && isPrivateLanAddress(host)
+            }
+            ?.second
 
-        private fun isWifiInterfaceName(name: String): Boolean =
-            name.startsWith("wlan", ignoreCase = true) || name.startsWith("wifi", ignoreCase = true)
+        private fun isWifiInterfaceName(name: String): Boolean = name.startsWith("wlan", ignoreCase = true) || name.startsWith("wifi", ignoreCase = true)
 
         private fun isPrivateLanAddress(host: String): Boolean {
             val octets = host.split('.').mapNotNull(String::toIntOrNull)

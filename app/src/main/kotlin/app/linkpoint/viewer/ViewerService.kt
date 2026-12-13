@@ -439,7 +439,7 @@ open class ViewerService : Service() {
             val _ = SessionPresenceStore.publish(this, SessionPresenceSnapshot.OFFLINE, forceImmediate = true)
             resolveHost()?.logout()
             resolveLockManager()?.releaseAll()
-            val _ = runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
+            val _ = runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
             requestStopSelf(startId)
             return START_NOT_STICKY
         }
