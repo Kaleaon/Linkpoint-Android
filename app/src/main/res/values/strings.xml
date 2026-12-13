@@ -259,6 +259,17 @@
     <string name="phototools_action_hide_hud">Hide HUD</string>
     <string name="phototools_action_full_eep_studio">Full EEP Studio</string>
     <string name="phototools_action_locked_rlva">Locked (RLVa)</string>
+    <string name="phototools_gyro_viewfinder">Gyro Viewfinder</string>
+    <string name="phototools_gyro_recenter">Recenter</string>
+    <string name="phototools_gyro_lock_framing">Lock Framing</string>
+    <string name="phototools_gyro_locked">Framing Locked</string>
+    <string name="phototools_gyro_sensitivity">Gyro Sensitivity</string>
+    <string name="phototools_gyro_dutch_roll_title">Dutch-Angle Roll</string>
+    <string name="phototools_gyro_dutch_roll_summary">Tilt phone clockwise or counter-clockwise to roll the horizon</string>
+    <string name="phototools_gyro_unavailable">Gyro Viewfinder requires a device gyroscope or rotation-vector sensor.</string>
+    <string name="phototools_gyro_status_live">Aim phone to frame shot · Tap Lock Framing before capture</string>
+    <string name="phototools_gyro_status_locked">Framing locked · Tap 2D Photo to capture without moving camera</string>
+    <string name="phototools_gyro_shutter">Shutter</string>
     <string name="snapshot_preview_title">Snapshot Preview</string>
     <string name="snapshot_preview_retake">Retake</string>
     <string name="snapshot_preview_close_cd">Close Snapshot Preview</string>
