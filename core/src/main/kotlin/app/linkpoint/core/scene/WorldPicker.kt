@@ -44,8 +44,7 @@ object WorldPicker {
 
     private val primFaceCacheLock = Any()
     private val primFaceCache = object : LinkedHashMap<PrimParams, List<MeshFace>>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<PrimParams, List<MeshFace>>?): Boolean =
-            size > PRIM_CACHE_MAX
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<PrimParams, List<MeshFace>>?): Boolean = size > PRIM_CACHE_MAX
     }
 
     /** Thread-safe cached CPU [MeshFace]s for a standard procedural prim. */
@@ -89,8 +88,7 @@ object WorldPicker {
      * Compute the target-local sit offset from [hit]'s world-space hit point in [scene],
      * falling back to [Vec3.ZERO] when no hit point is available.
      */
-    fun localSitOffset(hit: PickHit?, scene: SceneStore): Vec3 =
-        if (hit == null) Vec3.ZERO else localSitOffset(hit.obj, hit.worldPoint, scene)
+    fun localSitOffset(hit: PickHit?, scene: SceneStore): Vec3 = if (hit == null) Vec3.ZERO else localSitOffset(hit.obj, hit.worldPoint, scene)
 
     /**
      * Compute the target-local sit offset from a world-space [worldPoint] relative to [obj]'s
@@ -131,8 +129,7 @@ object WorldPicker {
     }
 
     /** Cast a ray through the center of the viewport (used in Mouselook and with Gamepad Interact). */
-    fun centerRay(eye: Vec3, lookAt: Vec3, fovYDegrees: Float = 60f, aspect: Float = 16f / 9f): Ray3 =
-        screenToRay(0.5f, 0.5f, eye, lookAt, fovYDegrees = fovYDegrees, aspect = aspect)
+    fun centerRay(eye: Vec3, lookAt: Vec3, fovYDegrees: Float = 60f, aspect: Float = 16f / 9f): Ray3 = screenToRay(0.5f, 0.5f, eye, lookAt, fovYDegrees = fovYDegrees, aspect = aspect)
 
     private class ObbCandidate(
         val obj: SimObject,
@@ -144,7 +141,8 @@ object WorldPicker {
 
     /**
      * Intersect [ray] against all non-HUD world objects and avatars in [scene].
-     * Optionally ignores [ignoreLocalId] (e.g. our own avatar in mouselook) and uses
+     * Optionally ignores [ignoreLocalId] (e.g. our own avatar in mouselook), skips any object or
+     * avatar whose UUID (or ancestor linkset/avatar UUID) is in [derenderedIds], and uses
      * [geometryProvider] for exact per-face triangle hit testing.
      */
     fun pick(
@@ -155,11 +153,16 @@ object WorldPicker {
         geometryProvider: ((SimObject, Float) -> List<MeshFace>?)? = defaultGeometryProvider,
         transformProvider: ((SimObject) -> Pair<Vec3, Quat>?)? = null,
         isRiggedProvider: ((SimObject) -> Boolean)? = null,
+        derenderedIds: Set<UUID> = emptySet(),
+        selfAvatarId: UUID? = null,
     ): PickHit? {
         val candidates = ArrayList<ObbCandidate>()
 
         for (obj in scene.snapshot()) {
             if (obj.localId == ignoreLocalId) continue
+            if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(obj, scene, derenderedIds, selfAvatarId)) {
+                continue
+            }
             // Skip HUD attachments (they live in 2D HUD pass).
             val attachRoot = scene.attachmentRoot(obj)
             if (attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint)) continue
@@ -178,7 +181,9 @@ object WorldPicker {
                     val h = obj.scale.z.coerceIn(0.6f, 4.0f)
                     Vec3(0.32f, 0.38f, h * 0.5f)
                 }
+
                 isRigged -> Vec3(1.5f, 1.5f, 1.8f)
+
                 else -> {
                     val pad = if (abs(obj.params.shearX) > 1e-4f || abs(obj.params.shearY) > 1e-4f || abs(obj.params.radiusOffset) > 1e-4f) 0.65f else 0.5f
                     Vec3(
@@ -328,9 +333,15 @@ object WorldPicker {
                 val b = i1 * 3
                 val c = i2 * 3
                 if (a + 2 < pos.size && b + 2 < pos.size && c + 2 < pos.size) {
-                    val v0x = pos[a]; val v0y = pos[a + 1]; val v0z = pos[a + 2]
-                    val e1x = pos[b] - v0x; val e1y = pos[b + 1] - v0y; val e1z = pos[b + 2] - v0z
-                    val e2x = pos[c] - v0x; val e2y = pos[c + 1] - v0y; val e2z = pos[c + 2] - v0z
+                    val v0x = pos[a]
+                    val v0y = pos[a + 1]
+                    val v0z = pos[a + 2]
+                    val e1x = pos[b] - v0x
+                    val e1y = pos[b + 1] - v0y
+                    val e1z = pos[b + 2] - v0z
+                    val e2x = pos[c] - v0x
+                    val e2y = pos[c + 1] - v0y
+                    val e2z = pos[c + 2] - v0z
 
                     val px = dy * e2z - dz * e2y
                     val py = dz * e2x - dx * e2z
@@ -338,7 +349,9 @@ object WorldPicker {
                     val det = e1x * px + e1y * py + e1z * pz
                     if (abs(det) >= 1e-8f) {
                         val invDet = 1f / det
-                        val tx = ox - v0x; val ty = oy - v0y; val tz = oz - v0z
+                        val tx = ox - v0x
+                        val ty = oy - v0y
+                        val tz = oz - v0z
                         val bu = (tx * px + ty * py + tz * pz) * invDet
                         if (bu >= -1e-5f && bu <= 1f + 1e-5f) {
                             val qx = ty * e1z - tz * e1y
@@ -351,7 +364,9 @@ object WorldPicker {
                                     bestT = t
                                     bestFace = face.faceIndex
                                     val w0 = 1f - bu - bv
-                                    val uv0 = i0 * 2; val uv1 = i1 * 2; val uv2 = i2 * 2
+                                    val uv0 = i0 * 2
+                                    val uv1 = i1 * 2
+                                    val uv2 = i2 * 2
                                     if (uv0 + 1 < uvs.size && uv1 + 1 < uvs.size && uv2 + 1 < uvs.size) {
                                         bestU = w0 * uvs[uv0] + bu * uvs[uv1] + bv * uvs[uv2]
                                         bestV = w0 * uvs[uv0 + 1] + bu * uvs[uv1 + 1] + bv * uvs[uv2 + 1]
@@ -391,7 +406,9 @@ object WorldPicker {
             var sEntry = -1
             var sExit = 1
             if (t1 > t2) {
-                val tmp = t1; t1 = t2; t2 = tmp
+                val tmp = t1
+                t1 = t2
+                t2 = tmp
                 sEntry = 1
                 sExit = -1
             }
@@ -423,12 +440,23 @@ object WorldPicker {
 
         // Map hit slab to SL box face index (0=+Z top, 1=+X, 2=+Y, 3=-X, 4=-Y, 5=-Z bottom) + UV.
         val (face, u, v) = when (hitAxis) {
-            2 -> if (hitSign > 0) Triple(0, (px / (2f * half.x) + 0.5f).coerceIn(0f, 1f), (py / (2f * half.y) + 0.5f).coerceIn(0f, 1f))
-            else Triple(5, (px / (2f * half.x) + 0.5f).coerceIn(0f, 1f), (py / (2f * half.y) + 0.5f).coerceIn(0f, 1f))
-            0 -> if (hitSign > 0) Triple(1, (py / (2f * half.y) + 0.5f).coerceIn(0f, 1f), (pz / (2f * half.z) + 0.5f).coerceIn(0f, 1f))
-            else Triple(3, (-py / (2f * half.y) + 0.5f).coerceIn(0f, 1f), (pz / (2f * half.z) + 0.5f).coerceIn(0f, 1f))
-            else -> if (hitSign > 0) Triple(2, (-px / (2f * half.x) + 0.5f).coerceIn(0f, 1f), (pz / (2f * half.z) + 0.5f).coerceIn(0f, 1f))
-            else Triple(4, (px / (2f * half.x) + 0.5f).coerceIn(0f, 1f), (pz / (2f * half.z) + 0.5f).coerceIn(0f, 1f))
+            2 -> if (hitSign > 0) {
+                Triple(0, (px / (2f * half.x) + 0.5f).coerceIn(0f, 1f), (py / (2f * half.y) + 0.5f).coerceIn(0f, 1f))
+            } else {
+                Triple(5, (px / (2f * half.x) + 0.5f).coerceIn(0f, 1f), (py / (2f * half.y) + 0.5f).coerceIn(0f, 1f))
+            }
+
+            0 -> if (hitSign > 0) {
+                Triple(1, (py / (2f * half.y) + 0.5f).coerceIn(0f, 1f), (pz / (2f * half.z) + 0.5f).coerceIn(0f, 1f))
+            } else {
+                Triple(3, (-py / (2f * half.y) + 0.5f).coerceIn(0f, 1f), (pz / (2f * half.z) + 0.5f).coerceIn(0f, 1f))
+            }
+
+            else -> if (hitSign > 0) {
+                Triple(2, (-px / (2f * half.x) + 0.5f).coerceIn(0f, 1f), (pz / (2f * half.z) + 0.5f).coerceIn(0f, 1f))
+            } else {
+                Triple(4, (px / (2f * half.x) + 0.5f).coerceIn(0f, 1f), (pz / (2f * half.z) + 0.5f).coerceIn(0f, 1f))
+            }
         }
         return BoxHit(t, tMin, tMax, face, u, v)
     }

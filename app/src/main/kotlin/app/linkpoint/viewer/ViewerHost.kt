@@ -66,6 +66,10 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.core.scene.AnimFetcher
+import app.linkpoint.core.scene.AssetBlacklistEntry
+import app.linkpoint.core.scene.AssetBlacklistSnapshot
+import app.linkpoint.core.scene.AssetBlacklistStore
+import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
@@ -872,6 +876,15 @@ class ViewerHost(
     /** Per-avatar JellyDoll / Always-Render overrides (persisted in [Prefs], LRU-bounded to 500). */
     val avatarOverrides = MutableStateFlow<Map<UUID, AvatarRenderOverride>>(prefs.loadAvatarOverrides())
 
+    /**
+     * Client-side Asset Blacklist store tracking session-only temporary derenders and
+     * per-account/grid persisted permanent blacklist entries.
+     */
+    val assetBlacklistStore = AssetBlacklistStore(initialPermanent = prefs.loadAssetBlacklist(activeAccountKey()))
+
+    /** Reactive Asset Blacklist snapshot observed by Filament/GLES renderers and AssetBlacklistScreen. */
+    val assetBlacklist: StateFlow<AssetBlacklistSnapshot> = assetBlacklistStore.state
+
     /** OpenXR-ready stereoscopic side-by-side preview toggle. */
     val stereoPreviewEnabled = MutableStateFlow(prefs.stereoPreviewEnabled)
 
@@ -1414,6 +1427,16 @@ class ViewerHost(
         startBackgroundMessageNotifications()
         bindForegroundLifecycle(scope, appInForeground, session)
         scope.launch {
+            var lastRegionHandle: Long? = null
+            session.region.collect { region ->
+                val handle = region?.handle
+                if (handle != null && lastRegionHandle != null && handle != lastRegionHandle) {
+                    assetBlacklistStore.clearTemporary()
+                }
+                lastRegionHandle = handle
+            }
+        }
+        scope.launch {
             session.state.collect { st ->
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
                 if (st == ConnectionState.CONNECTING) {
@@ -1447,6 +1470,11 @@ class ViewerHost(
                         )
                     }
                     aoProfile.value = prefs.loadAoProfile(activeAccountKey())
+                    assetBlacklistStore.loadPermanent(
+                        entries = prefs.loadAssetBlacklist(activeAccountKey()),
+                        clearTemporary = true,
+                        selfAvatarId = session.selfId,
+                    )
                     evaluateAoNow()
                     syncForegroundService()
                 }
@@ -1490,6 +1518,7 @@ class ViewerHost(
                     peopleHubTab.value = null
                     notificationDrawerOpen.value = false
                     placesDrawerOpen.value = false
+                    assetBlacklistStore.clearTemporary()
                     pendingMapRegionQuery.value = null
                     notificationPresentation.reset()
                     backgroundNotifications.cancelAllBackgroundNotifications()
@@ -2496,6 +2525,19 @@ class ViewerHost(
                 openNotificationDrawer()
             }
         }
+        if (deepLink.reconnect) {
+            when (session.state.value) {
+                ConnectionState.RECONNECTING -> retryActiveRecovery()
+
+                ConnectionState.DISCONNECTED -> {
+                    userWantsConnected = true
+                    autoReconnectController.resetIfExhausted()
+                    scheduleAutoReconnect()
+                }
+
+                else -> Unit
+            }
+        }
     }
 
     /**
@@ -2572,6 +2614,7 @@ class ViewerHost(
             parcelInspectorState.value = null
             notificationDrawerOpen.value = false
             placesDrawerOpen.value = false
+            assetBlacklistStore.clearTemporary()
             pendingMapRegionQuery.value = null
             notificationPresentation.reset()
             VoiceCallNotifications.dismissIncomingCall(app)
@@ -3054,6 +3097,64 @@ class ViewerHost(
         }
         prefs.saveAvatarOverrides(updated)
     }
+
+    /** Temporarily derender an object, avatar, texture, or sound until logout or region change. */
+    fun derenderTemporary(
+        id: UUID,
+        name: String,
+        type: AssetBlacklistType = AssetBlacklistType.OBJECT,
+    ): Boolean {
+        val selfId = session.selfId
+        if (!AssetBlacklistStore.isValidTarget(id, selfId)) return false
+        val regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName ?: "—"
+        return assetBlacklistStore.addTemporary(
+            entry = AssetBlacklistEntry(
+                id = id,
+                name = name.trim(),
+                type = type,
+                regionName = regionName,
+                timestampMs = System.currentTimeMillis(),
+            ),
+            selfAvatarId = selfId,
+        )
+    }
+
+    /** Permanently blacklist an object, avatar, texture, or sound and persist it for the active account/grid. */
+    fun derenderPermanent(
+        id: UUID,
+        name: String,
+        type: AssetBlacklistType = AssetBlacklistType.OBJECT,
+    ): Boolean {
+        val selfId = session.selfId
+        if (!AssetBlacklistStore.isValidTarget(id, selfId)) return false
+        val regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName ?: "—"
+        val added = assetBlacklistStore.addPermanent(
+            entry = AssetBlacklistEntry(
+                id = id,
+                name = name.trim(),
+                type = type,
+                regionName = regionName,
+                timestampMs = System.currentTimeMillis(),
+            ),
+            selfAvatarId = selfId,
+        )
+        if (added) {
+            prefs.saveAssetBlacklist(activeAccountKey(), assetBlacklistStore.state.value.permanentEntries)
+        }
+        return added
+    }
+
+    /** Remove an entry from either temporary or permanent blacklist so it restores on the next render frame. */
+    fun removeFromAssetBlacklist(id: UUID): Boolean {
+        val removed = assetBlacklistStore.remove(id)
+        if (removed) {
+            prefs.saveAssetBlacklist(activeAccountKey(), assetBlacklistStore.state.value.permanentEntries)
+        }
+        return removed
+    }
+
+    /** Clear all temporary session-only derenders immediately. */
+    fun clearTemporaryDerenders(): Boolean = assetBlacklistStore.clearTemporary()
 
     fun setStereoPreviewEnabled(on: Boolean) {
         prefs.stereoPreviewEnabled = on

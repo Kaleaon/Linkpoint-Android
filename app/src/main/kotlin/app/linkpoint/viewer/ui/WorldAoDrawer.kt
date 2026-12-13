@@ -71,6 +71,7 @@ fun WorldAoDrawer(
     host: ViewerHost,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    embeddedInSheet: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val profile by host.aoProfile.collectAsState()
@@ -123,14 +124,12 @@ fun WorldAoDrawer(
         subtitle = liveSubtitle,
         accentColor = cs.primary,
         onClose = onClose,
+        scrollableBody = true,
+        embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("world_ao_drawer"),
     ) {
         Column(
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = 430.dp)
-                .verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ThemedSwitchRow(

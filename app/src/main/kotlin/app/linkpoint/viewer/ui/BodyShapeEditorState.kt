@@ -1,15 +1,29 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarAppearanceState
+import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.ShapeSliderSpec
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.viewer.ViewerHost
+
+/** Explicit loading lifecycle for a worn wearable fetched from the grid in the Appearance editor. */
+internal sealed interface WearableLoadState {
+    data object Loading : WearableLoadState
+    data class Loaded(val wearable: LLWearable) : WearableLoadState
+    data class LoadFailed(val reason: String? = null) : WearableLoadState
+}
 
 /**
- * Pure state machine for the reactive Body Shape editor.
+ * Shared pure state machine for all three shape/appearance editors
+ * (`BodyShapeStudioContent`, `BodyShapeSlidersTab`, and `AppearanceEditorTab`).
  *
  * Prevents clobbering the resident's real shape when the editor opens before `AvatarAppearance`
- * arrives, preserves unsaved edits once the user drags a slider, and retains a pre-edit baseline
- * snapshot so Revert restores the resident's actual shape rather than neutral defaults.
+ * arrives, preserves unsaved edits once the user drags a slider, retains a pre-edit baseline
+ * snapshot so Revert restores the resident's actual shape rather than neutral defaults, and
+ * tracks explicit wearable loading states so failed fetches never fall back to `LLWearable.createDefault`.
  */
 internal data class BodyShapeEditorState(
     val hydrated: Boolean = false,
@@ -17,9 +31,28 @@ internal data class BodyShapeEditorState(
     val baselineParams: ByteArray? = null,
     val params: ByteArray = VisualParams.defaultParams(),
     val lastAppearanceRevision: Long = -1L,
+    val wearableLoadStates: Map<WearableType, WearableLoadState> = emptyMap(),
+    val savedWearables: Map<WearableType, LLWearable> = emptyMap(),
+    val draftWearables: Map<WearableType, LLWearable> = emptyMap(),
+    val dirtySlots: Set<WearableType> = emptySet(),
+    val syncPending: Boolean = false,
 ) {
     val canRevert: Boolean
         get() = hydrated && baselineParams != null && !params.contentEquals(baselineParams)
+
+    /** True when the current [params] represent a male avatar (`IDX_MALE`, id=80 >= 0.5). */
+    val isMale: Boolean
+        get() = VisualParams.isMaleAvatar(params)
+
+    /** True when any wearable slot or shape slider has unsaved edits. */
+    val hasAnyDirty: Boolean
+        get() = dirty || dirtySlots.isNotEmpty()
+
+    fun loadStateFor(slot: WearableType): WearableLoadState? = wearableLoadStates[slot]
+
+    fun activeWearableFor(slot: WearableType): LLWearable? = draftWearables[slot] ?: savedWearables[slot]
+
+    fun isSlotDirty(slot: WearableType): Boolean = slot in dirtySlots
 
     fun onAppearanceUpdate(appearance: AvatarAppearanceState?): BodyShapeEditorState {
         if (appearance == null || appearance.visualParams.isEmpty()) {
@@ -35,7 +68,7 @@ internal data class BodyShapeEditorState(
                 lastAppearanceRevision = appearance.revision,
             )
         }
-        if (!dirty && appearance.revision != lastAppearanceRevision) {
+        if (!hasAnyDirty && appearance.revision != lastAppearanceRevision) {
             val incoming = padVisualParams(appearance.visualParams)
             return copy(
                 baselineParams = incoming,
@@ -74,7 +107,107 @@ internal data class BodyShapeEditorState(
     fun onSyncedToGrid(): BodyShapeEditorState = copy(
         baselineParams = params.copyOf(),
         dirty = false,
+        syncPending = false,
     )
+
+    fun onSyncStarted(): BodyShapeEditorState = copy(syncPending = true)
+
+    /**
+     * Reconcile grid sync progress from [AppearanceSyncState].
+     * Keeps [dirty] active on `Uploading`, `Baking`, or `Failed`, and clears [dirty] only when
+     * [AppearanceSyncState.Succeeded] is observed for an in-flight sync.
+     */
+    fun onSyncStateChanged(syncState: AppearanceSyncState): BodyShapeEditorState = when (syncState) {
+        is AppearanceSyncState.Succeeded -> if (syncPending) onSyncedToGrid() else this
+        is AppearanceSyncState.Failed -> if (syncPending) copy(syncPending = false) else this
+        is AppearanceSyncState.Uploading, is AppearanceSyncState.Baking, is AppearanceSyncState.Idle -> this
+    }
+
+    fun onWearableLoading(slot: WearableType): BodyShapeEditorState = copy(
+        wearableLoadStates = wearableLoadStates + (slot to WearableLoadState.Loading),
+    )
+
+    fun onWearableLoaded(slot: WearableType, wearable: LLWearable): BodyShapeEditorState {
+        val baseParams = baselineParams ?: params
+        val synced = wearable.applyToVisualParams(baseParams)
+        val nextParams = if (!hasAnyDirty) synced.copyOf() else params
+        return copy(
+            hydrated = true,
+            baselineParams = synced,
+            params = nextParams,
+            wearableLoadStates = wearableLoadStates + (slot to WearableLoadState.Loaded(wearable)),
+            savedWearables = savedWearables + (slot to wearable),
+            draftWearables = draftWearables + (slot to wearable),
+        )
+    }
+
+    fun onWearableLoadFailed(slot: WearableType, reason: String? = null): BodyShapeEditorState = copy(
+        wearableLoadStates = wearableLoadStates + (slot to WearableLoadState.LoadFailed(reason)),
+        savedWearables = savedWearables - slot,
+        draftWearables = if (slot in dirtySlots) draftWearables else draftWearables - slot,
+    )
+
+    fun onWearableEdited(
+        slot: WearableType,
+        nextWearable: LLWearable?,
+        nextParams: ByteArray,
+    ): BodyShapeEditorState = copy(
+        params = nextParams,
+        dirty = true,
+        dirtySlots = dirtySlots + slot,
+        draftWearables = if (nextWearable != null) draftWearables + (slot to nextWearable) else draftWearables,
+    )
+
+    fun onWearableSaved(
+        slot: WearableType,
+        savedWearable: LLWearable?,
+    ): BodyShapeEditorState {
+        val remainingDirty = dirtySlots - slot
+        return copy(
+            baselineParams = params.copyOf(),
+            dirty = remainingDirty.isNotEmpty(),
+            dirtySlots = remainingDirty,
+            wearableLoadStates = if (savedWearable != null) {
+                wearableLoadStates + (slot to WearableLoadState.Loaded(savedWearable))
+            } else {
+                wearableLoadStates
+            },
+            savedWearables = if (savedWearable != null) savedWearables + (slot to savedWearable) else savedWearables,
+            draftWearables = if (savedWearable != null) draftWearables + (slot to savedWearable) else draftWearables,
+        )
+    }
+
+    fun onWearableDiscarded(slot: WearableType): BodyShapeEditorState {
+        val saved = savedWearables[slot]
+        val baseParams = (baselineParams ?: VisualParams.defaultParams()).copyOf()
+        val restoredParams = saved?.applyToVisualParams(baseParams) ?: baseParams
+        val remainingDirty = dirtySlots - slot
+        return copy(
+            params = restoredParams,
+            dirty = remainingDirty.isNotEmpty(),
+            dirtySlots = remainingDirty,
+            draftWearables = if (saved != null) draftWearables + (slot to saved) else draftWearables - slot,
+        )
+    }
+
+    fun restoreSlotSnapshot(
+        slot: WearableType,
+        previousWearable: LLWearable?,
+        previousParams: ByteArray,
+        wasSlotDirty: Boolean,
+    ): BodyShapeEditorState {
+        val nextDirtySlots = if (wasSlotDirty) dirtySlots + slot else dirtySlots - slot
+        return copy(
+            params = previousParams.copyOf(),
+            dirty = nextDirtySlots.isNotEmpty(),
+            dirtySlots = nextDirtySlots,
+            draftWearables = if (previousWearable != null) {
+                draftWearables + (slot to previousWearable)
+            } else {
+                draftWearables - slot
+            },
+        )
+    }
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -83,7 +216,12 @@ internal data class BodyShapeEditorState(
             dirty == other.dirty &&
             lastAppearanceRevision == other.lastAppearanceRevision &&
             baselineParams.contentEquals(other.baselineParams) &&
-            params.contentEquals(other.params)
+            params.contentEquals(other.params) &&
+            wearableLoadStates == other.wearableLoadStates &&
+            savedWearables == other.savedWearables &&
+            draftWearables == other.draftWearables &&
+            dirtySlots == other.dirtySlots &&
+            syncPending == other.syncPending
     }
 
     override fun hashCode(): Int {
@@ -92,12 +230,46 @@ internal data class BodyShapeEditorState(
         result = 31 * result + (baselineParams?.contentHashCode() ?: 0)
         result = 31 * result + params.contentHashCode()
         result = 31 * result + lastAppearanceRevision.hashCode()
+        result = 31 * result + wearableLoadStates.hashCode()
+        result = 31 * result + savedWearables.hashCode()
+        result = 31 * result + draftWearables.hashCode()
+        result = 31 * result + dirtySlots.hashCode()
+        result = 31 * result + syncPending.hashCode()
         return result
     }
 
     companion object {
         fun initial(appearance: AvatarAppearanceState?): BodyShapeEditorState = BodyShapeEditorState().onAppearanceUpdate(appearance)
     }
+}
+
+/**
+ * Push live shape slider preview params (and Hover `id=11001` preview `hoverHeight`) to [SceneStore]
+ * so all three shape editors update the live 3D avatar consistently.
+ */
+internal fun applyShapePreviewToScene(
+    host: ViewerHost,
+    selfId: java.util.UUID?,
+    nextParams: ByteArray,
+    editedSpec: ShapeSliderSpec? = null,
+    authoritative: Boolean = false,
+) {
+    if (selfId == null) return
+    val prev = host.session.scene.avatarAppearance(selfId)
+    val nextHover = VisualParams.resolvePreviewHoverHeight(
+        editedSpec = editedSpec,
+        visualParams = nextParams,
+        previousHoverHeight = prev?.hoverHeight ?: Vec3.ZERO,
+    )
+    host.session.scene.applyAvatarAppearance(
+        avatarId = selfId,
+        textureEntryBytes = ByteArray(0),
+        visualParams = nextParams,
+        appearanceVersion = prev?.appearanceVersion ?: 1,
+        cofVersion = prev?.cofVersion ?: 1,
+        hoverHeight = nextHover,
+        authoritative = authoritative,
+    )
 }
 
 /** Pad [raw] VisualParams to [VisualParams.STANDARD_PARAM_COUNT] (249 bytes) with neutral defaults. */
