@@ -597,6 +597,16 @@ class ViewerSession(
 
     /** Resident UUIDs currently typing in 1-to-1 IM (`ImDialog.TYPING_START` / `TYPING_STOP`). */
     val typingPeers: StateFlow<Set<UUID>> = _typingPeers
+    private val outgoingTypingLock = Any()
+    private var localChatTypingActive = false
+    private val outgoingImTypingPeers = mutableSetOf<UUID>()
+
+    private fun resetOutgoingTypingState() {
+        synchronized(outgoingTypingLock) {
+            localChatTypingActive = false
+            outgoingImTypingPeers.clear()
+        }
+    }
     private val _muteList = MutableStateFlow<List<MuteEntry>>(emptyList())
 
     /** Full grid-synchronised mute / block list entries (residents, objects, groups, legacy by-name). */
@@ -1801,6 +1811,7 @@ class ViewerSession(
             applyMuteEntries(cachedMutes?.entries.orEmpty(), persistToCache = false)
             restoreNotificationsForAgent(agentId)
             _typingPeers.value = emptySet()
+            resetOutgoingTypingState()
             val rootFolderId = result.inventoryRootId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             updateInventoryState { _, index ->
                 index.clear()
@@ -5288,6 +5299,7 @@ class ViewerSession(
             return
         }
         if (channel == 0) {
+            setLocalChatTyping(false)
             val matched = GestureEngine.matchChatTrigger(t, _activeGestures.value)
             if (matched != null) {
                 val (gesture, replacement) = matched
@@ -5299,6 +5311,33 @@ class ViewerSession(
             }
         }
         circuit!!.send(Messages.chatFromViewer(agentId, sessionId, t, chatType, channel))
+    }
+
+    /**
+     * Broadcasts local chat typing status (`ChatType.START_TYPING` / `ChatType.STOP_TYPING`) on
+     * channel `0`. Deduplicated so repeated calls with the same state do not flood the simulator,
+     * and safely no-ops when disconnected or when RLVa blocks channel `0`.
+     */
+    fun setLocalChatTyping(typing: Boolean) {
+        val c = circuit ?: run {
+            if (!typing) synchronized(outgoingTypingLock) { localChatTypingActive = false }
+            return
+        }
+        if (!rlva.canSendChat(0)) {
+            if (!typing) synchronized(outgoingTypingLock) { localChatTypingActive = false }
+            return
+        }
+        val shouldSend = synchronized(outgoingTypingLock) {
+            if (localChatTypingActive == typing) {
+                false
+            } else {
+                localChatTypingActive = typing
+                true
+            }
+        }
+        if (!shouldSend) return
+        val chatType = if (typing) ChatType.START_TYPING else ChatType.STOP_TYPING
+        c.send(Messages.chatFromViewer(agentId, sessionId, "", chatType, 0))
     }
 
     // ---- Gestures (Fetch, Activate, Deactivate, Execute) ---------------------------------------
@@ -13901,6 +13940,7 @@ class ViewerSession(
         requireConnected()
         val t = text.trim()
         if (t.isEmpty()) return
+        setImTyping(toId, false)
         val sid = Messages.imSessionId(agentId, toId)
         val resolvedPeer = peerName?.takeIf { it.isNotBlank() }
             ?: names[toId]?.takeIf { it.isNotBlank() }
@@ -13939,6 +13979,26 @@ class ViewerSession(
                 requestNames(listOf(toId))
             }
         }
+    }
+
+    /**
+     * Sends a 1-to-1 IM typing indicator (`ImDialog.TYPING_START` / `ImDialog.TYPING_STOP`) to
+     * [toId]. Deduplicated per peer and safely no-ops when disconnected or targeting self/null.
+     */
+    fun setImTyping(toId: UUID, typing: Boolean) {
+        if (toId == Messages.NULL_UUID) return
+        val c = circuit ?: run {
+            if (!typing) synchronized(outgoingTypingLock) { outgoingImTypingPeers.remove(toId) }
+            return
+        }
+        val fromName = login?.fullName ?: return
+        if (toId == agentId) return
+        val shouldSend = synchronized(outgoingTypingLock) {
+            if (typing) outgoingImTypingPeers.add(toId) else outgoingImTypingPeers.remove(toId)
+        }
+        if (!shouldSend) return
+        val dialog = if (typing) ImDialog.TYPING_START else ImDialog.TYPING_STOP
+        c.send(Messages.instantMessage(agentId, sessionId, fromName, toId, "", dialog = dialog))
     }
 
     /** Clears unread count for Local Chat / Object IMs by advancing the local read cursor. */
@@ -16677,6 +16737,7 @@ class ViewerSession(
         _scriptPermissions.value = emptyList()
         clearScriptControlState()
         _typingPeers.value = emptySet()
+        resetOutgoingTypingState()
         expireSessionBoundNotifications()
         _activeGestures.value = emptyList()
         _gridSearch.value = GridSearchState()

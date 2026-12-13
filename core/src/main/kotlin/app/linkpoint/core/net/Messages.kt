@@ -71,6 +71,15 @@ object ImDialog {
     const val TYPING_STOP = 42
 }
 
+/** `ChatFromViewer` / `ChatFromSimulator` chat type byte values. */
+object ChatType {
+    const val WHISPER = 0
+    const val NORMAL = 1
+    const val SHOUT = 2
+    const val START_TYPING = 4
+    const val STOP_TYPING = 5
+}
+
 /** A message ready to be sent on a circuit. */
 class Outgoing(val id: Int, val body: ByteArray, val reliable: Boolean, val zeroCoded: Boolean = false)
 
@@ -569,7 +578,7 @@ object Messages {
         return Outgoing(Msg.AgentUpdate, w.toByteArray(), false)
     }
 
-    /** chatType: 0 whisper, 1 normal, 2 shout. */
+    /** chatType: 0 whisper, 1 normal, 2 shout, 4 start typing, 5 stop typing (see [ChatType]). */
     fun chatFromViewer(agentId: UUID, sessionId: UUID, text: String, chatType: Int, channel: Int) = Outgoing(Msg.ChatFromViewer, agentData(agentId, sessionId).str2(text).u8(chatType).s32(channel).toByteArray(), true)
 
     /**
