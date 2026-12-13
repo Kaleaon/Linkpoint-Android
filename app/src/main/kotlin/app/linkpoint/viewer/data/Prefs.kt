@@ -567,6 +567,11 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("xr_head_tracking_enabled", true)
         set(v) = sp.edit { putBoolean("xr_head_tracking_enabled", v) }
 
+    /** Use hardware rotation vector sensor for handheld mono camera look (default off). */
+    var handheldGyroEnabled: Boolean
+        get() = sp.getBoolean("handheld_gyro_enabled", false)
+        set(v) = sp.edit { putBoolean("handheld_gyro_enabled", v) }
+
     /** Serialized editable keyboard & game controller InputConfig. */
     var inputConfigRaw: String?
         get() = sp.getString("input_config_v1", null)

@@ -1210,6 +1210,11 @@ class ViewerHost(
     /** Hardware IMU head tracking toggle for OpenXR / stereo mode. */
     val xrHeadTrackingEnabled = MutableStateFlow(prefs.xrHeadTrackingEnabled)
 
+    private val _handheldGyroEnabled = MutableStateFlow(prefs.handheldGyroEnabled)
+
+    /** Hardware rotation-vector gyroscope look toggle for handheld mono mode (default off). */
+    val handheldGyroEnabled: StateFlow<Boolean> = _handheldGyroEnabled.asStateFlow()
+
     /** Active 3D in-world Area Search beacon, or null when cleared. */
     val activeBeacon = MutableStateFlow<WorldBeacon?>(null)
 
@@ -3872,6 +3877,11 @@ class ViewerHost(
     fun setXrHeadTrackingEnabled(on: Boolean) {
         prefs.xrHeadTrackingEnabled = on
         xrHeadTrackingEnabled.value = on
+    }
+
+    fun setHandheldGyroEnabled(on: Boolean) {
+        prefs.handheldGyroEnabled = on
+        _handheldGyroEnabled.value = on
     }
 
     suspend fun fetchGridLiveInfo(grid: Grid): GridLiveInfo = withContext(Dispatchers.IO) {
