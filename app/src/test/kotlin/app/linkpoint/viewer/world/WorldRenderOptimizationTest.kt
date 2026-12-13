@@ -941,12 +941,45 @@ class WorldRenderOptimizationTest {
             java.io.File("../materials"),
         ).firstOrNull { it.isDirectory }
             ?: throw AssertionError("materials dir not found")
+        val expectedKhrParams = listOf(
+            "uKhrXform",
+            "uKhrRotation",
+            "uKhrNormalXform",
+            "uKhrNormalRotation",
+            "uKhrMrXform",
+            "uKhrMrRotation",
+            "uKhrEmissiveXform",
+            "uKhrEmissiveRotation",
+        )
+        val opaqueSkinnedMat = app.linkpoint.core.scene.MatFileParser.parse(java.io.File(materialsDir, "prim_lit_skinned.mat").readText())
+        assertEquals("prim_lit_skinned", opaqueSkinnedMat.name)
+        assertEquals("lit", opaqueSkinnedMat.shadingModel)
+        assertEquals("opaque", opaqueSkinnedMat.blending)
+        assertEquals("object", opaqueSkinnedMat.vertexDomain)
+        assertTrue("uv0" in opaqueSkinnedMat.requires && "tangents" in opaqueSkinnedMat.requires)
+        for (param in expectedKhrParams) {
+            assertTrue("prim_lit_skinned.mat missing $param", opaqueSkinnedMat.parameters.any { it.name == param })
+        }
+
         val maskMat = app.linkpoint.core.scene.MatFileParser.parse(java.io.File(materialsDir, "prim_lit_skinned_mask.mat").readText())
         assertEquals("prim_lit_skinned_mask", maskMat.name)
         assertEquals("lit", maskMat.shadingModel)
         assertEquals("masked", maskMat.blending)
         assertEquals("object", maskMat.vertexDomain)
         assertTrue("uv0" in maskMat.requires && "tangents" in maskMat.requires)
+        for (param in expectedKhrParams) {
+            assertTrue("prim_lit_skinned_mask.mat missing $param", maskMat.parameters.any { it.name == param })
+        }
+
+        val blendMat = app.linkpoint.core.scene.MatFileParser.parse(java.io.File(materialsDir, "prim_lit_skinned_blend.mat").readText())
+        assertEquals("prim_lit_skinned_blend", blendMat.name)
+        assertEquals("lit", blendMat.shadingModel)
+        assertEquals("transparent", blendMat.blending)
+        assertEquals("object", blendMat.vertexDomain)
+        assertTrue("uv0" in blendMat.requires && "tangents" in blendMat.requires)
+        for (param in expectedKhrParams) {
+            assertTrue("prim_lit_skinned_blend.mat missing $param", blendMat.parameters.any { it.name == param })
+        }
 
         val unlitMat = app.linkpoint.core.scene.MatFileParser.parse(java.io.File(materialsDir, "prim_unlit_skinned.mat").readText())
         assertEquals("prim_unlit_skinned", unlitMat.name)

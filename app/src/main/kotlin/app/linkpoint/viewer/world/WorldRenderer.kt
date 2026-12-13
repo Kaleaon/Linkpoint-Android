@@ -968,6 +968,7 @@ class WorldRenderer(
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
 
     private var lastStructuralVersion = -1L
+    private var lastMaterialCompletionVersion = -1L
     private var lastSync = 0L
     private var lastFrame = 0L
 
@@ -1716,6 +1717,8 @@ class WorldRenderer(
             forceSync = true
         }
         val structuralVer = session.scene.structuralVersion
+        val materialVer = materialFetcher.completionVersion
+        val materialChanged = materialVer != lastMaterialCompletionVersion
         val motionBatch = session.scene.drainMotionDirty(SceneStore.MotionConsumer.FILAMENT)
         if (motionBatch.overflowed) {
             forceSync = true
@@ -1725,13 +1728,14 @@ class WorldRenderer(
             nowMs = now / 1_000_000L,
             lastSyncMs = lastSync / 1_000_000L,
             sceneVersionChanged = structuralVer != lastStructuralVersion,
-            forceSync = forceSync || (hasPendingStreams && now - lastSync > syncIntervalNs),
+            forceSync = forceSync || materialChanged || (hasPendingStreams && now - lastSync > syncIntervalNs),
             gpuOverloaded = vsyncController.isSteppedDownForLoad,
             batterySaver = batterySaverEnabled,
         )
         var posesUpdatedThisFrame = false
         if (shouldSyncNow) {
             lastStructuralVersion = structuralVer
+            lastMaterialCompletionVersion = materialVer
             lastSync = now
             forceSync = false
             syncObjects(now, dt)
@@ -1936,6 +1940,7 @@ class WorldRenderer(
 
         val camVec = Vec3(camPos[0], camPos[1], camPos[2])
         val readyVersionBeforeSync = readyAttachmentsVersion
+        val materialVersionBeforeSync = materialFetcher.completionVersion
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
         avatarRenderer.updatePoses(
             scene = session.scene,
@@ -1945,7 +1950,7 @@ class WorldRenderer(
             cameraPos = camVec,
             readyAttachmentIds = drawn.keys,
             readyAttachmentsVersion = readyAttachmentsVersion,
-            materialVersion = materialFetcher.completionVersion,
+            materialVersion = materialVersionBeforeSync,
             baseColorResolver = ::resolveBaseColorNoFetch,
         )
         val keep = HashSet<Long>()
@@ -2088,7 +2093,8 @@ class WorldRenderer(
                     val uploaded = baseFaces.map { Geometry.upload(engine, it, sharedPool.geometryScratchPool) }
                     sharedPool.consumeGeometryAfterGpuUpload(primKey, keepCpuFacesForSkinning = false)
                     d = buildDrawn(
-                        o, sig, uploaded, ownsFaces = true, baseFlexMesh = baseFaces, castShadows = castShadows,
+                        o, sig, uploaded, ownsFaces = true, baseFlexMesh = baseFaces,
+                        ownerAvatarLocalId = c.ownerAvatar?.localId, castShadows = castShadows,
                         isBodyAttachment = isBodyAtt, isSelfAttachment = isSelfAtt, attachmentPointName = attPointName,
                         geometryKind = geomKind,
                     ) ?: continue
@@ -2194,15 +2200,16 @@ class WorldRenderer(
         }
         cpuSkinRequiredIds.retainAll(keep)
         syncAvatarJointOverrides()
-        // Re-evaluate progressive BoM classic-slot hiding only when drawn attachments changed during sync,
-        // avoiding duplicate BoM scans on steady-state sync frames while still hiding replaced classic slots
-        // on the exact frame a BoM mesh becomes visible.
-        if (readyAttachmentsVersion != readyVersionBeforeSync) {
+        // Re-evaluate progressive BoM classic-slot hiding when drawn attachments or PBR materials
+        // changed during sync, avoiding duplicate BoM scans on steady-state sync frames while still
+        // hiding replaced classic slots on the exact frame a BoM mesh or material becomes visible.
+        val currentMaterialVersion = materialFetcher.completionVersion
+        if (readyAttachmentsVersion != readyVersionBeforeSync || currentMaterialVersion != materialVersionBeforeSync) {
             val hiddenChangedAvatars = avatarRenderer.refreshHiddenClassicSlots(
                 session.scene,
                 drawn.keys,
                 readyAttachmentsVersion = readyAttachmentsVersion,
-                materialVersion = materialFetcher.completionVersion,
+                materialVersion = currentMaterialVersion,
                 baseColorResolver = ::resolveBaseColorNoFetch,
             )
             for (avId in hiddenChangedAvatars) {
@@ -2219,7 +2226,7 @@ class WorldRenderer(
         val hasPreviewMips = drawn.values.any { d ->
             d.appliedPreview.any { it } || d.appliedPbrPreview.any { it }
         }
-        hasPendingStreams = pending > 0 || textureFetcherRef.pending > 0 || hasPreviewMips
+        hasPendingStreams = pending > 0 || textureFetcherRef.pending > 0 || materialFetcher.pending > 0 || hasPreviewMips
         if (created >= budget.maxCreatePerSync || gpuTextures.uploadsDeferredThisFrame) {
             forceSync = true
         }
@@ -3355,6 +3362,11 @@ class WorldRenderer(
             hud = hud,
             allowLitBlend = allowLitBlend,
         )
+        val khr = resolved?.textures?.get(TextureSlot.BASE_COLOR)
+            ?.let { resolved.transforms[TextureSlot.BASE_COLOR] }
+        val normalKhr = normalTex?.let { resolved?.transforms?.get(TextureSlot.NORMAL) }
+        val mrKhr = mrTex?.let { resolved?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS) }
+        val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
         if (!hud && f.isGpuSkinned) {
             // Non-PBR rigged bodies/clothing must default to matte skin/fabric PBR (metallic=0),
             // never ResolvedPbr.sDefault (metallic=1.0), which makes mesh avatars look chrome.
@@ -3369,9 +3381,13 @@ class WorldRenderer(
                         app = app,
                         texture = tex?.texture,
                         pbr = skinnedPbr,
+                        khr = khr,
                         normalTexture = normalTex?.texture,
+                        normalKhr = normalKhr,
                         mrTexture = mrTex?.texture,
+                        mrKhr = mrKhr,
                         emissiveTexture = emissiveTex?.texture,
+                        emissiveKhr = emissiveKhr,
                         cutoff = resolvedAlpha.alphaCutoff,
                     )?.let { return it to "prim_lit_skinned_mask" }
 
@@ -3380,9 +3396,13 @@ class WorldRenderer(
                         app = app,
                         texture = tex?.texture,
                         pbr = skinnedPbr,
+                        khr = khr,
                         normalTexture = normalTex?.texture,
+                        normalKhr = normalKhr,
                         mrTexture = mrTex?.texture,
+                        mrKhr = mrKhr,
                         emissiveTexture = emissiveTex?.texture,
+                        emissiveKhr = emissiveKhr,
                     )?.let { return it to "prim_lit_skinned" }
 
                 WorldRenderOptimization.FilamentFaceShader.BLEND_LIT ->
@@ -3391,9 +3411,13 @@ class WorldRenderer(
                             app = app,
                             texture = tex?.texture,
                             pbr = skinnedPbr,
+                            khr = khr,
                             normalTexture = normalTex?.texture,
+                            normalKhr = normalKhr,
                             mrTexture = mrTex?.texture,
+                            mrKhr = mrKhr,
                             emissiveTexture = emissiveTex?.texture,
+                            emissiveKhr = emissiveKhr,
                         )?.let { it to "prim_lit_skinned_blend" }
                             ?: materials.faceUnlitSkinned(
                                 app = app,
@@ -3415,11 +3439,6 @@ class WorldRenderer(
             }
         }
         val effectivePbr = resolved ?: if (isBom) AVATAR_SKIN_PBR else null
-        val khr = resolved?.textures?.get(TextureSlot.BASE_COLOR)
-            ?.let { resolved.transforms[TextureSlot.BASE_COLOR] }
-        val normalKhr = normalTex?.let { resolved?.transforms?.get(TextureSlot.NORMAL) }
-        val mrKhr = mrTex?.let { resolved?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS) }
-        val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
         return when (shader) {
             WorldRenderOptimization.FilamentFaceShader.HIDDEN ->
                 materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f) to "hidden"
@@ -5069,6 +5088,7 @@ class WorldRenderer(
         texAnimDrawnIds.clear()
         cpuSkinRequiredIds.clear()
         hasPendingStreams = false
+        lastMaterialCompletionVersion = -1L
         if (beaconEntity != 0) {
             if (beaconAddedToScene) scene.remove(beaconEntity)
             engine.destroyEntity(beaconEntity)
