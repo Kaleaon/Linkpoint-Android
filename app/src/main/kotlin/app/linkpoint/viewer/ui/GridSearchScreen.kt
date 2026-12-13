@@ -781,7 +781,13 @@ private fun SearchResultCard(
         color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (actionLabel != null) Modifier.clickable(onClick = onAction) else Modifier),
+            .then(
+                if (actionLabel != null) {
+                    Modifier.clickable(role = Role.Button, onClick = onAction)
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),

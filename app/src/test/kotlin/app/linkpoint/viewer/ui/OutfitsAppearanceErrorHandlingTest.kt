@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -112,6 +113,18 @@ class OutfitsAppearanceErrorHandlingTest {
         assertTrue(
             "OutfitsAppearanceScreen must batch COF and My Outfits via fetchInventoryFolders",
             src.contains("fetchOutfitScreenFolders(") && src.contains("host.session::fetchInventoryFolders"),
+        )
+        assertFalse(
+            "OutfitsAppearanceScreen must not gate in-place saving on nonexistent UpdateWearableAgentInventory",
+            src.contains("UpdateWearableAgentInventory"),
+        )
+        assertFalse(
+            "OutfitsAppearanceScreen must not gate in-place saving on nonexistent UpdateAgentInventory",
+            src.contains("UpdateAgentInventory"),
+        )
+        assertTrue(
+            "OutfitsAppearanceScreen must delegate in-place save gating to canSaveWearableInPlace",
+            src.contains("host.session.canSaveWearableInPlace(selectedSlot)"),
         )
     }
 

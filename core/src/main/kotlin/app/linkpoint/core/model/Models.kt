@@ -2,7 +2,9 @@ package app.linkpoint.core.model
 
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.MapTiles
 import java.util.UUID
+import kotlin.math.floor
 
 enum class ChatKind { LOCAL, IM, OBJECT_IM, SYSTEM }
 
@@ -49,6 +51,75 @@ object FriendRights {
     const val MODIFY = 4
 }
 
+/** Live map tracking state for a friend queried via `FindAgent` (Low 256). */
+data class TrackedFriendLocation(
+    val friendId: UUID,
+    val friendName: String?,
+    val status: Status,
+    val globalX: Double = 0.0,
+    val globalY: Double = 0.0,
+    val gridX: Int = 0,
+    val gridY: Int = 0,
+    val localX: Float = 128f,
+    val localY: Float = 128f,
+    val regionHandle: Long = 0L,
+    val updatedAtMs: Long = 0L,
+) {
+    enum class Status {
+        SEARCHING,
+        LOCATED,
+        UNAVAILABLE,
+    }
+
+    companion object {
+        /**
+         * Translate a `FindAgent` reply's global meters ([globalX], [globalY]) into region grid
+         * coordinates, local offsets, and 64-bit region handle. When the simulator returns
+         * `(0.0, 0.0)` (friend offline or map rights revoked) or non-finite/negative coordinates,
+         * returns [Status.UNAVAILABLE] so callers never center the map on grid origin `(0, 0)`.
+         */
+        fun fromFindAgentReply(
+            friendId: UUID,
+            friendName: String?,
+            globalX: Double,
+            globalY: Double,
+            updatedAtMs: Long = System.currentTimeMillis(),
+        ): TrackedFriendLocation {
+            if (
+                !globalX.isFinite() ||
+                !globalY.isFinite() ||
+                globalX < 0.0 ||
+                globalY < 0.0 ||
+                (globalX == 0.0 && globalY == 0.0)
+            ) {
+                return TrackedFriendLocation(
+                    friendId = friendId,
+                    friendName = friendName,
+                    status = Status.UNAVAILABLE,
+                    updatedAtMs = updatedAtMs,
+                )
+            }
+            val gridX = floor(globalX / 256.0).toInt().coerceAtLeast(0)
+            val gridY = floor(globalY / 256.0).toInt().coerceAtLeast(0)
+            val localX = MapTiles.globalToLocal(globalX)
+            val localY = MapTiles.globalToLocal(globalY)
+            return TrackedFriendLocation(
+                friendId = friendId,
+                friendName = friendName,
+                status = Status.LOCATED,
+                globalX = globalX,
+                globalY = globalY,
+                gridX = gridX,
+                gridY = gridY,
+                localX = localX,
+                localY = localY,
+                regionHandle = MapTiles.regionHandle(gridX, gridY),
+                updatedAtMs = updatedAtMs,
+            )
+        }
+    }
+}
+
 /** A nearby avatar from the simulator's coarse location list. Positions are region metres; z is quantised to 4 m. */
 data class NearbyAvatar(
     val id: UUID,
@@ -70,6 +141,8 @@ data class RegionInfo(
     val simOwner: UUID? = null,
     /** Whether the local agent is an estate manager in this region (`RegionHandshake.IsEstateManager`). */
     val isEstateManager: Boolean = false,
+    /** Region UUID from `RegionHandshake.RegionInfo2.RegionID`, when provided. */
+    val regionId: UUID? = null,
 ) {
     /** Region grid coordinates (region index, not metres) from the region handle. */
     val gridX: Int get() = ((handle ushr 32) / 256).toInt()
