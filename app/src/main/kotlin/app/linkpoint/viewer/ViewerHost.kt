@@ -954,7 +954,20 @@ class ViewerHost(
     val notifyPrivateIm = MutableStateFlow(prefs.notifyPrivateIm)
     val notifyGroupChat = MutableStateFlow(prefs.notifyGroupChat)
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
+    val notifyInventoryOffers = MutableStateFlow(prefs.notifyInventoryOffers)
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
+
+    val notificationToneUris = MutableStateFlow(
+        BackgroundNotificationChannel.entries.associateWith { ch ->
+            prefs.notificationToneUri(ch.channelId)
+        },
+    )
+
+    val notificationChannelRevisions = MutableStateFlow(
+        BackgroundNotificationChannel.entries.associateWith { ch ->
+            prefs.notificationChannelRevision(ch.channelId)
+        },
+    )
 
     /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
     val keepWifiOn = MutableStateFlow(prefs.keepWifiOn)
@@ -980,7 +993,14 @@ class ViewerHost(
         notifyPrivateIm = notifyPrivateIm,
         notifyGroupChat = notifyGroupChat,
         notifyLocalChat = notifyLocalChat,
+        notifyInventoryOffers = notifyInventoryOffers,
         notifyWorldAlerts = notifyWorldAlerts,
+        channelConfigProvider = { channel ->
+            BackgroundNotificationChannelConfig(
+                revision = notificationChannelRevisions.value[channel] ?: prefs.notificationChannelRevision(channel.channelId),
+                toneUri = notificationToneUris.value[channel],
+            )
+        },
     )
 
     /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
@@ -1175,6 +1195,7 @@ class ViewerHost(
 
     /** Optional one-shot LazyColumn item key for [SettingsScreen] to scroll to on open. */
     val openSettingsTargetKey = MutableStateFlow<String?>(null)
+    val openSoundTargetKey = MutableStateFlow<String?>(null)
 
     /** Developer Mode switch gating the floating 3D Render Diagnostics Inspector on WorldScreen. */
     val developerModeEnabled = MutableStateFlow(prefs.developerModeEnabled)
@@ -3346,9 +3367,37 @@ class ViewerHost(
         prefs.notifyLocalChat = on
         notifyLocalChat.value = on
     }
+    fun setNotifyInventoryOffers(on: Boolean) {
+        prefs.notifyInventoryOffers = on
+        notifyInventoryOffers.value = on
+    }
     fun setNotifyWorldAlerts(on: Boolean) {
         prefs.notifyWorldAlerts = on
         notifyWorldAlerts.value = on
+    }
+
+    /**
+     * Persists [toneUri] for [channel], increments its Android notification channel revision
+     * counter, deletes the prior channel ID, and registers the new versioned channel with the
+     * selected sound URI so API 26+ devices immediately play the new tone.
+     */
+    fun setNotificationTone(channel: BackgroundNotificationChannel, toneUri: String?) {
+        val cleanUri = toneUri?.trim()?.takeIf { it.isNotEmpty() }
+        val previousRevision = (
+            notificationChannelRevisions.value[channel]
+                ?: prefs.notificationChannelRevision(channel.channelId)
+            ).coerceAtLeast(1)
+        val nextRevision = previousRevision + 1
+        prefs.setNotificationToneUri(channel.channelId, cleanUri)
+        prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
+        notificationToneUris.update { it + (channel to cleanUri) }
+        notificationChannelRevisions.update { it + (channel to nextRevision) }
+        backgroundNotifications.rotateChannelTone(
+            channel = channel,
+            previousRevision = previousRevision,
+            newRevision = nextRevision,
+            toneUri = cleanUri,
+        )
     }
 
     fun setAuroraGodRaysEnabled(enabled: Boolean) {
