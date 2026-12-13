@@ -730,7 +730,10 @@ class ViewerHost(
     val voiceEngine = AndroidWebRtcVoiceEngine(app, audioFocusCoordinator)
 
     /** Unified hardware keyboard (SL defaults) + game controller input controller. */
-    val worldInput = WorldInputController(InputConfig.parse(prefs.inputConfigRaw))
+    val worldInput = WorldInputController(
+        initialConfig = InputConfig.parse(prefs.inputConfigRaw),
+        expiryScope = scope,
+    )
     val audioSettings = MutableStateFlow(AudioSettings.load(prefs))
 
     /** Places object sounds in 3D around the camera or avatar. */
