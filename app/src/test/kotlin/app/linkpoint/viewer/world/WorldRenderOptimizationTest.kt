@@ -1174,4 +1174,35 @@ class WorldRenderOptimizationTest {
         assertTrue("WorldRenderer must configure view.screenSpaceReflectionsOptions", src.contains("view.screenSpaceReflectionsOptions ="))
         assertTrue("WorldRenderer syncGlow must keep post-processing active for TAA/SSR", src.contains("|| qualityRequiresPost"))
     }
+
+    @Test
+    fun `WorldRenderer keeps main View post-processing enabled with linear pass-through grading and Generic neutral tone mapper while RefractionPass stays off`() {
+        val rendererCandidates = listOf(
+            java.io.File("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"),
+            java.io.File("app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"),
+        )
+        val rendererSrc = rendererCandidates.first { it.isFile }.readText()
+        assertFalse(
+            "WorldRenderer must never disable view.isPostProcessingEnabled on the main View",
+            rendererSrc.contains("view.isPostProcessingEnabled = false"),
+        )
+        assertTrue("WorldRenderer must initialize view.isPostProcessingEnabled = true", rendererSrc.contains("view.isPostProcessingEnabled = true"))
+        assertTrue("WorldRenderer must cache a linear pass-through ColorGrading", rendererSrc.contains("linearPassThroughColorGrading"))
+        assertTrue("WorldRenderer must configure view.dithering", rendererSrc.contains("view.dithering ="))
+        assertTrue("WorldRenderer must configure view.shadowType from resolveViewQuality", rendererSrc.contains("FilamentRenderPolicy.resolveViewQuality("))
+        assertTrue(
+            "WorldRenderer must map ToneMapperCurve.NEUTRAL to ToneMapper.Generic()",
+            rendererSrc.contains("ToneMapperCurve.NEUTRAL -> ToneMapper.Generic()"),
+        )
+
+        val refractionCandidates = listOf(
+            java.io.File("src/main/kotlin/app/linkpoint/viewer/world/RefractionPass.kt"),
+            java.io.File("app/src/main/kotlin/app/linkpoint/viewer/world/RefractionPass.kt"),
+        )
+        val refractionSrc = refractionCandidates.first { it.isFile }.readText()
+        assertTrue(
+            "RefractionPass must keep view.isPostProcessingEnabled = false",
+            refractionSrc.contains("view.isPostProcessingEnabled = false"),
+        )
+    }
 }

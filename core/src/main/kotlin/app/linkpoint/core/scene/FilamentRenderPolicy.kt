@@ -24,6 +24,56 @@ data class FilamentPostProcessPlan(
     val toneMappingLabel: String,
 )
 
+/** Filament `View.AntiAliasing` policy mirror in pure Kotlin. */
+enum class FilamentAntiAliasing {
+    NONE,
+    FXAA,
+}
+
+/** Filament `View.Dithering` policy mirror in pure Kotlin. */
+enum class FilamentDithering {
+    NONE,
+    TEMPORAL,
+}
+
+/** Filament `View.QualityLevel` policy mirror in pure Kotlin. */
+enum class FilamentQualityLevel {
+    LOW,
+    MEDIUM,
+    HIGH,
+    ULTRA,
+}
+
+/** Filament `View.ShadowType` policy mirror in pure Kotlin. */
+enum class FilamentShadowType {
+    PCF,
+    DPCF,
+    PCSS,
+}
+
+/**
+ * Resolved Filament 1.81 view-level quality configuration (AA, dithering, MSAA, SSAO, SSR,
+ * and shadow filtering) mapped from the active graphics preset tier and runtime throttle state.
+ */
+data class FilamentViewQualityPlan(
+    val antiAliasing: FilamentAntiAliasing,
+    val dithering: FilamentDithering,
+    val msaaEnabled: Boolean,
+    val msaaSampleCount: Int,
+    val ssaoEnabled: Boolean,
+    val ssaoQuality: FilamentQualityLevel,
+    val ssaoResolution: Float,
+    val ssaoRadius: Float,
+    val ssaoIntensity: Float,
+    val ssaoBilateralThreshold: Float,
+    val ssrEnabled: Boolean,
+    val ssrThickness: Float,
+    val ssrBias: Float,
+    val ssrMaxDistance: Float,
+    val ssrStride: Float,
+    val shadowType: FilamentShadowType,
+)
+
 /**
  * Resolved Filament 1.81 `View.FogOptions` configuration.
  *
@@ -103,7 +153,7 @@ object FilamentRenderPolicy {
             requestedStrength > 0.01f
         if (!bloomActive) {
             return FilamentPostProcessPlan(
-                postProcessingEnabled = false,
+                postProcessingEnabled = true,
                 bloomEnabled = false,
                 bloomStrength = 0f,
                 bloomResolution = glowBufferResolution(GLOW_RESOLUTION_POW_DEFAULT),
@@ -113,7 +163,7 @@ object FilamentRenderPolicy {
                 bloomAnamorphism = 1.0f,
                 bloomLensFlare = false,
                 bloomAdditive = true,
-                toneMappingLabel = "OFF",
+                toneMappingLabel = "LINEAR",
             )
         }
         val safeStrength = (requestedStrength * 0.35f).coerceIn(0.02f, MAX_FILAMENT_BLOOM_STRENGTH)
@@ -130,6 +180,103 @@ object FilamentRenderPolicy {
             bloomLensFlare = false,
             bloomAdditive = base.blendAdditive,
             toneMappingLabel = "LINEAR",
+        )
+    }
+
+    /**
+     * Resolve Filament 1.81 view-level quality options from the 7-step graphics tier (`0` = Low
+     * through `6` = Ultra) and active battery/thermal/GPU load throttles.
+     *
+     * - Always keeps FXAA anti-aliasing and temporal dithering active so lower tiers and throttled
+     *   frames stay smooth without color banding.
+     * - Progressively enables MSAA, SSAO, SSR (when [dynamicSkyIbl] is active), and upgraded
+     *   shadow filtering (`PCF` -> `DPCF` -> `PCSS`) across higher tiers.
+     * - Automatically steps down MSAA, SSAO, SSR, and `DPCF`/`PCSS` shadows to lightweight `PCF`
+     *   whenever [batterySaver], [gpuOverloaded], or [thermalThrottling] is active.
+     */
+    fun resolveViewQuality(
+        presetLevel: Int,
+        dynamicSkyIbl: Boolean = true,
+        batterySaver: Boolean = false,
+        gpuOverloaded: Boolean = false,
+        thermalThrottling: Boolean = false,
+    ): FilamentViewQualityPlan {
+        val throttled = batterySaver || gpuOverloaded || thermalThrottling
+        val tier = presetLevel.coerceIn(0, 6)
+        if (throttled) {
+            return FilamentViewQualityPlan(
+                antiAliasing = FilamentAntiAliasing.FXAA,
+                dithering = FilamentDithering.TEMPORAL,
+                msaaEnabled = false,
+                msaaSampleCount = 1,
+                ssaoEnabled = false,
+                ssaoQuality = FilamentQualityLevel.LOW,
+                ssaoResolution = 0.5f,
+                ssaoRadius = 0.30f,
+                ssaoIntensity = 0f,
+                ssaoBilateralThreshold = 0.08f,
+                ssrEnabled = false,
+                ssrThickness = 0.10f,
+                ssrBias = 0.01f,
+                ssrMaxDistance = 3.0f,
+                ssrStride = 2.0f,
+                shadowType = FilamentShadowType.PCF,
+            )
+        }
+        val msaaSamples = when (tier) {
+            0, 1, 2 -> 1
+            3, 4 -> 2
+            else -> 4
+        }
+        val ssaoEnabled = tier >= 1
+        val ssaoQuality = when (tier) {
+            0, 1 -> FilamentQualityLevel.LOW
+            2, 3 -> FilamentQualityLevel.MEDIUM
+            4, 5 -> FilamentQualityLevel.HIGH
+            else -> FilamentQualityLevel.ULTRA
+        }
+        val ssaoResolution = if (tier >= 4) 1.0f else 0.5f
+        val ssaoRadius = when (tier) {
+            0, 1 -> 0.30f
+            2, 3 -> 0.35f
+            4, 5 -> 0.40f
+            else -> 0.45f
+        }
+        val ssaoIntensity = when (tier) {
+            0 -> 0f
+            1 -> 0.85f
+            2, 3 -> 1.0f
+            4, 5 -> 1.15f
+            else -> 1.20f
+        }
+        val ssaoBilateralThreshold = when (tier) {
+            0, 1 -> 0.08f
+            2, 3 -> 0.05f
+            else -> 0.04f
+        }
+        val ssrEnabled = tier >= 4 && dynamicSkyIbl
+        val shadowType = when (tier) {
+            0, 1, 2 -> FilamentShadowType.PCF
+            3, 4, 5 -> FilamentShadowType.DPCF
+            else -> FilamentShadowType.PCSS
+        }
+        return FilamentViewQualityPlan(
+            antiAliasing = FilamentAntiAliasing.FXAA,
+            dithering = FilamentDithering.TEMPORAL,
+            msaaEnabled = msaaSamples > 1,
+            msaaSampleCount = msaaSamples,
+            ssaoEnabled = ssaoEnabled,
+            ssaoQuality = ssaoQuality,
+            ssaoResolution = ssaoResolution,
+            ssaoRadius = ssaoRadius,
+            ssaoIntensity = ssaoIntensity,
+            ssaoBilateralThreshold = ssaoBilateralThreshold,
+            ssrEnabled = ssrEnabled,
+            ssrThickness = 0.10f,
+            ssrBias = 0.01f,
+            ssrMaxDistance = 3.0f,
+            ssrStride = 2.0f,
+            shadowType = shadowType,
         )
     }
 
@@ -217,16 +364,22 @@ object FilamentRenderPolicy {
 
     /** Opaque sky dome draws first in opaque pass (depthWrite off, depthCulling on). */
     const val PRIORITY_SKY: Int = 0
+
     /** Additive stars & sky aurora curtains draw first in transparent pass, behind clouds. */
     const val PRIORITY_STARS_AND_AURORA: Int = 1
+
     /** Overhead Z-up cloud layer draws over stars/aurora and behind water/prims. */
     const val PRIORITY_CLOUDS: Int = 2
+
     /** Default opaque terrain, prims, and avatars. */
     const val PRIORITY_OPAQUE_WORLD: Int = 4
+
     /** Region water surface, underwater surface, and custom water prims/walls. */
     const val PRIORITY_WATER: Int = 5
+
     /** Alpha-blended prims and camera-facing particles draw cleanly over water. */
     const val PRIORITY_TRANSPARENT_AND_PARTICLES: Int = 6
+
     /** Crepuscular god-ray shafts draw last in transparent pass while depth-occluded by world geometry. */
     const val PRIORITY_GOD_RAYS: Int = 7
 
@@ -240,6 +393,7 @@ object FilamentRenderPolicy {
 
     /** Maximum altitude above region water before refraction pass skips when looking level/up with no water prims. */
     const val REFRACTION_LOOK_UP_ALTITUDE_METERS: Float = 64f
+
     /** Absolute altitude above region water where ocean refraction detail is negligible (skyboxes/platforms). */
     const val REFRACTION_MAX_ALTITUDE_METERS: Float = 180f
 
@@ -391,10 +545,12 @@ object FilamentRenderPolicy {
                 val pad2 = ((pad1 + 1f) * 0.5f).coerceIn(pad1 + 0.005f, 0.995f)
                 floatArrayOf(s1, pad1, pad2)
             }
+
             3 -> {
                 val pad2 = ((s2 + 1f) * 0.5f).coerceIn(s2 + 0.005f, 0.995f)
                 floatArrayOf(s0, s2, pad2)
             }
+
             else -> floatArrayOf(s0, s1, s2)
         }
     }
@@ -446,8 +602,7 @@ object FilamentRenderPolicy {
      * Suppress rendering of textured particle batches while their texture is still downloading so
      * pending particle systems never show up as solid opaque white squares.
      */
-    fun shouldRenderParticleBatch(hasRequestedTexture: Boolean, textureResident: Boolean): Boolean =
-        !hasRequestedTexture || textureResident
+    fun shouldRenderParticleBatch(hasRequestedTexture: Boolean, textureResident: Boolean): Boolean = !hasRequestedTexture || textureResident
 
     /** Clamp particle sprite dimensions to Second Life's valid `[0.01m, 4.0m]` range. */
     fun sanitizeParticleScale(rawSize: Float): Float {
