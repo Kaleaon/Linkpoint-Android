@@ -9,9 +9,6 @@ import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.tools.MapTiles
-import java.io.File
-import java.nio.file.Files
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +21,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
 
 class InteractiveMapSearchTeleportTest {
 
@@ -184,6 +184,122 @@ class InteractiveMapSearchTeleportTest {
         assertFalse("MapTiles.kt must not hardcode map.secondlife.com", mapTilesSrc.contains("map.secondlife.com"))
         assertFalse("MapScreen.kt must not hardcode map.secondlife.com", mapScreenSrc.contains("map.secondlife.com"))
         assertFalse("PeopleScreens.kt must not hardcode map.secondlife.com", peopleScreensSrc.contains("map.secondlife.com"))
+    }
+
+    @Test
+    fun resolveLandingAltitudeResetsRemoteSkyboxAndPreservesSameRegionHeight() {
+        // Remote region resets a 3,200 m skybox altitude back to safe ground default (30 m)
+        assertEquals(
+            30f,
+            MapScreenAccessibility.resolveLandingAltitude(
+                isSameRegion = false,
+                agentZ = 3200f,
+                targetWaterHeight = 20,
+            ),
+            0.001f,
+        )
+        // Missing or zero water height falls back to SlurlParser.DEFAULT_Z (30 m)
+        assertEquals(
+            30f,
+            MapScreenAccessibility.resolveLandingAltitude(
+                isSameRegion = false,
+                agentZ = 2500f,
+                targetWaterHeight = null,
+            ),
+            0.001f,
+        )
+        assertEquals(
+            30f,
+            MapScreenAccessibility.resolveLandingAltitude(
+                isSameRegion = false,
+                agentZ = 2500f,
+                targetWaterHeight = 0,
+            ),
+            0.001f,
+        )
+        // High water height in a remote region keeps landing safely above water
+        assertEquals(
+            55f,
+            MapScreenAccessibility.resolveLandingAltitude(
+                isSameRegion = false,
+                agentZ = 3200f,
+                targetWaterHeight = 45,
+            ),
+            0.001f,
+        )
+        // Same-region tap preserves current skybox altitude
+        assertEquals(
+            3200f,
+            MapScreenAccessibility.resolveLandingAltitude(
+                isSameRegion = true,
+                agentZ = 3200f,
+                targetWaterHeight = 20,
+            ),
+            0.001f,
+        )
+        // Same-region tap with null agentZ falls back to safe ground default
+        assertEquals(
+            30f,
+            MapScreenAccessibility.resolveLandingAltitude(
+                isSameRegion = true,
+                agentZ = null,
+                targetWaterHeight = 20,
+            ),
+            0.001f,
+        )
+    }
+
+    @Test
+    fun parseCoordinateOverrideClampsRangesAndFallsBackSafely() {
+        // Valid X/Y values clamp to 0..255
+        assertEquals(128f, MapScreenAccessibility.parseCoordinateOverride("128", 64f, isZ = false), 0.001f)
+        assertEquals(0f, MapScreenAccessibility.parseCoordinateOverride("-15", 64f, isZ = false), 0.001f)
+        assertEquals(255f, MapScreenAccessibility.parseCoordinateOverride("310", 64f, isZ = false), 0.001f)
+
+        // Valid Z values clamp to 0..4096
+        assertEquals(30f, MapScreenAccessibility.parseCoordinateOverride("30", 50f, isZ = true), 0.001f)
+        assertEquals(0f, MapScreenAccessibility.parseCoordinateOverride("-10", 50f, isZ = true), 0.001f)
+        assertEquals(4096f, MapScreenAccessibility.parseCoordinateOverride("9999", 50f, isZ = true), 0.001f)
+
+        // Blank, invalid, or non-finite inputs fall back to clamped default
+        assertEquals(64f, MapScreenAccessibility.parseCoordinateOverride("", 64f, isZ = false), 0.001f)
+        assertEquals(64f, MapScreenAccessibility.parseCoordinateOverride("abc", 64f, isZ = false), 0.001f)
+        assertEquals(30f, MapScreenAccessibility.parseCoordinateOverride("NaN", 30f, isZ = true), 0.001f)
+        assertEquals(30f, MapScreenAccessibility.parseCoordinateOverride("Infinity", 30f, isZ = true), 0.001f)
+    }
+
+    @Test
+    fun portraitLayoutKeepsMapCanvasFixedAboveScrollableInspectorAndUsesSafeAltitude() {
+        // Portrait map height stays bounded on tall, standard, and short screens
+        assertEquals(360f, MapScreenAccessibility.computePortraitMapHeightDp(844f), 0.001f)
+        assertEquals(270f, MapScreenAccessibility.computePortraitMapHeightDp(600f), 0.001f)
+        assertEquals(180f, MapScreenAccessibility.computePortraitMapHeightDp(400f), 0.001f)
+        assertEquals(150f, MapScreenAccessibility.computePortraitMapHeightDp(300f), 0.001f)
+
+        val mapSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt")
+        val portraitBranch = mapSrc.substringAfter("} else if (availW >= 600.dp) {").substringAfter("} else {").substringBefore("if (showBookmarkDialog)")
+        assertFalse(
+            "Portrait world map container must not wrap worldMapCanvas in verticalScroll",
+            portraitBranch.contains(".verticalScroll("),
+        )
+        assertTrue(
+            "Portrait inspector sheet must take remaining height with weight(1f)",
+            portraitBranch.contains("activeInspectorSheet(Modifier.fillMaxWidth().weight(1f))"),
+        )
+        assertTrue(
+            "Inspector sheet must scroll internally",
+            mapSrc.contains("map_inspector_scroll"),
+        )
+        assertTrue(
+            "Inspector sheet must expose editable X/Y/Z coordinate override inputs",
+            mapSrc.contains("map_coord_x_input") &&
+                mapSrc.contains("map_coord_y_input") &&
+                mapSrc.contains("map_coord_z_input"),
+        )
+        assertTrue(
+            "MapScreen must compute landing altitude via resolveLandingAltitude",
+            mapSrc.contains("MapScreenAccessibility.resolveLandingAltitude("),
+        )
     }
 
     @Test

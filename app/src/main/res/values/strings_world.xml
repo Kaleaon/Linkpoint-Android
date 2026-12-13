@@ -209,6 +209,11 @@
     <string name="world_places_clear_history">Clear History</string>
     <string name="world_places_no_favorites_chip">Pin favorites in Places</string>
     <string name="world_map_teleport_to">Teleport to %1$s</string>
+    <string name="world_map_coord_x">X</string>
+    <string name="world_map_coord_y">Y</string>
+    <string name="world_map_coord_z">Z</string>
+    <string name="world_map_ground_default_hint">Ground default (%1$d m)</string>
+    <string name="world_map_same_region_altitude_hint">Current altitude (%1$d m)</string>
     <string name="world_map_back">Back</string>
     <string name="world_map_fwd">Fwd</string>
     <string name="world_map_teleport_home">Teleport Home</string>
