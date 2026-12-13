@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Restore
@@ -30,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,9 +47,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvironmentSerializer
+import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.Water
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -223,6 +227,28 @@ internal data class EepDraftState(
                 timeOfDayFraction = 0.5f,
             )
         }
+
+        fun fromParsedSettings(
+            parsed: ParsedEnvironmentSettings,
+            fallbackEnv: RegionEnvironment,
+            nowSeconds: Double = System.currentTimeMillis() / 1000.0,
+        ): EepDraftState {
+            val fallbackSample = fallbackEnv.sample(nowSeconds)
+            val resolvedEnv = when (parsed) {
+                is ParsedEnvironmentSettings.SkySettings -> RegionEnvironment.fixed(parsed.sky, fallbackSample.water)
+
+                is ParsedEnvironmentSettings.WaterSettings -> RegionEnvironment.fixed(fallbackSample.sky, parsed.water)
+
+                is ParsedEnvironmentSettings.DayCycleSettings -> RegionEnvironment(
+                    cycle = parsed.dayCycle,
+                    dayLength = parsed.dayLength,
+                    dayOffset = parsed.dayOffset,
+                )
+            }
+            return fromEnvironment(resolvedEnv, nowSeconds).copy(
+                useFourPhaseCycle = parsed is ParsedEnvironmentSettings.DayCycleSettings,
+            )
+        }
     }
 }
 
@@ -251,7 +277,46 @@ fun EepEditorDialog(
     var assetName by remember { mutableStateOf("Linkpoint Environment") }
     var saveTargetIndex by remember { mutableIntStateOf(0) } // 0 = Day Cycle, 1 = Sky, 2 = Water
     var pendingGridApply by remember { mutableStateOf<GridApplyScope?>(null) }
+    var showMyEnvironments by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf(EepDraftState.fromEnvironment(host.session.environment.value)) }
+
+    suspend fun loadSettingsItemIntoEditor(item: InventoryItem) {
+        working = true
+        errorText = null
+        statusText = null
+        try {
+            val applied = host.applyInventorySettingsLocally(item)
+            if (applied == null) {
+                errorText = "Environment changes are restricted by RLVa"
+            } else {
+                draft = EepDraftState.fromParsedSettings(applied, host.session.environment.value)
+                assetName = item.name.ifBlank { applied.name }.take(63)
+                saveTargetIndex = when (applied) {
+                    is ParsedEnvironmentSettings.SkySettings -> 1
+                    is ParsedEnvironmentSettings.WaterSettings -> 2
+                    is ParsedEnvironmentSettings.DayCycleSettings -> 0
+                }
+                activeTab = when (applied) {
+                    is ParsedEnvironmentSettings.SkySettings -> EepTab.SKY
+                    is ParsedEnvironmentSettings.WaterSettings -> EepTab.WATER
+                    is ParsedEnvironmentSettings.DayCycleSettings -> EepTab.DAY_CYCLE
+                }
+                statusText = "Loaded \"${item.name}\" from Inventory"
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            errorText = e.message ?: "Could not load Settings asset"
+        } finally {
+            working = false
+        }
+    }
+
+    val pendingSettingsItem by host.pendingEepEditorSettingsItem.collectAsState()
+    LaunchedEffect(pendingSettingsItem) {
+        val item = host.consumePendingEepEditorSettingsItem() ?: return@LaunchedEffect
+        loadSettingsItemIntoEditor(item)
+    }
 
     fun previewLocally(state: EepDraftState) {
         val sky = state.buildSky()
@@ -542,6 +607,19 @@ fun EepEditorDialog(
                         }
                     }
                     ThemedButton(
+                        onClick = { showMyEnvironments = true },
+                        enabled = !working,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("eep_load_inventory_button"),
+                    ) {
+                        Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.world_eep_editor_load_from_inventory))
+                    }
+                    ThemedButton(
                         onClick = {
                             val snapshot = draft
                             working = true
@@ -641,7 +719,7 @@ fun EepEditorDialog(
             }
             ThemedButton(
                 onClick = {
-                    host.session.clearFixedEnvironment()
+                    host.useSharedEnvironment()
                     draft = EepDraftState.fromEnvironment(host.session.environment.value)
                     statusText = "Reverted to region/parcel sky"
                     errorText = null
@@ -655,6 +733,18 @@ fun EepEditorDialog(
                 Text(stringResource(R.string.world_eep_editor_revert))
             }
         }
+    }
+
+    if (showMyEnvironments) {
+        MyEnvironmentsPickerSheet(
+            host = host,
+            onDismiss = { showMyEnvironments = false },
+            onSelectItem = { item ->
+                showMyEnvironments = false
+                loadSettingsItemIntoEditor(item)
+            },
+            showUseSharedButton = false,
+        )
     }
 
     val confirmScope = pendingGridApply

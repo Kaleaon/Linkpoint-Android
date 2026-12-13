@@ -1410,4 +1410,73 @@ class InventoryActionLogicTest {
         assertTrue("Must invoke bulk share on ViewerSession", infoSrc.contains("shareInventoryTargetsBulkAsync("))
         assertTrue("Must show completion snackbar summary", infoSrc.contains("formatBulkActionSummary("))
     }
+
+    @Test
+    fun settingsFilterMatchesSettingsAssetsAndUnwrapsAtLinkItems() {
+        val settingsFolderId = UUID.fromString("00000000-0000-4000-8000-000000000056")
+        val skyItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000056"),
+            parentId = settingsFolderId,
+            name = "Alpine Sunset Sky",
+            assetType = InventoryActionLogic.ASSET_SETTINGS,
+            invType = 25,
+            description = "Warm sunset sky",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000056"),
+            flags = 0,
+        )
+        val waterLink = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000057"),
+            parentId = customFolderId,
+            name = "Favorite Sky Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 25,
+            description = "Link to Alpine Sunset Sky",
+            assetId = skyItem.id,
+        )
+        val dayCycleItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000058"),
+            parentId = settingsFolderId,
+            name = "Full Day Cycle",
+            assetType = InventoryActionLogic.ASSET_SETTINGS,
+            invType = 25,
+            description = "4-phase cycle",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000058"),
+            flags = 2,
+        )
+        val base = sampleState()
+        val state = base.copy(
+            folders = base.folders + (settingsFolderId to InventoryFolder(settingsFolderId, rootId, "Settings", 56, 1)),
+            items = base.items +
+                (settingsFolderId to listOf(skyItem, dayCycleItem)) +
+                (customFolderId to listOf(waterLink)),
+            loaded = base.loaded + settingsFolderId + customFolderId,
+        )
+
+        assertTrue(
+            "ASSET_TYPE_FILTER_CHIPS must include Settings (56)",
+            InventoryActionLogic.ASSET_TYPE_FILTER_CHIPS.any { it.assetType == InventoryActionLogic.ASSET_SETTINGS },
+        )
+        assertEquals(setOf(InventoryActionLogic.ASSET_SETTINGS), InventoryAssetFilter.SETTINGS.assetTypes)
+
+        val filter = InventoryFilterState(tab = InventoryTab.ALL, assetFilter = InventoryAssetFilter.SETTINGS)
+        assertTrue(InventoryActionLogic.matchesFilters(state, skyItem, "", filter))
+        assertTrue(InventoryActionLogic.matchesFilters(state, waterLink, "", filter))
+        assertFalse(InventoryActionLogic.matchesFilters(state, landmarkItem, "", filter))
+
+        val visible = InventoryActionLogic.resolveVisibleEntries(state, rootId, "", filter)
+        assertEquals(
+            listOf("Alpine Sunset Sky", "Favorite Sky Link", "Full Day Cycle"),
+            visible.items.map { it.name },
+        )
+
+        val collected = InventoryActionLogic.collectSettingsItems(state, query = "alpine")
+        assertEquals(listOf("Alpine Sunset Sky", "Favorite Sky Link"), collected.map { it.name })
+
+        assertEquals(app.linkpoint.core.env.EnvironmentSettingsKind.SKY, InventoryActionLogic.inferSettingsKind(skyItem))
+        assertEquals(app.linkpoint.core.env.EnvironmentSettingsKind.DAY_CYCLE, InventoryActionLogic.inferSettingsKind(dayCycleItem))
+        assertEquals(
+            app.linkpoint.core.env.EnvironmentSettingsKind.WATER,
+            InventoryActionLogic.inferSettingsKind(skyItem.copy(flags = 1)),
+        )
+    }
 }

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.env.EnvironmentSettingsKind
+import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventorySortOrder
@@ -83,6 +85,7 @@ enum class InventoryAssetFilter(
     NOTECARDS("Notecards", setOf(InventoryActionLogic.ASSET_NOTECARD)),
     TEXTURES("Textures", setOf(InventoryActionLogic.ASSET_TEXTURE)),
     ANIMATIONS("Animations", setOf(InventoryActionLogic.ASSET_ANIMATION, InventoryActionLogic.ASSET_GESTURE)),
+    SETTINGS("Settings", setOf(InventoryActionLogic.ASSET_SETTINGS)),
 }
 
 enum class InventoryPermissionFilter {
@@ -216,6 +219,7 @@ object InventoryActionLogic {
         AssetTypeFilterChip("Gesture", ASSET_GESTURE),
         AssetTypeFilterChip("Script", ASSET_SCRIPT),
         AssetTypeFilterChip("Sound", ASSET_SOUND),
+        AssetTypeFilterChip("Settings", ASSET_SETTINGS),
     )
 
     fun assetTypeLabel(type: Int): String = when (type) {
@@ -432,6 +436,7 @@ object InventoryActionLogic {
                 InventoryAssetFilter.NOTECARDS -> effType == ASSET_NOTECARD
                 InventoryAssetFilter.TEXTURES -> effType == ASSET_TEXTURE
                 InventoryAssetFilter.ANIMATIONS -> effType == ASSET_ANIMATION || effType == ASSET_GESTURE
+                InventoryAssetFilter.SETTINGS -> effType == ASSET_SETTINGS
             }
         if (!typeMatches) return false
         for (perm in filter.permissionFilters) {
@@ -444,6 +449,47 @@ object InventoryActionLogic {
             if (!ok) return false
         }
         return true
+    }
+
+    /**
+     * Collects all loaded inventory items whose effective asset type (unwrapping `AT_LINK`) is
+     * [ASSET_SETTINGS], filtered by optional [query] on name or description and sorted by name.
+     */
+    fun collectSettingsItems(
+        state: InventoryState,
+        query: String = "",
+        excludeTrash: Boolean = true,
+    ): List<InventoryItem> {
+        val trimmed = query.trim()
+        return state
+            .allLoadedItems(excludeTrash = excludeTrash)
+            .filter { item ->
+                if (state.effectiveAssetType(item) != ASSET_SETTINGS) return@filter false
+                if (trimmed.isEmpty()) return@filter true
+                val resolved = state.resolveItem(item)
+                item.name.contains(trimmed, ignoreCase = true) ||
+                    resolved.name.contains(trimmed, ignoreCase = true) ||
+                    item.description.contains(trimmed, ignoreCase = true) ||
+                    resolved.description.contains(trimmed, ignoreCase = true)
+            }
+            .sortedBy { it.name.lowercase() }
+    }
+
+    /**
+     * Resolves the [EnvironmentSettingsKind] for an EEP Settings [InventoryItem] using a cached
+     * parsed asset when available, falling back to Second Life's `II_FLAGS_SUBTYPE_MASK` (`0xFF`:
+     * `0 = Sky`, `1 = Water`, `2 = Day Cycle`).
+     */
+    fun inferSettingsKind(
+        item: InventoryItem,
+        cached: ParsedEnvironmentSettings? = null,
+    ): EnvironmentSettingsKind {
+        if (cached != null) return cached.kind
+        return when (item.flags and 0xFF) {
+            1 -> EnvironmentSettingsKind.WATER
+            2 -> EnvironmentSettingsKind.DAY_CYCLE
+            else -> EnvironmentSettingsKind.SKY
+        }
     }
 
     /**
