@@ -853,66 +853,12 @@ class InventoryMutationsSessionTest {
     }
 
     @Test
-    fun copyInventoryItemUsesAisV3HttpCopyAndFallsBackToUdpCopyInventoryItem(): Unit = runBlocking {
-        // 1. AISv3 path: HTTP COPY on /item/{id} with Destination header, keeps original and adds copy to target folder
+    fun copyInventoryItemRoutesDirectlyToUdpWithoutWebDavCopyOrDisablingAis(): Unit = runBlocking {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
-                val serverCopiedId = UUID.fromString("10000000-0000-4000-8000-000000000099")
-                val baseHttp = buildTestHttp(includeAis = true, calls = calls)
-                val http = object : Http by baseHttp {
-                    override suspend fun request(
-                        method: String,
-                        url: String,
-                        body: ByteArray?,
-                        contentType: String?,
-                        headers: Map<String, String>,
-                        timeoutMs: Int,
-                        maxResponseBytes: Int,
-                    ): HttpResponse {
-                        if (method == "COPY" && url == "http://sim.test/ais/item/$notecardItemId") {
-                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
-                            return HttpResponse(
-                                200,
-                                """{"_embedded":{"items":[{"item_id":"$serverCopiedId","name":"Welcome Guide"}]}}"""
-                                    .toByteArray(Charsets.UTF_8),
-                            )
-                        }
-                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
-                    }
-                }
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
-
-                session.fetchInventoryFolder(notecardsId)
-                val copiedId = session.copyInventoryItemAsync(notecardItemId, userFolderId)
-
-                assertEquals(serverCopiedId, copiedId)
-                assertTrue(
-                    "Original item must remain in its source folder after copy",
-                    session.inventory.value.items[notecardsId].orEmpty().any { it.id == notecardItemId },
-                )
-                assertTrue(
-                    "Copied item must be added to the target folder",
-                    session.inventory.value.items[userFolderId].orEmpty().any { it.id == serverCopiedId && it.name == "Welcome Guide" },
-                )
-                val copyCall = calls.firstOrNull { it.method == "COPY" && it.url.endsWith("/item/$notecardItemId") }
-                assertNotNull("Expected AISv3 HTTP COPY call", copyCall)
-                assertEquals("http://sim.test/ais/category/$userFolderId", copyCall!!.headers["Destination"])
-                assertTrue("AISv3 copy must not send UDP CopyInventoryItem", Msg.CopyInventoryItem !in sim.received)
-            } finally {
-                scope.cancel()
-            }
-        }
-
-        // 2. UDP fallback path when AISv3 returns 405 Method Not Allowed
-        FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            try {
-                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
-                val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 405, calls = calls)
+                val http = buildTestHttp(includeAis = true, calls = calls)
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
@@ -921,9 +867,23 @@ class InventoryMutationsSessionTest {
                 val copiedId = session.copyInventoryItemAsync(notecardItemId, userFolderId)
 
                 assertNotEquals("Copied item must have a distinct UUID from original", notecardItemId, copiedId)
-                assertTrue(session.inventory.value.items[notecardsId].orEmpty().any { it.id == notecardItemId })
-                assertTrue(session.inventory.value.items[userFolderId].orEmpty().any { it.id == copiedId && it.name == "Welcome Guide" })
+                assertTrue(
+                    "Original item must remain in its source folder after copy",
+                    session.inventory.value.items[notecardsId].orEmpty().any { it.id == notecardItemId },
+                )
+                assertTrue(
+                    "Copied item must be added to the target folder",
+                    session.inventory.value.items[userFolderId].orEmpty().any { it.id == copiedId && it.name == "Welcome Guide" },
+                )
+                assertTrue("copyInventoryItem must never send WebDAV COPY", calls.none { it.method == "COPY" })
                 eventually { sim.received.firstOrNull { it == Msg.CopyInventoryItem } }
+
+                // Subsequent mutations must still use AISv3.
+                session.renameInventoryFolderAsync(childFolderId, "Still Using AIS")
+                assertTrue(
+                    "Subsequent mutation after copyItem must still hit AISv3",
+                    calls.any { it.method == "PATCH" && it.url == "http://sim.test/ais/category/$childFolderId" },
+                )
             } finally {
                 scope.cancel()
             }
@@ -1203,7 +1163,7 @@ class InventoryMutationsSessionTest {
     }
 
     @Test
-    fun cachedInventoryRepositoryTripsCircuitBreakerOnAisError(): Unit = runBlocking {
+    fun cachedInventoryRepositoryFallsBackPerRequestWithoutPermanentlyDisablingAis(): Unit = runBlocking {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
@@ -1213,19 +1173,19 @@ class InventoryMutationsSessionTest {
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
 
-                // First mutation attempts AISv3, gets 500, falls back to UDP, and trips circuit breaker.
+                // First mutation attempts AISv3, gets 500, and falls back to UDP for this request only.
                 session.moveInventoryFolderAsync(childFolderId, rootId)
                 eventually { sim.received.firstOrNull { it == Msg.MoveInventoryFolder } }
                 val aisCountAfterFirst = calls.count { it.url.startsWith("http://sim.test/ais/") }
                 assertEquals(1, aisCountAfterFirst)
 
-                // Second mutation must go straight to UDP without retrying the broken AISv3 endpoint.
-                session.renameInventoryFolderAsync(childFolderId, "UDP Direct Rename")
+                // Second mutation still attempts AISv3 instead of permanently latching UDP-only mode.
+                session.renameInventoryFolderAsync(childFolderId, "Retry AIS Rename")
                 eventually { sim.received.firstOrNull { it == Msg.UpdateInventoryFolder } }
                 val aisCountAfterSecond = calls.count { it.url.startsWith("http://sim.test/ais/") }
                 assertEquals(
-                    "Cached repository must not retry AISv3 in the same region after tripping",
-                    1,
+                    "Cached repository must attempt AISv3 per request rather than permanently disabling it",
+                    2,
                     aisCountAfterSecond,
                 )
             } finally {
