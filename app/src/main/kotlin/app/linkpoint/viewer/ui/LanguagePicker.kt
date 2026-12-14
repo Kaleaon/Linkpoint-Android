@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -48,6 +49,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import java.util.Locale
 
 /**
  * Reusable searchable language picker rendered inside a [ThemedBottomSheet], shared between
@@ -67,12 +69,19 @@ fun LanguagePickerSheet(
     var query by rememberSaveable { mutableStateOf("") }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val cs = MaterialTheme.colorScheme
+    val configuration = LocalConfiguration.current
+    val systemLocale = if (configuration.locales.isEmpty) {
+        Locale.getDefault()
+    } else {
+        configuration.locales[0]
+    }
     val systemDefaultLabel = stringResource(R.string.settings_language_system_default)
-    val systemNativeName = remember { AppLanguages.systemDefaultNativeName() }
-    val (showSystemDefault, filteredLanguages) = remember(query, systemDefaultLabel, systemNativeName) {
+    val systemNativeName = remember(systemLocale) { AppLanguages.systemDefaultNativeName(systemLocale) }
+    val (showSystemDefault, filteredLanguages) = remember(query, systemDefaultLabel, systemLocale) {
         AppLanguages.filter(
             query = query,
             systemDefaultLabel = systemDefaultLabel,
+            systemLocale = systemLocale,
         )
     }
 
