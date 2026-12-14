@@ -168,7 +168,6 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
-import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
@@ -753,6 +752,12 @@ class ViewerHost(
     /** Display label of the grid whose cache namespace is currently active. */
     val activeGridDisplayLabel = MutableStateFlow(initialGrid.label)
 
+    /** Centralized startup memory budget profile scaled to JVM heap, device RAM, and VRAM budget. */
+    val memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(
+        context = app,
+        vramBudgetMb = prefs.vramBudgetMb,
+    )
+
     /** Serializes per-grid cache switches, custom-grid deletions, and world-entry cache transitions. */
     private val gridCacheMutex = Mutex()
 
@@ -763,6 +768,7 @@ class ViewerHost(
         initialDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
         initialStreamingEnabled = prefs.isCacheBucketEnabled(CacheBucket.STREAMING),
         initialDownloadsEnabled = prefs.isCacheBucketEnabled(CacheBucket.DOWNLOADS),
+        initialMemoryCacheBytes = memoryBudgetProfile.coilMemoryCacheBytes,
         isMediaSessionActive = { parcelAudioRef?.state?.value?.isAnyStreamActive == true },
     ).also { streamingCacheRef = it }
 
@@ -880,13 +886,35 @@ class ViewerHost(
         scope = scope,
         capability = { session.capabilities.value["GetTexture"] },
         diskCache = caches.textures,
+        maxDecodedCacheBytes = memoryBudgetProfile.textureDecodedCacheBytes,
+        maxMipCacheBytes = memoryBudgetProfile.textureMipCacheBytes,
         generateCpuMipChain = false,
+        maxStagedRawBytes = memoryBudgetProfile.textureStagedRawBytes,
     )
-    val sculpts = SculptFetcher(http, scope, { session.capabilities.value["GetTexture"] }, diskCache = caches.meshesAssets)
-    val meshes = MeshFetcher(http, scope, { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } }, diskCache = caches.meshesAssets)
+    val sculpts = SculptFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value["GetTexture"] },
+        diskCache = caches.meshesAssets,
+        maxCachedBytes = memoryBudgetProfile.sculptCacheBytes,
+    )
+    val meshes = MeshFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } },
+        diskCache = caches.meshesAssets,
+        maxRawCacheBytes = memoryBudgetProfile.meshRawCacheBytes,
+        maxDecodedCacheBytes = memoryBudgetProfile.meshDecodedCacheBytes,
+    )
 
     /** PBR glTF 2.0 material assets (design §6, step 3b): cached in dedicated glTF disk bucket. */
-    val materials = MaterialFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.gltfAssets)
+    val materials = MaterialFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value["ViewerAsset"] },
+        diskCache = caches.gltfAssets,
+        maxCachedBytes = memoryBudgetProfile.materialCacheBytes,
+    )
 
     /** Legacy Blinn-Phong material alpha modes & cutoffs fetched from the RenderMaterials capability. */
     val legacyMaterials = LegacyMaterialFetcher(http, scope, { session.capabilities.value["RenderMaterials"] })
@@ -895,7 +923,13 @@ class ViewerHost(
     val animations = AnimFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.meshesAssets)
 
     /** Sound assets come from the region's ViewerAsset capability, backed by persistent disk cache. */
-    val sounds = SoundFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.sounds)
+    val sounds = SoundFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value["ViewerAsset"] },
+        maxCacheBytes = memoryBudgetProfile.soundRawCacheBytes,
+        diskCache = caches.sounds,
+    )
 
     /** Persist and apply WebRTC voice audio processing settings (AEC, AGC, 5-level NS). */
     fun updateVoiceProcessingSettings(settings: VoiceProcessingSettings) {
@@ -928,6 +962,7 @@ class ViewerHost(
         settings = audioSettings,
         soundStageDir = File(caches.rootDirectory(), "sound_stage"),
         powerProfile = session.powerProfile,
+        maxPcmCacheBytes = memoryBudgetProfile.soundPcmCacheBytes,
     ).also { soundControllerRef = it }
 
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
@@ -1160,19 +1195,7 @@ class ViewerHost(
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
-        AppLocaleController.readInitialTag(
-            context = app,
-            storedTag = prefs.appLanguageTag.ifBlank { prefs.appLocaleTags },
-            migratedToPlatform = prefs.appLocaleMigratedToPlatform,
-            onMigratedToPlatform = { prefs.appLocaleMigratedToPlatform = true },
-        ).also { resolved ->
-            if (prefs.appLanguageTag != resolved) {
-                prefs.appLanguageTag = resolved
-            }
-            if (prefs.appLocaleTags != resolved) {
-                prefs.appLocaleTags = resolved
-            }
-        },
+        AppLocaleController.readInitialTag(app, prefs),
     )
 
     /** Layout pack switcher backed by persisted per-pack panel/slot overrides in [Prefs]. */
@@ -1816,6 +1839,9 @@ class ViewerHost(
 
     /** Optional Liquid Glass AGSL refractive shaders, frosted backdrop blur, and silk wave atmosphere. */
     val glassEffectsEnabled = MutableStateFlow(prefs.glassEffectsEnabled)
+
+    /** Semantic Large Type typography scale across all layout packs. */
+    val largeTypeEnabled = MutableStateFlow(prefs.largeTypeEnabled)
 
     /** Debug builds only: a tab to switch to (set by an intent extra). */
     val debugTab = MutableStateFlow<String?>(null)
@@ -4359,16 +4385,22 @@ class ViewerHost(
         glassEffectsEnabled.value = enabled
     }
 
+    fun setLargeTypeEnabled(enabled: Boolean) {
+        prefs.largeTypeEnabled = enabled
+        largeTypeEnabled.value = enabled
+    }
+
     fun setAppLanguage(tag: String) {
-        val normalized = AppLanguages.normalizeTag(tag)
+        val normalized = AppLocaleController.writeStoredTag(prefs, tag)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             prefs.appLocaleMigratedToPlatform = true
         }
-        prefs.appLanguageTag = normalized
-        prefs.appLocaleTags = normalized
         appLanguageTag.value = normalized
-        AppLocaleController.applyAppLocale(app, normalized)
-        LocaleRefreshCoordinator.refresh(app)
+        AppLocaleController.applyAppLocaleAndRefresh(app, normalized)
+    }
+
+    internal fun syncAppLanguageTagFromPlatform(tag: String) {
+        appLanguageTag.value = AppLocaleController.normalizeStoredTag(tag)
     }
 
     fun setDynamicSkyIbl(on: Boolean) {
@@ -5641,10 +5673,14 @@ class ViewerHost(
         val _ = layoutPackController.reloadFromStore(resolvedPack.key, resolvedPalette)
         crtEffectsEnabled.value = prefs.crtEffectsEnabled
         glassEffectsEnabled.value = prefs.glassEffectsEnabled
+        largeTypeEnabled.value = prefs.largeTypeEnabled
         reduceMotionEnabled.value = prefs.reduceMotionEnabled
         showFavoritesBar.value = prefs.showFavoritesBar
         miniMapState.value = miniMapState.value.copy(visible = prefs.miniMapVisible)
         session.setDisplayNameFormat(prefs.displayNameFormat)
+        val restoredLanguageTag = AppLocaleController.readStoredTag(prefs)
+        appLanguageTag.value = restoredLanguageTag
+        AppLocaleController.applyAppLocaleAndRefresh(app, restoredLanguageTag)
 
         // Graphics & Phototools
         val nextBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey)

@@ -271,15 +271,15 @@ internal class BoundedGpuGeometryCache<K, F>(
     maxEstimatedBytes: Long,
     private val estimateFaceBytes: (F) -> Long,
 ) {
-    var maxEntries: Int = maxEntries.coerceAtLeast(1)
-        private set
-
-    var maxEstimatedBytes: Long = maxEstimatedBytes.coerceAtLeast(1L)
-        private set
     private data class Entry<F>(
         val faces: List<F>,
         val estimatedBytes: Long,
     )
+
+    var maxEntries: Int = maxEntries.coerceAtLeast(1)
+        private set
+    var maxEstimatedBytes: Long = maxEstimatedBytes.coerceAtLeast(1L)
+        private set
 
     private val lru = LinkedHashMap<K, Entry<F>>(64, 0.75f, true)
     private val pendingRetirement: MutableSet<F> = Collections.newSetFromMap(IdentityHashMap())
@@ -336,6 +336,16 @@ internal class BoundedGpuGeometryCache<K, F>(
             pendingRetirement.addAll(entry.value.faces)
             it.remove()
         }
+    }
+
+    /**
+     * Update entry and byte limits (e.g. from [app.linkpoint.viewer.MemoryBudgetProfile] when
+     * `setVramBudgetMb` is called) and queue overflow entries for deferred retirement.
+     */
+    fun updateLimits(newMaxEntries: Int, newMaxEstimatedBytes: Long) {
+        maxEntries = newMaxEntries.coerceAtLeast(1)
+        maxEstimatedBytes = newMaxEstimatedBytes.coerceAtLeast(1L)
+        evictToLimits(protectedKey = null, entryLimit = maxEntries, byteLimit = maxEstimatedBytes)
     }
 
     /**

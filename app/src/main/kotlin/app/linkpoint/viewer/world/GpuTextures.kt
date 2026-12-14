@@ -57,6 +57,7 @@ class GpuTextures(
     private val fetcher: TextureFetcher,
     private val sharedPool: SharedRenderResourcePool? = null,
     blockCompressor: TextureBlockCompressor? = NativeTextureCompressor.takeIf { it.isAvailable },
+    initialBudgetBytes: Long = TextureEviction.DEFAULT_BUDGET_BYTES,
 ) {
     /** Hardware-supported compressed texture target pair probed once from Filament at startup. */
     val compressionProfile: TextureCompressionProfile = probeCompressionProfile(engine)
@@ -184,6 +185,7 @@ class GpuTextures(
         maxUploadsPerFrame = MAX_UPLOADS_PER_FRAME,
         maxPreloadUploadsPerFrame = MAX_PRELOAD_UPLOADS_PER_FRAME,
         maxUploadBytesPerFrame = MAX_UPLOAD_BYTES_PER_FRAME,
+        initialBudgetBytes = initialBudgetBytes,
     )
 
     /** True when at least one already-decoded texture was deferred by the per-frame count/byte budget. */

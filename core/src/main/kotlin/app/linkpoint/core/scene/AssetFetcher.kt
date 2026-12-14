@@ -33,6 +33,7 @@ class MeshFetcher(
     diskCache: DiskByteCache? = null,
     maxRawCacheBytes: Long = DEFAULT_MAX_RAW_MESH_CACHE_BYTES,
     maxDecodedEntries: Int = DEFAULT_MAX_DECODED_MESH_ENTRIES,
+    private val maxDecodedCacheBytes: Long = DEFAULT_MAX_DECODED_MESH_CACHE_BYTES,
 ) {
     @Volatile
     var maxDecodedEntries: Int = maxDecodedEntries.coerceAtLeast(1)
@@ -62,7 +63,8 @@ class MeshFetcher(
     private val decoded = ConcurrentHashMap<Pair<UUID, String?>, Deferred<Result<LlMesh.Decoded>>>()
     private val triangleCounts = ConcurrentHashMap<UUID, Int>()
     private val decodedLruLock = Any()
-    private val decodedLru = LinkedHashMap<Pair<UUID, String?>, Unit>(64, 0.75f, true)
+    private val decodedLru = LinkedHashMap<Pair<UUID, String?>, Long>(64, 0.75f, true)
+    private var decodedLruBytes: Long = 0L
     private val generation = AtomicLong(0L)
     private val decodeCompletionCounter = AtomicLong(0L)
 
@@ -74,6 +76,9 @@ class MeshFetcher(
      * or `null` while no LOD of the asset has finished decoding. Never triggers synchronous decoding.
      */
     fun peekTriangleCount(id: UUID): Int? = triangleCounts[id]
+
+    internal val decodedCacheBytes: Long get() = synchronized(decodedLruLock) { decodedLruBytes }
+    internal val decodedCacheEntryCount: Int get() = synchronized(decodedLruLock) { decodedLru.size }
 
     /** The decoded mesh at the requested LOD if it has arrived, null while pending, failed or unavailable. */
     fun peek(id: UUID, preferredLod: String? = null): LlMesh.Decoded? {
@@ -87,11 +92,12 @@ class MeshFetcher(
         // No decode job yet: if the bytes already landed, decode them synchronously (one-off per LOD).
         val bytes = downloads.peek(id) ?: return null
         val result = runCatching { LlMesh.decode(bytes, preferredLod) }
-        if (decoded.putIfAbsent(key, CompletableDeferred(result)) == null && result.isSuccess) {
-            trackDecodedKey(key)
+        val decodedMesh = result.getOrNull()
+        if (decoded.putIfAbsent(key, CompletableDeferred(result)) == null && decodedMesh != null) {
+            trackDecodedKey(key, decodedMesh)
         }
-        result.getOrNull()?.let { recordDecodedMesh(id, it) }
-        return result.getOrNull()
+        decodedMesh?.let { recordDecodedMesh(id, it) }
+        return decodedMesh
     }
 
     /**
@@ -114,7 +120,7 @@ class MeshFetcher(
                 if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
                 val mesh = LlMesh.decode(bytes, preferredLod)
                 if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
-                trackDecodedKey(key)
+                trackDecodedKey(key, mesh)
                 recordDecodedMesh(id, mesh)
                 mesh
             }
@@ -151,7 +157,7 @@ class MeshFetcher(
                 if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
                 val mesh = LlMesh.decode(it, preferredLod)
                 if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
-                trackDecodedKey(key)
+                trackDecodedKey(key, mesh)
                 recordDecodedMesh(id, mesh)
                 mesh
             }
@@ -183,7 +189,7 @@ class MeshFetcher(
                 runCatching { LlMesh.decode(rawBytes) }.getOrNull()?.let { dec ->
                     val key = id to null
                     if (decoded.putIfAbsent(key, CompletableDeferred(Result.success(dec))) == null) {
-                        trackDecodedKey(key)
+                        trackDecodedKey(key, dec)
                     }
                     recordDecodedMesh(id, dec)
                     result[id] = dec
@@ -207,6 +213,7 @@ class MeshFetcher(
                 val it = decodedLru.entries.iterator()
                 while (decodedLru.size > clampedDecoded && it.hasNext()) {
                     val entry = it.next()
+                    decodedLruBytes = (decodedLruBytes - entry.value).coerceAtLeast(0L)
                     evicted += entry.key
                     it.remove()
                 }
@@ -225,20 +232,34 @@ class MeshFetcher(
         for ((key, deferred) in snapshot) {
             if (deferred.completedValueOrNull() != null) decoded.remove(key, deferred)
         }
-        synchronized(decodedLruLock) { decodedLru.clear() }
+        synchronized(decodedLruLock) {
+            decodedLru.clear()
+            decodedLruBytes = 0L
+        }
     }
 
-    private fun trackDecodedKey(key: Pair<UUID, String?>) {
-        val limit = maxDecodedEntries
-        if (limit <= 0) return
+    private fun trackDecodedKey(key: Pair<UUID, String?>, mesh: LlMesh.Decoded) {
+        if (maxDecodedEntries <= 0 && maxDecodedCacheBytes <= 0L) return
+        val estimatedBytes = estimateDecodedMeshBytes(mesh)
         val evicted = ArrayList<Pair<UUID, String?>>()
         synchronized(decodedLruLock) {
-            decodedLru[key] = Unit
-            if (decodedLru.size > limit) {
+            decodedLru.remove(key)?.let { previousBytes ->
+                decodedLruBytes = (decodedLruBytes - previousBytes).coerceAtLeast(0L)
+            }
+            decodedLru[key] = estimatedBytes
+            decodedLruBytes += estimatedBytes
+            val overEntries = maxDecodedEntries > 0 && decodedLru.size > maxDecodedEntries
+            val overBytes = maxDecodedCacheBytes > 0L && decodedLru.size > 1 && decodedLruBytes > maxDecodedCacheBytes
+            if (overEntries || overBytes) {
                 val it = decodedLru.entries.iterator()
-                while (decodedLru.size > limit && it.hasNext()) {
+                while (it.hasNext() && (
+                        (maxDecodedEntries > 0 && decodedLru.size > maxDecodedEntries) ||
+                            (maxDecodedCacheBytes > 0L && decodedLru.size > 1 && decodedLruBytes > maxDecodedCacheBytes)
+                        )
+                ) {
                     val entry = it.next()
                     if (entry.key == key) continue
+                    decodedLruBytes = (decodedLruBytes - entry.value).coerceAtLeast(0L)
                     evicted += entry.key
                     it.remove()
                 }
@@ -288,13 +309,46 @@ class MeshFetcher(
         for (deferred in snapshot) {
             if (!deferred.isCompleted) deferred.cancel()
         }
-        synchronized(decodedLruLock) { decodedLru.clear() }
+        synchronized(decodedLruLock) {
+            decodedLru.clear()
+            decodedLruBytes = 0L
+        }
     }
 
     companion object {
         const val DEFAULT_MAX_RAW_MESH_CACHE_BYTES: Long = 12L * 1024 * 1024
         const val DEFAULT_MAX_DECODED_MESH_ENTRIES: Int = 192
+        const val DEFAULT_MAX_DECODED_MESH_CACHE_BYTES: Long = 32L * 1024 * 1024
         const val MAX_MESH_RESPONSE_BYTES: Int = 32 * 1024 * 1024
+
+        /** Estimate JVM heap footprint of a decoded LLMesh (faces + optional rig skin arrays). */
+        fun estimateDecodedMeshBytes(decoded: LlMesh.Decoded): Long {
+            var sum = 96L
+            for (face in decoded.faces) {
+                sum += 64L
+                sum += face.positions.size.toLong() * 4L
+                sum += face.normals.size.toLong() * 4L
+                sum += face.uvs.size.toLong() * 4L
+                sum += face.indices.size.toLong() * 4L
+                sum += (face.skinJoints?.size?.toLong() ?: 0L) * 4L
+                sum += (face.skinWeights?.size?.toLong() ?: 0L) * 4L
+            }
+            val skin = decoded.skin
+            if (skin != null) {
+                sum += 64L
+                sum += skin.bindShape.size.toLong() * 4L
+                for (name in skin.jointNames) {
+                    sum += 40L + name.length.toLong() * 2L
+                }
+                for (matrix in skin.inverseBind) {
+                    sum += 16L + matrix.size.toLong() * 4L
+                }
+                skin.altInverseBind?.forEach { matrix ->
+                    sum += 16L + matrix.size.toLong() * 4L
+                }
+            }
+            return sum
+        }
     }
 }
 

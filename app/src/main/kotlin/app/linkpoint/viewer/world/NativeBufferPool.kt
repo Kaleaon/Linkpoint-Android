@@ -143,6 +143,17 @@ class NativeBufferPool(
         }
     }
 
+    /** Update the retained direct-buffer byte cap and immediately evict excess slabs. */
+    fun updateMaxTotalRetainedBytes(newLimitBytes: Long) {
+        val clamped = newLimitBytes.coerceAtLeast(minSlabBytes.toLong())
+        synchronized(lock) {
+            maxTotalRetainedBytes = clamped
+            if (pooledBytes > maxTotalRetainedBytes) {
+                evictLargestLocked(0L)
+            }
+        }
+    }
+
     /** Release all retained native slabs (e.g., on renderer teardown or memory pressure). */
     fun clear() {
         synchronized(lock) {
