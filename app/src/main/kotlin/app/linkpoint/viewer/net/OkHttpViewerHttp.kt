@@ -5,12 +5,6 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.effectiveResponseCap
 import app.linkpoint.core.net.readBoundedBytes
-import java.io.IOException
-import java.net.InetAddress
-import java.net.URI
-import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -22,6 +16,12 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import java.io.IOException
+import java.net.InetAddress
+import java.net.URI
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Android [Http] implementation backed by [OkHttpClient].
@@ -42,8 +42,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
 ) : Http {
 
     private val policyDns = object : Dns {
-        override fun lookup(hostname: String): List<InetAddress> =
-            endpointPolicy.resolveAndValidate(hostname)
+        override fun lookup(hostname: String): List<InetAddress> = endpointPolicy.resolveAndValidate(hostname)
     }
 
     override suspend fun get(
@@ -99,6 +98,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
             .followRedirects(false)
             .followSslRedirects(false)
             .dns(policyDns)
+            .callTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
             .connectTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
             .readTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
             .writeTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
@@ -164,6 +164,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
 
             when (hopResult) {
                 is HopResult.Final -> finalResponse = hopResult.response
+
                 is HopResult.Redirect -> {
                     if (redirects >= MAX_REDIRECTS) {
                         throw IOException("Too many HTTP redirects (max $MAX_REDIRECTS)")
