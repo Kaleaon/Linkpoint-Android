@@ -281,6 +281,10 @@
     <string name="settings_reduce_motion">감소 모션</string>
     <string name="settings_reduce_motion_enabled_summary">Enabled — 장식적인 브랜딩 및 복구 애니메이션은 즉시 정적 프레임에 스냅</string>
     <string name="settings_reduce_motion_disabled_summary">Android가 애니메이션 설정을 제거; Linkpoint의 비 정신적 동작을 비활성화하기 위해 켜기</string>
+    <string name="settings_large_type_title">큰 글씨</string>
+    <string name="settings_large_type_summary_on">사용 중 — 모든 레이아웃 팩에서 본문을 18sp로, 작은 레이블을 14sp로 확대합니다</string>
+    <string name="settings_large_type_summary_off">기본 글꼴 크기 — 켜면 모든 레이아웃 팩에서 18sp 본문과 14sp 작은 레이블을 사용합니다</string>
+    <string name="settings_large_type_badge_on">큰 글씨: 켜짐</string>
     <string name="settings_lovense_panel_title">Lovense Haptics (표준 API)</string>
     <string name="settings_lovense_subtitle_disabled">장애인 (opt-in)</string>
     <string name="settings_lovense_subtitle_paused">Paused · Panic 정지 활동</string>
@@ -554,7 +558,7 @@
     <string name="settings_keyword_alerts_enable_title">키워드 알림 사용</string>
     <string name="settings_keyword_alerts_enable_summary">채팅에 사용자 지정 단어가 나타나면 알림</string>
     <string name="settings_keyword_alerts_input_label">키워드</string>
-    <string name="settings_keyword_alerts_input_placeholder">Kalea, music, event, teleport</string>
+    <string name="settings_keyword_alerts_input_placeholder">Kalea, 음악, 이벤트, 텔레포트</string>
     <string name="settings_keyword_alerts_input_hint">쉼표 또는 줄바꿈으로 키워드를 구분하세요</string>
     <string name="settings_keyword_alerts_include_avatar_title">내 아바타 이름 포함</string>
     <string name="settings_keyword_alerts_whole_words_title">전체 단어만 일치</string>
@@ -566,7 +570,7 @@
     <string name="settings_keyword_highlight_alert">경고</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">오후 7:14</string>
-    <string name="settings_keyword_alerts_preview_body">Hey Kalea, the live music event starts at the plaza in five minutes!</string>
+    <string name="settings_keyword_alerts_preview_body">안녕 Kalea, 광장에서 라이브 음악 이벤트가 5분 뒤에 시작해!</string>
     <string name="settings_maturity_title">계정 등급</string>
     <string name="settings_maturity_subtitle_current_max">%1$s · 최대 %2$s 허용</string>
     <string name="settings_maturity_subtitle_current_only">현재: %1$s</string>
