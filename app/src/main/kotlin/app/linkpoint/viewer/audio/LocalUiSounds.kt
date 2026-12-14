@@ -26,14 +26,26 @@ import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
 
-enum class UiSoundEffect {
-    IM_RECEIVED,
-    CHAT_MESSAGE,
-    TELEPORT,
-    SNAPSHOT_SHUTTER,
-    FRIEND_ONLINE,
-    ALERT,
-    STEREO_TEST,
+enum class UiSoundCategory {
+    CHAT,
+    IM_AND_GROUPS,
+    INVENTORY_AND_COMMERCE,
+    WORLD_EVENTS,
+    CAMERA_AND_UI,
+}
+
+enum class UiSoundEffect(val category: UiSoundCategory) {
+    IM_RECEIVED(UiSoundCategory.IM_AND_GROUPS),
+    CHAT_MESSAGE(UiSoundCategory.CHAT),
+    GROUP_NOTICE(UiSoundCategory.IM_AND_GROUPS),
+    OFFER_RECEIVED(UiSoundCategory.INVENTORY_AND_COMMERCE),
+    PAYMENT(UiSoundCategory.INVENTORY_AND_COMMERCE),
+    INVENTORY_UNPACKED(UiSoundCategory.INVENTORY_AND_COMMERCE),
+    TELEPORT(UiSoundCategory.WORLD_EVENTS),
+    SNAPSHOT_SHUTTER(UiSoundCategory.CAMERA_AND_UI),
+    FRIEND_ONLINE(UiSoundCategory.WORLD_EVENTS),
+    ALERT(UiSoundCategory.WORLD_EVENTS),
+    STEREO_TEST(UiSoundCategory.CAMERA_AND_UI),
 }
 
 /**
@@ -84,9 +96,9 @@ internal class UiInteractionRateLimiter(
  * Synthesizes each [UiSoundEffect] and pack-aware [UiInteractionSound] once at unit gain into a
  * 44.1 kHz 16-bit stereo WAV cached in an app-private directory, loads it into a dedicated UI-only
  * [SoundPool], and plays cues non-blockingly with per-effect cooldown/rate throttling, a concurrent
- * stream cap, dynamic [AudioSettings.effectiveUiVolume] / [AudioSettings.effectiveUiInteractionVolume]
- * scaling, and [UiAudioPolicyCoordinator] gating for foreground state, voice/call suppression, OS
- * ringer/DND preferences, and transient audio focus.
+ * stream cap, dynamic [AudioSettings.effectiveCategoryVolume] / [AudioSettings.effectiveUiVolume] /
+ * [AudioSettings.effectiveUiInteractionVolume] scaling, and [UiAudioPolicyCoordinator] gating for
+ * foreground state, voice/call suppression, OS ringer/DND preferences, and transient audio focus.
  */
 class LocalUiSounds internal constructor(
     private val scope: CoroutineScope,
@@ -177,7 +189,7 @@ class LocalUiSounds internal constructor(
         effect: UiSoundEffect,
         userInitiated: Boolean = false,
     ) {
-        val vol = settings.value.effectiveUiVolume
+        val vol = resolveEffectVolume(effect, userInitiated)
         if (!isAllowedByPolicy(effect, vol, userInitiated)) return
         val sink = eventSink
         if (sink != null) {
@@ -222,6 +234,23 @@ class LocalUiSounds internal constructor(
         if (shouldStage) {
             stageAndLoadAsync(effect)
         }
+    }
+
+    /**
+     * Auditions a cue from Sound settings using [AudioSettings.effectiveUiVolume] so residents can
+     * preview a chime even while its category is temporarily muted.
+     */
+    fun playPreview(effect: UiSoundEffect) {
+        play(effect, userInitiated = true)
+    }
+
+    private fun resolveEffectVolume(
+        effect: UiSoundEffect,
+        userInitiated: Boolean,
+    ): Float = if (userInitiated) {
+        settings.value.effectiveUiVolume
+    } else {
+        settings.value.effectiveCategoryVolume(effect.category)
     }
 
     /**
@@ -464,6 +493,11 @@ class LocalUiSounds internal constructor(
         return chosen
     }
 
+    internal fun synthesize(effect: UiSoundEffect, volume: Float): ShortArray {
+        val gain = (volume * UNIT_BASE_GAIN).coerceIn(0f, 0.7f)
+        return synthesizeWithGain(effect, gain)
+    }
+
     private fun stageAndLoadInteractionAsync(key: CueCacheKey) {
         val _ = scope.launch(ioDispatcher) {
             try {
@@ -578,7 +612,7 @@ class LocalUiSounds internal constructor(
         sampleId: Int,
         userInitiated: Boolean,
     ): PlayDispatch? {
-        val vol = settings.value.effectiveUiVolume
+        val vol = resolveEffectVolume(effect, userInitiated)
         if (!isAllowedByPolicy(effect, vol, userInitiated)) return null
         val nowMs = clockMs()
         val prev = lastPlayedMs[effect]
@@ -817,6 +851,10 @@ class LocalUiSounds internal constructor(
             UiSoundEffect.CHAT_MESSAGE -> 150L
             UiSoundEffect.SNAPSHOT_SHUTTER -> 150L
             UiSoundEffect.IM_RECEIVED -> 200L
+            UiSoundEffect.GROUP_NOTICE -> 200L
+            UiSoundEffect.OFFER_RECEIVED -> 200L
+            UiSoundEffect.PAYMENT -> 200L
+            UiSoundEffect.INVENTORY_UNPACKED -> 250L
             UiSoundEffect.FRIEND_ONLINE -> 250L
             UiSoundEffect.ALERT -> 250L
             UiSoundEffect.TELEPORT -> 300L
@@ -826,6 +864,10 @@ class LocalUiSounds internal constructor(
         internal fun durationMsFor(effect: UiSoundEffect): Long = when (effect) {
             UiSoundEffect.IM_RECEIVED -> 290L
             UiSoundEffect.CHAT_MESSAGE -> 45L
+            UiSoundEffect.GROUP_NOTICE -> 260L
+            UiSoundEffect.OFFER_RECEIVED -> 280L
+            UiSoundEffect.PAYMENT -> 205L
+            UiSoundEffect.INVENTORY_UNPACKED -> 340L
             UiSoundEffect.TELEPORT -> 420L
             UiSoundEffect.SNAPSHOT_SHUTTER -> 75L
             UiSoundEffect.FRIEND_ONLINE -> 230L
@@ -833,17 +875,20 @@ class LocalUiSounds internal constructor(
             UiSoundEffect.STEREO_TEST -> 700L
         }
 
-        internal fun synthesize(effect: UiSoundEffect): ShortArray {
-            val gain = UNIT_BASE_GAIN
-            return when (effect) {
-                UiSoundEffect.IM_RECEIVED -> twoToneChime(587.33, 880.0, 0.11, 0.18, gain)
-                UiSoundEffect.CHAT_MESSAGE -> singleTone(740.0, 0.045, gain * 0.55f, decay = 48.0)
-                UiSoundEffect.TELEPORT -> chordSweep(doubleArrayOf(392.0, 493.88, 587.33, 783.99), 0.42, gain * 0.75f)
-                UiSoundEffect.SNAPSHOT_SHUTTER -> shutterClick(gain)
-                UiSoundEffect.FRIEND_ONLINE -> twoToneChime(523.25, 659.25, 0.09, 0.14, gain * 0.8f)
-                UiSoundEffect.ALERT -> singleTone(260.0, 0.16, gain * 0.85f, decay = 12.0)
-                UiSoundEffect.STEREO_TEST -> stereoPanTest(gain)
-            }
+        internal fun synthesize(effect: UiSoundEffect): ShortArray = synthesizeWithGain(effect, UNIT_BASE_GAIN)
+
+        private fun synthesizeWithGain(effect: UiSoundEffect, gain: Float): ShortArray = when (effect) {
+            UiSoundEffect.IM_RECEIVED -> twoToneChime(587.33, 880.0, 0.11, 0.18, gain)
+            UiSoundEffect.CHAT_MESSAGE -> singleTone(740.0, 0.045, gain * 0.55f, decay = 48.0)
+            UiSoundEffect.GROUP_NOTICE -> twoToneChime(659.25, 987.77, 0.10, 0.16, gain * 0.85f)
+            UiSoundEffect.OFFER_RECEIVED -> chordSweep(doubleArrayOf(523.25, 659.25, 783.99), 0.28, gain * 0.85f)
+            UiSoundEffect.PAYMENT -> twoToneChime(1046.50, 1567.98, 0.065, 0.14, gain * 0.8f)
+            UiSoundEffect.INVENTORY_UNPACKED -> chordSweep(doubleArrayOf(440.0, 554.37, 659.25, 880.0), 0.34, gain * 0.8f)
+            UiSoundEffect.TELEPORT -> chordSweep(doubleArrayOf(392.0, 493.88, 587.33, 783.99), 0.42, gain * 0.75f)
+            UiSoundEffect.SNAPSHOT_SHUTTER -> shutterClick(gain)
+            UiSoundEffect.FRIEND_ONLINE -> twoToneChime(523.25, 659.25, 0.09, 0.14, gain * 0.8f)
+            UiSoundEffect.ALERT -> singleTone(260.0, 0.16, gain * 0.85f, decay = 12.0)
+            UiSoundEffect.STEREO_TEST -> stereoPanTest(gain)
         }
 
         internal fun interactionDurationMsFor(sound: UiInteractionSound): Long = when (sound) {

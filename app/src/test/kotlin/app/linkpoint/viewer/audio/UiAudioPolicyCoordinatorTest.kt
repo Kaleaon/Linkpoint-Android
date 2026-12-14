@@ -540,7 +540,8 @@ class UiAudioPolicyCoordinatorTest {
         val viewerHostSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
         assertTrue(viewerHostSrc.contains("isAppInForeground = { appInForeground.value }"))
         assertTrue(viewerHostSrc.contains("uiSounds.onAppBackgrounded()"))
-        assertTrue(viewerHostSrc.contains("onPlayAlertSound = { uiSounds.play(UiSoundEffect.ALERT) }"))
+        assertTrue(viewerHostSrc.contains("onPlayAlertSound = { playUiSound(UiSoundEffect.ALERT) }"))
+        assertTrue(viewerHostSrc.contains("uiSounds.play(effect)"))
 
         val soundScreenSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt").readText()
         assertTrue(soundScreenSrc.contains("host.uiSounds.play(UiSoundEffect.STEREO_TEST, userInitiated = true)"))
