@@ -1809,12 +1809,17 @@ private fun AppearanceEditorTab(
                                                 visualParams = params,
                                                 itemId = wornItemId,
                                             )
-                                            host.appearanceDraft.onWearableSaved(
-                                                slot = selectedSlot,
-                                                savedWearable = wearableToSave,
-                                                itemId = wornItemId,
-                                            )
-                                            statusMessage = "Saved $wearableDisplayName"
+                                            val latestSync = host.session.appearanceSyncState.value
+                                            if (latestSync is AppearanceSyncState.Failed) {
+                                                errorMessage = latestSync.message
+                                            } else {
+                                                host.appearanceDraft.onWearableSaved(
+                                                    slot = selectedSlot,
+                                                    savedWearable = wearableToSave,
+                                                    itemId = wornItemId,
+                                                )
+                                                statusMessage = "Saved $wearableDisplayName"
+                                            }
                                         } catch (e: CancellationException) {
                                             throw e
                                         } catch (e: Exception) {
@@ -2322,15 +2327,20 @@ private fun AppearanceEditorTab(
                                         visualParams = params,
                                         itemId = wornItemId,
                                     )
-                                val savedCopy = wearableToCopy.copy(name = newWorn.name)
-                                selectedLayerIds = selectedLayerIds + (selectedSlot to newWorn.itemId)
-                                host.appearanceDraft.onWearableSaved(
-                                    slot = selectedSlot,
-                                    savedWearable = savedCopy,
-                                    itemId = wornItemId,
-                                    newItemId = newWorn.itemId,
-                                )
-                                statusMessage = "Saved and wearing \"${newWorn.name}\""
+                                val latestSync = host.session.appearanceSyncState.value
+                                if (latestSync is AppearanceSyncState.Failed) {
+                                    errorMessage = latestSync.message
+                                } else {
+                                    val savedCopy = wearableToCopy.copy(name = newWorn.name)
+                                    selectedLayerIds = selectedLayerIds + (selectedSlot to newWorn.itemId)
+                                    host.appearanceDraft.onWearableSaved(
+                                        slot = selectedSlot,
+                                        savedWearable = savedCopy,
+                                        itemId = wornItemId,
+                                        newItemId = newWorn.itemId,
+                                    )
+                                    statusMessage = "Saved and wearing \"${newWorn.name}\""
+                                }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
