@@ -87,6 +87,10 @@ internal class ViewerHostSettingsBackupController(
             maxHeapBytes = host.memoryBudgetProfile.maxHeapBytes,
             totalDeviceRamBytes = host.memoryBudgetProfile.totalDeviceRamBytes,
         )
+        host.maxTextureDimension.value = prefs.maxTextureDimension
+        val prevTexDim = host.textures.maxDimension
+        host.textures.updateMaxDimension(prefs.maxTextureDimension)
+        val _ = host.sharedRenderPool.onMaxTextureDimensionChanged(prevTexDim, host.textures.maxDimension)
         host.maxAvatarComplexity.value = prefs.maxAvatarComplexity
         host.avatarOverrides.value = prefs.loadAvatarOverrides()
         host.stereoPreviewEnabled.value = prefs.stereoPreviewEnabled
@@ -147,6 +151,10 @@ internal class ViewerHostSettingsBackupController(
         // Social & AO
         host.contacts.value = prefs.loadContacts()
         host.chatLogsEnabled.value = prefs.chatLogsEnabled
+        host.chatTranslationTargetLanguage.value = prefs.chatTranslationTargetLanguage
+        host.chatTranslationLocalAuto.value = prefs.chatTranslationLocalAuto
+        host.chatTranslationAutoThreadIds.value = prefs.chatTranslationAutoThreadIds
+        host.chatTranslationWifiOnly.value = prefs.chatTranslationWifiOnly
         host.notifyPrivateIm.value = prefs.notifyPrivateIm
         host.notifyGroupChat.value = prefs.notifyGroupChat
         host.notifyLocalChat.value = prefs.notifyLocalChat

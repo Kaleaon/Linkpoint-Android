@@ -583,6 +583,8 @@
     <string name="settings_backup_security_note">저장된 비밀번호, MFA 기기 해시, MCP 토큰, 기기 ID 및 약관 동의 플래그는 절대 내보내거나 덮어쓰거나 초기화되지 않습니다.</string>
     <string name="settings_backup_select_all">모두 선택</string>
     <string name="settings_backup_select_none">선택 해제</string>
+    <string name="settings_graphics_max_texture_res_summary">월드 및 아바타 텍스처 디코딩 크기를 제한(GPU 하드웨어 한도로 제한)하여 선명도와 메모리 사용량의 균형을 맞춥니다</string>
+    <string name="settings_graphics_max_texture_res_title">최대 텍스처 해상도</string>
     <string name="settings_pip_summary_off">오프 - Linkpoint 배경을 떠나는 앱을 뜨는 Picture-in-Picture 창을 열지 않고</string>
     <string name="settings_pip_summary_on">Active - 3D World 탭을 떠난다면 라이브 뷰포트를 떠난다. 30 FPS Picture-in-Picture window는 빠른 mute와 풀스크린 컨트롤을 갖추고 있다.</string>
     <string name="settings_pip_title">그림에서 그림 형태</string>

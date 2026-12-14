@@ -663,6 +663,8 @@
     <string name="settings_backup_security_note">لا يتم أبدًا تصدير كلمات المرور المحفوظة أو بصمات أجهزة المصادقة متعددة العوامل أو رموز MCP أو معرفات الجهاز أو علامات شروط الخدمة أو استبدالها أو إعادة تعيينها.</string>
     <string name="settings_backup_select_all">تحديد الكل</string>
     <string name="settings_backup_select_none">إلغاء التحديد</string>
+    <string name="settings_graphics_max_texture_res_summary">يحدد الحد الأقصى لحجم قوام العالم والأفاتار المفككة (ضمن حدود معالج الرسوميات) لموازنة الوضوح والذاكرة</string>
+    <string name="settings_graphics_max_texture_res_title">الحد الأقصى لدقة القوام</string>
     <string name="settings_pip_summary_off">مغادر - مغادراً (Linkpoint) خلفياته دون فتح نافذة صورية عائمة</string>
     <string name="settings_pip_summary_on">نشط - ترك التابوت العالمي 3D يتقلص المنظر الحي إلى نافذة متحركة من طراز FPS</string>
     <string name="settings_pip_title">الصورة في الصورة</string>

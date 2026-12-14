@@ -415,6 +415,7 @@ internal fun SettingsScreen(
     var rlvaTrustedOwnerInput by rememberSaveable { mutableStateOf("") }
     var rlvaTrustedOwnerInvalid by remember { mutableStateOf(false) }
 
+    val maxTextureDimension by host.maxTextureDimension.collectAsState()
     val graphicsLabel =
         remember(
             drawDistanceMeters,
@@ -429,6 +430,7 @@ internal fun SettingsScreen(
             skyIbl,
             gpuSkinning,
             vramBudgetMb,
+            maxTextureDimension,
             maxArc,
             antiAliasingMode,
             ssaoQuality,
@@ -453,6 +455,7 @@ internal fun SettingsScreen(
                     antiAliasingMode = antiAliasingMode,
                     ssaoQuality = ssaoQuality,
                     ssrEnabled = ssrEnabled,
+                    maxTextureDimension = maxTextureDimension,
                 )
             val base =
                 WorldRenderOptimization.matchingPreset(snap)?.label
@@ -783,6 +786,12 @@ internal fun SettingsScreen(
                             showSummary = true,
                         )
                     }
+                }
+                item(key = "settings_chat_translation_panel") {
+                    ChatTranslationSettingsPanel(
+                        host = host,
+                        presetGroup = activeGroup,
+                    )
                 }
                 item(key = "settings_lovense_panel") {
                     ThemedToolPanel(

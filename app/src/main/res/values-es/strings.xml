@@ -615,6 +615,8 @@
     <string name="settings_backup_security_note">Las contraseñas guardadas, los hashes de dispositivos MFA, los tokens MCP, los ID de dispositivo y los indicadores de TdS nunca se exportan, sobrescriben ni restablecen.</string>
     <string name="settings_backup_select_all">Seleccionar todo</string>
     <string name="settings_backup_select_none">Deseleccionar todo</string>
+    <string name="settings_graphics_max_texture_res_summary">Limita el tamaño decodificado de texturas del mundo y avatares (ajustado a los límites de la GPU) para equilibrar nitidez y memoria</string>
+    <string name="settings_graphics_max_texture_res_title">Resolución máxima de texturas</string>
     <string name="settings_pip_summary_off">Off — dejando Linkpoint fondos la aplicación sin abrir una ventana flotante Picture-in-Picture</string>
     <string name="settings_pip_summary_on">Activo: dejar la pestaña 3D World encoge el mirador en vivo en una ventana flotante de 30 FPS Picture-in-Picture con rápidos controles mudos y de pantalla completa</string>
     <string name="settings_pip_title">Modo de foto en foto</string>
