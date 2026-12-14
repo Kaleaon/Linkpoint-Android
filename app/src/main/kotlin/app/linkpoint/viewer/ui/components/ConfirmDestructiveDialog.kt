@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -30,7 +29,7 @@ fun ConfirmDestructiveDialog(
     dismissTestTag: String = "confirm_destructive_dismiss",
 ) {
     val cs = MaterialTheme.colorScheme
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(message) },

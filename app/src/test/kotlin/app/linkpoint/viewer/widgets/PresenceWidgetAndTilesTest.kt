@@ -4,7 +4,12 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.SharedPreferences
+import android.os.Build
 import android.service.quicksettings.Tile
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.glance.appwidget.SizeMode
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
@@ -12,11 +17,13 @@ import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.SessionPresenceThrottler
 import app.linkpoint.viewer.ViewerService
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.tiles.handleAwayTileClick
 import app.linkpoint.viewer.tiles.handleVoiceMuteTileClick
 import app.linkpoint.viewer.tiles.mapAwayTileState
 import app.linkpoint.viewer.tiles.mapVoiceMuteTileState
 import app.linkpoint.viewer.tiles.nextAwayToggleStatus
+import app.linkpoint.viewer.tiles.resolveTileLabelRes
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -561,6 +568,22 @@ class PresenceWidgetAndTilesTest {
         assertTrue("presence_widget_friends_online plurals must exist", friendsPluralFound)
         assertEquals("%1\$d friend online", quantities["one"])
         assertEquals("%1\$d friends online", quantities["other"])
+
+        val stringsByName = mutableMapOf<String, String>()
+        val stringNodes = doc.getElementsByTagName("string")
+        for (i in 0 until stringNodes.length) {
+            val node = stringNodes.item(i)
+            val name = node.attributes?.getNamedItem("name")?.nodeValue ?: continue
+            stringsByName[name] = node.textContent ?: ""
+        }
+        assertEquals("Status: %1\$s", stringsByName["presence_widget_status_badge_cd"])
+        assertEquals("%1\$s unread IM", stringsByName["presence_widget_unread_im_cd_one"])
+        assertEquals("%1\$s unread IMs", stringsByName["presence_widget_unread_im_cd_other"])
+        assertEquals("%1\$s, %2\$s", stringsByName["presence_widget_quick_link_cd"])
+        assertEquals("Voice: Offline", stringsByName["qs_tile_voice_offline_legacy_label"])
+        assertEquals("Voice: Off", stringsByName["qs_tile_voice_off_legacy_label"])
+        assertEquals("Away: Offline", stringsByName["qs_tile_away_offline_legacy_label"])
+        assertEquals("%1\$s, %2\$s", stringsByName["qs_tile_content_description"])
     }
 
     @Test
@@ -577,11 +600,53 @@ class PresenceWidgetAndTilesTest {
     }
 
     @Test
+    fun `PresenceWidgetColors meets WCAG AA 4_5 to 1 contrast for every widget foreground and background pair`() {
+        assertEquals(Color(0xFF9A5800), PresenceWidgetColors.accentAway)
+        assertTrue(
+            "Away/Busy badge must achieve at least 4.5:1 contrast",
+            ColorContrast.contrastRatio(Color(0xFFF3F6FA), PresenceWidgetColors.accentAway) >= ColorContrast.WCAG_AA_TEXT,
+        )
+        for ((pairName, foreground, background) in PresenceWidgetColors.contrastPairs) {
+            val ratio = ColorContrast.contrastRatio(foreground, background)
+            assertTrue(
+                "$pairName contrast ratio $ratio must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                ratio >= ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+    }
+
+    @Test
+    fun `PresenceGlanceWidget uses responsive compact and expanded size buckets with 48dp minimum chip targets`() {
+        val widget = PresenceGlanceWidget()
+        val sizeMode = widget.sizeMode
+        assertTrue("Widget must use SizeMode.Responsive", sizeMode is SizeMode.Responsive)
+        val responsive = sizeMode as SizeMode.Responsive
+        assertEquals(
+            setOf(DpSize(250.dp, 110.dp), DpSize(250.dp, 180.dp)),
+            responsive.sizes,
+        )
+        assertTrue(
+            "Quick-launch chips must meet 48dp minimum touch target height",
+            PresenceGlanceWidget.MIN_TOUCH_TARGET_HEIGHT >= 48.dp,
+        )
+    }
+
+    @Test
+    fun `widget accessibility helpers select localized TalkBack string resources for unread IM badges`() {
+        assertEquals(R.string.presence_widget_unread_im_cd_one, unreadImAccessibilityRes("1"))
+        assertEquals(R.string.presence_widget_unread_im_cd_other, unreadImAccessibilityRes("3"))
+        assertEquals(R.string.presence_widget_unread_im_cd_other, unreadImAccessibilityRes("99+"))
+    }
+
+    @Test
     fun `mapVoiceMuteTileState maps offline, voice-off, live unmuted, and live muted states`() {
         val offline = mapVoiceMuteTileState(SessionPresenceSnapshot.OFFLINE)
         assertEquals(Tile.STATE_UNAVAILABLE, offline.state)
         assertEquals(R.string.qs_tile_voice_mute_label, offline.labelRes)
         assertEquals(R.string.presence_status_offline, offline.subtitleRes)
+        assertEquals(R.string.presence_status_offline, offline.stateDescriptionRes)
+        assertEquals(R.string.qs_tile_voice_offline_legacy_label, resolveTileLabelRes(offline, Build.VERSION_CODES.O))
+        assertEquals(R.string.qs_tile_voice_mute_label, resolveTileLabelRes(offline, Build.VERSION_CODES.Q))
         assertEquals(R.drawable.ic_qs_voice_mic_off, offline.iconRes)
 
         val voiceOff = mapVoiceMuteTileState(
@@ -590,6 +655,9 @@ class PresenceWidgetAndTilesTest {
         assertEquals(Tile.STATE_UNAVAILABLE, voiceOff.state)
         assertEquals(R.string.qs_tile_voice_mute_label, voiceOff.labelRes)
         assertEquals(R.string.qs_tile_voice_off, voiceOff.subtitleRes)
+        assertEquals(R.string.qs_tile_voice_off, voiceOff.stateDescriptionRes)
+        assertEquals(R.string.qs_tile_voice_off_legacy_label, resolveTileLabelRes(voiceOff, Build.VERSION_CODES.O))
+        assertEquals(R.string.qs_tile_voice_mute_label, resolveTileLabelRes(voiceOff, Build.VERSION_CODES.Q))
 
         val liveUnmuted = mapVoiceMuteTileState(
             SessionPresenceSnapshot(connected = true, regionName = "Ahern", voiceActive = true, voiceMuted = false),
@@ -597,6 +665,8 @@ class PresenceWidgetAndTilesTest {
         assertEquals(Tile.STATE_ACTIVE, liveUnmuted.state)
         assertEquals(R.string.qs_tile_voice_mute_label, liveUnmuted.labelRes)
         assertEquals(R.string.qs_tile_voice_mic_live, liveUnmuted.subtitleRes)
+        assertEquals(R.string.qs_tile_voice_mic_live, liveUnmuted.stateDescriptionRes)
+        assertEquals(R.string.qs_tile_voice_mute_label, resolveTileLabelRes(liveUnmuted, Build.VERSION_CODES.O))
         assertEquals(R.drawable.ic_qs_voice_mic, liveUnmuted.iconRes)
 
         val liveMuted = mapVoiceMuteTileState(
@@ -605,6 +675,8 @@ class PresenceWidgetAndTilesTest {
         assertEquals(Tile.STATE_INACTIVE, liveMuted.state)
         assertEquals(R.string.qs_tile_voice_mute_label, liveMuted.labelRes)
         assertEquals(R.string.voice_status_muted, liveMuted.subtitleRes)
+        assertEquals(R.string.voice_status_muted, liveMuted.stateDescriptionRes)
+        assertEquals(R.string.qs_tile_voice_mute_label, resolveTileLabelRes(liveMuted, Build.VERSION_CODES.O))
         assertEquals(R.drawable.ic_qs_voice_mic_off, liveMuted.iconRes)
     }
 
@@ -614,6 +686,9 @@ class PresenceWidgetAndTilesTest {
         assertEquals(Tile.STATE_UNAVAILABLE, offline.state)
         assertEquals(R.string.qs_tile_away_label, offline.labelRes)
         assertEquals(R.string.presence_status_offline, offline.subtitleRes)
+        assertEquals(R.string.presence_status_offline, offline.stateDescriptionRes)
+        assertEquals(R.string.qs_tile_away_offline_legacy_label, resolveTileLabelRes(offline, Build.VERSION_CODES.O))
+        assertEquals(R.string.qs_tile_away_label, resolveTileLabelRes(offline, Build.VERSION_CODES.Q))
 
         val online = mapAwayTileState(
             SessionPresenceSnapshot(connected = true, presenceStatus = PresenceStatus.ONLINE),
@@ -621,6 +696,8 @@ class PresenceWidgetAndTilesTest {
         assertEquals(Tile.STATE_INACTIVE, online.state)
         assertEquals(R.string.qs_tile_away_label, online.labelRes)
         assertEquals(R.string.presence_status_online, online.subtitleRes)
+        assertEquals(R.string.presence_status_online, online.stateDescriptionRes)
+        assertEquals(R.string.qs_tile_away_label, resolveTileLabelRes(online, Build.VERSION_CODES.O))
         assertEquals(R.drawable.ic_qs_presence_online, online.iconRes)
 
         val away = mapAwayTileState(
@@ -629,6 +706,8 @@ class PresenceWidgetAndTilesTest {
         assertEquals(Tile.STATE_ACTIVE, away.state)
         assertEquals(R.string.qs_tile_away_label, away.labelRes)
         assertEquals(R.string.presence_status_away, away.subtitleRes)
+        assertEquals(R.string.presence_status_away, away.stateDescriptionRes)
+        assertEquals(R.string.qs_tile_away_label, resolveTileLabelRes(away, Build.VERSION_CODES.O))
         assertEquals(R.drawable.ic_qs_presence_away, away.iconRes)
 
         val busy = mapAwayTileState(
@@ -637,6 +716,8 @@ class PresenceWidgetAndTilesTest {
         assertEquals(Tile.STATE_ACTIVE, busy.state)
         assertEquals(R.string.qs_tile_busy_label, busy.labelRes)
         assertEquals(R.string.presence_status_busy, busy.subtitleRes)
+        assertEquals(R.string.presence_status_busy, busy.stateDescriptionRes)
+        assertEquals(R.string.qs_tile_busy_label, resolveTileLabelRes(busy, Build.VERSION_CODES.O))
     }
 
     @Test
@@ -747,6 +828,34 @@ class PresenceWidgetAndTilesTest {
         assertTrue(
             "Glance widget must be strictly push-driven (updatePeriodMillis=\"0\")",
             widgetInfoText.contains("""android:updatePeriodMillis="0""""),
+        )
+        assertTrue(
+            "Glance widget must keep minHeight=\"110dp\" for 4x2 resizing",
+            widgetInfoText.contains("""android:minHeight="110dp""""),
+        )
+        assertTrue(
+            "Glance widget must keep minResizeHeight=\"110dp\" for 4x2 resizing",
+            widgetInfoText.contains("""android:minResizeHeight="110dp""""),
+        )
+
+        val widgetInfoV31File = resolveAppFile("src/main/res/xml-v31/presence_widget_info.xml")
+        assertTrue("xml-v31/presence_widget_info.xml must exist", widgetInfoV31File.isFile)
+        val widgetInfoV31Text = widgetInfoV31File.readText()
+        assertTrue(
+            "API 31+ widget metadata must remain push-driven (updatePeriodMillis=\"0\")",
+            widgetInfoV31Text.contains("""android:updatePeriodMillis="0""""),
+        )
+        assertTrue(
+            "API 31+ widget metadata must default new placements to targetCellHeight=\"3\"",
+            widgetInfoV31Text.contains("""android:targetCellHeight="3""""),
+        )
+        assertTrue(
+            "API 31+ widget metadata must keep minHeight=\"110dp\"",
+            widgetInfoV31Text.contains("""android:minHeight="110dp""""),
+        )
+        assertTrue(
+            "API 31+ widget metadata must keep minResizeHeight=\"110dp\" for 4x2 resizing",
+            widgetInfoV31Text.contains("""android:minResizeHeight="110dp""""),
         )
     }
 

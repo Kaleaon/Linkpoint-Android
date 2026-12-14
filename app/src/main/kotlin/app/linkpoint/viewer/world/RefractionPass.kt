@@ -127,6 +127,7 @@ class RefractionPass(
     }
 
     private fun destroyTarget() {
+        view.renderTarget = null
         renderTarget?.let { engine.destroyRenderTarget(it) }
         renderTarget = null
         colorTexture?.let { engine.destroyTexture(it) }

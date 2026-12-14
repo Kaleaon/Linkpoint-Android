@@ -42,11 +42,10 @@ class EndpointPolicy private constructor(
     }
 
     /**
-     * Resolves [host] to all its [InetAddress] records and validates that every address is
-     * permitted by this policy. Callers should connect directly to one of the returned
-     * [InetAddress] instances to prevent DNS rebinding.
+     * Performs a zero-DNS check on [host], rejecting empty hosts and, under [PUBLIC_ONLY],
+     * loopback hostnames and disallowed IP literals immediately without invoking [hostResolver].
      */
-    fun resolveAndValidate(host: String): List<InetAddress> {
+    fun validateHostLiteral(host: String) {
         val cleanHost = host.trim().removeSurrounding("[", "]")
         if (cleanHost.isEmpty()) {
             throw EndpointBlockedException("Empty host is not permitted")
@@ -57,7 +56,21 @@ class EndpointPolicy private constructor(
                     "Blocked non-public host $cleanHost under public-only policy",
                 )
             }
+            val literalAddress = parseIpLiteralOrNull(cleanHost)
+            if (literalAddress != null) {
+                validateAddress(literalAddress, cleanHost)
+            }
         }
+    }
+
+    /**
+     * Resolves [host] to all its [InetAddress] records and validates that every address is
+     * permitted by this policy. Callers should connect directly to one of the returned
+     * [InetAddress] instances to prevent DNS rebinding.
+     */
+    fun resolveAndValidate(host: String): List<InetAddress> {
+        validateHostLiteral(host)
+        val cleanHost = host.trim().removeSurrounding("[", "]")
         val resolved = try {
             hostResolver(cleanHost)
         } catch (e: UnknownHostException) {
@@ -100,19 +113,20 @@ class EndpointPolicy private constructor(
     }
 
     /**
-     * Validates an HTTP 3xx redirect hop from [currentUri] to [locationHeader] for [method].
+     * Syntactically validates an HTTP 3xx redirect target from [currentUri] to [locationHeader]
+     * for [method] without invoking [hostResolver].
      *
      * Enforces:
-     * 1. Valid `http(s)` scheme with no userinfo.
+     * 1. Valid `http(s)` scheme with no userinfo and a non-blank host.
      * 2. No `https` -> `http` scheme downgrade.
      * 3. No cross-host or cross-scheme redirects on `POST` requests (prevents credential forwarding).
-     * 4. Target host resolves only to addresses permitted by this [EndpointPolicy].
+     * 4. Zero-DNS literal host check via [validateHostLiteral].
      */
-    fun validateRedirectHop(
+    fun validateRedirectUri(
         method: String,
         currentUri: URI,
         locationHeader: String,
-    ): Pair<URI, List<InetAddress>> {
+    ): URI {
         val trimmed = locationHeader.trim()
         if (trimmed.isEmpty()) {
             throw EndpointBlockedException("Empty redirect Location header")
@@ -149,7 +163,26 @@ class EndpointPolicy private constructor(
             }
         }
 
-        val addresses = resolveAndValidate(nextHost)
+        validateHostLiteral(nextHost)
+        return resolvedUri
+    }
+
+    /**
+     * Validates an HTTP 3xx redirect hop from [currentUri] to [locationHeader] for [method].
+     *
+     * Enforces:
+     * 1. Valid `http(s)` scheme with no userinfo.
+     * 2. No `https` -> `http` scheme downgrade.
+     * 3. No cross-host or cross-scheme redirects on `POST` requests (prevents credential forwarding).
+     * 4. Target host resolves only to addresses permitted by this [EndpointPolicy].
+     */
+    fun validateRedirectHop(
+        method: String,
+        currentUri: URI,
+        locationHeader: String,
+    ): Pair<URI, List<InetAddress>> {
+        val resolvedUri = validateRedirectUri(method, currentUri, locationHeader)
+        val addresses = resolveAndValidate(resolvedUri.host)
         return resolvedUri to addresses
     }
 
@@ -161,9 +194,12 @@ class EndpointPolicy private constructor(
         val ALLOW_LOCAL: EndpointPolicy = EndpointPolicy(allowLocalProvider = { true })
 
         /** Dynamic policy delegating to [provider] on each check. */
-        fun dynamic(provider: () -> EndpointPolicy): EndpointPolicy = EndpointPolicy(allowLocalProvider = { provider().allowsLocal })
+        fun dynamic(provider: () -> EndpointPolicy): EndpointPolicy = EndpointPolicy(
+            allowLocalProvider = { provider().allowsLocal },
+            hostResolver = { host -> provider().hostResolver(host) },
+        )
 
-        internal fun withResolver(
+        fun withResolver(
             allowsLocal: Boolean,
             hostResolver: (String) -> List<InetAddress>,
         ): EndpointPolicy = EndpointPolicy(
@@ -364,6 +400,29 @@ class EndpointPolicy private constructor(
             if (':' in h) return true // IPv6 literal
             val parts = h.split('.')
             return parts.size == 4 && parts.all { p -> p.isNotEmpty() && p.all { it.isDigit() } && (p.toIntOrNull() in 0..255) }
+        }
+
+        private fun parseIpLiteralOrNull(cleanHost: String): InetAddress? {
+            if (cleanHost.isEmpty()) return null
+            if (':' in cleanHost) {
+                // Only parse strict IPv6 literal characters to guarantee zero DNS lookups.
+                val validIpv6Chars = cleanHost.all { ch ->
+                    ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F' || ch == ':' || ch == '.'
+                }
+                if (!validIpv6Chars) return null
+                return runCatching { InetAddress.getByName(cleanHost) }.getOrNull()
+            }
+            val parts = cleanHost.split('.')
+            if (parts.size != 4) return null
+            val bytes = ByteArray(4)
+            for (i in 0 until 4) {
+                val p = parts[i]
+                if (p.isEmpty() || !p.all { it.isDigit() }) return null
+                val octet = p.toIntOrNull() ?: return null
+                if (octet !in 0..255) return null
+                bytes[i] = octet.toByte()
+            }
+            return runCatching { InetAddress.getByAddress(cleanHost, bytes) }.getOrNull()
         }
     }
 }

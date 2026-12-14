@@ -5,15 +5,19 @@ import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
 import androidx.glance.background
@@ -27,6 +31,8 @@ import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -37,6 +43,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.ViewerService
+import app.linkpoint.viewer.theme.ColorContrast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -128,6 +135,58 @@ internal fun mapWidgetPresentation(snapshot: SessionPresenceSnapshot): PresenceW
     )
 }
 
+/** Selects the localized TalkBack string resource for the unread IM count badge. */
+@StringRes
+internal fun unreadImAccessibilityRes(unreadImBadge: String): Int = if (unreadImBadge == "1") {
+    R.string.presence_widget_unread_im_cd_one
+} else {
+    R.string.presence_widget_unread_im_cd_other
+}
+
+/**
+ * Shared WCAG 2.2 AA contrast-validated color palette for [PresenceGlanceWidget].
+ *
+ * Every foreground/background pair is routed through [ColorContrast.ensureMinContrast] at
+ * [ColorContrast.WCAG_AA_TEXT] (4.5:1) so all widget labels and status pills remain legible.
+ */
+internal object PresenceWidgetColors {
+    val surface = Color(0xFF141820)
+    val chipBackground = Color(0xFF212836)
+    val accentOnline = Color(0xFF2E7D32)
+    val accentAway = Color(0xFF9A5800)
+    val accentOffline = Color(0xFF454E5E)
+    val unreadBadgeBackground = Color(0xFFD32F2F)
+
+    private val rawTextPrimary = Color(0xFFF3F6FA)
+    private val rawTextSecondary = Color(0xFFB6C0D0)
+
+    val textOnSurface: Color =
+        ColorContrast.ensureMinContrast(rawTextPrimary, surface, ColorContrast.WCAG_AA_TEXT)
+    val secondaryTextOnSurface: Color =
+        ColorContrast.ensureMinContrast(rawTextSecondary, surface, ColorContrast.WCAG_AA_TEXT)
+    val textOnChip: Color =
+        ColorContrast.ensureMinContrast(rawTextPrimary, chipBackground, ColorContrast.WCAG_AA_TEXT)
+    val textOnOnlineBadge: Color =
+        ColorContrast.ensureMinContrast(rawTextPrimary, accentOnline, ColorContrast.WCAG_AA_TEXT)
+    val textOnAwayBadge: Color =
+        ColorContrast.ensureMinContrast(rawTextPrimary, accentAway, ColorContrast.WCAG_AA_TEXT)
+    val textOnOfflineBadge: Color =
+        ColorContrast.ensureMinContrast(rawTextPrimary, accentOffline, ColorContrast.WCAG_AA_TEXT)
+    val textOnUnreadBadge: Color =
+        ColorContrast.ensureMinContrast(rawTextPrimary, unreadBadgeBackground, ColorContrast.WCAG_AA_TEXT)
+
+    /** Every (label, foreground, background) pair rendered in [PresenceGlanceWidget]. */
+    val contrastPairs: List<Triple<String, Color, Color>> = listOf(
+        Triple("Primary text on surface", textOnSurface, surface),
+        Triple("Secondary text on surface", secondaryTextOnSurface, surface),
+        Triple("Quick-link chip text on chip background", textOnChip, chipBackground),
+        Triple("Online status badge text on online accent", textOnOnlineBadge, accentOnline),
+        Triple("Away/Busy status badge text on away accent", textOnAwayBadge, accentAway),
+        Triple("Offline status badge text on offline accent", textOnOfflineBadge, accentOffline),
+        Triple("Unread IM text on unread badge background", textOnUnreadBadge, unreadBadgeBackground),
+    )
+}
+
 /**
  * Jetpack Glance home-screen widget displaying live Second Life region, online friends count,
  * unread IM badge, and quick-launch buttons into World, Chat, and People.
@@ -136,6 +195,8 @@ internal fun mapWidgetPresentation(snapshot: SessionPresenceSnapshot): PresenceW
  * (`updatePeriodMillis = 0`) to avoid periodic background wakeups.
  */
 class PresenceGlanceWidget : GlanceAppWidget() {
+    override val sizeMode: SizeMode = SizeMode.Responsive(setOf(COMPACT_SIZE, EXPANDED_SIZE))
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val snapshot = SessionPresenceStore.readEffective(context, ViewerService.isRunning)
         val model = mapWidgetPresentation(snapshot)
@@ -145,6 +206,10 @@ class PresenceGlanceWidget : GlanceAppWidget() {
     }
 
     companion object {
+        internal val COMPACT_SIZE = DpSize(250.dp, 110.dp)
+        internal val EXPANDED_SIZE = DpSize(250.dp, 180.dp)
+        internal val MIN_TOUCH_TARGET_HEIGHT = 48.dp
+
         private val updateScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
         fun pushUpdate(context: Context) {
@@ -162,24 +227,17 @@ class PresenceGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = PresenceGlanceWidget()
 }
 
-private val WidgetSurface = Color(0xFF141820)
-private val WidgetChipBg = Color(0xFF212836)
-private val WidgetAccentOnline = Color(0xFF2E7D32)
-private val WidgetAccentAway = Color(0xFFB26A00)
-private val WidgetAccentOffline = Color(0xFF454E5E)
-private val WidgetBadgeBg = Color(0xFFD32F2F)
-private val WidgetTextPrimary = Color(0xFFF3F6FA)
-private val WidgetTextSecondary = Color(0xFFB6C0D0)
-
 @Composable
 private fun PresenceWidgetContent(
     context: Context,
     model: PresenceWidgetPresentation,
 ) {
-    val badgeColor = when {
-        !model.isConnected -> WidgetAccentOffline
-        model.isAway -> WidgetAccentAway
-        else -> WidgetAccentOnline
+    val size = LocalSize.current
+    val isCompact = size.height < PresenceGlanceWidget.EXPANDED_SIZE.height
+    val (badgeBackground, badgeForeground) = when {
+        !model.isConnected -> PresenceWidgetColors.accentOffline to PresenceWidgetColors.textOnOfflineBadge
+        model.isAway -> PresenceWidgetColors.accentAway to PresenceWidgetColors.textOnAwayBadge
+        else -> PresenceWidgetColors.accentOnline to PresenceWidgetColors.textOnOnlineBadge
     }
     val regionTitle = model.regionName
         ?: model.regionFallbackRes?.let(context::getString)
@@ -188,121 +246,141 @@ private fun PresenceWidgetContent(
     val friendsSummary = model.onlineFriendsCount?.let { count ->
         context.resources.getQuantityString(R.plurals.presence_widget_friends_online, count, count)
     } ?: PRESENCE_UNKNOWN_PLACEHOLDER
+    val statusBadgeDescription = context.getString(R.string.presence_widget_status_badge_cd, statusBadge)
 
-    Column(
+    Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(WidgetSurface)
+            .background(PresenceWidgetColors.surface)
             .cornerRadius(16.dp)
-            .padding(12.dp),
-        verticalAlignment = Alignment.Vertical.CenterVertically,
+            .padding(
+                horizontal = 12.dp,
+                vertical = if (isCompact) 8.dp else 12.dp,
+            ),
     ) {
-        Row(
-            modifier = GlanceModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Vertical.CenterVertically,
-        ) {
-            Column(modifier = GlanceModifier.defaultWeight()) {
-                Text(
-                    text = context.getString(R.string.app_name),
-                    style = TextStyle(
-                        color = ColorProvider(WidgetTextSecondary),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    maxLines = 1,
-                )
-                Text(
-                    text = regionTitle,
-                    style = TextStyle(
-                        color = ColorProvider(WidgetTextPrimary),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    maxLines = 1,
-                )
+        LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
+            item {
+                Column(modifier = GlanceModifier.fillMaxWidth()) {
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Vertical.CenterVertically,
+                    ) {
+                        Column(modifier = GlanceModifier.defaultWeight()) {
+                            Text(
+                                text = context.getString(R.string.app_name),
+                                style = TextStyle(
+                                    color = ColorProvider(PresenceWidgetColors.secondaryTextOnSurface),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                maxLines = 2,
+                            )
+                            Text(
+                                text = regionTitle,
+                                style = TextStyle(
+                                    color = ColorProvider(PresenceWidgetColors.textOnSurface),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                maxLines = 2,
+                            )
+                        }
+                        Spacer(modifier = GlanceModifier.width(8.dp))
+                        Box(
+                            modifier = GlanceModifier
+                                .background(badgeBackground)
+                                .cornerRadius(10.dp)
+                                .semantics { contentDescription = statusBadgeDescription }
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = statusBadge,
+                                style = TextStyle(
+                                    color = ColorProvider(badgeForeground),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                maxLines = 2,
+                            )
+                        }
+                    }
+                    Spacer(modifier = GlanceModifier.height(if (isCompact) 4.dp else 6.dp))
+                }
             }
-            Spacer(modifier = GlanceModifier.width(8.dp))
-            Box(
-                modifier = GlanceModifier
-                    .background(badgeColor)
-                    .cornerRadius(10.dp)
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = statusBadge,
-                    style = TextStyle(
-                        color = ColorProvider(WidgetTextPrimary),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    maxLines = 1,
-                )
+
+            item {
+                Column(modifier = GlanceModifier.fillMaxWidth()) {
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Vertical.CenterVertically,
+                    ) {
+                        Text(
+                            text = friendsSummary,
+                            modifier = GlanceModifier.defaultWeight(),
+                            style = TextStyle(
+                                color = ColorProvider(PresenceWidgetColors.secondaryTextOnSurface),
+                                fontSize = 12.sp,
+                            ),
+                            maxLines = 2,
+                        )
+                        if (model.unreadImBadge != null) {
+                            val unreadImDescription = context.getString(
+                                unreadImAccessibilityRes(model.unreadImBadge),
+                                model.unreadImBadge,
+                            )
+                            Spacer(modifier = GlanceModifier.width(8.dp))
+                            Box(
+                                modifier = GlanceModifier
+                                    .background(PresenceWidgetColors.unreadBadgeBackground)
+                                    .cornerRadius(10.dp)
+                                    .semantics { contentDescription = unreadImDescription }
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = context.getString(R.string.presence_widget_unread_im_badge, model.unreadImBadge),
+                                    style = TextStyle(
+                                        color = ColorProvider(PresenceWidgetColors.textOnUnreadBadge),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    maxLines = 2,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = GlanceModifier.height(if (isCompact) 6.dp else 10.dp))
+                }
             }
-        }
 
-        Spacer(modifier = GlanceModifier.height(6.dp))
-
-        Row(
-            modifier = GlanceModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Vertical.CenterVertically,
-        ) {
-            Text(
-                text = friendsSummary,
-                modifier = GlanceModifier.defaultWeight(),
-                style = TextStyle(
-                    color = ColorProvider(WidgetTextSecondary),
-                    fontSize = 12.sp,
-                ),
-                maxLines = 1,
-            )
-            if (model.unreadImBadge != null) {
-                Box(
-                    modifier = GlanceModifier
-                        .background(WidgetBadgeBg)
-                        .cornerRadius(10.dp)
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                    contentAlignment = Alignment.Center,
+            item {
+                Row(
+                    modifier = GlanceModifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Vertical.CenterVertically,
                 ) {
-                    Text(
-                        text = context.getString(R.string.presence_widget_unread_im_badge, model.unreadImBadge),
-                        style = TextStyle(
-                            color = ColorProvider(WidgetTextPrimary),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        maxLines = 1,
+                    WidgetQuickLinkChip(
+                        context = context,
+                        destination = PresenceWidgetDestination.WORLD,
+                        badge = null,
+                        modifier = GlanceModifier.defaultWeight(),
+                    )
+                    Spacer(modifier = GlanceModifier.width(8.dp))
+                    WidgetQuickLinkChip(
+                        context = context,
+                        destination = PresenceWidgetDestination.CHAT,
+                        badge = model.unreadImBadge,
+                        modifier = GlanceModifier.defaultWeight(),
+                    )
+                    Spacer(modifier = GlanceModifier.width(8.dp))
+                    WidgetQuickLinkChip(
+                        context = context,
+                        destination = PresenceWidgetDestination.PEOPLE,
+                        badge = null,
+                        modifier = GlanceModifier.defaultWeight(),
                     )
                 }
             }
-        }
-
-        Spacer(modifier = GlanceModifier.height(10.dp))
-
-        Row(
-            modifier = GlanceModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Vertical.CenterVertically,
-        ) {
-            WidgetQuickLinkChip(
-                context = context,
-                destination = PresenceWidgetDestination.WORLD,
-                badge = null,
-                modifier = GlanceModifier.defaultWeight(),
-            )
-            Spacer(modifier = GlanceModifier.width(6.dp))
-            WidgetQuickLinkChip(
-                context = context,
-                destination = PresenceWidgetDestination.CHAT,
-                badge = model.unreadImBadge,
-                modifier = GlanceModifier.defaultWeight(),
-            )
-            Spacer(modifier = GlanceModifier.width(6.dp))
-            WidgetQuickLinkChip(
-                context = context,
-                destination = PresenceWidgetDestination.PEOPLE,
-                badge = null,
-                modifier = GlanceModifier.defaultWeight(),
-            )
         }
     }
 }
@@ -320,23 +398,31 @@ private fun WidgetQuickLinkChip(
     } else {
         baseLabel
     }
+    val accessibleLabel = if (badge != null) {
+        val unreadImDescription = context.getString(unreadImAccessibilityRes(badge), badge)
+        context.getString(R.string.presence_widget_quick_link_cd, baseLabel, unreadImDescription)
+    } else {
+        baseLabel
+    }
     val intent = PresenceWidgetDeepLink.createLaunchIntent(context, destination)
     Box(
         modifier = modifier
-            .background(WidgetChipBg)
+            .background(PresenceWidgetColors.chipBackground)
             .cornerRadius(10.dp)
             .clickable(actionStartActivity(intent))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .semantics { contentDescription = accessibleLabel },
         contentAlignment = Alignment.Center,
     ) {
+        Spacer(modifier = GlanceModifier.height(PresenceGlanceWidget.MIN_TOUCH_TARGET_HEIGHT))
         Text(
             text = label,
+            modifier = GlanceModifier.padding(horizontal = 8.dp, vertical = 6.dp),
             style = TextStyle(
-                color = ColorProvider(WidgetTextPrimary),
+                color = ColorProvider(PresenceWidgetColors.textOnChip),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
             ),
-            maxLines = 1,
+            maxLines = 2,
         )
     }
 }

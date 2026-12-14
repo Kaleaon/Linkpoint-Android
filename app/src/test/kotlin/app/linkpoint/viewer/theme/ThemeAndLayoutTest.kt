@@ -349,29 +349,66 @@ class ThemeAndLayoutTest {
                     assertEquals("$tag should match palette light polarity", palette.light, extra.isLight)
                 }
 
-                // WCAG 2.2 AA text contrast (>= 4.5:1) against both background and surface
+                // WCAG 2.2 AA text contrast (>= 4.5:1) against background, surface, surfaceContainerLow, surfaceContainerHigh, and surfaceContainerHighest
                 assertContrast("$tag onBackground vs background", scheme.onBackground, scheme.background, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag onBackground vs surface", scheme.onBackground, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onBackground vs surfaceContainerLow", scheme.onBackground, scheme.surfaceContainerLow, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onBackground vs surfaceContainerHigh", scheme.onBackground, scheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onBackground vs surfaceContainerHighest", scheme.onBackground, scheme.surfaceContainerHighest, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag onSurface vs background", scheme.onSurface, scheme.background, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag onSurface vs surface", scheme.onSurface, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onSurface vs surfaceContainerLow", scheme.onSurface, scheme.surfaceContainerLow, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onSurface vs surfaceContainerHigh", scheme.onSurface, scheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onSurface vs surfaceContainerHighest", scheme.onSurface, scheme.surfaceContainerHighest, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag onSurfaceVariant vs background", scheme.onSurfaceVariant, scheme.background, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag onSurfaceVariant vs surface", scheme.onSurfaceVariant, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onSurfaceVariant vs surfaceContainerLow", scheme.onSurfaceVariant, scheme.surfaceContainerLow, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onSurfaceVariant vs surfaceContainerHigh", scheme.onSurfaceVariant, scheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag onSurfaceVariant vs surfaceContainerHighest", scheme.onSurfaceVariant, scheme.surfaceContainerHighest, ColorContrast.WCAG_AA_TEXT)
 
-                // Semantic text-bearing accent tokens (>= 4.5:1 against both background and surface)
+                // Semantic text-bearing accent tokens (>= 4.5:1 against background, surface, and surfaceContainerHigh)
                 assertContrast("$tag primary vs background", scheme.primary, scheme.background, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag primary vs surface", scheme.primary, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag primary vs surfaceContainerLow", scheme.primary, scheme.surfaceContainerLow, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag primary vs surfaceContainerHigh", scheme.primary, scheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag secondary vs background", scheme.secondary, scheme.background, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag secondary vs surface", scheme.secondary, scheme.surface, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag tertiary vs background", scheme.tertiary, scheme.background, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag tertiary vs surface", scheme.tertiary, scheme.surface, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag error vs background", scheme.error, scheme.background, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag error vs surface", scheme.error, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag error vs surfaceContainerHigh", scheme.error, scheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag ok vs background", extra.ok, scheme.background, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag ok vs surface", extra.ok, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag ok vs surfaceContainerHigh", extra.ok, scheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag warn vs background", extra.warn, scheme.background, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag warn vs surface", extra.warn, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag warn vs surfaceContainerHigh", extra.warn, scheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag info vs background", extra.info, scheme.background, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag info vs surface", extra.info, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag info vs surfaceContainerHigh", extra.info, scheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
+
+                // Pre-clamped opaque muted semantic tokens (Metro 30sp inactive tabs & muted normal text)
+                assertEquals("$tag mutedTabOnBackground must be opaque", 1f, extra.mutedTabOnBackground.alpha, 0.001f)
+                assertContrast("$tag mutedTabOnBackground vs background", extra.mutedTabOnBackground, scheme.background, ColorContrast.WCAG_AA_CHROME)
+                assertEquals("$tag mutedOnSurface must be opaque", 1f, extra.mutedOnSurface.alpha, 0.001f)
+                assertContrast("$tag mutedOnSurface vs background", extra.mutedOnSurface, scheme.background, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag mutedOnSurface vs surface", extra.mutedOnSurface, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag mutedOnSurface vs surfaceContainerLowest", extra.mutedOnSurface, scheme.surfaceContainerLowest, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag mutedOnSurface vs surfaceContainerLow", extra.mutedOnSurface, scheme.surfaceContainerLow, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag mutedOnSurface vs surfaceContainerHigh", extra.mutedOnSurface, scheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag mutedOnSurface vs surfaceContainerHighest", extra.mutedOnSurface, scheme.surfaceContainerHighest, ColorContrast.WCAG_AA_TEXT)
+
+                // PresenceStatusChip container pairs (ONLINE, AWAY, BUSY): opaque and >= 4.5:1
+                assertEquals("$tag PresenceStatusChip ONLINE container must be opaque", 1f, scheme.primaryContainer.alpha, 0.001f)
+                assertEquals("$tag PresenceStatusChip ONLINE content must be opaque", 1f, scheme.onPrimaryContainer.alpha, 0.001f)
+                assertContrast("$tag PresenceStatusChip ONLINE onPrimaryContainer vs primaryContainer", scheme.onPrimaryContainer, scheme.primaryContainer, ColorContrast.WCAG_AA_TEXT)
+                assertEquals("$tag PresenceStatusChip AWAY container must be opaque", 1f, scheme.tertiaryContainer.alpha, 0.001f)
+                assertEquals("$tag PresenceStatusChip AWAY content must be opaque", 1f, scheme.onTertiaryContainer.alpha, 0.001f)
+                assertContrast("$tag PresenceStatusChip AWAY onTertiaryContainer vs tertiaryContainer", scheme.onTertiaryContainer, scheme.tertiaryContainer, ColorContrast.WCAG_AA_TEXT)
+                assertEquals("$tag PresenceStatusChip BUSY container must be opaque", 1f, scheme.errorContainer.alpha, 0.001f)
+                assertEquals("$tag PresenceStatusChip BUSY content must be opaque", 1f, scheme.onErrorContainer.alpha, 0.001f)
+                assertContrast("$tag PresenceStatusChip BUSY onErrorContainer vs errorContainer", scheme.onErrorContainer, scheme.errorContainer, ColorContrast.WCAG_AA_TEXT)
 
                 // Filled container / on-accent pairs (>= 4.5:1)
                 assertContrast("$tag onPrimary vs primary", scheme.onPrimary, scheme.primary, ColorContrast.WCAG_AA_TEXT)
@@ -460,9 +497,9 @@ class ThemeAndLayoutTest {
                 assertContrast("$tag outlineVariant vs background", scheme.outlineVariant, scheme.background, ColorContrast.WCAG_AA_CHROME)
                 assertContrast("$tag outlineVariant vs surface", scheme.outlineVariant, scheme.surface, ColorContrast.WCAG_AA_CHROME)
                 assertContrast("$tag outlineVariant vs surfaceContainerHigh", scheme.outlineVariant, scheme.surfaceContainerHigh, ColorContrast.WCAG_AA_CHROME)
-                assertContrast("$tag primary vs surfaceContainerHigh", scheme.primary, scheme.surfaceContainerHigh, ColorContrast.WCAG_AA_CHROME)
                 assertContrast("$tag badge vs background", extra.badge, scheme.background, ColorContrast.WCAG_AA_CHROME)
                 assertContrast("$tag badge vs surface", extra.badge, scheme.surface, ColorContrast.WCAG_AA_CHROME)
+                assertContrast("$tag badge vs surfaceContainerHigh", extra.badge, scheme.surfaceContainerHigh, ColorContrast.WCAG_AA_CHROME)
 
                 // Outlined track, reticle, chip, LIQUID_GLASS, and HUD scrim tokens across all 952 pairs
                 assertContrast("$tag trackOutline vs background", extra.trackOutline, scheme.background, ColorContrast.WCAG_AA_CHROME)
@@ -524,10 +561,10 @@ class ThemeAndLayoutTest {
                 assertContrast("$tag tertiary vs surface", scheme.tertiary, scheme.surface, 2.95)
 
                 // Status tokens are drawn on elevated panel containers, not only bg/surf
-                assertContrast("$tag ok vs surfaceContainerHigh", extra.ok, scheme.surfaceContainerHigh, 2.95)
-                assertContrast("$tag warn vs surfaceContainerHigh", extra.warn, scheme.surfaceContainerHigh, 2.95)
-                assertContrast("$tag info vs surfaceContainerHigh", extra.info, scheme.surfaceContainerHigh, 2.95)
-                assertContrast("$tag badge vs surfaceContainerHigh", extra.badge, scheme.surfaceContainerHigh, 2.95)
+                assertContrast("$tag ok vs surfaceContainerHigh", extra.ok, scheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag warn vs surfaceContainerHigh", extra.warn, scheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag info vs surfaceContainerHigh", extra.info, scheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag badge vs surfaceContainerHigh", extra.badge, scheme.surfaceContainerHigh, ColorContrast.WCAG_AA_CHROME)
 
                 // ThemedHudChip active state / ThemedToolPanel LCARS title: the label takes
                 // the accent's matched on-colour. Solid pairings are asserted in the main
