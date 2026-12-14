@@ -26,6 +26,15 @@ data class ProbedGridInfo(
     val helpUrl: String = "",
 )
 
+/**
+ * What kind of destination a picker entry is. LINDEN_GRID entries log in to
+ * an SL/OpenSim grid; LINKPOINT_WORLD entries enter a manifold world
+ * (Track B) with no login server, password, splash or ToS. Federated
+ * identity/cache for worlds stays segregated from SL credentials/cache.
+ */
+@Serializable
+enum class DestinationKind { LINDEN_GRID, LINKPOINT_WORLD }
+
 /** A grid a resident can log in to, including its official splash, destinations, and info endpoints. */
 @Serializable
 data class Grid(
@@ -48,11 +57,18 @@ data class Grid(
     val passwordUrl: String = "",
     /** HTTP(S) URL for login support or help documentation on this grid, or empty when unpublished. */
     val helpUrl: String = "",
+    /** Destination discriminator; defaults keep every stored custom grid decoding as a Linden grid. */
+    val kind: DestinationKind = DestinationKind.LINDEN_GRID,
+    /** Worlds only: saved join ticket (host key + world metadata); empty for Linden grids and local worlds. */
+    val worldTicket: String = "",
+    /** Worlds only: deterministic generation seed for a local/offline world. */
+    val worldSeed: Long = 0L,
 ) {
     val isCustom: Boolean get() = key !in PRESET_KEYS
 
     companion object {
         private const val MAX_CUSTOM_GRIDS = 100
+        private const val MAX_WORLD_TICKET_LENGTH = 4096
         private const val MAX_LABEL_LENGTH = 120
         private val customJson = Json {
             ignoreUnknownKeys = true
@@ -108,9 +124,17 @@ data class Grid(
             label = "On-device Local Region",
             loginUrl = "http://127.0.0.1:${app.linkpoint.core.sim.LocalGridServer.DEFAULT_HTTP_PORT}/login",
         )
+        /** Offline manifold planet (Track B0): no account, no password, seed-generated. */
+        val MY_WORLD = Grid(
+            key = "world:my-world",
+            label = "My World (offline planet)",
+            loginUrl = "",
+            kind = DestinationKind.LINKPOINT_WORLD,
+            worldSeed = 42L,
+        )
         const val LEGACY_MOCK_KEY = "mock"
-        val ALL = listOf(AGNI, ADITI, OSGRID, KITELY, LOCAL)
-        val PRESET_KEYS = setOf(AGNI.key, ADITI.key, OSGRID.key, KITELY.key, LOCAL.key, LEGACY_MOCK_KEY)
+        val ALL = listOf(AGNI, ADITI, OSGRID, KITELY, LOCAL, MY_WORLD)
+        val PRESET_KEYS = setOf(AGNI.key, ADITI.key, OSGRID.key, KITELY.key, LOCAL.key, MY_WORLD.key, LEGACY_MOCK_KEY)
 
         fun byKey(key: String, customGrids: Iterable<Grid> = emptyList()): Grid {
             if (key == LEGACY_MOCK_KEY) return LOCAL
@@ -134,6 +158,22 @@ data class Grid(
             return parsed.mapNotNull { g ->
                 val cleanKey = g.key.trim().lowercase()
                 if (cleanKey.isEmpty() || cleanKey in PRESET_KEYS) return@mapNotNull null
+                if (g.kind == DestinationKind.LINKPOINT_WORLD) {
+                    // World entries carry a ticket/seed, not a login URI:
+                    // validate shape instead of normalizeLoginUri, which
+                    // would reject them. Keys are namespaced world:...
+                    if (!cleanKey.startsWith("world:")) return@mapNotNull null
+                    if (g.worldTicket.length > MAX_WORLD_TICKET_LENGTH) return@mapNotNull null
+                    if (!seenKeys.add(cleanKey)) return@mapNotNull null
+                    return@mapNotNull Grid(
+                        key = cleanKey,
+                        label = g.label.trim().ifEmpty { "World" }.take(MAX_LABEL_LENGTH),
+                        loginUrl = "",
+                        kind = DestinationKind.LINKPOINT_WORLD,
+                        worldTicket = g.worldTicket.trim(),
+                        worldSeed = g.worldSeed,
+                    )
+                }
                 val normalizedLogin = runCatching { LoginClient.normalizeLoginUri(g.loginUrl) }.getOrNull() ?: return@mapNotNull null
                 if (!seenKeys.add(cleanKey) || !seenUrls.add(normalizedLogin)) return@mapNotNull null
                 val label = g.label.trim().ifEmpty { LoginClient.defaultGridLabel(normalizedLogin) }.take(MAX_LABEL_LENGTH)
