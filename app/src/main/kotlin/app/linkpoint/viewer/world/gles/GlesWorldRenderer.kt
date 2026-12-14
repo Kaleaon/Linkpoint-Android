@@ -1031,13 +1031,38 @@ class GlesWorldRenderer(
         onCameraPoseUpdated?.invoke(pose.eye, pose.center)
         onSpatialPoseUpdated?.invoke(pose.eye, pose.center, avatarPos)
 
-        frustumCuller =
-            FrustumCuller.fromCamera(
-                pose = pose.copy(fovYDegrees = fovDegrees),
-                aspect = aspect.coerceAtLeast(0.1f),
-                near = CAMERA_NEAR,
-                far = drawDistanceMeters,
+        val stereoEyesForFrame = if (stereoPreviewEnabled && viewportWidth >= 2) {
+            cameraRig.resolveStereoEyes(
+                avatarPos,
+                avatarEyeHeight = lastAvatarEyeHeight,
+                headTrackingPaused = stereoHeadTrackingPaused,
             )
+        } else {
+            null
+        }
+        if (stereoEyesForFrame != null) {
+            lastStereoEyes = stereoEyesForFrame
+        }
+        frustumCuller =
+            if (stereoEyesForFrame != null) {
+                val halfW = viewportWidth / 2
+                val stereoAspect = halfW.toFloat() / viewportHeight.coerceAtLeast(1)
+                val (leftEye, rightEye) = stereoEyesForFrame
+                FrustumCuller.fromStereoEyes(
+                    leftEye = leftEye.copy(fovYDegrees = fovDegrees),
+                    rightEye = rightEye.copy(fovYDegrees = fovDegrees),
+                    stereoAspect = stereoAspect,
+                    near = CAMERA_NEAR,
+                    far = drawDistanceMeters,
+                )
+            } else {
+                FrustumCuller.fromCamera(
+                    pose = pose.copy(fovYDegrees = fovDegrees),
+                    aspect = aspect.coerceAtLeast(0.1f),
+                    near = CAMERA_NEAR,
+                    far = drawDistanceMeters,
+                )
+            }
 
         val region = session.region.value
         val waterHeight = region?.waterHeight ?: 20f
@@ -1265,7 +1290,12 @@ class GlesWorldRenderer(
         val culler = frustumCuller
         val sceneVersion = session.scene.structuralVersion
         val camVec = Vec3(camPos[0], camPos[1], camPos[2])
-        val camForward = BackgroundFramePrepWorker.cameraForwardFromPose(lastCameraPose)
+        val cullingPose = if (stereoPreviewEnabled && viewportWidth >= 2) {
+            lastStereoEyes?.first ?: lastCameraPose
+        } else {
+            lastCameraPose
+        }
+        val camForward = BackgroundFramePrepWorker.cameraForwardFromPose(cullingPose)
         val keep = HashSet<Long>()
         val blacklist = assetBlacklist
         val blVer = blacklistVersion.get()
@@ -2456,12 +2486,11 @@ class GlesWorldRenderer(
             val halfW = viewportWidth / 2
             val stereoAspect = halfW.toFloat() / viewportHeight.coerceAtLeast(1)
             val (leftEye, rightEye) =
-                cameraRig.resolveStereoEyes(
+                lastStereoEyes ?: cameraRig.resolveStereoEyes(
                     Vec3(targetX, targetY, targetZ),
                     avatarEyeHeight = lastAvatarEyeHeight,
                     headTrackingPaused = stereoHeadTrackingPaused,
-                )
-            lastStereoEyes = leftEye to rightEye
+                ).also { lastStereoEyes = it }
             renderWorldViewport(
                 0,
                 0,
