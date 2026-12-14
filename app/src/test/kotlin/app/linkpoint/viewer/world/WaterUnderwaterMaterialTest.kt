@@ -70,10 +70,14 @@ class WaterUnderwaterMaterialTest {
         // is scaled by 1 + V * volumetric — V = 0 (or absent) is exactly
         // this line's old form (factor 1.0), so the fog itself is
         // unchanged; WaterVolumetricMaterialTest pins the term.
-        assertTrue("colour fogged",
-            src.contains("color = color * fogD + fogLinear * fogL * (1.0 + materialParams.uVolumetric * volumetric);"))
-        assertTrue("refracted fog colour kept",
-            src.contains("(materialParams.uSurfaceAmbient + materialParams.uLightColor * 0.6)"))
+        assertTrue(
+            "colour fogged",
+            src.contains("color = color * fogD + fogLinear * fogL * (1.0 + materialParams.uVolumetric * volumetric);"),
+        )
+        assertTrue(
+            "refracted fog colour kept",
+            src.contains("(materialParams.uSurfaceAmbient + materialParams.uLightColor * 0.6)"),
+        )
     }
 
     @Test fun strippedVariantHasNoReflectionOrGlint() {
@@ -86,5 +90,12 @@ class WaterUnderwaterMaterialTest {
         assertFalse("no fresnel uniform read", src.contains("materialParams_uFresnelScale"))
         assertFalse("no texture sample", src.contains("texture("))
         assertFalse("no textureLod sample", src.contains("textureLod("))
+    }
+
+    @Test fun upwardFacingNegatesViewDirZForClearZenith() {
+        assertTrue(
+            "underwater.mat computes facing from -viewDir.z so overhead zenith is translucent and grazing angles opaque",
+            src.contains("float facing = max(-viewDir.z, 0.12);"),
+        )
     }
 }
