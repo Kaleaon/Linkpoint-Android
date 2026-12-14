@@ -522,15 +522,23 @@ class CameraRig {
 
     /**
      * Apply incremental handheld gyroscope yaw and pitch deltas (in radians) to the camera rig.
-     * Preserves existing mode-aware pitch limits (`-1.42..1.42` in [CameraMode.MOUSELOOK],
-     * `-0.45..1.42` in [CameraMode.ORBIT]/[CameraMode.FOCUS]/[CameraMode.FREE_PAN]) and
-     * enforces active RLVa distance bounds without disturbing touch drag or zoom state.
+     * Ignored while Phototools [gyroViewfinderActive] or a scripted sit camera ([sitEyeOffset] /
+     * [sitAtOffset]) is active so queued callbacks never fight the viewfinder or clear sit poses.
+     * In coupled modes ([CameraMode.ORBIT], [CameraMode.MOUSELOOK]), advances [lockedYawOffset]
+     * in step with [deltaYaw] so handheld look stays decoupled from avatar heading and does not
+     * emit unintended turn pulses. Preserves existing mode-aware pitch limits (`-1.42..1.42` in
+     * [CameraMode.MOUSELOOK], `-0.45..1.42` in [CameraMode.ORBIT]/[CameraMode.FOCUS]/[CameraMode.FREE_PAN])
+     * and enforces active RLVa distance bounds without disturbing touch drag or zoom state.
      */
     fun applyGyroDelta(deltaYaw: Float, deltaPitch: Float) {
+        if (gyroViewfinderActive) return
+        if (sitEyeOffset != null || sitAtOffset != null) return
         if (!deltaYaw.isFinite() || !deltaPitch.isFinite()) return
         if (deltaYaw == 0f && deltaPitch == 0f) return
-        clearSitCamera()
         yaw = wrapAngle(yaw + deltaYaw)
+        if (mode.couplesAvatarHeading) {
+            lockedYawOffset = wrapAngle(lockedYawOffset + deltaYaw)
+        }
         val signedPitchDelta = if (mode == CameraMode.MOUSELOOK) deltaPitch else -deltaPitch
         val minPitch = if (mode == CameraMode.MOUSELOOK) -1.42f else -0.45f
         val maxPitch = 1.42f
