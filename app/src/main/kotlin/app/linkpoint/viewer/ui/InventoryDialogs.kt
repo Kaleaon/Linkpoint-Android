@@ -48,6 +48,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -108,6 +109,8 @@ internal fun ResidentPickerDialog(
     onConfirmShare: (recipientId: UUID, recipientName: String) -> Unit,
     dialogTitleOverride: String? = null,
     noCopyNameOverride: String? = null,
+    isVerifyingShare: Boolean = false,
+    shareBlockedMessage: String? = null,
 ) {
     val friends by host.session.friends.collectAsState()
     val nearby by host.session.nearby.collectAsState()
@@ -196,7 +199,16 @@ internal fun ResidentPickerDialog(
             candidate?.takeIf { it != host.session.selfId }
         }
 
+    val canConfirmRecipient = !isVerifyingShare && shareBlockedMessage == null
+
+    LaunchedEffect(canConfirmRecipient) {
+        if (!canConfirmRecipient) {
+            pendingNoCopyRecipient = null
+        }
+    }
+
     fun selectRecipient(option: ShareRecipientOption) {
+        if (!canConfirmRecipient) return
         if (requiresNoCopyConfirm) {
             pendingNoCopyRecipient = option
         } else {
@@ -269,6 +281,31 @@ internal fun ResidentPickerDialog(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (isVerifyingShare) {
+                LinkpointLoadingState(
+                    layout = LinkpointLoadingLayout.Inline,
+                    size = 16.dp,
+                    label = stringResource(R.string.inventory_share_verifying_subfolders),
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .testTag("inventory_share_verifying_status")
+                        .linkpointPoliteStatus(),
+                )
+            } else if (shareBlockedMessage != null) {
+                Text(
+                    text = shareBlockedMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .testTag("inventory_share_blocked_error")
+                        .linkpointPoliteStatus(),
+                )
+            }
             val shareTabs = remember {
                 listOf(
                     SubViewEntry("friends", "Friends"),
@@ -376,7 +413,10 @@ internal fun ResidentPickerDialog(
                             modifier =
                             Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clickable(role = Role.Button) { selectRecipient(option) },
+                                .alpha(if (canConfirmRecipient) 1f else 0.5f)
+                                .clickable(enabled = canConfirmRecipient, role = Role.Button) {
+                                    selectRecipient(option)
+                                },
                         )
                     }
                 }
@@ -406,6 +446,7 @@ internal fun ResidentPickerDialog(
                                 ),
                             )
                         },
+                        enabled = canConfirmRecipient,
                         modifier =
                         Modifier
                             .fillMaxWidth()

@@ -1730,22 +1730,69 @@ fun InventoryScreen(host: ViewerHost) {
     sharingTarget?.let { target ->
         val shareCaps = remember(inv, target) { InventoryActionLogic.capabilitiesFor(inv, target) }
         val shareFailedMsg = stringResource(R.string.inventory_share_failed)
+        val subtreeLoadFailedMsg = stringResource(R.string.inventory_share_subtree_load_failed)
         val shareSuccessTemplate = stringResource(R.string.inventory_share_success, target.name, "%s")
+        var subtreeLoadInProgress by remember(target.id) { mutableStateOf(false) }
+        var subtreeLoadError by remember(target.id) { mutableStateOf<String?>(null) }
+
+        LaunchedEffect(target.id, shareCaps.hasUnloadedShareSubtree) {
+            if (target is InventoryTarget.Folder && shareCaps.hasUnloadedShareSubtree && subtreeLoadError == null) {
+                subtreeLoadInProgress = true
+                try {
+                    host.session.fetchInventorySubtreeAsync(target.folder.id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    subtreeLoadError = e.message ?: subtreeLoadFailedMsg
+                } finally {
+                    subtreeLoadInProgress = false
+                }
+            }
+        }
+
+        val isVerifyingShare =
+            subtreeLoadInProgress || (shareCaps.hasUnloadedShareSubtree && subtreeLoadError == null)
+        val shareBlockedMessage = when {
+            subtreeLoadError != null -> subtreeLoadError
+            !shareCaps.canShare -> InventoryActionLogic.shareValidationError(inv, target) ?: shareFailedMsg
+            else -> null
+        }
+
         ResidentPickerDialog(
             target = target,
             requiresNoCopyConfirm = shareCaps.requiresNoCopyTransferConfirm,
             host = host,
+            isVerifyingShare = isVerifyingShare,
+            shareBlockedMessage = shareBlockedMessage,
             onDismiss = { sharingTarget = null },
             onConfirmShare = { recipientId, recipientName ->
                 sharingTarget = null
-                try {
-                    when (target) {
-                        is InventoryTarget.Item -> host.session.shareInventoryItem(target.item.id, recipientId, recipientName)
-                        is InventoryTarget.Folder -> host.session.shareInventoryFolder(target.folder.id, recipientId, recipientName)
+                when (target) {
+                    is InventoryTarget.Item -> {
+                        try {
+                            val _ = host.session.shareInventoryItem(target.item.id, recipientId, recipientName)
+                            outfitNotice = shareSuccessTemplate.replace("%s", recipientName)
+                        } catch (e: Exception) {
+                            error = e.message ?: shareFailedMsg
+                        }
                     }
-                    outfitNotice = shareSuccessTemplate.replace("%s", recipientName)
-                } catch (e: Exception) {
-                    error = e.message ?: shareFailedMsg
+
+                    is InventoryTarget.Folder -> {
+                        runMutation("share folder") {
+                            try {
+                                val _ = host.session.shareInventoryFolderAsync(
+                                    target.folder.id,
+                                    recipientId,
+                                    recipientName,
+                                )
+                                outfitNotice = shareSuccessTemplate.replace("%s", recipientName)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                error = e.message ?: shareFailedMsg
+                            }
+                        }
+                    }
                 }
             },
         )
@@ -2400,14 +2447,47 @@ fun InventoryScreen(host: ViewerHost) {
     }
 
     // Bulk Share Resident Picker Dialog
-    if (showBulkSharePicker && selectedTargets.isNotEmpty() && bulkCaps.canShare) {
+    if (showBulkSharePicker && selectedTargets.isNotEmpty()) {
         val count = selectedTargets.size
+        val selectedFolderIds = remember(selectedTargets) {
+            selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
+        }
+        val shareFailedMsg = stringResource(R.string.inventory_share_failed)
+        val subtreeLoadFailedMsg = stringResource(R.string.inventory_share_subtree_load_failed)
+        var bulkSubtreeLoadInProgress by remember(selectedFolderIds) { mutableStateOf(false) }
+        var bulkSubtreeLoadError by remember(selectedFolderIds) { mutableStateOf<String?>(null) }
+
+        LaunchedEffect(selectedFolderIds, bulkCaps.hasUnloadedShareSubtree) {
+            if (selectedFolderIds.isNotEmpty() && bulkCaps.hasUnloadedShareSubtree && bulkSubtreeLoadError == null) {
+                bulkSubtreeLoadInProgress = true
+                try {
+                    host.session.fetchInventorySubtreesAsync(selectedFolderIds)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    bulkSubtreeLoadError = e.message ?: subtreeLoadFailedMsg
+                } finally {
+                    bulkSubtreeLoadInProgress = false
+                }
+            }
+        }
+
+        val isVerifyingBulkShare =
+            bulkSubtreeLoadInProgress || (bulkCaps.hasUnloadedShareSubtree && bulkSubtreeLoadError == null)
+        val bulkShareBlockedMessage = when {
+            bulkSubtreeLoadError != null -> bulkSubtreeLoadError
+            !bulkCaps.canShare -> InventoryActionLogic.bulkShareValidationError(inv, selectedTargets) ?: shareFailedMsg
+            else -> null
+        }
+
         ResidentPickerDialog(
             target = null,
             requiresNoCopyConfirm = bulkCaps.requiresNoCopyTransferConfirm,
             host = host,
             dialogTitleOverride = pluralStringResource(R.plurals.inventory_bulk_share_title, count, count),
             noCopyNameOverride = pluralStringResource(R.plurals.inventory_bulk_share_nocopy_label, count, count),
+            isVerifyingShare = isVerifyingBulkShare,
+            shareBlockedMessage = bulkShareBlockedMessage,
             onDismiss = { showBulkSharePicker = false },
             onConfirmShare = { recipientId, recipientName ->
                 showBulkSharePicker = false

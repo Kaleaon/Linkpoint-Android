@@ -80,6 +80,8 @@
     <string name="inventory_share_nocopy_confirm">Invia elemento</string>
     <string name="inventory_share_success">Offerto \"%1$s\" a %2$s.</string>
     <string name="inventory_share_failed">Impossibile condividere l\'elemento.</string>
+    <string name="inventory_share_verifying_subfolders">Verifica del contenuto delle sottocartelle…</string>
+    <string name="inventory_share_subtree_load_failed">Impossibile caricare tutto il contenuto delle sottocartelle. Riprova prima di condividere.</string>
     <string name="inventory_properties_title">Proprietà elemento</string>
     <string name="inventory_properties_creator">Creatore</string>
     <string name="inventory_properties_copied_uuid">%1$s copiato negli appunti.</string>

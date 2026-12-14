@@ -2412,4 +2412,133 @@ class InventoryActionLogicTest {
             infoSrc.contains("if (wearableCountInFolder > 0 && !isInTrashSubtree && !isInCurrentOutfitSubtree)"),
         )
     }
+
+    @Test
+    fun capabilitiesForAndBulkCapabilitiesForFlagUnloadedShareSubtreesAndRecomputeAfterLoad() {
+        val base = sampleState()
+        val customFolder = base.folders[customFolderId]!!
+
+        // In sampleState(), customFolderId is not in loaded while nestedCustomId is loaded.
+        val unloadedCaps = InventoryActionLogic.capabilitiesFor(base, InventoryTarget.Folder(customFolder))
+        assertTrue("Unloaded folder remains shareable so picker can trigger prefetch", unloadedCaps.canShare)
+        assertTrue("Unloaded folder in subtree must flag hasUnloadedShareSubtree", unloadedCaps.hasUnloadedShareSubtree)
+
+        val unloadedBulkCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = base,
+            targets = listOf(InventoryTarget.Folder(customFolder)),
+        )
+        assertTrue(unloadedBulkCaps.canShare)
+        assertTrue(unloadedBulkCaps.hasUnloadedShareSubtree)
+
+        // Once every folder in the subtree is loaded with a no-copy transferable item,
+        // hasUnloadedShareSubtree clears and requiresNoCopyTransferConfirm becomes true.
+        val noCopyNested = InventoryItem(
+            id = UUID.fromString("61000000-0000-4000-8000-000000000010"),
+            parentId = nestedCustomId,
+            name = "Rare Ticket",
+            assetType = InventoryActionLogic.ASSET_NOTECARD,
+            invType = 7,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_TRANSFER,
+        )
+        val fullyLoadedNoCopyState = base.copy(
+            items = base.items + (nestedCustomId to listOf(noCopyNested)),
+            loaded = base.loaded + customFolderId + nestedCustomId,
+        )
+        val loadedNoCopyCaps = InventoryActionLogic.capabilitiesFor(
+            fullyLoadedNoCopyState,
+            InventoryTarget.Folder(customFolder),
+        )
+        assertTrue(loadedNoCopyCaps.canShare)
+        assertFalse(loadedNoCopyCaps.hasUnloadedShareSubtree)
+        assertTrue(loadedNoCopyCaps.requiresNoCopyTransferConfirm)
+        assertNull(InventoryActionLogic.shareValidationError(fullyLoadedNoCopyState, InventoryTarget.Folder(customFolder)))
+
+        val loadedBulkNoCopyCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = fullyLoadedNoCopyState,
+            targets = listOf(InventoryTarget.Folder(customFolder)),
+        )
+        assertTrue(loadedBulkNoCopyCaps.canShare)
+        assertFalse(loadedBulkNoCopyCaps.hasUnloadedShareSubtree)
+        assertTrue(loadedBulkNoCopyCaps.requiresNoCopyTransferConfirm)
+        assertNull(
+            InventoryActionLogic.bulkShareValidationError(
+                fullyLoadedNoCopyState,
+                listOf(InventoryTarget.Folder(customFolder)),
+            ),
+        )
+
+        // When a newly loaded subfolder contains a link or no-transfer item, canShare flips to false
+        // and shareValidationError explains why.
+        val linkNested = noCopyNested.copy(
+            id = UUID.fromString("61000000-0000-4000-8000-000000000011"),
+            assetType = InventoryActionLogic.ASSET_LINK,
+        )
+        val loadedLinkState = fullyLoadedNoCopyState.copy(
+            items = fullyLoadedNoCopyState.items + (nestedCustomId to listOf(linkNested)),
+        )
+        val linkCaps = InventoryActionLogic.capabilitiesFor(loadedLinkState, InventoryTarget.Folder(customFolder))
+        assertFalse(linkCaps.canShare)
+        assertFalse(linkCaps.hasUnloadedShareSubtree)
+        assertEquals(
+            "Folders containing inventory links cannot be shared directly.",
+            InventoryActionLogic.shareValidationError(loadedLinkState, InventoryTarget.Folder(customFolder)),
+        )
+
+        val noTransferNested = noCopyNested.copy(
+            id = UUID.fromString("61000000-0000-4000-8000-000000000012"),
+            ownerMask = InventoryPermissions.PERM_COPY,
+        )
+        val loadedNoTransferState = fullyLoadedNoCopyState.copy(
+            items = fullyLoadedNoCopyState.items + (nestedCustomId to listOf(noTransferNested)),
+        )
+        val noTransferBulkCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = loadedNoTransferState,
+            targets = listOf(InventoryTarget.Folder(customFolder)),
+        )
+        assertFalse(noTransferBulkCaps.canShare)
+        assertFalse(noTransferBulkCaps.hasUnloadedShareSubtree)
+        assertEquals(
+            "Folders containing non-transferable items cannot be shared.",
+            InventoryActionLogic.bulkShareValidationError(
+                loadedNoTransferState,
+                listOf(InventoryTarget.Folder(customFolder)),
+            ),
+        )
+    }
+
+    @Test
+    fun shareDialogFlowsPrefetchUnloadedSubtreesGateConfirmationAndUseAsyncFolderShare() {
+        val infoCandidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
+        )
+        val dialogsCandidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/InventoryDialogs.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryDialogs.kt"),
+        )
+        val infoSrc = infoCandidates.firstOrNull { it.exists() }?.readText()
+            ?: error("Could not locate InfoScreens.kt")
+        val dialogsSrc = dialogsCandidates.firstOrNull { it.exists() }?.readText()
+            ?: error("Could not locate InventoryDialogs.kt")
+
+        assertTrue(
+            "Single-target share flow must prefetch unloaded subfolders via fetchInventorySubtreeAsync",
+            infoSrc.contains("host.session.fetchInventorySubtreeAsync(target.folder.id)"),
+        )
+        assertTrue(
+            "Single-target folder share must invoke shareInventoryFolderAsync",
+            infoSrc.contains("host.session.shareInventoryFolderAsync("),
+        )
+        assertTrue(
+            "Bulk share flow must prefetch unloaded subfolders via fetchInventorySubtreesAsync",
+            infoSrc.contains("host.session.fetchInventorySubtreesAsync(selectedFolderIds)"),
+        )
+        assertTrue(
+            "ResidentPickerDialog must gate recipient selection while verifying or blocked",
+            dialogsSrc.contains("val canConfirmRecipient = !isVerifyingShare && shareBlockedMessage == null") &&
+                dialogsSrc.contains("if (!canConfirmRecipient) return"),
+        )
+    }
 }

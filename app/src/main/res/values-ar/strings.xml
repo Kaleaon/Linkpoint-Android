@@ -91,6 +91,8 @@
     <string name="inventory_share_nocopy_confirm">البند</string>
     <string name="inventory_share_success">عرض \"%1$s\" إلى %2$s.</string>
     <string name="inventory_share_failed">لا يمكن أن نتشارك البند.</string>
+    <string name="inventory_share_verifying_subfolders">جارٍ التحقق من محتويات المجلدات الفرعية…</string>
+    <string name="inventory_share_subtree_load_failed">تعذّر تحميل جميع محتويات المجلدات الفرعية. حاول مرة أخرى قبل المشاركة.</string>
     <string name="inventory_properties_title">البند الممتلكات</string>
     <string name="inventory_properties_creator">المنشئ</string>
     <string name="inventory_properties_copied_uuid">تم نسخ %1$s إلى الحافظة.</string>

@@ -81,6 +81,8 @@
     <string name="inventory_share_nocopy_confirm">제품 설명</string>
     <string name="inventory_share_success">%2$s에 \"%1$s\"를 제공했습니다.</string>
     <string name="inventory_share_failed">아이템을 공유할 수 없습니다.</string>
+    <string name="inventory_share_verifying_subfolders">하위 폴더 내용 확인 중…</string>
+    <string name="inventory_share_subtree_load_failed">모든 하위 폴더 내용을 불러오지 못했습니다. 공유하기 전에 다시 시도하세요.</string>
     <string name="inventory_properties_title">제품 특성</string>
     <string name="inventory_properties_creator">(주)이앤씨</string>
     <string name="inventory_properties_copied_uuid">%1$s을(를) 클립보드에 복사했습니다.</string>

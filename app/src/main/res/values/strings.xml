@@ -83,6 +83,8 @@
     <string name="inventory_share_nocopy_confirm">Give Item</string>
     <string name="inventory_share_success">Offered \"%1$s\" to %2$s.</string>
     <string name="inventory_share_failed">Could not share item.</string>
+    <string name="inventory_share_verifying_subfolders">Checking subfolder contents…</string>
+    <string name="inventory_share_subtree_load_failed">Could not load all subfolder contents. Try again before sharing.</string>
     <string name="inventory_properties_title">Item Properties</string>
     <string name="inventory_properties_creator">Creator</string>
     <string name="inventory_properties_copied_uuid">Copied %1$s to clipboard.</string>

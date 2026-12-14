@@ -8205,6 +8205,10 @@ class ViewerSession(
     /**
      * Send an outbound inventory offer (`ImDialog.INVENTORY_OFFERED`, `AT_CATEGORY = 8`) for a
      * non-protected user folder to [recipientId].
+     *
+     * Requires every folder in the subtree rooted at [folderId] to be loaded so inventory links
+     * and non-transferable items cannot bypass validation. Call [shareInventoryFolderAsync] to
+     * prefetch unloaded subfolders automatically before sending the offer.
      */
     fun shareInventoryFolder(folderId: UUID, recipientId: UUID, recipientName: String = ""): UUID {
         requireConnected()
@@ -8216,19 +8220,28 @@ class ViewerSession(
             "Move this folder out of Trash before sharing it."
         }
         val initialSubtreeIds = state.subtreeFolderIds(folder.id)
+        val unloadedFolderIds = ArrayList<UUID>()
         for (fid in initialSubtreeIds) {
+            if (fid !in state.loaded) {
+                unloadedFolderIds.add(fid)
+            }
             for (item in state.items[fid].orEmpty()) {
                 require(!item.isLink) { "Folders containing inventory links cannot be shared directly." }
                 require(item.canOwnerTransfer) { "Folders containing non-transferable items cannot be shared." }
             }
         }
+        check(unloadedFolderIds.isEmpty()) {
+            "Folder contents are not fully loaded yet. Load all subfolders before sharing."
+        }
+        val activeCircuit = circuit ?: throw IllegalStateException("Not connected to a simulator.")
+        val activeLogin = login ?: throw IllegalStateException("Not connected to a simulator.")
         val offerSessionId = UUID.randomUUID()
         val bucket = Messages.encodeInventoryOfferBucket(assetType = 8, objectId = folder.id)
-        circuit!!.send(
+        activeCircuit.send(
             Messages.instantMessage(
                 agentId = agentId,
                 sessionId = sessionId,
-                fromName = login!!.fullName,
+                fromName = activeLogin.fullName,
                 toId = recipientId,
                 text = folder.name,
                 dialog = ImDialog.INVENTORY_OFFERED,
@@ -8259,6 +8272,34 @@ class ViewerSession(
         val targetLabel = recipientName.ifBlank { names[recipientId] ?: "resident" }
         system("Offered folder \"${folder.name}\" to $targetLabel")
         return offerSessionId
+    }
+
+    /**
+     * Load any unloaded subfolders under [folderId], validate every descendant item for inventory
+     * links and transfer permission, and send an outbound inventory offer
+     * (`ImDialog.INVENTORY_OFFERED`, `AT_CATEGORY = 8`) to [recipientId].
+     */
+    suspend fun shareInventoryFolderAsync(
+        folderId: UUID,
+        recipientId: UUID,
+        recipientName: String = "",
+    ): UUID {
+        requireConnected()
+        require(recipientId != Messages.NULL_UUID) { "Recipient UUID cannot be null." }
+        require(recipientId != agentId) { "Choose another resident to receive this folder." }
+        val _ = requireMutableFolder(folderId)
+        val initialState = _inventory.value
+        require(!initialState.isFolderInTrash(folderId)) {
+            "Move this folder out of Trash before sharing it."
+        }
+        for (fid in initialState.subtreeFolderIds(folderId)) {
+            for (item in initialState.items[fid].orEmpty()) {
+                require(!item.isLink) { "Folders containing inventory links cannot be shared directly." }
+                require(item.canOwnerTransfer) { "Folders containing non-transferable items cannot be shared." }
+            }
+        }
+        fetchInventorySubtreeAsync(folderId)
+        return shareInventoryFolder(folderId, recipientId, recipientName)
     }
 
     suspend fun moveInventoryItemAsync(itemId: UUID, newFolderId: UUID, newName: String = "") {
@@ -8837,7 +8878,7 @@ class ViewerSession(
 
         for (folderId in uniqueFolders) {
             try {
-                val _ = shareInventoryFolder(folderId, recipientId, recipientName)
+                val _ = shareInventoryFolderAsync(folderId, recipientId, recipientName)
                 succeeded++
             } catch (e: CancellationException) {
                 throw e
@@ -19966,6 +20007,45 @@ class ViewerSession(
             loadedIds = loadedIds,
             badFolderIds = badFolderIds,
         )
+    }
+
+    /**
+     * Iteratively fetch every unloaded folder in the subtrees rooted at [folderIds] using
+     * deduplicated [fetchInventoryFoldersBatch] calls until no known descendant folder remains
+     * unloaded. Fails closed by throwing if any required folder fetch fails or leaves a folder
+     * unloaded.
+     */
+    suspend fun fetchInventorySubtreesAsync(folderIds: Collection<UUID>) {
+        val roots = folderIds.distinct()
+        if (roots.isEmpty()) return
+        requireConnected()
+        while (true) {
+            val state = _inventory.value
+            val unloaded = LinkedHashSet<UUID>()
+            for (rootId in roots) {
+                if (rootId !in state.folders) continue
+                for (fid in state.subtreeFolderIds(rootId)) {
+                    if (fid !in state.loaded) {
+                        unloaded.add(fid)
+                    }
+                }
+            }
+            if (unloaded.isEmpty()) return
+            val batch = unloaded.toList()
+            val _ = fetchInventoryFoldersBatch(batch, requireAllRequested = true)
+            val afterState = _inventory.value
+            val stillUnloaded = batch.filter { it !in afterState.loaded }
+            if (stillUnloaded.isNotEmpty()) {
+                throw java.io.IOException(
+                    "Could not load all subfolders (${stillUnloaded.size} remaining).",
+                )
+            }
+        }
+    }
+
+    /** Convenience overload of [fetchInventorySubtreesAsync] for a single folder subtree. */
+    suspend fun fetchInventorySubtreeAsync(folderId: UUID) {
+        fetchInventorySubtreesAsync(listOf(folderId))
     }
 
     private data class ParsedFolderBatch(

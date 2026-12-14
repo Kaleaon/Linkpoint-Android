@@ -71,6 +71,8 @@
     <string name="inventory_share_nocopy_confirm">アイテムを贈る</string>
     <string name="inventory_share_success">%2$s に「%1$s」を提供。</string>
     <string name="inventory_share_failed">アイテムを共有できませんでした。</string>
+    <string name="inventory_share_verifying_subfolders">サブフォルダの内容を確認しています…</string>
+    <string name="inventory_share_subtree_load_failed">すべてのサブフォルダの内容を読み込めませんでした。共有する前に再試行してください。</string>
     <string name="inventory_properties_title">項目 特性</string>
     <string name="inventory_properties_creator">クリエーター</string>
     <string name="inventory_properties_copied_uuid">%1$sをクリップボードにコピーしました。</string>

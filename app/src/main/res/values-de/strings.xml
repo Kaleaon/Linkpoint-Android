@@ -83,6 +83,8 @@
     <string name="inventory_share_nocopy_confirm">Geben Sie Position</string>
     <string name="inventory_share_success">Angeboten \"%1$s\" zu %2$s.</string>
     <string name="inventory_share_failed">Item konnte nicht geteilt werden.</string>
+    <string name="inventory_share_verifying_subfolders">Unterordnerinhalte werden geprüft…</string>
+    <string name="inventory_share_subtree_load_failed">Nicht alle Unterordnerinhalte konnten geladen werden. Versuche es vor dem Teilen erneut.</string>
     <string name="inventory_properties_title">Artikeleigenschaften</string>
     <string name="inventory_properties_creator">Schöpfer</string>
     <string name="inventory_properties_copied_uuid">%1$s in die Zwischenablage kopiert.</string>

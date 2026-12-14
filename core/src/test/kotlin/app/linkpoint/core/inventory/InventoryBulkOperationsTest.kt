@@ -599,4 +599,426 @@ class InventoryBulkOperationsTest {
             }
         }
     }
+
+    @Test
+    fun shareInventoryFolderRejectsUnloadedSubtreeWithoutSendingOffer(): Unit = runBlocking {
+        val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(
+                http = buildTestHttp(calls),
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") {
+                    it["FetchInventoryDescendents2"]
+                }
+                // Load only the parent folder, leaving childFolderId unloaded.
+                session.fetchInventoryFolder(parentFolderId)
+                assertTrue(parentFolderId in session.inventory.value.loaded)
+                assertFalse(childFolderId in session.inventory.value.loaded)
+
+                val _ = assertThrows(IllegalStateException::class.java) {
+                    val _ = session.shareInventoryFolder(parentFolderId, recipientId, "Friend")
+                }
+
+                delay(100)
+                val offerCount = countInventoryOffersTo(sim, recipientId)
+                assertEquals(0, offerCount)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun fetchInventorySubtreeAsyncIterativelyLoadsNestedAndNewlyDiscoveredSubfolders(): Unit = runBlocking {
+        val topId = UUID.fromString("00000000-0000-4000-8000-0000000001a1")
+        val midId = UUID.fromString("00000000-0000-4000-8000-0000000001a2")
+        val discoveredLeafId = UUID.fromString("00000000-0000-4000-8000-0000000001a3")
+        val leafItemId = UUID.fromString("10000000-0000-4000-8000-0000000001a3")
+        val fetchedOrder = CopyOnWriteArrayList<UUID>()
+
+        val extraFolders = skeletonFolders() + listOf(
+            InventoryFolder(topId, rootId, "Top", -1, 1),
+            InventoryFolder(midId, topId, "Middle", -1, 1),
+        )
+
+        val http = buildSubtreeHttp(
+            knownFolders = extraFolders,
+            onFolderRequest = { folderId ->
+                fetchedOrder.add(folderId)
+                when (folderId) {
+                    midId -> Pair(
+                        listOf(
+                            mapOf(
+                                "category_id" to discoveredLeafId,
+                                "parent_id" to midId,
+                                "name" to "Discovered Leaf",
+                                "type_default" to -1,
+                                "version" to 1,
+                            ),
+                        ),
+                        emptyList(),
+                    )
+
+                    discoveredLeafId -> Pair(
+                        emptyList(),
+                        listOf(
+                            mapOf(
+                                "item_id" to leafItemId,
+                                "parent_id" to discoveredLeafId,
+                                "name" to "Deep Item",
+                                "type" to 7,
+                                "inv_type" to 7,
+                                "desc" to "",
+                                "asset_id" to UUID.randomUUID(),
+                                "permissions" to mapOf(
+                                    "owner_mask" to (InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER).toInt(),
+                                ),
+                            ),
+                        ),
+                    )
+
+                    else -> Pair(emptyList(), emptyList())
+                }
+            },
+        )
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(buildLogin(sim, "http://sim.test/seed").copy(inventorySkeleton = extraFolders))
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") {
+                    it["FetchInventoryDescendents2"]
+                }
+
+                session.fetchInventorySubtreeAsync(topId)
+
+                val loaded = session.inventory.value.loaded
+                assertTrue(topId in loaded)
+                assertTrue(midId in loaded)
+                assertTrue(discoveredLeafId in loaded)
+                assertNotNull(session.inventory.value.findItem(leafItemId))
+                assertTrue(fetchedOrder.containsAll(listOf(topId, midId, discoveredLeafId)))
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun shareInventoryFolderAsyncLoadsUnloadedSubtreeValidatesAndFailsClosed(): Unit = runBlocking {
+        val linkParentId = UUID.fromString("00000000-0000-4000-8000-0000000002a1")
+        val linkChildId = UUID.fromString("00000000-0000-4000-8000-0000000002a2")
+        val noTransParentId = UUID.fromString("00000000-0000-4000-8000-0000000002b1")
+        val noTransChildId = UUID.fromString("00000000-0000-4000-8000-0000000002b2")
+        val failingParentId = UUID.fromString("00000000-0000-4000-8000-0000000002c1")
+        val failingChildId = UUID.fromString("00000000-0000-4000-8000-0000000002c2")
+        val validParentId = UUID.fromString("00000000-0000-4000-8000-0000000002d1")
+        val validChildId = UUID.fromString("00000000-0000-4000-8000-0000000002d2")
+
+        val linkItemId = UUID.fromString("10000000-0000-4000-8000-0000000002a2")
+        val noTransItemId = UUID.fromString("10000000-0000-4000-8000-0000000002b2")
+        val validNoCopyItemId = UUID.fromString("10000000-0000-4000-8000-0000000002d2")
+
+        val extraFolders = skeletonFolders() + listOf(
+            InventoryFolder(linkParentId, rootId, "Unloaded Link Parent", -1, 1),
+            InventoryFolder(linkChildId, linkParentId, "Unloaded Link Child", -1, 1),
+            InventoryFolder(noTransParentId, rootId, "Unloaded NoTrans Parent", -1, 1),
+            InventoryFolder(noTransChildId, noTransParentId, "Unloaded NoTrans Child", -1, 1),
+            InventoryFolder(failingParentId, rootId, "Failing Parent", -1, 1),
+            InventoryFolder(failingChildId, failingParentId, "Failing Child", -1, 1),
+            InventoryFolder(validParentId, rootId, "Valid Parent", -1, 1),
+            InventoryFolder(validChildId, validParentId, "Valid Child", -1, 1),
+        )
+
+        val http = buildSubtreeHttp(
+            knownFolders = extraFolders,
+            failingFolderIds = setOf(failingChildId),
+            onFolderRequest = { folderId ->
+                when (folderId) {
+                    linkChildId -> Pair(
+                        emptyList(),
+                        listOf(
+                            mapOf(
+                                "item_id" to linkItemId,
+                                "parent_id" to linkChildId,
+                                "name" to "Nested Shortcut",
+                                "type" to 24,
+                                "inv_type" to 7,
+                                "desc" to "",
+                                "asset_id" to parentCopyItemId,
+                                "permissions" to mapOf("owner_mask" to InventoryPermissions.PERM_TRANSFER.toInt()),
+                            ),
+                        ),
+                    )
+
+                    noTransChildId -> Pair(
+                        emptyList(),
+                        listOf(
+                            mapOf(
+                                "item_id" to noTransItemId,
+                                "parent_id" to noTransChildId,
+                                "name" to "Locked Prize",
+                                "type" to 7,
+                                "inv_type" to 7,
+                                "desc" to "",
+                                "asset_id" to UUID.randomUUID(),
+                                "permissions" to mapOf("owner_mask" to InventoryPermissions.PERM_COPY.toInt()),
+                            ),
+                        ),
+                    )
+
+                    validChildId -> Pair(
+                        emptyList(),
+                        listOf(
+                            mapOf(
+                                "item_id" to validNoCopyItemId,
+                                "parent_id" to validChildId,
+                                "name" to "Rare Voucher",
+                                "type" to 7,
+                                "inv_type" to 7,
+                                "desc" to "",
+                                "asset_id" to UUID.randomUUID(),
+                                "permissions" to mapOf("owner_mask" to InventoryPermissions.PERM_TRANSFER.toInt()),
+                            ),
+                        ),
+                    )
+
+                    else -> Pair(emptyList(), emptyList())
+                }
+            },
+        )
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(buildLogin(sim, "http://sim.test/seed").copy(inventorySkeleton = extraFolders))
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") {
+                    it["FetchInventoryDescendents2"]
+                }
+
+                // 1. Unloaded subfolder with link is fetched and blocked.
+                val _ = assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking {
+                        val _ = session.shareInventoryFolderAsync(linkParentId, recipientId, "Friend")
+                    }
+                }
+                // 2. Unloaded subfolder with non-transferable item is fetched and blocked.
+                val _ = assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking {
+                        val _ = session.shareInventoryFolderAsync(noTransParentId, recipientId, "Friend")
+                    }
+                }
+                // 3. Subfolder fetch failure fails closed without sending any offer.
+                val _ = assertThrows(Exception::class.java) {
+                    runBlocking {
+                        val _ = session.shareInventoryFolderAsync(failingParentId, recipientId, "Friend")
+                    }
+                }
+
+                delay(100)
+                assertEquals(0, countInventoryOffersTo(sim, recipientId))
+
+                // 4. Bulk share with one valid unloaded folder and one invalid unloaded folder
+                //    sends only the valid folder offer and reports the invalid folder as failed.
+                val bulkResult = session.shareInventoryTargetsBulkAsync(
+                    folderIds = listOf(validParentId, noTransParentId),
+                    itemIds = emptyList(),
+                    recipientId = recipientId,
+                    recipientName = "Friend",
+                )
+                assertEquals(1, bulkResult.succeeded)
+                assertEquals(1, bulkResult.failed)
+                assertTrue(noTransParentId in bulkResult.failedIds)
+                assertNull(
+                    "No-copy item inside prefetched valid folder must be removed locally after share",
+                    session.inventory.value.findItem(validNoCopyItemId),
+                )
+
+                val offers = sim.awaitState(what = "single valid INVENTORY_OFFERED IM") { s ->
+                    val matched = s.packets.filter { (msgId, pktBody) ->
+                        isInventoryOfferTo(msgId, pktBody, recipientId)
+                    }
+                    if (matched.isNotEmpty()) matched else null
+                }
+                assertEquals(1, offers.size)
+                val r = WireReader(offers.single().second)
+                r.uuid()
+                r.uuid()
+                r.bool()
+                r.uuid()
+                r.u32()
+                r.uuid()
+                r.vec3()
+                r.u8()
+                r.u8()
+                r.uuid()
+                r.u32()
+                r.str1()
+                assertEquals("Valid Parent", r.str2())
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun shareInventoryFolderAndAsyncThrowIllegalStateOnDisconnectNullCircuitOrLogin(): Unit = runBlocking {
+        val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(
+                http = buildTestHttp(calls),
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") {
+                    it["FetchInventoryDescendents2"]
+                }
+                session.fetchInventorySubtreeAsync(parentFolderId)
+
+                val circuitField = ViewerSession::class.java.getDeclaredField("circuit").apply {
+                    isAccessible = true
+                }
+                val loginField = ViewerSession::class.java.getDeclaredField("login").apply {
+                    isAccessible = true
+                }
+                val originalCircuit = circuitField.get(session)
+                val originalLogin = loginField.get(session)
+
+                // Null circuit during disconnect transition must throw IllegalStateException, not NPE.
+                circuitField.set(session, null)
+                val _ = assertThrows(IllegalStateException::class.java) {
+                    val _ = session.shareInventoryFolder(parentFolderId, recipientId, "Friend")
+                }
+                val _ = assertThrows(IllegalStateException::class.java) {
+                    runBlocking {
+                        val _ = session.shareInventoryFolderAsync(parentFolderId, recipientId, "Friend")
+                    }
+                }
+
+                // Restore circuit and null out login to simulate partial teardown.
+                circuitField.set(session, originalCircuit)
+                loginField.set(session, null)
+                val _ = assertThrows(IllegalStateException::class.java) {
+                    val _ = session.shareInventoryFolder(parentFolderId, recipientId, "Friend")
+                }
+                val _ = assertThrows(IllegalStateException::class.java) {
+                    runBlocking {
+                        val _ = session.shareInventoryFolderAsync(parentFolderId, recipientId, "Friend")
+                    }
+                }
+
+                // Restore login before cleanup.
+                loginField.set(session, originalLogin)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    private fun isInventoryOfferTo(msgId: Int, pktBody: ByteArray, targetRecipientId: UUID): Boolean {
+        if (msgId != Msg.ImprovedInstantMessage) return false
+        val r = WireReader(pktBody)
+        r.uuid()
+        r.uuid()
+        r.bool()
+        val toId = r.uuid()
+        r.u32()
+        r.uuid()
+        r.vec3()
+        r.u8()
+        val dialog = r.u8()
+        return toId == targetRecipientId && dialog == ImDialog.INVENTORY_OFFERED
+    }
+
+    private fun countInventoryOffersTo(sim: FakeSim, targetRecipientId: UUID): Int = sim.packets.count { (msgId, pktBody) -> isInventoryOfferTo(msgId, pktBody, targetRecipientId) }
+
+    private fun buildSubtreeHttp(
+        knownFolders: List<InventoryFolder> = emptyList(),
+        failingFolderIds: Set<UUID> = emptySet(),
+        onFolderRequest: (UUID) -> Pair<List<Map<String, Any>>, List<Map<String, Any>>>,
+    ): Http = object : Http {
+        private val childrenByParent = knownFolders.groupBy { it.parentId }
+
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs)
+
+        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs)
+
+        override suspend fun request(
+            method: String,
+            url: String,
+            body: ByteArray?,
+            contentType: String?,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = when (url) {
+            "http://sim.test/seed" -> HttpResponse(
+                200,
+                Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+            )
+
+            "http://sim.test/inv" -> {
+                val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                val requested = (req["folders"] as List<*>).map { entry ->
+                    (entry as Map<*, *>)["folder_id"] as UUID
+                }
+                val bad = requested.filter { it in failingFolderIds }
+                val good = requested.filter { it !in failingFolderIds }
+                val folders = good.map { fid ->
+                    val knownChildren = childrenByParent[fid].orEmpty().map { child ->
+                        mapOf<String, Any>(
+                            "category_id" to child.id,
+                            "parent_id" to fid,
+                            "name" to child.name,
+                            "type_default" to child.typeDefault,
+                            "version" to child.version,
+                        )
+                    }
+                    val (extraCategories, items) = onFolderRequest(fid)
+                    val categories = knownChildren + extraCategories
+                    mapOf(
+                        "folder_id" to fid,
+                        "owner_id" to UUID.randomUUID(),
+                        "version" to 1,
+                        "descendents" to (categories.size + items.size),
+                        "categories" to categories,
+                        "items" to items,
+                    )
+                }
+                val badFolders = bad.map { fid ->
+                    mapOf(
+                        "folder_id" to fid,
+                        "error" to "Simulated inventory service error",
+                    )
+                }
+                val resp = buildMap<String, Any> {
+                    put("folders", folders)
+                    if (badFolders.isNotEmpty()) {
+                        put("bad_folders", badFolders)
+                    }
+                }
+                HttpResponse(200, Llsd.toXml(resp).toByteArray())
+            }
+
+            else -> HttpResponse(404, ByteArray(0))
+        }
+    }
 }
