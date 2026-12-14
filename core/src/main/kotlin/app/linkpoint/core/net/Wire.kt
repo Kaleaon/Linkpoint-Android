@@ -343,6 +343,8 @@ object Msg {
     val MapBlockRequest = low(407)
     val MapNameRequest = low(408)
     val MapBlockReply = low(409)
+    val MapItemRequest = low(410)
+    val MapItemReply = low(411)
     val ParcelMediaCommandMessage = low(419)
     val ParcelMediaUpdate = low(420)
     val LinkInventoryItem = low(429)
