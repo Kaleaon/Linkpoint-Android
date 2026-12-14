@@ -12,13 +12,36 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Effective VRAM budget: the user's setting, clamped to 64..1024 MB and to at
- * most 40% of the Java heap (the shared pools are heap-resident; issues
- * #44/#50/#37 OOM/LMK reports came from budgets sized without the heap).
+ * Effective VRAM budget: the user's setting, clamped to 64..1024 MB, to at
+ * most 40% of the Java heap, and to a physical-RAM ceiling on 2–6 GB or
+ * low-RAM Android devices (the shared pools are heap-resident and
+ * `android:largeHeap="true"` can otherwise inflate caches on 2–4 GB phones;
+ * issues #44/#50/#37).
  */
-internal fun effectiveVramBudgetMb(requestedMb: Int, maxHeapBytes: Long): Int {
-    val heapCapMb = (maxHeapBytes / (1024L * 1024L) * 2L / 5L).toInt()
-    return requestedMb.coerceIn(64, 1024).coerceAtMost(heapCapMb.coerceAtLeast(64))
+internal fun effectiveVramBudgetMb(
+    requestedMb: Int,
+    maxHeapBytes: Long,
+    totalMemBytes: Long = 0L,
+    isLowRamDevice: Boolean = false,
+): Int {
+    val heapCapMb = (maxHeapBytes / (1024L * 1024L) * 2L / 5L).toInt().coerceAtLeast(64)
+    val physicalRamCapMb = when {
+        isLowRamDevice -> 64
+
+        totalMemBytes <= 0L -> 1024
+
+        else -> {
+            val totalRamMb = totalMemBytes / (1024L * 1024L)
+            when {
+                totalRamMb <= 2560L -> 64
+                totalRamMb <= 3584L -> 96
+                totalRamMb <= 4608L -> 128
+                totalRamMb <= 6656L -> 256
+                else -> 1024
+            }
+        }
+    }
+    return requestedMb.coerceIn(64, 1024).coerceAtMost(minOf(heapCapMb, physicalRamCapMb))
 }
 
 /**
@@ -162,10 +185,22 @@ class SharedRenderResourcePool(
     maxRiggedGeometryPoolBytes: Long = DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES,
     maxTextureStagingPoolBytes: Long = DEFAULT_TEXTURE_STAGING_POOL_BYTES,
     maxGeometryScratchPoolBytes: Long = DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES,
+    totalMemBytes: Long = 0L,
+    isLowRamDevice: Boolean = false,
 ) {
     private val textureLock = Any()
     private val geometryLock = Any()
     private val backendSwapPinDepth = AtomicInteger(0)
+
+    @Volatile private var deviceTotalMemBytes: Long = totalMemBytes.coerceAtLeast(0L)
+
+    @Volatile private var deviceIsLowRam: Boolean = isLowRamDevice
+
+    /** Record physical device RAM metadata so [updateVramBudgetMb] enforces physical RAM caps. */
+    fun configureDeviceMemory(totalMemBytes: Long, isLowRamDevice: Boolean) {
+        deviceTotalMemBytes = totalMemBytes.coerceAtLeast(0L)
+        deviceIsLowRam = isLowRamDevice
+    }
 
     @Volatile var maxTexturePoolBytes: Long = maxTexturePoolBytes.coerceAtLeast(MIN_POOL_BYTES)
         private set
@@ -232,6 +267,12 @@ class SharedRenderResourcePool(
 
     /** Apply a precomputed [MemoryBudgetProfile] across texture, geometry, rigged, and native staging pools. */
     fun applyBudgetProfile(profile: MemoryBudgetProfile) {
+        if (profile.totalDeviceRamBytes > 0L) {
+            deviceTotalMemBytes = profile.totalDeviceRamBytes
+        }
+        if (profile.isLowRamDevice) {
+            deviceIsLowRam = true
+        }
         val nextTexCap = profile.sharedTexturePoolBytes.coerceAtLeast(MIN_POOL_BYTES)
         val nextGeomCap = profile.sharedGeometryPoolBytes.coerceAtLeast(MIN_POOL_BYTES)
         val nextRiggedCap = profile.sharedRiggedGeometryPoolBytes.coerceAtLeast(MIN_POOL_BYTES)
@@ -248,13 +289,15 @@ class SharedRenderResourcePool(
     fun updateVramBudgetMb(
         vramBudgetMb: Int,
         maxHeapBytes: Long = Runtime.getRuntime().maxMemory(),
-        totalDeviceRamBytes: Long = 0L,
+        totalDeviceRamBytes: Long = deviceTotalMemBytes,
+        isLowRamDevice: Boolean = deviceIsLowRam,
     ) {
         applyBudgetProfile(
             MemoryBudgetProfile.forDevice(
                 maxHeapBytes = maxHeapBytes,
                 totalDeviceRamBytes = totalDeviceRamBytes,
                 vramBudgetMb = vramBudgetMb,
+                isLowRamDevice = isLowRamDevice,
             ),
         )
     }

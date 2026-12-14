@@ -137,6 +137,62 @@ internal class RenderThreadTrimDispatcher(
 }
 
 /**
+ * Thread-safe coalescing signal for live GPU cache invalidation requests arriving from
+ * [app.linkpoint.viewer.ViewerHost] cache clears or grid switches so texture and geometry
+ * destruction always executes on the owning render or GL thread.
+ *
+ * Requests OR-coalesce `FLUSH_TEXTURES` and `FLUSH_GEOMETRY` bits so back-to-back Settings
+ * clears while `WorldScreen` is paused never lose either flag before the next frame.
+ */
+internal class PendingGpuCacheFlushSignal {
+    data class Request(
+        val flushTextures: Boolean,
+        val flushGeometry: Boolean,
+    )
+
+    private val bits = AtomicInteger(NONE)
+
+    fun request(flushTextures: Boolean, flushGeometry: Boolean) {
+        var mask = NONE
+        if (flushTextures) mask = mask or FLUSH_TEXTURES
+        if (flushGeometry) mask = mask or FLUSH_GEOMETRY
+        if (mask == NONE) return
+        while (true) {
+            val current = bits.get()
+            val next = current or mask
+            if (next == current) return
+            if (bits.compareAndSet(current, next)) return
+        }
+    }
+
+    /**
+     * Atomically consumes and clears the pending flush request.
+     * Returns `null` if no flush is pending.
+     */
+    fun consume(): Request? {
+        val mask = bits.getAndSet(NONE)
+        if (mask == NONE) return null
+        return Request(
+            flushTextures = (mask and FLUSH_TEXTURES) != 0,
+            flushGeometry = (mask and FLUSH_GEOMETRY) != 0,
+        )
+    }
+
+    /** Clears any pending flush request (e.g. after EGL context loss already discarded GPU caches). */
+    fun clear() {
+        bits.set(NONE)
+    }
+
+    val isPending: Boolean get() = bits.get() != NONE
+
+    private companion object {
+        const val NONE = 0
+        const val FLUSH_TEXTURES = 1 shl 0
+        const val FLUSH_GEOMETRY = 1 shl 1
+    }
+}
+
+/**
  * Weak, thread-safe holder for the currently active [WorldRenderEngine] so [app.linkpoint.viewer.ViewerHost]
  * can forward `trimMemory` signals without retaining destroyed engines or clobbering a newly
  * swapped backend during in-place engine transitions.
@@ -169,6 +225,16 @@ internal class ActiveRenderEngineRegistry {
     fun dispatchTrimMemory(tier: MemoryTrimTier): Boolean {
         val engine = current() ?: return false
         engine.trimMemory(tier)
+        return true
+    }
+
+    fun dispatchInvalidateGpuCaches(
+        flushTextures: Boolean = true,
+        flushGeometry: Boolean = true,
+    ): Boolean {
+        if (!flushTextures && !flushGeometry) return false
+        val engine = current() ?: return false
+        engine.invalidateGpuCaches(flushTextures = flushTextures, flushGeometry = flushGeometry)
         return true
     }
 }
@@ -294,6 +360,19 @@ internal class BoundedGpuGeometryCache<K, F>(
             }
         }
         return destroyed
+    }
+
+    /**
+     * Evict every cached entry into [pendingRetirement] and reset [totalEstimatedBytes].
+     * Callers must invoke [sweepPending] on the owning render/GL thread to destroy detached faces.
+     */
+    fun evictAll() {
+        if (lru.isEmpty()) return
+        for (entry in lru.values) {
+            pendingRetirement.addAll(entry.faces)
+        }
+        lru.clear()
+        totalEstimatedBytes = 0L
     }
 
     /** Destroy all unique cached and pending faces during renderer teardown. */

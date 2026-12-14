@@ -28,6 +28,7 @@ data class MemoryBudgetProfile(
     val maxHeapBytes: Long,
     val totalDeviceRamBytes: Long,
     val vramBudgetMb: Int,
+    val isLowRamDevice: Boolean = false,
     // JVM heap asset fetcher caches
     val textureDecodedCacheBytes: Long,
     val textureMipCacheBytes: Long,
@@ -99,11 +100,12 @@ data class MemoryBudgetProfile(
             vramBudgetMb: Int = DEFAULT_VRAM_BUDGET_MB,
         ): MemoryBudgetProfile {
             val maxHeap = Runtime.getRuntime().maxMemory()
-            val totalRam = queryTotalDeviceRamBytes(context)
+            val (totalRam, isLowRam) = queryDeviceMemory(context)
             return forDevice(
                 maxHeapBytes = maxHeap,
                 totalDeviceRamBytes = totalRam,
                 vramBudgetMb = vramBudgetMb,
+                isLowRamDevice = isLowRam,
             )
         }
 
@@ -111,10 +113,16 @@ data class MemoryBudgetProfile(
             maxHeapBytes: Long,
             totalDeviceRamBytes: Long = 0L,
             vramBudgetMb: Int = DEFAULT_VRAM_BUDGET_MB,
+            isLowRamDevice: Boolean = false,
         ): MemoryBudgetProfile {
             val safeHeapBytes = if (maxHeapBytes > 0L) maxHeapBytes else HIGH_END_HEAP_THRESHOLD_BYTES
             val clampedVramMb = vramBudgetMb.coerceIn(64, 1024)
-            val effVramMb = effectiveVramBudgetMb(clampedVramMb, safeHeapBytes).toLong()
+            val effVramMb = effectiveVramBudgetMb(
+                requestedMb = clampedVramMb,
+                maxHeapBytes = safeHeapBytes,
+                totalMemBytes = totalDeviceRamBytes,
+                isLowRamDevice = isLowRamDevice,
+            ).toLong()
 
             if (safeHeapBytes >= HIGH_END_HEAP_THRESHOLD_BYTES) {
                 val sharedTexBytes = (effVramMb / 2L).coerceIn(32L, 256L) * MIB
@@ -127,6 +135,7 @@ data class MemoryBudgetProfile(
                     maxHeapBytes = safeHeapBytes,
                     totalDeviceRamBytes = totalDeviceRamBytes.coerceAtLeast(0L),
                     vramBudgetMb = clampedVramMb,
+                    isLowRamDevice = isLowRamDevice,
                     textureDecodedCacheBytes = TextureFetcher.DEFAULT_MAX_DECODED_CACHE_BYTES,
                     textureMipCacheBytes = TextureFetcher.DEFAULT_MAX_MIP_CACHE_BYTES,
                     textureStagedRawBytes = TextureFetcher.DEFAULT_MAX_STAGED_RAW_BYTES,
@@ -230,6 +239,7 @@ data class MemoryBudgetProfile(
                 maxHeapBytes = safeHeapBytes,
                 totalDeviceRamBytes = totalDeviceRamBytes.coerceAtLeast(0L),
                 vramBudgetMb = clampedVramMb,
+                isLowRamDevice = isLowRamDevice,
                 textureDecodedCacheBytes = textureDecoded,
                 textureMipCacheBytes = textureMip,
                 textureStagedRawBytes = textureStagedRaw,
@@ -255,11 +265,11 @@ data class MemoryBudgetProfile(
             )
         }
 
-        private fun queryTotalDeviceRamBytes(context: Context): Long = runCatching {
-            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return@runCatching 0L
+        private fun queryDeviceMemory(context: Context): Pair<Long, Boolean> = runCatching {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return@runCatching (0L to false)
             val info = ActivityManager.MemoryInfo()
             am.getMemoryInfo(info)
-            info.totalMem.coerceAtLeast(0L)
-        }.getOrDefault(0L)
+            info.totalMem.coerceAtLeast(0L) to am.isLowRamDevice
+        }.getOrDefault(0L to false)
     }
 }
