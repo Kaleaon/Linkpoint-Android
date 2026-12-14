@@ -1,9 +1,12 @@
 package app.linkpoint.viewer.diagnostics
 
 import android.content.SharedPreferences
+import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.data.Prefs
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,6 +38,53 @@ class AutoBugReporterTest {
             assertFalse(
                 "Default AutoBugReporter must not carry a live ingest key during debug unit tests",
                 reporter.hasConfiguredAppKey,
+            )
+        } finally {
+            reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun startupFlushBlockingUploadsPersistedReportBeforeReturning() {
+        val reportsDir = Files.createTempDirectory("linkpoint-autobugreporter-flush-test").toFile()
+        try {
+            val prefs = Prefs(InMemorySharedPreferences()).apply {
+                bugUploadEndpoint = "https://example.invalid/report"
+            }
+            val first = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+            )
+            val captured = first.captureException(
+                throwable = IllegalStateException("startup boom"),
+                title = "ViewerHost init failed",
+                syncToDisk = true,
+            )
+            assertTrue("sync capture must persist a report", captured != null)
+
+            val uploads = AtomicInteger(0)
+            val second = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                appKey = "test-key",
+                reportUploader = { _, _, _ ->
+                    uploads.incrementAndGet()
+                    Thread.sleep(300)
+                    200
+                },
+            )
+            val startedMs = System.currentTimeMillis()
+            second.flushPendingReportsBlocking(timeoutMs = 5_000)
+            val elapsedMs = System.currentTimeMillis() - startedMs
+            assertTrue("flush must wait for the in-flight upload", elapsedMs >= 250)
+            assertEquals(1, uploads.get())
+            assertEquals(
+                BugReportStatus.SENT,
+                second.reports.value.first { it.id == captured?.id }.status,
             )
         } finally {
             reportsDir.deleteRecursively()

@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -33,6 +37,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,6 +71,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -73,6 +81,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -81,6 +90,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -107,6 +118,9 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
+import app.linkpoint.viewer.voice.ChatVoiceDictationController
+import app.linkpoint.viewer.voice.DictationState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -282,6 +296,20 @@ fun parseViewerSlashCommand(
         chatType = fallback.chatType,
         channel = fallback.channel,
     )
+}
+
+/**
+ * Merges [dictatedText] onto [baseText] while keeping any existing text or optional
+ * `/channel` (e.g. `/1`, `/-42`) or `/me` prefix intact.
+ */
+internal fun mergeDictatedText(
+    baseText: String,
+    dictatedText: String,
+): String {
+    val spoken = dictatedText.trim()
+    if (spoken.isEmpty()) return baseText
+    if (baseText.isBlank()) return spoken
+    return "${baseText.trimEnd()} $spoken"
 }
 
 /**
@@ -792,6 +820,8 @@ fun WorldChatBar(
     val lp = LocalLinkpoint.current
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val performHaptic = rememberHapticPerformer()
     val focusManager = LocalFocusManager.current
     val reducedMotion = rememberReducedMotionEnabled()
@@ -801,6 +831,26 @@ fun WorldChatBar(
     val connState by host.session.state.collectAsState()
     val chatScreenVisible by host.chatScreenVisible.collectAsState()
     val chatUnread by host.session.chatUnreadState.collectAsState()
+    val autoSendDictatedChat by host.autoSendDictatedChat.collectAsState()
+
+    val speechRecognitionAvailable = remember(context) {
+        AndroidSpeechRecognizerClient.isRecognitionAvailable(context)
+    }
+    val dictationController = remember(context, host.session.voice) {
+        ChatVoiceDictationController(
+            context = context,
+            voiceController = host.session.voice,
+        )
+    }
+    val dictationState by dictationController.state.collectAsState()
+
+    DisposableEffect(lifecycleOwner, dictationController) {
+        lifecycleOwner.lifecycle.addObserver(dictationController)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(dictationController)
+            dictationController.release()
+        }
+    }
 
     val localLines = remember(allChat, mutedIds) {
         allChat
@@ -821,6 +871,8 @@ fun WorldChatBar(
     }
     var inputFocused by remember { mutableStateOf(false) }
     var commandError by rememberSaveable { mutableStateOf<String?>(null) }
+    var dictationBaseText by rememberSaveable { mutableStateOf("") }
+    var lastHandledDictationSeq by remember(dictationController) { mutableLongStateOf(0L) }
 
     LaunchedEffect(text, inputFocused, connState) {
         val shouldType = connState == ConnectionState.CONNECTED &&
@@ -930,12 +982,15 @@ fun WorldChatBar(
     val scope = rememberCoroutineScope()
     val canSend = connState == ConnectionState.CONNECTED && text.isNotBlank()
 
-    fun sendCurrentMessage() {
+    fun sendCurrentMessage(overrideText: String = text) {
+        if (dictationState is DictationState.Listening) {
+            dictationController.cancel()
+        }
         if (connState != ConnectionState.CONNECTED) return
         host.session.setLocalChatTyping(false)
-        when (val result = dispatchChatOrSlashCommand(host, text, range, scope)) {
+        when (val result = dispatchChatOrSlashCommand(host, overrideText, range, scope)) {
             SlashCommandDispatchResult.Ignored -> {
-                commandError = validateSlashCommandError(text, range)
+                commandError = validateSlashCommandError(overrideText, range)
             }
 
             SlashCommandDispatchResult.ChatSent -> {
@@ -966,6 +1021,65 @@ fun WorldChatBar(
                     onMessageSent()
                 }
             }
+        }
+    }
+
+    val micPermissionDeniedMsg = stringResource(R.string.world_world_chat_bar_dictate_permission_denied)
+    fun startDictation() {
+        dictationBaseText = text
+        commandError = null
+        slashErrorAnnouncement = ""
+        performHaptic(HapticEffect.TOGGLE_ON)
+        dictationController.startListening()
+    }
+
+    val dictatePermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            startDictation()
+        } else {
+            performHaptic(HapticEffect.REJECT)
+            commandError = micPermissionDeniedMsg
+            slashErrorAnnouncement = micPermissionDeniedMsg
+        }
+    }
+
+    LaunchedEffect(dictationState) {
+        when (val ds = dictationState) {
+            is DictationState.Listening -> {
+                if (ds.partialText.isNotEmpty()) {
+                    text = mergeDictatedText(dictationBaseText, ds.partialText)
+                    commandError = null
+                }
+            }
+
+            is DictationState.Result -> {
+                if (ds.sequence != lastHandledDictationSeq) {
+                    lastHandledDictationSeq = ds.sequence
+                    val merged = mergeDictatedText(dictationBaseText, ds.finalText)
+                    text = merged
+                    commandError = null
+                    dictationController.acknowledgeOutcome()
+                    if (autoSendDictatedChat && connState == ConnectionState.CONNECTED && merged.isNotBlank()) {
+                        sendCurrentMessage(overrideText = merged)
+                    } else {
+                        performHaptic(HapticEffect.CONFIRM)
+                    }
+                }
+            }
+
+            is DictationState.Error -> {
+                if (ds.sequence != lastHandledDictationSeq) {
+                    lastHandledDictationSeq = ds.sequence
+                    performHaptic(HapticEffect.REJECT)
+                    commandError = ds.message
+                    slashErrorAnnouncement = ds.message
+                    dictationController.acknowledgeOutcome()
+                }
+            }
+
+            DictationState.Idle -> Unit
         }
     }
 
@@ -1042,6 +1156,43 @@ fun WorldChatBar(
                     host.handleViewerUri(uri, sourceLabel = sender)
                 },
             )
+        }
+
+        val listeningState = dictationState as? DictationState.Listening
+        if (listeningState != null) {
+            val listeningLabel = if (listeningState.voiceMicTemporarilyMuted) {
+                stringResource(R.string.world_world_chat_bar_dictate_listening_voice_muted)
+            } else {
+                stringResource(R.string.world_world_chat_bar_dictate_listening)
+            }
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = cs.primaryContainer,
+                contentColor = cs.onPrimaryContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("world_chat_dictate_status")
+                    .linkpointPoliteStatus(listeningLabel),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Mic,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = listeningLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
 
         commandError?.let { err ->
@@ -1297,6 +1448,9 @@ fun WorldChatBar(
                         BasicTextField(
                             value = text,
                             onValueChange = {
+                                if (dictationState is DictationState.Listening) {
+                                    dictationController.cancel()
+                                }
                                 text = it
                                 commandError = null
                             },
@@ -1334,6 +1488,49 @@ fun WorldChatBar(
                                     commandError?.let { error(it) }
                                 }
                                 .testTag("world_chat_input"),
+                        )
+                    }
+                }
+
+                // Push-to-dictate microphone button (hidden when SpeechRecognizer is unavailable)
+                if (speechRecognitionAvailable) {
+                    val isListening = dictationState is DictationState.Listening
+                    val dictateStateLabel = if (isListening) {
+                        stringResource(R.string.world_world_chat_bar_dictate_state_listening)
+                    } else {
+                        stringResource(R.string.world_world_chat_bar_dictate_state_idle)
+                    }
+                    IconButton(
+                        onClick = {
+                            if (isListening) {
+                                performHaptic(HapticEffect.TOGGLE_OFF)
+                                dictationController.stopListening()
+                            } else {
+                                val hasMic = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.RECORD_AUDIO,
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (hasMic) {
+                                    startDictation()
+                                } else {
+                                    dictatePermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics { stateDescription = dictateStateLabel }
+                            .testTag("world_chat_dictate"),
+                    ) {
+                        Icon(
+                            imageVector = if (isListening) Icons.Filled.Stop else Icons.Filled.Mic,
+                            contentDescription = if (isListening) {
+                                stringResource(R.string.world_world_chat_bar_dictate_stop)
+                            } else {
+                                stringResource(R.string.world_world_chat_bar_dictate_start)
+                            },
+                            tint = if (isListening) cs.error else cs.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }

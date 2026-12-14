@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -54,6 +57,102 @@ class AdaptiveSplitCockpitTest {
     }
 
     @Test
+    fun splitCockpitEligibilityAndWeightsFollowFoldableAndTabletBreakpoints() {
+        assertFalse(isSplitCockpitEligible(679.dp))
+        assertFalse(isSplitCockpitEligible(839.dp))
+        assertTrue(isSplitCockpitEligible(840.dp))
+        assertTrue(isSplitCockpitEligible(900.dp))
+        assertTrue(isSplitCockpitEligible(959.dp))
+        assertTrue(isSplitCockpitEligible(960.dp))
+        assertTrue(isSplitCockpitEligible(1280.dp))
+
+        assertEquals(0.60f to 0.40f, splitCockpitWeights(840.dp))
+        assertEquals(0.60f to 0.40f, splitCockpitWeights(900.dp))
+        assertEquals(0.60f to 0.40f, splitCockpitWeights(959.dp))
+        assertEquals(0.64f to 0.36f, splitCockpitWeights(960.dp))
+        assertEquals(0.64f to 0.36f, splitCockpitWeights(1280.dp))
+    }
+
+    @Test
+    fun splitCockpitPaneSubViewMappingCoversAllEightSubViewBackedPanes() {
+        assertEquals(ScreenSubViewRegistry.SCREEN_CHAT, SplitCockpitPane.CHAT.toSubViewScreenKey())
+        assertEquals(ScreenSubViewRegistry.SCREEN_PEOPLE, SplitCockpitPane.PEOPLE.toSubViewScreenKey())
+        assertEquals(
+            ScreenSubViewRegistry.SCREEN_RADAR,
+            SplitCockpitPane.PEOPLE.toSubViewScreenKey(PeopleHubTab.NEARBY.name),
+        )
+        assertEquals(
+            ScreenSubViewRegistry.SCREEN_GROUPS,
+            SplitCockpitPane.PEOPLE.toSubViewScreenKey(PeopleHubTab.GROUPS.name),
+        )
+        assertEquals(ScreenSubViewRegistry.SCREEN_INVENTORY, SplitCockpitPane.INVENTORY.toSubViewScreenKey())
+        assertEquals(ScreenSubViewRegistry.SCREEN_MAP, SplitCockpitPane.MAP.toSubViewScreenKey())
+        assertEquals(ScreenSubViewRegistry.SCREEN_SEARCH, SplitCockpitPane.SEARCH.toSubViewScreenKey())
+        assertEquals(ScreenSubViewRegistry.SCREEN_OUTFITS, SplitCockpitPane.OUTFITS.toSubViewScreenKey())
+        assertEquals(ScreenSubViewRegistry.SCREEN_OBJECTS, SplitCockpitPane.OBJECTS.toSubViewScreenKey())
+        assertEquals(ScreenSubViewRegistry.SCREEN_PARCEL, SplitCockpitPane.PARCEL.toSubViewScreenKey())
+        assertNull(SplitCockpitPane.VOICE.toSubViewScreenKey())
+        assertNull(SplitCockpitPane.SOUND.toSubViewScreenKey())
+    }
+
+    @Test
+    fun wideRailRoutingUpdatesDockedPaneInPlaceWhileWorldSplitCockpitIsOpen() {
+        val dockableCases = listOf(
+            NavDestination.CHAT to SplitCockpitPane.CHAT,
+            NavDestination.FRIENDS to SplitCockpitPane.PEOPLE,
+            NavDestination.INVENTORY to SplitCockpitPane.INVENTORY,
+            NavDestination.MAP to SplitCockpitPane.MAP,
+            NavDestination.OUTFITS to SplitCockpitPane.OUTFITS,
+            NavDestination.OBJECTS to SplitCockpitPane.OBJECTS,
+            NavDestination.PARCEL to SplitCockpitPane.PARCEL,
+        )
+        for ((dest, expectedPane) in dockableCases) {
+            val result = resolveShellDestinationSelection(
+                tapped = dest,
+                currentDestination = NavDestination.WORLD,
+                currentSplitPane = SplitCockpitPane.CHAT,
+                isSplitCockpitOpen = true,
+            )
+            assertEquals(NavDestination.WORLD, result.destination)
+            assertEquals(expectedPane, result.splitPaneTab)
+            assertEquals(dest, expectedPane.toDockedNavDestination())
+        }
+
+        // Non-dockable destinations still navigate full-screen even when split cockpit is open.
+        for (nonDockable in listOf(NavDestination.RADAR, NavDestination.TRANSACTIONS, NavDestination.MUTE_LIST, NavDestination.MORE)) {
+            val result = resolveShellDestinationSelection(
+                tapped = nonDockable,
+                currentDestination = NavDestination.WORLD,
+                currentSplitPane = SplitCockpitPane.CHAT,
+                isSplitCockpitOpen = true,
+            )
+            assertEquals(nonDockable, result.destination)
+            assertEquals(SplitCockpitPane.CHAT, result.splitPaneTab)
+        }
+
+        // When split cockpit is closed or not on WORLD, rail taps navigate normally.
+        val closedResult = resolveShellDestinationSelection(
+            tapped = NavDestination.OUTFITS,
+            currentDestination = NavDestination.WORLD,
+            currentSplitPane = SplitCockpitPane.CHAT,
+            isSplitCockpitOpen = false,
+        )
+        assertEquals(NavDestination.OUTFITS, closedResult.destination)
+        assertEquals(SplitCockpitPane.CHAT, closedResult.splitPaneTab)
+    }
+
+    @Test
+    fun cockpitOnlyToolsExposeSearchVoiceAndSound() {
+        assertEquals(
+            listOf(SplitCockpitPane.SEARCH, SplitCockpitPane.VOICE, SplitCockpitPane.SOUND),
+            COCKPIT_ONLY_TOOLS,
+        )
+        assertEquals("GRID_SEARCH", SplitCockpitPane.SEARCH.toMoreSubscreenKey())
+        assertEquals("SOUND", SplitCockpitPane.SOUND.toMoreSubscreenKey())
+        assertNull(SplitCockpitPane.VOICE.toMoreSubscreenKey())
+    }
+
+    @Test
     fun chatTriggerRoutingStaysDockedOnlyOnWorldTabWithLargeScreen() {
         assertTrue(shouldRouteChatTriggerToDockedCockpit(Tab.WORLD, splitCockpitAvailable = true))
         assertFalse(shouldRouteChatTriggerToDockedCockpit(Tab.WORLD, splitCockpitAvailable = false))
@@ -80,9 +179,18 @@ class AdaptiveSplitCockpitTest {
     }
 
     @Test
-    fun adaptiveSplitCockpitRendersAllCorePanesAndPreservesTabSemantics() {
+    fun adaptiveSplitCockpitRendersAllCorePanesWithThemedToolPanelAndSubViewBarHost() {
         val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt")
 
+        assertTrue(src.contains("ThemedToolPanel("))
+        assertTrue(src.contains("SubViewBarHost("))
+        assertTrue(src.contains("hideOnLcars = false"))
+        assertTrue(src.contains("split_cockpit_tools_menu_trigger"))
+        assertTrue(src.contains("split_cockpit_tools_menu"))
+        assertTrue(src.contains("split_cockpit_expand_fullscreen"))
+        assertTrue(src.contains("split_cockpit_collapse"))
+        assertTrue(src.contains("COCKPIT_ONLY_TOOLS"))
+        assertTrue(src.contains("split_pane_tab_\${pane.name.lowercase()}"))
         assertTrue(src.contains("SplitCockpitPane.CHAT -> ChatScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.PEOPLE -> PeopleHubScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.INVENTORY -> InventoryScreen(host)"))
@@ -93,11 +201,6 @@ class AdaptiveSplitCockpitTest {
         assertTrue(src.contains("SplitCockpitPane.OBJECTS -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }"))
         assertTrue(src.contains("SplitCockpitPane.PARCEL -> ParcelAdminScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.SOUND -> SoundScreen(host)"))
-        assertTrue(src.contains("LocalTabBadges.current"))
-        assertTrue(src.contains("pluralStringResource(R.plurals.shell_tab_unread_count"))
-        assertTrue(src.contains("split_pane_tab_badge_\${pane.name.lowercase()}"))
-        assertTrue(src.contains("role = Role.Tab"))
-        assertTrue(src.contains("split_pane_tab_\${pane.name.lowercase()}"))
     }
 
     @Test
@@ -118,11 +221,17 @@ class AdaptiveSplitCockpitTest {
         assertTrue(groupEffect.contains("SplitCockpitPane.CHAT"))
         assertTrue(groupEffect.contains("destination = nav.destination"))
 
-        val viewportBlock = rootSrc.substringAfter("val worldViewport = remember(host)").substringBefore("val activeContent = remember(host)")
+        val viewportBlock = rootSrc.substringAfter("val worldViewport =").substringBefore("val activeContent =")
         assertTrue(viewportBlock.contains("movableContentOf"))
         assertTrue(viewportBlock.contains("isSplitCockpitDocked = isSplitCockpitDocked"))
         assertTrue(viewportBlock.contains("onOpenDockedPane ="))
         assertTrue(viewportBlock.contains("splitPaneTab = pane"))
+
+        assertTrue(rootSrc.contains("internal fun SubViewBarHost("))
+        assertTrue(rootSrc.contains("isSplitCockpitEligible(currentWindowWidthDp)"))
+        assertTrue(rootSrc.contains("splitCockpitWeights(currentWindowWidthDp)"))
+        assertTrue(rootSrc.contains("resolveShellDestinationSelection("))
+        assertTrue(rootSrc.contains("dockedDestination ="))
     }
 
     @Test

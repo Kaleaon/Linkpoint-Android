@@ -92,6 +92,7 @@ class AppearanceBakingPipelineTest {
         val nowWearing = CopyOnWriteArrayList<List<Pair<UUID, Int>>>()
         val cachedTextureQueries = CopyOnWriteArrayList<Pair<Int, List<Pair<Int, UUID>>>>()
         val appearancePackets = CopyOnWriteArrayList<DecodedAgentSetAppearance>()
+        val activitySignal = TestSignal()
         val transferRequests = CopyOnWriteArrayList<Triple<UUID, UUID, Int>>()
         val imageRequests = CopyOnWriteArrayList<Pair<UUID, Int>>()
         val assetUploadRequests = CopyOnWriteArrayList<RecordedAssetUploadRequest>()
@@ -311,6 +312,7 @@ class AppearanceBakingPipelineTest {
                         )
                     }
                 }
+                activitySignal.signal()
             }
         }.apply {
             isDaemon = true
@@ -382,10 +384,29 @@ class AppearanceBakingPipelineTest {
         flow.value = cur.copy(items = cur.items + folderItems, loaded = cur.loaded + folderItems.keys)
     }
 
-    private suspend fun waitUntil(timeoutMs: Long = 3_000, predicate: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (!predicate() && System.currentTimeMillis() < deadline) {
-            delay(20)
+    private suspend fun awaitInitialWearablesSynced(sim: BakingFakeSim, session: ViewerSession) {
+        val _ = session.state.awaitState(what = "CONNECTED") { it == app.linkpoint.core.model.ConnectionState.CONNECTED }
+        sim.activitySignal.awaitCondition(what = "AgentWearablesRequest") {
+            Msg.AgentWearablesRequest in sim.receivedIds
+        }
+        sim.inject(
+            Outgoing(
+                Msg.ChatFromSimulator,
+                WireWriter()
+                    .str1("Sim")
+                    .uuid(UUID(0, 0))
+                    .uuid(UUID(0, 0))
+                    .u8(1)
+                    .u8(1)
+                    .u8(1)
+                    .vec3(0f, 0f, 0f)
+                    .str2("wearables-synced")
+                    .toByteArray(),
+                true,
+            ),
+        )
+        val _ = session.chat.awaitState(what = "wearables-synced barrier") {
+            it.any { c -> c.text == "wearables-synced" }
         }
     }
 
@@ -541,6 +562,7 @@ class AppearanceBakingPipelineTest {
         val ssaCap = "https://sim.ssa.test/cap/update-appearance"
         val fetchCap = "https://sim.ssa.test/cap/fetch-desc"
         val ssaCalls = CopyOnWriteArrayList<Int>()
+        val ssaSignal = TestSignal()
         val currentCofVer = AtomicInteger(10)
 
         val http = object : Http {
@@ -581,6 +603,7 @@ class AppearanceBakingPipelineTest {
                     val parsed = Llsd.parseXml(body).asLlsdMap()
                     val ver = (parsed?.get("cof_version") as? Number)?.toInt() ?: -1
                     ssaCalls += ver
+                    ssaSignal.signal()
                     val resp = Llsd.toXml(mapOf("success" to true, "cof_version" to ver))
                     HttpResponse(200, resp.toByteArray())
                 }
@@ -602,6 +625,7 @@ class AppearanceBakingPipelineTest {
                         "UpdateAvatarAppearance" to ssaCap,
                     ),
                 )
+                awaitInitialWearablesSynced(sim, session)
 
                 // Fetch COF -> updates InventoryFolder.version from 1 to 10
                 session.fetchInventoryFolder(cofId)
@@ -609,8 +633,8 @@ class AppearanceBakingPipelineTest {
 
                 // Wear a shirt -> AISv3 bumps COF version to 11 -> UpdateAvatarAppearance receives cof_version = 11
                 val shirt = InventoryItem(UUID.randomUUID(), rootId, "SSA Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
-                waitUntil { session.wearItem(shirt) }
-                waitUntil { ssaCalls.isNotEmpty() }
+                assertTrue(session.wearItem(shirt))
+                ssaSignal.awaitCondition(what = "SSA UpdateAvatarAppearance call with cof_version 11") { 11 in ssaCalls }
 
                 assertEquals(11, session.inventory.value.folders[cofId]?.version)
                 assertEquals(11, ssaCalls.last())
@@ -740,6 +764,7 @@ class AppearanceBakingPipelineTest {
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
+                awaitInitialWearablesSynced(sim, session)
                 injectCaps(
                     session,
                     mapOf(
@@ -752,10 +777,14 @@ class AppearanceBakingPipelineTest {
 
                 val skin = InventoryItem(UUID.randomUUID(), rootId, "Base Skin", 13, 18, "", skinAssetId, flags = WearableType.SKIN.code)
                 val shirt = InventoryItem(UUID.randomUUID(), rootId, "Red Legacy Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
-                waitUntil { session.wearItem(skin) }
+                val beforeWearCount = sim.appearancePackets.size
+                assertTrue(session.wearItem(skin))
                 assertTrue(session.wearItem(shirt))
 
-                waitUntil(timeoutMs = 5_000) { sim.appearancePackets.any { it.wearableData.isNotEmpty() } }
+                sim.activitySignal.awaitCondition(what = "baked AgentSetAppearance") {
+                    sim.appearancePackets.drop(beforeWearCount).any { it.wearableData.isNotEmpty() } &&
+                        uploadedPayloads.size >= 2
+                }
 
                 assertTrue("Legacy grid must send AgentCachedTexture", sim.cachedTextureQueries.isNotEmpty())
                 assertTrue("Client must NOT send server-only AgentWearablesUpdate", sim.wearablesUpdatesSentByClient.isEmpty())
@@ -788,7 +817,9 @@ class AppearanceBakingPipelineTest {
                 val priorUploadCount = uploadedPayloads.size
                 sim.inject(Messages.rebakeAvatarTextures(cachedHeadTexId))
 
-                waitUntil(timeoutMs = 5_000) { sim.appearancePackets.size > priorAppearanceCount }
+                sim.activitySignal.awaitCondition(what = "rebaked AgentSetAppearance") {
+                    sim.appearancePackets.size > priorAppearanceCount
+                }
                 assertTrue("RebakeAvatarTextures must trigger re-upload of requested baked texture", uploadedPayloads.size > priorUploadCount)
                 val rebakedTe = TextureEntry.parse(sim.appearancePackets.last().textureEntry)!!
                 val newHeadId = rebakedTe.face(AvatarTextureSlots.HEAD_BAKED).textureId
@@ -993,6 +1024,7 @@ class AppearanceBakingPipelineTest {
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
+                awaitInitialWearablesSynced(sim, session)
                 injectCaps(
                     session,
                     mapOf(
@@ -1013,15 +1045,14 @@ class AppearanceBakingPipelineTest {
                     InventoryItem(UUID.randomUUID(), rootId, "Hair Alpha", 5, 18, "", alphaAssetId, flags = WearableType.ALPHA.code),
                     InventoryItem(UUID.randomUUID(), rootId, "BoM Universal", 5, 18, "", universalAssetId, flags = WearableType.UNIVERSAL.code),
                 )
-                waitUntil { session.wearItem(wearItems.first()) }
-                for (item in wearItems.drop(1)) {
+                for (item in wearItems) {
                     assertTrue(session.wearItem(item))
                 }
 
                 // Wait for the final bake containing all wearables (including universal BoM LEFTARM & AUX2).
-                waitUntil(timeoutMs = 8_000) {
-                    val last = sim.appearancePackets.lastOrNull() ?: return@waitUntil false
-                    val te = TextureEntry.parse(last.textureEntry) ?: return@waitUntil false
+                sim.activitySignal.awaitCondition(what = "final BoM AgentSetAppearance") {
+                    val last = sim.appearancePackets.lastOrNull() ?: return@awaitCondition false
+                    val te = TextureEntry.parse(last.textureEntry) ?: return@awaitCondition false
                     val leftArmId = te.face(AvatarTextureSlots.LEFTARM_BAKED).textureId
                     val aux2Id = te.face(AvatarTextureSlots.AUX2_BAKED).textureId
                     uploadedById.containsKey(leftArmId) && uploadedById.containsKey(aux2Id)
@@ -1067,7 +1098,9 @@ class AppearanceBakingPipelineTest {
                 val priorAppearanceCount = sim.appearancePackets.size
                 sim.inject(Messages.rebakeAvatarTextures(oldLeftArmId))
 
-                waitUntil(timeoutMs = 5_000) { sim.appearancePackets.size > priorAppearanceCount }
+                sim.activitySignal.awaitCondition(what = "rebaked BoM LEFTARM AgentSetAppearance") {
+                    sim.appearancePackets.size > priorAppearanceCount
+                }
                 val rebakedTe = TextureEntry.parse(sim.appearancePackets.last().textureEntry)!!
                 val newLeftArmId = rebakedTe.face(AvatarTextureSlots.LEFTARM_BAKED).textureId
                 assertNotEquals("RebakeAvatarTextures must re-upload BoM LEFTARM channel", oldLeftArmId, newLeftArmId)
@@ -1151,6 +1184,7 @@ class AppearanceBakingPipelineTest {
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, secureSessionId = secureSessionId))
+                awaitInitialWearablesSynced(sim, session)
                 injectCaps(
                     session,
                     mapOf(
@@ -1169,12 +1203,18 @@ class AppearanceBakingPipelineTest {
 
                 val skin = InventoryItem(UUID.randomUUID(), rootId, "Base Skin", 13, 18, "", skinAssetId, flags = WearableType.SKIN.code)
                 val shirt = InventoryItem(UUID.randomUUID(), rootId, "Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
-                waitUntil { session.wearItem(skin) }
+                val beforeWearAppearanceCount = sim.appearancePackets.size
+                assertTrue(session.wearItem(skin))
                 assertTrue(session.wearItem(shirt))
 
-                waitUntil(timeoutMs = 5_000) {
-                    sim.cachedTextureQueries.isNotEmpty() &&
-                        session.appearanceSyncState.value is app.linkpoint.core.model.AppearanceSyncState.Failed
+                sim.activitySignal.awaitCondition(what = "AgentCachedTexture query") {
+                    sim.cachedTextureQueries.isNotEmpty()
+                }
+                val _ = session.appearanceSyncState.awaitState(what = "AppearanceSyncState.Failed") {
+                    it is app.linkpoint.core.model.AppearanceSyncState.Failed
+                }
+                sim.activitySignal.awaitCondition(what = "post-failure AgentSetAppearance") {
+                    sim.appearancePackets.size > beforeWearAppearanceCount
                 }
 
                 val syncState = session.appearanceSyncState.value
@@ -1324,10 +1364,12 @@ class AppearanceBakingPipelineTest {
                 setInventoryItems(session, mapOf(rootId to listOf(shirtItem), cofId to emptyList()))
 
                 // Wait for initial AgentWearablesRequest -> AgentWearablesUpdate handshake to settle before wearing shirt
-                waitUntil(timeoutMs = 5_000) { sim.appearancePackets.isNotEmpty() }
+                awaitInitialWearablesSynced(sim, session)
                 val initialPackets = sim.appearancePackets.size
                 assertTrue(session.wearItem(shirtItem))
-                waitUntil(timeoutMs = 5_000) { sim.appearancePackets.size > initialPackets }
+                sim.activitySignal.awaitCondition(what = "AgentSetAppearance after wearing shirt") {
+                    sim.appearancePackets.size > initialPackets
+                }
                 uploadedBakedIds.clear()
                 uploadedBakedPayloads.clear()
 
@@ -1364,7 +1406,9 @@ class AppearanceBakingPipelineTest {
                 assertEquals(uploadedShirtAssetId.get(), savedAsset)
 
                 assertTrue("Expected legacy bake upload for edited shirt", uploadedBakedIds.contains(freshUpperBakeId))
-                waitUntil(timeoutMs = 5_000) { sim.appearancePackets.size > beforeSavePackets }
+                sim.activitySignal.awaitCondition(what = "AgentSetAppearance after wearable save") {
+                    sim.appearancePackets.size > beforeSavePackets
+                }
                 assertTrue("Expected AgentSetAppearance packet after wearable save", sim.appearancePackets.size > beforeSavePackets)
                 val teAfterSave = TextureEntry.parse(sim.appearancePackets.last().textureEntry)!!
                 assertEquals(
@@ -1385,7 +1429,9 @@ class AppearanceBakingPipelineTest {
                 sendMethod.isAccessible = true
                 val beforeCount = sim.appearancePackets.size
                 sendMethod.invoke(session, null)
-                waitUntil { sim.appearancePackets.size > beforeCount }
+                sim.activitySignal.awaitCondition(what = "AgentSetAppearance after direct send") {
+                    sim.appearancePackets.size > beforeCount
+                }
                 val teAfterDirectSend = TextureEntry.parse(sim.appearancePackets.last().textureEntry)!!
                 assertEquals(
                     "sendAgentSetAppearance must overwrite stale non-unset UPPER_BAKED slot with newer lastBakedTextures UUID",
@@ -1654,13 +1700,16 @@ class AppearanceBakingPipelineTest {
                 )
                 try {
                     session.connect(loginResult(sim, rootId, cofId, secureSessionId = secureSessionId))
+                    awaitInitialWearablesSynced(sim, session)
                     // Intentionally omit ViewerAsset and GetTexture caps to force UDP fallbacks.
                     injectCaps(session, mapOf("UploadBakedTexture" to uploadBakedCap))
                     setInventoryItems(session, mapOf(cofId to emptyList()))
 
                     val shirt = InventoryItem(UUID.randomUUID(), rootId, "UDP Fallback Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
-                    waitUntil { session.wearItem(shirt) }
-                    waitUntil(timeoutMs = 5_000) { sim.appearancePackets.any { it.wearableData.isNotEmpty() } }
+                    assertTrue(session.wearItem(shirt))
+                    sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "AgentSetAppearance with wearables") {
+                        sim.appearancePackets.any { it.wearableData.isNotEmpty() }
+                    }
 
                     assertEquals("No HTTP GET calls should occur when ViewerAsset/GetTexture caps are absent", 0, httpGetCalls.get())
                     assertEquals("Expected 1 UDP TransferRequest for shirt wearable", 1, sim.transferRequests.size)
@@ -1678,7 +1727,9 @@ class AppearanceBakingPipelineTest {
                     // Trigger a forced rebake of UPPER: both wearable and texture must be served from assetDiskCache with zero new UDP fetches.
                     val priorAppearanceCount = sim.appearancePackets.size
                     session.syncAppearanceToGrid(forcedRebakeIndices = setOf(BakedTextureLayer.UPPER.bakeIndex))
-                    waitUntil(timeoutMs = 5_000) { sim.appearancePackets.size > priorAppearanceCount }
+                    sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "forced rebake AgentSetAppearance") {
+                        sim.appearancePackets.size > priorAppearanceCount
+                    }
 
                     assertEquals("Subsequent bake must reuse cached wearable from assetDiskCache", 1, sim.transferRequests.size)
                     assertEquals("Subsequent bake must reuse cached texture from assetDiskCache", 1, sim.imageRequests.size)
@@ -1762,6 +1813,7 @@ class AppearanceBakingPipelineTest {
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
+                awaitInitialWearablesSynced(sim, session)
                 injectCaps(
                     session,
                     mapOf(
@@ -1792,13 +1844,17 @@ class AppearanceBakingPipelineTest {
                     hoverHeight = Vec3.ZERO,
                 )
 
+                val priorAppearanceCount = sim.appearancePackets.size
                 val skin = InventoryItem(UUID.randomUUID(), rootId, "Missing Skin", 13, 18, "", skinAssetId, flags = WearableType.SKIN.code)
                 val shirt = InventoryItem(UUID.randomUUID(), rootId, "Broken Texture Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
-                waitUntil { session.wearItem(skin) }
+                assertTrue(session.wearItem(skin))
                 assertTrue(session.wearItem(shirt))
 
-                waitUntil(timeoutMs = 5_000) {
-                    session.appearanceSyncState.value is app.linkpoint.core.model.AppearanceSyncState.Failed
+                val _ = session.appearanceSyncState.awaitState(timeoutMs = 5_000, what = "Failed appearanceSyncState") {
+                    it is app.linkpoint.core.model.AppearanceSyncState.Failed
+                }
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "failed bake AgentSetAppearance") {
+                    sim.appearancePackets.size > priorAppearanceCount
                 }
 
                 val syncState = session.appearanceSyncState.value
@@ -1901,6 +1957,7 @@ class AppearanceBakingPipelineTest {
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
+                awaitInitialWearablesSynced(sim, session)
                 injectCaps(
                     session,
                     mapOf(
@@ -1913,12 +1970,12 @@ class AppearanceBakingPipelineTest {
 
                 val alphaItem = InventoryItem(UUID.randomUUID(), rootId, "Mesh Body Alpha", 5, 18, "", alphaAssetId, flags = WearableType.ALPHA.code)
                 val shirtItem = InventoryItem(UUID.randomUUID(), rootId, "Invisible Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
-                waitUntil { session.wearItem(alphaItem) }
+                assertTrue(session.wearItem(alphaItem))
                 assertTrue(session.wearItem(shirtItem))
 
-                waitUntil(timeoutMs = 5_000) {
-                    val last = sim.appearancePackets.lastOrNull() ?: return@waitUntil false
-                    val te = TextureEntry.parse(last.textureEntry) ?: return@waitUntil false
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "UPPER and LOWER baked appearance") {
+                    val last = sim.appearancePackets.lastOrNull() ?: return@awaitCondition false
+                    val te = TextureEntry.parse(last.textureEntry) ?: return@awaitCondition false
                     uploadedById.containsKey(te.face(AvatarTextureSlots.UPPER_BAKED).textureId) &&
                         uploadedById.containsKey(te.face(AvatarTextureSlots.LOWER_BAKED).textureId)
                 }
@@ -2088,6 +2145,7 @@ class AppearanceBakingPipelineTest {
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, secureSessionId = secureSessionId))
+                awaitInitialWearablesSynced(sim, session)
                 injectCaps(
                     session,
                     mapOf(
@@ -2100,8 +2158,10 @@ class AppearanceBakingPipelineTest {
                 setInventoryItems(session, mapOf(cofId to emptyList()))
 
                 val shirt = InventoryItem(UUID.randomUUID(), rootId, "Blue Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
-                waitUntil { session.wearItem(shirt) }
-                waitUntil(timeoutMs = 5_000) { sim.completedXferUploads.isNotEmpty() && sim.appearancePackets.any { it.wearableData.isNotEmpty() } }
+                assertTrue(session.wearItem(shirt))
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "UDP xfer upload and AgentSetAppearance") {
+                    sim.completedXferUploads.isNotEmpty() && sim.appearancePackets.any { it.wearableData.isNotEmpty() }
+                }
 
                 assertTrue("uploadLegacyBakedTexture must attempt UploadBakedTexture first", uploadBakedCapCalls.get() >= 1)
                 assertEquals("uploadLegacyBakedTexture must NEVER call NewFileAgentInventory", 0, newFileCapCalls.get())
@@ -2286,6 +2346,7 @@ class AppearanceBakingPipelineTest {
             )
             try {
                 session.connect(loginResult(sim, rootId, cofId))
+                awaitInitialWearablesSynced(sim, session)
                 injectCaps(
                     session,
                     mapOf(
@@ -2304,14 +2365,14 @@ class AppearanceBakingPipelineTest {
                     InventoryItem(UUID.randomUUID(), rootId, "Pants", 5, 18, "", pantsAssetId, flags = WearableType.PANTS.code),
                     InventoryItem(UUID.randomUUID(), rootId, "Skirt", 5, 18, "", skirtAssetId, flags = WearableType.SKIRT.code),
                 )
-                waitUntil { session.wearItem(wearItems.first()) }
+                assertTrue(session.wearItem(wearItems.first()))
                 for (item in wearItems.drop(1)) {
                     assertTrue(session.wearItem(item))
                 }
 
-                waitUntil(timeoutMs = 8_000) {
-                    val last = sim.appearancePackets.lastOrNull() ?: return@waitUntil false
-                    val te = TextureEntry.parse(last.textureEntry) ?: return@waitUntil false
+                sim.activitySignal.awaitCondition(timeoutMs = 8_000, what = "all 6 baked layers uploaded") {
+                    val last = sim.appearancePackets.lastOrNull() ?: return@awaitCondition false
+                    val te = TextureEntry.parse(last.textureEntry) ?: return@awaitCondition false
                     te.face(AvatarTextureSlots.SKIRT_BAKED).textureId != AvatarTextureSlots.IMG_INVISIBLE &&
                         uploadedCount.get() >= 6
                 }
@@ -2433,6 +2494,7 @@ class AppearanceBakingPipelineTest {
                 )
                 try {
                     session.connect(loginResult(sim, rootId, cofId))
+                    awaitInitialWearablesSynced(sim, session)
                     injectCaps(
                         session,
                         mapOf(
@@ -2445,10 +2507,10 @@ class AppearanceBakingPipelineTest {
 
                     val skin = InventoryItem(UUID.randomUUID(), rootId, "Cached Skin", 13, 18, "", skinAssetId, flags = WearableType.SKIN.code)
                     val shirt = InventoryItem(UUID.randomUUID(), rootId, "Cached Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
-                    waitUntil { session.wearItem(skin) }
+                    assertTrue(session.wearItem(skin))
                     assertTrue(session.wearItem(shirt))
 
-                    waitUntil(timeoutMs = 5_000) {
+                    sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "initial cached bake appearance") {
                         sim.appearancePackets.any { it.wearableData.isNotEmpty() } && uploadCount.get() >= 2
                     }
 
@@ -2468,7 +2530,9 @@ class AppearanceBakingPipelineTest {
                     val priorUploads = uploadCount.get()
 
                     sim.inject(Messages.rebakeAvatarTextures(upperBakedId))
-                    waitUntil(timeoutMs = 5_000) { sim.appearancePackets.size > priorAppearanceCount }
+                    sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "warm rebake AgentSetAppearance") {
+                        sim.appearancePackets.size > priorAppearanceCount
+                    }
 
                     assertTrue("Expected rebake to upload fresh baked textures", uploadCount.get() > priorUploads)
                     assertEquals("Warm rebake must issue zero wearable HTTP GETs", 0, wearableGetCount.get())
@@ -2604,7 +2668,9 @@ class AppearanceBakingPipelineTest {
                 setInventoryItems(session, mapOf(cofId to emptyList()))
 
                 // Wait for initial empty wearables handshake before wearing Shirt A.
-                waitUntil(timeoutMs = 5_000) { sim.appearancePackets.isNotEmpty() }
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "initial AgentSetAppearance") {
+                    sim.appearancePackets.isNotEmpty()
+                }
                 val baselinePackets = sim.appearancePackets.size
 
                 val shirtA = InventoryItem(UUID.randomUUID(), rootId, "Slow Shirt A", 5, 18, "", shirtAAssetId, flags = WearableType.SHIRT.code)
@@ -2615,7 +2681,9 @@ class AppearanceBakingPipelineTest {
                 // Supersede the in-flight Shirt A bake with Shirt B.
                 assertTrue(session.wearItem(shirtB, replace = true))
 
-                waitUntil(timeoutMs = 5_000) { sim.appearancePackets.size > baselinePackets }
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "superseded Shirt B AgentSetAppearance") {
+                    sim.appearancePackets.size > baselinePackets
+                }
                 // Give a brief window to ensure no stale Shirt A appearance packet arrives.
                 delay(150L)
 

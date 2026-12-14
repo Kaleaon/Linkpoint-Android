@@ -19,7 +19,6 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Checkroom
@@ -154,8 +153,8 @@ internal fun isLocalWornAttachment(
 /**
  * Compact contextual 3D object/avatar sheet shown when the resident taps a target in the 3D
  * viewport (or presses Interact via reticle / keyboard / gamepad). Shows object name, owner,
- * distance, and Touch, Sit/Stand, Buy, Details, Quick-Touch, Edit, and Block/Unblock actions,
- * adapting to all 8 Layout Packs.
+ * distance, and grouped Primary, Build & Inventory, and Danger & Moderation actions (or
+ * Interact and Moderation sections for avatars), adapting to all 8 Layout Packs.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -176,7 +175,6 @@ fun WorldActionSheet(
     val isSeated by session.isSeated.collectAsState()
     val propsMap by session.objectProperties.collectAsState()
     val knownNames by session.knownNames.collectAsState()
-    val quickTouch by host.quickTouchEnabled.collectAsState()
     val mutedIds by session.mutedIds.collectAsState()
     val overrides by host.avatarOverrides.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
@@ -258,6 +256,8 @@ fun WorldActionSheet(
     var showBuyConfirm by remember(hit) { mutableStateOf(false) }
     var showDeleteConfirm by remember(hit) { mutableStateOf(false) }
     var showPermanentDeleteDialog by remember(hit) { mutableStateOf(false) }
+    var showReturnConfirmDialog by remember(hit) { mutableStateOf(false) }
+    var pendingDerenderPermTarget by remember(hit) { mutableStateOf<Pair<UUID, AssetBlacklistType>?>(null) }
     var showEdit by remember(hit) { mutableStateOf(false) }
     var editName by remember(hit, props?.name) { mutableStateOf(props?.name?.ifBlank { displayName } ?: displayName) }
     var editDesc by remember(hit, props?.description) { mutableStateOf(props?.description.orEmpty()) }
@@ -314,6 +314,7 @@ fun WorldActionSheet(
             }
 
             if (hit.isAvatar) {
+                ThemedSectionTitle("Interact")
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -386,7 +387,15 @@ fun WorldActionSheet(
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_beacon"),
                     )
-                    if (targetId != null && targetId != session.selfId) {
+                }
+
+                if (targetId != null && targetId != session.selfId) {
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                    ThemedSectionTitle("Moderation")
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         val isMuted = targetId in mutedIds
                         ThemedHudChip(
                             label = if (isMuted) "Unblock" else "Block",
@@ -421,9 +430,7 @@ fun WorldActionSheet(
                             icon = Icons.Filled.VisibilityOff,
                             accent = cs.error,
                             onClick = {
-                                if (host.derenderPermanent(targetId, displayName, AssetBlacklistType.AVATAR)) {
-                                    onDismiss()
-                                }
+                                pendingDerenderPermTarget = targetId to AssetBlacklistType.AVATAR
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_derender_perm"),
                         )
@@ -526,6 +533,7 @@ fun WorldActionSheet(
                     }
                 }
 
+                ThemedSectionTitle("Primary")
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -623,19 +631,6 @@ fun WorldActionSheet(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_details"),
                     )
                     ThemedHudChip(
-                        label = if (quickTouch) "Quick-Touch: On" else "Quick-Touch",
-                        icon = Icons.Filled.Bolt,
-                        checked = quickTouch,
-                        accent = cs.tertiary,
-                        onClick = {
-                            val next = !quickTouch
-                            host.setQuickTouchEnabled(next)
-                            statusMsg =
-                                if (next) "Quick-Touch enabled (3D taps touch directly)" else "Quick-Touch disabled"
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_quick_touch"),
-                    )
-                    ThemedHudChip(
                         label = "Focus",
                         icon = Icons.Filled.CenterFocusStrong,
                         onClick = { onFocusCamera(hit.worldPoint) },
@@ -671,6 +666,16 @@ fun WorldActionSheet(
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
                         )
                     }
+                }
+
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedSectionTitle("Build & Inventory")
+                val attachRoot = session.scene.attachmentRoot(obj)
+                val selfAvatarLocalId = session.selfId?.let { session.scene.findByFullId(it)?.localId }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     ThemedHudChip(
                         label = "Edit",
                         icon = Icons.Filled.Edit,
@@ -695,8 +700,6 @@ fun WorldActionSheet(
                         onClick = { onOpenBuildStudio(hit, BuildStudioTab.CONTENTS) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_contents"),
                     )
-                    val attachRoot = session.scene.attachmentRoot(obj)
-                    val selfAvatarLocalId = session.selfId?.let { session.scene.findByFullId(it)?.localId }
                     if (isLocalWornAttachment(attachRoot, selfAvatarLocalId)) {
                         ThemedHudChip(
                             label = "Detach",
@@ -772,16 +775,24 @@ fun WorldActionSheet(
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take_copy"),
                     )
+                }
+
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                ThemedSectionTitle("Danger & Moderation")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     ThemedHudChip(
                         label = "Return",
                         icon = Icons.AutoMirrored.Filled.Undo,
+                        accent = cs.error,
                         onClick = {
-                            if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                    session.returnObject(obj.localId)
-                                }
-                            ) {
-                                statusMsg = "Return request sent"
-                            }
+                            showDetails = false
+                            showBuyConfirm = false
+                            showDeleteConfirm = false
+                            showEdit = false
+                            showReturnConfirmDialog = true
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_return"),
                     )
@@ -839,9 +850,7 @@ fun WorldActionSheet(
                                 icon = Icons.Filled.VisibilityOff,
                                 accent = cs.error,
                                 onClick = {
-                                    if (host.derenderPermanent(derenderTargetId, displayName, AssetBlacklistType.OBJECT)) {
-                                        onDismiss()
-                                    }
+                                    pendingDerenderPermTarget = derenderTargetId to AssetBlacklistType.OBJECT
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_derender_perm"),
                             )
@@ -1098,6 +1107,41 @@ fun WorldActionSheet(
             },
             onDismiss = { showPermanentDeleteDialog = false },
             confirmTestTag = "world_action_delete_confirm",
+        )
+    }
+
+    if (showReturnConfirmDialog && !hit.isAvatar) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_confirm_return_object_title),
+            message = stringResource(R.string.world_confirm_return_object_message, displayName),
+            confirmLabel = stringResource(R.string.world_confirm_return_action),
+            onConfirm = {
+                showReturnConfirmDialog = false
+                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                        session.returnObject(obj.localId)
+                    }
+                ) {
+                    statusMsg = "Return request sent"
+                }
+            },
+            onDismiss = { showReturnConfirmDialog = false },
+            confirmTestTag = "world_action_return_confirm",
+        )
+    }
+
+    pendingDerenderPermTarget?.let { (derenderId, blacklistType) ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_confirm_derender_perm_title),
+            message = stringResource(R.string.world_confirm_derender_perm_message, displayName),
+            confirmLabel = stringResource(R.string.world_confirm_derender_perm_action),
+            onConfirm = {
+                pendingDerenderPermTarget = null
+                if (host.derenderPermanent(derenderId, displayName, blacklistType)) {
+                    onDismiss()
+                }
+            },
+            onDismiss = { pendingDerenderPermTarget = null },
+            confirmTestTag = "world_action_derender_perm_confirm",
         )
     }
 

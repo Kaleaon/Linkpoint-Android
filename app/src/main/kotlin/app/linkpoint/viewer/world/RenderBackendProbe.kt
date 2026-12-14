@@ -218,7 +218,18 @@ object RenderBackendProbe {
         glesMinor: Int,
         filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.DEFAULT,
         vulkanCapability: VulkanCapabilityInfo = VulkanCapabilityInfo(),
+        filamentInitError: Throwable? = FilamentRuntimeState.initError,
     ): RenderBackendStatus {
+        if (requested == RenderEngineBackend.FILAMENT && filamentInitError != null) {
+            return buildInitFailureFallback(
+                requested = requested,
+                glesMajor = glesMajor,
+                glesMinor = glesMinor,
+                error = filamentInitError,
+                filamentApiPreference = filamentApiPreference,
+                vulkanCapability = vulkanCapability,
+            )
+        }
         if (requested == RenderEngineBackend.FILAMENT && glesMajor in 1 until FILAMENT_MIN_GLES_MAJOR) {
             return RenderBackendStatus(
                 requestedBackend = requested,

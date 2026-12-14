@@ -153,13 +153,14 @@ class SpotProjectorMaterialTest {
     }
 
     @Test fun diffuseSampleDecodedAndEdgeFaded() {
-        // getTexture2DLodDiffuse (:384-413): fetch at the ramped lod, decoded
-        // sRGB→linear in-shader like every other PBR texture in this file.
+        // getTexture2DLodDiffuse (:384-413): fetch at the ramped lod; uProjMap
+        // is uploaded as hardware sRGB so the sampler decodes sRGB→linear without
+        // a second software srgbToLinear call.
         assertTrue(
             "diffuse fetch at the ramped lod",
             term.contains("vec4 projPlcol = textureLod(materialParams_uProjMap, projTc, projLod);"),
         )
-        assertTrue("diffuse decoded", term.contains("projPlcol.rgb = srgbToLinear(projPlcol.rgb);"))
+        assertTrue("no double software decode on diffuse", !term.contains("srgbToLinear(projPlcol.rgb)"))
         assertTrue(
             "edge det",
             term.contains("float projDet = materialParams.uProjLod > 0.0 ? min(projLod / (materialParams.uProjLod * 0.5), 1.0) : 1.0;"),
@@ -217,7 +218,7 @@ class SpotProjectorMaterialTest {
             "ambiance sampled at full lod",
             term.contains("vec4 projAmbTex = textureLod(materialParams_uProjMap, projTc, materialParams.uProjLod);"),
         )
-        assertTrue("ambiance decoded", term.contains("projAmbTex.rgb = srgbToLinear(projAmbTex.rgb);"))
+        assertTrue("no double software decode on ambiance", !term.contains("srgbToLinear(projAmbTex.rgb)"))
         assertTrue(
             "radial falloff",
             term.contains("float projRadial = clamp((0.25 - dot(projAmbOff, projAmbOff)) / 0.25, 0.0, 1.0);"),

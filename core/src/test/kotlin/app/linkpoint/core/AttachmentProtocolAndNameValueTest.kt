@@ -314,7 +314,9 @@ class AttachmentProtocolAndNameValueTest {
                 // Explicit add = false clears 0x80 (replace mode)
                 assertTrue(session.attachInventoryItem(hud2, attachmentPt = AttachmentPoint.HUD_TOP_RIGHT, add = false))
 
-                waitUntil { sim.singleRezzed.size >= 2 && sim.linkedItems.size >= 2 }
+                sim.activitySignal.awaitCondition(what = "2 single rezzed and 2 COF links") {
+                    sim.singleRezzed.size >= 2 && sim.linkedItems.size >= 2
+                }
 
                 assertEquals(hud1.id to (AttachmentPoint.HUD_TOP_RIGHT or 0x80), sim.singleRezzed[0])
                 assertEquals(hud2.id to AttachmentPoint.HUD_TOP_RIGHT, sim.singleRezzed[1])
@@ -345,7 +347,9 @@ class AttachmentProtocolAndNameValueTest {
 
                 val count = session.wearFolderOutfitItems(folderId)
                 assertEquals(3, count)
-                waitUntil { sim.multiRezzedBatches.isNotEmpty() }
+                sim.activitySignal.awaitCondition(what = "multi-rez batch") {
+                    sim.multiRezzedBatches.isNotEmpty()
+                }
 
                 assertTrue("Folder wear must batch via RezMultipleAttachmentsFromInv, not single", sim.singleRezzed.isEmpty())
                 assertEquals(1, sim.multiRezzedBatches.size)
@@ -408,7 +412,9 @@ class AttachmentProtocolAndNameValueTest {
 
                 // Attach a rezzed world object -> sends ObjectAttach (Low 112) with 0x80
                 assertTrue(session.attachWorldObject(localId = 9001L, attachmentPt = 5, add = true, rotation = Quat.IDENTITY))
-                waitUntil { sim.objectAttaches.isNotEmpty() }
+                sim.activitySignal.awaitCondition(what = "ObjectAttach") {
+                    sim.objectAttaches.isNotEmpty()
+                }
                 assertEquals(Pair(5 or 0x80, listOf(9001L)), sim.objectAttaches[0])
 
                 // Enable RLVa @detach:chest=n -> blocks detaching the Chest attachment
@@ -422,7 +428,9 @@ class AttachmentProtocolAndNameValueTest {
                 // Lift RLVa lock -> detaching child prim resolves to root localId (200L) and removes COF link
                 session.rlva.processCommand(collar, "Collar", "@clear")
                 assertTrue(session.detachSceneObject(attachChildLocalId))
-                waitUntil { sim.objectDetaches.isNotEmpty() && sim.removedItems.isNotEmpty() }
+                sim.activitySignal.awaitCondition(what = "ObjectDetach and RemoveInventoryItem") {
+                    sim.objectDetaches.isNotEmpty() && sim.removedItems.isNotEmpty()
+                }
                 assertEquals(listOf(attachRootLocalId), sim.objectDetaches[0])
                 assertTrue(cofLinkId in sim.removedItems)
             } finally {
@@ -471,7 +479,7 @@ class AttachmentProtocolAndNameValueTest {
                     ),
                 )
                 assertTrue(session.attachInventoryItemResult(hudItem, attachmentPt = AttachmentPoint.HUD_TOP_RIGHT, add = true).isSuccess)
-                waitUntil { sim.singleRezzed.size == 1 }
+                sim.activitySignal.awaitCondition(what = "1 single rezzed") { sim.singleRezzed.size == 1 }
                 assertTrue(hudItemId in session.wornAttachmentIds.value)
                 assertEquals("hud top right", session.resolveAttachmentPointName(hudItemId))
 
@@ -494,7 +502,9 @@ class AttachmentProtocolAndNameValueTest {
                 assertFalse(session.rlva.canFly())
 
                 assertTrue(session.detachWornObject(hudLocalId, "Top Right"))
-                waitUntil { sim.objectDetaches.isNotEmpty() && hudCofLinkId in sim.removedItems }
+                sim.activitySignal.awaitCondition(what = "ObjectDetach and HUD COF removal") {
+                    sim.objectDetaches.isNotEmpty() && hudCofLinkId in sim.removedItems
+                }
                 assertEquals(listOf(hudLocalId), sim.objectDetaches[0])
                 assertFalse("HUD must be removed from wornAttachmentIds", hudItemId in session.wornAttachmentIds.value)
                 assertTrue("HUD RLVa lock must be released on detach", session.rlva.canFly())
@@ -502,7 +512,9 @@ class AttachmentProtocolAndNameValueTest {
                 // Subsequent simulator KillObject must clear scene object without duplicate COF deletion.
                 val killBody = WireWriter().u8(1).u32(hudLocalId).toByteArray()
                 sim.inject(Outgoing(Msg.KillObject, killBody, true))
-                waitUntil { session.scene.get(hudLocalId) == null }
+                session.scene.awaitSceneValue(what = "HUD killed") {
+                    if (it.get(hudLocalId) == null) Unit else null
+                }
                 assertNull("Fallback attachment point must be cleared", session.resolveAttachmentPointName(hudItemId))
                 assertEquals(
                     "Optimistic detach + simulator KillObject must not double-delete COF link",
@@ -580,7 +592,7 @@ class AttachmentProtocolAndNameValueTest {
                 session.rlva.processCommand(collar, "Collar", "@clear")
 
                 assertTrue(session.attachInventoryItemResult(newExplicit, attachmentPt = 1, add = false).isSuccess)
-                waitUntil {
+                sim.activitySignal.awaitCondition(what = "explicit replace COF update") {
                     oldExplicitLinkId in sim.removedItems &&
                         sim.linkedItems.any { it.first == cofId && it.second == newExplicitId }
                 }
@@ -589,14 +601,18 @@ class AttachmentProtocolAndNameValueTest {
 
                 // Simulator KillObject for oldExplicit must not double-delete oldExplicitLinkId.
                 sim.inject(Outgoing(Msg.KillObject, WireWriter().u8(1).u32(oldExplicitLocalId).toByteArray(), true))
-                waitUntil { session.scene.get(oldExplicitLocalId) == null }
+                session.scene.awaitSceneValue(what = "oldExplicit killed") {
+                    if (it.get(oldExplicitLocalId) == null) Unit else null
+                }
                 assertNull(session.resolveAttachmentPointName(oldExplicitId))
                 assertEquals(1, sim.removedItems.count { it == oldExplicitLinkId })
 
                 // 2) Default-point replace (attachmentPt = 0, add = false):
                 // Simulator kills oldDefault on Skull (2) and sends ObjectUpdate for newDefault on Skull (2).
                 assertTrue(session.attachInventoryItemResult(newDefault, attachmentPt = 0, add = false).isSuccess)
-                waitUntil { sim.linkedItems.any { it.first == cofId && it.second == newDefaultId } }
+                sim.activitySignal.awaitCondition(what = "newDefault COF link") {
+                    sim.linkedItems.any { it.first == cofId && it.second == newDefaultId }
+                }
                 sim.inject(Outgoing(Msg.KillObject, WireWriter().u8(1).u32(oldDefaultLocalId).toByteArray(), true))
                 sim.inject(
                     Outgoing(
@@ -611,9 +627,11 @@ class AttachmentProtocolAndNameValueTest {
                         true,
                     ),
                 )
-                waitUntil {
-                    oldDefaultLinkId in sim.removedItems &&
-                        session.resolveAttachmentPointName(newDefaultId) == "skull"
+                sim.activitySignal.awaitCondition(what = "oldDefault COF removal") {
+                    oldDefaultLinkId in sim.removedItems
+                }
+                session.scene.awaitSceneValue(what = "newDefault on skull") {
+                    if (session.resolveAttachmentPointName(newDefaultId) == "skull") Unit else null
                 }
                 assertFalse(oldDefaultId in session.wornAttachmentIds.value)
                 assertNull(session.resolveAttachmentPointName(oldDefaultId))
@@ -653,7 +671,7 @@ class AttachmentProtocolAndNameValueTest {
                 session.scene.putForTest(SimObject(localId = worldObjLocalId, fullId = worldObjFullId, parentId = 0L))
 
                 assertTrue(session.attachWorldObject(localId = worldObjLocalId, attachmentPt = 6, add = true))
-                waitUntil { sim.objectAttaches.isNotEmpty() }
+                sim.activitySignal.awaitCondition(what = "ObjectAttach") { sim.objectAttaches.isNotEmpty() }
 
                 // Attachment update for ANOTHER avatar must be ignored.
                 sim.inject(
@@ -683,9 +701,11 @@ class AttachmentProtocolAndNameValueTest {
                         true,
                     ),
                 )
-                waitUntil {
-                    worldAttachItemId in session.wornAttachmentIds.value &&
-                        sim.linkedItems.any { it.first == cofId && it.second == worldAttachItemId }
+                val _ = session.wornAttachmentIds.awaitState(what = "worldAttachItemId worn") {
+                    worldAttachItemId in it
+                }
+                sim.activitySignal.awaitCondition(what = "worldAttachItemId COF link") {
+                    sim.linkedItems.any { it.first == cofId && it.second == worldAttachItemId }
                 }
                 assertEquals("right hand", session.resolveAttachmentPointName(worldAttachItemId))
                 assertFalse("Other avatar's attachment must not enter wornAttachmentIds", otherAvatarAttachItemId in session.wornAttachmentIds.value)
@@ -767,7 +787,9 @@ class AttachmentProtocolAndNameValueTest {
                 // Also test fallback entry cleanup by attaching first or waiting for ObjectUpdate to record it.
                 // Since ObjectUpdate replaced the same localId/point/attachItemId, ensure wornAttachmentIds is seeded directly too:
                 assertTrue(session.attachInventoryItemResult(scriptedItem, attachmentPt = 39, add = true).isSuccess)
-                waitUntil { scriptedItemId in session.wornAttachmentIds.value }
+                val _ = session.wornAttachmentIds.awaitState(what = "scriptedItemId worn") {
+                    scriptedItemId in it
+                }
 
                 session.setRlvaEnabled(true)
                 session.rlva.processCommand(scriptedFullId, "Self-Detaching Collar", "@fly=n")
@@ -775,14 +797,18 @@ class AttachmentProtocolAndNameValueTest {
 
                 // KillObject for other avatar's attachment must NOT touch our COF.
                 sim.inject(Outgoing(Msg.KillObject, WireWriter().u8(1).u32(otherAttachLocalId).toByteArray(), true))
-                waitUntil { session.scene.get(otherAttachLocalId) == null }
+                session.scene.awaitSceneValue(what = "otherAttachLocalId killed") {
+                    if (it.get(otherAttachLocalId) == null) Unit else null
+                }
                 assertFalse(otherLink.id in sim.removedItems)
 
                 // KillObject for our own worn attachment clears wornAttachmentIds, fallbackPointIds, RLVa, and COF.
                 sim.inject(Outgoing(Msg.KillObject, WireWriter().u8(1).u32(scriptedLocalId).toByteArray(), true))
-                waitUntil {
-                    scriptedLinkId in sim.removedItems &&
-                        scriptedItemId !in session.wornAttachmentIds.value
+                sim.activitySignal.awaitCondition(what = "scriptedLinkId COF removal") {
+                    scriptedLinkId in sim.removedItems
+                }
+                val _ = session.wornAttachmentIds.awaitState(what = "scriptedItemId unworn") {
+                    scriptedItemId !in it
                 }
                 assertNull("Fallback point must be cleared on KillObject", session.resolveAttachmentPointName(scriptedItemId))
                 assertTrue("RLVa restriction from killed attachment must be released", session.rlva.canFly())
@@ -830,7 +856,9 @@ class AttachmentProtocolAndNameValueTest {
 
                 // KillObject during active teleport must NOT delete COF link.
                 sim.inject(Outgoing(Msg.KillObject, WireWriter().u8(1).u32(attachLocalId).toByteArray(), true))
-                waitUntil { session.scene.get(attachLocalId) == null }
+                session.scene.awaitSceneValue(what = "attachLocalId killed") {
+                    if (it.get(attachLocalId) == null) Unit else null
+                }
                 delay(150)
                 assertTrue("KillObject during teleport must not delete COF links", sim.removedItems.isEmpty())
                 assertTrue(session.inventory.value.items[cofId].orEmpty().any { it.id == cofLinkId })
@@ -959,6 +987,7 @@ class AttachmentProtocolAndNameValueTest {
         val objectDetaches = CopyOnWriteArrayList<List<Long>>()
         val linkedItems = CopyOnWriteArrayList<Triple<UUID, UUID, Int>>()
         val removedItems = CopyOnWriteArrayList<UUID>()
+        val activitySignal = TestSignal()
 
         @Volatile var running = true
         private var seq = 0
@@ -1123,6 +1152,7 @@ class AttachmentProtocolAndNameValueTest {
                         )
                     }
                 }
+                activitySignal.signal()
             }
         }.apply {
             isDaemon = true
@@ -1191,14 +1221,5 @@ class AttachmentProtocolAndNameValueTest {
             items = cur.items + items,
             loaded = cur.loaded + items.keys,
         )
-    }
-
-    private suspend fun waitUntil(timeoutMs: Long = 3_000, predicate: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (predicate()) return
-            delay(15)
-        }
-        assertTrue("Timed out waiting for condition", predicate())
     }
 }

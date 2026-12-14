@@ -6,8 +6,12 @@ import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.OutfitLinkDiff
+import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import app.linkpoint.core.model.computeOutfitLinkDiff as coreComputeOutfitLinkDiff
 
@@ -109,8 +113,6 @@ data class InventoryActionCapabilities(
     val canRename: Boolean,
     val canMove: Boolean,
     val canCopy: Boolean,
-    val canGive: Boolean,
-    val isNoCopy: Boolean,
     val canCreateLink: Boolean,
     val canRestoreFromTrash: Boolean,
     val canMoveToTrash: Boolean,
@@ -157,7 +159,7 @@ data class InventorySelectionState(
 
     fun selectAll(visibleIds: Collection<UUID>): InventorySelectionState = copy(
         isMultiSelectMode = true,
-        selectedIds = selectedIds + visibleIds,
+        selectedIds = visibleIds.toSet(),
     )
 
     fun clearSelection(): InventorySelectionState = copy(
@@ -177,6 +179,8 @@ data class InventoryBulkCapabilities(
     val selectedCount: Int = 0,
     val canMove: Boolean = false,
     val canMoveToTrash: Boolean = false,
+    val canRestoreFromTrash: Boolean = false,
+    val canDeletePermanently: Boolean = false,
     val canWearOrAdd: Boolean = false,
     val canDetach: Boolean = false,
     val canShare: Boolean = false,
@@ -184,7 +188,13 @@ data class InventoryBulkCapabilities(
     val hasProtectedSelection: Boolean = false,
 ) {
     val hasAnyAction: Boolean
-        get() = canMove || canMoveToTrash || canWearOrAdd || canDetach || canShare
+        get() = canMove ||
+            canMoveToTrash ||
+            canRestoreFromTrash ||
+            canDeletePermanently ||
+            canWearOrAdd ||
+            canDetach ||
+            canShare
 }
 
 /**
@@ -312,6 +322,24 @@ object InventoryActionLogic {
         is OutfitActionResult.Failed -> result.reason.ifBlank { "Outfit action failed." }
     }
 
+    /** Formats a typed [SaveOutfitResult] into a clear user-facing status message. */
+    fun formatSaveOutfitResult(result: SaveOutfitResult): String = when (result) {
+        is SaveOutfitResult.Success -> {
+            val count = result.linkedItemCount
+            val itemWord = if (count == 1) "item" else "items"
+            "Saved outfit \"${result.outfitName}\" ($count $itemWord)"
+        }
+
+        is SaveOutfitResult.PartialFailure -> {
+            val detail = result.reason?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+            "Warning: saved \"${result.outfitName}\" with ${result.linkedItemCount} linked and ${result.failedItemCount} failed; active outfit unchanged$detail"
+        }
+
+        is SaveOutfitResult.Failed -> result.reason.ifBlank { "Could not save outfit." }
+
+        SaveOutfitResult.NotConnected -> "Not connected to Second Life. Connect first to save an outfit."
+    }
+
     /**
      * Compact relative age label for a positive Unix-epoch [creationDateSec] (e.g. `"2h ago"`),
      * or `null` when unknown (`<= 0`).
@@ -408,6 +436,91 @@ object InventoryActionLogic {
         return emptyList()
     }
 
+    private val CASE_INSENSITIVE_FOLDER_NAME_COMPARATOR: Comparator<InventoryFolder> =
+        Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name) }
+
+    private val CASE_INSENSITIVE_ITEM_NAME_COMPARATOR: Comparator<InventoryItem> =
+        Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name) }
+
+    private val NEWEST_FIRST_ITEM_COMPARATOR: Comparator<InventoryItem> =
+        Comparator { a, b ->
+            val byDate = b.creationDate.compareTo(a.creationDate)
+            if (byDate != 0) byDate else String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name)
+        }
+
+    /** True when the UI is in direct-folder browse mode (ALL tab, blank query, and no active filters). */
+    fun isBrowseMode(
+        query: String,
+        filter: InventoryFilterState,
+        selectedAssetTypes: Set<Int> = emptySet(),
+    ): Boolean = filter.tab == InventoryTab.ALL &&
+        query.isBlank() &&
+        !filter.hasActiveItemFilter &&
+        selectedAssetTypes.isEmpty()
+
+    /**
+     * Returns direct child folders of [folderId] sorted case-insensitively without triggering a
+     * full-tree `childrenByParent` index rebuild on [state].
+     */
+    fun directChildren(state: InventoryState, folderId: UUID): List<InventoryFolder> {
+        val result = ArrayList<InventoryFolder>()
+        for (folder in state.folders.values) {
+            if (folder.parentId == folderId) {
+                result.add(folder)
+            }
+        }
+        if (result.size > 1) {
+            result.sortWith(CASE_INSENSITIVE_FOLDER_NAME_COMPARATOR)
+        }
+        return result
+    }
+
+    /** Sorts [items] using zero-allocation case-insensitive comparison. */
+    fun sortItemsByOrder(
+        items: List<InventoryItem>,
+        sortOrder: InventorySortOrder,
+    ): List<InventoryItem> = when (sortOrder) {
+        InventorySortOrder.NAME_ASC -> items.sortedWith(CASE_INSENSITIVE_ITEM_NAME_COMPARATOR)
+        InventorySortOrder.NEWEST_FIRST -> items.sortedWith(NEWEST_FIRST_ITEM_COMPARATOR)
+    }
+
+    /** Coalescing delay for off-main-thread inventory queries during typing or background crawling. */
+    fun queryCoalescingDelayMs(
+        queryChanged: Boolean,
+        isCrawling: Boolean,
+        hasPreviousResult: Boolean,
+    ): Long = when {
+        queryChanged && hasPreviousResult -> 75L
+        isCrawling && hasPreviousResult -> 100L
+        else -> 0L
+    }
+
+    /** Runs [resolveVisibleEntries] off the main thread on [dispatcher] (defaults to [Dispatchers.Default]). */
+    suspend fun resolveVisibleEntriesOffMainThread(
+        state: InventoryState,
+        currentFolderId: UUID,
+        query: String,
+        filter: InventoryFilterState,
+        wornWearables: Map<WearableType, List<WornWearable>> = emptyMap(),
+        wornAttachmentIds: Set<UUID> = emptySet(),
+        selectedAssetTypes: Set<Int> = emptySet(),
+        minCreationDateSec: Int = 0,
+        sortOrder: InventorySortOrder? = null,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    ): InventoryVisibleEntries = withContext(dispatcher) {
+        resolveVisibleEntries(
+            state = state,
+            currentFolderId = currentFolderId,
+            query = query,
+            filter = filter,
+            wornWearables = wornWearables,
+            wornAttachmentIds = wornAttachmentIds,
+            selectedAssetTypes = selectedAssetTypes,
+            minCreationDateSec = minCreationDateSec,
+            sortOrder = sortOrder,
+        )
+    }
+
     /**
      * Resolves the target system folder UUID to eagerly fetch for [tab] (`INBOX` -> Received Items,
      * `WORN` -> Current Outfit), or `null` for tabs without a dedicated eager-load folder.
@@ -427,30 +540,46 @@ object InventoryActionLogic {
         item: InventoryItem,
         query: String,
         filter: InventoryFilterState,
+    ): Boolean = matchesFilters(state, item, query, filter, emptySet())
+
+    /**
+     * Returns true when [item] matches [query], [filter], and optional [selectedAssetTypes],
+     * resolving `AT_LINK` targets at most once per item.
+     */
+    fun matchesFilters(
+        state: InventoryState,
+        item: InventoryItem,
+        query: String,
+        filter: InventoryFilterState,
+        selectedAssetTypes: Set<Int>,
     ): Boolean {
         val resolved = state.resolveItem(item)
         val trimmed = query.trim()
         if (trimmed.isNotEmpty()) {
             val hitName =
                 item.name.contains(trimmed, ignoreCase = true) ||
-                    resolved.name.contains(trimmed, ignoreCase = true)
+                    (resolved !== item && resolved.name.contains(trimmed, ignoreCase = true))
             val hitDesc =
                 item.description.contains(trimmed, ignoreCase = true) ||
-                    resolved.description.contains(trimmed, ignoreCase = true)
+                    (resolved !== item && resolved.description.contains(trimmed, ignoreCase = true))
             if (!hitName && !hitDesc) return false
         }
-        val effType = state.effectiveAssetType(item)
-        val typeMatches =
-            when (filter.assetFilter) {
-                InventoryAssetFilter.ALL -> true
-                InventoryAssetFilter.CLOTHING -> effType == ASSET_CLOTHING || effType == ASSET_BODY_PART
-                InventoryAssetFilter.OBJECTS -> effType == ASSET_OBJECT || effType == ASSET_MESH
-                InventoryAssetFilter.LANDMARKS -> effType == ASSET_LANDMARK
-                InventoryAssetFilter.NOTECARDS -> effType == ASSET_NOTECARD
-                InventoryAssetFilter.TEXTURES -> effType == ASSET_TEXTURE
-                InventoryAssetFilter.ANIMATIONS -> effType == ASSET_ANIMATION || effType == ASSET_GESTURE
-            }
-        if (!typeMatches) return false
+        val needsAssetType = filter.assetFilter != InventoryAssetFilter.ALL || selectedAssetTypes.isNotEmpty()
+        if (needsAssetType) {
+            val effType = state.effectiveAssetTypeForResolved(resolved)
+            val typeMatches =
+                when (filter.assetFilter) {
+                    InventoryAssetFilter.ALL -> true
+                    InventoryAssetFilter.CLOTHING -> effType == ASSET_CLOTHING || effType == ASSET_BODY_PART
+                    InventoryAssetFilter.OBJECTS -> effType == ASSET_OBJECT || effType == ASSET_MESH
+                    InventoryAssetFilter.LANDMARKS -> effType == ASSET_LANDMARK
+                    InventoryAssetFilter.NOTECARDS -> effType == ASSET_NOTECARD
+                    InventoryAssetFilter.TEXTURES -> effType == ASSET_TEXTURE
+                    InventoryAssetFilter.ANIMATIONS -> effType == ASSET_ANIMATION || effType == ASSET_GESTURE
+                }
+            if (!typeMatches) return false
+            if (selectedAssetTypes.isNotEmpty() && effType !in selectedAssetTypes) return false
+        }
         for (perm in filter.permissionFilters) {
             val ok =
                 when (perm) {
@@ -557,16 +686,7 @@ object InventoryActionLogic {
         val hasExtraTypeFilter = selectedAssetTypes.isNotEmpty()
         val hasAnyItemFilter = filter.hasActiveItemFilter || hasExtraTypeFilter
 
-        fun matchesExtraTypes(item: InventoryItem): Boolean = selectedAssetTypes.isEmpty() || state.effectiveAssetType(item) in selectedAssetTypes
-
-        fun List<InventoryItem>.sortedByOrder(defaultOrder: InventorySortOrder): List<InventoryItem> = when (sortOrder ?: defaultOrder) {
-            InventorySortOrder.NAME_ASC -> sortedBy { it.name.lowercase() }
-
-            InventorySortOrder.NEWEST_FIRST -> sortedWith(
-                compareByDescending<InventoryItem> { it.creationDate }
-                    .thenBy { it.name.lowercase() },
-            )
-        }
+        fun List<InventoryItem>.sortedByOrder(defaultOrder: InventorySortOrder): List<InventoryItem> = sortItemsByOrder(this, sortOrder ?: defaultOrder)
 
         return when (filter.tab) {
             InventoryTab.ALL -> {
@@ -597,7 +717,7 @@ object InventoryActionLogic {
                         }
                     val matchedItems =
                         sourceItems
-                            .filter { matchesFilters(state, it, trimmed, filter) && matchesExtraTypes(it) }
+                            .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes) }
                             .sortedByOrder(InventorySortOrder.NAME_ASC)
                     InventoryVisibleEntries(
                         isGlobalSearch = true,
@@ -616,8 +736,7 @@ object InventoryActionLogic {
                         .filter {
                             !it.isLink &&
                                 (minCreationDateSec <= 0 || it.creationDate >= minCreationDateSec) &&
-                                matchesFilters(state, it, trimmed, filter) &&
-                                matchesExtraTypes(it)
+                                matchesFilters(state, it, trimmed, filter, selectedAssetTypes)
                         }
                         .sortedByOrder(InventorySortOrder.NEWEST_FIRST)
                 InventoryVisibleEntries(
@@ -661,7 +780,7 @@ object InventoryActionLogic {
                 }
                 val filteredWorn =
                     wornList
-                        .filter { matchesFilters(state, it, trimmed, filter) && matchesExtraTypes(it) }
+                        .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes) }
                         .sortedByOrder(InventorySortOrder.NAME_ASC)
                 InventoryVisibleEntries(
                     isGlobalSearch = true,
@@ -694,7 +813,7 @@ object InventoryActionLogic {
                     val inboxItems =
                         state.items[inboxId]
                             .orEmpty()
-                            .filter { matchesFilters(state, it, trimmed, filter) && matchesExtraTypes(it) }
+                            .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes) }
                             .sortedByOrder(InventorySortOrder.NEWEST_FIRST)
                     InventoryVisibleEntries(
                         isGlobalSearch = false,
@@ -754,6 +873,25 @@ object InventoryActionLogic {
                 val isTrashRoot = folder.typeDefault == 14 || (trashId != null && folder.id == trashId)
                 val inTrash = state.isFolderInTrash(folder.id)
                 val inTrashSubtree = isTrashRoot || inTrash
+                var hasUnshareableDescendant = false
+                var hasNoCopyDescendant = false
+                if (!protected && !inTrash && !isTrashRoot) {
+                    val subtreeIds = state.subtreeFolderIds(folder.id)
+                    for (fid in subtreeIds) {
+                        val folderItems = state.items[fid] ?: continue
+                        for (item in folderItems) {
+                            if (item.isLink || !item.canOwnerTransfer) {
+                                hasUnshareableDescendant = true
+                                break
+                            }
+                            if (!item.canOwnerCopy) {
+                                hasNoCopyDescendant = true
+                            }
+                        }
+                        if (hasUnshareableDescendant) break
+                    }
+                }
+                val canShareFolder = !protected && !inTrash && !isTrashRoot && !hasUnshareableDescendant
                 InventoryActionCapabilities(
                     isProtectedSystemFolder = protected,
                     isTrashRootFolder = isTrashRoot,
@@ -761,15 +899,13 @@ object InventoryActionLogic {
                     canRename = !protected,
                     canMove = !protected,
                     canCopy = false,
-                    canGive = false,
-                    isNoCopy = false,
                     canCreateLink = false,
                     canRestoreFromTrash = !protected && inTrash,
                     canMoveToTrash = !protected && trashId != null && !inTrash && !isTrashRoot,
                     canDeletePermanentlyWithConfirm = !protected && (inTrash || trashId == null),
                     canEmptyTrashWithConfirm = isTrashRoot,
-                    canShare = !protected && !inTrash && !isTrashRoot,
-                    requiresNoCopyTransferConfirm = false,
+                    canShare = canShareFolder,
+                    requiresNoCopyTransferConfirm = canShareFolder && hasNoCopyDescendant,
                     canViewProperties = false,
                     canUseItemActions = false,
                 )
@@ -786,8 +922,6 @@ object InventoryActionLogic {
                     canRename = true,
                     canMove = true,
                     canCopy = !inTrash && !item.isLink && item.canOwnerCopy,
-                    canGive = !inTrash && !item.isLink && item.canTransfer,
-                    isNoCopy = !item.canCopy,
                     canCreateLink = !inTrash && !item.isLink,
                     canRestoreFromTrash = inTrash,
                     canMoveToTrash = trashId != null && !inTrash,
@@ -863,6 +997,8 @@ object InventoryActionLogic {
 
         var canMove = true
         var canMoveToTrash = true
+        var canRestoreFromTrash = true
+        var canDeletePermanently = true
         var canWearOrAdd = true
         var canDetach = true
         var canShare = true
@@ -878,10 +1014,14 @@ object InventoryActionLogic {
                 hasProtected = true
                 canMove = false
                 canMoveToTrash = false
+                canRestoreFromTrash = false
+                canDeletePermanently = false
                 canShare = false
             }
             if (!caps.canMove) canMove = false
             if (!caps.canMoveToTrash) canMoveToTrash = false
+            if (!caps.canRestoreFromTrash) canRestoreFromTrash = false
+            if (!caps.canDeletePermanentlyWithConfirm) canDeletePermanently = false
             if (!caps.canShare) canShare = false
             if (caps.requiresNoCopyTransferConfirm) requiresNoCopy = true
 
@@ -911,6 +1051,8 @@ object InventoryActionLogic {
             selectedCount = targets.size,
             canMove = canMove,
             canMoveToTrash = canMoveToTrash,
+            canRestoreFromTrash = canRestoreFromTrash,
+            canDeletePermanently = canDeletePermanently,
             canWearOrAdd = canWearOrAdd,
             canDetach = canDetach,
             canShare = canShare,
