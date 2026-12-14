@@ -258,6 +258,7 @@ class ViewerSession(
     private val arrivalGraceMs: Long = ARRIVAL_GRACE_MS,
     private val teleportRetryDelayMs: Long = TELEPORT_RETRY_DELAY_MS,
     private val sitTransitionGraceMs: Long = SIT_TRANSITION_GRACE_MS,
+    private val inventoryUpdateConfirmTimeoutMs: Long = DEFAULT_INVENTORY_UPDATE_CONFIRM_TIMEOUT_MS,
 ) {
     private fun createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = circuitFactory?.invoke(circuitScope, host, port) ?: Circuit(
         scope = circuitScope,
@@ -7483,6 +7484,10 @@ class ViewerSession(
     /**
      * Send an outbound inventory offer (`ImDialog.INVENTORY_OFFERED`) for a single transferable item
      * to [recipientId], matching Official Viewer `llgiveinventory.cpp`.
+     *
+     * Rejects links, trashed items, no-transfer items, and null/self recipients.
+     * Generates a fresh transaction UUID for each offer and removes no-copy items from local
+     * [inventory] state immediately after sending.
      */
     fun shareInventoryItem(itemId: UUID, recipientId: UUID, recipientName: String = ""): UUID {
         requireConnected()
@@ -7494,13 +7499,14 @@ class ViewerSession(
         require(!item.isLink) { "Inventory links cannot be shared directly." }
         require(item.canOwnerTransfer) { "This item is not transferable." }
         require(!state.isItemInTrash(item)) { "Move this item out of Trash before sharing it." }
+        val activeCircuit = circuit ?: throw IllegalStateException("Not connected to a simulator.")
         val offerSessionId = UUID.randomUUID()
         val bucket = Messages.encodeInventoryOfferBucket(item.assetType, item.id)
-        circuit!!.send(
+        activeCircuit.send(
             Messages.instantMessage(
                 agentId = agentId,
                 sessionId = sessionId,
-                fromName = login!!.fullName,
+                fromName = login?.fullName ?: selfName ?: "",
                 toId = recipientId,
                 text = item.name,
                 dialog = ImDialog.INVENTORY_OFFERED,
@@ -7508,7 +7514,7 @@ class ViewerSession(
                 binaryBucket = bucket,
             ),
         )
-        if (!item.canCopy) {
+        if (!item.canOwnerCopy) {
             updateInventoryState { st, index ->
                 index.remove(item.id)
                 st.copy(items = st.items.mapValues { (_, list) -> list.filterNot { it.id == item.id } })
@@ -8314,34 +8320,7 @@ class ViewerSession(
      * If [item] is no-copy (`!item.canCopy`), removes it from local [inventory] state immediately.
      */
     fun giveInventoryItem(item: InventoryItem, toAgentId: UUID) {
-        requireConnected()
-        require(toAgentId != Messages.NULL_UUID && toAgentId != agentId) {
-            "Choose another resident to receive this item."
-        }
-        require(!item.isLink) { "Inventory links cannot be given to another resident." }
-        require(item.canTransfer) { "This item does not have transfer permission." }
-        require(!_inventory.value.isItemInTrash(item)) {
-            "Move this item out of Trash before giving it."
-        }
-        val activeCircuit = circuit ?: throw IllegalStateException("Not connected to a simulator.")
-        activeCircuit.send(
-            Messages.instantMessage(
-                agentId = agentId,
-                sessionId = sessionId,
-                fromName = login?.fullName ?: selfName ?: "",
-                toId = toAgentId,
-                text = item.name,
-                dialog = ImDialog.INVENTORY_OFFERED,
-                sessionIdForIm = item.id,
-                binaryBucket = Messages.encodeInventoryOfferBucket(item.assetType, item.id),
-            ),
-        )
-        if (!item.canCopy) {
-            updateInventoryState { st, index ->
-                index.remove(item.id)
-                st.copy(items = st.items.mapValues { (_, list) -> list.filterNot { it.id == item.id } })
-            }
-        }
+        shareInventoryItem(item.id, toAgentId).let {}
     }
 
     suspend fun purgeInventoryFolderAsync(folderId: UUID) {
@@ -12334,7 +12313,7 @@ class ViewerSession(
             }
             if (!saveAsNew && shapeItem == null) {
                 _appearanceSyncState.value = AppearanceSyncState.Failed(
-                    message = "Could not load worn Shape inventory item. Use Save as New Shape or retry after loading its folder.",
+                    message = "Could not load worn Shape inventory metadata. Use Save as New Shape or retry after loading its folder.",
                     requiresSaveAsNew = true,
                     retryable = true,
                 )
@@ -12661,6 +12640,8 @@ class ViewerSession(
             deferred = replyDeferred,
         )
         registerPendingInventoryUpdate(pending)
+        recordLocalInventoryTransaction(uploaded.transactionId)
+        recordLocalInventoryIds(item.id)
         c.send(
             Messages.updateInventoryItem(
                 agentId = agentId,
@@ -12672,7 +12653,14 @@ class ViewerSession(
         )
         var confirmed: InventoryItem? = null
         try {
-            confirmed = withTimeoutOrNull(udpInventoryUpdateTimeoutMs) { replyDeferred.await() }
+            val confirmTimeoutMs = minOf(udpInventoryUpdateTimeoutMs, inventoryUpdateConfirmTimeoutMs)
+            confirmed = withTimeoutOrNull(confirmTimeoutMs) { replyDeferred.await() }
+            if (confirmed == null && hasItemFetchCapability()) {
+                val refetched = fetchInventoryItems(listOf(item.id), forceRefresh = true)
+                    .firstOrNull { it.id == item.id }
+                    ?: _inventory.value.findItem(item.id)
+                confirmed = refetched?.takeIf { it.assetId == uploaded.assetId }
+            }
             if (confirmed == null && updatedItem.parentId != Messages.NULL_UUID) {
                 repeat(udpInventoryFallbackPollAttempts) { attempt ->
                     if (replyDeferred.isCompleted) {
@@ -12715,9 +12703,14 @@ class ViewerSession(
         }
         val finalConfirmed = confirmed?.takeUnless { it.id == Messages.NULL_UUID }
             ?: throw java.io.IOException(
-                "Timed out waiting for simulator to confirm wearable inventory update. Please try again.",
+                "Simulator did not confirm inventory update for \"${item.name}\". Try again or use Save As Copy.",
             )
         val confirmedAssetId = finalConfirmed.assetId?.takeUnless { it == Messages.NULL_UUID } ?: uploaded.assetId
+        if (confirmedAssetId != uploaded.assetId) {
+            throw java.io.IOException(
+                "Simulator rejected inventory update for \"${item.name}\". Use Save as New or Save As Copy.",
+            )
+        }
         return confirmedAssetId to true
     }
 
@@ -12754,10 +12747,12 @@ class ViewerSession(
         }
         val wornItem = resolveAuthoritativeWornItem(WearableType.SHAPE)
             ?: return ShapeSaveResult.Error(
-                "Could not load worn shape inventory item. Use Save As to create a new shape or retry after loading its folder.",
+                "Could not load worn shape inventory metadata. Use Save as New or Save As Copy to create a new shape or retry after loading its folder.",
             )
         if (!wornItem.canModify) {
-            return ShapeSaveResult.NotModifiable("The currently worn shape is no-modify. Use Save As to create an editable copy.")
+            return ShapeSaveResult.NotModifiable(
+                "The currently worn shape is no-modify. Use Save as New or Save As Copy to create an editable copy.",
+            )
         }
         return try {
             val loadedAsset = fetchWornShapeAsset()
@@ -12922,7 +12917,8 @@ class ViewerSession(
 
     /**
      * Fetch the currently worn wearable asset for [wearableType] (or a specific stacked layer
-     * identified by [itemId]), or null if nothing matching is worn in that slot.
+     * identified by [itemId]), hydrating its inventory metadata on demand, or null if nothing
+     * matching is worn in that slot.
      */
     suspend fun fetchWornWearable(wearableType: WearableType, itemId: UUID? = null): LLWearable? {
         val worn = resolveWornWearable(wearableType, itemId) ?: return null
@@ -12971,12 +12967,13 @@ class ViewerSession(
         requireConnected()
         val worn = resolveWornWearable(wearableType, itemId)
             ?: throw java.io.IOException("No ${wearableType.label.lowercase()} wearable is currently worn.")
+        val saveAction = if (wearableType == WearableType.SHAPE) "Save as New or Save As Copy" else "Save As Copy"
         val invItem = resolveAuthoritativeWornItem(wearableType, itemId)
             ?: throw IllegalStateException(
-                "Could not load worn ${wearableType.label.lowercase()} inventory item. Use Save As Copy or retry after loading its folder.",
+                "Could not load worn ${wearableType.label.lowercase()} inventory metadata. Use $saveAction or retry after loading its folder.",
             )
         if (!invItem.canModify || !wearable.permissions.isModifiable) {
-            throw IllegalStateException("\"${invItem.name}\" is no-modify. Use Save As Copy instead.")
+            throw IllegalStateException("\"${invItem.name}\" is no-modify. Use $saveAction instead.")
         }
         val layerName = wearableType.rlvaName
         if (!rlva.canModifyOutfit() || !rlva.canAddOutfit(layerName) || !rlva.canRemoveOutfit(layerName)) {
@@ -13863,45 +13860,6 @@ class ViewerSession(
             }
         system(detail)
         return OutfitActionResult.Success(itemCount = detachedCount, detail = detail)
-    }
-
-    /**
-     * Offer an inventory item to another resident via `ImprovedInstantMessage` (`ImDialog.INVENTORY_OFFERED`)
-     * with `Messages.encodeInventoryOfferBucket`. Rejects items lacking Transfer permission or links.
-     */
-    fun giveInventory(item: InventoryItem, toResidentId: UUID, recipientName: String? = null): Boolean {
-        requireConnected()
-        if (toResidentId == Messages.NULL_UUID || toResidentId == agentId) {
-            _notices.tryEmit(ViewerNotice.Error("Select a valid resident to give \"${item.name}\" to."))
-            return false
-        }
-        val inv = _inventory.value
-        val resolved = inv.resolveItem(item)
-        if (item.isLink || resolved.isLink) {
-            _notices.tryEmit(ViewerNotice.Error("Inventory links cannot be given directly."))
-            return false
-        }
-        if (!resolved.canTransfer) {
-            _notices.tryEmit(ViewerNotice.Error("Cannot give \"${resolved.name}\": No Transfer permission."))
-            return false
-        }
-        val offerSessionId = UUID.randomUUID()
-        val bucket = Messages.encodeInventoryOfferBucket(resolved.assetType, resolved.id)
-        circuit!!.send(
-            Messages.instantMessage(
-                agentId = agentId,
-                sessionId = sessionId,
-                fromName = login!!.fullName,
-                toId = toResidentId,
-                text = resolved.name,
-                dialog = ImDialog.INVENTORY_OFFERED,
-                sessionIdForIm = offerSessionId,
-                binaryBucket = bucket,
-            ),
-        )
-        val recipientLabel = recipientName?.trim()?.takeIf { it.isNotEmpty() } ?: toResidentId.toString()
-        system("Offered \"${resolved.name}\" to $recipientLabel")
-        return true
     }
 
     /**
@@ -18644,12 +18602,15 @@ class ViewerSession(
      * back to AISv3 `GET /item/{id}` when `FetchInventory2` is unavailable or leaves items unresolved.
      * Merges fetched items into [_inventory] without marking their parent folders as loaded.
      */
-    suspend fun fetchInventoryItems(itemIds: Collection<UUID>): List<InventoryItem> {
+    suspend fun fetchInventoryItems(
+        itemIds: Collection<UUID>,
+        forceRefresh: Boolean = false,
+    ): List<InventoryItem> {
         requireConnected()
         val inv = _inventory.value
         val missingIds = itemIds
             .asSequence()
-            .filter { it != Messages.NULL_UUID && inv.findItem(it) == null }
+            .filter { it != Messages.NULL_UUID && (forceRefresh || inv.findItem(it) == null) }
             .distinct()
             .toList()
         if (missingIds.isEmpty()) return emptyList()
@@ -22130,6 +22091,7 @@ class ViewerSession(
         private const val SEED_FETCH_MAX_BACKOFF_MS = 30_000L
         internal const val DEFAULT_EVENT_QUEUE_STALE_TIMEOUT_MS = 90_000L
         internal const val DEFAULT_MAX_EVENT_QUEUE_WATCHDOG_RECOVERIES = 2
+        internal const val DEFAULT_INVENTORY_UPDATE_CONFIRM_TIMEOUT_MS = 5_000L
         internal const val MAX_BUFFERED_TASK_XFER_PACKETS = 64
         internal const val TASK_INVENTORY_XFER_TIMEOUT_MS = 10_000L
         internal const val MUTE_XFER_TIMEOUT_MS = 10_000L

@@ -324,28 +324,7 @@ class ShapeSaveSessionTest {
                     val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
                     val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
-                    val upd = parseUpdateInventoryItem(updateBody)
-                    sim.inject(
-                        encodeUpdateCreateInventoryItem(
-                            agentId = sim.agent,
-                            transactionId = upd.headerTransactionId,
-                            callbackId = upd.callbackId,
-                            item = InventoryItem(
-                                id = upd.itemId,
-                                parentId = upd.parentId,
-                                name = upd.name,
-                                assetType = upd.assetType,
-                                invType = upd.invType,
-                                description = upd.description,
-                                assetId = expectedAsset,
-                                flags = upd.flags,
-                                creatorId = sim.agent,
-                                ownerId = sim.agent,
-                                baseMask = InventoryItem.PERM_ALL,
-                                ownerMask = InventoryItem.PERM_ALL,
-                            ),
-                        ),
-                    )
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, expectedAsset))
                 }
 
                 val result = session.saveWornShape(editedParams)
@@ -416,28 +395,7 @@ class ShapeSaveSessionTest {
                         .toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
                     val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
-                    val upd = parseUpdateInventoryItem(updateBody)
-                    sim.inject(
-                        encodeUpdateCreateInventoryItem(
-                            agentId = sim.agent,
-                            transactionId = upd.headerTransactionId,
-                            callbackId = upd.callbackId,
-                            item = InventoryItem(
-                                id = upd.itemId,
-                                parentId = upd.parentId,
-                                name = upd.name,
-                                assetType = upd.assetType,
-                                invType = upd.invType,
-                                description = upd.description,
-                                assetId = expectedAsset,
-                                flags = upd.flags,
-                                creatorId = sim.agent,
-                                ownerId = sim.agent,
-                                baseMask = InventoryItem.PERM_ALL,
-                                ownerMask = InventoryItem.PERM_ALL,
-                            ),
-                        ),
-                    )
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, expectedAsset))
                 }
 
                 val result = session.saveWornShape(VisualParams.defaultParams())
@@ -598,28 +556,7 @@ class ShapeSaveSessionTest {
                     val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
                     val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
-                    val upd = parseUpdateInventoryItem(updateBody)
-                    sim.inject(
-                        encodeUpdateCreateInventoryItem(
-                            agentId = sim.agent,
-                            transactionId = upd.headerTransactionId,
-                            callbackId = upd.callbackId,
-                            item = InventoryItem(
-                                id = upd.itemId,
-                                parentId = upd.parentId,
-                                name = upd.name,
-                                assetType = upd.assetType,
-                                invType = upd.invType,
-                                description = upd.description,
-                                assetId = expectedAsset,
-                                flags = upd.flags,
-                                creatorId = sim.agent,
-                                ownerId = sim.agent,
-                                baseMask = InventoryItem.PERM_ALL,
-                                ownerMask = InventoryItem.PERM_ALL,
-                            ),
-                        ),
-                    )
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, expectedAsset))
                 }
 
                 val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }

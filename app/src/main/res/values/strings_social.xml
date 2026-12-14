@@ -297,8 +297,10 @@
     <string name="social_voice_incoming_call_title">Incoming Voice Call</string>
     <string name="social_voice_incoming_group_call_title">Incoming Group Voice Call</string>
     <string name="social_voice_incoming_call_from">From %1$s</string>
+    <string name="social_voice_incoming_ringing_status">Ringing via device ringtone</string>
     <string name="social_voice_call_accept">Accept</string>
     <string name="social_voice_call_decline">Decline</string>
+    <string name="social_voice_call_silence">Silence</string>
     <string name="social_info_detach">Detach</string>
     <string name="social_info_add_layer">Add Layer</string>
     <string name="social_info_copy_to_folder">Copy to Folder…</string>
@@ -384,6 +386,64 @@
     <string name="radar_object_focus">Focus</string>
     <string name="radar_object_beacon">Track</string>
     <string name="radar_object_unnamed">Unnamed Object</string>
+    <!-- Background notification channels -->
+    <string name="notif_channel_private_im_name">Private IMs</string>
+    <string name="notif_channel_private_im_desc">Direct instant messages and scripted object IMs while Linkpoint is in the background</string>
+    <string name="notif_channel_group_chat_name">Group Chat &amp; Notices</string>
+    <string name="notif_channel_group_chat_desc">Incoming group chat messages and group notices while Linkpoint is in the background</string>
+    <string name="notif_channel_local_chat_name">Local Chat</string>
+    <string name="notif_channel_local_chat_desc">Nearby local chat messages while Linkpoint is in the background</string>
+    <string name="notif_channel_inventory_offers_name">Inventory Offers</string>
+    <string name="notif_channel_inventory_offers_desc">Incoming inventory items, objects, and landmark offers while Linkpoint is in the background</string>
+    <string name="notif_channel_world_alerts_name">World Alerts</string>
+    <string name="notif_channel_world_alerts_desc">Teleport lures, friend requests, group invites, script dialogs, and simulator alerts while Linkpoint is in the background</string>
+
+    <!-- Background notification plurals -->
+    <plurals name="notif_unread_notifications_count">
+        <item quantity="one">%1$d unread notification</item>
+        <item quantity="other">%1$d unread notifications</item>
+    </plurals>
+    <plurals name="notif_conversations_count">
+        <item quantity="one">%1$d conversation</item>
+        <item quantity="other">%1$d conversations</item>
+    </plurals>
+    <plurals name="notif_pending_alerts_count">
+        <item quantity="one">%1$d pending alert</item>
+        <item quantity="other">%1$d pending alerts</item>
+    </plurals>
+    <plurals name="notif_pending_offers_count">
+        <item quantity="one">%1$d pending offer</item>
+        <item quantity="other">%1$d pending offers</item>
+    </plurals>
+    <plurals name="notif_unread_messages_count">
+        <item quantity="one">%1$d unread message</item>
+        <item quantity="other">%1$d unread messages</item>
+    </plurals>
+
+    <!-- Background notification fallback names, group notices & world alert templates -->
+    <string name="notif_fallback_resident">Resident</string>
+    <string name="notif_fallback_scripted_object">Scripted Object</string>
+    <string name="notif_fallback_nearby">Nearby</string>
+    <string name="notif_fallback_group">Group</string>
+    <string name="notif_fallback_member">Member</string>
+    <string name="notif_fallback_conference">Conference</string>
+    <string name="notif_group_notice_subject">[Notice] %1$s</string>
+    <string name="notif_group_notice_empty">[Group Notice]</string>
+    <string name="notif_offer_lure_fallback">Offered a teleport</string>
+    <string name="notif_offer_lure">Teleport lure from %1$s: %2$s</string>
+    <string name="notif_offer_teleport_request_fallback">Requested a teleport</string>
+    <string name="notif_offer_teleport_request">Teleport request from %1$s: %2$s</string>
+    <string name="notif_offer_friend">Friend request from %1$s</string>
+    <string name="notif_offer_inventory_item_fallback">Item</string>
+    <string name="notif_offer_inventory">%1$s from %2$s: %3$s</string>
+    <string name="notif_offer_group_invite">Group invite to %1$s from %2$s</string>
+    <string name="notif_offer_conference_invite">Conference invite to %1$s from %2$s</string>
+    <string name="notif_dialog_message_fallback">Script menu awaiting response</string>
+    <string name="notif_permission_fallback">Script permission</string>
+    <string name="notif_permission_debit">L$ Debit warning (%1$s): %2$s</string>
+    <string name="notif_permission_request">Permission request (%1$s): %2$s</string>
+    <string name="notif_world_alert_fallback">World alert</string>
+
     <string name="chat_conference_invite_title">Conference Invitation</string>
     <string name="chat_conference_invite_from">Invited by %1$s</string>
     <string name="chat_conference_join">Join</string>

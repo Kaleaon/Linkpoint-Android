@@ -4,8 +4,6 @@
     <string name="service_title">Linkpoint est connecté</string>
     <string name="voice_incoming_channel">Appels téléphoniques entrants</string>
     <string name="voice_active_channel">Appels vocaux actifs</string>
-    <string name="voice_action_accept">Accepter</string>
-    <string name="voice_action_reject">Refuser</string>
     <string name="voice_action_mute">Couper le micro</string>
     <string name="voice_action_unmute">Réactiver le micro</string>
     <string name="voice_action_hang_up">Raccrocher</string>
@@ -74,6 +72,7 @@
     <string name="inventory_share_failed">Impossible de partager l\'élément.</string>
     <string name="inventory_properties_title">Propriétés de l\'article</string>
     <string name="inventory_properties_creator">Créateur</string>
+    <string name="inventory_properties_copied_uuid">%1$s copié dans le presse-papiers.</string>
     <string name="inventory_properties_owner">Propriétaire</string>
     <string name="inventory_properties_acquired">Acquis</string>
     <string name="inventory_properties_description">Désignation des marchandises</string>

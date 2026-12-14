@@ -379,29 +379,8 @@ class ShapeSaveAndBakeStatusTest {
                     val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
                     val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
-                    val upd = parseUpdateInventoryItem(updateBody)
                     callOrder += "update_inventory_ack"
-                    sim.inject(
-                        encodeUpdateCreateInventoryItem(
-                            agentId = sim.agent,
-                            transactionId = upd.headerTransactionId,
-                            callbackId = upd.callbackId,
-                            item = InventoryItem(
-                                id = upd.itemId,
-                                parentId = upd.parentId,
-                                name = upd.name,
-                                assetType = upd.assetType,
-                                invType = upd.invType,
-                                description = upd.description,
-                                assetId = expectedAsset,
-                                flags = upd.flags,
-                                creatorId = sim.agent,
-                                ownerId = sim.agent,
-                                baseMask = InventoryItem.PERM_ALL,
-                                ownerMask = InventoryItem.PERM_ALL,
-                            ),
-                        ),
-                    )
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, expectedAsset))
                 }
 
                 val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == 33 }
@@ -940,6 +919,11 @@ class ShapeSaveAndBakeStatusTest {
                     uploadedAssets[expectedAsset] = receivedBytes
                     val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                    val updateIndex = handledUploads - 1
+                    val updatePkt = sim.awaitState(what = "UpdateInventoryItem #$updateIndex") { f ->
+                        f.packets.filter { it.first == Msg.UpdateInventoryItem }.getOrNull(updateIndex)
+                    }
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updatePkt.second, expectedAsset))
                 }
             }
             var handledCreates = 0

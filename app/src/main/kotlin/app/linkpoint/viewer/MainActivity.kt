@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
@@ -51,6 +52,10 @@ class MainActivity :
     private lateinit var host: ViewerHost
     private var voiceCallAcceptCoordinator: IncomingVoiceCallAcceptCoordinator? = null
     private var inputManager: InputManager? = null
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocalizedContextProvider.wrap(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

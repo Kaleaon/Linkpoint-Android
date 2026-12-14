@@ -302,8 +302,10 @@
     <string name="social_voice_incoming_call_title">Llamada de voz entrante</string>
     <string name="social_voice_incoming_group_call_title">Voz de grupo entrante</string>
     <string name="social_voice_incoming_call_from">De %1$s</string>
+    <string name="social_voice_incoming_ringing_status">Sonando con el tono del dispositivo</string>
     <string name="social_voice_call_accept">Aceptar</string>
     <string name="social_voice_call_decline">Declin</string>
+    <string name="social_voice_call_silence">Silenciar</string>
     <string name="social_info_detach">Desmontaje</string>
     <string name="social_info_add_layer">Añadir capa</string>
     <string name="social_info_copy_to_folder">Copiado a la Carpeta…</string>
@@ -417,5 +419,62 @@
         <item quantity="one">%1$d participante</item>
         <item quantity="many">%1$d participantes</item>
         <item quantity="other">%1$d participantes</item>
+    </plurals>
+    <string name="notif_channel_private_im_name">Mensajes privados</string>
+    <string name="notif_channel_private_im_desc">Mensajes instantáneos directos y de objetos con script mientras Linkpoint está en segundo plano</string>
+    <string name="notif_channel_group_chat_name">Chat grupal y avisos</string>
+    <string name="notif_channel_group_chat_desc">Mensajes entrantes de chat grupal y avisos de grupo mientras Linkpoint está en segundo plano</string>
+    <string name="notif_channel_local_chat_name">Chat local</string>
+    <string name="notif_channel_local_chat_desc">Mensajes cercanos de chat local mientras Linkpoint está en segundo plano</string>
+    <string name="notif_channel_inventory_offers_name">Ofertas de inventario</string>
+    <string name="notif_channel_inventory_offers_desc">Elementos de inventario, objetos y ofertas de hitos entrantes mientras Linkpoint está en segundo plano</string>
+    <string name="notif_channel_world_alerts_name">Alertas del mundo</string>
+    <string name="notif_channel_world_alerts_desc">Invitaciones de teletransporte, solicitudes de amistad, invitaciones a grupos, diálogos de script y alertas del simulador mientras Linkpoint está en segundo plano</string>
+    <string name="notif_fallback_resident">Residente</string>
+    <string name="notif_fallback_scripted_object">Objeto con script</string>
+    <string name="notif_fallback_nearby">Cerca</string>
+    <string name="notif_fallback_group">Grupo</string>
+    <string name="notif_fallback_member">Miembro</string>
+    <string name="notif_fallback_conference">Conferencia</string>
+    <string name="notif_group_notice_subject">[Aviso] %1$s</string>
+    <string name="notif_group_notice_empty">[Aviso de grupo]</string>
+    <string name="notif_offer_lure_fallback">Ofreció un teletransporte</string>
+    <string name="notif_offer_lure">Invitación de teletransporte de %1$s: %2$s</string>
+    <string name="notif_offer_teleport_request_fallback">Solicitó un teletransporte</string>
+    <string name="notif_offer_teleport_request">Solicitud de teletransporte de %1$s: %2$s</string>
+    <string name="notif_offer_friend">Solicitud de amistad de %1$s</string>
+    <string name="notif_offer_inventory_item_fallback">Artículo</string>
+    <string name="notif_offer_inventory">%1$s de %2$s: %3$s</string>
+    <string name="notif_offer_group_invite">Invitación al grupo %1$s de %2$s</string>
+    <string name="notif_offer_conference_invite">Invitación a la conferencia %1$s de %2$s</string>
+    <string name="notif_dialog_message_fallback">Menú de script esperando respuesta</string>
+    <string name="notif_permission_fallback">Permiso de script</string>
+    <string name="notif_permission_debit">Advertencia de débito L$ (%1$s): %2$s</string>
+    <string name="notif_permission_request">Solicitud de permiso (%1$s): %2$s</string>
+    <string name="notif_world_alert_fallback">Alerta del mundo</string>
+    <plurals name="notif_unread_notifications_count">
+        <item quantity="one">%1$d notificación sin leer</item>
+        <item quantity="many">%1$d notificaciones sin leer</item>
+        <item quantity="other">%1$d notificaciones sin leer</item>
+    </plurals>
+    <plurals name="notif_conversations_count">
+        <item quantity="one">%1$d conversación</item>
+        <item quantity="many">%1$d conversaciones</item>
+        <item quantity="other">%1$d conversaciones</item>
+    </plurals>
+    <plurals name="notif_pending_alerts_count">
+        <item quantity="one">%1$d alerta pendiente</item>
+        <item quantity="many">%1$d alertas pendientes</item>
+        <item quantity="other">%1$d alertas pendientes</item>
+    </plurals>
+    <plurals name="notif_pending_offers_count">
+        <item quantity="one">%1$d oferta pendiente</item>
+        <item quantity="many">%1$d ofertas pendientes</item>
+        <item quantity="other">%1$d ofertas pendientes</item>
+    </plurals>
+    <plurals name="notif_unread_messages_count">
+        <item quantity="one">%1$d mensaje sin leer</item>
+        <item quantity="many">%1$d mensajes sin leer</item>
+        <item quantity="other">%1$d mensajes sin leer</item>
     </plurals>
 </resources>

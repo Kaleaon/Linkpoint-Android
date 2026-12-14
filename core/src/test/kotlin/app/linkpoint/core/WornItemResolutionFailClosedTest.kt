@@ -182,37 +182,8 @@ class WornItemResolutionFailClosedTest {
         val derived = UdpAssetUploader.deriveAssetId(txId, secureId)
         val reply = WireWriter().uuid(derived).u8(assetType).bool(true).toByteArray()
         sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
-        val updBody = sim.awaitPacket(Msg.UpdateInventoryItem)
-        val upd = parseUpdateInventoryItem(updBody)
-        sim.inject(
-            encodeUpdateCreateInventoryItem(
-                agentId = sim.agent,
-                transactionId = upd.transactionId,
-                callbackId = upd.callbackId,
-                item = InventoryItem(
-                    id = upd.itemId,
-                    parentId = upd.parentId,
-                    name = upd.name,
-                    assetType = upd.assetType,
-                    invType = upd.invType,
-                    description = upd.description,
-                    assetId = derived,
-                    flags = upd.flags,
-                    creatorId = upd.creatorId,
-                    ownerId = upd.ownerId,
-                    groupId = upd.groupId,
-                    baseMask = upd.baseMask,
-                    ownerMask = upd.ownerMask,
-                    groupMask = upd.groupMask,
-                    everyoneMask = upd.everyoneMask,
-                    nextOwnerMask = upd.nextOwnerMask,
-                    groupOwned = upd.groupOwned,
-                    saleType = upd.saleType,
-                    salePrice = upd.salePrice,
-                    creationDate = upd.creationDate,
-                ),
-            ),
-        )
+        val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+        sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, derived))
     }
 
     private fun llsdItemMap(

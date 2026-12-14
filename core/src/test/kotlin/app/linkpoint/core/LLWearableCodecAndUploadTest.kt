@@ -562,29 +562,8 @@ class LLWearableCodecAndUploadTest {
                 derivedAssetId = expectedAsset
                 val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                 sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
-                val updBody = sim.awaitPacket(Msg.UpdateInventoryItem)
-                val upd = parseUpdateInventoryItem(updBody)
-                sim.inject(
-                    encodeUpdateCreateInventoryItem(
-                        agentId = sim.agent,
-                        transactionId = upd.headerTransactionId,
-                        callbackId = upd.callbackId,
-                        item = InventoryItem(
-                            id = upd.itemId,
-                            parentId = upd.parentId,
-                            name = upd.name,
-                            assetType = upd.assetType,
-                            invType = upd.invType,
-                            description = upd.description,
-                            assetId = expectedAsset,
-                            flags = upd.flags,
-                            creatorId = sim.agent,
-                            ownerId = sim.agent,
-                            baseMask = InventoryItem.PERM_ALL,
-                            ownerMask = InventoryItem.PERM_ALL,
-                        ),
-                    ),
-                )
+                val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, expectedAsset))
             }
 
             val newAsset = session.saveWearableInPlace(WearableType.SHAPE, edited, editedVisualParams)
@@ -879,29 +858,8 @@ class LLWearableCodecAndUploadTest {
             val expectedAsset = UdpAssetUploader.deriveAssetId(txId, secureId)
             val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
             sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
-            val updBody = sim.awaitPacket(Msg.UpdateInventoryItem)
-            val upd = parseUpdateInventoryItem(updBody)
-            sim.inject(
-                encodeUpdateCreateInventoryItem(
-                    agentId = sim.agent,
-                    transactionId = upd.headerTransactionId,
-                    callbackId = upd.callbackId,
-                    item = InventoryItem(
-                        id = upd.itemId,
-                        parentId = upd.parentId,
-                        name = upd.name,
-                        assetType = upd.assetType,
-                        invType = upd.invType,
-                        description = upd.description,
-                        assetId = expectedAsset,
-                        flags = upd.flags,
-                        creatorId = sim.agent,
-                        ownerId = sim.agent,
-                        baseMask = InventoryItem.PERM_ALL,
-                        ownerMask = InventoryItem.PERM_ALL,
-                    ),
-                ),
-            )
+            val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+            sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, expectedAsset))
         }
         try {
             session.connect(login)
@@ -1315,29 +1273,8 @@ class LLWearableCodecAndUploadTest {
                 derivedAssetId = expectedAsset
                 val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                 sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
-                val updBody = sim.awaitPacket(Msg.UpdateInventoryItem)
-                val upd = parseUpdateInventoryItem(updBody)
-                sim.inject(
-                    encodeUpdateCreateInventoryItem(
-                        agentId = sim.agent,
-                        transactionId = upd.headerTransactionId,
-                        callbackId = upd.callbackId,
-                        item = InventoryItem(
-                            id = upd.itemId,
-                            parentId = upd.parentId,
-                            name = upd.name,
-                            assetType = upd.assetType,
-                            invType = upd.invType,
-                            description = upd.description,
-                            assetId = expectedAsset,
-                            flags = upd.flags,
-                            creatorId = sim.agent,
-                            ownerId = sim.agent,
-                            baseMask = InventoryItem.PERM_ALL,
-                            ownerMask = InventoryItem.PERM_ALL,
-                        ),
-                    ),
-                )
+                val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, expectedAsset))
             }
             val newTattoo1Asset = session.saveWearableInPlace(
                 wearableType = WearableType.TATTOO,

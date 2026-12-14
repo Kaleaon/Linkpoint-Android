@@ -293,4 +293,70 @@ class VoiceForegroundServiceAndCallNotificationTest {
         coordinator.onActivityStarted()
         assertTrue(events.isEmpty())
     }
+
+    @Test
+    fun `voice call channel migration retires legacy voice_incoming_call and uses voice_incoming_call_v2 with CallStyle and FLAG_INSISTENT`() {
+        assertEquals("voice_incoming_call_v2", VoiceCallNotifications.CHANNEL_INCOMING_CALL)
+        assertEquals("voice_incoming_call", VoiceCallNotifications.LEGACY_CHANNEL_INCOMING_CALL)
+
+        val steps = mutableListOf<String>()
+        registerVoiceCallChannels(
+            deleteLegacyChannel = { id -> steps += "delete:$id" },
+            createIncomingChannel = { steps += "create:${VoiceCallNotifications.CHANNEL_INCOMING_CALL}" },
+            createActiveChannel = { steps += "create:${VoiceCallNotifications.CHANNEL_ACTIVE_CALL}" },
+        )
+        assertEquals(
+            listOf(
+                "delete:voice_incoming_call",
+                "create:voice_incoming_call_v2",
+                "create:voice_active_call",
+            ),
+            steps,
+        )
+
+        // OEM deleteNotificationChannel failure must not prevent creating the new channels.
+        val fallbackSteps = mutableListOf<String>()
+        registerVoiceCallChannels(
+            deleteLegacyChannel = { throw IllegalStateException("OEM channel deletion error") },
+            createIncomingChannel = { fallbackSteps += "create:incoming" },
+            createActiveChannel = { fallbackSteps += "create:active" },
+        )
+        assertEquals(listOf("create:incoming", "create:active"), fallbackSteps)
+
+        val notifSrc = File(
+            repoRoot(),
+            "app/src/main/kotlin/app/linkpoint/viewer/voice/VoiceCallNotifications.kt",
+        ).readText()
+        val ensureFn = notifSrc.substringAfter("fun ensureChannels(")
+            .substringBefore("fun canPostNotifications(")
+        assertTrue("ensureChannels must use TYPE_RINGTONE", ensureFn.contains("RingtoneManager.TYPE_RINGTONE"))
+        assertTrue(
+            "ensureChannels must set USAGE_NOTIFICATION_RINGTONE",
+            ensureFn.contains("AudioAttributes.USAGE_NOTIFICATION_RINGTONE"),
+        )
+        assertTrue(
+            "ensureChannels must set CONTENT_TYPE_SONIFICATION",
+            ensureFn.contains("AudioAttributes.CONTENT_TYPE_SONIFICATION"),
+        )
+        assertTrue("ensureChannels must enable vibration", ensureFn.contains("enableVibration(true)"))
+        assertTrue("ensureChannels must set VISIBILITY_PUBLIC", ensureFn.contains("Notification.VISIBILITY_PUBLIC"))
+
+        val buildIncomingFn = notifSrc.substringAfter("fun buildIncomingCallNotification(")
+            .substringBefore("fun showIncomingCall(")
+        assertTrue(
+            "buildIncomingCallNotification must apply CallStyle.forIncomingCall",
+            buildIncomingFn.contains("NotificationCompat.CallStyle.forIncomingCall("),
+        )
+        assertTrue(
+            "buildIncomingCallNotification must set Notification.FLAG_INSISTENT",
+            buildIncomingFn.contains("Notification.FLAG_INSISTENT"),
+        )
+
+        val manifestFile = File(repoRoot(), "app/src/main/AndroidManifest.xml")
+        val manifestText = manifestFile.readText()
+        assertFalse(
+            "AndroidManifest must not declare USE_FULL_SCREEN_INTENT",
+            manifestText.contains("USE_FULL_SCREEN_INTENT"),
+        )
+    }
 }

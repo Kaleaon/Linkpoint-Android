@@ -30,13 +30,29 @@ internal data class ParsedUpdateInventoryItem(
     val itemId: UUID,
     val parentId: UUID,
     val callbackId: Long,
+    val creatorId: UUID,
+    val ownerId: UUID,
+    val groupId: UUID,
+    val baseMask: Long,
+    val ownerMask: Long,
+    val groupMask: Long,
+    val everyoneMask: Long,
+    val nextOwnerMask: Long,
+    val groupOwned: Boolean,
     val itemTransactionId: UUID,
     val assetType: Int,
     val invType: Int,
     val flags: Int,
+    val saleType: Int,
+    val salePrice: Int,
     val name: String,
     val description: String,
-)
+    val creationDate: Int,
+    val crc: Long,
+) {
+    val transactionId: UUID
+        get() = headerTransactionId
+}
 
 internal fun parseCreateInventoryItem(body: ByteArray): ParsedCreateInventoryItem {
     val r = WireReader(body)
@@ -64,23 +80,25 @@ internal fun parseUpdateInventoryItem(body: ByteArray): ParsedUpdateInventoryIte
     val itemId = r.uuid()
     val parentId = r.uuid()
     val callbackId = r.u32()
-    r.uuid() // creatorId
-    r.uuid() // ownerId
-    r.uuid() // groupId
-    r.u32() // baseMask
-    r.u32() // ownerMask
-    r.u32() // groupMask
-    r.u32() // everyoneMask
-    r.u32() // nextOwnerMask
-    r.bool() // groupOwned
+    val creatorId = r.uuid()
+    val ownerId = r.uuid()
+    val groupId = r.uuid()
+    val baseMask = r.u32()
+    val ownerMask = r.u32()
+    val groupMask = r.u32()
+    val everyoneMask = r.u32()
+    val nextOwnerMask = r.u32()
+    val groupOwned = r.bool()
     val itemTxId = r.uuid()
     val assetType = r.u8()
     val invType = r.u8()
     val flags = r.u32().toInt()
-    r.u8() // saleType
-    r.s32() // salePrice
+    val saleType = r.u8()
+    val salePrice = r.s32()
     val name = r.str1()
     val description = r.str1()
+    val creationDate = r.s32()
+    val crc = r.u32()
     return ParsedUpdateInventoryItem(
         agentId = agentId,
         sessionId = sessionId,
@@ -88,12 +106,25 @@ internal fun parseUpdateInventoryItem(body: ByteArray): ParsedUpdateInventoryIte
         itemId = itemId,
         parentId = parentId,
         callbackId = callbackId,
+        creatorId = creatorId,
+        ownerId = ownerId,
+        groupId = groupId,
+        baseMask = baseMask,
+        ownerMask = ownerMask,
+        groupMask = groupMask,
+        everyoneMask = everyoneMask,
+        nextOwnerMask = nextOwnerMask,
+        groupOwned = groupOwned,
         itemTransactionId = itemTxId,
         assetType = assetType,
         invType = invType,
         flags = flags,
+        saleType = saleType,
+        salePrice = salePrice,
         name = name,
         description = description,
+        creationDate = creationDate,
+        crc = crc,
     )
 }
 

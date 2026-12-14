@@ -4,8 +4,6 @@
     <string name="service_title">Linkpoint متصل</string>
     <string name="voice_incoming_channel">نداءات الصوت الواردة</string>
     <string name="voice_active_channel">أصوات نشطة</string>
-    <string name="voice_action_accept">قبول</string>
-    <string name="voice_action_reject">رفض</string>
     <string name="voice_action_mute">كتم الصوت</string>
     <string name="voice_action_unmute">إلغاء الكتم</string>
     <string name="voice_action_hang_up">إنهاء المكالمة</string>
@@ -80,6 +78,7 @@
     <string name="inventory_share_failed">لا يمكن أن نتشارك البند.</string>
     <string name="inventory_properties_title">البند الممتلكات</string>
     <string name="inventory_properties_creator">Creator</string>
+    <string name="inventory_properties_copied_uuid">تم نسخ %1$s إلى الحافظة.</string>
     <string name="inventory_properties_owner">المالك</string>
     <string name="inventory_properties_acquired">مقتضب</string>
     <string name="inventory_properties_description">الوصف</string>

@@ -172,6 +172,11 @@ android {
         compose = true
         buildConfig = true
     }
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
 
     androidResources {
         generateLocaleConfig = true

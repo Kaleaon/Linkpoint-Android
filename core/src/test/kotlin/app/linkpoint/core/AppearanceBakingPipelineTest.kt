@@ -124,6 +124,8 @@ class AppearanceBakingPipelineTest {
         }
 
         @Volatile var running = true
+
+        @Volatile var lastUploadedAssetId: UUID? = null
         private var seq = 0
         private var client: java.net.SocketAddress? = null
 
@@ -303,28 +305,9 @@ class AppearanceBakingPipelineTest {
                     }
 
                     Msg.UpdateInventoryItem -> {
-                        val upd = parseUpdateInventoryItem(p.body)
-                        send(
-                            encodeUpdateCreateInventoryItem(
-                                agentId = agent,
-                                transactionId = upd.headerTransactionId,
-                                callbackId = upd.callbackId,
-                                item = InventoryItem(
-                                    id = upd.itemId,
-                                    parentId = upd.parentId,
-                                    name = upd.name,
-                                    assetType = upd.assetType,
-                                    invType = upd.invType,
-                                    description = upd.description,
-                                    assetId = null,
-                                    flags = upd.flags,
-                                    creatorId = agent,
-                                    ownerId = agent,
-                                    baseMask = InventoryItem.PERM_ALL,
-                                    ownerMask = InventoryItem.PERM_ALL,
-                                ),
-                            ),
-                        )
+                        val parsed = parseUpdateInventoryItemPacket(p.body)
+                        val confirmedAsset = lastUploadedAssetId ?: parsed.transactionId
+                        send(buildUpdateCreateInventoryItemConfirmation(agent, p.body, confirmedAsset))
                     }
 
                     Msg.LogoutRequest -> {
@@ -1358,6 +1341,7 @@ class AppearanceBakingPipelineTest {
                 val derivedAsset = UdpAssetUploader.deriveAssetId(txId, secureSessionId)
                 latestSavedWearableBytes.set(payload.copyOf())
                 uploadedShirtAssetId.set(derivedAsset)
+                sim.lastUploadedAssetId = derivedAsset
                 val reply = WireWriter().uuid(derivedAsset).u8(assetType).bool(true).toByteArray()
                 sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
             },
