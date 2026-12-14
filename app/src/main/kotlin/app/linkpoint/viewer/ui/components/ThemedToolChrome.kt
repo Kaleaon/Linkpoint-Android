@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -36,6 +37,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -707,6 +709,9 @@ fun ThemedToolPanel(
     headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current,
     scrollableBody: Boolean = false,
     embeddedInSheet: Boolean = false,
+    fillHeight: Boolean = false,
+    bodyPaddingOverride: PaddingValues? = null,
+    bodySpacingOverride: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -796,7 +801,11 @@ fun ThemedToolPanel(
                         )
                     }
                 }
-                headerActions?.invoke()
+                if (headerActions != null) {
+                    CompositionLocalProvider(LocalContentColor provides style.closeIconTint) {
+                        headerActions()
+                    }
+                }
                 if (onClose != null) {
                     ToolPanelCloseButton(
                         onClose = onClose,
@@ -822,16 +831,24 @@ fun ThemedToolPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(
-                            if (scrollableBody) {
-                                Modifier
-                                    .weight(1f, fill = false)
-                                    .verticalScroll(rememberScrollState())
-                            } else {
-                                Modifier
+                            when {
+                                fillHeight && scrollableBody ->
+                                    Modifier
+                                        .weight(1f)
+                                        .verticalScroll(rememberScrollState())
+
+                                fillHeight -> Modifier.weight(1f)
+
+                                scrollableBody ->
+                                    Modifier
+                                        .weight(1f, fill = false)
+                                        .verticalScroll(rememberScrollState())
+
+                                else -> Modifier
                             },
                         )
-                        .padding(style.bodyPadding),
-                    verticalArrangement = Arrangement.spacedBy(style.bodySpacing),
+                        .padding(bodyPaddingOverride ?: style.bodyPadding),
+                    verticalArrangement = Arrangement.spacedBy(bodySpacingOverride ?: style.bodySpacing),
                 ) {
                     CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
                         content()
@@ -843,12 +860,17 @@ fun ThemedToolPanel(
 
     if (embeddedInSheet) {
         if (style.spine != PanelSpineStyle.NONE) {
-            Row(modifier = baseSurfaceModifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            val spineRowModifier = if (fillHeight) {
+                baseSurfaceModifier.fillMaxSize()
+            } else {
+                baseSurfaceModifier.fillMaxWidth().height(IntrinsicSize.Min)
+            }
+            Row(modifier = spineRowModifier) {
                 PanelSpineDecoration(spine = style.spine, accentColor = accentColor)
-                panelColumn(Modifier.weight(1f))
+                panelColumn(if (fillHeight) Modifier.weight(1f).fillMaxHeight() else Modifier.weight(1f))
             }
         } else {
-            panelColumn(baseSurfaceModifier.fillMaxWidth())
+            panelColumn(if (fillHeight) baseSurfaceModifier.fillMaxSize() else baseSurfaceModifier.fillMaxWidth())
         }
     } else {
         Surface(
@@ -860,12 +882,17 @@ fun ThemedToolPanel(
             shadowElevation = if (style.elevatedChrome) 8.dp else 0.dp,
         ) {
             if (style.spine != PanelSpineStyle.NONE) {
-                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                val spineRowModifier = if (fillHeight) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Min)
+                }
+                Row(modifier = spineRowModifier) {
                     PanelSpineDecoration(spine = style.spine, accentColor = accentColor)
-                    panelColumn(Modifier.weight(1f))
+                    panelColumn(if (fillHeight) Modifier.weight(1f).fillMaxHeight() else Modifier.weight(1f))
                 }
             } else {
-                panelColumn(Modifier.fillMaxWidth())
+                panelColumn(if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
             }
         }
     }
