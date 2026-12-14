@@ -11,6 +11,7 @@ import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.RadarPresenceEvent
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.audio.UiSoundCategory
@@ -40,6 +41,7 @@ enum class AlertBackgroundChannel {
     LOCAL_CHAT,
     INVENTORY_OFFERS,
     WORLD_ALERTS,
+    RADAR_ALERTS,
     KEYWORD_ALERTS,
 }
 
@@ -203,6 +205,13 @@ object AlertEventClassifier {
         } else {
             UiSoundCooldownBucket.ALERT
         },
+    )
+
+    fun classifyRadarPresence(event: RadarPresenceEvent): AlertClassification = AlertClassification(
+        soundEffect = UiSoundEffect.ALERT,
+        backgroundChannel = AlertBackgroundChannel.RADAR_ALERTS,
+        senderId = event.avatarId,
+        respectDoNotDisturb = true,
     )
 
     fun classifyPaymentNotice(notice: PaymentNotice): AlertClassification? = when (notice.status) {

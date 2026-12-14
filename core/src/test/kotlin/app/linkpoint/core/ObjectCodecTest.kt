@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.mock.*
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Received
 import app.linkpoint.core.scene.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -80,5 +81,35 @@ class ObjectCodecTest {
         assertEquals(1f, te.face(9).color[1], 0.01f)
         assertEquals(1f, te.face(3).color[1], 0.01f)
         assertEquals(1f, te.face(4).color[0], 0.01f)
+    }
+
+    @Test fun clickActionDecodesInFullAndCompressedUpdatesAndSurvivesTerseUpdate() {
+        val sitSpec = ObjectSpec(
+            localId = 101L,
+            fullId = UUID(7, 101L),
+            clickAction = ClickAction.SIT,
+            position = Vec3(12f, 24f, 36f),
+        )
+        val fullObj = (ObjectDecoder.decode(Msg.ObjectUpdate, ObjectPackets.full(sitSpec)).single() as ObjectChange.Full).obj
+        assertEquals(ClickAction.SIT, fullObj.clickAction)
+
+        val compressedObj = (ObjectDecoder.decode(Msg.ObjectUpdateCompressed, ObjectPackets.compressed(sitSpec)).single() as ObjectChange.Full).obj
+        assertEquals(ClickAction.SIT, compressedObj.clickAction)
+
+        val scene = SceneStore()
+        assertTrue(scene.process(Received(Msg.ObjectUpdateCompressed, ObjectPackets.compressed(sitSpec))).isEmpty())
+        assertEquals(ClickAction.SIT, scene.get(101L)?.clickAction)
+
+        assertTrue(
+            scene.process(
+                Received(
+                    Msg.ImprovedTerseObjectUpdate,
+                    ObjectPackets.terse(localId = 101L, pos = Vec3(13f, 25f, 37f)),
+                ),
+            ).isEmpty(),
+        )
+        val afterTerse = scene.get(101L)!!
+        assertEquals(ClickAction.SIT, afterTerse.clickAction)
+        assertEquals(13f, afterTerse.position.x, 1e-3f)
     }
 }

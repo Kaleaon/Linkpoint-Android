@@ -2148,6 +2148,12 @@ internal fun SettingsScreen(
                         )
                     }
                 }
+                item(key = "settings_chat_translation_panel") {
+                    ChatTranslationSettingsPanel(
+                        host = host,
+                        presetGroup = activeGroup,
+                    )
+                }
                 item(key = "settings_lovense_panel") {
                     ThemedToolPanel(
                         title = stringResource(R.string.settings_lovense_panel_title),
