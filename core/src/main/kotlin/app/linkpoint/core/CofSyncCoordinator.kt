@@ -56,7 +56,7 @@ internal class CofSyncCoordinator(
         linkItemIds: List<UUID>,
     ): Boolean = withOptionalLock {
         if (linkItemIds.isEmpty()) return@withOptionalLock true
-        ensureCofLoadedLocked(cofId)
+        if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return@withOptionalLock false
         removeLinksByIdsLocked(cofId, linkItemIds)
     }
 
@@ -69,7 +69,7 @@ internal class CofSyncCoordinator(
         targetOrLinkIds: Set<UUID>,
     ): Boolean = withOptionalLock {
         if (targetOrLinkIds.isEmpty()) return@withOptionalLock true
-        ensureCofLoadedLocked(cofId)
+        if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return@withOptionalLock false
         val matchingIds =
             inventoryFlow.value.items[cofId]
                 .orEmpty()
@@ -94,7 +94,7 @@ internal class CofSyncCoordinator(
         baseOutfitFolder: InventoryFolder? = null,
     ): Boolean = withOptionalLock {
         val cofId = currentCofId() ?: return@withOptionalLock false
-        ensureCofLoadedLocked(cofId)
+        if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return@withOptionalLock false
 
         var allSucceeded = true
         val inv = inventoryFlow.value
@@ -240,38 +240,70 @@ internal class CofSyncCoordinator(
             }
         }
 
-        if (needsCofRefresh && canFetchCof()) {
-            try {
-                fetchFolder(cofId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                // Best-effort COF refresh when link creation did not return a server-assigned ID.
+        var refreshFailed = false
+        var refreshError: Throwable? = null
+        if (needsCofRefresh) {
+            if (canFetchCof()) {
+                try {
+                    fetchFolder(cofId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    refreshFailed = true
+                    refreshError = e
+                }
+            } else {
+                refreshFailed = true
             }
         }
 
-        if (anyCreateFailed) {
+        if (anyCreateFailed || refreshFailed) {
             markCofStale(cofId)
-            val msg = "Failed to save Current Outfit Folder link on server"
-            logger.warning("$msg: ${firstCreateError?.message ?: "unknown error"}")
-            onSyncFailure(msg, firstCreateError)
             allSucceeded = false
+            if (anyCreateFailed) {
+                val msg = "Failed to save Current Outfit Folder link on server"
+                logger.warning("$msg: ${firstCreateError?.message ?: "unknown error"}")
+                if (refreshFailed) {
+                    logger.warning(
+                        "Failed to refresh Current Outfit Folder ($cofId) after link creation: " +
+                            (refreshError?.message ?: "FetchInventoryDescendents2 unavailable"),
+                    )
+                }
+                onSyncFailure(msg, firstCreateError)
+            } else {
+                val msg = "Failed to refresh Current Outfit Folder after link creation"
+                logger.warning("$msg ($cofId): ${refreshError?.message ?: "FetchInventoryDescendents2 unavailable"}")
+                onSyncFailure(msg, refreshError)
+            }
         }
 
         allSucceeded
     }
 
-    private suspend fun ensureCofLoadedLocked(cofId: UUID): Boolean {
+    private suspend fun ensureCofLoadedLocked(
+        cofId: UUID,
+        notifyOnFailure: Boolean = false,
+    ): Boolean {
         if (cofId in inventoryFlow.value.loaded) return true
-        return try {
+        var loadError: Exception? = null
+        val loaded = try {
             fetchFolder(cofId)
             cofId in inventoryFlow.value.loaded
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            loadError = e
             logger.warning("Failed to fetch unloaded Current Outfit Folder ($cofId): ${e.message}")
             false
         }
+        if (!loaded && notifyOnFailure) {
+            val msg = "Failed to load Current Outfit Folder before updating outfit"
+            if (loadError == null) {
+                logger.warning("$msg ($cofId): folder remained unloaded after fetch")
+            }
+            onSyncFailure(msg, loadError)
+        }
+        return loaded
     }
 
     private data class PendingCofLink(
@@ -290,7 +322,7 @@ internal class CofSyncCoordinator(
         val deletableIds =
             uniqueIds.filter { linkId ->
                 val entry = cofById[linkId] ?: return@filter false
-                entry.isLink && entry.assetId != null && entry.id != entry.assetId
+                entry.isLink && entry.id != entry.assetId
             }
         val nonLinkLocalRemoveIds = uniqueIds - deletableIds.toSet()
         val deletedIds = HashSet<UUID>(deletableIds.size)

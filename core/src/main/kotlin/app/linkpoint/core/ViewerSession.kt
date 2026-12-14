@@ -8884,7 +8884,7 @@ class ViewerSession(
      */
     internal suspend fun requestServerSideBake(): Boolean = appearanceBakeCoordinator.requestBakeAndAwait(emitBakeState = false)
 
-    private fun InventoryItem.isDeletableCofLink(): Boolean = isLink && assetId != null && assetId != id
+    private fun InventoryItem.isDeletableCofLink(): Boolean = isLink && id != assetId
 
     /**
      * Resolve the canonical lowercase RLVa attachment point name (e.g. `"neck"`, `"chest"`,
