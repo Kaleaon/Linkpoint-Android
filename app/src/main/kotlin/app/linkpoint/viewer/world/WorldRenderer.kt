@@ -186,6 +186,7 @@ internal object StaticInstancingPolicy {
     fun <T> partitionBatches(
         candidates: List<Pair<StaticInstanceBatchKey, T>>,
         maxInstancesPerBatch: Int = MAX_INSTANCES_PER_BATCH,
+        localIdOf: ((T) -> Long)? = null,
     ): Pair<List<Pair<StaticInstanceBatchKey, List<T>>>, List<T>> {
         if (candidates.size < MIN_INSTANCES_PER_BATCH) {
             return emptyList<Pair<StaticInstanceBatchKey, List<T>>>() to candidates.map { it.second }
@@ -194,10 +195,24 @@ internal object StaticInstancingPolicy {
         for ((key, item) in candidates) {
             grouped.getOrPut(key) { ArrayList() }.add(item)
         }
+        val entries: Iterable<Map.Entry<StaticInstanceBatchKey, ArrayList<T>>> =
+            if (localIdOf != null) {
+                for (items in grouped.values) {
+                    items.sortBy(localIdOf)
+                }
+                grouped.entries.sortedWith(
+                    compareBy<Map.Entry<StaticInstanceBatchKey, ArrayList<T>>> { localIdOf(it.value[0]) }
+                        .thenBy { it.key.materialSignature }
+                        .thenBy { it.key.renderPriority }
+                        .thenBy { it.key.castShadows },
+                )
+            } else {
+                grouped.entries
+            }
         val batches = ArrayList<Pair<StaticInstanceBatchKey, List<T>>>()
         val singletons = ArrayList<T>()
         val chunkLimit = maxInstancesPerBatch.coerceAtLeast(MIN_INSTANCES_PER_BATCH)
-        for ((key, items) in grouped) {
+        for ((key, items) in entries) {
             if (items.size < MIN_INSTANCES_PER_BATCH) {
                 singletons.addAll(items)
             } else {
@@ -215,7 +230,52 @@ internal object StaticInstancingPolicy {
                 }
             }
         }
+        if (localIdOf != null && singletons.size > 1) {
+            singletons.sortBy(localIdOf)
+        }
         return batches to singletons
+    }
+
+    fun <T, F, M> canReuseBatch(
+        existingMemberIds: LongArray,
+        existingFaces: List<F>,
+        existingMaterials: List<M>,
+        candidateItems: List<T>,
+        candidateFaces: List<F>,
+        candidateMaterials: List<M>,
+        localIdOf: (T) -> Long,
+    ): Boolean {
+        if (existingMemberIds.size != candidateItems.size) return false
+        if (existingFaces != candidateFaces) return false
+        if (existingMaterials != candidateMaterials) return false
+        for (idx in candidateItems.indices) {
+            if (existingMemberIds[idx] != localIdOf(candidateItems[idx])) return false
+        }
+        return true
+    }
+
+    fun transformsDiffer(
+        existingTransforms: FloatArray,
+        candidateTransforms: FloatArray,
+        floatCount: Int,
+    ): Boolean {
+        if (existingTransforms.size < floatCount || candidateTransforms.size < floatCount) return true
+        for (i in 0 until floatCount) {
+            if (existingTransforms[i] != candidateTransforms[i]) return true
+        }
+        return false
+    }
+
+    fun hasAnyReferencedTexture(
+        referencedTextures: Set<UUID>,
+        uploaded: Set<UUID>,
+    ): Boolean {
+        if (uploaded.isEmpty() || referencedTextures.isEmpty()) return false
+        return if (uploaded.size <= referencedTextures.size) {
+            uploaded.any { it in referencedTextures }
+        } else {
+            referencedTextures.any { it in uploaded }
+        }
     }
 }
 
@@ -2491,7 +2551,11 @@ class WorldRenderer(
                 }
             }
         }
-        val (instancedBatches, staticSingletons) = StaticInstancingPolicy.partitionBatches(pendingStaticInstances)
+        val (instancedBatches, staticSingletons) =
+            StaticInstancingPolicy.partitionBatches(
+                candidates = pendingStaticInstances,
+                localIdOf = { it.candidate.obj.localId },
+            )
         for (item in staticSingletons) {
             val c = item.candidate
             val o = c.obj
@@ -4091,7 +4155,7 @@ class WorldRenderer(
         val transforms: FloatArray,
         val meshLod: String?,
         val referencedTextures: Set<UUID>,
-        val hasPreviewMip: Boolean,
+        var hasPreviewMip: Boolean,
         val localHalfExtents: Vec3,
     )
 
@@ -4100,6 +4164,9 @@ class WorldRenderer(
         private val memberToBatch = HashMap<Long, StaticInstanceBatch>()
         private val memberToIndex = HashMap<Long, Int>()
         private val memberMeshLod = HashMap<Long, String>()
+        private val activeKeys = HashSet<BatchSlotKey>()
+        private val chunkCounters = HashMap<StaticInstanceBatchKey, Int>()
+        private var scratchTransforms = FloatArray(StaticInstancingPolicy.MAX_INSTANCES_PER_BATCH * 16)
 
         var totalInstanceCount: Int = 0
             private set
@@ -4110,8 +4177,8 @@ class WorldRenderer(
         fun meshLodFor(localId: Long): String? = memberMeshLod[localId]
 
         fun syncBatches(groups: List<Pair<StaticInstanceBatchKey, List<PendingStaticInstance>>>) {
-            val activeKeys = HashSet<BatchSlotKey>(groups.size * 2)
-            val chunkCounters = HashMap<StaticInstanceBatchKey, Int>()
+            activeKeys.clear()
+            chunkCounters.clear()
             memberToBatch.clear()
             memberToIndex.clear()
             memberMeshLod.clear()
@@ -4126,66 +4193,117 @@ class WorldRenderer(
                 val slotKey = BatchSlotKey(key, chunkIdx)
                 activeKeys += slotKey
 
-                val memberIds = LongArray(count)
-                val transforms = FloatArray(count * 16)
                 val first = items[0]
                 val localHalf = first.localHalfExtents
-                var minX = Float.MAX_VALUE
-                var minY = Float.MAX_VALUE
-                var minZ = Float.MAX_VALUE
-                var maxX = -Float.MAX_VALUE
-                var maxY = -Float.MAX_VALUE
-                var maxZ = -Float.MAX_VALUE
-                var batchHasPreview = false
-                val batchTextures = HashSet<UUID>()
-
-                for (idx in 0 until count) {
-                    val item = items[idx]
-                    val c = item.candidate
-                    val o = c.obj
-                    memberIds[idx] = o.localId
-                    val sx = abs(o.scale.x)
-                    val sy = abs(o.scale.y)
-                    val sz = abs(o.scale.z)
-                    Geometry.transform(c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, sx, sy, sz, out = scratchTx)
-                    System.arraycopy(scratchTx, 0, transforms, idx * 16, 16)
-                    val hx = sx * localHalf.x
-                    val hy = sy * localHalf.y
-                    val hz = sz * localHalf.z
-                    val boundRadius = sqrt(hx * hx + hy * hy + hz * hz).coerceAtLeast(0.05f)
-                    minX = minOf(minX, c.pos.x - boundRadius)
-                    minY = minOf(minY, c.pos.y - boundRadius)
-                    minZ = minOf(minZ, c.pos.z - boundRadius)
-                    maxX = maxOf(maxX, c.pos.x + boundRadius)
-                    maxY = maxOf(maxY, c.pos.y + boundRadius)
-                    maxZ = maxOf(maxZ, c.pos.z + boundRadius)
-                    if (item.hasPreviewMip) batchHasPreview = true
-                    batchTextures.addAll(item.referencedTextures)
-                }
-                val unionBox = Box(
-                    (minX + maxX) * 0.5f,
-                    (minY + maxY) * 0.5f,
-                    (minZ + maxZ) * 0.5f,
-                    ((maxX - minX) * 0.5f).coerceAtLeast(0.05f),
-                    ((maxY - minY) * 0.5f).coerceAtLeast(0.05f),
-                    ((maxZ - minZ) * 0.5f).coerceAtLeast(0.05f),
-                )
-
                 val existing = batches[slotKey]
                 val batch = if (existing != null &&
-                    existing.memberIds.contentEquals(memberIds) &&
-                    existing.faces == first.faces &&
-                    existing.materialInstances == first.materialInstances
+                    StaticInstancingPolicy.canReuseBatch(
+                        existingMemberIds = existing.memberIds,
+                        existingFaces = existing.faces,
+                        existingMaterials = existing.materialInstances,
+                        candidateItems = items,
+                        candidateFaces = first.faces,
+                        candidateMaterials = first.materialInstances,
+                        localIdOf = { it.candidate.obj.localId },
+                    )
                 ) {
-                    if (!existing.transforms.contentEquals(transforms)) {
-                        System.arraycopy(transforms, 0, existing.transforms, 0, transforms.size)
+                    val neededFloats = count * 16
+                    if (scratchTransforms.size < neededFloats) {
+                        scratchTransforms = FloatArray(neededFloats)
+                    }
+                    var minX = Float.MAX_VALUE
+                    var minY = Float.MAX_VALUE
+                    var minZ = Float.MAX_VALUE
+                    var maxX = -Float.MAX_VALUE
+                    var maxY = -Float.MAX_VALUE
+                    var maxZ = -Float.MAX_VALUE
+                    var batchHasPreview = false
+
+                    for (idx in 0 until count) {
+                        val item = items[idx]
+                        val c = item.candidate
+                        val o = c.obj
+                        val sx = abs(o.scale.x)
+                        val sy = abs(o.scale.y)
+                        val sz = abs(o.scale.z)
+                        Geometry.transform(c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, sx, sy, sz, out = scratchTx)
+                        System.arraycopy(scratchTx, 0, scratchTransforms, idx * 16, 16)
+                        val hx = sx * localHalf.x
+                        val hy = sy * localHalf.y
+                        val hz = sz * localHalf.z
+                        val boundRadius = sqrt(hx * hx + hy * hy + hz * hz).coerceAtLeast(0.05f)
+                        minX = minOf(minX, c.pos.x - boundRadius)
+                        minY = minOf(minY, c.pos.y - boundRadius)
+                        minZ = minOf(minZ, c.pos.z - boundRadius)
+                        maxX = maxOf(maxX, c.pos.x + boundRadius)
+                        maxY = maxOf(maxY, c.pos.y + boundRadius)
+                        maxZ = maxOf(maxZ, c.pos.z + boundRadius)
+                        if (item.hasPreviewMip) batchHasPreview = true
+                    }
+                    if (StaticInstancingPolicy.transformsDiffer(existing.transforms, scratchTransforms, neededFloats)) {
+                        System.arraycopy(scratchTransforms, 0, existing.transforms, 0, neededFloats)
                         existing.instanceBuffer.setLocalTransforms(existing.transforms, 0, count)
                         val ri = rm.getInstance(existing.entity)
-                        if (ri != 0) rm.setAxisAlignedBoundingBox(ri, unionBox)
+                        if (ri != 0) {
+                            val unionBox = Box(
+                                (minX + maxX) * 0.5f,
+                                (minY + maxY) * 0.5f,
+                                (minZ + maxZ) * 0.5f,
+                                ((maxX - minX) * 0.5f).coerceAtLeast(0.05f),
+                                ((maxY - minY) * 0.5f).coerceAtLeast(0.05f),
+                                ((maxZ - minZ) * 0.5f).coerceAtLeast(0.05f),
+                            )
+                            rm.setAxisAlignedBoundingBox(ri, unionBox)
+                        }
                     }
+                    existing.hasPreviewMip = batchHasPreview
+                    if (batchHasPreview) anyPreview = true
                     existing
                 } else {
                     if (existing != null) destroyBatch(existing)
+                    val memberIds = LongArray(count)
+                    val transforms = FloatArray(count * 16)
+                    var minX = Float.MAX_VALUE
+                    var minY = Float.MAX_VALUE
+                    var minZ = Float.MAX_VALUE
+                    var maxX = -Float.MAX_VALUE
+                    var maxY = -Float.MAX_VALUE
+                    var maxZ = -Float.MAX_VALUE
+                    var batchHasPreview = false
+                    val batchTextures = HashSet<UUID>()
+
+                    for (idx in 0 until count) {
+                        val item = items[idx]
+                        val c = item.candidate
+                        val o = c.obj
+                        memberIds[idx] = o.localId
+                        val sx = abs(o.scale.x)
+                        val sy = abs(o.scale.y)
+                        val sz = abs(o.scale.z)
+                        Geometry.transform(c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, sx, sy, sz, out = scratchTx)
+                        System.arraycopy(scratchTx, 0, transforms, idx * 16, 16)
+                        val hx = sx * localHalf.x
+                        val hy = sy * localHalf.y
+                        val hz = sz * localHalf.z
+                        val boundRadius = sqrt(hx * hx + hy * hy + hz * hz).coerceAtLeast(0.05f)
+                        minX = minOf(minX, c.pos.x - boundRadius)
+                        minY = minOf(minY, c.pos.y - boundRadius)
+                        minZ = minOf(minZ, c.pos.z - boundRadius)
+                        maxX = maxOf(maxX, c.pos.x + boundRadius)
+                        maxY = maxOf(maxY, c.pos.y + boundRadius)
+                        maxZ = maxOf(maxZ, c.pos.z + boundRadius)
+                        if (item.hasPreviewMip) batchHasPreview = true
+                        batchTextures.addAll(item.referencedTextures)
+                    }
+                    val unionBox = Box(
+                        (minX + maxX) * 0.5f,
+                        (minY + maxY) * 0.5f,
+                        (minZ + maxZ) * 0.5f,
+                        ((maxX - minX) * 0.5f).coerceAtLeast(0.05f),
+                        ((maxY - minY) * 0.5f).coerceAtLeast(0.05f),
+                        ((maxZ - minZ) * 0.5f).coerceAtLeast(0.05f),
+                    )
+                    if (batchHasPreview) anyPreview = true
                     buildBatch(
                         key = key,
                         faces = first.faces,
@@ -4201,13 +4319,12 @@ class WorldRenderer(
                 }
 
                 for (idx in 0 until count) {
-                    val id = memberIds[idx]
+                    val id = batch.memberIds[idx]
                     memberToBatch[id] = batch
                     memberToIndex[id] = idx
                     batch.meshLod?.let { memberMeshLod[id] = it }
                 }
                 instanceCount += count
-                if (batchHasPreview) anyPreview = true
             }
 
             val it = batches.entries.iterator()
@@ -4243,8 +4360,14 @@ class WorldRenderer(
 
         fun hasTexture(textureId: UUID): Boolean = batches.values.any { textureId in it.referencedTextures }
 
-        fun hasAnyTexture(uploaded: Set<UUID>): Boolean = batches.values.any { batch ->
-            batch.hasPreviewMip || batch.referencedTextures.any { it in uploaded }
+        fun hasAnyTexture(uploaded: Set<UUID>): Boolean {
+            if (uploaded.isEmpty()) return false
+            for (batch in batches.values) {
+                if (StaticInstancingPolicy.hasAnyReferencedTexture(batch.referencedTextures, uploaded)) {
+                    return true
+                }
+            }
+            return false
         }
 
         fun collectActiveFaces(out: MutableSet<GpuFace>) {
