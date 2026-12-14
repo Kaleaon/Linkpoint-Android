@@ -62,29 +62,35 @@ class AccessibleControlsTest {
 
     @Test
     fun sliderValueFormattingAndSemanticsExposeDomainUnits() {
-        assertEquals("75%", AccessibleControlsDefaults.formatSliderValue(0.75f, SliderValueUnit.PERCENT))
-        assertEquals("0%", AccessibleControlsDefaults.formatSliderValue(0f, SliderValueUnit.PERCENT))
-        assertEquals("100%", AccessibleControlsDefaults.formatSliderValue(1f, SliderValueUnit.PERCENT))
-        assertEquals("15°", AccessibleControlsDefaults.formatSliderValue(15.2f, SliderValueUnit.DEGREES))
-        assertEquals("-28°", AccessibleControlsDefaults.formatSliderValue(-28.1f, SliderValueUnit.DEGREES))
-        assertEquals("256 MB", AccessibleControlsDefaults.formatSliderValue(256f, SliderValueUnit.MEGABYTES))
-        assertEquals("64.0 mm", AccessibleControlsDefaults.formatSliderValue(64f, SliderValueUnit.MILLIMETERS))
-        assertEquals("4.5 m", AccessibleControlsDefaults.formatSliderValue(4.5f, SliderValueUnit.METERS))
-        assertEquals("+0.25 m", AccessibleControlsDefaults.formatSignedMeters(0.25f))
-        assertEquals("-0.10 m", AccessibleControlsDefaults.formatSignedMeters(-0.10f))
-        assertEquals("+0.00 m", AccessibleControlsDefaults.formatSignedMeters(0f))
-        assertEquals("1.25x", AccessibleControlsDefaults.formatSliderValue(1.25f, SliderValueUnit.MULTIPLIER))
-        assertEquals("120000", AccessibleControlsDefaults.formatSliderValue(120_000f, SliderValueUnit.INTEGER))
+        val previousLocale = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.US)
+            assertEquals("75%", AccessibleControlsDefaults.formatSliderValue(0.75f, SliderValueUnit.PERCENT))
+            assertEquals("0%", AccessibleControlsDefaults.formatSliderValue(0f, SliderValueUnit.PERCENT))
+            assertEquals("100%", AccessibleControlsDefaults.formatSliderValue(1f, SliderValueUnit.PERCENT))
+            assertEquals("15°", AccessibleControlsDefaults.formatSliderValue(15.2f, SliderValueUnit.DEGREES))
+            assertEquals("-28°", AccessibleControlsDefaults.formatSliderValue(-28.1f, SliderValueUnit.DEGREES))
+            assertEquals("256 MB", AccessibleControlsDefaults.formatSliderValue(256f, SliderValueUnit.MEGABYTES))
+            assertEquals("64.0 mm", AccessibleControlsDefaults.formatSliderValue(64f, SliderValueUnit.MILLIMETERS))
+            assertEquals("4.5 m", AccessibleControlsDefaults.formatSliderValue(4.5f, SliderValueUnit.METERS))
+            assertEquals("+0.25 m", AccessibleControlsDefaults.formatSignedMeters(0.25f))
+            assertEquals("-0.10 m", AccessibleControlsDefaults.formatSignedMeters(-0.10f))
+            assertEquals("+0.00 m", AccessibleControlsDefaults.formatSignedMeters(0f))
+            assertEquals("1.25x", AccessibleControlsDefaults.formatSliderValue(1.25f, SliderValueUnit.MULTIPLIER))
+            assertEquals("120000", AccessibleControlsDefaults.formatSliderValue(120_000f, SliderValueUnit.INTEGER))
 
-        val config =
-            SemanticsConfiguration().apply(
-                AccessibleControlsDefaults.buildSliderSemantics(
-                    label = "Master volume",
-                    formattedState = AccessibleControlsDefaults.formatSliderValue(0.75f, SliderValueUnit.PERCENT),
-                ),
-            )
-        assertEquals(listOf("Master volume"), config[SemanticsProperties.ContentDescription])
-        assertEquals("75%", config[SemanticsProperties.StateDescription])
+            val config =
+                SemanticsConfiguration().apply(
+                    AccessibleControlsDefaults.buildSliderSemantics(
+                        label = "Master volume",
+                        formattedState = AccessibleControlsDefaults.formatSliderValue(0.75f, SliderValueUnit.PERCENT),
+                    ),
+                )
+            assertEquals(listOf("Master volume"), config[SemanticsProperties.ContentDescription])
+            assertEquals("75%", config[SemanticsProperties.StateDescription])
+        } finally {
+            java.util.Locale.setDefault(previousLocale)
+        }
     }
 
     @Test
@@ -260,6 +266,21 @@ class AccessibleControlsTest {
 
         assertEquals("You · Alex Resident", AccessibleControlsDefaults.formatChatSenderHeader(outgoing))
         assertEquals("Incoming · Sam Builder", AccessibleControlsDefaults.formatChatSenderHeader(incoming))
+        assertEquals(
+            "You · Alex Resident",
+            AccessibleControlsDefaults.formatChatSenderHeader(fromName = "Alex Resident", outgoing = true),
+        )
+        assertEquals(
+            "Incoming · Sam Builder",
+            AccessibleControlsDefaults.formatChatSenderHeader(fromName = "Sam Builder", outgoing = false),
+        )
+        assertEquals("You", AccessibleControlsDefaults.formatChatSenderHeader(fromName = "   ", outgoing = true))
+        assertEquals("Incoming", AccessibleControlsDefaults.formatChatSenderHeader(fromName = "", outgoing = false))
+        assertEquals("You", AccessibleControlsDefaults.formatChatSenderHeader(fromName = " you ", outgoing = true))
+        assertEquals(
+            "Incoming",
+            AccessibleControlsDefaults.formatChatSenderHeader(fromName = "INCOMING", outgoing = false),
+        )
         assertEquals("(shouts) Welcome!", AccessibleControlsDefaults.formatChatBodyText(incoming))
         assertEquals(
             "Incoming · Sam Builder, 12:30 PM: (shouts) Welcome!",
@@ -2339,5 +2360,84 @@ class AccessibleControlsTest {
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
+    }
+
+    @Test
+    fun accessibleModalOverlayHostDismissesOnEscapeAndMigratesGlobalOverlaysWithoutNullIndicationScrims() {
+        // Pure Escape-key dismissal predicate
+        assertTrue(
+            shouldDismissOverlayOnKeyEvent(
+                key = Key.Escape,
+                type = KeyEventType.KeyDown,
+                canDismiss = true,
+            ),
+        )
+        assertFalse(
+            shouldDismissOverlayOnKeyEvent(
+                key = Key.Escape,
+                type = KeyEventType.KeyDown,
+                canDismiss = false,
+            ),
+        )
+        assertFalse(
+            shouldDismissOverlayOnKeyEvent(
+                key = Key.Escape,
+                type = KeyEventType.KeyUp,
+                canDismiss = true,
+            ),
+        )
+        assertFalse(
+            shouldDismissOverlayOnKeyEvent(
+                key = Key.Enter,
+                type = KeyEventType.KeyDown,
+                canDismiss = true,
+            ),
+        )
+
+        // Verify AccessibleModalOverlayHost wiring in AccessibleControls.kt
+        val controlsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt").readText()
+        val hostFn = controlsSrc
+            .substringAfter("fun AccessibleModalOverlayHost(")
+            .substringBefore("internal class WorldTextInputFocusHandle(")
+        assertTrue("AccessibleModalOverlayHost must use Dialog", hostFn.contains("Dialog("))
+        assertTrue(
+            "AccessibleModalOverlayHost must configure DialogProperties with full-bleed non-outside-dismiss modal isolation",
+            hostFn.contains("usePlatformDefaultWidth = false") &&
+                hostFn.contains("decorFitsSystemWindows = false") &&
+                hostFn.contains("dismissOnClickOutside = false") &&
+                hostFn.contains("dismissOnBackPress = canDismiss"),
+        )
+        assertTrue("AccessibleModalOverlayHost must use NonModalPanelFocusEffect", hostFn.contains("NonModalPanelFocusEffect("))
+        assertTrue("AccessibleModalOverlayHost must use accessibleOverlayPane", hostFn.contains(".accessibleOverlayPane(paneTitle)"))
+        assertTrue("AccessibleModalOverlayHost must handle Escape via onPreviewKeyEvent", hostFn.contains(".onPreviewKeyEvent") && hostFn.contains("shouldDismissOverlayOnKeyEvent("))
+        assertTrue("AccessibleModalOverlayHost scrim must use pointer detectTapGestures", hostFn.contains("detectTapGestures"))
+        assertFalse("AccessibleModalOverlayHost must not use indication = null", hostFn.contains("indication = null"))
+
+        // Verify NotificationCenterDrawer, PlacesDrawer, and SnapshotPreviewSheet migrate to AccessibleModalOverlayHost
+        val notificationFn = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt")
+            .readText()
+            .substringAfter("fun NotificationCenterDrawer(")
+        assertTrue("NotificationCenterDrawer must use AccessibleModalOverlayHost", notificationFn.contains("AccessibleModalOverlayHost("))
+        assertTrue("NotificationCenterDrawer heading must use linkpointFocusableHeader", notificationFn.contains(".linkpointFocusableHeader(headerFocusRequester)"))
+        assertFalse("NotificationCenterDrawer must not attach indication = null to a focusable scrim", notificationFn.contains("indication = null"))
+
+        val placesFn = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt")
+            .readText()
+            .substringAfter("fun PlacesDrawer(")
+        assertTrue("PlacesDrawer must use AccessibleModalOverlayHost", placesFn.contains("AccessibleModalOverlayHost("))
+        assertTrue(
+            "PlacesDrawer heading must bind headerFocusRequester via linkpointFocusableHeader or LocalPanelHeaderFocusRequester",
+            placesFn.contains(".linkpointFocusableHeader(headerFocusRequester)") ||
+                placesFn.contains("LocalPanelHeaderFocusRequester provides headerFocusRequester"),
+        )
+        assertFalse("PlacesDrawer must not attach indication = null to a focusable scrim", placesFn.contains("indication = null"))
+
+        val snapshotFn = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt")
+            .readText()
+            .substringAfter("fun SnapshotPreviewSheet(")
+        assertTrue("SnapshotPreviewSheet must use AccessibleModalOverlayHost", snapshotFn.contains("AccessibleModalOverlayHost("))
+        assertTrue("SnapshotPreviewSheet must pass canDismiss into AccessibleModalOverlayHost", snapshotFn.contains("canDismiss = canDismiss"))
+        assertTrue("SnapshotPreviewSheet heading must use linkpointFocusableHeader", snapshotFn.contains(".linkpointFocusableHeader(headerFocusRequester)"))
+        assertFalse("SnapshotPreviewSheet must not attach indication = null to a focusable scrim", snapshotFn.contains("indication = null"))
     }
 }

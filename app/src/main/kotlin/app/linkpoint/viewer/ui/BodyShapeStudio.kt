@@ -53,6 +53,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -108,6 +109,7 @@ internal fun BodyShapeStudioContent(
     val cs = MaterialTheme.colorScheme
 
     val revertedMessage = stringResource(R.string.settings_outfits_appearance_reverted_shape)
+    val restoredMessage = stringResource(R.string.settings_outfits_restored_shape_edits)
     val resetMessage = stringResource(R.string.settings_outfits_appearance_reset_local_shape)
     val disconnectedMessage = stringResource(R.string.settings_outfits_appearance_shape_disconnected)
 
@@ -129,18 +131,24 @@ internal fun BodyShapeStudioContent(
     }
 
     fun handleRevert() {
+        val previousState = host.appearanceDraft.state.value.snapshot()
         val nextState = host.appearanceDraft.onRevert()
         applyParamsToScene(nextState.params)
         syncError = null
         localStatus = revertedMessage
+        val msg = ctx.getString(R.string.settings_outfits_revert_shape_undo)
+        val undoLabel = ctx.getString(R.string.shell_undo_action)
+        scope.launch {
+            val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                host.appearanceDraft.restoreStateSnapshot(previousState)
+                applyParamsToScene(previousState.params)
+                localStatus = restoredMessage
+            }
+        }
     }
 
     fun handleResetNeutral() {
-        val currentState = host.appearanceDraft.state.value
-        val previousState = currentState.copy(
-            baselineParams = currentState.baselineParams?.copyOf(),
-            params = currentState.params.copyOf(),
-        )
+        val previousState = host.appearanceDraft.state.value.snapshot()
         val nextState = host.appearanceDraft.onResetNeutral()
         applyParamsToScene(nextState.params)
         syncError = null
@@ -643,6 +651,9 @@ fun BodyShapeStudioSheet(
     onToggleCollapsedOverride: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val selfId = host.session.selfId
+    val editorState by host.appearanceDraft.state.collectAsState()
+    val syncState by host.session.appearanceSyncState.collectAsState()
     var localExpanded by rememberSaveable { mutableStateOf(true) }
     val expanded = collapsedOverride?.let { !it } ?: localExpanded
     val toggleExpanded: () -> Unit = {
@@ -650,6 +661,14 @@ fun BodyShapeStudioSheet(
             onToggleCollapsedOverride()
         } else {
             localExpanded = !localExpanded
+        }
+    }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+    val requestClose = {
+        when {
+            syncState.isActive -> Unit
+            editorState.hasAnyDirty -> showDiscardConfirm = true
+            else -> onClose()
         }
     }
     val sheetModifier = if (expanded) {
@@ -666,7 +685,7 @@ fun BodyShapeStudioSheet(
     ThemedToolPanel(
         title = stringResource(R.string.settings_outfits_appearance_body_shape_studio),
         accentColor = cs.primary,
-        onClose = onClose,
+        onClose = requestClose,
         closeTestTag = "shape_sheet_close",
         closeContentDescription = stringResource(R.string.settings_outfits_appearance_close_sheet),
         showBody = expanded,
@@ -696,6 +715,24 @@ fun BodyShapeStudioSheet(
             host = host,
             compactHeader = true,
             modifier = Modifier.weight(1f),
+        )
+    }
+
+    if (showDiscardConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.settings_outfits_shape_discard_title),
+            message = stringResource(R.string.settings_outfits_shape_discard_body),
+            confirmLabel = stringResource(R.string.world_lsl_script_editor_discard_confirm),
+            dismissLabel = stringResource(R.string.world_lsl_script_editor_discard_keep),
+            onConfirm = {
+                showDiscardConfirm = false
+                val reverted = host.appearanceDraft.onDiscardAll()
+                applyShapePreviewToScene(host, selfId, reverted.params)
+                onClose()
+            },
+            onDismiss = { showDiscardConfirm = false },
+            confirmTestTag = "shape_sheet_discard_confirm",
+            dismissTestTag = "shape_sheet_discard_cancel",
         )
     }
 }

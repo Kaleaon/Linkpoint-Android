@@ -43,6 +43,7 @@ class WorldToolHostSplitTest {
             ActiveWorldTool.VOICE_MIXER,
             ActiveWorldTool.RLVA_AUDIT,
             ActiveWorldTool.LOVENSE_CONTROL,
+            ActiveWorldTool.AVATAR_HEALTH,
         )
 
         assertEquals(WorldToolPresentationMode.NONE, ActiveWorldTool.NONE.presentationMode)
@@ -169,7 +170,7 @@ class WorldToolHostSplitTest {
             worldSrc.contains("testTag(\"world_docked_tool_host\")"),
         )
         val dockedBlock = worldSrc
-            .substringAfter("if (dockedToolActive) {")
+            .substringAfter("if (dockedViewportHostActive) {")
             .substringBefore("sharedMediaTarget?.let")
         assertTrue("Docked host must apply navigationBarsPadding()", dockedBlock.contains(".navigationBarsPadding()"))
         assertTrue("Docked host must apply imePadding()", dockedBlock.contains(".imePadding()"))
@@ -285,7 +286,7 @@ class WorldToolHostSplitTest {
     fun sharedMediaSheetComposesOutsideBottomCenterHudGuardAndStaysZenGated() {
         val worldSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
         val bottomCenterGuard =
-            "if (!zenMode && (isSeated || banner != null || pick != null || dockedToolActive)) {"
+            "if (!zenMode && (isSeated || banner != null || pick != null || dockedViewportHostActive)) {"
         val bottomCenterBlock = extractBalancedBraceBlock(worldSrc, bottomCenterGuard)
 
         assertFalse(

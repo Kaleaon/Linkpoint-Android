@@ -64,6 +64,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AvatarComplexityReport
@@ -169,6 +170,9 @@ fun WorldActionSheet(
     onDismiss: () -> Unit,
 ) {
     val session = host.session
+    val sessionState by session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val isSeated by session.isSeated.collectAsState()
     val propsMap by session.objectProperties.collectAsState()
     val knownNames by session.knownNames.collectAsState()
@@ -212,16 +216,30 @@ fun WorldActionSheet(
     val ownerId = props?.ownerId ?: obj.ownerId
     val creatorId = props?.creatorId
 
-    LaunchedEffect(obj.localId, targetId, hit.isAvatar) {
+    LaunchedEffect(obj.localId, targetId, hit.isAvatar, isConnected) {
+        if (!isConnected) return@LaunchedEffect
         if (!hit.isAvatar) {
-            session.requestObjectProperties(obj.localId, targetId)
+            val _ = runConnectedSessionAction(session) {
+                session.requestObjectProperties(obj.localId, targetId)
+            }
         } else if (targetId != null) {
-            session.requestAgentName(targetId)
+            val _ = runConnectedSessionAction(session) {
+                session.requestAgentName(targetId)
+            }
         }
     }
-    LaunchedEffect(ownerId, creatorId) {
-        if (ownerId != null) session.requestAgentName(ownerId)
-        if (creatorId != null) session.requestAgentName(creatorId)
+    LaunchedEffect(ownerId, creatorId, isConnected) {
+        if (!isConnected) return@LaunchedEffect
+        if (ownerId != null) {
+            val _ = runConnectedSessionAction(session) {
+                session.requestAgentName(ownerId)
+            }
+        }
+        if (creatorId != null) {
+            val _ = runConnectedSessionAction(session) {
+                session.requestAgentName(creatorId)
+            }
+        }
     }
 
     val displayName =
@@ -283,6 +301,9 @@ fun WorldActionSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (!isConnected) {
+                SimulatorReconnectingBanner(testTag = "world_action_reconnecting_banner")
+            }
             if (!obj.text.isNullOrBlank()) {
                 Text(
                     text = obj.text.orEmpty(),
@@ -317,8 +338,12 @@ fun WorldActionSheet(
                             label = "Offer TP",
                             icon = Icons.Filled.TravelExplore,
                             onClick = {
-                                session.offerTeleport(targetId)
-                                statusMsg = "Teleport offer sent"
+                                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                        session.offerTeleport(targetId)
+                                    }
+                                ) {
+                                    statusMsg = "Teleport offer sent"
+                                }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_offer_tp"),
                         )
@@ -326,8 +351,12 @@ fun WorldActionSheet(
                             label = "Add Friend",
                             icon = Icons.Filled.PersonAdd,
                             onClick = {
-                                session.sendFriendRequest(targetId)
-                                statusMsg = "Friend request sent"
+                                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                        session.sendFriendRequest(targetId)
+                                    }
+                                ) {
+                                    statusMsg = "Friend request sent"
+                                }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_add_friend"),
                         )
@@ -364,12 +393,15 @@ fun WorldActionSheet(
                             icon = Icons.Filled.Block,
                             accent = if (isMuted) cs.primary else cs.error,
                             onClick = {
-                                if (isMuted) {
-                                    session.unmuteEntity(targetId, displayName)
-                                    statusMsg = "Resident unblocked"
-                                } else {
-                                    session.muteEntity(targetId, displayName, isObject = false)
-                                    statusMsg = "Resident blocked"
+                                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                        if (isMuted) {
+                                            session.unmuteEntity(targetId, displayName)
+                                        } else {
+                                            session.muteEntity(targetId, displayName, isObject = false)
+                                        }
+                                    }
+                                ) {
+                                    statusMsg = if (isMuted) "Resident unblocked" else "Resident blocked"
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_mute"),
@@ -516,8 +548,10 @@ fun WorldActionSheet(
                         onClick = {
                             if (touchBlockedByRlva) {
                                 statusMsg = "Touch blocked by RLVa (max %.1f m)".format(maxTouchDist)
-                            } else {
-                                session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
+                            } else if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                    session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
+                                }
+                            ) {
                                 statusMsg = "Touched face ${hit.faceIndex}"
                             }
                         },
@@ -530,8 +564,13 @@ fun WorldActionSheet(
                             active = true,
                             accent = cs.tertiary,
                             onClick = {
-                                val ok = session.standUp()
-                                statusMsg = if (ok) "Standing up" else "Stand blocked by RLVa"
+                                var ok = false
+                                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                        ok = session.standUp()
+                                    }
+                                ) {
+                                    statusMsg = if (ok) "Standing up" else "Stand blocked by RLVa"
+                                }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_stand"),
                         )
@@ -540,9 +579,14 @@ fun WorldActionSheet(
                             label = sitLabel,
                             icon = Icons.Filled.EventSeat,
                             onClick = {
-                                val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
-                                val ok = session.sitOn(targetId, sitOffset)
-                                statusMsg = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
+                                var ok = false
+                                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                        val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
+                                        ok = session.sitOn(targetId, sitOffset)
+                                    }
+                                ) {
+                                    statusMsg = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
+                                }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_sit"),
                         )
@@ -571,7 +615,9 @@ fun WorldActionSheet(
                                 showBuyConfirm = false
                                 showDeleteConfirm = false
                                 showEdit = false
-                                session.requestObjectProperties(obj.localId, targetId, force = props == null)
+                                val _ = runConnectedSessionAction(session) {
+                                    session.requestObjectProperties(obj.localId, targetId, force = props == null)
+                                }
                             }
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_details"),
@@ -657,11 +703,16 @@ fun WorldActionSheet(
                             icon = Icons.Filled.RemoveCircleOutline,
                             accent = cs.secondary,
                             onClick = {
-                                val ok = session.detachSceneObject(attachRoot!!.localId)
-                                if (ok) {
-                                    onDismiss()
-                                } else {
-                                    statusMsg = "Detach blocked by RLVa"
+                                var ok = false
+                                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                        ok = session.detachSceneObject(attachRoot!!.localId)
+                                    }
+                                ) {
+                                    if (ok) {
+                                        onDismiss()
+                                    } else {
+                                        statusMsg = "Detach blocked by RLVa"
+                                    }
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_detach"),
@@ -671,8 +722,13 @@ fun WorldActionSheet(
                             label = "Attach",
                             icon = Icons.Filled.Checkroom,
                             onClick = {
-                                val ok = session.attachWorldObject(obj.localId, attachmentPt = 0, add = true)
-                                statusMsg = if (ok) "Attached $displayName" else "Attach blocked by RLVa"
+                                var ok = false
+                                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                        ok = session.attachWorldObject(obj.localId, attachmentPt = 0, add = true)
+                                    }
+                                ) {
+                                    statusMsg = if (ok) "Attached $displayName" else "Attach blocked by RLVa"
+                                }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_attach"),
                         )
@@ -681,8 +737,12 @@ fun WorldActionSheet(
                         label = "Unpack",
                         icon = Icons.Filled.Unarchive,
                         onClick = {
-                            host.unpackRezzedObject(obj, displayName)
-                            statusMsg = "Unpacking contents of $displayName to Inventory…"
+                            if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                    host.unpackRezzedObject(obj, displayName)
+                                }
+                            ) {
+                                statusMsg = "Unpacking contents of $displayName to Inventory…"
+                            }
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_unpack"),
                     )
@@ -690,8 +750,12 @@ fun WorldActionSheet(
                         label = "Take",
                         icon = Icons.Filled.Inventory2,
                         onClick = {
-                            session.takeObject(obj.localId)
-                            statusMsg = "Take request sent"
+                            if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                    session.takeObject(obj.localId)
+                                }
+                            ) {
+                                statusMsg = "Take request sent"
+                            }
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take"),
                     )
@@ -699,8 +763,12 @@ fun WorldActionSheet(
                         label = "Take Copy",
                         icon = Icons.Filled.ContentCopy,
                         onClick = {
-                            session.takeCopyObject(obj.localId)
-                            statusMsg = "Take Copy request sent"
+                            if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                    session.takeCopyObject(obj.localId)
+                                }
+                            ) {
+                                statusMsg = "Take Copy request sent"
+                            }
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take_copy"),
                     )
@@ -708,8 +776,12 @@ fun WorldActionSheet(
                         label = "Return",
                         icon = Icons.AutoMirrored.Filled.Undo,
                         onClick = {
-                            session.returnObject(obj.localId)
-                            statusMsg = "Return request sent"
+                            if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                    session.returnObject(obj.localId)
+                                }
+                            ) {
+                                statusMsg = "Return request sent"
+                            }
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_return"),
                     )
@@ -735,12 +807,15 @@ fun WorldActionSheet(
                             icon = Icons.Filled.Block,
                             accent = if (isMuted) cs.primary else cs.error,
                             onClick = {
-                                if (isMuted) {
-                                    session.unmuteEntity(targetId, displayName)
-                                    statusMsg = "Object unblocked"
-                                } else {
-                                    session.muteEntity(targetId, displayName, isObject = true)
-                                    statusMsg = "Object blocked"
+                                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                        if (isMuted) {
+                                            session.unmuteEntity(targetId, displayName)
+                                        } else {
+                                            session.muteEntity(targetId, displayName, isObject = true)
+                                        }
+                                    }
+                                ) {
+                                    statusMsg = if (isMuted) "Object unblocked" else "Object blocked"
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_mute"),
@@ -839,9 +914,13 @@ fun WorldActionSheet(
                             ThemedButton(
                                 onClick = {
                                     showDeleteConfirm = false
-                                    session.trashObject(obj.localId)
-                                    statusMsg = "Move to Trash request sent"
-                                    onDismiss()
+                                    if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                            session.trashObject(obj.localId)
+                                        }
+                                    ) {
+                                        statusMsg = "Move to Trash request sent"
+                                        onDismiss()
+                                    }
                                 },
                                 modifier =
                                 Modifier
@@ -978,9 +1057,13 @@ fun WorldActionSheet(
                     )
                     ThemedButton(
                         onClick = {
-                            session.renameObject(obj.localId, editName, editDesc)
-                            statusMsg = "Updated name & description"
-                            showEdit = false
+                            if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                    session.renameObject(obj.localId, editName, editDesc)
+                                }
+                            ) {
+                                statusMsg = "Updated name & description"
+                                showEdit = false
+                            }
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_edit_save_meta"),
                         variant = ThemedButtonVariant.OUTLINED,
@@ -1006,8 +1089,12 @@ fun WorldActionSheet(
             confirmLabel = stringResource(R.string.world_confirm_delete_action),
             onConfirm = {
                 showPermanentDeleteDialog = false
-                session.deleteObject(obj.localId)
-                onDismiss()
+                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                        session.deleteObject(obj.localId)
+                    }
+                ) {
+                    onDismiss()
+                }
             },
             onDismiss = { showPermanentDeleteDialog = false },
             confirmTestTag = "world_action_delete_confirm",
