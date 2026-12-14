@@ -727,4 +727,7 @@
     <string name="teleport_maturity_raise_and_retry">Повысить рейтинг и повторить</string>
     <string name="teleport_maturity_raising">Обновление рейтинга…</string>
     <string name="teleport_maturity_settings">Настройки рейтинга</string>
+    <string name="offline_grid_cached_grids_title">Кэшированные гриды</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · Активный</string>
+    <string name="offline_grid_cached_grids_cleared_notice">Кэш для %1$s очищен.</string>
 </resources>

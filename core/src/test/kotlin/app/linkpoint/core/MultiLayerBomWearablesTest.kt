@@ -109,16 +109,50 @@ class MultiLayerBomWearablesTest {
                         val r = WireReader(p.body)
                         val _ = r.uuid()
                         val _ = r.uuid()
-                        val _ = r.u32() // CallbackID
+                        val callbackId = r.u32() // CallbackID
                         val folderId = r.uuid()
-                        val _ = r.uuid() // TransactionID
+                        val transactionId = r.uuid() // TransactionID
                         val oldItemId = r.uuid()
                         val assetType = r.u8()
-                        val _ = r.u8() // InvType
-                        val _ = r.str1() // Name
-                        val description = r.str1() // Description
+                        val invType = r.u8()
+                        val name = r.str1()
+                        val description = r.str1()
                         val _ = linkedItems.add(Triple(folderId, oldItemId, assetType))
                         val _ = linkedItemDescriptions.add(Triple(folderId, oldItemId, description))
+                        send(
+                            Outgoing(
+                                Msg.UpdateCreateInventoryItem,
+                                WireWriter()
+                                    .uuid(agent)
+                                    .bool(true)
+                                    .uuid(transactionId)
+                                    .u8(1)
+                                    .uuid(UUID.randomUUID())
+                                    .uuid(folderId)
+                                    .u32(callbackId)
+                                    .uuid(agent)
+                                    .uuid(agent)
+                                    .uuid(Messages.NULL_UUID)
+                                    .u32(0x7FFFFFFFL)
+                                    .u32(0x7FFFFFFFL)
+                                    .u32(0L)
+                                    .u32(0L)
+                                    .u32(0x7FFFFFFFL)
+                                    .bool(false)
+                                    .uuid(oldItemId)
+                                    .u8(assetType and 0xFF)
+                                    .u8(invType and 0xFF)
+                                    .u32(0L)
+                                    .u8(0)
+                                    .s32(0)
+                                    .str1(name)
+                                    .str1(description)
+                                    .s32(0)
+                                    .u32(0L)
+                                    .toByteArray(),
+                                true,
+                            ),
+                        )
                         activitySignal.signal()
                     }
 
@@ -174,6 +208,7 @@ class MultiLayerBomWearablesTest {
 
         fun inject(m: Outgoing) = send(m)
 
+        @Synchronized
         private fun send(m: Outgoing, zero: Boolean = false) {
             val dest = client ?: return
             val s = ++seq

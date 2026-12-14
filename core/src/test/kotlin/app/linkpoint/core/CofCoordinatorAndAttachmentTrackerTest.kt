@@ -5,6 +5,7 @@ import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.UdpInventoryDataSource
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -177,6 +178,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
 
         fun inject(m: Outgoing) = send(m)
 
+        @Synchronized
         private fun send(m: Outgoing, zero: Boolean = false) {
             val c = client ?: return
             val s = ++seq
