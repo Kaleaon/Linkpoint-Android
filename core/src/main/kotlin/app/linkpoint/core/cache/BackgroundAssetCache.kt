@@ -9,10 +9,6 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
-import java.security.MessageDigest
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -24,10 +20,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Live telemetry emitted by [BackgroundAssetCacheEngine] for diagnostics and Settings UI.
@@ -115,6 +117,7 @@ class BackgroundAssetCacheEngine(
     private var writerJob: Job? = null
     private var monitorJob: Job? = null
     private var prefetchJob: Job? = null
+
     @Volatile private var indexedSignal: CompletableDeferred<Unit> = CompletableDeferred()
 
     /**
@@ -180,26 +183,39 @@ class BackgroundAssetCacheEngine(
     /**
      * Start a low-priority background loop watching [sceneProvider] for avatar/attachment arrivals
      * and warming own avatar + nearby avatars' meshes, glTF materials, textures, and animations.
+     *
+     * When [enabled] emits `false`, the coroutine suspends on `enabled.first { it }` without
+     * waking every [pollIntervalMs]. When [enabled] returns to `true`, it immediately checks
+     * `scene.structuralVersion` and runs a single catch-up pass if the scene changed while paused.
      */
     fun startAvatarPrefetcher(
         sceneProvider: () -> SceneStore?,
         selfIdProvider: () -> UUID?,
         hooks: AvatarPrefetchHooks,
         pollIntervalMs: Long = DEFAULT_PREFETCH_POLL_MS,
+        enabled: StateFlow<Boolean> = ALWAYS_ENABLED,
     ) {
         prefetchJob?.cancel()
         prefetchJob = scope.launch(ioDispatcher) {
             var lastVersion = -1L
             while (isActive) {
+                if (!enabled.value) {
+                    val _ = enabled.first { it }
+                }
+                if (!isActive) break
                 val scene = sceneProvider()
                 if (scene != null) {
                     val v = scene.structuralVersion
                     if (v != lastVersion) {
                         lastVersion = v
-                        prefetchAvatarAssets(scene, selfIdProvider(), hooks)
+                        val _ = prefetchAvatarAssets(scene, selfIdProvider(), hooks)
                     }
                 }
-                delay(pollIntervalMs)
+                if (enabled.value) {
+                    val _ = withTimeoutOrNull(pollIntervalMs) {
+                        enabled.first { !it }
+                    }
+                }
             }
         }
     }
@@ -341,8 +357,7 @@ class BackgroundAssetCacheEngine(
     }
 
     /** Retrieve a previously cached glTF/GLB binary asset from memory write-behind or disk. */
-    fun getCachedGltfAsset(assetKey: String): ByteArray? =
-        cacheManager.gltfAssets.get("gltf_asset_$assetKey")
+    fun getCachedGltfAsset(assetKey: String): ByteArray? = cacheManager.gltfAssets.get("gltf_asset_$assetKey")
 
     /** Trigger an immediate background disk-space / high-water purge sweep. */
     suspend fun runMaintenanceNow(forceSweep: Boolean = true): AutoPurgeSummary = withContext(ioDispatcher) {
@@ -376,9 +391,12 @@ class BackgroundAssetCacheEngine(
     /** Detach hooks and cancel background coroutines cleanly. */
     fun stop() {
         detachCacheHooks()
-        prefetchJob?.cancel(); prefetchJob = null
-        monitorJob?.cancel(); monitorJob = null
-        writerJob?.cancel(); writerJob = null
+        prefetchJob?.cancel()
+        prefetchJob = null
+        monitorJob?.cancel()
+        monitorJob = null
+        writerJob?.cancel()
+        writerJob = null
         cacheGeneration.incrementAndGet()
         pendingWrites.clear()
         pendingWriteBytes.set(0L)
@@ -470,6 +488,7 @@ class BackgroundAssetCacheEngine(
         const val MAX_PENDING_WRITE_QUEUE: Int = 128
         const val MAX_PENDING_WRITE_BYTES: Long = 12L * 1024L * 1024L
         const val DEFAULT_PREFETCH_MAX_AVATARS: Int = 24
+        private val ALWAYS_ENABLED: StateFlow<Boolean> = MutableStateFlow(true)
 
         private val BAKED_SLOTS_TO_PREFETCH = intArrayOf(
             AvatarTextureSlots.HEAD_BAKED,

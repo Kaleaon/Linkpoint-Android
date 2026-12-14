@@ -101,6 +101,42 @@ class InteriorLightTest {
     }
 
     @Test
+    fun currentTintExposesIsolatedDeltaAndResetsWhenOff() {
+        val bounce = BounceLight()
+        val initial = bounce.currentTint()
+        assertEquals(0f, initial[0], 1e-6f)
+        assertEquals(0f, initial[1], 1e-6f)
+        assertEquals(0f, initial[2], 1e-6f)
+
+        val darkAmbient = floatArrayOf(0.05f, 0.05f, 0.06f)
+        val tinted = bounce.update(BOUNCE_LIGHT_TINT, darkAmbient, daylightSun, blueSky, 1f)
+        val tint1 = bounce.currentTint()
+        for (i in 0..2) {
+            assertEquals(tinted[i] - darkAmbient[i], tint1[i], 1e-6f)
+            assertTrue("tint1[$i] should be positive", tint1[i] > 0f)
+        }
+        // Defensive copy: mutating returned array must not corrupt internal state.
+        tint1[0] = 99f
+        assertTrue(bounce.currentTint()[0] < 1f)
+
+        // Stronger preset produces a larger isolated tint delta.
+        val strongBounce = BounceLight()
+        val _ = strongBounce.update(BOUNCE_LIGHT_STRONG, darkAmbient, daylightSun, blueSky, 1f)
+        val tint2 = strongBounce.currentTint()
+        for (i in 0..2) {
+            assertTrue("strong tint[$i] > mild tint[$i]", tint2[i] > bounce.currentTint()[i])
+        }
+
+        // Switching to BOUNCE_LIGHT_OFF resets both ambient output and isolated tint delta.
+        val offOut = bounce.update(BOUNCE_LIGHT_OFF, darkAmbient, daylightSun, blueSky, 1f)
+        val offTint = bounce.currentTint()
+        for (i in 0..2) {
+            assertEquals(darkAmbient[i], offOut[i], 1e-6f)
+            assertEquals(0f, offTint[i], 1e-6f)
+        }
+    }
+
+    @Test
     fun exposureProxyTracksAmbientAndSun() {
         val day = exposureLuminanceProxy(daylightAmbient, daylightSun)
         val night = exposureLuminanceProxy(

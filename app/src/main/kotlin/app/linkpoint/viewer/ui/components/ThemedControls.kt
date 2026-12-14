@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,8 +56,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
 /** Semantic visual emphasis variants for [ThemedButton]. */
 enum class ThemedButtonVariant {
@@ -91,18 +94,15 @@ fun ThemedButton(
     val resolvedShape = shape ?: look.buttonShape
     val isRetroBevel = look.navChrome == NavChrome.WIN95_CLASSIC || look.navChrome == NavChrome.WINAMP_CLASSIC
     val applyRetroBevel = isRetroBevel && variant != ThemedButtonVariant.TEXT
-    val resolvedInteractionSource = if (applyRetroBevel) {
-        interactionSource ?: remember { MutableInteractionSource() }
-    } else {
-        interactionSource
-    }
-    val isPressed = if (applyRetroBevel && resolvedInteractionSource != null) {
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val isPressed = if (applyRetroBevel) {
         resolvedInteractionSource.collectIsPressedAsState().value
     } else {
         false
     }
     val sizedModifier = modifier
         .minimumInteractiveComponentSize()
+        .linkpointFocusRingIndicator(resolvedInteractionSource)
         .then(
             if (applyRetroBevel) {
                 Modifier.bevel3DFrame(sunken = isPressed, doubleBevel = true)
@@ -115,64 +115,66 @@ fun ThemedButton(
         onClick()
     }
 
-    when (variant) {
-        ThemedButtonVariant.PRIMARY -> Button(
-            onClick = wrappedOnClick,
-            modifier = sizedModifier,
-            enabled = enabled,
-            shape = resolvedShape,
-            colors = colors ?: ButtonDefaults.buttonColors(
-                containerColor = look.primaryButtonContainer,
-                contentColor = look.primaryButtonContent,
-            ),
-            border = border,
-            contentPadding = contentPadding,
-            interactionSource = resolvedInteractionSource,
-            content = content,
-        )
+    CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
+        when (variant) {
+            ThemedButtonVariant.PRIMARY -> Button(
+                onClick = wrappedOnClick,
+                modifier = sizedModifier,
+                enabled = enabled,
+                shape = resolvedShape,
+                colors = colors ?: ButtonDefaults.buttonColors(
+                    containerColor = look.primaryButtonContainer,
+                    contentColor = look.primaryButtonContent,
+                ),
+                border = border,
+                contentPadding = contentPadding,
+                interactionSource = resolvedInteractionSource,
+                content = content,
+            )
 
-        ThemedButtonVariant.TONAL -> FilledTonalButton(
-            onClick = wrappedOnClick,
-            modifier = sizedModifier,
-            enabled = enabled,
-            shape = resolvedShape,
-            colors = colors ?: ButtonDefaults.filledTonalButtonColors(
-                containerColor = look.tonalButtonContainer,
-                contentColor = look.tonalButtonContent,
-            ),
-            border = border,
-            contentPadding = contentPadding,
-            interactionSource = resolvedInteractionSource,
-            content = content,
-        )
+            ThemedButtonVariant.TONAL -> FilledTonalButton(
+                onClick = wrappedOnClick,
+                modifier = sizedModifier,
+                enabled = enabled,
+                shape = resolvedShape,
+                colors = colors ?: ButtonDefaults.filledTonalButtonColors(
+                    containerColor = look.tonalButtonContainer,
+                    contentColor = look.tonalButtonContent,
+                ),
+                border = border,
+                contentPadding = contentPadding,
+                interactionSource = resolvedInteractionSource,
+                content = content,
+            )
 
-        ThemedButtonVariant.OUTLINED -> OutlinedButton(
-            onClick = wrappedOnClick,
-            modifier = sizedModifier,
-            enabled = enabled,
-            shape = resolvedShape,
-            colors = colors ?: ButtonDefaults.outlinedButtonColors(
-                contentColor = look.outlinedButtonContent,
-            ),
-            border = border ?: if (isRetroBevel) null else BorderStroke(look.controlBorderWidth, look.outlinedButtonBorder),
-            contentPadding = contentPadding,
-            interactionSource = resolvedInteractionSource,
-            content = content,
-        )
+            ThemedButtonVariant.OUTLINED -> OutlinedButton(
+                onClick = wrappedOnClick,
+                modifier = sizedModifier,
+                enabled = enabled,
+                shape = resolvedShape,
+                colors = colors ?: ButtonDefaults.outlinedButtonColors(
+                    contentColor = look.outlinedButtonContent,
+                ),
+                border = border ?: if (isRetroBevel) null else BorderStroke(look.controlBorderWidth, look.outlinedButtonBorder),
+                contentPadding = contentPadding,
+                interactionSource = resolvedInteractionSource,
+                content = content,
+            )
 
-        ThemedButtonVariant.TEXT -> TextButton(
-            onClick = wrappedOnClick,
-            modifier = sizedModifier,
-            enabled = enabled,
-            shape = resolvedShape,
-            colors = colors ?: ButtonDefaults.textButtonColors(
-                contentColor = look.textButtonContent,
-            ),
-            border = border,
-            contentPadding = contentPadding,
-            interactionSource = resolvedInteractionSource,
-            content = content,
-        )
+            ThemedButtonVariant.TEXT -> TextButton(
+                onClick = wrappedOnClick,
+                modifier = sizedModifier,
+                enabled = enabled,
+                shape = resolvedShape,
+                colors = colors ?: ButtonDefaults.textButtonColors(
+                    contentColor = look.textButtonContent,
+                ),
+                border = border,
+                contentPadding = contentPadding,
+                interactionSource = resolvedInteractionSource,
+                content = content,
+            )
+        }
     }
 }
 
@@ -345,63 +347,70 @@ fun ThemedChip(
     val look = LocalLinkpointLook.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedShape = shape ?: look.chipShape
-    val sizedModifier = modifier.minimumInteractiveComponentSize()
+    val interactionSource = remember { MutableInteractionSource() }
+    val sizedModifier = modifier
+        .minimumInteractiveComponentSize()
+        .linkpointFocusRingIndicator(interactionSource)
 
-    if (selected != null) {
-        FilterChip(
-            selected = selected,
-            onClick = {
-                if (playInteractionSound) {
-                    performUiAudio(UiInteractionSound.SELECTION_TICK)
-                }
-                onClick()
-            },
-            label = label,
-            modifier = sizedModifier,
-            enabled = enabled,
-            leadingIcon = leadingIcon,
-            shape = resolvedShape,
-            colors = FilterChipDefaults.filterChipColors(
-                containerColor = look.chipInactiveContainer,
-                labelColor = look.chipInactiveContent,
-                iconColor = look.chipInactiveContent,
-                selectedContainerColor = look.chipActiveContainer,
-                selectedLabelColor = look.chipActiveContent,
-                selectedLeadingIconColor = look.chipActiveContent,
-            ),
-            border = FilterChipDefaults.filterChipBorder(
-                enabled = enabled,
+    CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
+        if (selected != null) {
+            FilterChip(
                 selected = selected,
-                borderColor = look.chipBorderColor,
-                selectedBorderColor = look.chipActiveContainer,
-                borderWidth = look.controlBorderWidth,
-                selectedBorderWidth = look.controlBorderWidth,
-            ),
-        )
-    } else {
-        AssistChip(
-            onClick = {
-                if (playInteractionSound) {
-                    performUiAudio(UiInteractionSound.BUTTON_TAP)
-                }
-                onClick()
-            },
-            label = label,
-            modifier = sizedModifier,
-            enabled = enabled,
-            leadingIcon = leadingIcon,
-            shape = resolvedShape,
-            colors = AssistChipDefaults.assistChipColors(
-                containerColor = look.chipInactiveContainer,
-                labelColor = look.chipInactiveContent,
-                leadingIconContentColor = look.chipInactiveContent,
-            ),
-            border = AssistChipDefaults.assistChipBorder(
+                onClick = {
+                    if (playInteractionSound) {
+                        performUiAudio(UiInteractionSound.SELECTION_TICK)
+                    }
+                    onClick()
+                },
+                label = label,
+                modifier = sizedModifier,
                 enabled = enabled,
-                borderColor = look.chipBorderColor,
-                borderWidth = look.controlBorderWidth,
-            ),
-        )
+                leadingIcon = leadingIcon,
+                shape = resolvedShape,
+                interactionSource = interactionSource,
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = look.chipInactiveContainer,
+                    labelColor = look.chipInactiveContent,
+                    iconColor = look.chipInactiveContent,
+                    selectedContainerColor = look.chipActiveContainer,
+                    selectedLabelColor = look.chipActiveContent,
+                    selectedLeadingIconColor = look.chipActiveContent,
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = enabled,
+                    selected = selected,
+                    borderColor = look.chipBorderColor,
+                    selectedBorderColor = look.chipActiveContainer,
+                    borderWidth = look.controlBorderWidth,
+                    selectedBorderWidth = look.controlBorderWidth,
+                ),
+            )
+        } else {
+            AssistChip(
+                onClick = {
+                    if (playInteractionSound) {
+                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                    }
+                    onClick()
+                },
+                label = label,
+                modifier = sizedModifier,
+                enabled = enabled,
+                leadingIcon = leadingIcon,
+                shape = resolvedShape,
+                interactionSource = interactionSource,
+                colors = AssistChipDefaults.assistChipColors(
+                    containerColor = look.chipInactiveContainer,
+                    labelColor = look.chipInactiveContent,
+                    leadingIconContentColor = look.chipInactiveContent,
+                ),
+                border = AssistChipDefaults.assistChipBorder(
+                    enabled = enabled,
+                    borderColor = look.chipBorderColor,
+                    borderWidth = look.controlBorderWidth,
+                ),
+            )
+        }
     }
 }
 
@@ -421,25 +430,28 @@ fun ThemedSwitch(
         SkinSwitchIndicator(checked = checked, enabled = enabled, modifier = modifier)
         return
     }
+    val look = LocalLinkpointLook.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
-    Box(
-        modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .toggleable(
-                value = checked,
-                enabled = enabled,
-                role = Role.Switch,
-                onValueChange = { next ->
-                    LinkpointHaptics.performToggle(view, next, hapticsEnabled)
-                    onCheckedChange(next)
-                    LinkpointUiAudio.performToggle(performUiAudio, next)
-                },
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        SkinSwitchIndicator(checked = checked, enabled = enabled)
+    CompositionLocalProvider(LocalFocusRingShape provides look.controlTrackShape) {
+        Box(
+            modifier = modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Switch,
+                    onValueChange = { next ->
+                        LinkpointHaptics.performToggle(view, next, hapticsEnabled)
+                        onCheckedChange(next)
+                        LinkpointUiAudio.performToggle(performUiAudio, next)
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            SkinSwitchIndicator(checked = checked, enabled = enabled)
+        }
     }
 }
 
@@ -522,24 +534,33 @@ fun ThemedCard(
 
     if (onClick != null) {
         val performUiAudio = rememberUiAudioPerformer()
-        Surface(
-            onClick = {
-                if (playInteractionSound) {
-                    performUiAudio(UiInteractionSound.BUTTON_TAP)
-                }
-                onClick()
-            },
-            modifier = modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .semantics { role = Role.Button },
-            shape = resolvedShape,
-            color = resolvedContainer,
-            contentColor = resolvedContent,
-            tonalElevation = resolvedTonalElevation,
-            shadowElevation = resolvedShadowElevation,
-            border = resolvedBorder,
-            content = body,
-        )
+        val interactionSource = remember { MutableInteractionSource() }
+        CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
+            Surface(
+                onClick = {
+                    if (playInteractionSound) {
+                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                    }
+                    onClick()
+                },
+                modifier = modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .linkpointFocusRingIndicator(interactionSource)
+                    .semantics { role = Role.Button },
+                shape = resolvedShape,
+                color = resolvedContainer,
+                contentColor = resolvedContent,
+                tonalElevation = resolvedTonalElevation,
+                shadowElevation = resolvedShadowElevation,
+                border = resolvedBorder,
+                interactionSource = interactionSource,
+                content = {
+                    CompositionLocalProvider(LocalFocusRingShape provides look.tileShape) {
+                        body()
+                    }
+                },
+            )
+        }
     } else {
         Surface(
             modifier = modifier,

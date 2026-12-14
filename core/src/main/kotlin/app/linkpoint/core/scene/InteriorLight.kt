@@ -12,13 +12,15 @@ import kotlin.math.max
  * this is the honest mobile analogue, not a port:
  *
  *  - Bounce: a dominant-colour tint derived from the environment
- *    sample (sky + sun/moon colour) lifts the analytic ambient term
+ *    sample (sky + sun/moon colour) lifts both the analytic ambient
+ *    term (for unlit surfaces) and the L0 band of the Filament IBL
+ *    spherical harmonics (for lit PBR surfaces, terrain, and avatars)
  *    on a slow refresh, so interiors and shadowed faces stop reading
  *    flat-black beside bright openings. No probes are rendered, no
  *    extra pass exists; the cost is a few flops on the ~1/s
- *    environment cadence plus the ambient uniform the materials
- *    already consume. It is NOT global illumination and must not be
- *    described as such.
+ *    environment cadence plus the ambient uniform and SH L0 band the
+ *    renderer already updates. It is NOT global illumination and must
+ *    not be described as such.
  *  - Adaptive exposure: an eye-adaptation state machine driven by an
  *    environment luminance proxy (ambient + directional colour; no
  *    frame readback, no histogram pass), feeding the existing
@@ -83,6 +85,14 @@ class BounceLight {
     private val tint = FloatArray(3)
     private var primed = false
 
+    /**
+     * Returns a copy of the isolated display-space RGB bounce tint delta from the
+     * most recent [update], or `[0, 0, 0]` when unprimed or disabled (`BOUNCE_LIGHT_OFF`).
+     * Callers pass this delta to `DynamicSH.injectBounceTint` while keeping `ReflectionsManager`
+     * keyed on raw `EnvSample.ambientColor`.
+     */
+    fun currentTint(): FloatArray = tint.copyOf(3)
+
     fun update(
         level: Int,
         ambient: FloatArray,
@@ -93,6 +103,7 @@ class BounceLight {
         val spec = resolveBounceLight(level)
         if (!spec.enabled) {
             primed = false
+            tint.fill(0f)
             return ambient.copyOf(3)
         }
         val ambientLum = luminance709(ambient[0], ambient[1], ambient[2])

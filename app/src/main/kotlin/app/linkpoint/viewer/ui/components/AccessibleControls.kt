@@ -6,15 +6,16 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -51,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -73,8 +75,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -116,9 +116,11 @@ import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import java.util.UUID
 import java.util.WeakHashMap
 import kotlin.math.roundToInt
@@ -1046,29 +1048,12 @@ fun Modifier.linkpointFocusRing(
     shape: Shape? = null,
     ringWidth: Dp = 2.dp,
     haloWidth: Dp = 1.dp,
-): Modifier = composed {
-    val isFocused by interactionSource.collectIsFocusedAsState()
-    val look = LocalLinkpointLook.current
-    val resolvedShape = shape ?: look.tileShape
-    drawWithContent {
-        drawContent()
-        if (isFocused) {
-            val ringPx = ringWidth.toPx()
-            val haloPx = haloWidth.toPx()
-            val outline = resolvedShape.createOutline(size, layoutDirection, this)
-            drawOutline(
-                outline = outline,
-                color = look.focusRingHaloColor,
-                style = Stroke(width = ringPx + haloPx * 2f),
-            )
-            drawOutline(
-                outline = outline,
-                color = look.focusRingColor,
-                style = Stroke(width = ringPx),
-            )
-        }
-    }
-}
+): Modifier = linkpointFocusRingIndicator(
+    interactionSource = interactionSource,
+    shape = shape,
+    ringWidth = ringWidth,
+    haloWidth = haloWidth,
+)
 
 /**
  * Makes a non-clickable interactive surface or custom control keyboard/D-pad/Switch-Access
@@ -1394,37 +1379,39 @@ fun MasterAudioMuteButton(
     )
     val shape = if (tonalFloating) CircleShape else MaterialTheme.shapes.medium
 
-    Box(
-        modifier = modifier
-            .defaultMinSize(
-                minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-            )
-            .minimumInteractiveComponentSize()
-            .clip(shape)
-            .background(colors.containerColor, shape)
-            .border(BorderStroke(1.dp, colors.borderColor), shape)
-            .toggleable(
-                value = muted,
-                role = Role.Switch,
-                onValueChange = { nextMuted ->
-                    LinkpointHaptics.performToggle(view, !nextMuted, hapticsEnabled)
-                    onToggle()
-                    LinkpointUiAudio.performToggle(performUiAudio, !nextMuted)
+    CompositionLocalProvider(LocalFocusRingShape provides shape) {
+        Box(
+            modifier = modifier
+                .defaultMinSize(
+                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                )
+                .minimumInteractiveComponentSize()
+                .clip(shape)
+                .background(colors.containerColor, shape)
+                .border(BorderStroke(1.dp, colors.borderColor), shape)
+                .toggleable(
+                    value = muted,
+                    role = Role.Switch,
+                    onValueChange = { nextMuted ->
+                        LinkpointHaptics.performToggle(view, !nextMuted, hapticsEnabled)
+                        onToggle()
+                        LinkpointUiAudio.performToggle(performUiAudio, !nextMuted)
+                    },
+                )
+                .semantics(mergeDescendants = true) {
+                    contentDescription = AccessibleControlsDefaults.MASTER_AUDIO_MUTE_LABEL
+                    stateDescription = AccessibleControlsDefaults.masterAudioMuteStateDescription(muted)
                 },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                contentDescription = null,
+                tint = colors.iconTint,
+                modifier = Modifier.size(22.dp),
             )
-            .semantics(mergeDescendants = true) {
-                contentDescription = AccessibleControlsDefaults.MASTER_AUDIO_MUTE_LABEL
-                stateDescription = AccessibleControlsDefaults.masterAudioMuteStateDescription(muted)
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-            contentDescription = null,
-            tint = colors.iconTint,
-            modifier = Modifier.size(22.dp),
-        )
+        }
     }
 }
 
@@ -1448,51 +1435,54 @@ fun ThemedSwitchRow(
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-            .clip(MaterialTheme.shapes.small)
-            .toggleable(
-                value = checked,
+    val rowShape = MaterialTheme.shapes.small
+    CompositionLocalProvider(LocalFocusRingShape provides rowShape) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                .clip(rowShape)
+                .toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Switch,
+                    onValueChange = { next ->
+                        LinkpointHaptics.performToggle(view, next, hapticsEnabled)
+                        onCheckedChange(next)
+                        LinkpointUiAudio.performToggle(performUiAudio, next)
+                    },
+                )
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            leadingContent?.invoke()
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    titleAccessory?.invoke()
+                }
+                if (!summary.isNullOrBlank()) {
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+            SkinSwitchIndicator(
+                checked = checked,
                 enabled = enabled,
-                role = Role.Switch,
-                onValueChange = { next ->
-                    LinkpointHaptics.performToggle(view, next, hapticsEnabled)
-                    onCheckedChange(next)
-                    LinkpointUiAudio.performToggle(performUiAudio, next)
-                },
             )
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        leadingContent?.invoke()
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                titleAccessory?.invoke()
-            }
-            if (!summary.isNullOrBlank()) {
-                Text(
-                    text = summary,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
         }
-        SkinSwitchIndicator(
-            checked = checked,
-            enabled = enabled,
-        )
     }
 }
 
@@ -1514,41 +1504,44 @@ fun ThemedCheckboxRow(
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-            .clip(MaterialTheme.shapes.small)
-            .toggleable(
-                value = checked,
-                enabled = enabled,
-                role = Role.Checkbox,
-                onValueChange = { next ->
-                    LinkpointHaptics.performToggle(view, next, hapticsEnabled)
-                    onCheckedChange(next)
-                    LinkpointUiAudio.performToggle(performUiAudio, next)
-                },
-            )
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SkinCheckboxIndicator(
-            checked = checked,
-            enabled = enabled,
-        )
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
-            )
-            if (!summary.isNullOrBlank()) {
-                Text(
-                    text = summary,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+    val rowShape = MaterialTheme.shapes.small
+    CompositionLocalProvider(LocalFocusRingShape provides rowShape) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                .clip(rowShape)
+                .toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Checkbox,
+                    onValueChange = { next ->
+                        LinkpointHaptics.performToggle(view, next, hapticsEnabled)
+                        onCheckedChange(next)
+                        LinkpointUiAudio.performToggle(performUiAudio, next)
+                    },
                 )
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SkinCheckboxIndicator(
+                checked = checked,
+                enabled = enabled,
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                )
+                if (!summary.isNullOrBlank()) {
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
@@ -1573,57 +1566,60 @@ fun ThemedRadioRow(
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
     val performUiAudio = rememberUiAudioPerformer()
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-            .clip(MaterialTheme.shapes.small)
-            .selectable(
+    val rowShape = MaterialTheme.shapes.small
+    CompositionLocalProvider(LocalFocusRingShape provides rowShape) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                .clip(rowShape)
+                .selectable(
+                    selected = selected,
+                    enabled = enabled,
+                    role = Role.RadioButton,
+                    onClick = {
+                        if (!selected) {
+                            performHaptic(HapticEffect.SELECTION_TICK)
+                            performUiAudio(UiInteractionSound.SELECTION_TICK)
+                        }
+                        onClick()
+                    },
+                )
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SkinRadioIndicator(
                 selected = selected,
                 enabled = enabled,
-                role = Role.RadioButton,
-                onClick = {
-                    if (!selected) {
-                        performHaptic(HapticEffect.SELECTION_TICK)
-                        performUiAudio(UiInteractionSound.SELECTION_TICK)
-                    }
-                    onClick()
-                },
             )
-            .padding(horizontal = 6.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        SkinRadioIndicator(
-            selected = selected,
-            enabled = enabled,
-        )
-        leadingPreview?.invoke()
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                titleAccessory?.invoke()
-            }
-            if (!summary.isNullOrBlank()) {
-                Text(
-                    text = summary,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            leadingPreview?.invoke()
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    titleAccessory?.invoke()
+                }
+                if (!summary.isNullOrBlank()) {
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -2195,12 +2191,8 @@ fun ThemedHoldActionButton(
     playInteractionSound: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val layout = LocalLinkpointLayout.current
     val performUiAudio = rememberUiAudioPerformer()
-
-    var isFocused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
     var keyboardHeld by remember { mutableStateOf(false) }
     var pointerHeld by remember { mutableStateOf(false) }
 
@@ -2222,114 +2214,99 @@ fun ThemedHoldActionButton(
         }
     }
 
-    val focusRingModifier = if (isFocused) {
-        val focusColor = HoldActionAccessibility.resolveFocusIndicatorColor(
-            preferredFocusColor = look.inputFocusedBorder,
-            surface = cs.surface,
-        )
-        Modifier
-            .border(
-                width = (layout.borderWidth + 2.dp).coerceAtLeast(3.dp),
-                color = focusColor,
-                shape = shape,
-            )
-            .padding(2.dp)
-    } else {
-        Modifier
-    }
-
-    Surface(
-        shape = shape,
-        color = containerColor,
-        contentColor = contentColor,
-        border = border,
-        tonalElevation = tonalElevation,
-        shadowElevation = shadowElevation,
-        modifier = modifier
-            .then(focusRingModifier)
-            .defaultMinSize(
-                minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-            )
-            .onFocusChanged { focusState ->
-                isFocused = focusState.isFocused
-                HoldActionAccessibility.handleFocusChanged(
-                    isFocused = focusState.isFocused,
-                    keyboardHeld = keyboardHeld,
-                    onRelease = {
-                        keyboardHeld = false
-                        currentOnHoldEnd()
-                    },
+    CompositionLocalProvider(LocalFocusRingShape provides shape) {
+        Surface(
+            shape = shape,
+            color = containerColor,
+            contentColor = contentColor,
+            border = border,
+            tonalElevation = tonalElevation,
+            shadowElevation = shadowElevation,
+            modifier = modifier
+                .defaultMinSize(
+                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                 )
-            }
-            .focusable(enabled = enabled)
-            .onKeyEvent { event ->
-                if (!currentEnabled) {
-                    false
-                } else {
-                    HoldActionAccessibility.handleHoldKeyEvent(
-                        key = event.key,
-                        type = event.type,
-                        active = keyboardHeld,
-                        onHoldStart = {
-                            keyboardHeld = true
-                            if (currentPlayInteractionSound) {
-                                currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
-                            }
-                            currentOnHoldStart()
-                        },
-                        onHoldEnd = {
+                .indication(interactionSource = interactionSource, indication = LocalIndication.current)
+                .onFocusChanged { focusState ->
+                    HoldActionAccessibility.handleFocusChanged(
+                        isFocused = focusState.isFocused,
+                        keyboardHeld = keyboardHeld,
+                        onRelease = {
                             keyboardHeld = false
                             currentOnHoldEnd()
                         },
                     )
                 }
-            }
-            .semantics(
-                mergeDescendants = true,
-                properties = HoldActionAccessibility.buildHoldActionSemantics(
-                    contentDescription = contentDescription,
-                    stateDescription = stateDescription,
-                    onAccessibleActivate = {
-                        if (currentEnabled) {
-                            if (currentPlayInteractionSound) {
-                                currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
-                            }
-                            currentOnAccessibleActivate()
-                        }
-                    },
-                    clickLabel = clickLabel,
-                ),
-            )
-            .pointerInput(pointerInputKey) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    down.consume()
-                    if (!currentEnabled) return@awaitEachGesture
-                    pointerHeld = true
-                    if (currentPlayInteractionSound) {
-                        currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
-                    }
-                    currentOnHoldStart()
-                    try {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            change.consume()
-                            if (!change.pressed) {
-                                break
-                            }
-                        }
-                    } finally {
-                        pointerHeld = false
-                        currentOnHoldEnd()
+                .focusable(enabled = enabled, interactionSource = interactionSource)
+                .onKeyEvent { event ->
+                    if (!currentEnabled) {
+                        false
+                    } else {
+                        HoldActionAccessibility.handleHoldKeyEvent(
+                            key = event.key,
+                            type = event.type,
+                            active = keyboardHeld,
+                            onHoldStart = {
+                                keyboardHeld = true
+                                if (currentPlayInteractionSound) {
+                                    currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                                }
+                                currentOnHoldStart()
+                            },
+                            onHoldEnd = {
+                                keyboardHeld = false
+                                currentOnHoldEnd()
+                            },
+                        )
                     }
                 }
-            },
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            content = content,
-        )
+                .semantics(
+                    mergeDescendants = true,
+                    properties = HoldActionAccessibility.buildHoldActionSemantics(
+                        contentDescription = contentDescription,
+                        stateDescription = stateDescription,
+                        onAccessibleActivate = {
+                            if (currentEnabled) {
+                                if (currentPlayInteractionSound) {
+                                    currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                                }
+                                currentOnAccessibleActivate()
+                            }
+                        },
+                        clickLabel = clickLabel,
+                    ),
+                )
+                .pointerInput(pointerInputKey) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        if (!currentEnabled) return@awaitEachGesture
+                        pointerHeld = true
+                        if (currentPlayInteractionSound) {
+                            currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                        }
+                        currentOnHoldStart()
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                change.consume()
+                                if (!change.pressed) {
+                                    break
+                                }
+                            }
+                        } finally {
+                            pointerHeld = false
+                            currentOnHoldEnd()
+                        }
+                    }
+                },
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                content = content,
+            )
+        }
     }
 }

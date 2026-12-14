@@ -115,7 +115,14 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
                         }
                     }
                 },
-                onRelease = { sv -> (sv.tag as? PlanetRenderer)?.destroy() },
+                onRelease = { sv ->
+                    val renderer = sv.tag as? PlanetRenderer
+                    if (renderer != null) {
+                        sv.holder.removeCallback(renderer)
+                        renderer.destroy()
+                        sv.tag = null
+                    }
+                },
                 modifier = Modifier.fillMaxSize().testTag("planet_surface"),
             )
         }
@@ -176,24 +183,27 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
                             update { it.copy(strafe = if (held) 1.0 else 0.0) }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ThemedButton(
-                            onClick = {
-                                update { it.copy(jump = true) }
-                                // Renderer consumes jump as an impulse next tick;
-                                // clear shortly after so it does not retrigger.
-                                Thread {
-                                    Thread.sleep(120)
-                                    update { it.copy(jump = false) }
-                                }.start()
-                            },
-                            modifier = Modifier.size(width = 76.dp, height = 56.dp).testTag("planet_jump"),
-                        ) { Text("Jump") }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val jumpLabel = stringResource(if (fly) R.string.world_world_up else R.string.world_world_jump)
+                            HoldPad(jumpLabel, jumpLabel, "planet_jump") { held ->
+                                update { it.copy(jump = held) }
+                            }
+                            if (fly) {
+                                val descendLabel = stringResource(R.string.world_world_down)
+                                HoldPad(descendLabel, descendLabel, "planet_descend") { held ->
+                                    update { it.copy(descend = held) }
+                                }
+                            }
+                        }
                         ThemedButton(
                             onClick = {
                                 fly = !fly
                                 val f = fly
-                                update { it.copy(fly = f) }
+                                update { it.copy(fly = f, descend = if (f) it.descend else false) }
                             },
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier.size(width = 76.dp, height = 56.dp).testTag("planet_fly"),

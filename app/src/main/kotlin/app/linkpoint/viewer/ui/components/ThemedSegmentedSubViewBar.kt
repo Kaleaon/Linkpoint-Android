@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.SubViewEntry
+import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SegStyle
@@ -247,41 +249,43 @@ fun ThemedSegmentedSubViewBar(
 
                 val badgeCount = badgeCountProvider(entry)
                 val badgeTag = badgeTagProvider(entry)
-                Box(
-                    modifier = itemBaseModifier
-                        .clip(segShape)
-                        .background(segBg)
-                        .then(underlineModifier)
-                        .selectable(
-                            selected = selected,
-                            onClick = {
-                                if (!selected) {
-                                    performUiAudio(UiInteractionSound.TAB_SWITCH)
-                                }
-                                onSelect(entry.id)
-                            },
-                            role = Role.Tab,
-                        )
-                        .padding(horizontal = horizontalItemPad, vertical = 6.dp)
-                        .testTag(testTagProvider(entry)),
-                    contentAlignment = if (segStyle == SegStyle.PIVOT) Alignment.BottomStart else Alignment.Center,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                CompositionLocalProvider(LocalFocusRingShape provides segShape) {
+                    Box(
+                        modifier = itemBaseModifier
+                            .clip(segShape)
+                            .background(segBg)
+                            .then(underlineModifier)
+                            .selectable(
+                                selected = selected,
+                                onClick = {
+                                    if (!selected) {
+                                        performUiAudio(UiInteractionSound.TAB_SWITCH)
+                                    }
+                                    onSelect(entry.id)
+                                },
+                                role = Role.Tab,
+                            )
+                            .padding(horizontal = horizontalItemPad, vertical = 6.dp)
+                            .testTag(testTagProvider(entry)),
+                        contentAlignment = if (segStyle == SegStyle.PIVOT) Alignment.BottomStart else Alignment.Center,
                     ) {
-                        Text(
-                            text = displayLabel,
-                            style = textStyle,
-                            fontWeight = textWeight,
-                            letterSpacing = textLetterSpacing,
-                            color = segFg,
-                            maxLines = 1,
-                            softWrap = !useScroll,
-                            overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
-                        )
-                        if (badgeCount > 0) {
-                            LinkpointBadge(count = badgeCount, tag = badgeTag)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = displayLabel,
+                                style = textStyle,
+                                fontWeight = textWeight,
+                                letterSpacing = textLetterSpacing,
+                                color = segFg,
+                                maxLines = 1,
+                                softWrap = !useScroll,
+                                overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
+                            )
+                            if (badgeCount > 0) {
+                                LinkpointBadge(count = badgeCount, tag = badgeTag)
+                            }
                         }
                     }
                 }
