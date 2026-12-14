@@ -7,7 +7,11 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.hardware.display.DisplayManager
+import android.view.Display
+import android.view.Surface
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.asin
@@ -93,10 +97,30 @@ class RotationVectorSensorStream(context: Context) : SensorEventListener {
  * (`TYPE_GAME_ROTATION_VECTOR` / `TYPE_ROTATION_VECTOR`) via [RotationVectorSensorStream] to supply
  * smooth low-latency head pose rotations into [app.linkpoint.core.scene.CameraRig.stereo].
  */
-class OpenXrSessionManager(private val context: Context) {
-    private val sensorStream = RotationVectorSensorStream(context)
+class OpenXrSessionManager internal constructor(
+    initialStatus: XrRuntimeStatus,
+    private val hasRotationSensor: Boolean,
+    private val displayRotationProvider: () -> Int = { Surface.ROTATION_0 },
+    private val onStartSensor: (((Quat) -> Unit) -> Boolean)? = null,
+    private val onStopSensor: (() -> Unit)? = null,
+) {
+    constructor(context: Context) : this(
+        context = context,
+        sensorStream = RotationVectorSensorStream(context),
+    )
 
-    private val _status = MutableStateFlow(probeRuntime())
+    private constructor(
+        context: Context,
+        sensorStream: RotationVectorSensorStream,
+    ) : this(
+        initialStatus = probeRuntime(context, sensorStream.hasRotationSensor),
+        hasRotationSensor = sensorStream.hasRotationSensor,
+        displayRotationProvider = { resolveDisplayRotation(context) },
+        onStartSensor = { cb -> sensorStream.start(SensorManager.SENSOR_DELAY_GAME, cb) },
+        onStopSensor = { sensorStream.stop() },
+    )
+
+    private val _status = MutableStateFlow(initialStatus)
     val status: StateFlow<XrRuntimeStatus> = _status
 
     @Volatile private var baseOrientationInv: Quat? = null
@@ -109,46 +133,19 @@ class OpenXrSessionManager(private val context: Context) {
 
     @Volatile var onHeadPose: ((Quat) -> Unit)? = null
 
-    private fun probeRuntime(): XrRuntimeStatus {
-        val pm = context.packageManager
-        val openXrIntent = Intent("org.khronos.openxr.OpenXRRuntimeService")
-        val services = runCatching { pm.queryIntentServices(openXrIntent, PackageManager.MATCH_ALL) }.getOrDefault(emptyList())
-        val detectedPkg = services.firstOrNull()?.serviceInfo?.packageName
-            ?: KNOWN_XR_PACKAGES.firstOrNull { pkg ->
-                runCatching {
-                    val info = pm.getPackageInfo(pkg, 0)
-                    info != null
-                }.getOrDefault(false)
-            }
-        val label = when {
-            detectedPkg == null -> if (sensorStream.hasRotationSensor) "Stereo + Hardware IMU" else "Stereo Side-by-Side"
-            detectedPkg.contains("oculus", true) || detectedPkg.contains("meta", true) -> "Meta OpenXR Runtime"
-            detectedPkg.contains("google", true) || detectedPkg.contains("android.xr", true) -> "Android XR OpenXR Runtime"
-            detectedPkg.contains("pico", true) -> "PICO OpenXR Runtime"
-            detectedPkg.contains("monado", true) -> "Monado OpenXR Runtime"
-            else -> "OpenXR ($detectedPkg)"
-        }
-        return XrRuntimeStatus(
-            openXrDetected = detectedPkg != null,
-            runtimeName = label,
-            hasRotationSensor = sensorStream.hasRotationSensor,
-            trackingActive = false,
-        )
-    }
-
     fun startTracking() {
         if (active) return
-        if (!sensorStream.hasRotationSensor) return
+        if (!hasRotationSensor) return
         baseOrientationInv = null
         currentDeltaQuat = Quat.IDENTITY
-        active = sensorStream.start(SensorManager.SENSOR_DELAY_GAME, ::handleRawQuaternion)
+        active = onStartSensor?.invoke(::handleRawQuaternion) ?: true
         _status.value = _status.value.copy(trackingActive = active)
     }
 
     fun stopTracking() {
         if (!active) return
         active = false
-        sensorStream.stop()
+        onStopSensor?.invoke()
         currentDeltaQuat = Quat.IDENTITY
         onHeadPose?.invoke(Quat.IDENTITY)
         _status.value = _status.value.copy(trackingActive = false, headYawDeg = 0f, headPitchDeg = 0f)
@@ -162,21 +159,25 @@ class OpenXrSessionManager(private val context: Context) {
         _status.value = _status.value.copy(headYawDeg = 0f, headPitchDeg = 0f)
     }
 
-    private fun handleRawQuaternion(raw: Quat) {
+    internal fun handleRawQuaternion(raw: Quat) {
         if (!active) return
-        lastRawQuat = raw
-        val invBase = baseOrientationInv ?: raw.inverse().also { baseOrientationInv = it }
-        val delta = (invBase * raw).normalized()
-        currentDeltaQuat = delta
-        onHeadPose?.invoke(delta)
+        val normalizedRaw = raw.normalized()
+        lastRawQuat = normalizedRaw
+        val invBase = baseOrientationInv ?: normalizedRaw.inverse().also { baseOrientationInv = it }
+        val deviceDelta = (invBase * normalizedRaw).normalized()
+        val displayDelta = HandheldGyroViewfinderController.remapDeltaToDisplayFrame(
+            deviceLocalDelta = deviceDelta,
+            surfaceRotation = displayRotationProvider(),
+        )
+        val cameraLocalDelta = displayDeltaToCameraLocal(displayDelta)
+        currentDeltaQuat = cameraLocalDelta
+        onHeadPose?.invoke(cameraLocalDelta)
 
-        val yawRad = atan2(2f * (delta.w * delta.z + delta.x * delta.y), 1f - 2f * (delta.y * delta.y + delta.z * delta.z))
-        val sinP = (2f * (delta.w * delta.y - delta.z * delta.x)).coerceIn(-1f, 1f)
-        val pitchRad = asin(sinP)
+        val (yawDeg, pitchDeg) = extractHeadYawPitchDeg(cameraLocalDelta)
         _status.value = _status.value.copy(
             trackingActive = true,
-            headYawDeg = Math.toDegrees(yawRad.toDouble()).toFloat(),
-            headPitchDeg = Math.toDegrees(pitchRad.toDouble()).toFloat(),
+            headYawDeg = yawDeg,
+            headPitchDeg = pitchDeg,
         )
     }
 
@@ -188,5 +189,59 @@ class OpenXrSessionManager(private val context: Context) {
             "com.pvr.openxr",
             "org.freedesktop.monado.openxr_runtime",
         )
+
+        /**
+         * Convert a display-frame delta quaternion (`+X` right, `+Y` up, `+Z` out of screen)
+         * into the standardized camera-local head rotation frame (`+X` forward, `+Y` left, `+Z` up)
+         * consumed by [app.linkpoint.core.scene.CameraRig.resolveStereoEyes].
+         */
+        fun displayDeltaToCameraLocal(displayDelta: Quat): Quat {
+            val q = displayDelta.normalized()
+            return Quat(-q.z, -q.x, q.y, q.w)
+        }
+
+        /**
+         * Extract HUD `(headYawDeg, headPitchDeg)` from a standardized camera-local head rotation
+         * quaternion (`+X` forward, `+Y` left, `+Z` up).
+         */
+        fun extractHeadYawPitchDeg(cameraLocalDelta: Quat): Pair<Float, Float> {
+            val fwd = cameraLocalDelta.normalized().rotate(Vec3(1f, 0f, 0f))
+            val yawRad = atan2(fwd.y, fwd.x)
+            val pitchRad = asin(fwd.z.coerceIn(-1f, 1f))
+            return Math.toDegrees(yawRad.toDouble()).toFloat() to
+                Math.toDegrees(pitchRad.toDouble()).toFloat()
+        }
+
+        private fun resolveDisplayRotation(context: Context): Int {
+            val dm = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+            return dm?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
+        }
+
+        private fun probeRuntime(context: Context, hasRotationSensor: Boolean): XrRuntimeStatus {
+            val pm = context.packageManager
+            val openXrIntent = Intent("org.khronos.openxr.OpenXRRuntimeService")
+            val services = runCatching { pm.queryIntentServices(openXrIntent, PackageManager.MATCH_ALL) }.getOrDefault(emptyList())
+            val detectedPkg = services.firstOrNull()?.serviceInfo?.packageName
+                ?: KNOWN_XR_PACKAGES.firstOrNull { pkg ->
+                    runCatching {
+                        val info = pm.getPackageInfo(pkg, 0)
+                        info != null
+                    }.getOrDefault(false)
+                }
+            val label = when {
+                detectedPkg == null -> if (hasRotationSensor) "Stereo + Hardware IMU" else "Stereo Side-by-Side"
+                detectedPkg.contains("oculus", true) || detectedPkg.contains("meta", true) -> "Meta OpenXR Runtime"
+                detectedPkg.contains("google", true) || detectedPkg.contains("android.xr", true) -> "Android XR OpenXR Runtime"
+                detectedPkg.contains("pico", true) -> "PICO OpenXR Runtime"
+                detectedPkg.contains("monado", true) -> "Monado OpenXR Runtime"
+                else -> "OpenXR ($detectedPkg)"
+            }
+            return XrRuntimeStatus(
+                openXrDetected = detectedPkg != null,
+                runtimeName = label,
+                hasRotationSensor = hasRotationSensor,
+                trackingActive = false,
+            )
+        }
     }
 }

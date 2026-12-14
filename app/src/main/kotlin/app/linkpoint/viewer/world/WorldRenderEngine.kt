@@ -206,6 +206,12 @@ interface WorldRenderEngine {
     fun nudgeCameraPitch(deltaRadians: Float)
     fun activateFocusedHudPrim(): Boolean
     fun resetHudLayout()
+    fun setGlobalHudLayout(
+        globalScale: Float,
+        paddingH: Float,
+        paddingTop: Float,
+        paddingBottom: Float,
+    ) = Unit
     fun restoreHudLayout(
         displayedHudId: Long?,
         scaleFactor: Float,
