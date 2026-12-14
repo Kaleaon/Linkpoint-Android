@@ -115,9 +115,9 @@ class PlanetRendererTest {
 
         // Frame 1: identity orientation with translation
         writeAvatarTransform(
-            out = buf,
             position = Vec3d(10.0, 20.0, -5.5),
             orientation = Quatd(0.0, 0.0, 0.0, 1.0),
+            out = buf,
         )
         assertArrayEquals(
             floatArrayOf(
@@ -133,9 +133,9 @@ class PlanetRendererTest {
         // Frame 2: 90-degree rotation around Y axis reusing the same buffer
         val halfAngle = PI / 4.0
         writeAvatarTransform(
-            out = buf,
             position = Vec3d(-3.25, 1.5, 42.0),
             orientation = Quatd(0.0, sin(halfAngle), 0.0, cos(halfAngle)),
+            out = buf,
         )
         assertArrayEquals(
             floatArrayOf(

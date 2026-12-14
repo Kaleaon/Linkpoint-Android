@@ -181,12 +181,14 @@ class ShoppingSheetsAndUnpackTest {
         assertTrue(buySheetSrc.contains("object_buy_contents_retry"))
         assertTrue(buySheetSrc.contains("ObjectBuySheetLogic.canConfirmPurchase("))
 
-        // InfoScreens: Edit Notecard gates editor on fetchNotecardText success, and Add Layer is gated on stackable slots
+        // InfoScreens: Edit Notecard gates editor on fetchNotecardText success, and Add Layer is gated on unknown or stackable slots
         assertFalse(infoSrc.contains("getOrDefault(\"\")"))
         assertTrue(infoSrc.contains("inventory_notecard_edit_load_modal"))
         assertTrue(infoSrc.contains("inventory_notecard_edit_retry"))
         assertTrue(infoSrc.contains("inventory_sheet_add_layer"))
-        assertTrue(infoSrc.contains("wt.isStackable"))
+        assertTrue(infoSrc.contains("wornHeaderEntry?.wearableType ?: inv.resolveWearableType(target.item)"))
+        assertTrue(infoSrc.contains("wornEntry?.wearableType ?: inv.resolveWearableType(item)"))
+        assertTrue(infoSrc.contains("wt == null || wt.isStackable"))
         assertTrue(infoSrc.contains("wearItemResult(item, replace = false)"))
 
         // GridSplashPanel: preserves fetchGridLiveInfo errors and handles SlurlWebView browser launch failures

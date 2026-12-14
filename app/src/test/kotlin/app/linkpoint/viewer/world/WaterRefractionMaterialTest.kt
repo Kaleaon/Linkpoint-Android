@@ -124,7 +124,7 @@ class WaterRefractionMaterialTest {
         )
         assertTrue(
             "green channel sampled at the clamped base offset",
-            src.contains("vec2 uvG = clamp(refractUv + offsetDir * refractOff, vec2(0.002), vec2(0.998));") &&
+            src.contains("vec2 uvG = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff, vec2(0.002), vec2(0.998)));") &&
                 src.contains("sampled.g = texture(materialParams_uRefractionMap, uvG).g;"),
         )
     }
@@ -147,12 +147,12 @@ class WaterRefractionMaterialTest {
         // channelScales, applied at the sample.
         assertTrue(
             "red channel sampled at clamped (1 + P) the offset",
-            src.contains("vec2 uvR = clamp(refractUv + offsetDir * refractOff * (1.0 + refractDisp), vec2(0.002), vec2(0.998));") &&
+            src.contains("vec2 uvR = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff * (1.0 + refractDisp), vec2(0.002), vec2(0.998)));") &&
                 src.contains("sampled.r = texture(materialParams_uRefractionMap, uvR).r;"),
         )
         assertTrue(
             "blue channel sampled at clamped (1 - P) the offset",
-            src.contains("vec2 uvB = clamp(refractUv + offsetDir * refractOff * (1.0 - refractDisp), vec2(0.002), vec2(0.998));") &&
+            src.contains("vec2 uvB = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff * (1.0 - refractDisp), vec2(0.002), vec2(0.998)));") &&
                 src.contains("sampled.b = texture(materialParams_uRefractionMap, uvB).b;"),
         )
     }
