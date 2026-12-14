@@ -161,6 +161,19 @@ object LitMaterial {
     fun minimumAlpha(alphaMode: AlphaMode, alphaCutoff: Float): Float = if (alphaMode == AlphaMode.MASK) alphaCutoff else -1.0f
 
     fun shouldUseLit(app: FaceAppearance, blend: Boolean): Boolean = litVariant(app, blend) != LitVariant.UNLIT
+
+    /**
+     * Computes the effective RGBA `uColor` uniform for a lit face by multiplying
+     * the TextureEntry face colour (`app.color`) with the resolved PBR
+     * `baseColorFactor` (`resolved.baseColor`), including the alpha channel so
+     * masked and blended glTF materials honour `baseColorFactor` alpha.
+     */
+    fun resolveLitColor(app: FaceAppearance, resolved: ResolvedPbr): FloatArray = floatArrayOf(
+        app.color[0] * resolved.baseColor[0],
+        app.color[1] * resolved.baseColor[1],
+        app.color[2] * resolved.baseColor[2],
+        app.color[3] * resolved.baseColor.getOrElse(3) { 1f },
+    )
 }
 
 /**
@@ -933,13 +946,8 @@ class Materials(
         mrTexture: Texture?,
         emissiveTexture: Texture?,
     ) {
-        mi.setParameter(
-            "uColor",
-            app.color[0] * resolved.baseColor[0],
-            app.color[1] * resolved.baseColor[1],
-            app.color[2] * resolved.baseColor[2],
-            app.color[3] * resolved.baseColor.getOrElse(3) { 1f },
-        )
+        val uColor = LitMaterial.resolveLitColor(app, resolved)
+        mi.setParameter("uColor", uColor[0], uColor[1], uColor[2], uColor[3])
         mi.setParameter("uRoughness", resolved.roughness)
         mi.setParameter("uMetallic", resolved.metallic)
         mi.setParameter("uEmissive", resolved.emissive[0], resolved.emissive[1], resolved.emissive[2])
