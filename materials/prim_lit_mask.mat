@@ -9,6 +9,7 @@ material {
     shadingModel : lit,
     blending : masked,
     maskThreshold : 0.5,
+    doubleSided : false,
     postLightingBlending : transparent,
     parameters : [
 //!include pbr_water_fog_params.glsl

@@ -79,6 +79,7 @@ class ShoppingSheetsAndUnpackTest {
         val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
         val buildSrc = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt")
         val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
+        val coordinatorSrc = readAppSource("app/linkpoint/viewer/BoxUnpackCoordinator.kt")
 
         val hexColorRegex = Regex("""Color\s*\(\s*0x[0-9A-Fa-f]+""")
         for ((name, src) in listOf(
@@ -103,9 +104,9 @@ class ShoppingSheetsAndUnpackTest {
         assertTrue(infoSrc.contains("inventory_sheet_rez_in_world"))
         assertTrue(infoSrc.contains("rezInventoryItem"))
 
-        // unpackBoxItem verifies live inventoryDeliveries before deleting rezzed box
-        assertTrue(hostSrc.contains("inventoryDeliveries"))
-        assertTrue(hostSrc.contains("UnpackProgressState.Unconfirmed"))
+        // BoxUnpackCoordinator verifies live inventoryDeliveries before returning rezzed box
+        assertTrue(coordinatorSrc.contains("inventoryDeliveries"))
+        assertTrue(coordinatorSrc.contains("UnpackProgressState.Unconfirmed"))
 
         // BuildStudioTab.CONTENTS provides Copy to Inventory, Copy & Wear, per-item Copy, and delete confirm
         assertTrue(buildSrc.contains("contents_copy_to_inventory"))
@@ -114,6 +115,7 @@ class ShoppingSheetsAndUnpackTest {
         assertTrue(buildSrc.contains("contents_delete_confirm"))
         assertTrue(buildSrc.contains("host.unpackRezzedObject(selectedObject, boxName, alsoWear = true)"))
         assertTrue(hostSrc.contains("wearFolderOutfitItems"))
+        assertTrue(coordinatorSrc.contains("wearFolderOutfitItems"))
         assertTrue(buildSrc.contains("linkpointPoliteStatus"))
     }
 
