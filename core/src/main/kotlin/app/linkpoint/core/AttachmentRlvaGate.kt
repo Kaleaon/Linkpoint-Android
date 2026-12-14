@@ -269,8 +269,8 @@ internal class AttachmentRlvaGate(
             matchedRoots += root.localId
         }
 
-        scene.findByAttachItemId(targetId)?.let(::addSceneObject)
-        if (itemId != targetId) scene.findByAttachItemId(itemId)?.let(::addSceneObject)
+        scene.findByAttachItemId(targetId, ownerLocalId = selfLocalId)?.let(::addSceneObject)
+        if (itemId != targetId) scene.findByAttachItemId(itemId, ownerLocalId = selfLocalId)?.let(::addSceneObject)
         scene.findByFullId(targetId)?.let(::addSceneObject)
         if (itemId != targetId) scene.findByFullId(itemId)?.let(::addSceneObject)
 
@@ -443,8 +443,9 @@ internal class AttachmentRlvaGate(
     }
 
     private fun findLiveAttachmentPointId(objectIds: Set<UUID>): Int? {
+        val selfLocalId = selfIdProvider()?.let { scene.findByFullId(it)?.localId }
         for (id in objectIds) {
-            val obj = scene.findByAttachItemId(id) ?: scene.findByFullId(id) ?: continue
+            val obj = scene.findByAttachItemId(id, ownerLocalId = selfLocalId) ?: scene.findByFullId(id) ?: continue
             val root = scene.attachmentRoot(obj) ?: obj
             if (root.attachmentPoint > 0) return root.attachmentPoint
             if (obj.attachmentPoint > 0) return obj.attachmentPoint

@@ -12,6 +12,7 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.content.ContextCompat
@@ -30,6 +31,8 @@ import java.util.UUID
  * - Ongoing active-call notification actions (Mute/Unmute, Hang Up) and tap-to-open Voice UI.
  */
 object VoiceCallNotifications {
+    private const val TAG = "VoiceCallNotifications"
+
     internal const val LEGACY_CHANNEL_INCOMING_CALL = "voice_incoming_call"
     const val CHANNEL_INCOMING_CALL = "voice_incoming_call_v2"
     const val CHANNEL_ACTIVE_CALL = "voice_active_call"
@@ -212,10 +215,8 @@ object VoiceCallNotifications {
             showInService = { notification -> ViewerService.showIncomingCallNotification(notification) },
             buildFallback = { buildIncomingCallFallbackNotification(context, call) },
             postFallback = { notification ->
-                runCatching {
-                    nm.notify(NOTIFICATION_ID_INCOMING_CALL, notification)
-                    true
-                }.getOrDefault(false)
+                nm.notify(NOTIFICATION_ID_INCOMING_CALL, notification)
+                true
             },
         )
     }
@@ -277,16 +278,31 @@ object VoiceCallNotifications {
         showInService: (Notification) -> Boolean,
         buildFallback: () -> Notification,
         postFallback: (Notification) -> Boolean,
+        logWarning: (String, Throwable?) -> Unit = { message, error ->
+            val _ = runCatching {
+                if (error != null) Log.w(TAG, message, error) else Log.w(TAG, message)
+            }
+        },
     ): Boolean {
         if (isServiceAvailable()) {
             val hosted = runCatching {
                 showInService(buildCallStyle())
-            }.getOrDefault(false)
+            }.getOrElse { error ->
+                logWarning("ViewerService incoming CallStyle promotion failed; falling back", error)
+                false
+            }
             if (hosted) return true
         }
         return runCatching {
-            postFallback(buildFallback())
-        }.getOrDefault(false)
+            val posted = postFallback(buildFallback())
+            if (!posted) {
+                logWarning("Failed to post incoming call notification via ViewerService and fallback", null)
+            }
+            posted
+        }.getOrElse { error ->
+            logWarning("Failed to post incoming call notification via ViewerService and fallback", error)
+            false
+        }
     }
 
     /** Deterministic notification ID for a missed voice call keyed by session ID. */

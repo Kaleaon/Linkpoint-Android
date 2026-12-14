@@ -649,13 +649,15 @@ class SessionTest {
         val cachedTextureWait = CompletableDeferred<Incoming.AgentCachedTextureResponse>()
 
         val mapPut = MutableMap::class.java.getMethod("put", Any::class.java, Any::class.java)
-        val setAdd = MutableSet::class.java.getMethod("add", Any::class.java)
 
         fun field(name: String) = ViewerSession::class.java.getDeclaredField(name).apply { isAccessible = true }
 
         @Suppress("UNCHECKED_CAST")
         val _ = (field("groupNames").get(session) as SynchronizedLruMap<UUID, String>).put(UUID.randomUUID(), "Stale Group")
-        val _ = setAdd.invoke(field("attachedItemIds").get(session), UUID.randomUUID())
+        session.attachmentStateReconciler.recordAttach(
+            itemIds = setOf(UUID.randomUUID()),
+            attachmentPt = 1,
+        )
         val _ = mapPut.invoke(field("payPriceWaits").get(session), UUID.randomUUID(), payPriceWait)
         val _ = mapPut.invoke(field("picksWaits").get(session), UUID.randomUUID(), picksWait)
         val _ = mapPut.invoke(field("cachedTextureWaits").get(session), 7, cachedTextureWait)
@@ -688,7 +690,8 @@ class SessionTest {
         assertTrue("cachedTextureWait should be cancelled", waiters.cachedTextureWait.isCancelled)
 
         assertEquals(0, (field("groupNames").get(session) as SynchronizedLruMap<*, *>).size)
-        assertTrue((field("attachedItemIds").get(session) as Set<*>).isEmpty())
+        assertTrue(session.attachmentStateReconciler.snapshotAttachedItemIds().isEmpty())
+        assertTrue(session.wornAttachmentIds.value.isEmpty())
         assertTrue((field("payPriceWaits").get(session) as Map<*, *>).isEmpty())
         assertTrue((field("picksWaits").get(session) as Map<*, *>).isEmpty())
         assertTrue((field("cachedTextureWaits").get(session) as Map<*, *>).isEmpty())

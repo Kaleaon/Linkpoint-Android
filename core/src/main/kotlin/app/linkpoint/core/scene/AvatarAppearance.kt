@@ -252,6 +252,7 @@ data class AvatarAppearanceState(
     val hoverHeight: Vec3 = Vec3.ZERO,
     val animations: List<UUID> = emptyList(),
     val animationSources: List<UUID> = emptyList(),
+    val attachments: List<Pair<UUID, Int>> = emptyList(),
     val revision: Long = 0,
     val serverVisualParamsReceived: Boolean = false,
     val authoritativeTexturesReceived: Boolean = false,
@@ -265,6 +266,7 @@ data class AvatarAppearanceState(
         hoverHeight == other.hoverHeight &&
         animations == other.animations &&
         animationSources == other.animationSources &&
+        attachments == other.attachments &&
         animationSequences == other.animationSequences &&
         serverVisualParamsReceived == other.serverVisualParamsReceived &&
         authoritativeTexturesReceived == other.authoritativeTexturesReceived &&
@@ -279,6 +281,7 @@ data class AvatarAppearanceState(
         h = 31 * h + hoverHeight.hashCode()
         h = 31 * h + animations.hashCode()
         h = 31 * h + animationSources.hashCode()
+        h = 31 * h + attachments.hashCode()
         h = 31 * h + animationSequences.hashCode()
         h = 31 * h + serverVisualParamsReceived.hashCode()
         h = 31 * h + authoritativeTexturesReceived.hashCode()
