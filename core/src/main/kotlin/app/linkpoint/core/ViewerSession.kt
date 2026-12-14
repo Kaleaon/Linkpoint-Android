@@ -24,6 +24,7 @@ import app.linkpoint.core.inventory.AisOperations
 import app.linkpoint.core.inventory.HttpAisTransport
 import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.NotecardParser
+import app.linkpoint.core.inventory.ParsedNotecard
 import app.linkpoint.core.inventory.UdpInventoryDataSource
 import app.linkpoint.core.inventory.UdpInventoryPacketSender
 import app.linkpoint.core.llsd.Llsd
@@ -9081,55 +9082,96 @@ class ViewerSession(
         }
     }
 
-    /**
-     * Fetches a notecard asset (`AT_NOTECARD = 7`) by raw [assetId] through the region's
-     * `ViewerAsset` capability (`?notecard_id=<assetId>`), caching the raw asset bytes in
-     * [assetDiskCache] and extracting UTF-8 body text via [NotecardParser]. Used for both
-     * inventory notecards and estate covenants.
-     */
-    suspend fun fetchNotecardTextByAssetId(assetId: UUID): String {
+    private suspend fun fetchNotecardBytesByAssetId(assetId: UUID): ByteArray {
         requireConnected()
         if (assetId == Messages.NULL_UUID) {
             throw java.io.IOException("This notecard has no readable asset ID.")
         }
         val cacheKey = "notecard_$assetId"
         val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
-        val bytes = if (cached != null) {
-            cached
-        } else {
-            val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
-                ?: throw java.io.IOException("This region does not offer the ViewerAsset capability.")
-            val sep = if ('?' in cap) '&' else '?'
-            val url = "${cap}${sep}notecard_id=$assetId"
-            val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 25_000)
-            if (!r.ok) {
-                throw java.io.IOException("Could not download notecard (HTTP ${r.status}).")
-            }
-            withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body) }
-            r.body
+        if (cached != null) return cached
+        val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
+            ?: throw java.io.IOException("This region does not offer the ViewerAsset capability.")
+        val sep = if ('?' in cap) '&' else '?'
+        val url = "${cap}${sep}notecard_id=$assetId"
+        val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 25_000)
+        if (!r.ok) {
+            throw java.io.IOException("Could not download notecard (HTTP ${r.status}).")
         }
-        return NotecardParser.extractBodyText(bytes)
+        withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body) }
+        return r.body
+    }
+
+    /**
+     * Fetches and parses a notecard asset (`AT_NOTECARD = 7`) by raw [assetId] through the region's
+     * `ViewerAsset` capability (`?notecard_id=<assetId>`), caching the raw asset bytes in
+     * [assetDiskCache] and preserving any `LLEmbeddedItems` block via [NotecardParser.parse].
+     */
+    suspend fun fetchNotecardByAssetId(assetId: UUID): ParsedNotecard = NotecardParser.parse(fetchNotecardBytesByAssetId(assetId))
+
+    /**
+     * Fetches a notecard asset (`AT_NOTECARD = 7`) by raw [assetId] through the region's
+     * `ViewerAsset` capability (`?notecard_id=<assetId>`), caching the raw asset bytes in
+     * [assetDiskCache] and extracting UTF-8 body text via [NotecardParser]. Used for both
+     * inventory notecards and estate covenants.
+     */
+    suspend fun fetchNotecardTextByAssetId(assetId: UUID): String = fetchNotecardByAssetId(assetId).bodyText
+
+    /**
+     * Fetches and parses a notecard asset (`AT_NOTECARD = 7`) through the region's `ViewerAsset`
+     * capability (`?notecard_id=<assetId>`), preserving any `LLEmbeddedItems` block.
+     */
+    suspend fun fetchNotecard(item: InventoryItem): ParsedNotecard {
+        requireConnected()
+        val assetId = item.assetId
+            ?: throw java.io.IOException("This notecard has no readable asset ID.")
+        return fetchNotecardByAssetId(assetId)
     }
 
     /**
      * Fetches a notecard asset (`AT_NOTECARD = 7`) through the region's `ViewerAsset` capability
      * (`?notecard_id=<assetId>`) and extracts its UTF-8 body text via [NotecardParser].
      */
-    suspend fun fetchNotecardText(item: InventoryItem): String {
-        requireConnected()
-        val assetId = item.assetId
-            ?: throw java.io.IOException("This notecard has no readable asset ID.")
-        return fetchNotecardTextByAssetId(assetId)
-    }
+    suspend fun fetchNotecardText(item: InventoryItem): String = fetchNotecard(item).bodyText
 
     /**
      * Save plain UTF-8 text into an agent inventory notecard (`AT_NOTECARD = 7`) via Second Life's
      * standard two-step `UpdateNotecardAgentInventory` capability. Returns the newly minted asset ID.
+     *
+     * Preserves any existing `LLEmbeddedItems` block by reusing [embeddedItemsBlock] when supplied
+     * or loading the existing raw asset from [assetDiskCache] / `ViewerAsset` when
+     * [preserveExistingEmbeddedItems] is true. Fails closed with [java.io.IOException] if an
+     * existing asset cannot be loaded so embedded inventory items are never silently stripped.
      */
-    suspend fun saveNotecardText(item: InventoryItem, plainText: String): UUID? {
+    suspend fun saveNotecardText(
+        item: InventoryItem,
+        plainText: String,
+        embeddedItemsBlock: ByteArray? = null,
+        preserveExistingEmbeddedItems: Boolean = true,
+    ): UUID? {
         requireConnected()
         val cap = _capabilities.value["UpdateNotecardAgentInventory"]?.takeIf { it.isNotBlank() }
             ?: throw java.io.IOException("This region does not advertise UpdateNotecardAgentInventory.")
+        val resolvedEmbeddedItemsBlock = when {
+            embeddedItemsBlock != null -> embeddedItemsBlock
+
+            !preserveExistingEmbeddedItems -> null
+
+            item.assetId != null && item.assetId != Messages.NULL_UUID -> {
+                try {
+                    NotecardParser.parse(fetchNotecardBytesByAssetId(item.assetId)).embeddedItemsBlock
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    throw java.io.IOException(
+                        "Could not load existing notecard before saving to preserve embedded items: ${e.message ?: "unknown error"}",
+                        e,
+                    )
+                }
+            }
+
+            else -> null
+        }
         val reqBody = Llsd.toXml(mapOf("item_id" to item.id))
         val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
         if (!step1.ok) {
@@ -9144,7 +9186,7 @@ class ViewerSession(
                 ?: "Notecard upload denied by region."
             throw java.io.IOException(err)
         }
-        val payload = NotecardParser.encodeLindenNotecard(plainText)
+        val payload = NotecardParser.encodeLindenNotecard(plainText, resolvedEmbeddedItemsBlock)
         val step2 = http.post(
             uploader,
             payload,
@@ -9272,7 +9314,7 @@ class ViewerSession(
             )
         recordLocalInventoryIds(finalItem.id)
         if (bodyText.isNotEmpty()) {
-            val newAsset = saveNotecardText(finalItem, bodyText)
+            val newAsset = saveNotecardText(finalItem, bodyText, preserveExistingEmbeddedItems = false)
             if (newAsset != null) {
                 return finalItem.copy(assetId = newAsset)
             }
