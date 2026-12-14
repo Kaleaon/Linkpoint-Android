@@ -425,13 +425,17 @@ class FilamentRendererSafetyTest {
         val worldSrc = readWorldFile("WorldRenderer.kt")
 
         val updateStart = reflectionsSrc.indexOf("fun update(")
+        val pollStart = reflectionsSrc.indexOf("fun pollAndInstall(")
         val updateEnd = reflectionsSrc.indexOf("fun destroyRetired(")
-        assertTrue("ReflectionsManager.update located", updateStart in 0 until updateEnd)
-        val updateBody = reflectionsSrc.substring(updateStart, updateEnd)
+        assertTrue("ReflectionsManager.update and pollAndInstall located", updateStart in 0 until pollStart && pollStart < updateEnd)
+        val updateBody = reflectionsSrc.substring(updateStart, pollStart)
+        val pollBody = reflectionsSrc.substring(pollStart, updateEnd)
         assertTrue("ReflectionsManager.update accepts attachToScene", updateBody.contains("attachToScene: Boolean = true"))
+        assertTrue("ReflectionsManager.update forwards attachToScene to pollAndInstall", updateBody.contains("pollAndInstall(engine, scene, attachToScene = attachToScene)"))
+        assertTrue("ReflectionsManager.pollAndInstall accepts attachToScene", pollBody.contains("attachToScene: Boolean = true"))
         assertTrue(
-            "ReflectionsManager.update guards scene.skybox write with attachToScene",
-            Regex("""if\s*\(\s*attachToScene\s*\)\s*\{\s*scene\.skybox\s*=\s*newSkybox\s*\}""").containsMatchIn(updateBody),
+            "ReflectionsManager.pollAndInstall guards scene.skybox write with attachToScene",
+            Regex("""if\s*\(\s*attachToScene\s*\)\s*\{\s*scene\.skybox\s*=\s*newSkybox\s*\}""").containsMatchIn(pollBody),
         )
 
         val uninstallStart = reflectionsSrc.indexOf("fun uninstall(")
@@ -444,9 +448,15 @@ class FilamentRendererSafetyTest {
             Regex("""if\s*\(\s*attachToScene\s*\)\s*\{\s*scene\.skybox\s*=\s*flat\s*\}""").containsMatchIn(uninstallBody),
         )
 
+        val applyReadyStart = worldSrc.indexOf("private fun applyReadyReflections(")
         val syncEnvStart = worldSrc.indexOf("private fun syncEnvironment(")
         val syncEnvEnd = worldSrc.indexOf("private fun syncSunShadows(")
-        assertTrue("syncEnvironment located", syncEnvStart in 0 until syncEnvEnd)
+        assertTrue("applyReadyReflections and syncEnvironment located", applyReadyStart in 0 until syncEnvStart && syncEnvStart < syncEnvEnd)
+        val applyReadyBody = worldSrc.substring(applyReadyStart, syncEnvStart)
+        assertTrue(
+            "applyReadyReflections passes attachToScene = !appliedStudioBackdrop.overridesWorldSky to reflections.pollAndInstall",
+            applyReadyBody.contains("attachToScene = !appliedStudioBackdrop.overridesWorldSky"),
+        )
         val syncEnvBody = worldSrc.substring(syncEnvStart, syncEnvEnd)
         assertTrue(
             "syncEnvironment passes attachToScene = !appliedStudioBackdrop.overridesWorldSky to reflections.uninstall",
