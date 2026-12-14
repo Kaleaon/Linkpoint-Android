@@ -1287,10 +1287,14 @@ fun MapScreen(host: ViewerHost) {
                     val sel = selectedTarget
                     val selIsSameRegion = sel != null && sel.gridX == r.gridX && sel.gridY == r.gridY
                     val selBlock = sel?.let { mapBlocks[it.gridX to it.gridY] }
+                    val sameRegionAgentZ = rememberSameRegionAgentZ(
+                        agentPositionFlow = host.session.agentPosition,
+                        enabled = selIsSameRegion,
+                    )
                     val defaultSelectedZ = if (sel != null) {
                         MapScreenAccessibility.resolveLandingAltitude(
                             isSameRegion = selIsSameRegion,
-                            agentZ = host.session.agentPosition.value?.z,
+                            agentZ = sameRegionAgentZ,
                             targetWaterHeight = selBlock?.waterHeight,
                         )
                     } else {
@@ -3133,4 +3137,17 @@ private fun WorldMapSimInfoSection(
         onRefreshInfo = { onRefreshInfo(simInfoSnapshot) },
         onSelectMapItem = { item -> onSelectMapItem(simInfoSnapshot, item) },
     )
+}
+
+@Composable
+private fun rememberSameRegionAgentZ(
+    agentPositionFlow: StateFlow<Vec3?>,
+    enabled: Boolean,
+): Float? {
+    if (!enabled) return null
+    val agentPosState = agentPositionFlow.collectAsState()
+    val integerZ by remember(agentPosState) {
+        derivedStateOf { agentPosState.value?.z?.takeIf { it.isFinite() }?.roundToInt()?.toFloat() }
+    }
+    return integerZ
 }

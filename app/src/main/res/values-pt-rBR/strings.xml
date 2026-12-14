@@ -31,7 +31,6 @@
     <string name="inventory_tab_recent">Recente.</string>
     <string name="inventory_tab_worn">Usado</string>
     <string name="inventory_tab_inbox">Entrada.</string>
-    <string name="inventory_tab_inbox_count">Caixa de entrada (%1$d)</string>
     <string name="inventory_search_placeholder">Pesquise todo o inventário…</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">O item %1$d indexado.</item>

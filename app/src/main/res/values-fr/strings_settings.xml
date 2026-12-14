@@ -493,7 +493,6 @@
     <string name="sound_ui_category_camera_title">Caméra et interface</string>
     <string name="sound_ui_category_camera_summary">Déclencheurs des captures 2D et 360°</string>
     <string name="sound_ui_preview_section">Aperçu des signaux</string>
-    <string name="sound_ui_preview_stereo">Test stéréo G→D</string>
     <string name="sound_ui_preview_chat">Chat local</string>
     <string name="sound_ui_preview_im">Son MI</string>
     <string name="sound_ui_preview_offer">Offre</string>
@@ -501,7 +500,11 @@
     <string name="sound_ui_preview_teleport">Téléportation</string>
     <string name="sound_ui_preview_shutter">Déclencheur</string>
     <string name="settings_outfits_appearance_layers_header">Calques</string>
-    <string name="settings_outfits_appearance_layers_active_count">%1$d actifs</string>
+    <plurals name="settings_outfits_appearance_layers_active_count">
+        <item quantity="one">%1$d actif</item>
+        <item quantity="many">%1$d actifs</item>
+        <item quantity="other">%1$d actifs</item>
+    </plurals>
     <string name="settings_notifications_panel_subtitle_blocked">Bloquées dans les paramètres Android</string>
     <string name="settings_notifications_blocked_title">Les notifications Android sont désactivées</string>
     <string name="settings_notifications_blocked_body">Les messages en arrière-plan, les alertes du monde et les appels vocaux entrants ne s\'afficheront pas tant que les notifications ne seront pas activées pour Linkpoint.</string>

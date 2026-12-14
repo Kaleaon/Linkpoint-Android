@@ -601,8 +601,6 @@
     <string name="world_sound_world_master_volume">世界主音量</string>
     <string name="world_sound_world_master_note">静音 3D 音效、地块音乐与地块媒体。界面提示音保持独立。</string>
     <string name="world_sound_stereo_test">立体声左→右测试</string>
-    <string name="world_sound_im_chime">私信提示音</string>
-    <string name="world_sound_teleport">传送</string>
     <string name="world_world_chat_bar_dictate_start">语音输入本地聊天</string>
     <string name="world_world_chat_bar_dictate_stop">停止语音听写</string>
     <string name="world_world_chat_bar_dictate_state_listening">正在聆听</string>

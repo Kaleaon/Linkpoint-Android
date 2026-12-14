@@ -1490,8 +1490,9 @@ private fun AppearanceEditorTab(
                             )
                             Text(
                                 text =
-                                stringResource(
-                                    R.string.settings_outfits_appearance_layers_active_count,
+                                pluralStringResource(
+                                    R.plurals.settings_outfits_appearance_layers_active_count,
+                                    slotLayers.size,
                                     slotLayers.size,
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
