@@ -102,6 +102,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -118,7 +119,6 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -2400,7 +2400,7 @@ private fun ShapeSlider(
         value = value.coerceIn(range.start, range.endInclusive),
         onValueChange = onValueChange,
         valueRange = range,
-        valueFormatter = { String.format(Locale.US, "%.2f", it) },
+        valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
     )
 }
 

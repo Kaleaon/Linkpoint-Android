@@ -161,10 +161,11 @@ sealed class Incoming {
         val attachments: List<Pair<UUID, Int>> = emptyList(),
     ) : Incoming()
 
-    /** AvatarAnimation (High 20): active animation UUIDs currently playing on an avatar. */
+    /** AvatarAnimation (High 20): active animation UUIDs and source object UUIDs currently animating an avatar. */
     data class AvatarAnimation(
         val avatarId: UUID,
         val animations: List<UUID>,
+        val animationSources: List<UUID> = emptyList(),
     ) : Incoming()
 
     /** AvatarSitResponse (High 21): simulator reply to AgentRequestSit with target, autopilot, sit transform, and camera offsets. */
@@ -1426,6 +1427,27 @@ object Messages {
     ): Outgoing = Outgoing(
         Msg.ForceScriptControlRelease,
         agentData(agentId, sessionId).toByteArray(),
+        true,
+    )
+
+    /**
+     * Revoke granted LSL runtime permissions from an object (`RevokePermissions`, Low 193, NotTrusted, Unencoded).
+     *
+     * Wire layout (`message_template.msg`):
+     * - `AgentData`: `AgentID` (LLUUID), `SessionID` (LLUUID)
+     * - `Data`: `ObjectID` (LLUUID), `ObjectPermissions` (U32 bitmask of [app.linkpoint.core.model.ScriptPermissionPrompt] flags)
+     */
+    fun revokePermissions(
+        agentId: UUID,
+        sessionId: UUID,
+        objectId: UUID,
+        objectPermissions: Int = app.linkpoint.core.model.ScriptPermissionPrompt.ALL_REVOCABLE_PERMISSIONS,
+    ): Outgoing = Outgoing(
+        Msg.RevokePermissions,
+        agentData(agentId, sessionId)
+            .uuid(objectId)
+            .u32(objectPermissions.toLong() and 0xFFFFFFFFL)
+            .toByteArray(),
         true,
     )
 
@@ -3815,7 +3837,15 @@ object Messages {
                     anims += r.uuid()
                     r.s32() // AnimSequenceID
                 }
-                Incoming.AvatarAnimation(avatar, anims)
+                val sources = ArrayList<UUID>()
+                if (r.remaining >= 1) {
+                    val sourceCount = r.u8()
+                    for (i in 0 until sourceCount) {
+                        if (r.remaining < 16) break
+                        sources += r.uuid()
+                    }
+                }
+                Incoming.AvatarAnimation(avatar, anims, sources)
             }
 
             Msg.LayerData -> {
