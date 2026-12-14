@@ -127,7 +127,7 @@ class LocalWorldSession(
         val align = Quatd.fromRotationArc(currentUp, targetUp)
         var orientation = (align * s.orientation).normalized()
 
-        // 2. Yaw around the new local up.
+        // 2. Yaw around the new local up (frame-rate independent angular rates, rad/s).
         val yawDelta = input.yawRate * dt
         if (yawDelta != 0.0 && yawDelta.isFinite()) {
             orientation = (Quatd.fromAxisAngle(targetUp, yawDelta) * orientation).normalized()
@@ -144,7 +144,7 @@ class LocalWorldSession(
         val speed = if (input.fly) FLY_SPEED else WALK_SPEED
         var pos = s.position + wishDir * (speed * dt)
 
-        // 4. Radial dynamics: gravity toward centre, jump impulse, fly lift.
+        // 4. Radial dynamics: gravity toward centre, jump impulse, fly lift/descend.
         var radialVel = s.radialVelocity
         val posDir = pos.normalized(Vec3d.Y)
         val groundR = params.radius + heightAt(posDir)
@@ -179,7 +179,9 @@ class LocalWorldSession(
                 pos = newDir * newGroundR
                 if (radialVel < 0.0 || (radialVel == 0.0 && !input.fly)) {
                     radialVel = 0.0
-                    grounded = true
+                    if (!input.fly) {
+                        grounded = true
+                    }
                 }
             }
         }

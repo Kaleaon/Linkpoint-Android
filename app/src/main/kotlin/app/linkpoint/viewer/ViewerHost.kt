@@ -2381,6 +2381,12 @@ class ViewerHost(
                             notice.text == "The simulator did not answer the circuit request"
                         if (isHandoverCircuitNoise) {
                             bugReporter.recordBreadcrumb("session", "Suppressed transient rebind error: ${notice.text}")
+                        } else if (!shouldReportSessionErrorNotice(session.state.value, notice)) {
+                            playUiSound(UiSoundEffect.ALERT)
+                            bugReporter.recordBreadcrumb(
+                                "session",
+                                "Expected session rejection (${notice.reasonCode ?: "notice"}): ${notice.text}",
+                            )
                         } else {
                             playUiSound(UiSoundEffect.ALERT)
                             bugReporter.captureEvent(
@@ -6646,6 +6652,21 @@ internal fun removeSavedLookPreset(
     existing: List<SavedLookPreset>,
     id: String,
 ): List<SavedLookPreset> = existing.filterNot { it.id == id }
+
+/**
+ * Returns whether a [ViewerNotice.Error] emitted by [ViewerSession] should be filed as a
+ * non-fatal auto-bug report. Expected server-side rejections (such as an offline landmark
+ * destination returning `TeleportFailed: no_host`) and transient handover circuit noise are
+ * recorded as breadcrumbs instead of creating spurious GitHub auto-reports.
+ */
+internal fun shouldReportSessionErrorNotice(
+    state: ConnectionState,
+    notice: ViewerNotice.Error,
+): Boolean {
+    val isHandoverCircuitNoise = state == ConnectionState.RECONNECTING &&
+        notice.text == "The simulator did not answer the circuit request"
+    return !isHandoverCircuitNoise && !notice.expectedUserError
+}
 
 /**
  * Power-aware ticker for client-side AO stand cycling.
