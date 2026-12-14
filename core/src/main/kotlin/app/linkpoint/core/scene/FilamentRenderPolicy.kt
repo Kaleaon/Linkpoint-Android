@@ -414,6 +414,7 @@ object FilamentRenderPolicy {
         shadowDetail: Int,
         gpuOverloaded: Boolean = false,
         batterySaver: Boolean = false,
+        cascadeReduction: Int = 0,
     ): Int {
         if (shadowDetail <= 0) return 0
         val baseCascades = when (shadowDetail) {
@@ -421,10 +422,16 @@ object FilamentRenderPolicy {
             2 -> 3
             else -> 4
         }
-        return when {
+        val reduced = when {
             gpuOverloaded -> (baseCascades - 1).coerceAtLeast(1)
             batterySaver -> baseCascades.coerceAtMost(2)
             else -> baseCascades
+        }
+        val safeReduction = cascadeReduction.coerceAtLeast(0)
+        return if (safeReduction > 0) {
+            minOf(reduced, (baseCascades - safeReduction).coerceAtLeast(1))
+        } else {
+            reduced
         }
     }
 
