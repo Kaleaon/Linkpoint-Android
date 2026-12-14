@@ -107,10 +107,6 @@
         <item quantity="other">%1$d saved accounts ready</item>
     </plurals>
     <string name="shell_root_manage_saved_accounts">Manage saved accounts &amp; instant switching</string>
-    <string name="shell_root_unblock_object">Unblock object</string>
-    <string name="shell_root_block_object">Block object</string>
-    <string name="shell_root_unblock_owner">Unblock owner</string>
-    <string name="shell_root_block_owner">Block owner</string>
     <string name="shell_classic_start_menu">Start menu</string>
     <string name="shell_classic_start">Start</string>
     <string name="more_section_avatar_creation">Avatar &amp; Creation</string>
@@ -395,7 +391,6 @@
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_contents">CONTENTS</string>
-    <string name="shell_root_1_of">1 of %1$s</string>
     <string name="shell_root_by">by %1$s</string>
     <string name="shell_root_ignore">Ignore</string>
     <string name="shell_teleport_history_dropd_recent_teleports">Recent Teleports</string>
