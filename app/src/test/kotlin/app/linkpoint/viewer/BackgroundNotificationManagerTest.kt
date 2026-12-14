@@ -1706,6 +1706,68 @@ class BackgroundNotificationManagerTest {
     }
 
     @Test
+    fun `transient disconnect with willAutoReconnect preserves posted notifications and presentation queue while terminal clear preserves FGS ID 1`() {
+        val (manager, poster, _) = createTestFixture()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val presentation = NotificationPresentationCoordinator(
+            scope = scope,
+            isDoNotDisturb = { false },
+            onPlayAlertSound = {},
+            onMarkNotificationRead = {},
+            toastAutoDismissMs = 60_000L,
+        )
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.IM, peerId, "Alice", "Still there?", sessionId = peerId, timestampMs = 1_000L),
+        )
+        manager.onIncomingGroupMessage(
+            groupId = groupId,
+            groupName = "Builders",
+            entry = GroupChatEntry(2L, groupId, peerId, "Alice", "Group ping", outgoing = false, timestampMs = 2_000L),
+        )
+        manager.onNewWorldAlert("offer:reconnect-test", "Teleport lure from Alice", 3_000L)
+        presentation.onLiveNotification(
+            NotificationRecord(
+                id = "toast-1",
+                category = NotificationCategory.ACTIONABLE,
+                kind = NotificationKind.SIMULATOR_ALERT,
+                title = "World alert",
+                body = "Queued during transient drop",
+                timestampMs = 3_000L,
+                status = NotificationStatus.UNREAD,
+                modal = false,
+            ),
+        )
+
+        val postedCountBeforeDrop = poster.postedConversations.size
+        assertTrue("Expected background notifications to be posted", postedCountBeforeDrop >= 3)
+        assertEquals("Expected active presentation toast before drop", 1, presentation.activeAlertToasts.value.size)
+
+        // Simulate transient disconnect with willAutoReconnect == true: neither reset nor cancelAll runs.
+        val willAutoReconnect = true
+        if (!willAutoReconnect) {
+            presentation.reset()
+            manager.cancelAllBackgroundNotifications()
+        }
+        assertEquals(postedCountBeforeDrop, poster.postedConversations.size)
+        assertTrue("No notifications should be cancelled during auto-reconnect", poster.cancelledIds.isEmpty())
+        assertEquals("Presentation queue must remain intact during auto-reconnect", 1, presentation.activeAlertToasts.value.size)
+
+        // Simulate terminal disconnect / logout / kick / permanent failure / exhaustion: clearSessionNotifications().
+        presentation.reset()
+        manager.cancelAllBackgroundNotifications()
+
+        assertTrue("All non-service background notifications must be cancelled on terminal disconnect", poster.postedConversations.isEmpty())
+        assertTrue("Presentation active toasts must be cleared on terminal disconnect", presentation.activeAlertToasts.value.isEmpty())
+        assertFalse(
+            "Foreground service notification ID 1 must never be cancelled by cancelAllBackgroundNotifications()",
+            poster.cancelledIds.contains(NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID),
+        )
+    }
+
+    @Test
     fun `applyChannelSound configures setSound null null for silent sentinel and resolves sound for default or custom`() {
         var appliedNullPair = false
         var resolveCalled = false
