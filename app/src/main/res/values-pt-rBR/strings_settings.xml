@@ -507,10 +507,10 @@
     </plurals>
     <string name="settings_notifications_panel_subtitle_blocked">Bloqueadas nas configurações do Android</string>
     <string name="settings_notifications_blocked_title">As notificações do Android estão desativadas</string>
-    <string name="settings_notifications_blocked_body">MIs em segundo plano, alertas do mundo e chamadas de voz recebidas não podem aparecer até que as notificações sejam ativadas para o Linkpoint.</string>
+    <string name="settings_notifications_blocked_body">MIs em segundo plano, alertas do mundo e chamadas de voz recebidas não podem aparecer até que as notificações estejam ativadas para o Linkpoint.</string>
     <string name="settings_notifications_allow_button">Permitir notificações</string>
     <string name="settings_notifications_open_settings_button">Abrir configurações do Android</string>
     <string name="settings_auto_send_dictated_chat_title">Enviar mensagens ditadas automaticamente</string>
-    <string name="settings_auto_send_dictated_chat_summary_on">Ativado — o ditado por voz na barra de chat 3D envia imediatamente quando o reconhecimento termina</string>
-    <string name="settings_auto_send_dictated_chat_summary_off">Desativado — o texto ditado permanece na barra de chat para você revisar antes de enviar</string>
+    <string name="settings_auto_send_dictated_chat_summary_on">Ativado — o ditado por voz na barra de chat 3D é enviado imediatamente quando o reconhecimento termina</string>
+    <string name="settings_auto_send_dictated_chat_summary_off">Desativado — o texto ditado permanece na barra de chat para revisão antes de enviar</string>
 </resources>

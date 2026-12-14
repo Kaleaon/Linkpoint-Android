@@ -152,10 +152,6 @@
     <string name="world_eep_editor_peek_expand">扩展 EEP 编辑器</string>
     <string name="world_tool_dock_collapse">折叠工具面板</string>
     <string name="world_tool_dock_expand">扩展工具面板</string>
-    <string name="world_tool_dock_drag_handle_cd">调整停靠工具面板大小</string>
-    <string name="world_tool_dock_detent_peek">仅显示标题栏</string>
-    <string name="world_tool_dock_detent_compact">紧凑高度</string>
-    <string name="world_tool_dock_detent_expanded">展开高度</string>
     <string name="world_gestures_no_active_gestures_yet_activate">还没有主动的手势。 请从下面的目录中激活手势 。</string>
     <string name="world_gestures_open_your_gestures_folder_in">如果您的手势尚未加载, 请在目录中打开您的手势文件夹 。</string>
     <string name="world_lsl_script_editor_reset">重设</string>
@@ -600,7 +596,7 @@
     <string name="world_sound_world_audio_master">世界音频主控</string>
     <string name="world_sound_world_audio_muted">世界音频已静音</string>
     <string name="world_sound_world_master_percent">世界主音量 %1$d%%</string>
-    <string name="world_sound_unmute_world_audio">取消世界音频静音</string>
+    <string name="world_sound_unmute_world_audio">取消静音世界音频</string>
     <string name="world_sound_mute_world_audio">静音世界音频</string>
     <string name="world_sound_world_master_volume">世界主音量</string>
     <string name="world_sound_world_master_note">静音 3D 音效、地块音乐和地块媒体。界面提示音保持独立。</string>
@@ -612,4 +608,14 @@
     <string name="world_world_chat_bar_dictate_listening">正在聆听本地聊天…</string>
     <string name="world_world_chat_bar_dictate_listening_voice_muted">正在聆听… 空间语音已暂时静音</string>
     <string name="world_world_chat_bar_dictate_permission_denied">语音听写需要麦克风权限。</string>
+    <string name="world_quick_prefs_camera_motion_section">相机运动</string>
+    <string name="world_quick_prefs_gyro_look_title">陀螺仪视角</string>
+    <string name="world_quick_prefs_gyro_look_summary">在手持模式下倾斜手机环顾四周</string>
+    <string name="world_quick_prefs_gyro_unavailable">此设备不支持旋转传感器</string>
+    <string name="world_quick_prefs_gyro_paused_stereo">立体 VR 头部追踪启用时暂停</string>
+    <string name="world_gyro_recenter_chip">陀螺仪居中</string>
+    <string name="world_tool_dock_drag_handle_cd">调整停靠工具面板大小</string>
+    <string name="world_tool_dock_detent_peek">仅显示标题栏</string>
+    <string name="world_tool_dock_detent_compact">紧凑高度</string>
+    <string name="world_tool_dock_detent_expanded">展开高度</string>
 </resources>

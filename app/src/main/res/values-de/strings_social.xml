@@ -397,10 +397,10 @@
     <string name="chat_conference_roster_title">Konferenzteilnehmer</string>
     <string name="chat_conference_roster_empty">Noch keine Teilnehmer aufgeführt.</string>
     <string name="chat_conference_empty_transcript">Noch keine Nachrichten in dieser Konferenz.</string>
-    <string name="chat_conference_tap_to_open">Zum Öffnen der Konferenz tippen</string>
+    <string name="chat_conference_tap_to_open">Tippen, um Konferenz zu öffnen</string>
     <string name="social_conference_select">Konferenz</string>
     <string name="social_conference_cancel">Abbrechen</string>
-    <string name="social_conference_selected_hint">Wähle mindestens 2 Bewohner aus</string>
+    <string name="social_conference_selected_hint">2 oder mehr Bewohner auswählen</string>
     <string name="social_conference_start">Konferenz starten</string>
     <string name="social_conference_start_count">Konferenz starten (%1$d)</string>
     <plurals name="chat_conference_participant_count">

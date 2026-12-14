@@ -379,13 +379,13 @@
     <string name="social_alt_switch_biometric_cancelled">생체 인식 잠금 해제가 취소되었습니다. 계정 전환이 중단되었습니다.</string>
     <string name="social_alt_switch_biometric_failed">생체 인식 잠금 해제 실패: %1$s</string>
     <string name="chat_conference_invite_title">회의 초대</string>
-    <string name="chat_conference_invite_from">%1$s 님의 초대</string>
+    <string name="chat_conference_invite_from">%1$s님의 초대</string>
     <string name="chat_conference_join">참여</string>
     <string name="chat_conference_decline">거절</string>
     <string name="chat_conference_leave">나가기</string>
     <string name="chat_conference_roster">참가자</string>
     <string name="chat_conference_roster_title">회의 참가자</string>
-    <string name="chat_conference_roster_empty">아직 표시된 참가자가 없습니다.</string>
+    <string name="chat_conference_roster_empty">아직 나열된 참가자가 없습니다.</string>
     <string name="chat_conference_empty_transcript">이 회의에 아직 메시지가 없습니다.</string>
     <string name="chat_conference_tap_to_open">탭하여 회의 열기</string>
     <string name="social_conference_select">회의</string>

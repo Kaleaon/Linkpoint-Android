@@ -1287,22 +1287,16 @@ fun MapScreen(host: ViewerHost) {
                     val sel = selectedTarget
                     val selIsSameRegion = sel != null && sel.gridX == r.gridX && sel.gridY == r.gridY
                     val selBlock = sel?.let { mapBlocks[it.gridX to it.gridY] }
-                    var selectedDefaultAgentZ by remember(sel) { mutableStateOf<Float?>(null) }
-                    LaunchedEffect(sel, selIsSameRegion) {
-                        selectedDefaultAgentZ = if (selIsSameRegion) {
-                            host.session.agentPosition.value?.z
+                    val defaultSelectedZ = remember(sel, selIsSameRegion, selBlock?.waterHeight) {
+                        if (sel != null) {
+                            MapScreenAccessibility.resolveLandingAltitude(
+                                isSameRegion = selIsSameRegion,
+                                agentZ = snapshotAgentZ(host),
+                                targetWaterHeight = selBlock?.waterHeight,
+                            )
                         } else {
-                            null
+                            SlurlParser.DEFAULT_Z.toFloat()
                         }
-                    }
-                    val defaultSelectedZ = if (sel != null) {
-                        MapScreenAccessibility.resolveLandingAltitude(
-                            isSameRegion = selIsSameRegion,
-                            agentZ = selectedDefaultAgentZ,
-                            targetWaterHeight = selBlock?.waterHeight,
-                        )
-                    } else {
-                        SlurlParser.DEFAULT_Z.toFloat()
                     }
                     val resolvedX = if (sel != null) {
                         MapScreenAccessibility.parseCoordinateOverride(coordXInput, sel.localX, isZ = false)
@@ -3142,3 +3136,5 @@ private fun WorldMapSimInfoSection(
         onSelectMapItem = { item -> onSelectMapItem(simInfoSnapshot, item) },
     )
 }
+
+private fun snapshotAgentZ(host: ViewerHost): Float? = host.session.agentPosition.value?.z

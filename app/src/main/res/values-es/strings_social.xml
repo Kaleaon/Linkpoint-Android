@@ -405,8 +405,8 @@
     <string name="chat_conference_leave">Salir</string>
     <string name="chat_conference_roster">Participantes</string>
     <string name="chat_conference_roster_title">Participantes de la conferencia</string>
-    <string name="chat_conference_roster_empty">Todavía no hay participantes en la lista.</string>
-    <string name="chat_conference_empty_transcript">Todavía no hay mensajes en esta conferencia.</string>
+    <string name="chat_conference_roster_empty">Aún no hay participantes en la lista.</string>
+    <string name="chat_conference_empty_transcript">Aún no hay mensajes en esta conferencia.</string>
     <string name="chat_conference_tap_to_open">Toca para abrir la conferencia</string>
     <string name="social_conference_select">Conferencia</string>
     <string name="social_conference_cancel">Cancelar</string>
