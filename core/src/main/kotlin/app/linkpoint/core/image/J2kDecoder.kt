@@ -269,6 +269,8 @@ private class Codestream(private val data: ByteArray) {
         } catch (e: RuntimeException) {
             // Index, arithmetic and allocation errors from a damaged stream all mean "cannot decode".
             throw J2kException("Damaged JPEG 2000 stream (${e::class.simpleName})")
+        } catch (e: OutOfMemoryError) {
+            throw J2kException("Damaged JPEG 2000 stream (${e::class.simpleName})")
         }
     }
 
@@ -565,7 +567,7 @@ private class Codestream(private val data: ByteArray) {
         if (p + 5 > end) throw J2kException("Truncated coding style parameters")
         if (layers !in 1..MAX_LAYERS) throw J2kException("Invalid layer count $layers")
         val levels = u8(p)
-        if (levels > 32) throw J2kException("Too many decomposition levels")
+        if (levels > 30) throw J2kException("Too many decomposition levels")
         val xcb = (u8(p + 1) and 0xF) + 2
         val ycb = (u8(p + 2) and 0xF) + 2
         if (xcb > 10 || ycb > 10 || xcb + ycb > 12) throw J2kException("Invalid code-block size")
@@ -901,7 +903,10 @@ private class Codestream(private val data: ByteArray) {
                             cb.lblock = 3
                         }
                         var newPasses = readPasses(br)
-                        while (br.bit() != 0) cb.lblock++
+                        while (br.bit() != 0) {
+                            cb.lblock++
+                            if (cb.lblock > 30) throw J2kException("Code-block length indicator overflow")
+                        }
                         // Distribute the new passes over code segments.
                         var seg = cb.segments.lastOrNull()
                         if (seg == null || seg.passes >= seg.maxPasses) {
@@ -911,7 +916,9 @@ private class Codestream(private val data: ByteArray) {
                         while (newPasses > 0) {
                             val n2 = min(seg!!.maxPasses - seg.passes, newPasses)
                             val bitsForLen = cb.lblock + floorLog2(n2)
+                            if (bitsForLen > 30) throw J2kException("Code-block length bits overflow")
                             val len = br.bits(bitsForLen)
+                            if (len < 0) throw J2kException("Negative code-block length")
                             seg.passes += n2
                             items += Triple(cb, seg, len)
                             newPasses -= n2
@@ -927,7 +934,7 @@ private class Codestream(private val data: ByteArray) {
             pos = br.pos
             if (cod.eph && pos + 2 <= end && (body[pos].toInt() and 0xFF) == 0xFF && (body[pos + 1].toInt() and 0xFF) == 0x92) pos += 2
             for ((_, seg, len) in items) {
-                if (pos + len > end) throw J2kException("Packet body runs past the end of the data")
+                if (len < 0 || pos > end - len) throw J2kException("Packet body runs past the end of the data")
                 seg.chunks += intArrayOf(pos, pos + len)
                 seg.length += len
                 pos += len
@@ -1044,7 +1051,7 @@ private class Codestream(private val data: ByteArray) {
             try {
                 parsePackets(tile, body)
             } catch (e: J2kException) {
-                if (tile.comps.all { c -> c.resolutions.all { r -> r.bands.all { b -> b.precincts.all { it == null || it.blocks.none { cb -> cb.included } } } } }) {
+                if (tile.comps.all { c -> c.resolutions.all { r -> r.bands.all { b -> b.precincts.all { it == null || it.blocks.none { cb -> cb.segments.any { s -> s.chunks.isNotEmpty() } } } } } }) {
                     // nothing decoded: fail
                     throw e
                 }
