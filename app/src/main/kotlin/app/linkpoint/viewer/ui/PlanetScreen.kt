@@ -115,7 +115,14 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
                         }
                     }
                 },
-                onRelease = { sv -> (sv.tag as? PlanetRenderer)?.destroy() },
+                onRelease = { sv ->
+                    val renderer = sv.tag as? PlanetRenderer
+                    if (renderer != null) {
+                        sv.holder.removeCallback(renderer)
+                        sv.tag = null
+                        renderer.destroy()
+                    }
+                },
                 modifier = Modifier.fillMaxSize().testTag("planet_surface"),
             )
         }

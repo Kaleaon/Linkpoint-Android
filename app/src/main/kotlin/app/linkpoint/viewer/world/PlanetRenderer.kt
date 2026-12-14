@@ -41,7 +41,8 @@ class PlanetRenderer(
     private val session: WorldSession,
     /** Current control intent, read each frame; pads write, renderer consumes. */
     val input: () -> MoveInput,
-) : SurfaceHolder.Callback, Choreographer.FrameCallback {
+) : SurfaceHolder.Callback,
+    Choreographer.FrameCallback {
 
     private val engine: Engine = Engine.create(Engine.Backend.OPENGL)
     private val renderer: Renderer = engine.createRenderer()
@@ -54,7 +55,8 @@ class PlanetRenderer(
     private var width = 1
     private var height = 1
     private var lastFrameNs = 0L
-    private var destroyed = false
+
+    @Volatile private var destroyed = false
 
     private val entities = mutableListOf<Int>()
     private val vertexBuffers = mutableListOf<VertexBuffer>()
@@ -72,29 +74,31 @@ class PlanetRenderer(
         avatarEntity = buildAvatarMarker()
     }
 
-    private fun primInstance(r: Float, g: Float, b: Float, a: Float = 1f): MaterialInstance =
-        materials.prim.createInstance().also { mi ->
-            mi.setParameter("uColor", r, g, b, a)
-            mi.setParameter("uLightDir", 0.4f, 0.8f, 0.45f)
-            mi.setParameter("uLightColor", 0.85f, 0.82f, 0.75f)
-            mi.setParameter("uAmbientColor", 0.35f, 0.38f, 0.42f)
-            mi.setParameter("uGlow", 0f)
-            mi.setParameter("uUseTexture", 0f)
-            mi.setParameter("uFullbright", 0f)
-            mi.setParameter("uUvXform", 1f, 1f, 0f, 0f)
-            mi.setParameter("uRotation", 0f)
-            mi.setParameter("uTexture", materials.white, materials.sampler)
-            instances += mi
-        }
+    private fun primInstance(r: Float, g: Float, b: Float, a: Float = 1f): MaterialInstance = materials.prim.createInstance().also { mi ->
+        mi.setParameter("uColor", r, g, b, a)
+        mi.setParameter("uLightDir", 0.4f, 0.8f, 0.45f)
+        mi.setParameter("uLightColor", 0.85f, 0.82f, 0.75f)
+        mi.setParameter("uAmbientColor", 0.35f, 0.38f, 0.42f)
+        mi.setParameter("uGlow", 0f)
+        mi.setParameter("uUseTexture", 0f)
+        mi.setParameter("uFullbright", 0f)
+        mi.setParameter("uUvXform", 1f, 1f, 0f, 0f)
+        mi.setParameter("uRotation", 0f)
+        mi.setParameter("uTexture", materials.white, materials.sampler)
+        instances += mi
+    }
 
     /** Upload interleaved position + tangent-quat + uv (the prim material layout). */
     private fun upload(positions: FloatArray, normals: FloatArray, uvs: FloatArray, indices: IntArray, mi: MaterialInstance, bounds: Float): Int {
         val vertexCount = positions.size / 3
         val data = ByteBuffer.allocateDirect(vertexCount * Geometry.STRIDE).order(ByteOrder.nativeOrder())
         for (v in 0 until vertexCount) {
-            data.putFloat(positions[v * 3]); data.putFloat(positions[v * 3 + 1]); data.putFloat(positions[v * 3 + 2])
+            data.putFloat(positions[v * 3])
+            data.putFloat(positions[v * 3 + 1])
+            data.putFloat(positions[v * 3 + 2])
             Geometry.packNormalToTangentQuatShort4(normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2], data)
-            data.putFloat(uvs[v * 2]); data.putFloat(uvs[v * 2 + 1])
+            data.putFloat(uvs[v * 2])
+            data.putFloat(uvs[v * 2 + 1])
         }
         data.flip()
         val vb = VertexBuffer.Builder().bufferCount(1).vertexCount(vertexCount)
@@ -118,7 +122,9 @@ class PlanetRenderer(
             .culling(false).castShadows(false).receiveShadows(false)
             .build(engine, entity)
         scene.addEntity(entity)
-        entities += entity; vertexBuffers += vb; indexBuffers += ib
+        entities += entity
+        vertexBuffers += vb
+        indexBuffers += ib
         return entity
     }
 
@@ -158,11 +164,13 @@ class PlanetRenderer(
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
+        if (destroyed || !holder.surface.isValid) return
         if (swapChain == null) swapChain = engine.createSwapChain(holder.surface)
         Choreographer.getInstance().postFrameCallback(this)
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        if (destroyed) return
         this.width = width.coerceAtLeast(1)
         this.height = height.coerceAtLeast(1)
         view.viewport = Viewport(0, 0, this.width, this.height)
@@ -170,8 +178,12 @@ class PlanetRenderer(
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        if (destroyed) return
         Choreographer.getInstance().removeFrameCallback(this)
-        swapChain?.let { engine.destroySwapChain(it) }
+        swapChain?.let {
+            engine.flushAndWait()
+            engine.destroySwapChain(it)
+        }
         swapChain = null
     }
 
@@ -191,10 +203,19 @@ class PlanetRenderer(
             val m = FloatArray(16)
             // Column-major T * R.
             val (x, y, z, w) = listOf(o.x, o.y, o.z, o.w)
-            m[0] = (1 - 2 * (y * y + z * z)).toFloat(); m[1] = (2 * (x * y + z * w)).toFloat(); m[2] = (2 * (x * z - y * w)).toFloat()
-            m[4] = (2 * (x * y - z * w)).toFloat(); m[5] = (1 - 2 * (x * x + z * z)).toFloat(); m[6] = (2 * (y * z + x * w)).toFloat()
-            m[8] = (2 * (x * z + y * w)).toFloat(); m[9] = (2 * (y * z - x * w)).toFloat(); m[10] = (1 - 2 * (x * x + y * y)).toFloat()
-            m[12] = st.position.x.toFloat(); m[13] = st.position.y.toFloat(); m[14] = st.position.z.toFloat(); m[15] = 1f
+            m[0] = (1 - 2 * (y * y + z * z)).toFloat()
+            m[1] = (2 * (x * y + z * w)).toFloat()
+            m[2] = (2 * (x * z - y * w)).toFloat()
+            m[4] = (2 * (x * y - z * w)).toFloat()
+            m[5] = (1 - 2 * (x * x + z * z)).toFloat()
+            m[6] = (2 * (y * z + x * w)).toFloat()
+            m[8] = (2 * (x * z + y * w)).toFloat()
+            m[9] = (2 * (y * z - x * w)).toFloat()
+            m[10] = (1 - 2 * (x * x + y * y)).toFloat()
+            m[12] = st.position.x.toFloat()
+            m[13] = st.position.y.toFloat()
+            m[14] = st.position.z.toFloat()
+            m[15] = 1f
             tm.setTransform(inst, m)
         }
 
@@ -213,6 +234,7 @@ class PlanetRenderer(
         if (destroyed) return
         destroyed = true
         Choreographer.getInstance().removeFrameCallback(this)
+        engine.flushAndWait()
         swapChain?.let { engine.destroySwapChain(it) }
         swapChain = null
         entities.forEach { e ->
@@ -232,5 +254,4 @@ class PlanetRenderer(
         engine.destroyRenderer(renderer)
         engine.destroy()
     }
-
 }
