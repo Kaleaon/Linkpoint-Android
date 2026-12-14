@@ -90,6 +90,7 @@ fun AppearanceBottomSheet(
     val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
     val glassEffectsEnabled by host.glassEffectsEnabled.collectAsState()
     val uiEffects by host.uiEffectsState.collectAsState()
+    val largeTypeEnabled by host.largeTypeEnabled.collectAsState()
     var family by remember { mutableStateOf(PaletteFamily.ALL) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val activePalette = Palettes.byKey(paletteKey)
@@ -159,12 +160,14 @@ fun AppearanceBottomSheet(
                     glassEffectsEnabled = glassEffectsEnabled,
                     crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
                     glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
+                    largeTypeEnabled = largeTypeEnabled,
                     selectedFamily = family,
                     onSelectFamily = { family = it },
                     onSelectLayout = host::setLayout,
                     onSelectPalette = host::setPalette,
                     onToggleCrtEffects = host::setCrtEffectsEnabled,
                     onToggleGlassEffects = host::setGlassEffectsEnabled,
+                    onToggleLargeType = host::setLargeTypeEnabled,
                 )
             }
         }
@@ -267,10 +270,13 @@ fun LazyListScope.appearanceSettingsItems(
     onToggleGlassEffects: ((Boolean) -> Unit)? = null,
     crtPausedByPowerPolicy: Boolean = false,
     glassPausedByPowerPolicy: Boolean = false,
+    largeTypeEnabled: Boolean = false,
+    onToggleLargeType: ((Boolean) -> Unit)? = null,
 ) {
     item(key = "live_design_preview") {
         val activeLayout = LayoutPacks.byKey(currentLayoutKey)
         val activePalette = Palettes.byKey(currentPaletteKey)
+        val performHaptic = rememberHapticPerformer()
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             LiveDesignPreviewCard(
                 activeLayout = activeLayout,
@@ -279,7 +285,35 @@ fun LazyListScope.appearanceSettingsItems(
                 glassEffectsEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy,
                 crtPausedByPowerPolicy = crtPausedByPowerPolicy,
                 glassPausedByPowerPolicy = glassPausedByPowerPolicy,
+                largeTypeEnabled = largeTypeEnabled,
             )
+            if (onToggleLargeType != null) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.settings_large_type_title),
+                        summary = stringResource(
+                            if (largeTypeEnabled) {
+                                R.string.settings_large_type_summary_on
+                            } else {
+                                R.string.settings_large_type_summary_off
+                            },
+                        ),
+                        checked = largeTypeEnabled,
+                        onCheckedChange = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onToggleLargeType(it)
+                        },
+                        modifier = Modifier
+                            .padding(horizontal = 8.dp)
+                            .testTag("appearance_large_type_switch"),
+                    )
+                }
+            }
             FeaturedDesignCombosStrip(
                 currentLayoutKey = currentLayoutKey,
                 currentPaletteKey = currentPaletteKey,
@@ -322,6 +356,7 @@ fun LazyListScope.appearanceSettingsItems(
 }
 
 /** Live visual card showing the currently selected Layout Pack × Palette and optional CRT overlay. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LiveDesignPreviewCard(
     activeLayout: LayoutPack,
@@ -330,10 +365,14 @@ private fun LiveDesignPreviewCard(
     glassEffectsEnabled: Boolean,
     crtPausedByPowerPolicy: Boolean = false,
     glassPausedByPowerPolicy: Boolean = false,
+    largeTypeEnabled: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val previewTypography = remember(activeLayout.key, largeTypeEnabled) {
+        LayoutPacks.typographyFor(activeLayout, largeTypeEnabled)
+    }
     val chrome = activeLayout.navChrome
     val previewLook = remember(activeLayout, cs, lp, look) {
         if (look.layoutKey == activeLayout.key) look else LookResolver.resolve(activeLayout, cs, lp)
@@ -405,116 +444,128 @@ private fun LiveDesignPreviewCard(
         0.dp
     }
 
-    Surface(
-        shape = previewShape,
-        color = cardColor,
-        border = cardBorder,
-        tonalElevation = cardElevation,
-        modifier = cardModifier.testTag("appearance_live_preview_card"),
+    MaterialTheme(
+        colorScheme = cs,
+        shapes = MaterialTheme.shapes,
+        typography = previewTypography,
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            if (chrome == NavChrome.PSP_XMB) {
-                XmbSilkWaveBackdrop(modifier = Modifier.matchParentSize())
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                LayoutWireframePreview(
-                    chrome = chrome,
-                    selected = true,
-                    modifier = Modifier.size(width = 72.dp, height = 48.dp),
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+        Surface(
+            shape = previewShape,
+            color = cardColor,
+            border = cardBorder,
+            tonalElevation = cardElevation,
+            modifier = cardModifier.testTag("appearance_live_preview_card"),
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                if (chrome == NavChrome.PSP_XMB) {
+                    XmbSilkWaveBackdrop(modifier = Modifier.matchParentSize())
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    LayoutWireframePreview(
+                        chrome = chrome,
+                        selected = true,
+                        modifier = Modifier.size(width = 72.dp, height = 48.dp),
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        if (chrome == NavChrome.MAC_AQUA) {
-                            MacAquaTrafficLights()
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (chrome == NavChrome.MAC_AQUA) {
+                                MacAquaTrafficLights()
+                            }
+                            Text(
+                                text = SettingsThemeStyle.formatTitle(
+                                    if (isPipBoy) "[ ${activeLayout.name} · ${activePalette.name} ]" else "${activeLayout.name} · ${activePalette.name}",
+                                    activeLayout,
+                                ),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                         Text(
-                            text = SettingsThemeStyle.formatTitle(
-                                if (isPipBoy) "[ ${activeLayout.name} · ${activePalette.name} ]" else "${activeLayout.name} · ${activePalette.name}",
-                                activeLayout,
-                            ),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = cs.primary,
-                            maxLines = 1,
+                            text = activeLayout.subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
                         )
-                    }
-                    Text(
-                        text = activeLayout.subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (chrome == NavChrome.WINAMP_CLASSIC) {
-                        WinampEqVisualizer(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(14.dp),
-                            bars = 12,
-                        )
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SettingsAccentBadge(text = activePalette.family().label, accent = cs.secondary)
-                        if (LayoutPacks.isCanonical(activeLayout.key)) {
-                            SettingsAccentBadge(text = "Canonical", accent = cs.primary)
+                        if (chrome == NavChrome.WINAMP_CLASSIC) {
+                            WinampEqVisualizer(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(14.dp),
+                                bars = 12,
+                            )
                         }
-                        when {
-                            isPipBoy -> SettingsAccentBadge(
-                                text = when {
-                                    crtPausedByPowerPolicy -> "CRT PAUSED"
-                                    crtEffectsEnabled -> "CRT ON"
-                                    else -> "CRT OFF"
-                                },
-                                accent = when {
-                                    crtPausedByPowerPolicy -> lp.warn
-                                    crtEffectsEnabled -> lp.ok
-                                    else -> cs.onSurfaceVariant
-                                },
-                            )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            SettingsAccentBadge(text = activePalette.family().label, accent = cs.secondary)
+                            if (LayoutPacks.isCanonical(activeLayout.key)) {
+                                SettingsAccentBadge(text = "Canonical", accent = cs.primary)
+                            }
+                            if (largeTypeEnabled) {
+                                SettingsAccentBadge(
+                                    text = stringResource(R.string.settings_large_type_badge_on),
+                                    accent = cs.primary,
+                                )
+                            }
+                            when {
+                                isPipBoy -> SettingsAccentBadge(
+                                    text = when {
+                                        crtPausedByPowerPolicy -> "CRT PAUSED"
+                                        crtEffectsEnabled -> "CRT ON"
+                                        else -> "CRT OFF"
+                                    },
+                                    accent = when {
+                                        crtPausedByPowerPolicy -> lp.warn
+                                        crtEffectsEnabled -> lp.ok
+                                        else -> cs.onSurfaceVariant
+                                    },
+                                )
 
-                            supportsGlass -> SettingsAccentBadge(
-                                text = when {
-                                    glassPausedByPowerPolicy -> "GLASS PAUSED"
-                                    glassEffectsEnabled -> "GLASS ON"
-                                    else -> "GLASS OFF"
-                                },
-                                accent = when {
-                                    glassPausedByPowerPolicy -> lp.warn
-                                    glassEffectsEnabled -> lp.info
-                                    else -> cs.onSurfaceVariant
-                                },
-                            )
+                                supportsGlass -> SettingsAccentBadge(
+                                    text = when {
+                                        glassPausedByPowerPolicy -> "GLASS PAUSED"
+                                        glassEffectsEnabled -> "GLASS ON"
+                                        else -> "GLASS OFF"
+                                    },
+                                    accent = when {
+                                        glassPausedByPowerPolicy -> lp.warn
+                                        glassEffectsEnabled -> lp.info
+                                        else -> cs.onSurfaceVariant
+                                    },
+                                )
 
-                            else -> SettingsAccentBadge(
-                                text = if (activePalette.light) "Daylight" else "Dark",
-                                accent = lp.info,
-                            )
+                                else -> SettingsAccentBadge(
+                                    text = if (activePalette.light) "Daylight" else "Dark",
+                                    accent = lp.info,
+                                )
+                            }
                         }
                     }
                 }
-            }
-            if (isPipBoy && crtEffectsEnabled) {
-                CrtScanlineOverlay(
-                    enabled = true,
-                    modifier = Modifier.matchParentSize(),
-                )
+                if (isPipBoy && crtEffectsEnabled) {
+                    CrtScanlineOverlay(
+                        enabled = true,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
             }
         }
     }

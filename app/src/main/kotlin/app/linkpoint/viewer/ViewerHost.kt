@@ -168,7 +168,6 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
-import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
@@ -1161,19 +1160,7 @@ class ViewerHost(
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
-        AppLocaleController.readInitialTag(
-            context = app,
-            storedTag = prefs.appLanguageTag.ifBlank { prefs.appLocaleTags },
-            migratedToPlatform = prefs.appLocaleMigratedToPlatform,
-            onMigratedToPlatform = { prefs.appLocaleMigratedToPlatform = true },
-        ).also { resolved ->
-            if (prefs.appLanguageTag != resolved) {
-                prefs.appLanguageTag = resolved
-            }
-            if (prefs.appLocaleTags != resolved) {
-                prefs.appLocaleTags = resolved
-            }
-        },
+        AppLocaleController.readInitialTag(app, prefs),
     )
 
     /** Layout pack switcher backed by persisted per-pack panel/slot overrides in [Prefs]. */
@@ -1844,6 +1831,9 @@ class ViewerHost(
             reducedMotion = prefs.reduceMotionEnabled,
         ),
     )
+
+    /** Semantic Large Type typography scale across all layout packs. */
+    val largeTypeEnabled = MutableStateFlow(prefs.largeTypeEnabled)
 
     /** Debug builds only: a tab to switch to (set by an intent extra). */
     val debugTab = MutableStateFlow<String?>(null)
@@ -4387,16 +4377,22 @@ class ViewerHost(
         glassEffectsEnabled.value = enabled
     }
 
+    fun setLargeTypeEnabled(enabled: Boolean) {
+        prefs.largeTypeEnabled = enabled
+        largeTypeEnabled.value = enabled
+    }
+
     fun setAppLanguage(tag: String) {
-        val normalized = AppLanguages.normalizeTag(tag)
+        val normalized = AppLocaleController.writeStoredTag(prefs, tag)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             prefs.appLocaleMigratedToPlatform = true
         }
-        prefs.appLanguageTag = normalized
-        prefs.appLocaleTags = normalized
         appLanguageTag.value = normalized
-        AppLocaleController.applyAppLocale(app, normalized)
-        LocaleRefreshCoordinator.refresh(app)
+        AppLocaleController.applyAppLocaleAndRefresh(app, normalized)
+    }
+
+    internal fun syncAppLanguageTagFromPlatform(tag: String) {
+        appLanguageTag.value = AppLocaleController.normalizeStoredTag(tag)
     }
 
     fun setDynamicSkyIbl(on: Boolean) {
@@ -5659,10 +5655,14 @@ class ViewerHost(
         val _ = layoutPackController.reloadFromStore(resolvedPack.key, resolvedPalette)
         crtEffectsEnabled.value = prefs.crtEffectsEnabled
         glassEffectsEnabled.value = prefs.glassEffectsEnabled
+        largeTypeEnabled.value = prefs.largeTypeEnabled
         reduceMotionEnabled.value = prefs.reduceMotionEnabled
         showFavoritesBar.value = prefs.showFavoritesBar
         miniMapState.value = miniMapState.value.copy(visible = prefs.miniMapVisible)
         session.setDisplayNameFormat(prefs.displayNameFormat)
+        val restoredLanguageTag = AppLocaleController.readStoredTag(prefs)
+        appLanguageTag.value = restoredLanguageTag
+        AppLocaleController.applyAppLocaleAndRefresh(app, restoredLanguageTag)
 
         // Graphics & Phototools
         val nextBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey)
