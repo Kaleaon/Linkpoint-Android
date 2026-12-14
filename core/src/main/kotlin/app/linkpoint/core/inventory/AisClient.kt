@@ -273,7 +273,7 @@ class HttpAisTransport(
 class AisClient(
     private val transport: AisTransport,
     capabilityUrl: String,
-    private val maxLinksPerBatch: Int = MAX_LINKS_PER_BATCH,
+    internal val maxLinksPerBatch: Int = MAX_LINKS_PER_BATCH,
     private val onFolderVersionsUpdated: ((Map<String, Int>) -> Unit)? = null,
 ) : AisOperations {
     init {
