@@ -5,7 +5,10 @@ import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.BackgroundAssetCacheEngine
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.CachingHttp
+import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeReason
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -13,6 +16,7 @@ import app.linkpoint.core.scene.AnimDecoder
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.MaterialFetcher
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +39,7 @@ import java.io.File
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 class PerGridCacheIsolationTest {
@@ -468,6 +473,218 @@ class PerGridCacheIsolationTest {
         assertEquals(agniPayload.size.toLong(), overview.totalBytesUsed)
         assertEquals(agniPayload.size.toLong(), overview.allGridsBytesUsed)
         assertArrayEquals("Agni cached data must remain intact", agniPayload, manager.textures.get("agni-tex"))
+    }
+
+    @Test
+    fun multiGridQuotaAutoPurgeTrimsInactiveGridsFirstDownToLowWater() {
+        val baseDir = File(tempRoot, "multi-grid-quota")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val aditiKey = GridCacheKey.fromGrid(Grid.ADITI)
+        val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+        val totalLimit = 100_000L // 100 KB global quota across all grids
+
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = totalLimit,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 1024L,
+                highWaterRatio = 0.90f,
+                lowWaterRatio = 0.70f,
+                maxAssetAgeMs = 0L,
+                autoPurgeEnabled = true,
+            ),
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = agniKey,
+        )
+
+        val now = 10_000_000L
+        // Grid 1 (Agni - oldest inactive grid): 45 KB across textures + downloads_http + streaming
+        manager.textures.putImmediate("agni_tex_1", ByteArray(20_000) { 1 }, timestampMs = now - 30_000L)
+        manager.meshesAssets.putImmediate("agni_mesh_1", ByteArray(15_000) { 2 }, timestampMs = now - 25_000L)
+        val agniHttpDir = File(manager.gridDirectory(agniKey), "downloads_http").apply { mkdirs() }
+        val agniHttpFile = File(agniHttpDir, "tile.bin").apply {
+            writeBytes(ByteArray(5_000) { 3 })
+            val _ = setLastModified(now - 29_000L)
+        }
+        val agniStreamDir = File(manager.gridDirectory(agniKey), "streaming").apply { mkdirs() }
+        val agniStreamFile = File(agniStreamDir, "seg.bin").apply {
+            writeBytes(ByteArray(5_000) { 4 })
+            val _ = setLastModified(now - 28_000L)
+        }
+
+        // Grid 2 (Aditi - newer inactive grid): 35 KB
+        assertTrue(manager.switchGrid(aditiKey))
+        manager.textures.putImmediate("aditi_tex_1", ByteArray(20_000) { 5 }, timestampMs = now - 15_000L)
+        manager.meshesAssets.putImmediate("aditi_mesh_1", ByteArray(15_000) { 6 }, timestampMs = now - 10_000L)
+
+        // Grid 3 (OSgrid - active grid): 40 KB (total across 3 grids = 120 KB > 100 KB limit)
+        assertTrue(manager.switchGrid(osgridKey))
+        manager.textures.putImmediate("osgrid_tex_1", ByteArray(25_000) { 7 }, timestampMs = now - 2_000L)
+        manager.gltfAssets.putImmediate("osgrid_gltf_1", ByteArray(15_000) { 8 }, timestampMs = now - 1_000L)
+
+        // Prime cached inactive summary before purge to ensure Tier 1 invalidates it.
+        assertEquals(120_000L, manager.allGridsTotalBytesUsed())
+
+        val summary = manager.autoPurgeIfNeeded(nowMs = now)
+        assertEquals(PurgeReason.CACHE_HIGH_WATER, summary.reason)
+        assertTrue("Expected bytes freed >= 50_000, got ${summary.bytesFreed}", summary.bytesFreed >= 50_000L)
+        assertTrue(
+            "Total multi-grid bytes (${manager.allGridsTotalBytesUsed()}) must drop to <= lowWater (70_000)",
+            manager.allGridsTotalBytesUsed() <= 70_000L,
+        )
+
+        // Oldest inactive grid (Agni) subdirectories should be reclaimed first.
+        assertFalse("Agni downloads_http file should be purged first", agniHttpFile.exists())
+        assertFalse("Agni streaming file should be purged before active grid", agniStreamFile.exists())
+
+        // Active grid (OSgrid) hot textures and glTF assets must remain completely untouched.
+        assertNotNull("Active grid texture must survive", manager.textures.get("osgrid_tex_1"))
+        assertNotNull("Active grid glTF must survive", manager.gltfAssets.get("osgrid_gltf_1"))
+        assertEquals(40_000L, manager.overview().totalBytesUsed)
+    }
+
+    @Test
+    fun lowDiskSpaceSweepReclaimsInactiveGridsAndExternalCachesBeforeActiveTexturesAndGltf() {
+        val baseDir = File(tempRoot, "low-disk-tiered")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+
+        val externalDownloadsBytes = AtomicLong(12_000L)
+        val externalStreamingBytes = AtomicLong(10_000L)
+        val reclaimerOrder = mutableListOf<CacheBucket>()
+
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 512L * 1024L,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 40_000L,
+                highWaterRatio = 0.90f,
+                lowWaterRatio = 0.75f,
+                maxAssetAgeMs = 0L,
+                autoPurgeEnabled = true,
+            ),
+            externalBytesProvider = { bucket ->
+                when (bucket) {
+                    CacheBucket.DOWNLOADS -> externalDownloadsBytes.get()
+                    CacheBucket.STREAMING -> externalStreamingBytes.get()
+                    else -> 0L
+                }
+            },
+            externalReclaimer = { bucket, bytesToFree ->
+                reclaimerOrder.add(bucket)
+                when (bucket) {
+                    CacheBucket.DOWNLOADS -> {
+                        val freed = minOf(externalDownloadsBytes.get(), bytesToFree)
+                        externalDownloadsBytes.addAndGet(-freed)
+                        PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                    }
+
+                    CacheBucket.STREAMING -> {
+                        val freed = minOf(externalStreamingBytes.get(), bytesToFree)
+                        externalStreamingBytes.addAndGet(-freed)
+                        PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                    }
+
+                    else -> PurgeResult()
+                }
+            },
+            // Deficit = 40_000 + (40_000 / 6 = 6_666) - 20_000 = 26_666 bytes needed.
+            freeSpaceProvider = { 20_000L },
+            initialGridKey = agniKey,
+        )
+
+        val now = 20_000_000L
+        // Seed 10 KB in inactive grid (Agni).
+        manager.textures.putImmediate("inactive_agni_tex", ByteArray(10_000) { 1 }, timestampMs = now - 10_000L)
+
+        // Switch to OSgrid (active) and seed hot TEXTURES + GLTF_ASSETS.
+        assertTrue(manager.switchGrid(osgridKey))
+        manager.textures.putImmediate("active_tex", ByteArray(20_000) { 2 }, timestampMs = now - 1_000L)
+        manager.gltfAssets.putImmediate("active_gltf", ByteArray(20_000) { 3 }, timestampMs = now - 500L)
+
+        val summary = manager.autoPurgeIfNeeded(nowMs = now)
+        assertEquals(PurgeReason.LOW_DISK_SPACE, summary.reason)
+        // Tier 1 (10_000) + Tier 2 DOWNLOADS (12_000) + Tier 2 STREAMING (4_666) satisfies 26_666 without Tier 3!
+        assertTrue("Expected at least 26_666 bytes reclaimed, got ${summary.bytesFreed}", summary.bytesFreed >= 26_666L)
+        assertEquals(0L, externalDownloadsBytes.get())
+        assertTrue("Streaming external cache should be partially reclaimed", externalStreamingBytes.get() < 10_000L)
+        assertTrue(
+            "DOWNLOADS external reclaimer must run before STREAMING",
+            reclaimerOrder.indexOf(CacheBucket.DOWNLOADS) < reclaimerOrder.indexOf(CacheBucket.STREAMING),
+        )
+
+        // Active-grid TEXTURES and GLTF_ASSETS must NOT be evicted.
+        assertNotNull("Active grid TEXTURES must survive when Tier 1 + Tier 2 satisfy deficit", manager.textures.get("active_tex"))
+        assertNotNull("Active grid GLTF_ASSETS must survive when Tier 1 + Tier 2 satisfy deficit", manager.gltfAssets.get("active_gltf"))
+    }
+
+    @Test
+    fun gridSwitchWithBackgroundSweepPreservesIsolationAndBoundsMultiGridUsage() = runBlocking {
+        val baseDir = File(tempRoot, "switch-bounded")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val aditiKey = GridCacheKey.fromGrid(Grid.ADITI)
+        val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+        val totalLimit = 100_000L
+
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = totalLimit,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 1024L,
+                highWaterRatio = 0.85f,
+                lowWaterRatio = 0.70f,
+                maxAssetAgeMs = 0L,
+                autoPurgeEnabled = true,
+            ),
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = agniKey,
+        )
+
+        val boundedAfterSwitch = CompletableDeferred<Long>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val engine = BackgroundAssetCacheEngine(
+            cacheManager = manager,
+            scope = scope,
+            sweepIntervalMs = 600_000L,
+            onOverviewChanged = { ov ->
+                if (ov.activeGridKey == osgridKey && ov.allGridsBytesUsed <= 70_000L) {
+                    boundedAfterSwitch.complete(ov.allGridsBytesUsed)
+                }
+            },
+        )
+        try {
+            engine.start()
+            engine.awaitIndexed()
+
+            val now = 30_000_000L
+            // Populate Agni (30 KB) and Aditi (30 KB) + OSgrid (25 KB tex + 10 KB glTF = 35 KB) -> 95 KB > 85 KB high-water.
+            manager.textures.putImmediate("shared_key", ByteArray(30_000) { 1 }, timestampMs = now - 20_000L)
+            engine.resetPendingWrites()
+            assertTrue(manager.switchGrid(aditiKey))
+            manager.textures.putImmediate("shared_key", ByteArray(30_000) { 2 }, timestampMs = now - 10_000L)
+            engine.resetPendingWrites()
+            assertTrue(manager.switchGrid(osgridKey))
+            manager.textures.putImmediate("shared_key", ByteArray(25_000) { 3 }, timestampMs = now - 1_000L)
+            manager.gltfAssets.putImmediate("osgrid_gltf", ByteArray(10_000) { 4 }, timestampMs = now - 500L)
+
+            // Trigger non-blocking sweep just like ViewerHost.switchActiveGridCache does.
+            engine.requestSweep(force = false)
+            val finalAllGridsBytes = withTimeout(10_000) {
+                boundedAfterSwitch.await()
+            }
+            assertTrue("Multi-grid usage must stay bounded within low-water target", finalAllGridsBytes <= 70_000L)
+            assertTrue("Multi-grid usage must stay within totalLimitBytes", finalAllGridsBytes <= totalLimit)
+
+            // Active grid (OSgrid) isolated payload remains intact.
+            val osgridData = manager.textures.get("shared_key")
+            assertNotNull(osgridData)
+            assertEquals(25_000, osgridData!!.size)
+            assertEquals(3.toByte(), osgridData[0])
+            assertNotNull(manager.gltfAssets.get("osgrid_gltf"))
+        } finally {
+            engine.stop()
+            scope.cancel()
+        }
     }
 
     private fun encodeAnim(duration: Float): ByteArray = AnimDecoder.encode(
