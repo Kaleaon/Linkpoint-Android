@@ -11663,7 +11663,7 @@ class ViewerSession(
      */
     fun resolveAttachmentPointName(itemId: UUID): String? = resolveAttachmentPointId(itemId)?.let(WornAttachmentTracker::canonicalNameForPointId)
 
-    private fun resolveAttachmentPointId(itemId: UUID): Int? {
+    fun resolveAttachmentPointId(itemId: UUID): Int? {
         val inv = _inventory.value
         val targetId = inv.findItem(itemId)?.let { inv.linkTargetId(it) } ?: itemId
         return wornAttachmentTracker.resolvePointId(targetId, scene, selfId)

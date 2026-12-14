@@ -29,8 +29,9 @@ object AvatarRig {
     )
 
     data class AttachAnchor(
-        val bone: String,
+        val bone: String?,
         val offset: Vec3 = Vec3.ZERO,
+        val rotation: Quat = Quat.IDENTITY,
     )
 
     /**
@@ -277,51 +278,53 @@ object AvatarRig {
     private val SOLE_THICKNESS: Float = SOLE_TO_PELVIS - REST_PELVIS_TO_FOOT
 
     /**
-     * Exact parent bone + local offset for all 48 body attachment points (`AttachmentPoint` ids
-     * 1..30 and 39..55), matching Second Life's `avatar_lad.xml` attachment table.
+     * Exact parent bone + local offset + base rotation for all 48 body attachment points
+     * (`AttachmentPoint` ids 1..30 and 39..55), matching Second Life's `avatar_lad.xml`
+     * attachment table. Point 40 (`Avatar Center`) anchors to the avatar root (`bone = null`)
+     * so attachments remain level during pelvis animations.
      */
     val ATTACHMENT_ANCHORS: Map<Int, AttachAnchor> = mapOf(
         1 to AttachAnchor("mChest", Vec3(0.06f, 0f, 0.08f)), // Chest
         2 to AttachAnchor("mSkull", Vec3(0f, 0f, 0.04f)), // Skull
-        3 to AttachAnchor("mShoulderLeft", Vec3(0f, 0.02f, 0.04f)), // Left Shoulder
-        4 to AttachAnchor("mShoulderRight", Vec3(0f, -0.02f, 0.04f)), // Right Shoulder
-        5 to AttachAnchor("mWristLeft", Vec3(0f, 0.07f, 0f)), // Left Hand
-        6 to AttachAnchor("mWristRight", Vec3(0f, -0.07f, 0f)), // Right Hand
+        3 to AttachAnchor("mShoulderLeft", Vec3(0f, 0.02f, 0.04f), Quat.fromEulerDegrees(0f, 0f, 90f)), // Left Shoulder
+        4 to AttachAnchor("mShoulderRight", Vec3(0f, -0.02f, 0.04f), Quat.fromEulerDegrees(0f, 0f, -90f)), // Right Shoulder
+        5 to AttachAnchor("mWristLeft", Vec3(0f, 0.07f, 0f), Quat.fromEulerDegrees(0f, 0f, 90f)), // Left Hand
+        6 to AttachAnchor("mWristRight", Vec3(0f, -0.07f, 0f), Quat.fromEulerDegrees(0f, 0f, -90f)), // Right Hand
         7 to AttachAnchor("mFootLeft", Vec3(0f, 0f, 0f)), // Left Foot
         8 to AttachAnchor("mFootRight", Vec3(0f, 0f, 0f)), // Right Foot
-        9 to AttachAnchor("mChest", Vec3(-0.08f, 0f, 0.05f)), // Spine
+        9 to AttachAnchor("mChest", Vec3(-0.08f, 0f, 0.05f), Quat.fromEulerDegrees(0f, 0f, 180f)), // Spine
         10 to AttachAnchor("mPelvis", Vec3(0f, 0f, 0f)), // Pelvis
         11 to AttachAnchor("mHead", Vec3(0.10f, 0f, -0.01f)), // Mouth
         12 to AttachAnchor("mHead", Vec3(0.09f, 0f, -0.05f)), // Chin
-        13 to AttachAnchor("mHead", Vec3(0f, 0.08f, 0.05f)), // Left Ear
-        14 to AttachAnchor("mHead", Vec3(0f, -0.08f, 0.05f)), // Right Ear
+        13 to AttachAnchor("mHead", Vec3(0f, 0.08f, 0.05f), Quat.fromEulerDegrees(0f, 0f, 90f)), // Left Ear
+        14 to AttachAnchor("mHead", Vec3(0f, -0.08f, 0.05f), Quat.fromEulerDegrees(0f, 0f, -90f)), // Right Ear
         15 to AttachAnchor("mEyeLeft", Vec3(0f, 0f, 0f)), // Left Eyeball
         16 to AttachAnchor("mEyeRight", Vec3(0f, 0f, 0f)), // Right Eyeball
         17 to AttachAnchor("mHead", Vec3(0.11f, 0f, 0.04f)), // Nose
-        18 to AttachAnchor("mShoulderRight", Vec3(0f, -0.12f, 0f)), // R Upper Arm
-        19 to AttachAnchor("mElbowRight", Vec3(0f, -0.10f, 0f)), // R Forearm
-        20 to AttachAnchor("mShoulderLeft", Vec3(0f, 0.12f, 0f)), // L Upper Arm
-        21 to AttachAnchor("mElbowLeft", Vec3(0f, 0.10f, 0f)), // L Forearm
-        22 to AttachAnchor("mHipRight", Vec3(0f, -0.06f, 0.02f)), // Right Hip
-        23 to AttachAnchor("mHipRight", Vec3(0f, 0f, -0.22f)), // R Upper Leg
-        24 to AttachAnchor("mKneeRight", Vec3(0f, 0f, -0.22f)), // R Lower Leg
-        25 to AttachAnchor("mHipLeft", Vec3(0f, 0.06f, 0.02f)), // Left Hip
-        26 to AttachAnchor("mHipLeft", Vec3(0f, 0f, -0.22f)), // L Upper Leg
-        27 to AttachAnchor("mKneeLeft", Vec3(0f, 0f, -0.22f)), // L Lower Leg
+        18 to AttachAnchor("mShoulderRight", Vec3(0f, -0.12f, 0f), Quat.fromEulerDegrees(0f, 0f, -90f)), // R Upper Arm
+        19 to AttachAnchor("mElbowRight", Vec3(0f, -0.10f, 0f), Quat.fromEulerDegrees(0f, 0f, -90f)), // R Forearm
+        20 to AttachAnchor("mShoulderLeft", Vec3(0f, 0.12f, 0f), Quat.fromEulerDegrees(0f, 0f, 90f)), // L Upper Arm
+        21 to AttachAnchor("mElbowLeft", Vec3(0f, 0.10f, 0f), Quat.fromEulerDegrees(0f, 0f, 90f)), // L Forearm
+        22 to AttachAnchor("mHipRight", Vec3(0f, -0.06f, 0.02f), Quat.fromEulerDegrees(0f, 0f, -90f)), // Right Hip
+        23 to AttachAnchor("mHipRight", Vec3(0f, 0f, -0.22f), Quat.fromEulerDegrees(0f, 0f, -90f)), // R Upper Leg
+        24 to AttachAnchor("mKneeRight", Vec3(0f, 0f, -0.22f), Quat.fromEulerDegrees(0f, 0f, -90f)), // R Lower Leg
+        25 to AttachAnchor("mHipLeft", Vec3(0f, 0.06f, 0.02f), Quat.fromEulerDegrees(0f, 0f, 90f)), // Left Hip
+        26 to AttachAnchor("mHipLeft", Vec3(0f, 0f, -0.22f), Quat.fromEulerDegrees(0f, 0f, 90f)), // L Upper Leg
+        27 to AttachAnchor("mKneeLeft", Vec3(0f, 0f, -0.22f), Quat.fromEulerDegrees(0f, 0f, 90f)), // L Lower Leg
         28 to AttachAnchor("mTorso", Vec3(0.08f, 0f, 0.04f)), // Stomach
         29 to AttachAnchor("mChest", Vec3(0.08f, 0.08f, 0.04f)), // Left Pec
         30 to AttachAnchor("mChest", Vec3(0.08f, -0.08f, 0.04f)), // Right Pec
         39 to AttachAnchor("mNeck", Vec3(0f, 0f, 0.04f)), // Neck
-        40 to AttachAnchor("mPelvis", Vec3(0f, 0f, 0f)), // Avatar Center
-        41 to AttachAnchor("mHandRing1Left", Vec3(0f, 0.02f, 0f)), // Left Ring Finger
-        42 to AttachAnchor("mHandRing1Right", Vec3(0f, -0.02f, 0f)), // Right Ring Finger
-        43 to AttachAnchor("mTail1", Vec3(0f, 0f, 0f)), // Tail Base
-        44 to AttachAnchor("mTail6", Vec3(0f, 0f, 0f)), // Tail Tip
-        45 to AttachAnchor("mWing1Left", Vec3(0f, 0f, 0f)), // Left Wing
-        46 to AttachAnchor("mWing1Right", Vec3(0f, 0f, 0f)), // Right Wing
+        40 to AttachAnchor(null, Vec3.ZERO, Quat.IDENTITY), // Avatar Center (avatar root)
+        41 to AttachAnchor("mHandRing1Left", Vec3(0f, 0.02f, 0f), Quat.fromEulerDegrees(0f, 0f, 90f)), // Left Ring Finger
+        42 to AttachAnchor("mHandRing1Right", Vec3(0f, -0.02f, 0f), Quat.fromEulerDegrees(0f, 0f, -90f)), // Right Ring Finger
+        43 to AttachAnchor("mTail1", Vec3(0f, 0f, 0f), Quat.fromEulerDegrees(0f, 0f, 180f)), // Tail Base
+        44 to AttachAnchor("mTail6", Vec3(0f, 0f, 0f), Quat.fromEulerDegrees(0f, 0f, 180f)), // Tail Tip
+        45 to AttachAnchor("mWing1Left", Vec3(0f, 0f, 0f), Quat.fromEulerDegrees(0f, 0f, 90f)), // Left Wing
+        46 to AttachAnchor("mWing1Right", Vec3(0f, 0f, 0f), Quat.fromEulerDegrees(0f, 0f, -90f)), // Right Wing
         47 to AttachAnchor("mFaceJaw", Vec3(0f, 0f, 0f)), // Jaw
-        48 to AttachAnchor("mFaceEar1Left", Vec3(0f, 0f, 0f)), // Alt Left Ear
-        49 to AttachAnchor("mFaceEar1Right", Vec3(0f, 0f, 0f)), // Alt Right Ear
+        48 to AttachAnchor("mFaceEar1Left", Vec3(0f, 0f, 0f), Quat.fromEulerDegrees(0f, 0f, 90f)), // Alt Left Ear
+        49 to AttachAnchor("mFaceEar1Right", Vec3(0f, 0f, 0f), Quat.fromEulerDegrees(0f, 0f, -90f)), // Alt Right Ear
         50 to AttachAnchor("mFaceEyeAltLeft", Vec3(0f, 0f, 0f)), // Alt Left Eye
         51 to AttachAnchor("mFaceEyeAltRight", Vec3(0f, 0f, 0f)), // Alt Right Eye
         52 to AttachAnchor("mFaceTongueTip", Vec3(0f, 0f, 0f)), // Tongue
@@ -1272,11 +1275,12 @@ class AvatarPose internal constructor(
 
     /**
      * Local (avatar-root space) position and rotation of a body attachment point
-     * ([AttachmentPoint] ids 1..30, 39..55). Unknown ids fall back to Avatar Center (`mPelvis`).
+     * ([AttachmentPoint] ids 1..30, 39..55). Unknown ids fall back to Avatar Center (avatar root).
      */
     fun attachmentTransform(pointId: Int): Pair<Vec3, Quat> {
         val anchor = AvatarRig.ATTACHMENT_ANCHORS[pointId] ?: AvatarRig.ATTACHMENT_ANCHORS.getValue(40)
-        val idx = AvatarRig.JOINT_INDEX[anchor.bone] ?: 0
+        val boneName = anchor.bone ?: return anchor.offset to anchor.rotation
+        val idx = AvatarRig.JOINT_INDEX[boneName] ?: 0
         val i3 = idx * 3
         val i4 = idx * 4
         val bonePos = Vec3(worldPos[i3], worldPos[i3 + 1], worldPos[i3 + 2])
@@ -1286,7 +1290,7 @@ class AvatarPose internal constructor(
             anchor.offset.y * worldScale[i3 + 1],
             anchor.offset.z * worldScale[i3 + 2],
         )
-        return (bonePos + boneRot.rotate(scaledOff)) to boneRot
+        return (bonePos + boneRot.rotate(scaledOff)) to (boneRot * anchor.rotation)
     }
 }
 

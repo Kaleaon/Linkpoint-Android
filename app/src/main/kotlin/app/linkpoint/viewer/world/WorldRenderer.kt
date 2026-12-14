@@ -2534,7 +2534,7 @@ class WorldRenderer(
             }
             val ownerKey = c.ownerAvatar?.localId ?: 0L
             val castShadows = WorldRenderOptimization.shouldCastShadows(o, hud = false, dist, effectiveRadius, drawDist)
-            val sig = signature(o, meshLod, ownerKey)
+            val sig = signature(o, meshLod, ownerKey, c.attachRoot?.attachmentPoint ?: 0)
             val attPointName = c.attachRoot?.let { AttachmentPoint.of(it.attachmentPoint)?.name }
             val isSelfAv = o.isAvatar && o.localId == selfLocalId
             val isBodyAtt = c.attachRoot != null
@@ -3677,39 +3677,20 @@ class WorldRenderer(
         EntityManager.get().destroy(entity)
     }
 
-    internal fun signature(o: SimObject, meshLod: String? = null, ownerKey: Long = 0L): Int {
-        // System avatars keep a stable entity signature across appearance changes; baked textures
-        // and BoM hiding update in-place inside refreshTextures without reallocating vertex buffers.
-        if (o.isAvatar) {
-            val gpuFlag = if (gpuSkinningEnabled) 1 else 0
-            return 0x41564154 xor gpuFlag
-        }
-        var h = o.params.hashCode()
-        h = h * 31 + ownerKey.hashCode()
-        h = h * 31 + (o.sculpt?.assetId?.hashCode() ?: 0)
-        h = h * 31 + (o.sculpt?.type ?: 0)
-        h = h * 31 + Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
-        h = h * 31 + (meshLod?.hashCode() ?: 0)
-        val te = o.textures
-        if (te != null) {
-            h = h * 31 + te.default.hashCode()
-            for (f in te.explicitFaces.sorted()) h = h * 31 + f * 7 + te.face(f).hashCode()
-        }
-        // Per-face PBR overrides (design §6, step 3a): a 0x4175 message bumps the scene
-        // version, and the changed override map must rebuild the cached Drawn.
-        h = h * 31 + (session.scene.overridesFor(o.localId)?.hashCode() ?: 0)
-        // Per-face base material ids (design §6, step 3b): a Full update replaces the
-        // object with new ids, so the cached Drawn must rebuild to re-resolve them.
-        h = h * 31 + o.materialIds.hashCode()
-        // Re-evaluate rigged meshes if GPU skinning is toggled or a face fell back to CPU skinning.
-        if (o.sculpt?.kind == SculptKind.MESH) {
-            h = h * 31 + if (gpuSkinningEnabled) 1 else 0
-            h = h * 31 + if (o.localId in cpuSkinRequiredIds) 1 else 0
-        }
-        // Texture animation transitions a prim between shared (0L) and per-object isolated materials.
-        h = h * 31 + textureAnimSignaturePart(o.textureAnim)
-        return h
-    }
+    internal fun signature(
+        o: SimObject,
+        meshLod: String? = null,
+        ownerKey: Long = 0L,
+        attachmentPoint: Int = 0,
+    ): Int = computeWorldObjectSignature(
+        o = o,
+        meshLod = meshLod,
+        ownerKey = ownerKey,
+        attachmentPoint = attachmentPoint,
+        gpuSkinningEnabled = gpuSkinningEnabled,
+        cpuSkinRequired = o.localId in cpuSkinRequiredIds,
+        pbrOverridesHash = session.scene.overridesFor(o.localId)?.hashCode() ?: 0,
+    )
 
     private fun mirrorIfNeeded(faces: List<MeshFace>, mask: Int): List<MeshFace> = if (mask == 0) faces else faces.map { Geometry.mirrorFace(it, mask) }
 
@@ -6843,4 +6824,51 @@ internal fun drawnFacesNeedTextureRefresh(
         }
     }
     return false
+}
+
+/**
+ * Pure-Kotlin geometry/material cache signature backing [WorldRenderer.signature].
+ * Includes [attachmentPoint] so moving an attachment between slots invalidates cached render state.
+ */
+internal fun computeWorldObjectSignature(
+    o: SimObject,
+    meshLod: String? = null,
+    ownerKey: Long = 0L,
+    attachmentPoint: Int = 0,
+    gpuSkinningEnabled: Boolean = false,
+    cpuSkinRequired: Boolean = false,
+    pbrOverridesHash: Int = 0,
+): Int {
+    // System avatars keep a stable entity signature across appearance changes; baked textures
+    // and BoM hiding update in-place inside refreshTextures without reallocating vertex buffers.
+    if (o.isAvatar) {
+        val gpuFlag = if (gpuSkinningEnabled) 1 else 0
+        return 0x41564154 xor gpuFlag
+    }
+    var h = o.params.hashCode()
+    h = h * 31 + ownerKey.hashCode()
+    h = h * 31 + attachmentPoint
+    h = h * 31 + (o.sculpt?.assetId?.hashCode() ?: 0)
+    h = h * 31 + (o.sculpt?.type ?: 0)
+    h = h * 31 + Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
+    h = h * 31 + (meshLod?.hashCode() ?: 0)
+    val te = o.textures
+    if (te != null) {
+        h = h * 31 + te.default.hashCode()
+        for (f in te.explicitFaces.sorted()) h = h * 31 + f * 7 + te.face(f).hashCode()
+    }
+    // Per-face PBR overrides (design §6, step 3a): a 0x4175 message bumps the scene
+    // version, and the changed override map must rebuild the cached Drawn.
+    h = h * 31 + pbrOverridesHash
+    // Per-face base material ids (design §6, step 3b): a Full update replaces the
+    // object with new ids, so the cached Drawn must rebuild to re-resolve them.
+    h = h * 31 + o.materialIds.hashCode()
+    // Re-evaluate rigged meshes if GPU skinning is toggled or a face fell back to CPU skinning.
+    if (o.sculpt?.kind == SculptKind.MESH) {
+        h = h * 31 + if (gpuSkinningEnabled) 1 else 0
+        h = h * 31 + if (cpuSkinRequired) 1 else 0
+    }
+    // Texture animation transitions a prim between shared (0L) and per-object isolated materials.
+    h = h * 31 + textureAnimSignaturePart(o.textureAnim)
+    return h
 }
