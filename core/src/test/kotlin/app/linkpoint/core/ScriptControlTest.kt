@@ -16,7 +16,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -140,15 +139,6 @@ class ScriptControlTest {
         raw = emptyMap(),
     )
 
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
-
     @Test
     fun scriptControlChangeUpdatesStateSuppressesLocalMovementWhenPassOnFalseAndReleases() = runBlocking {
         FakeSim().use { sim ->
@@ -160,7 +150,7 @@ class ScriptControlTest {
             // Capture forward + turn left with passOn = false (vehicle steering).
             val mask = AgentControl.AT_POS or AgentControl.YAW_POS
             sim.inject(Outgoing(Msg.ScriptControlChange, controlChangeBody(Triple(true, mask, false)), true))
-            val state = eventually { s.scriptControls.value.takeIf { it.hasCapturedControls } }
+            val state = s.scriptControls.awaitStateValue(what = "scriptControls captured") { it.takeIf { st -> st.hasCapturedControls } }
             assertEquals(mask, state.capturedMask)
             assertFalse(state.passOn)
             assertTrue(state.isBlocked(AgentControl.AT_POS))
@@ -170,8 +160,8 @@ class ScriptControlTest {
             // Moving forward + turning left with fast=true sends AT_POS/YAW_POS to simulator for script control(),
             // while suppressing FAST_AT, TURN_LEFT, and local locomotion AO axes.
             s.setMovement(forward = 1, strafe = 0, turn = 1, fast = true)
-            val capturedUpdate = eventually {
-                sim.agentUpdates.lastOrNull()?.takeIf {
+            val capturedUpdate = sim.awaitState(what = "captured AgentUpdate") { f ->
+                f.agentUpdates.lastOrNull()?.takeIf {
                     (agentUpdateFlags(it) and AgentControl.AT_POS != 0L) &&
                         (agentUpdateFlags(it) and AgentControl.YAW_POS != 0L)
                 }
@@ -186,7 +176,7 @@ class ScriptControlTest {
             // Releasing controls sends ForceScriptControlRelease, clears state, and logs nearby-chat audit.
             s.releaseScriptControls()
             assertEquals(ScriptControlState.NONE, s.scriptControls.value)
-            eventually { sim.received.firstOrNull { it == Msg.ForceScriptControlRelease } }
+            val _ = sim.awaitPacket(Msg.ForceScriptControlRelease)
             assertTrue(
                 "Expected script release audit entry in chat",
                 s.chat.value.any { it.text.contains("Released all script-captured controls") },
@@ -194,8 +184,8 @@ class ScriptControlTest {
 
             // After release, normal movement & fast/turn flags resume immediately.
             s.setMovement(forward = 1, strafe = 0, turn = 1, fast = true)
-            val restoredUpdate = eventually {
-                sim.agentUpdates.lastOrNull()?.takeIf {
+            val restoredUpdate = sim.awaitState(what = "restored AgentUpdate") { f ->
+                f.agentUpdates.lastOrNull()?.takeIf {
                     (agentUpdateFlags(it) and AgentControl.FAST_AT != 0L) &&
                         (agentUpdateFlags(it) and AgentControl.TURN_LEFT != 0L)
                 }
@@ -219,44 +209,44 @@ class ScriptControlTest {
 
             // Non-mouselook primary fire: LBUTTON_DOWN -> LBUTTON_UP -> cleared.
             s.setMovement(forward = 0, strafe = 0, mouselook = false, primaryFire = true)
-            val downNormal = eventually {
-                sim.agentUpdates.lastOrNull()?.takeIf { agentUpdateFlags(it) and AgentControl.LBUTTON_DOWN != 0L }
+            val downNormal = sim.awaitState(what = "LBUTTON_DOWN AgentUpdate") { f ->
+                f.agentUpdates.lastOrNull()?.takeIf { agentUpdateFlags(it) and AgentControl.LBUTTON_DOWN != 0L }
             }
             assertTrue(agentUpdateFlags(downNormal) and AgentControl.LBUTTON_UP == 0L)
             assertTrue(agentUpdateFlags(downNormal) and AgentControl.ML_LBUTTON_DOWN == 0L)
 
             s.setMovement(forward = 0, strafe = 0, mouselook = false, primaryFire = false)
-            val upNormal = eventually {
-                sim.agentUpdates.lastOrNull()?.takeIf { agentUpdateFlags(it) and AgentControl.LBUTTON_UP != 0L }
+            val upNormal = sim.awaitState(what = "LBUTTON_UP AgentUpdate") { f ->
+                f.agentUpdates.lastOrNull()?.takeIf { agentUpdateFlags(it) and AgentControl.LBUTTON_UP != 0L }
             }
             assertTrue(agentUpdateFlags(upNormal) and AgentControl.LBUTTON_DOWN == 0L)
 
             // Next update after release must not repeat LBUTTON_UP.
             val beforeIdleCount = sim.agentUpdates.size
             s.setMovement(forward = 0, strafe = 0, mouselook = false, primaryFire = false)
-            val idleNormal = eventually {
-                sim.agentUpdates.getOrNull(beforeIdleCount)
+            val idleNormal = sim.awaitState(what = "idle normal AgentUpdate") { f ->
+                f.agentUpdates.getOrNull(beforeIdleCount)
             }
             assertTrue(agentUpdateFlags(idleNormal) and (AgentControl.LBUTTON_DOWN or AgentControl.LBUTTON_UP) == 0L)
 
             // Mouselook primary fire: ML_LBUTTON_DOWN -> ML_LBUTTON_UP -> cleared.
             s.setMovement(forward = 0, strafe = 0, mouselook = true, primaryFire = true)
-            val downMl = eventually {
-                sim.agentUpdates.lastOrNull()?.takeIf { agentUpdateFlags(it) and AgentControl.ML_LBUTTON_DOWN != 0L }
+            val downMl = sim.awaitState(what = "ML_LBUTTON_DOWN AgentUpdate") { f ->
+                f.agentUpdates.lastOrNull()?.takeIf { agentUpdateFlags(it) and AgentControl.ML_LBUTTON_DOWN != 0L }
             }
             assertTrue(agentUpdateFlags(downMl) and AgentControl.MOUSELOOK != 0L)
             assertTrue(agentUpdateFlags(downMl) and AgentControl.ML_LBUTTON_UP == 0L)
 
             s.setMovement(forward = 0, strafe = 0, mouselook = true, primaryFire = false)
-            val upMl = eventually {
-                sim.agentUpdates.lastOrNull()?.takeIf { agentUpdateFlags(it) and AgentControl.ML_LBUTTON_UP != 0L }
+            val upMl = sim.awaitState(what = "ML_LBUTTON_UP AgentUpdate") { f ->
+                f.agentUpdates.lastOrNull()?.takeIf { agentUpdateFlags(it) and AgentControl.ML_LBUTTON_UP != 0L }
             }
             assertTrue(agentUpdateFlags(upMl) and AgentControl.ML_LBUTTON_DOWN == 0L)
 
             val beforeMlIdleCount = sim.agentUpdates.size
             s.setMovement(forward = 0, strafe = 0, mouselook = true, primaryFire = false)
-            val idleMl = eventually {
-                sim.agentUpdates.getOrNull(beforeMlIdleCount)
+            val idleMl = sim.awaitState(what = "idle mouselook AgentUpdate") { f ->
+                f.agentUpdates.getOrNull(beforeMlIdleCount)
             }
             assertTrue(agentUpdateFlags(idleMl) and (AgentControl.ML_LBUTTON_DOWN or AgentControl.ML_LBUTTON_UP) == 0L)
 
@@ -279,7 +269,7 @@ class ScriptControlTest {
                     true,
                 ),
             )
-            val captured = eventually { s.scriptControls.value.takeIf { it.hasButtonCapture } }
+            val captured = s.scriptControls.awaitStateValue(what = "scriptControls button capture") { it.takeIf { st -> st.hasButtonCapture } }
             assertTrue(captured.hasCapturedControls)
             assertTrue(captured.passOn)
 

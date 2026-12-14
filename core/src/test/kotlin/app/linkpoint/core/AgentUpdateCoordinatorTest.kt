@@ -19,7 +19,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,7 +27,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.abs
@@ -290,37 +288,30 @@ class AgentUpdateCoordinatorTest {
     // ---- Session integration tests --------------------------------------------------------------
 
     private class ScriptedCaps {
-        val queues = HashMap<String, ConcurrentLinkedQueue<Map<String, Any?>>>()
+        val queues = ScriptedEventQueues()
 
-        fun queue(sim: String) = queues.getOrPut(sim) { ConcurrentLinkedQueue() }
+        fun queue(sim: String) = queues.queue(sim)
 
         fun seed(sim: String) = "http://caps.test/$sim/seed"
 
         fun eq(sim: String) = "http://caps.test/$sim/eq"
 
-        fun http() =
-            FakeHttp { url, _ ->
-                val sim = url.removePrefix("http://caps.test/").substringBefore('/')
-                when {
-                    url.endsWith("/seed") -> {
-                        HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to eq(sim))).toByteArray())
-                    }
+        fun http() = FakeHttp { url, _ ->
+            val sim = url.removePrefix("http://caps.test/").substringBefore('/')
+            when {
+                url.endsWith("/seed") -> {
+                    HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to eq(sim))).toByteArray())
+                }
 
-                    url.endsWith("/eq") -> {
-                        val events = generateSequence { queue(sim).poll() }.toList()
-                        if (events.isEmpty()) {
-                            Thread.sleep(25)
-                            HttpResponse(499, ByteArray(0))
-                        } else {
-                            HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to events)).toByteArray())
-                        }
-                    }
+                url.endsWith("/eq") -> {
+                    queue(sim).pollResponse()
+                }
 
-                    else -> {
-                        HttpResponse(404, ByteArray(0))
-                    }
+                else -> {
+                    HttpResponse(404, ByteArray(0))
                 }
             }
+        }
     }
 
     private fun loginResult(
@@ -345,335 +336,315 @@ class AgentUpdateCoordinatorTest {
         raw = emptyMap(),
     )
 
-    private suspend fun <T> eventually(
-        timeoutMs: Long = 6_000,
-        f: () -> T?,
-    ): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(20)
+    @Test
+    fun seatedAvatarOnMovingVehicleUpdatesWorldPositionImmediatelyOnObjectUpdates() = runBlocking {
+        FakeSim("VehicleSim").use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(loginResult(sim))
+
+            // Rez a vehicle at (100, 100, 25) rotated +90 deg around Z, and seat our avatar at local offset (2, 0, 1).
+            // Expected world position: (100, 100, 25) + rotZ(90deg)*(2, 0, 1) = (100, 102, 26).
+            val rot90 = Quat.aroundZ((PI / 2.0).toFloat())
+            val vehicle1 = ObjectSpec(localId = 500L, position = Vec3(100f, 100f, 25f), rotation = rot90)
+            val seatedMe =
+                ObjectSpec(
+                    localId = 501L,
+                    fullId = sim.agent,
+                    parent = 500L,
+                    pcode = PCode.AVATAR,
+                    position = Vec3(2f, 0f, 1f),
+                )
+            sim.inject(Outgoing(Msg.ObjectUpdate, ObjectPackets.full(vehicle1), false))
+            sim.inject(Outgoing(Msg.ObjectUpdate, ObjectPackets.full(seatedMe), false))
+
+            val pos1 =
+                s.agentPosition.awaitStateValue(timeoutMs = 1_500, what = "seated world pos (100, 102)") {
+                    it?.takeIf { p -> abs(p.x - 100f) < 0.05f && abs(p.y - 102f) < 0.05f }
+                }
+            assertTrue("avatar should be marked seated", s.isSeated.value)
+            assertVec3Equals(Vec3(100f, 102f, 26f), pos1, 0.05f)
+
+            // Move the parent vehicle to (180, 140, 30) with identity rotation -> avatar world pos = (182, 140, 31).
+            // Must trigger immediately in onMessage (< 400ms), without waiting for the 1s agentUpdateLoop heartbeat.
+            val t0 = System.currentTimeMillis()
+            val vehicle2 = ObjectSpec(localId = 500L, position = Vec3(180f, 140f, 30f), rotation = Quat.IDENTITY)
+            sim.inject(Outgoing(Msg.ObjectUpdate, ObjectPackets.full(vehicle2), false))
+
+            val pos2 =
+                s.agentPosition.awaitStateValue(timeoutMs = 800, what = "moved vehicle world pos (182, 140)") {
+                    it?.takeIf { p -> abs(p.x - 182f) < 0.05f && abs(p.y - 140f) < 0.05f }
+                }
+            val elapsed = System.currentTimeMillis() - t0
+            assertVec3Equals(Vec3(182f, 140f, 31f), pos2, 0.05f)
+            assertTrue("expected immediate update on object packet, took ${elapsed}ms", elapsed < 800)
+
+            s.logout()
+            scope.cancel()
         }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
     }
 
     @Test
-    fun seatedAvatarOnMovingVehicleUpdatesWorldPositionImmediatelyOnObjectUpdates() =
-        runBlocking {
-            FakeSim("VehicleSim").use { sim ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-                val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                s.connect(loginResult(sim))
+    fun arrivalMessagesApplyLookAtHeadingAndPositionBeforeSendingAgentUpdate() = runBlocking {
+        FakeSim("ArrivalSim").use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(loginResult(sim))
 
-                // Rez a vehicle at (100, 100, 25) rotated +90 deg around Z, and seat our avatar at local offset (2, 0, 1).
-                // Expected world position: (100, 100, 25) + rotZ(90deg)*(2, 0, 1) = (100, 102, 26).
-                val rot90 = Quat.aroundZ((PI / 2.0).toFloat())
-                val vehicle1 = ObjectSpec(localId = 500L, position = Vec3(100f, 100f, 25f), rotation = rot90)
-                val seatedMe =
-                    ObjectSpec(
-                        localId = 501L,
-                        fullId = sim.agent,
-                        parent = 500L,
-                        pcode = PCode.AVATAR,
-                        position = Vec3(2f, 0f, 1f),
-                    )
-                sim.inject(Outgoing(Msg.ObjectUpdate, ObjectPackets.full(vehicle1), false))
-                sim.inject(Outgoing(Msg.ObjectUpdate, ObjectPackets.full(seatedMe), false))
-
-                val pos1 =
-                    eventually(timeoutMs = 1_500) {
-                        s.agentPosition.value?.takeIf { abs(it.x - 100f) < 0.05f && abs(it.y - 102f) < 0.05f }
-                    }
-                assertTrue("avatar should be marked seated", s.isSeated.value)
-                assertVec3Equals(Vec3(100f, 102f, 26f), pos1, 0.05f)
-
-                // Move the parent vehicle to (180, 140, 30) with identity rotation -> avatar world pos = (182, 140, 31).
-                // Must trigger immediately in onMessage (< 400ms), without waiting for the 1s agentUpdateLoop heartbeat.
-                val t0 = System.currentTimeMillis()
-                val vehicle2 = ObjectSpec(localId = 500L, position = Vec3(180f, 140f, 30f), rotation = Quat.IDENTITY)
-                sim.inject(Outgoing(Msg.ObjectUpdate, ObjectPackets.full(vehicle2), false))
-
-                val pos2 =
-                    eventually(timeoutMs = 800) {
-                        s.agentPosition.value?.takeIf { abs(it.x - 182f) < 0.05f && abs(it.y - 140f) < 0.05f }
-                    }
-                val elapsed = System.currentTimeMillis() - t0
-                assertVec3Equals(Vec3(182f, 140f, 31f), pos2, 0.05f)
-                assertTrue("expected immediate update on object packet, took ${elapsed}ms", elapsed < 800)
-
-                s.logout()
-                scope.cancel()
-            }
-        }
-
-    @Test
-    fun arrivalMessagesApplyLookAtHeadingAndPositionBeforeSendingAgentUpdate() =
-        runBlocking {
-            FakeSim("ArrivalSim").use { sim ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-                val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                s.connect(loginResult(sim))
-
-                // 1. AgentMovementComplete with lookAt = North (0, 1, 0)
-                sim.agentUpdates.clear()
-                val northYaw = (PI / 2.0).toFloat()
-                sim.inject(
-                    Outgoing(
-                        Msg.AgentMovementComplete,
-                        WireWriter()
-                            .uuid(sim.agent)
-                            .uuid(UUID.randomUUID())
-                            .vec3(60f, 70f, 28f)
-                            .vec3(0f, 1f, 0f)
-                            .u64((1000L * 256 shl 32) or (1001L * 256))
-                            .u32(0)
-                            .u16(0)
-                            .toByteArray(),
-                        true,
-                    ),
-                )
-                eventually {
-                    s.agentPosition.value?.takeIf {
-                        it.x == 60f && it.y == 70f && abs(s.bodyYawRadians - northYaw) < 1e-3f
+            // 1. AgentMovementComplete with lookAt = North (0, 1, 0)
+            sim.agentUpdates.clear()
+            val northYaw = (PI / 2.0).toFloat()
+            sim.inject(
+                Outgoing(
+                    Msg.AgentMovementComplete,
+                    WireWriter()
+                        .uuid(sim.agent)
+                        .uuid(UUID.randomUUID())
+                        .vec3(60f, 70f, 28f)
+                        .vec3(0f, 1f, 0f)
+                        .u64((1000L * 256 shl 32) or (1001L * 256))
+                        .u32(0)
+                        .u16(0)
+                        .toByteArray(),
+                    true,
+                ),
+            )
+            val afterMoveComplete =
+                sim.awaitState(what = "north AgentUpdate") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                        abs(it.cameraCenter.x - 60f) < 0.05f && abs(it.atAxis.y - 1f) < 0.05f
                     }
                 }
-                assertEquals(northYaw, s.bodyYawRadians, 1e-3f)
-                val afterMoveComplete =
-                    eventually {
-                        sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
-                            abs(it.cameraCenter.x - 60f) < 0.05f && abs(it.atAxis.y - 1f) < 0.05f
-                        }
-                    }
-                assertEquals(sin(northYaw / 2f), afterMoveComplete.bodyRot.z, 1e-3f)
+            val _ = s.agentPosition.awaitState(what = "AgentMovementComplete position") { pos ->
+                pos != null && pos.x == 60f && pos.y == 70f
+            }
+            assertEquals(northYaw, s.bodyYawRadians, 1e-3f)
+            assertEquals(sin(northYaw / 2f), afterMoveComplete.bodyRot.z, 1e-3f)
 
-                // 2. TeleportLocal with lookAt = South (0, -1, 0)
-                sim.agentUpdates.clear()
-                val southYaw = (-PI / 2.0).toFloat()
-                sim.inject(
-                    Outgoing(
-                        Msg.TeleportLocal,
-                        WireWriter()
-                            .uuid(sim.agent)
-                            .u32(0)
-                            .vec3(210f, 45f, 35f)
-                            .vec3(0f, -1f, 0f)
-                            .u32(0)
-                            .toByteArray(),
-                        true,
-                    ),
-                )
-                eventually {
-                    s.agentPosition.value?.takeIf {
-                        it.x == 210f && it.y == 45f && abs(s.bodyYawRadians - southYaw) < 1e-3f
+            // 2. TeleportLocal with lookAt = South (0, -1, 0)
+            sim.agentUpdates.clear()
+            val southYaw = (-PI / 2.0).toFloat()
+            sim.inject(
+                Outgoing(
+                    Msg.TeleportLocal,
+                    WireWriter()
+                        .uuid(sim.agent)
+                        .u32(0)
+                        .vec3(210f, 45f, 35f)
+                        .vec3(0f, -1f, 0f)
+                        .u32(0)
+                        .toByteArray(),
+                    true,
+                ),
+            )
+            val afterLocalTp =
+                sim.awaitState(what = "south AgentUpdate") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                        abs(it.cameraCenter.x - 210f) < 0.05f && abs(it.atAxis.y + 1f) < 0.05f
                     }
                 }
-                assertEquals(southYaw, s.bodyYawRadians, 1e-3f)
-                val afterLocalTp =
-                    eventually {
-                        sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
-                            abs(it.cameraCenter.x - 210f) < 0.05f && abs(it.atAxis.y + 1f) < 0.05f
-                        }
-                    }
-                assertEquals(sin(southYaw / 2f), afterLocalTp.bodyRot.z, 1e-3f)
-
-                s.logout()
-                scope.cancel()
+            val _ = s.agentPosition.awaitState(what = "TeleportLocal position") { pos ->
+                pos != null && pos.x == 210f && pos.y == 45f
             }
+            assertEquals(southYaw, s.bodyYawRadians, 1e-3f)
+            assertEquals(sin(southYaw / 2f), afterLocalTp.bodyRot.z, 1e-3f)
+
+            s.logout()
+            scope.cancel()
         }
+    }
 
     @Test
-    fun eventQueueAndUdpCrossedRegionApplyInfoPositionAndLookAtHeading() =
-        runBlocking {
-            FakeSim("West", 1000, 1001).use { west ->
-                FakeSim("East", 1001, 1001).use { east ->
-                    FakeSim("North", 1001, 1002).use { north ->
-                        val caps = ScriptedCaps()
-                        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-                        val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                        s.connect(loginResult(west, caps.seed("west")))
-                        eventually { s.region.value?.takeIf { it.name == "West" } }
-
-                        // EventQueue CrossedRegion with Position & LookAt inside Info (canonical SL/OpenSim schema)
-                        val loopback = byteArrayOf(127, 0, 0, 1)
-                        caps.queue("west").add(
-                            mapOf(
-                                "message" to "CrossedRegion",
-                                "body" to
-                                    mapOf(
-                                        "RegionData" to
-                                            listOf(
-                                                mapOf(
-                                                    "SimIP" to loopback,
-                                                    "SimPort" to east.socket.localPort,
-                                                    "SeedCapability" to caps.seed("east"),
-                                                    // Stale/legacy values in RegionData must be overridden by Info
-                                                    "Position" to listOf(1.0, 1.0, 1.0),
-                                                    "LookAt" to listOf(1.0, 0.0, 0.0),
-                                                ),
-                                            ),
-                                        "Info" to
-                                            listOf(
-                                                mapOf(
-                                                    "Position" to listOf(4.0, 130.0, 26.0),
-                                                    "LookAt" to listOf(0.0, 1.0, 0.0), // North (+pi/2)
-                                                ),
-                                            ),
-                                    ),
-                            ),
-                        )
-                        eventually { s.region.value?.takeIf { it.name == "East" } }
-                        val firstEastUpdate =
-                            eventually {
-                                east.agentUpdates.map(::decodeAgentUpdate).firstOrNull {
-                                    abs(it.cameraCenter.x - 4f) < 0.1f && abs(it.cameraCenter.y - 130f) < 0.1f
-                                }
-                            }
-                        assertEquals(sin((PI / 4.0).toFloat()), firstEastUpdate.bodyRot.z, 1e-3f)
-                        assertVec3Equals(Vec3(0f, 1f, 0f), firstEastUpdate.atAxis, 1e-3f)
-
-                        // UDP CrossedRegion with position (50, 2, 29) and lookAt South (0, -1, 0)
-                        val ipBytes = byteArrayOf(127, 0, 0, 1)
-                        val portBytes =
-                            byteArrayOf(
-                                ((north.socket.localPort ushr 8) and 0xFF).toByte(),
-                                (north.socket.localPort and 0xFF).toByte(),
-                            )
-                        val udpCrossBody =
-                            WireWriter()
-                                .uuid(west.agent)
-                                .uuid(UUID.randomUUID()) // AgentData
-                                .bytes(ipBytes)
-                                .bytes(portBytes)
-                                .u64((1001L * 256 shl 32) or (1002L * 256))
-                                .str2(caps.seed("north")) // RegionData
-                                .vec3(50f, 2f, 29f) // Info.Position
-                                .vec3(0f, -1f, 0f) // Info.LookAt (South = -pi/2)
-                                .toByteArray()
-                        east.inject(Outgoing(Msg.CrossedRegion, udpCrossBody, true))
-
-                        eventually { s.region.value?.takeIf { it.name == "North" } }
-                        val firstNorthUpdate =
-                            eventually {
-                                north.agentUpdates.map(::decodeAgentUpdate).firstOrNull {
-                                    abs(it.cameraCenter.x - 50f) < 0.1f && abs(it.cameraCenter.y - 2f) < 0.1f
-                                }
-                            }
-                        assertEquals(sin((-PI / 4.0).toFloat()), firstNorthUpdate.bodyRot.z, 1e-3f)
-                        assertVec3Equals(Vec3(0f, -1f, 0f), firstNorthUpdate.atAxis, 1e-3f)
-
-                        s.logout()
-                        scope.cancel()
-                    }
-                }
-            }
-        }
-
-    @Test
-    fun childCircuitsReceiveActiveCameraPoseAndDrawDistanceWithZeroControlFlags() =
-        runBlocking {
-            FakeSim("RootSim", 1000, 1001).use { root ->
-                FakeSim("ChildSim", 1001, 1001).use { child ->
+    fun eventQueueAndUdpCrossedRegionApplyInfoPositionAndLookAtHeading() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            FakeSim("East", 1001, 1001).use { east ->
+                FakeSim("North", 1001, 1002).use { north ->
                     val caps = ScriptedCaps()
                     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                     val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                    s.connect(loginResult(root, caps.seed("root")))
-                    eventually { s.region.value?.takeIf { it.name == "RootSim" } }
+                    s.connect(loginResult(west, caps.seed("west")))
+                    val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
 
-                    // Configure active camera pose (pitched up) and custom draw distance
-                    s.updateDrawDistance(256f)
-                    s.updateCameraPose(eye = Vec3(120f, 130f, 35f), center = Vec3(121f, 130f, 36f))
-
-                    // Announce child neighbour via EnableSimulator
+                    // EventQueue CrossedRegion with Position & LookAt inside Info (canonical SL/OpenSim schema)
                     val loopback = byteArrayOf(127, 0, 0, 1)
-                    caps.queue("root").add(
+                    caps.queue("west").add(
                         mapOf(
-                            "message" to "EnableSimulator",
+                            "message" to "CrossedRegion",
                             "body" to
                                 mapOf(
-                                    "SimulatorInfo" to
+                                    "RegionData" to
                                         listOf(
                                             mapOf(
-                                                "Handle" to ByteArray(8),
-                                                "IP" to loopback,
-                                                "Port" to child.socket.localPort,
+                                                "SimIP" to loopback,
+                                                "SimPort" to east.socket.localPort,
+                                                "SeedCapability" to caps.seed("east"),
+                                                // Stale/legacy values in RegionData must be overridden by Info
+                                                "Position" to listOf(1.0, 1.0, 1.0),
+                                                "LookAt" to listOf(1.0, 0.0, 0.0),
+                                            ),
+                                        ),
+                                    "Info" to
+                                        listOf(
+                                            mapOf(
+                                                "Position" to listOf(4.0, 130.0, 26.0),
+                                                "LookAt" to listOf(0.0, 1.0, 0.0), // North (+pi/2)
                                             ),
                                         ),
                                 ),
                         ),
                     )
-                    eventually { child.received.firstOrNull { it == Msg.UseCircuitCode } }
-
-                    // 1. Trigger movement on root: root gets AT_POS, child gets active camera pose,
-                    // 256m far clip, and zero control flags.
-                    child.agentUpdates.clear()
-                    s.setMovement(forward = 1, strafe = 0, mouselook = true)
-                    val childMoveUpdate =
-                        eventually {
-                            child.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
-                                abs(it.cameraCenter.x - 120f) < 0.1f && abs(it.farMeters - 256f) < 0.5f
+                    val _ = s.region.awaitStateValue(what = "East region") { it?.takeIf { r -> r.name == "East" } }
+                    val firstEastUpdate =
+                        east.awaitState(what = "first East AgentUpdate") {
+                            east.agentUpdates.map(::decodeAgentUpdate).firstOrNull {
+                                abs(it.cameraCenter.x - 4f) < 0.1f && abs(it.cameraCenter.y - 130f) < 0.1f
                             }
                         }
-                    assertEquals(0L, childMoveUpdate.controlFlags)
-                    assertTrue(
-                        "child AgentUpdate must include pitch-aware headRotation",
-                        abs(childMoveUpdate.headRot.y) > 0.3f,
-                    )
+                    assertEquals(sin((PI / 4.0).toFloat()), firstEastUpdate.bodyRot.z, 1e-3f)
+                    assertVec3Equals(Vec3(0f, 1f, 0f), firstEastUpdate.atAxis, 1e-3f)
 
-                    val rootMoveUpdate =
-                        eventually {
-                            root.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
-                                (it.controlFlags and AgentControl.AT_POS) != 0L && abs(it.farMeters - 256f) < 0.5f
-                            }
-                        }
-                    assertVec3Equals(Vec3(120f, 130f, 35f), rootMoveUpdate.cameraCenter, 0.1f)
-                    assertTrue((rootMoveUpdate.controlFlags and AgentControl.MOUSELOOK) != 0L)
-
-                    // 2. Child completes RegionHandshake -> immediately receives AgentUpdate with
-                    // active camera pose and zero control flags.
-                    child.agentUpdates.clear()
-                    val handshakeBody =
+                    // UDP CrossedRegion with position (50, 2, 29) and lookAt South (0, -1, 0)
+                    val ipBytes = byteArrayOf(127, 0, 0, 1)
+                    val portBytes =
+                        byteArrayOf(
+                            ((north.socket.localPort ushr 8) and 0xFF).toByte(),
+                            (north.socket.localPort and 0xFF).toByte(),
+                        )
+                    val udpCrossBody =
                         WireWriter()
-                            .u32(0)
-                            .u8(13)
-                            .str1("ChildSim")
-                            .uuid(UUID.randomUUID())
-                            .bool(false)
-                            .f32(20f)
-                            .f32(1f)
-                            .uuid(UUID.randomUUID())
-                            .also { w ->
-                                repeat(4) { w.uuid(UUID(0, 0)) }
-                                repeat(4) { w.uuid(UUID(9, it.toLong())) }
-                                repeat(4) { w.f32(10f + it) }
-                                repeat(4) { w.f32(40f) }
-                            }.toByteArray()
-                    child.inject(Outgoing(Msg.RegionHandshake, handshakeBody, true))
-                    val childHandshakeUpdate =
-                        eventually {
-                            child.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
-                                abs(it.cameraCenter.x - 120f) < 0.1f && abs(it.farMeters - 256f) < 0.5f
-                            }
-                        }
-                    assertEquals(0L, childHandshakeUpdate.controlFlags)
-                    assertEquals(256f, childHandshakeUpdate.farMeters, 0.5f)
+                            .uuid(west.agent)
+                            .uuid(UUID.randomUUID()) // AgentData
+                            .bytes(ipBytes)
+                            .bytes(portBytes)
+                            .u64((1001L * 256 shl 32) or (1002L * 256))
+                            .str2(caps.seed("north")) // RegionData
+                            .vec3(50f, 2f, 29f) // Info.Position
+                            .vec3(0f, -1f, 0f) // Info.LookAt (South = -pi/2)
+                            .toByteArray()
+                    east.inject(Outgoing(Msg.CrossedRegion, udpCrossBody, true))
 
-                    // 3. Transport rebind -> child receives AgentUpdate with active camera pose,
-                    // 256m far clip, and zero control flags.
-                    child.agentUpdates.clear()
-                    assertTrue(s.rebindActiveTransport())
-                    val childRebindUpdate =
-                        eventually {
-                            child.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
-                                abs(it.cameraCenter.x - 120f) < 0.1f && abs(it.farMeters - 256f) < 0.5f
+                    val _ = s.region.awaitStateValue(what = "North region") { it?.takeIf { r -> r.name == "North" } }
+                    val firstNorthUpdate =
+                        north.awaitState(what = "first North AgentUpdate") {
+                            north.agentUpdates.map(::decodeAgentUpdate).firstOrNull {
+                                abs(it.cameraCenter.x - 50f) < 0.1f && abs(it.cameraCenter.y - 2f) < 0.1f
                             }
                         }
-                    assertEquals(0L, childRebindUpdate.controlFlags)
-                    assertTrue(abs(childRebindUpdate.headRot.y) > 0.3f)
-                    assertEquals(ConnectionState.CONNECTED, s.state.value)
+                    assertEquals(sin((-PI / 4.0).toFloat()), firstNorthUpdate.bodyRot.z, 1e-3f)
+                    assertVec3Equals(Vec3(0f, -1f, 0f), firstNorthUpdate.atAxis, 1e-3f)
 
                     s.logout()
                     scope.cancel()
                 }
             }
         }
+    }
+
+    @Test
+    fun childCircuitsReceiveActiveCameraPoseAndDrawDistanceWithZeroControlFlags() = runBlocking {
+        FakeSim("RootSim", 1000, 1001).use { root ->
+            FakeSim("ChildSim", 1001, 1001).use { child ->
+                val caps = ScriptedCaps()
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                s.connect(loginResult(root, caps.seed("root")))
+                val _ = s.region.awaitStateValue(what = "RootSim region") { it?.takeIf { r -> r.name == "RootSim" } }
+
+                // Configure active camera pose (pitched up) and custom draw distance
+                s.updateDrawDistance(256f)
+                s.updateCameraPose(eye = Vec3(120f, 130f, 35f), center = Vec3(121f, 130f, 36f))
+
+                // Announce child neighbour via EnableSimulator
+                val loopback = byteArrayOf(127, 0, 0, 1)
+                caps.queue("root").add(
+                    mapOf(
+                        "message" to "EnableSimulator",
+                        "body" to
+                            mapOf(
+                                "SimulatorInfo" to
+                                    listOf(
+                                        mapOf(
+                                            "Handle" to ByteArray(8),
+                                            "IP" to loopback,
+                                            "Port" to child.socket.localPort,
+                                        ),
+                                    ),
+                            ),
+                    ),
+                )
+                val _ = child.awaitPacket(Msg.UseCircuitCode)
+
+                // 1. Trigger movement on root: root gets AT_POS, child gets active camera pose,
+                // 256m far clip, and zero control flags.
+                child.agentUpdates.clear()
+                s.setMovement(forward = 1, strafe = 0, mouselook = true)
+                val childMoveUpdate =
+                    child.awaitState(what = "child move AgentUpdate") {
+                        child.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                            abs(it.cameraCenter.x - 120f) < 0.1f && abs(it.farMeters - 256f) < 0.5f
+                        }
+                    }
+                assertEquals(0L, childMoveUpdate.controlFlags)
+                assertTrue(
+                    "child AgentUpdate must include pitch-aware headRotation",
+                    abs(childMoveUpdate.headRot.y) > 0.3f,
+                )
+
+                val rootMoveUpdate =
+                    root.awaitState(what = "root move AgentUpdate") {
+                        root.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                            (it.controlFlags and AgentControl.AT_POS) != 0L && abs(it.farMeters - 256f) < 0.5f
+                        }
+                    }
+                assertVec3Equals(Vec3(120f, 130f, 35f), rootMoveUpdate.cameraCenter, 0.1f)
+                assertTrue((rootMoveUpdate.controlFlags and AgentControl.MOUSELOOK) != 0L)
+
+                // 2. Child completes RegionHandshake -> immediately receives AgentUpdate with
+                // active camera pose and zero control flags.
+                child.agentUpdates.clear()
+                val handshakeBody =
+                    WireWriter()
+                        .u32(0)
+                        .u8(13)
+                        .str1("ChildSim")
+                        .uuid(UUID.randomUUID())
+                        .bool(false)
+                        .f32(20f)
+                        .f32(1f)
+                        .uuid(UUID.randomUUID())
+                        .also { w ->
+                            repeat(4) { w.uuid(UUID(0, 0)) }
+                            repeat(4) { w.uuid(UUID(9, it.toLong())) }
+                            repeat(4) { w.f32(10f + it) }
+                            repeat(4) { w.f32(40f) }
+                        }.toByteArray()
+                child.inject(Outgoing(Msg.RegionHandshake, handshakeBody, true))
+                val childHandshakeUpdate =
+                    child.awaitState(what = "child handshake AgentUpdate") {
+                        child.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                            abs(it.cameraCenter.x - 120f) < 0.1f && abs(it.farMeters - 256f) < 0.5f
+                        }
+                    }
+                assertEquals(0L, childHandshakeUpdate.controlFlags)
+                assertEquals(256f, childHandshakeUpdate.farMeters, 0.5f)
+
+                // 3. Transport rebind -> child receives AgentUpdate with active camera pose,
+                // 256m far clip, and zero control flags.
+                child.agentUpdates.clear()
+                assertTrue(s.rebindActiveTransport())
+                val childRebindUpdate =
+                    child.awaitState(what = "child rebind AgentUpdate") {
+                        child.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                            abs(it.cameraCenter.x - 120f) < 0.1f && abs(it.farMeters - 256f) < 0.5f
+                        }
+                    }
+                assertEquals(0L, childRebindUpdate.controlFlags)
+                assertTrue(abs(childRebindUpdate.headRot.y) > 0.3f)
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+
+                s.logout()
+                scope.cancel()
+            }
+        }
+    }
 }

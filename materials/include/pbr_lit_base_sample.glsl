@@ -18,10 +18,9 @@
         // step 4; pinned textureUtilV.glsl — TE matrix first, KHR second). Identity
         // when no material texture supplies one.
         vec2 baseUv = khrUv(uv, materialParams.uKhrXform, materialParams.uKhrRotation);
+        // Base-colour texture is uploaded with hardware sRGB decoding (SRGB8_A8)
+        // so mipmap generation filters in linear space and RGB arrives already linear;
+        // alpha stays untouched.
         vec4 tex = texture(materialParams_uTexture, baseUv);
-        // sRGB decode (design §6, sRGB bullet; pinned pbropaqueF.glsl:72-73):
-        // the diffuse texture is uploaded linear and the shader decodes RGB only;
-        // alpha stays as-is (the viewer's discard tests basecolor.a after decode).
-        tex.rgb = srgbToLinear(tex.rgb);
         vec4 base = materialParams.uUseTexture > 0.5 ? tex : vec4(1.0);
         vec4 c = base * materialParams.uColor;

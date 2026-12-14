@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import android.graphics.Rect
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.HudPick
@@ -540,6 +541,173 @@ class SharedHudCoordinatorTest {
         controls.setHudVisible(400L, true)
         assertTrue(controls.activateFocusedHudPrim())
         assertTrue(invalidations > 0)
+    }
+
+    @Test
+    fun `onHudPan moves compact and large HUDs by identical view-space distance`() {
+        val scene = SceneStore()
+        val multiHudState = MultiHudState()
+        val controls = SharedHudControlCoordinator(
+            multiHudState = multiHudState,
+            wornHudTracker = SharedWornHudTracker(scene) { null },
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isDiagnosticPickMode = { false },
+            surfaceProvider = { null },
+            invalidateVirtualNodes = {},
+            performHaptic = { _, _ -> },
+            focusedHudNodeProvider = { null },
+            surfaceSizeProvider = { 1000 to 1000 },
+            pickAt = { _, _, _, _ -> null },
+            pickHud = { _, _, _, _, _ -> null },
+            onTap = { _, _, _, _ -> false },
+            activateVirtualPrim = { _, _, _, _, _ -> false },
+            beginTouchObject = { _, _, _, _, _ -> false },
+            updateTouchObject = { _, _, _, _, _ -> },
+            endTouchObject = { _, _, _, _, _ -> },
+        )
+
+        val compactExtents = HudLayout.extents(
+            listOf(
+                HudPrimPlacement(
+                    SimObject(localId = 501L, scale = Vec3(0.01f, 0.05f, 0.05f)),
+                    Vec3.ZERO,
+                    Quat.IDENTITY,
+                ),
+            ),
+        )!!
+        val largeExtents = HudLayout.extents(
+            listOf(
+                HudPrimPlacement(
+                    SimObject(localId = 502L, scale = Vec3(0.5f, 2.0f, 1.5f)),
+                    Vec3.ZERO,
+                    Quat.IDENTITY,
+                ),
+            ),
+        )!!
+
+        val viewHeight = 1000
+        val panDx = 150f
+        val panDy = -100f
+        val expectedDeltaViewX = panDx / (viewHeight / 2f)
+        val expectedDeltaViewY = -panDy / (viewHeight / 2f)
+
+        controls.setHudVisible(501L, true)
+        controls.setHudVisible(502L, true)
+
+        controls.startEditingHud(501L)
+        val compactBefore = HudLayout.applyMatrix(
+            HudLayout.fitMatrix(compactExtents, 1f, controls.hudOffsetX, controls.hudOffsetY),
+            Vec3(compactExtents.min.x, compactExtents.centreY, compactExtents.centreZ),
+        )
+        controls.onHudPan(panDx, panDy, viewHeight)
+        val compactAfter = HudLayout.applyMatrix(
+            HudLayout.fitMatrix(compactExtents, 1f, controls.hudOffsetX, controls.hudOffsetY),
+            Vec3(compactExtents.min.x, compactExtents.centreY, compactExtents.centreZ),
+        )
+
+        controls.startEditingHud(502L)
+        val largeBefore = HudLayout.applyMatrix(
+            HudLayout.fitMatrix(largeExtents, 1f, controls.hudOffsetX, controls.hudOffsetY),
+            Vec3(largeExtents.min.x, largeExtents.centreY, largeExtents.centreZ),
+        )
+        controls.onHudPan(panDx, panDy, viewHeight)
+        val largeAfter = HudLayout.applyMatrix(
+            HudLayout.fitMatrix(largeExtents, 1f, controls.hudOffsetX, controls.hudOffsetY),
+            Vec3(largeExtents.min.x, largeExtents.centreY, largeExtents.centreZ),
+        )
+
+        assertEquals(expectedDeltaViewX, compactAfter.x - compactBefore.x, 1e-5f)
+        assertEquals(expectedDeltaViewY, compactAfter.y - compactBefore.y, 1e-5f)
+        assertEquals(compactAfter.x - compactBefore.x, largeAfter.x - largeBefore.x, 1e-5f)
+        assertEquals(compactAfter.y - compactBefore.y, largeAfter.y - largeBefore.y, 1e-5f)
+    }
+
+    @Test
+    fun `pickAt order matches rendered Z order for stacked thick HUDs and keeps invisible click targets pickable`() {
+        val scene = SceneStore()
+        val backHud = SimObject(
+            localId = 601L,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.5f, 0.4f, 0.4f),
+        )
+        val frontInvisibleFace = FaceAppearance(
+            textureId = AvatarTextureSlots.IMG_INVISIBLE,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+        val frontHud = SimObject(
+            localId = 602L,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.5f, 0.4f, 0.4f),
+            textures = TextureEntry(default = frontInvisibleFace, faces = emptyMap()),
+        )
+        scene.putForTest(backHud)
+        scene.putForTest(frontHud)
+
+        val coordinator = SharedHudPassCoordinator(
+            scene = scene,
+            knownName = { null },
+            touchObject = { _, _, _, _, _ -> },
+            requestMesh = {},
+            peekMesh = { _, _ -> null },
+            hasMeshFailure = { false },
+            requestSculpt = { false },
+            peekSculpt = { null },
+            hasSculptFailure = { false },
+            lodFactorProvider = { 2.0f },
+            geometrySignature = { it.params.hashCode() },
+        )
+
+        val visibleIds = listOf(601L, 602L)
+        val backSnap = coordinator.snapshotFor(601L)!!
+        val frontSnap = coordinator.snapshotFor(602L)!!
+
+        // Verify rendered Z slabs match visibleIds stacking order (602L strictly in front of 601L).
+        val backFit = HudLayout.fitMatrix(
+            extents = backSnap.extents,
+            userScale = 1f,
+            offsetH = 0f,
+            offsetV = 0f,
+            zOffset = 0 * SharedHudPassCoordinator.HUD_LAYER_Z_STEP,
+            maxDepth = SharedHudPassCoordinator.HUD_LAYER_MAX_DEPTH,
+        )
+        val frontFit = HudLayout.fitMatrix(
+            extents = frontSnap.extents,
+            userScale = 1f,
+            offsetH = 0f,
+            offsetV = 0f,
+            zOffset = 1 * SharedHudPassCoordinator.HUD_LAYER_Z_STEP,
+            maxDepth = SharedHudPassCoordinator.HUD_LAYER_MAX_DEPTH,
+        )
+        val backMaxZ = HudLayout.applyMatrix(backFit, Vec3(backSnap.extents.min.x, 0f, 0f)).z
+        val frontMinZ = HudLayout.applyMatrix(frontFit, Vec3(frontSnap.extents.max.x, 0f, 0f)).z
+        assertTrue("Front HUD slab ($frontMinZ) must sit strictly in front of back HUD ($backMaxZ)", frontMinZ > backMaxZ)
+
+        // Tap at viewport center must hit the front-most HUD (602L) even though its texture is IMG_INVISIBLE.
+        val hit = coordinator.pickAt(
+            visibleIds = visibleIds,
+            transformFor = { HudLayoutTransform() },
+            x = 500f,
+            y = 500f,
+            viewWidth = 1000,
+            viewHeight = 1000,
+        )
+        assertNotNull("Expected center tap to pick front invisible click-catcher HUD", hit)
+        assertEquals(602L, hit!!.hudRootId)
+        assertEquals(602L, hit.pick.localId)
     }
 
     @Test

@@ -20,7 +20,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -252,13 +251,9 @@ class WorldMapProtocolAndLandmarksTest {
                 )
                 assertEquals(2, itemReqCount)
 
-                val deadline = System.currentTimeMillis() + 5_000L
-                while (System.currentTimeMillis() < deadline) {
-                    val items = session.mapItems.value[handle]
-                    if (items != null && items[MapItemType.AGENT_LOCATIONS]?.isNotEmpty() == true && items[MapItemType.INFOHUB]?.isNotEmpty() == true) {
-                        break
-                    }
-                    delay(25)
+                val _ = session.mapItems.awaitState(timeoutMs = 5_000L, what = "MapItemReply entries for current region") { map ->
+                    val items = map[handle]
+                    items != null && items[MapItemType.AGENT_LOCATIONS]?.isNotEmpty() == true && items[MapItemType.INFOHUB]?.isNotEmpty() == true
                 }
 
                 val regionItems = session.mapItems.value[handle]

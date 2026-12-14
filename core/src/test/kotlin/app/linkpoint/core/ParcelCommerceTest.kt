@@ -20,7 +20,6 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,6 +30,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class ParcelCommerceTest {
 
@@ -364,8 +364,8 @@ class ParcelCommerceTest {
             val officerGroupId = UUID.randomUUID()
             val memberGroupId = UUID.randomUUID()
             val parcelOwnerId = UUID.randomUUID()
-            var eqPollCount = 0
-            val eqEvents = listOf(
+            val eqQueue = ScriptedEventQueue()
+            eqQueue.enqueue(
                 mapOf(
                     "message" to "ParcelProperties",
                     "body" to mapOf(
@@ -418,15 +418,9 @@ class ParcelCommerceTest {
                             ),
                         ).toByteArray(),
                     )
-                    url == "http://cap.test/eq" -> {
-                        eqPollCount++
-                        if (eqPollCount == 1) {
-                            HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to eqEvents)).toByteArray())
-                        } else {
-                            delay(50)
-                            HttpResponse(502, ByteArray(0))
-                        }
-                    }
+
+                    url == "http://cap.test/eq" -> eqQueue.pollResponse()
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
@@ -456,8 +450,7 @@ class ParcelCommerceTest {
             )
 
             // Wait for ParcelProperties over EventQueue
-            waitFor("parcel 42") { session.parcel.value?.takeIf { it.localId == 42 } }
-            val p = session.parcel.value!!
+            val p = session.parcel.awaitStateValue(what = "parcel 42") { it?.takeIf { parcel -> parcel.localId == 42 } }
             assertEquals(sim.agent, p.authBuyerId)
             assertTrue(p.ownerIsGroup)
 
@@ -488,12 +481,9 @@ class ParcelCommerceTest {
                     true,
                 ),
             )
-            waitFor("covenant, groups, balance") {
-                if (session.estateCovenant.value?.covenantId == covenantId &&
-                    session.groups.value.size == 2 &&
-                    session.balance.value == 20_000
-                ) true else null
-            }
+            val _ = session.estateCovenant.awaitState(what = "estate covenant") { it?.covenantId == covenantId }
+            val _ = session.groups.awaitState(what = "groups") { it.size == 2 }
+            val _ = session.balance.awaitState(what = "balance 20_000") { it == 20_000 }
 
             // Fetch covenant text via shared fetchNotecardTextByAssetId helper
             val covenantText = session.fetchNotecardTextByAssetId(covenantId)
@@ -519,7 +509,7 @@ class ParcelCommerceTest {
                 covenantAccepted = true,
             )
             assertTrue(groupBuyResult is ParcelPurchaseSubmissionResult.Sent)
-            val buyBody = waitFor("ParcelBuy packet") { sim.packets.firstOrNull { it.first == Msg.ParcelBuy }?.second }
+            val buyBody = sim.awaitPacket(Msg.ParcelBuy)
             val br = WireReader(buyBody)
             assertEquals(sim.agent, br.uuid())
             assertEquals(sessionId, br.uuid())
@@ -534,7 +524,7 @@ class ParcelCommerceTest {
             // Confirmed Buy Pass transmits ParcelBuyPass, logs notice, and requests balance
             val passResult = session.buyParcelPass()
             assertTrue(passResult is ParcelPurchaseSubmissionResult.Sent)
-            val passBody = waitFor("ParcelBuyPass packet") { sim.packets.firstOrNull { it.first == Msg.ParcelBuyPass }?.second }
+            val passBody = sim.awaitPacket(Msg.ParcelBuyPass)
             val pr = WireReader(passBody)
             assertEquals(sim.agent, pr.uuid())
             assertEquals(sessionId, pr.uuid())
@@ -544,16 +534,8 @@ class ParcelCommerceTest {
             assertTrue(sim.received.contains(Msg.MoneyBalanceRequest))
 
             session.logout()
+            eqQueue.close()
             scope.cancel()
         }
-    }
-
-    private suspend fun <T> waitFor(what: String, timeoutMs: Long = 5_000, block: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            block()?.let { return it }
-            delay(20)
-        }
-        throw AssertionError("Timed out waiting for $what")
     }
 }

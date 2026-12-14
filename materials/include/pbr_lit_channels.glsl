@@ -13,11 +13,11 @@
             material.metallic = materialParams.uMetallic;
             material.ambientOcclusion = 1.0;
         }
-        // Emissive (design §6, step 5; pinned pbropaqueF.glsl:103-104): the
-        // resolved emissive factor times the sampled emissive texture, decoded
-        // sRGB→linear in-shader like the base colour.
+        // Emissive (design §6, step 5): the resolved emissive factor times the
+        // hardware-decoded sRGB emissive texture sample; without the map the factor
+        // stands alone. Normal and metallic-roughness textures stay linear.
         vec3 emissive = materialParams.uEmissive;
         if (materialParams.uUseEmissiveMap > 0.5) {
             vec2 euv = khrUv(uv, materialParams.uKhrEmissiveXform, materialParams.uKhrEmissiveRotation);
-            emissive *= srgbToLinear(texture(materialParams_uEmissiveMap, euv).rgb);
+            emissive *= texture(materialParams_uEmissiveMap, euv).rgb;
         }

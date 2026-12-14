@@ -2,6 +2,7 @@ package app.linkpoint.core.inventory
 
 import app.linkpoint.core.FakeSim
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.awaitState
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
@@ -9,21 +10,20 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AnimDecoder
-import java.io.ByteArrayOutputStream
-import java.io.IOException
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 class AssetUploadPipelineSessionTest {
 
@@ -67,15 +67,6 @@ class AssetUploadPipelineSessionTest {
         mfaHash = null,
         raw = emptyMap(),
     )
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5_000, check: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(20)
-        }
-        throw AssertionError("Timed out waiting for condition")
-    }
 
     private fun buildValidOgg(sampleRate: Int = 44_100, totalSamples: Long = 44_100L): ByteArray {
         val out = ByteArrayOutputStream()
@@ -153,6 +144,7 @@ class AssetUploadPipelineSessionTest {
                         ),
                     ).toByteArray(),
                 )
+
                 "http://sim.test/upload" -> HttpResponse(
                     200,
                     Llsd.toXml(
@@ -162,10 +154,12 @@ class AssetUploadPipelineSessionTest {
                         ),
                     ).toByteArray(),
                 )
+
                 "http://sim.test/upload/step2" -> HttpResponse(
                     200,
                     Llsd.toXml(step2Response()).toByteArray(),
                 )
+
                 "http://sim.test/inv" -> {
                     val req = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap().orEmpty()
                     val folders = req["folders"] as? List<*> ?: emptyList<Any?>()
@@ -186,6 +180,7 @@ class AssetUploadPipelineSessionTest {
                         ).toByteArray(),
                     )
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -208,7 +203,9 @@ class AssetUploadPipelineSessionTest {
         )
         try {
             session.connect(buildLogin(sim))
-            eventually { session.capabilities.value["NewFileAgentInventory"] }
+            val _ = session.capabilities.awaitState(what = "NewFileAgentInventory capability") {
+                it["NewFileAgentInventory"] != null
+            }
 
             // 1. Step-2 error state throws server message
             try {
@@ -271,7 +268,9 @@ class AssetUploadPipelineSessionTest {
         )
         try {
             session.connect(buildLogin(sim))
-            eventually { session.capabilities.value["NewFileAgentInventory"] }
+            val _ = session.capabilities.awaitState(what = "NewFileAgentInventory capability") {
+                it["NewFileAgentInventory"] != null
+            }
 
             // 1. Mesh upload routes to Objects (typeDefault == 6), inserts item, and refreshes folder
             serverItems[objectsId] = listOf(

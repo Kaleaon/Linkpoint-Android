@@ -1082,13 +1082,19 @@ class LocalGridServerTest {
         }
     }
 
-    private suspend fun <T> eventually(timeoutMs: Long = 8_000L, what: String, condition: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            condition()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("Timed out waiting for $what")
+    private suspend fun ViewerSession.awaitSitAndScene(
+        timeoutMs: Long = 8_000L,
+        what: String,
+        predicate: () -> Boolean,
+    ) {
+        if (predicate()) return
+        val _ =
+            kotlinx.coroutines.flow.merge(
+                isSeated,
+                isGroundSitting,
+                scene.structuralRevision,
+                scene.appearanceRevision,
+            ).awaitFirst(timeoutMs = timeoutMs, what = what) { predicate() }
     }
 
     @Test
@@ -1106,22 +1112,23 @@ class LocalGridServerTest {
             assertEquals(ConnectionState.CONNECTED, session.state.value)
 
             val prim2Id = UUID(0x1234, 2L)
-            eventually(what = "own avatar and prim 2 in scene") {
-                val me = session.scene.findByFullId(agentId)
-                val prim = session.scene.findByFullId(prim2Id)
-                if (me != null && prim != null) true else null
-            }
+            val _ =
+                session.scene.awaitSceneValue(what = "own avatar and prim 2 in scene") { scene ->
+                    val me = scene.findByFullId(agentId)
+                    val prim = scene.findByFullId(prim2Id)
+                    if (me != null && prim != null) true else null
+                }
 
             assertTrue(session.sitOn(prim2Id))
-            eventually(timeoutMs = 3_000L, what = "seated on prim 2") {
+            session.awaitSitAndScene(timeoutMs = 3_000L, what = "seated on prim 2") {
                 val me = session.scene.findByFullId(agentId)
-                if (session.isSeated.value && !session.isGroundSitting.value && me?.parentId == 2L) true else null
+                session.isSeated.value && !session.isGroundSitting.value && me?.parentId == 2L
             }
 
             assertTrue(session.standUp())
-            eventually(timeoutMs = 3_000L, what = "stood up from prim 2") {
+            session.awaitSitAndScene(timeoutMs = 3_000L, what = "stood up from prim 2") {
                 val me = session.scene.findByFullId(agentId)
-                if (!session.isSeated.value && !session.isGroundSitting.value && me?.parentId == 0L) true else null
+                !session.isSeated.value && !session.isGroundSitting.value && me?.parentId == 0L
             }
         } finally {
             val _ = runCatching { session.logout() }
@@ -1138,8 +1145,7 @@ class LocalGridServerTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-        val notices = CopyOnWriteArrayList<ViewerNotice>()
-        val collector = scope.launch { session.notices.collect { notices += it } }
+        val notices = session.notices.recordIn(scope)
         try {
             val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
             val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "sit-reject"))
@@ -1147,26 +1153,28 @@ class LocalGridServerTest {
             session.connect(login)
             assertEquals(ConnectionState.CONNECTED, session.state.value)
 
-            eventually(what = "own avatar in scene") { session.scene.findByFullId(agentId) }
+            val _ = session.scene.awaitSceneValue(what = "own avatar in scene") { it.findByFullId(agentId) }
 
             assertTrue(session.sitOn(UUID.randomUUID()))
-            eventually(timeoutMs = 3_000L, what = "sit rejection notice for unknown target") {
-                notices.filterIsInstance<ViewerNotice.Error>()
-                    .firstOrNull { it.text.contains("Unable to sit on target object") }
-            }
+            val _ =
+                notices.awaitStateValue(timeoutMs = 3_000L, what = "sit rejection notice for unknown target") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>()
+                        .firstOrNull { it.text.contains("Unable to sit on target object") }
+                }
             assertFalse(session.isSeated.value)
             assertEquals(0L, session.scene.findByFullId(agentId)?.parentId)
 
-            notices.clear()
+            val countBeforeNull = notices.value.size
             assertTrue(session.sitOn(Messages.NULL_UUID))
-            eventually(timeoutMs = 3_000L, what = "sit rejection notice for NULL_UUID") {
-                notices.filterIsInstance<ViewerNotice.Error>()
-                    .firstOrNull { it.text.contains("Unable to sit on target object") }
-            }
+            val _ =
+                notices.awaitStateValue(timeoutMs = 3_000L, what = "sit rejection notice for NULL_UUID") { list ->
+                    list.drop(countBeforeNull)
+                        .filterIsInstance<ViewerNotice.Error>()
+                        .firstOrNull { it.text.contains("Unable to sit on target object") }
+                }
             assertFalse(session.isSeated.value)
             assertEquals(0L, session.scene.findByFullId(agentId)?.parentId)
         } finally {
-            collector.cancel()
             val _ = runCatching { session.logout() }
             scope.cancel()
             server.close()
@@ -1194,14 +1202,15 @@ class LocalGridServerTest {
             assertEquals(ConnectionState.CONNECTED, session.state.value)
 
             val prim2Id = UUID(0x1234, 2L)
-            eventually(what = "own avatar and prim 2 in scene") {
-                if (session.scene.findByFullId(agentId) != null && session.scene.findByFullId(prim2Id) != null) true else null
-            }
+            val _ =
+                session.scene.awaitSceneValue(what = "own avatar and prim 2 in scene") { scene ->
+                    if (scene.findByFullId(agentId) != null && scene.findByFullId(prim2Id) != null) true else null
+                }
 
             assertTrue(session.sitOnGround())
-            eventually(timeoutMs = 3_000L, what = "ground sit animation from LocalGridServer") {
+            session.awaitSitAndScene(timeoutMs = 3_000L, what = "ground sit animation from LocalGridServer") {
                 val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
-                if (AvatarAnimations.isGroundSitting(anims)) true else null
+                AvatarAnimations.isGroundSitting(anims)
             }
 
             // Wait past the configured sit transition grace window (150ms) and verify Stand Up stays active.
@@ -1215,34 +1224,25 @@ class LocalGridServerTest {
 
             // Stand up clears both seated state and ground-sit animation.
             assertTrue(session.standUp())
-            eventually(timeoutMs = 3_000L, what = "stand up from ground sit") {
+            session.awaitSitAndScene(timeoutMs = 3_000L, what = "stand up from ground sit") {
                 val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
-                if (!session.isSeated.value && !session.isGroundSitting.value && !AvatarAnimations.isGroundSitting(anims)) {
-                    true
-                } else {
-                    null
-                }
+                !session.isSeated.value && !session.isGroundSitting.value && !AvatarAnimations.isGroundSitting(anims)
             }
 
             // Transitioning directly from ground sit to object sit clears ground-sit animation.
             assertTrue(session.sitOnGround())
-            eventually(timeoutMs = 3_000L, what = "re-entering ground sit") {
+            session.awaitSitAndScene(timeoutMs = 3_000L, what = "re-entering ground sit") {
                 val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
-                if (AvatarAnimations.isGroundSitting(anims)) true else null
+                AvatarAnimations.isGroundSitting(anims)
             }
             assertTrue(session.sitOn(prim2Id))
-            eventually(timeoutMs = 3_000L, what = "switching from ground sit to prim 2") {
+            session.awaitSitAndScene(timeoutMs = 3_000L, what = "switching from ground sit to prim 2") {
                 val me = session.scene.findByFullId(agentId)
                 val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
-                if (session.isSeated.value &&
+                session.isSeated.value &&
                     !session.isGroundSitting.value &&
                     me?.parentId == 2L &&
                     !AvatarAnimations.isGroundSitting(anims)
-                ) {
-                    true
-                } else {
-                    null
-                }
             }
         } finally {
             val _ = runCatching { session.logout() }
@@ -1265,19 +1265,19 @@ class LocalGridServerTest {
             val sitterLogin = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "sitter"))
             val sitterId = UUID.fromString(sitterLogin.agentId)
             sitter.connect(sitterLogin)
-            eventually(what = "sitter avatar in scene") { sitter.scene.findByFullId(sitterId) }
+            val _ = sitter.scene.awaitSceneValue(what = "sitter avatar in scene") { it.findByFullId(sitterId) }
 
             assertTrue(sitter.sitOnGround())
-            eventually(timeoutMs = 3_000L, what = "sitter ground-sit animation") {
+            sitter.awaitSitAndScene(timeoutMs = 3_000L, what = "sitter ground-sit animation") {
                 val anims = sitter.scene.avatarAppearance(sitterId)?.animations.orEmpty()
-                if (AvatarAnimations.isGroundSitting(anims)) true else null
+                AvatarAnimations.isGroundSitting(anims)
             }
 
             val joinerLogin = LoginClient.login(http, LoginRequest(grid, "Grace Resident", "local", deviceId = "joiner"))
             joiner.connect(joinerLogin)
-            eventually(timeoutMs = 4_000L, what = "joiner sees sitter ground-sit animation") {
+            joiner.awaitSitAndScene(timeoutMs = 4_000L, what = "joiner sees sitter ground-sit animation") {
                 val anims = joiner.scene.avatarAppearance(sitterId)?.animations.orEmpty()
-                if (AvatarAnimations.isGroundSitting(anims)) true else null
+                AvatarAnimations.isGroundSitting(anims)
             }
         } finally {
             val _ = runCatching { joiner.logout() }
@@ -1306,23 +1306,6 @@ class LocalGridServerTest {
             }
             val workersField = LocalGridServer::class.java.getDeclaredField("workers").apply { isAccessible = true }
             val executor = workersField.get(server) as ThreadPoolExecutor
-            val fillDeadline = System.currentTimeMillis() + 1_000L
-            while (System.currentTimeMillis() < fillDeadline &&
-                executor.activeCount + executor.queue.size < sockets.size
-            ) {
-                Thread.sleep(10)
-            }
-            val liveWorkers = Thread.getAllStackTraces().keys.count {
-                it.isAlive && it.name.startsWith("linkpoint-local-grid-http-worker-")
-            }
-            assertTrue(
-                "Expected at most ${LocalGridServer.MAX_HTTP_WORKERS} HTTP worker threads, saw $liveWorkers",
-                liveWorkers <= LocalGridServer.MAX_HTTP_WORKERS,
-            )
-            assertTrue(
-                "Executor largestPoolSize (${executor.largestPoolSize}) must not exceed ${LocalGridServer.MAX_HTTP_WORKERS}",
-                executor.largestPoolSize <= LocalGridServer.MAX_HTTP_WORKERS,
-            )
 
             // Saturate both workers and bounded queue so excess sockets hit RejectedExecutionException -> HTTP 503.
             val overflowSockets = ArrayList<Socket>()
@@ -1356,21 +1339,31 @@ class LocalGridServerTest {
                     false
                 }
                 assertTrue("Expected overloaded sockets past worker+queue cap to receive HTTP 503", saw503)
+
+                // Verify worker thread count and executor pool size stay strictly bounded while saturated.
+                val liveWorkers = Thread.getAllStackTraces().keys.count {
+                    it.isAlive && it.name.startsWith("linkpoint-local-grid-http-worker-")
+                }
+                assertTrue(
+                    "Expected at most ${LocalGridServer.MAX_HTTP_WORKERS} HTTP worker threads, saw $liveWorkers",
+                    liveWorkers <= LocalGridServer.MAX_HTTP_WORKERS,
+                )
+                assertTrue(
+                    "Executor largestPoolSize (${executor.largestPoolSize}) must not exceed ${LocalGridServer.MAX_HTTP_WORKERS}",
+                    executor.largestPoolSize <= LocalGridServer.MAX_HTTP_WORKERS,
+                )
             } finally {
                 overflowSockets.forEach { val _ = runCatching { it.close() } }
                 probePool.shutdownNow()
                 val _ = probePool.awaitTermination(1, java.util.concurrent.TimeUnit.SECONDS)
             }
 
-            // Close idle sockets and verify the accept loop is still alive and serving requests.
+            // Close idle sockets and wait for the FIFO executor to drain via a barrier task before probing.
             sockets.forEach { val _ = runCatching { it.close() } }
             sockets.clear()
-            val drainDeadline = System.currentTimeMillis() + 1_000L
-            while (System.currentTimeMillis() < drainDeadline &&
-                (executor.activeCount > 0 || executor.queue.isNotEmpty())
-            ) {
-                Thread.sleep(10)
-            }
+            val drained = java.util.concurrent.CompletableFuture<Unit>()
+            executor.execute { val _ = drained.complete(Unit) }
+            drained.get(2, java.util.concurrent.TimeUnit.SECONDS)
 
             val infoResponse = rawHttpRequest(httpPort, "GET", "/get_grid_info")
             assertEquals("Accept loop must keep serving after overload", 200, infoResponse.status)

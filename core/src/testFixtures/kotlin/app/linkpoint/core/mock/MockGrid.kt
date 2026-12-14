@@ -5,6 +5,10 @@ import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.*
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
@@ -58,6 +62,10 @@ class MockGrid(
     /** Whether to reply to `Msg.LinkInventoryItem` with `Msg.UpdateCreateInventoryItem`. */
     @Volatile var replyToLinkInventoryItem: Boolean = true
     val packetsReceived = java.util.concurrent.CopyOnWriteArrayList<Int>()
+    private val _activityVersion = MutableStateFlow(0L)
+
+    /** Monotonic counter incremented after each inbound UDP packet or HTTP request is processed. */
+    val activityVersion: StateFlow<Long> = _activityVersion.asStateFlow()
     val lureAccepted = java.util.concurrent.CopyOnWriteArrayList<UUID>()
     val friendshipAccepted = java.util.concurrent.CopyOnWriteArrayList<UUID>()
     val friendshipDeclined = java.util.concurrent.CopyOnWriteArrayList<UUID>()
@@ -342,6 +350,7 @@ class MockGrid(
     }
 
     private fun reply(ex: HttpExchange, status: Int, type: String, body: ByteArray) {
+        _activityVersion.update { it + 1L }
         try {
             ex.responseHeaders.add("Content-Type", type)
             ex.sendResponseHeaders(status, if (body.isEmpty()) -1 else body.size.toLong())
@@ -961,6 +970,7 @@ class MockGrid(
 
                     Msg.LogoutRequest -> send(Msg.LogoutReply, WireWriter().uuid(agent).uuid(session).u8(1).uuid(UUID(0, 0)).toByteArray())
                 }
+                _activityVersion.update { it + 1L }
             } catch (_: java.net.SocketTimeoutException) {
             } catch (_: java.io.IOException) {
                 if (!running) return
@@ -973,6 +983,7 @@ class MockGrid(
                 val x = 128f + 8f * cos(orbit)
                 val y = 128f + 8f * sin(orbit)
                 send(Msg.ImprovedTerseObjectUpdate, ObjectPackets.terse(ORBITER, Vec3(x, y, height(x, y) + 2.5f)))
+                _activityVersion.update { it + 1L }
             }
         }
     }
