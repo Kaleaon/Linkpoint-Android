@@ -110,6 +110,8 @@ object PrefsKeyRegistry {
         "mcp_relay_token",
         // Device & compliance / crash / update bookkeeping
         "device",
+        Prefs.KEY_CACHED_GPU_RENDERER,
+        Prefs.KEY_CACHED_GPU_RENDERER_FINGERPRINT,
         "bug_unacknowledged_crash_id",
         "bug_last_exit_ts",
         "update_last_check_ms",

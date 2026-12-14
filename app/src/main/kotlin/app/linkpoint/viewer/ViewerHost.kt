@@ -1454,7 +1454,7 @@ class ViewerHost(
                 glesMajor = major,
                 glesMinor = minor,
                 filamentApiPreference = filamentGraphicsApi.value,
-                vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(app),
+                vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(app, allowEglProbe = false),
             )
         },
     )
@@ -1720,6 +1720,7 @@ class ViewerHost(
             )
         }
         connectivityObserver.refreshNow()
+        refreshRenderBackendCapabilityAsync()
         bugReporter.networkOnlineProvider = { networkMonitor.isOnline.value }
         bugReporter.contextProvider = {
             AutoBugReporter.SessionContextSnapshot(
@@ -4829,6 +4830,28 @@ class ViewerHost(
         renderBackendStatus.value = status
     }
 
+    private fun refreshRenderBackendCapabilityAsync() {
+        val _ = scope.launch(Dispatchers.Default) {
+            val (major, minor) = RenderBackendProbe.detectDeviceGlEsVersion(app)
+            val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(app)
+            renderBackendStatus.update { current ->
+                if (current.vulkanCapability == vulkanCapability) {
+                    current
+                } else if (current.fallbackOccurred && current.vulkanCapability.gpuRenderer.isNotBlank()) {
+                    current
+                } else {
+                    RenderBackendProbe.evaluatePreFlight(
+                        requested = renderEngineBackend.value,
+                        glesMajor = major,
+                        glesMinor = minor,
+                        filamentApiPreference = filamentGraphicsApi.value,
+                        vulkanCapability = vulkanCapability,
+                    ).copy(noticeDismissed = current.noticeDismissed)
+                }
+            }
+        }
+    }
+
     fun dismissRenderFallbackNotice() {
         val cur = renderBackendStatus.value
         if (!cur.noticeDismissed) {
@@ -5085,14 +5108,18 @@ class ViewerHost(
         val nextFilamentApi = FilamentGraphicsApi.byKey(prefs.filamentGraphicsApiKey)
         renderEngineBackend.value = nextBackend
         filamentGraphicsApi.value = nextFilamentApi
+        val cachedVulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(app, allowEglProbe = false)
         renderBackendStatus.value = RenderBackendProbe.detectDeviceGlEsVersion(app).let { (major, minor) ->
             RenderBackendProbe.evaluatePreFlight(
                 requested = nextBackend,
                 glesMajor = major,
                 glesMinor = minor,
                 filamentApiPreference = nextFilamentApi,
-                vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(app),
+                vulkanCapability = cachedVulkanCapability,
             )
+        }
+        if (cachedVulkanCapability.gpuRenderer.isBlank()) {
+            refreshRenderBackendCapabilityAsync()
         }
         dynamicSkyIbl.value = prefs.dynamicSkyIbl
         shadowDetail.value = prefs.shadowDetail

@@ -238,10 +238,12 @@ import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
@@ -314,8 +316,11 @@ fun WorldScreen(
     var engineSelection by remember { mutableStateOf<Pair<WorldRenderEngine, RenderBackendStatus>?>(null) }
 
     LaunchedEffect(renderEngineBackend, filamentGraphicsApi) {
-        val (glesMajor, glesMinor) = RenderBackendProbe.detectDeviceGlEsVersion(ctx)
-        val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(ctx)
+        val (glesMajor, glesMinor, vulkanCapability) = withContext(Dispatchers.Default) {
+            val (major, minor) = RenderBackendProbe.detectDeviceGlEsVersion(ctx)
+            val capability = RenderBackendProbe.detectDeviceVulkanCapability(ctx)
+            Triple(major, minor, capability)
+        }
         val preFlight = RenderBackendProbe.evaluatePreFlight(
             requested = renderEngineBackend,
             glesMajor = glesMajor,
