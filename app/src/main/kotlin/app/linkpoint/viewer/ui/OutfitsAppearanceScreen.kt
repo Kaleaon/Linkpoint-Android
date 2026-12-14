@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SaveAs
@@ -1912,8 +1915,8 @@ private fun AppearanceEditorTab(
             if (selectedSlot == WearableType.SHAPE) {
                 item(key = "shape_hover_height") {
                     ThemedToolPanel(
-                        title = "Hover Height",
-                        subtitle = "Adjusts ground clearance via AgentPreferences without modifying shape bytes",
+                        title = stringResource(R.string.appearance_grid_hover_title),
+                        subtitle = stringResource(R.string.appearance_grid_hover_subtitle),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1921,13 +1924,10 @@ private fun AppearanceEditorTab(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text =
-                                stringResource(
-                                    R.string.world_quick_prefs_hover_height,
-                                    LocaleFormatters.formatSignedMeters(hoverHeight),
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = cs.onSurface,
+                                text = LocaleFormatters.formatSignedMeters(hoverHeight),
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = cs.primary,
+                                modifier = Modifier.testTag("shape_hover_value"),
                             )
                             ThemedButton(
                                 onClick = { host.setLocalHoverHeight(0f, syncImmediately = true) },
@@ -1936,24 +1936,84 @@ private fun AppearanceEditorTab(
                                 Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("shape_hover_reset"),
-                                variant = ThemedButtonVariant.TEXT,
+                                variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.world_quick_prefs_reset_0_00m))
                             }
                         }
                         ThemedLabeledSlider(
-                            label = "Hover Height",
-                            value = hoverHeight,
+                            label = stringResource(R.string.appearance_grid_hover_title),
+                            value = hoverHeight.coerceIn(-2.0f, 2.0f),
                             onValueChange = { next ->
                                 val snapped = if (abs(next) < 0.015f) 0f else next
                                 host.setLocalHoverHeight(snapped)
                             },
-                            valueRange = -0.50f..0.50f,
+                            valueRange = -2.0f..2.0f,
                             unit = SliderValueUnit.METERS,
                             valueFormatter = { LocaleFormatters.formatSignedMeters(it) },
                             showHeader = false,
                             sliderModifier = Modifier.testTag("shape_hover_slider"),
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.appearance_grid_hover_min),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                            Text(
+                                text = stringResource(R.string.appearance_grid_hover_max),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ThemedButton(
+                                onClick = {
+                                    host.setLocalHoverHeight(hoverHeight - 0.01f, syncImmediately = true)
+                                },
+                                modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("shape_hover_minus"),
+                                variant = ThemedButtonVariant.TONAL,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Remove,
+                                    contentDescription = stringResource(R.string.hover_height_decrease_cd),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.appearance_grid_hover_step_minus))
+                            }
+                            ThemedButton(
+                                onClick = {
+                                    host.setLocalHoverHeight(hoverHeight + 0.01f, syncImmediately = true)
+                                },
+                                modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("shape_hover_plus"),
+                                variant = ThemedButtonVariant.TONAL,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Add,
+                                    contentDescription = stringResource(R.string.hover_height_increase_cd),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.appearance_grid_hover_step_plus))
+                            }
+                        }
                     }
                 }
                 item(key = "shape_search_box") {
@@ -2115,12 +2175,19 @@ private fun AppearanceEditorTab(
                                     val value =
                                         activeWearable?.readSliderNormalized(spec)
                                             ?: VisualParams.readSlider(params, spec)
+                                    val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
+                                    val baseLabel =
+                                        if (isWearableHover) {
+                                            stringResource(R.string.appearance_wearable_shape_hover_label)
+                                        } else {
+                                            spec.label
+                                        }
                                     ThemedLabeledSlider(
                                         label =
                                         if (trimmedShapeQuery.isNotEmpty()) {
-                                            "${spec.label} (${spec.category})"
+                                            "$baseLabel (${spec.category})"
                                         } else {
-                                            spec.label
+                                            baseLabel
                                         },
                                         value = value,
                                         onValueChange = { nextVal ->
@@ -2129,7 +2196,22 @@ private fun AppearanceEditorTab(
                                             applyPreview(updatedWearable, nextParams, editedSpec = spec)
                                         },
                                         valueRange = 0f..1f,
-                                        unit = SliderValueUnit.PERCENT,
+                                        unit = if (isWearableHover) SliderValueUnit.METERS else SliderValueUnit.PERCENT,
+                                        valueFormatter =
+                                        if (isWearableHover) {
+                                            { normalized ->
+                                                val meters = (-2.0f + normalized * 4.0f).let { if (abs(it) < 0.016f) 0f else it }
+                                                AccessibleControlsDefaults.formatSignedMeters(meters)
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        summary =
+                                        if (isWearableHover) {
+                                            stringResource(R.string.appearance_wearable_shape_hover_summary)
+                                        } else {
+                                            null
+                                        },
                                         sliderModifier = Modifier.testTag("appearance_slider_${spec.id}"),
                                     )
                                 }
