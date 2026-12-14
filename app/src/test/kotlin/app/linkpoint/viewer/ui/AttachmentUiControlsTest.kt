@@ -75,6 +75,13 @@ class AttachmentUiControlsTest {
         assertTrue(isLocalWornAttachment(wornRoot, selfAvatarLocalId = 10L))
         assertFalse(isLocalWornAttachment(otherWornRoot, selfAvatarLocalId = 10L))
         assertFalse(isLocalWornAttachment(null, selfAvatarLocalId = 10L))
+
+        val wornChild = SimObject(localId = 602L, fullId = UUID.randomUUID(), parentId = wornRoot.localId)
+        assertTrue(canPerformWorldObjectInventoryActions(worldObj, attachRoot = null))
+        assertFalse(canPerformWorldObjectInventoryActions(avatarObj, attachRoot = null))
+        assertFalse(canPerformWorldObjectInventoryActions(wornRoot, attachRoot = wornRoot))
+        assertFalse(canPerformWorldObjectInventoryActions(wornChild, attachRoot = wornRoot))
+        assertFalse(canPerformWorldObjectInventoryActions(otherWornRoot, attachRoot = otherWornRoot))
     }
 
     @Test
@@ -101,7 +108,9 @@ class AttachmentUiControlsTest {
 
         assertTrue(worldSrc.contains("world_action_attach"))
         assertTrue(worldSrc.contains("world_action_detach"))
-        assertTrue(worldSrc.contains("session.attachWorldObject("))
+        assertTrue(worldSrc.contains("session.attachWorldObject(worldActionRoot.localId"))
         assertTrue(worldSrc.contains("session.detachSceneObject("))
+        assertTrue(worldSrc.contains("canPerformWorldObjectInventoryActions(obj, attachRoot)"))
+        assertTrue(worldSrc.contains("if (showWorldInventoryActions)"))
     }
 }
