@@ -445,4 +445,11 @@
     <plurals name="notif_unread_messages_count">
         <item quantity="other">未読メッセージ %1$d 件</item>
     </plurals>
+    <string name="chat_queued_will_send_on_reconnect">送信待ち · 再接続後に送信されます</string>
+    <string name="chat_queued_sending">送信中…</string>
+    <string name="chat_queued_failed">送信に失敗しました</string>
+    <string name="chat_queued_cancel">キャンセル</string>
+    <string name="chat_queue_full_error">送信トレイがいっぱいです。再接続を待つか送信待ちのメッセージをキャンセルしてください。</string>
+    <string name="notif_direct_reply_queued_status">送信待ち · 再接続後に送信されます</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
 </resources>

@@ -477,4 +477,11 @@
         <item quantity="many">%1$d messages non lus</item>
         <item quantity="other">%1$d messages non lus</item>
     </plurals>
+    <string name="chat_queued_will_send_on_reconnect">En file d\'attente · envoi à la reconnexion</string>
+    <string name="chat_queued_sending">Envoi…</string>
+    <string name="chat_queued_failed">Échec de l\'envoi</string>
+    <string name="chat_queued_cancel">Annuler</string>
+    <string name="chat_queue_full_error">La boîte d\'envoi est pleine. Attendez la reconnexion ou annulez un message en attente.</string>
+    <string name="notif_direct_reply_queued_status">En file d\'attente · envoi à la reconnexion</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
 </resources>

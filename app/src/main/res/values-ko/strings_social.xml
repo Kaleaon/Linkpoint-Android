@@ -445,4 +445,11 @@
     <plurals name="notif_unread_messages_count">
         <item quantity="other">읽지 않은 메시지 %1$d개</item>
     </plurals>
+    <string name="chat_queued_will_send_on_reconnect">대기 중 · 다시 연결되면 전송됩니다</string>
+    <string name="chat_queued_sending">전송 중…</string>
+    <string name="chat_queued_failed">전송 실패</string>
+    <string name="chat_queued_cancel">취소</string>
+    <string name="chat_queue_full_error">보낼 메시지함이 가득 찼습니다. 다시 연결될 때까지 기다리거나 대기 중인 메시지를 취소하세요.</string>
+    <string name="notif_direct_reply_queued_status">대기 중 · 다시 연결되면 전송됩니다</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
 </resources>

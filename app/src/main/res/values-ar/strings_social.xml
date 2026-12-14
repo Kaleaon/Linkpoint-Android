@@ -525,4 +525,11 @@
         <item quantity="many">%1$d رسالة غير مقروءة</item>
         <item quantity="other">%1$d رسالة غير مقروءة</item>
     </plurals>
+    <string name="chat_queued_will_send_on_reconnect">في قائمة الانتظار · سيتم الإرسال عند إعادة الاتصال</string>
+    <string name="chat_queued_sending">جارٍ الإرسال…</string>
+    <string name="chat_queued_failed">فشل الإرسال</string>
+    <string name="chat_queued_cancel">إلغاء</string>
+    <string name="chat_queue_full_error">صندوق الصادر ممتلئ. انتظر إعادة الاتصال أو ألغِ رسالة في قائمة الانتظار.</string>
+    <string name="notif_direct_reply_queued_status">في قائمة الانتظار · سيتم الإرسال عند إعادة الاتصال</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
 </resources>

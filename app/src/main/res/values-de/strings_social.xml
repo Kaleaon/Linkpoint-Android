@@ -461,4 +461,11 @@
         <item quantity="one">%1$d ungelesene Nachricht</item>
         <item quantity="other">%1$d ungelesene Nachrichten</item>
     </plurals>
+    <string name="chat_queued_will_send_on_reconnect">In Warteschlange · wird nach Wiederverbindung gesendet</string>
+    <string name="chat_queued_sending">Wird gesendet…</string>
+    <string name="chat_queued_failed">Senden fehlgeschlagen</string>
+    <string name="chat_queued_cancel">Abbrechen</string>
+    <string name="chat_queue_full_error">Postausgang ist voll. Warte auf die Wiederverbindung oder brich eine wartende Nachricht ab.</string>
+    <string name="notif_direct_reply_queued_status">In Warteschlange · wird nach Wiederverbindung gesendet</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
 </resources>

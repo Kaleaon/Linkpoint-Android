@@ -27,6 +27,8 @@ import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,6 +51,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import app.linkpoint.core.OutboundChatTarget
+import app.linkpoint.core.QueuedChatMessage
+import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
@@ -64,6 +69,7 @@ import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -435,7 +441,12 @@ private fun LocalChat(
     onOpenFullLog: () -> Unit,
 ) {
     val mutedIds by host.session.mutedIds.collectAsState()
+    val queuedMessages by host.outboundChatQueue.pendingMessages.collectAsState()
+    val localQueued = remember(queuedMessages) {
+        queuedMessages.filter { it.target is OutboundChatTarget.LocalChat }
+    }
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val queueFullMsg = stringResource(R.string.chat_queue_full_error)
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     var range by rememberSaveable { mutableStateOf(LocalChatRange.SAY) }
@@ -513,6 +524,8 @@ private fun LocalChat(
             resolveAgentName = { host.session.knownName(it) },
             resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
             onOpenFullLog = onOpenFullLog,
+            queuedMessages = localQueued,
+            onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
         )
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
@@ -590,6 +603,25 @@ private fun LocalChat(
             },
         ) {
             host.session.setLocalChatTyping(false)
+            if (host.canQueueOutboundChat()) {
+                val parsed = parseViewerSlashCommand(text, range)
+                if (parsed is SlashCommandAction.SendChat && parsed.channel == 0) {
+                    val enqueued = host.enqueueLocalChat(
+                        text = parsed.message,
+                        chatType = parsed.chatType,
+                        channel = parsed.channel,
+                    )
+                    if (enqueued != null) {
+                        slashErrorAnnouncement = ""
+                        commandError = null
+                        text = ""
+                    } else {
+                        slashErrorAnnouncement = queueFullMsg
+                        commandError = queueFullMsg
+                    }
+                    return@Composer
+                }
+            }
             when (val result = dispatchChatOrSlashCommand(host, text, range, scope)) {
                 SlashCommandDispatchResult.Ignored -> {
                     commandError = validateSlashCommandError(text, range)
@@ -1084,6 +1116,11 @@ private fun Messages(
             onDismiss = { imVoiceCallFeedback = AsyncActionFeedback.Idle },
             testTag = "im_voice_call_feedback_banner",
         )
+        val queuedMessages by host.outboundChatQueue.pendingMessages.collectAsState()
+        val peerQueued = remember(queuedMessages, id) {
+            queuedMessages.filter { (it.target as? OutboundChatTarget.PrivateIm)?.peerId == id }
+        }
+        val queueFullMsg = stringResource(R.string.chat_queue_full_error)
         val transcriptMessages = remember(lines) { lines.map(ChatEntry::toTranscriptMessage) }
         TranscriptList(
             messages = transcriptMessages,
@@ -1094,6 +1131,8 @@ private fun Messages(
             selfId = me,
             mutedIds = mutedIds,
             pendingLures = peerLures,
+            queuedMessages = peerQueued,
+            onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
             onAcceptLure = { lure ->
                 val _ = runConnectedSessionAction(
                     session = host.session,
@@ -1160,7 +1199,15 @@ private fun Messages(
             },
         ) {
             host.session.setImTyping(id, false)
-            if (runConnectedSessionAction(
+            if (host.canQueueOutboundChat()) {
+                val enqueued = host.enqueuePrivateIm(peerId = id, text = text, peerName = openName)
+                if (enqueued != null) {
+                    imError = null
+                    text = ""
+                } else {
+                    imError = queueFullMsg
+                }
+            } else if (runConnectedSessionAction(
                     session = host.session,
                     disconnectedMessage = disconnectedMsg,
                     onDisconnected = { imError = it },
@@ -1949,6 +1996,11 @@ private fun GroupsChat(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
 
+            val queuedMessages by host.outboundChatQueue.pendingMessages.collectAsState()
+            val groupQueued = remember(queuedMessages, gid) {
+                queuedMessages.filter { (it.target as? OutboundChatTarget.GroupChat)?.groupId == gid }
+            }
+            val queueFullMsg = stringResource(R.string.chat_queue_full_error)
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val isWide = maxWidth >= 600.dp
                 val transcriptMessages = remember(lines) { lines.map(GroupChatEntry::toTranscriptMessage) }
@@ -1961,6 +2013,8 @@ private fun GroupsChat(
                         modifier = mod,
                         selfId = host.session.selfId,
                         mutedIds = mutedIds,
+                        queuedMessages = groupQueued,
+                        onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
                         onOpenProfile = { senderId, senderName -> host.openProfile(senderId, senderName) },
                         onToggleBlock = { senderId, senderName, _, currentlyMuted ->
                             val _ = runConnectedSessionAction(
@@ -2064,7 +2118,15 @@ private fun GroupsChat(
                 errorMessage = groupError,
                 onFocusChange = { host.worldInput.textInputFocused = it },
             ) {
-                if (runConnectedSessionAction(
+                if (host.canQueueOutboundChat()) {
+                    val enqueued = host.enqueueGroupChat(groupId = gid, text = text, groupName = resolvedGroupName)
+                    if (enqueued != null) {
+                        groupError = null
+                        text = ""
+                    } else {
+                        groupError = queueFullMsg
+                    }
+                } else if (runConnectedSessionAction(
                         session = host.session,
                         disconnectedMessage = disconnectedMsg,
                         onDisconnected = { groupError = it },
@@ -2150,6 +2212,8 @@ private fun TranscriptList(
     resolveAgentName: ((UUID) -> String?)? = null,
     resolveGroupName: ((UUID) -> String?)? = null,
     onOpenFullLog: (() -> Unit)? = null,
+    queuedMessages: List<QueuedChatMessage> = emptyList(),
+    onCancelQueued: ((clientId: String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -2158,7 +2222,7 @@ private fun TranscriptList(
     var actionTarget by remember { mutableStateOf<ChatMessageActionTarget?>(null) }
     val dividerIndex = remember(messages) { findHistoryDividerIndex(messages.map { it.isHistorical }) }
 
-    val totalItems = messages.size + pendingLures.size
+    val totalItems = messages.size + queuedMessages.size + pendingLures.size
     LaunchedEffect(totalItems, imeOpen) {
         if (totalItems > 0) state.animateScrollToItem(totalItems - 1)
     }
@@ -2175,7 +2239,7 @@ private fun TranscriptList(
         )
     }
 
-    if (messages.isEmpty() && pendingLures.isEmpty()) {
+    if (messages.isEmpty() && queuedMessages.isEmpty() && pendingLures.isEmpty()) {
         Box(modifier) {
             LinkpointStateBlock(
                 message = emptyMessage,
@@ -2302,12 +2366,119 @@ private fun TranscriptList(
                 }
             }
         }
+        items(queuedMessages, key = { "queued_${it.clientId}" }) { queued ->
+            QueuedChatBubble(
+                queued = queued,
+                onCancel = onCancelQueued?.let { cancel -> { cancel(queued.clientId) } },
+            )
+        }
         items(pendingLures, key = { "lure_${it.id}" }) { lure ->
             LureCard(
                 lure = lure,
                 onAccept = { onAcceptLure?.invoke(lure) },
                 onDecline = { onDeclineLure?.invoke(lure) },
             )
+        }
+    }
+}
+
+@Composable
+private fun QueuedChatBubble(
+    queued: QueuedChatMessage,
+    onCancel: (() -> Unit)?,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val isFailed = queued.status == QueuedChatStatus.FAILED
+    val statusText = when (queued.status) {
+        QueuedChatStatus.PENDING -> stringResource(R.string.chat_queued_will_send_on_reconnect)
+        QueuedChatStatus.SENDING -> stringResource(R.string.chat_queued_sending)
+        QueuedChatStatus.FAILED -> stringResource(R.string.chat_queued_failed)
+    }
+    val accentColor = if (isFailed) cs.error else lp.warn
+    val bubbleBg = if (isFailed) cs.errorContainer.copy(alpha = 0.28f) else lp.warn.copy(alpha = 0.12f)
+    val bubbleBorder = accentColor.copy(alpha = 0.50f)
+    val time = remember(queued.enqueuedAtMs) {
+        Instant.ofEpochMilli(queued.enqueuedAtMs)
+            .atZone(ZoneId.systemDefault())
+            .format(chatTimeFmt.withLocale(Locale.getDefault()))
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("chat_queued_row_${queued.clientId}"),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp)
+                .semantics(mergeDescendants = true) {},
+        ) {
+            Icon(
+                imageVector = if (isFailed) Icons.Filled.SyncProblem else Icons.Filled.Schedule,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.labelSmall,
+                color = accentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "· $time",
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = bubbleBg,
+            border = BorderStroke(1.dp, bubbleBorder),
+            modifier = Modifier.widthIn(max = 320.dp),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = queued.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurface,
+                )
+                if (onCancel != null && queued.status != QueuedChatStatus.SENDING) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        ThemedButton(
+                            onClick = onCancel,
+                            variant = ThemedButtonVariant.TEXT,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("chat_queued_cancel_${queued.clientId}"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.chat_queued_cancel),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = accentColor,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
