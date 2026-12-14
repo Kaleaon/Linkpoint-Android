@@ -56,7 +56,6 @@ import app.linkpoint.core.scene.MeshLod
 import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.scene.ObjectChange
 import app.linkpoint.core.scene.PCode
-import app.linkpoint.core.scene.ParticleEmitter
 import app.linkpoint.core.scene.ParticleSprite
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PredictiveTexturePreloader
@@ -111,6 +110,7 @@ import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
+import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
 import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
@@ -217,7 +217,7 @@ class GlesWorldRenderer(
         estimateFaceBytes = GlesMeshBuffer::estimatedGpuBytes,
     )
     private val pickingSupport = SharedWorldPickingSupport(session.scene, meshes, sculpts, sharedPool) { lodFactor }
-    private val emitters = HashMap<Long, Pair<Int, ParticleEmitter>>()
+    private val particleStepCoordinator = SharedParticleStepCoordinator()
     private val waterPrimMeshes = ArrayList<Pair<GlesMeshBuffer, FloatArray>>()
     private var waterHiddenLocalIds: Set<Long> = emptySet()
     private val activeLights = ArrayList<GlesLightUniform>()
@@ -2372,82 +2372,59 @@ class GlesWorldRenderer(
     }
 
     private val particleBatches = HashMap<Pair<UUID, Boolean>, ArrayList<ParticleSprite>>()
-    private var particleStepCounter = 0L
 
     private fun stepParticles(dt: Float) {
-        particleBatches.clear()
         val budget = currentBudget
-        if (!renderDebugFilter.showParticles || budget.maxParticles <= 0) {
-            stats = stats.copy(particles = 0)
-            return
-        }
-        particleStepCounter++
-        val divisor = budget.particleStepDivisor.coerceAtLeast(1)
-        val seen = HashSet<Long>()
-        val maxDistSq = drawDistanceMeters * drawDistanceMeters
-        var totalParticles = 0
-        val blacklist = assetBlacklist
-        val derenderedIds = blacklist.objectAndAvatarIds
-        val blacklistedTexIds = blacklist.textureIds
-        val selfUuid = session.selfId
-        for (o in session.scene.particleObjects()) {
-            val ps = o.particles ?: continue
-            if (AvatarTextureSlots.isInvisibleTexture(ps.textureId)) continue
-            if (blacklistedTexIds.isNotEmpty() && ps.textureId in blacklistedTexIds) continue
-            if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(o, session.scene, derenderedIds, selfUuid)) continue
-            val wt = session.scene.worldTransform(o) ?: continue
-            val dx = wt.first.x - camPos[0]
-            val dy = wt.first.y - camPos[1]
-            val dz = wt.first.z - camPos[2]
-            val d2 = dx * dx + dy * dy + dz * dz
-            if (d2 > maxDistSq) continue
-            seen += o.localId
-            val hash = ps.hashCode()
-            val pair = emitters[o.localId]
-            val emitter =
-                if (pair != null &&
-                    pair.first == hash
+        val effectiveFilter =
+            resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, ownLocalId)
+        val result = particleStepCoordinator.step(
+            dt = dt,
+            scene = session.scene,
+            camX = camPos[0],
+            camY = camPos[1],
+            camZ = camPos[2],
+            drawDistanceMeters = drawDistanceMeters,
+            filter = effectiveFilter,
+            isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
+            maxParticles = budget.maxParticles,
+            particleStepDivisor = budget.particleStepDivisor,
+            frustumCuller = frustumCuller,
+            assetBlacklist = assetBlacklist,
+            ownLocalId = ownLocalId,
+            selfUuid = session.selfId,
+            isJellyDolled = avatarTracker::isJellyDolled,
+            attachmentWorldTransform = { ownerAvatar, avPos, avRot, attachRoot, o ->
+                avatarTracker.attachmentWorldTransform(
+                    ownerAvatar,
+                    avPos,
+                    avRot,
+                    attachRoot,
+                    o,
+                    session.scene,
+                    isRigged = drawn[o.localId]?.isRiggedAttachment == true,
+                )?.let { it.first to it.second }
+            },
+            outGroups = particleBatches,
+            onSpritesEmitted = { textureId, d2 ->
+                if (textureId != FaceAppearance.NULL_ID &&
+                    textureId != FaceAppearance.BLANK_ID &&
+                    textures?.peekResident(textureId) == null
                 ) {
-                    pair.second
-                } else {
-                    ParticleEmitter(ps).also { emitters[o.localId] = hash to it }
+                    textures?.enqueuePriority(
+                        textureId,
+                        PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                        d2,
+                        targetMaxDimension = 256,
+                        highPriority = false,
+                    )
                 }
-            if (divisor <= 1 || d2 <= 256f || (particleStepCounter + o.localId) % divisor == 0L) {
-                val effectiveDt = if (divisor > 1 && d2 > 256f) dt * divisor else dt
-                emitter.step(effectiveDt, wt.first, wt.second)
-            }
-            if (totalParticles >= budget.maxParticles) continue
-            val sprites = emitter.sprites()
-            if (sprites.isEmpty()) continue
-            val remaining = budget.maxParticles - totalParticles
-            val batch =
-                particleBatches.getOrPut(
-                    ps.textureId to ps.emissive,
-                ) { ArrayList(minOf(sprites.size, remaining)) }
-            if (sprites.size <= remaining) {
-                batch.addAll(sprites)
-                totalParticles += sprites.size
-            } else {
-                for (i in 0 until remaining) batch.add(sprites[i])
-                totalParticles += remaining
-            }
-            if (ps.textureId != FaceAppearance.NULL_ID &&
-                ps.textureId != FaceAppearance.BLANK_ID &&
-                textures?.peekResident(ps.textureId) == null
-            ) {
-                textures?.enqueuePriority(
-                    ps.textureId,
-                    PriorityTextureLoadQueue.TIER_WORLD_NEAR,
-                    d2,
-                    targetMaxDimension = 256,
-                    highPriority = false,
-                )
-            }
+            },
+        )
+        if (particleBatches.isNotEmpty()) {
+            sharedPool.pumpAsyncStreams(textureFetcher, prepareTopDownSlab = false)
+            textures?.drainPriorityQueueAndCollectUploaded(maxItems = 4)
         }
-        sharedPool.pumpAsyncStreams(textureFetcher, prepareTopDownSlab = false)
-        textures?.drainPriorityQueueAndCollectUploaded(maxItems = 4)
-        emitters.keys.retainAll(seen)
-        stats = stats.copy(particles = totalParticles)
+        stats = stats.copy(particles = result.totalSprites)
     }
 
     private fun renderFrame() {
@@ -3702,6 +3679,7 @@ class GlesWorldRenderer(
             shaders?.destroy()
             shaders = null
         }
+        particleStepCoordinator.clear()
         avatarTracker.clear()
         GlesGeometryBuilder.releaseScratchBuffers()
         glContext.destroy()
