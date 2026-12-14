@@ -492,6 +492,7 @@
     <string name="shell_login_crt_off">CRT:إيقاف</string>
     <string name="shell_login_world_seed">العالم · البذرة %1$d</string>
     <string name="shell_login_delete_grid_cd">حذف %1$s</string>
+    <string name="shell_login_remove_account_cd">إزالة الحساب المحفوظ %1$s</string>
     <string name="shell_login_world_display_name">اسم العرض</string>
     <string name="shell_login_world_offline_planet_desc">كوكبك الخاص دون اتصال، تم إنشاؤه من البذرة %1$d. تجوّل حوله بالكامل — عبر كلا القطبين. لا يلزم حساب.</string>
     <string name="shell_login_world_enter">دخول عالمي</string>
@@ -617,6 +618,17 @@
     <string name="qr_scan_confirm_apply">تعبئة التفاصيل</string>
     <string name="qr_places_share_current_cd">إظهار رمز QR للموقع الحالي</string>
     <string name="qr_places_share_item_cd">إظهار رمز QR لـ %1$s</string>
+    <string name="more_destinations_label">الوجهات</string>
+    <string name="more_destinations_subtitle">دليل الوجهات المختارة للشبكة</string>
+    <string name="dest_guide_empty_title">لا يوجد دليل وجهات</string>
+    <string name="dest_guide_empty_body">لا تنشر %1$s رابطًا لدليل الوجهات. استخدم البحث في الشبكة أو الانتقال لاستكشاف المناطق.</string>
+    <string name="dest_guide_open_grid_search">البحث في الشبكة</string>
+    <string name="dest_guide_open_teleport">انتقال</string>
+    <string name="shell_root_teleport_open_map">فتح على الخريطة</string>
+    <string name="shell_root_teleport_save_recent">حفظ في الأخيرة</string>
+    <string name="shell_root_teleport_saved_recent">تم الحفظ</string>
+    <string name="shell_root_teleport_blocked_disconnected">الانتقال غير متاح أثناء قطع الاتصال أو إعادة الاتصال.</string>
+    <string name="shell_root_teleport_blocked_rlva">الانتقال محظور بسبب قيود RLVa النشطة على الموقع.</string>
     <string name="more_help_grid_status_label">المساعدة وحالة الشبكة</string>
     <string name="more_help_grid_status_subtitle">حالة الشبكة المباشرة وروابط الدعم ومعلومات النظام</string>
     <string name="shell_help_live_grid_status_title">حالة الشبكة المباشرة</string>

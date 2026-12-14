@@ -468,6 +468,7 @@
     <string name="shell_login_crt_off">CRT:OFF</string>
     <string name="shell_login_world_seed">Mondo · seme %1$d</string>
     <string name="shell_login_delete_grid_cd">Elimina %1$s</string>
+    <string name="shell_login_remove_account_cd">Rimuovi account salvato %1$s</string>
     <string name="shell_login_world_display_name">Nome visualizzato</string>
     <string name="shell_login_world_offline_planet_desc">Il tuo pianeta offline personale, generato dal seme %1$d. Cammina tutto intorno — passando per entrambi i poli. Nessun account richiesto.</string>
     <string name="shell_login_world_enter">Entra nel mio mondo</string>
@@ -592,6 +593,17 @@
     <string name="qr_scan_confirm_apply">Compila dettagli</string>
     <string name="qr_places_share_current_cd">Mostra codice QR per la posizione attuale</string>
     <string name="qr_places_share_item_cd">Mostra codice QR per %1$s</string>
+    <string name="more_destinations_label">Destinazioni</string>
+    <string name="more_destinations_subtitle">Guida alle destinazioni della grid</string>
+    <string name="dest_guide_empty_title">Nessuna guida destinazioni</string>
+    <string name="dest_guide_empty_body">%1$s non pubblica un URL per la guida destinazioni. Usa Ricerca grid o Teletrasporto per esplorare le regioni.</string>
+    <string name="dest_guide_open_grid_search">Ricerca grid</string>
+    <string name="dest_guide_open_teleport">Teletrasporto</string>
+    <string name="shell_root_teleport_open_map">Apri sulla mappa</string>
+    <string name="shell_root_teleport_save_recent">Salva nei recenti</string>
+    <string name="shell_root_teleport_saved_recent">Salvato</string>
+    <string name="shell_root_teleport_blocked_disconnected">Teletrasporto non disponibile mentre sei disconnesso o in riconnessione.</string>
+    <string name="shell_root_teleport_blocked_rlva">Teletrasporto bloccato dalle restrizioni di posizione RLVa attive.</string>
     <string name="more_help_grid_status_label">Guida e stato griglia</string>
     <string name="more_help_grid_status_subtitle">Stato griglia in tempo reale, link di supporto e info di sistema</string>
     <string name="shell_help_live_grid_status_title">Stato griglia in tempo reale</string>

@@ -618,7 +618,7 @@ internal fun InfoLinkRow(
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun SlurlWebView(
+internal fun SlurlWebView(
     url: String,
     reloadKey: String,
     onSlurlSelected: (SlurlDestination) -> Unit,

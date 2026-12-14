@@ -468,6 +468,7 @@
     <string name="shell_login_crt_off">CRT:NÃO</string>
     <string name="shell_login_world_seed">Mundo · semente %1$d</string>
     <string name="shell_login_delete_grid_cd">Excluir %1$s</string>
+    <string name="shell_login_remove_account_cd">Remover conta salva %1$s</string>
     <string name="shell_login_world_display_name">Nome de exibição</string>
     <string name="shell_login_world_offline_planet_desc">Seu próprio planeta offline, gerado a partir da semente %1$d. Dê a volta completa nele — passando pelos dois polos. Não precisa de conta.</string>
     <string name="shell_login_world_enter">Entrar no Meu Mundo</string>
@@ -590,6 +591,17 @@
     <string name="qr_scan_confirm_apply">Preencher detalhes</string>
     <string name="qr_places_share_current_cd">Mostrar código QR do local atual</string>
     <string name="qr_places_share_item_cd">Mostrar código QR para %1$s</string>
+    <string name="more_destinations_label">Destinos</string>
+    <string name="more_destinations_subtitle">Guia selecionado de destinos do grid</string>
+    <string name="dest_guide_empty_title">Sem guia de destinos</string>
+    <string name="dest_guide_empty_body">%1$s não publica um URL de guia de destinos. Use Busca no grid ou Teletransporte para explorar regiões.</string>
+    <string name="dest_guide_open_grid_search">Busca no grid</string>
+    <string name="dest_guide_open_teleport">Teletransporte</string>
+    <string name="shell_root_teleport_open_map">Abrir no mapa</string>
+    <string name="shell_root_teleport_save_recent">Salvar nos recentes</string>
+    <string name="shell_root_teleport_saved_recent">Salvo</string>
+    <string name="shell_root_teleport_blocked_disconnected">Teletransporte indisponível enquanto desconectado ou reconectando.</string>
+    <string name="shell_root_teleport_blocked_rlva">Teletransporte bloqueado pelas restrições ativas de localização do RLVa.</string>
     <string name="more_help_grid_status_label">Ajuda e status do grid</string>
     <string name="more_help_grid_status_subtitle">Status ao vivo, links de suporte e informações do sistema</string>
     <string name="shell_help_live_grid_status_title">Status do grid ao vivo</string>
