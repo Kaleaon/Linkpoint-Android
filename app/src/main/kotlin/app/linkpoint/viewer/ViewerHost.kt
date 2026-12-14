@@ -91,6 +91,7 @@ import app.linkpoint.core.scene.PosePreset
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
@@ -1404,6 +1405,7 @@ class ViewerHost(
 
     /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops. */
     val cinematicLook = MutableStateFlow(prefs.loadCinematicLook())
+    val savedLookPresets = MutableStateFlow(prefs.loadSavedLookPresets())
 
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
     val avatarPoseState = MutableStateFlow(AvatarPoseState.INACTIVE)
@@ -3509,13 +3511,35 @@ class ViewerHost(
     }
 
     fun updateCinematicLook(next: CinematicLookSettings) {
-        cinematicLook.value = next
-        prefs.saveCinematicLook(next)
+        val sanitized = next.sanitized()
+        cinematicLook.value = sanitized
+        prefs.saveCinematicLook(sanitized)
     }
 
     fun resetCinematicLook() {
         cinematicLook.value = CinematicLookSettings.DEFAULT
         prefs.saveCinematicLook(CinematicLookSettings.DEFAULT)
+    }
+
+    fun saveCurrentLookPreset(name: String) {
+        val updated = upsertSavedLookPreset(
+            existing = savedLookPresets.value,
+            name = name,
+            settings = cinematicLook.value,
+        ) ?: return
+        savedLookPresets.value = updated
+        prefs.saveSavedLookPresets(updated)
+    }
+
+    fun applySavedLookPreset(preset: SavedLookPreset) {
+        updateCinematicLook(preset.settings.sanitized())
+    }
+
+    fun deleteSavedLookPreset(id: String) {
+        val updated = removeSavedLookPreset(savedLookPresets.value, id)
+        if (updated == savedLookPresets.value) return
+        savedLookPresets.value = updated
+        prefs.saveSavedLookPresets(updated)
     }
 
     // ---- Lovense Local Bridge (Opt-In, strictly OFF by default) ----
@@ -5302,3 +5326,25 @@ internal suspend fun awaitReconnectAttempt(
     onTimeoutCleanup()
     return ReconnectAttemptResult.RETRY
 }
+
+internal fun upsertSavedLookPreset(
+    existing: List<SavedLookPreset>,
+    name: String,
+    settings: CinematicLookSettings,
+    idFactory: () -> String = { UUID.randomUUID().toString().take(8) },
+): List<SavedLookPreset>? {
+    val clean = name.trim().take(SavedLookPreset.MAX_NAME_LENGTH)
+    if (clean.isEmpty()) return null
+    val newPreset = SavedLookPreset(
+        id = idFactory(),
+        name = clean,
+        settings = settings.sanitized(),
+    ).sanitized()
+    return (existing.filterNot { it.name.equals(clean, ignoreCase = true) } + newPreset)
+        .takeLast(SavedLookPreset.MAX_SAVED_LOOK_PRESETS)
+}
+
+internal fun removeSavedLookPreset(
+    existing: List<SavedLookPreset>,
+    id: String,
+): List<SavedLookPreset> = existing.filterNot { it.id == id }
