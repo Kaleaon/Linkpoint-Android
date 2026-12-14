@@ -825,8 +825,8 @@ data class InventoryState(
             }
 
             18 -> {
-                val wt = WearableType.fromCode(resolved.flags and 0xFF)
-                if (wt?.isBodyPart == true) 13 else 5
+                val code = resolved.flags and 0xFF
+                if (code in 1..16 && WearableType.fromCode(code)?.isBodyPart == true) 13 else 5
             }
 
             19 -> {
@@ -865,7 +865,7 @@ data class InventoryState(
 
             24 -> if (resolved.invType == 18) {
                 val code = resolved.flags and 0xFF
-                if (code in 0..16) WearableType.fromCode(code) else null
+                if (code in 1..16) WearableType.fromCode(code) else null
             } else {
                 null
             }

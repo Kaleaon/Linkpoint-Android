@@ -9956,12 +9956,12 @@ class ViewerSession(
 
     /** True when [item] (or its link target) occupies a mandatory base body-part slot (`SHAPE`, `SKIN`, `HAIR`, `EYES`). */
     fun isBodyPartItem(item: InventoryItem, state: InventoryState = _inventory.value): Boolean {
-        val eff = state.effectiveAssetType(item)
-        if (eff == 13 || state.resolveWearableType(item)?.isBodyPart == true) return true
         val targetId = state.linkTargetId(item)
-        return allWornWearables().any {
-            (it.itemId == item.id || it.itemId == targetId) && it.wearableType.isBodyPart
+        allWornWearables().firstOrNull { it.itemId == item.id || it.itemId == targetId }?.let { worn ->
+            return worn.wearableType.isBodyPart
         }
+        val eff = state.effectiveAssetType(item)
+        return eff == 13 || state.resolveWearableType(item)?.isBodyPart == true
     }
 
     /** Request the simulator's authoritative worn wearables list (`AgentWearablesRequest`, Low 381). */
@@ -14499,6 +14499,8 @@ class ViewerSession(
                 }
 
                 item.assetType == 6 || item.assetType == 49 -> attachments += item
+
+                rawItem.assetType == AT_LINK && rawItem.invType == 18 -> unresolvedWearables++
             }
         }
         if (unsyncedWearablesSkipped && notifyUnsyncedWearables) {
