@@ -34,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -98,15 +99,6 @@ class AppearanceBakeCoordinatorTest {
         raw = emptyMap(),
     )
 
-    private suspend fun <T> eventually(timeoutMs: Long = 4_000, check: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(15)
-        }
-        throw AssertionError("Timed out waiting for condition")
-    }
-
     /**
      * Answers a single UDP wearable persistence sequence (`CreateInventoryItem` when [createdItemId]
      * is non-null, `AssetUploadRequest` inline or outbound Xfer, and `UpdateInventoryItem`) on [sim]
@@ -120,8 +112,8 @@ class AppearanceBakeCoordinatorTest {
         createdItemId: UUID? = null,
     ): Job = scope.launch {
         if (createdItemId != null) {
-            val createPkt = eventually { sim.packets.firstOrNull { it.first == Msg.CreateInventoryItem } }
-            val created = parseCreateInventoryItem(createPkt.second)
+            val createBody = sim.awaitPacket(Msg.CreateInventoryItem, timeoutMs = 4_000)
+            val created = parseCreateInventoryItem(createBody)
             sim.inject(
                 encodeUpdateCreateInventoryItem(
                     agentId = sim.agent,
@@ -145,8 +137,8 @@ class AppearanceBakeCoordinatorTest {
                 ),
             )
         }
-        val uploadReq = eventually { sim.packets.firstOrNull { it.first == Msg.AssetUploadRequest } }
-        val r = WireReader(uploadReq.second)
+        val uploadReq = sim.awaitPacket(Msg.AssetUploadRequest, timeoutMs = 4_000)
+        val r = WireReader(uploadReq)
         val txId = r.uuid()
         val assetType = r.u8()
         r.bool() // tempfile
@@ -167,9 +159,10 @@ class AppearanceBakeCoordinatorTest {
 
             var seenChunks = 0
             while (true) {
-                val pkt = eventually {
-                    sim.packets.filter { it.first == Msg.SendXferPacket }.getOrNull(seenChunks)
-                }
+                val pkt =
+                    sim.awaitState(timeoutMs = 4_000) {
+                        sim.packets.filter { it.first == Msg.SendXferPacket }.getOrNull(seenChunks)
+                    }
                 seenChunks++
                 val pr = WireReader(pkt.second)
                 val id = pr.u64()
@@ -185,8 +178,8 @@ class AppearanceBakeCoordinatorTest {
             .bool(true)
             .toByteArray()
         sim.inject(Outgoing(Msg.AssetUploadComplete, complete, true))
-        val updatePkt = eventually { sim.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
-        val upd = parseUpdateInventoryItem(updatePkt.second)
+        val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem, timeoutMs = 4_000)
+        val upd = parseUpdateInventoryItem(updateBody)
         sim.inject(
             encodeUpdateCreateInventoryItem(
                 agentId = sim.agent,
@@ -234,7 +227,7 @@ class AppearanceBakeCoordinatorTest {
                 true,
             ),
         )
-        eventually { session.wornWearables.value[WearableType.SHAPE] }
+        val _ = session.wornWearables.awaitStateValue(timeoutMs = 4_000) { it[WearableType.SHAPE] }
     }
 
     /** Minimal valid TextureEntry binary payload setting the default texture to [textureId]. */
@@ -360,11 +353,10 @@ class AppearanceBakeCoordinatorTest {
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim))
-                val config = eventually {
-                    session.appearanceBakeCoordinator.regionConfig.value.takeIf {
+                val config =
+                    session.appearanceBakeCoordinator.regionConfig.awaitState(timeoutMs = 4_000) {
                         it.updateAvatarAppearanceUrl != null && it.centralBakeVersion != null
                     }
-                }
                 assertEquals("http://sim.test/caps/update-appearance", config.updateAvatarAppearanceUrl)
                 assertEquals(1, config.centralBakeVersion)
                 assertEquals("https://appearance.agni.lindenlab.com/", config.appearanceServiceUrl)
@@ -418,7 +410,7 @@ class AppearanceBakeCoordinatorTest {
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 1))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitStateValue(timeoutMs = 4_000) { it["FetchInventoryDescendents2"] }
                 assertEquals(1, session.inventory.value.folders[cofId]?.version)
 
                 session.fetchInventoryFolder(cofId)
@@ -481,6 +473,7 @@ class AppearanceBakeCoordinatorTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val cofVersionCounter = AtomicInteger(10)
             val events = CopyOnWriteArrayList<String>()
+            val eventSignal = TestSignal()
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
 
@@ -581,6 +574,7 @@ class AppearanceBakeCoordinatorTest {
                         val nextVer = cofVersionCounter.incrementAndGet()
                         val newLinkId = UUID.randomUUID().toString()
                         events += "AIS_POST:$nextVer"
+                        eventSignal.signal()
                         HttpResponse(
                             200,
                             """{"_embedded":{"links":[{"item_id":"$newLinkId"}]},"_categories_versions":{"$cofId":$nextVer}}""".toByteArray(),
@@ -591,6 +585,7 @@ class AppearanceBakeCoordinatorTest {
                         delay(40)
                         val nextVer = cofVersionCounter.incrementAndGet()
                         events += "AIS_DELETE:$nextVer"
+                        eventSignal.signal()
                         HttpResponse(200, """{"_categories_versions":{"$cofId":$nextVer}}""".toByteArray())
                     }
 
@@ -598,6 +593,7 @@ class AppearanceBakeCoordinatorTest {
                         val parsed = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap()!!
                         val ver = (parsed["cof_version"] as Number).toInt()
                         events += "BAKE:$ver"
+                        eventSignal.signal()
                         HttpResponse(200, Llsd.toXml(mapOf("success" to true, "cof_version" to ver)).toByteArray())
                     }
 
@@ -607,7 +603,8 @@ class AppearanceBakeCoordinatorTest {
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 30L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 10))
-                eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                val _ = session.appearanceBakeCoordinator.regionConfig.awaitState(timeoutMs = 4_000) { it.isSsaEnabled }
+                val _ = session.capabilities.awaitStateValue(timeoutMs = 4_000) { it["FetchInventoryDescendents2"] }
                 session.fetchInventoryFolder(cofId)
                 session.fetchInventoryFolder(receivedFolderId)
                 syncInitialWearables(sim, session)
@@ -615,25 +612,25 @@ class AppearanceBakeCoordinatorTest {
                 // 1. wearItem
                 val shirt = InventoryItem(shirtItemId, clothingFolderId, "SSA Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
                 assertTrue(session.wearItem(shirt))
-                eventually { events.firstOrNull { it == "BAKE:11" } }
+                val _ = eventSignal.awaitValue(timeoutMs = 4_000) { events.firstOrNull { it == "BAKE:11" } }
                 assertEquals(listOf("AIS_POST:11", "BAKE:11"), events.toList())
                 events.clear()
 
                 // 2. takeOffWearable
                 assertTrue(session.takeOffWearable(WearableType.SHIRT))
-                eventually { events.firstOrNull { it == "BAKE:12" } }
+                val _ = eventSignal.awaitValue(timeoutMs = 4_000) { events.firstOrNull { it == "BAKE:12" } }
                 assertEquals(listOf("AIS_DELETE:12", "BAKE:12"), events.toList())
                 events.clear()
 
                 // 3. takeOffWearableItem (COF-only link path for socks)
                 assertTrue(session.takeOffWearableItem(cofSocksLinkId))
-                eventually { events.firstOrNull { it == "BAKE:13" } }
+                val _ = eventSignal.awaitValue(timeoutMs = 4_000) { events.firstOrNull { it == "BAKE:13" } }
                 assertEquals(listOf("AIS_DELETE:13", "BAKE:13"), events.toList())
                 events.clear()
 
                 // 4. wearOutfitFolder
                 assertTrue(session.wearOutfitFolder(outfitFolderId, replace = true))
-                eventually { events.firstOrNull { it.startsWith("BAKE:") } }
+                val _ = eventSignal.awaitValue(timeoutMs = 4_000) { events.firstOrNull { it.startsWith("BAKE:") } }
                 val outfitBakeIdx = events.indexOfLast { it.startsWith("BAKE:") }
                 val lastAisIdx = events.indexOfLast { it.startsWith("AIS_") }
                 assertTrue("All AIS COF mutations must complete before BAKE: $events", lastAisIdx in 0 until outfitBakeIdx)
@@ -642,7 +639,7 @@ class AppearanceBakeCoordinatorTest {
 
                 // 5. wearFolderOutfitItems
                 assertEquals(1, session.wearFolderOutfitItems(receivedFolderId))
-                eventually { events.firstOrNull { it.startsWith("BAKE:") } }
+                val _ = eventSignal.awaitValue(timeoutMs = 4_000) { events.firstOrNull { it.startsWith("BAKE:") } }
                 val expectedVer = cofVersionCounter.get()
                 assertEquals(listOf("AIS_POST:$expectedVer", "BAKE:$expectedVer"), events.toList())
             } finally {
@@ -658,6 +655,7 @@ class AppearanceBakeCoordinatorTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val cofVersionCounter = AtomicInteger(20)
             val bakeVersions = CopyOnWriteArrayList<Int>()
+            val bakeSignal = TestSignal()
             val aisCalls = AtomicInteger(0)
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
@@ -722,6 +720,7 @@ class AppearanceBakeCoordinatorTest {
                         val parsed = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap()!!
                         val ver = (parsed["cof_version"] as Number).toInt()
                         bakeVersions += ver
+                        bakeSignal.signal()
                         HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
                     }
 
@@ -733,7 +732,7 @@ class AppearanceBakeCoordinatorTest {
             }
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 20))
-                eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                val _ = session.appearanceBakeCoordinator.regionConfig.awaitState(timeoutMs = 4_000) { it.isSsaEnabled }
                 syncInitialWearables(sim, session)
 
                 val shirt = InventoryItem(shirtItemId, clothingFolderId, "Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
@@ -744,7 +743,7 @@ class AppearanceBakeCoordinatorTest {
                 session.wearItem(pants)
                 session.wearItem(jacket)
 
-                eventually { bakeVersions.firstOrNull() }
+                val _ = bakeSignal.awaitValue(timeoutMs = 4_000) { bakeVersions.firstOrNull() }
                 delay(200)
                 assertEquals(3, aisCalls.get())
                 assertEquals(listOf(23), bakeVersions.toList())
@@ -761,6 +760,7 @@ class AppearanceBakeCoordinatorTest {
         val currentVersion = AtomicInteger(5)
         val refreshCount = AtomicInteger(0)
         val postedVersions = CopyOnWriteArrayList<Int>()
+        val postSignal = TestSignal()
         val attemptCounter = AtomicInteger(0)
 
         val http = object : Http {
@@ -777,6 +777,7 @@ class AppearanceBakeCoordinatorTest {
                 val parsed = Llsd.parseXml(body).asLlsdMap()!!
                 val ver = (parsed["cof_version"] as Number).toInt()
                 postedVersions += ver
+                postSignal.signal()
                 return when (attemptCounter.incrementAndGet()) {
                     1 -> HttpResponse(503, ByteArray(0))
 
@@ -809,7 +810,7 @@ class AppearanceBakeCoordinatorTest {
         try {
             coordinator.configureRegion("http://sim.test/caps/update-appearance", centralBakeVersion = 1)
             coordinator.requestSync(isRebake = false, immediate = true)
-            eventually { postedVersions.takeIf { it.size == 3 } }
+            postSignal.awaitCondition(timeoutMs = 4_000) { postedVersions.size == 3 }
             assertEquals(listOf(5, 6, 8), postedVersions.toList())
             assertEquals(2, refreshCount.get())
         } finally {
@@ -822,6 +823,7 @@ class AppearanceBakeCoordinatorTest {
     fun persistent5xxStopsAtBoundedMaxRetriesAndRegionSwitchCancelsInFlightRetry() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val region1Posts = AtomicInteger(0)
+        val region1Signal = TestSignal()
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
@@ -835,6 +837,7 @@ class AppearanceBakeCoordinatorTest {
             ): HttpResponse {
                 if (url == "http://region1.test/caps/update-appearance") {
                     region1Posts.incrementAndGet()
+                    region1Signal.signal()
                 }
                 return HttpResponse(503, ByteArray(0))
             }
@@ -853,7 +856,7 @@ class AppearanceBakeCoordinatorTest {
         )
         bounded.configureRegion("http://region1.test/caps/update-appearance", centralBakeVersion = 1)
         bounded.requestSync(isRebake = false, immediate = true)
-        eventually { region1Posts.get().takeIf { it == 3 } }
+        region1Signal.awaitCondition(timeoutMs = 4_000) { region1Posts.get() == 3 }
         delay(80)
         assertEquals("Should stop after 1 initial + 2 retries", 3, region1Posts.get())
 
@@ -873,7 +876,7 @@ class AppearanceBakeCoordinatorTest {
         try {
             slowRetry.configureRegion("http://region1.test/caps/update-appearance", centralBakeVersion = 1)
             slowRetry.requestSync(isRebake = false, immediate = true)
-            eventually { region1Posts.get().takeIf { it == 1 } }
+            region1Signal.awaitCondition(timeoutMs = 4_000) { region1Posts.get() == 1 }
 
             // Switch regions while retry backoff is sleeping
             slowRetry.onRegionChanging()
@@ -914,12 +917,12 @@ class AppearanceBakeCoordinatorTest {
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitStateValue(timeoutMs = 4_000) { it["FetchInventoryDescendents2"] }
                 assertFalse(session.appearanceBakeCoordinator.isSsaEnabled)
 
                 sim.received.clear()
                 session.rebakeAvatarTextures()
-                eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
+                val _ = sim.awaitState(timeoutMs = 4_000) { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
                 assertTrue(sim.received.contains(Msg.AgentWearablesRequest))
                 assertTrue(sim.received.contains(Msg.AgentSetAppearance))
             } finally {
@@ -964,12 +967,12 @@ class AppearanceBakeCoordinatorTest {
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["UpdateAvatarAppearance"] }
+                val _ = session.capabilities.awaitStateValue(timeoutMs = 4_000) { it["UpdateAvatarAppearance"] }
                 assertFalse(session.appearanceBakeCoordinator.isSsaEnabled)
 
                 sim.received.clear()
                 session.syncAppearanceToGrid()
-                eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
+                val _ = sim.awaitState(timeoutMs = 4_000) { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
                 assertEquals(0, ssaPosts.get())
             } finally {
                 session.logout()
@@ -981,6 +984,7 @@ class AppearanceBakeCoordinatorTest {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val ssaVersions = CopyOnWriteArrayList<Int>()
+            val ssaSignal = TestSignal()
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
@@ -1005,6 +1009,7 @@ class AppearanceBakeCoordinatorTest {
                     "http://sim.test/caps/update-appearance" -> {
                         val parsed = Llsd.parseXml(body).asLlsdMap()!!
                         ssaVersions += (parsed["cof_version"] as Number).toInt()
+                        ssaSignal.signal()
                         HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
                     }
 
@@ -1014,11 +1019,11 @@ class AppearanceBakeCoordinatorTest {
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 9))
-                eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                val _ = session.appearanceBakeCoordinator.regionConfig.awaitState(timeoutMs = 4_000) { it.isSsaEnabled }
 
                 sim.received.clear()
                 session.rebakeAvatarTextures()
-                eventually { ssaVersions.firstOrNull() }
+                val _ = ssaSignal.awaitValue(timeoutMs = 4_000) { ssaVersions.firstOrNull() }
                 assertEquals(listOf(9), ssaVersions.toList())
                 assertFalse(sim.received.contains(Msg.AgentSetAppearance))
             } finally {
@@ -1034,6 +1039,7 @@ class AppearanceBakeCoordinatorTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val invFetches = AtomicInteger(0)
             val ssaVersions = CopyOnWriteArrayList<Int>()
+            val ssaSignal = TestSignal()
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
@@ -1079,6 +1085,7 @@ class AppearanceBakeCoordinatorTest {
                     "http://sim.test/caps/update-appearance" -> {
                         val parsed = Llsd.parseXml(body).asLlsdMap()!!
                         ssaVersions += (parsed["cof_version"] as Number).toInt()
+                        ssaSignal.signal()
                         HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
                     }
 
@@ -1088,12 +1095,12 @@ class AppearanceBakeCoordinatorTest {
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 14))
-                eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                val _ = session.appearanceBakeCoordinator.regionConfig.awaitState(timeoutMs = 4_000) { it.isSsaEnabled }
                 syncInitialWearables(sim, session)
 
                 val shirt = InventoryItem(shirtItemId, clothingFolderId, "UDP Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
                 assertTrue(session.wearItem(shirt))
-                eventually { ssaVersions.firstOrNull() }
+                val _ = ssaSignal.awaitValue(timeoutMs = 4_000) { ssaVersions.firstOrNull() }
                 assertTrue("COF should be refreshed via FetchInventoryDescendents2 after UDP link fallback", invFetches.get() >= 1)
                 assertEquals(listOf(15), ssaVersions.toList())
             } finally {
@@ -1142,7 +1149,7 @@ class AppearanceBakeCoordinatorTest {
 
                 // 1. Apply cofVersion = 5
                 sim.inject(buildAvatarAppearancePacket(myId, texNew, cofVersion = 5))
-                eventually { session.scene.avatarAppearance(myId)?.takeIf { it.cofVersion == 5 } }
+                val _ = session.scene.awaitSceneValue(timeoutMs = 4_000) { it.avatarAppearance(myId)?.takeIf { app -> app.cofVersion == 5 } }
                 val rev5 = session.scene.avatarAppearance(myId)!!.revision
                 assertEquals(texNew, session.scene.avatarAppearance(myId)!!.textures?.default?.textureId)
 
@@ -1155,20 +1162,20 @@ class AppearanceBakeCoordinatorTest {
 
                 // 3. Equal cofVersion = 5 must still be accepted
                 sim.inject(buildAvatarAppearancePacket(myId, texEqual, cofVersion = 5))
-                eventually { session.scene.avatarAppearance(myId)?.takeIf { it.textures?.default?.textureId == texEqual } }
+                val _ = session.scene.awaitSceneValue(timeoutMs = 4_000) { it.avatarAppearance(myId)?.takeIf { app -> app.textures?.default?.textureId == texEqual } }
 
                 // 4. Non-self avatar with lower cofVersion is not blocked by self watermark
                 sim.inject(buildAvatarAppearancePacket(otherAvatar, texNew, cofVersion = 4))
-                eventually { session.scene.avatarAppearance(otherAvatar)?.takeIf { it.cofVersion == 4 } }
+                val _ = session.scene.awaitSceneValue(timeoutMs = 4_000) { it.avatarAppearance(otherAvatar)?.takeIf { app -> app.cofVersion == 4 } }
                 sim.inject(buildAvatarAppearancePacket(otherAvatar, texOld, cofVersion = 2))
-                eventually { session.scene.avatarAppearance(otherAvatar)?.takeIf { it.cofVersion == 2 } }
+                val _ = session.scene.awaitSceneValue(timeoutMs = 4_000) { it.avatarAppearance(otherAvatar)?.takeIf { app -> app.cofVersion == 2 } }
 
                 // 5. Disconnect resets selfId cofVersion watermark so a new session accepts cofVersion = 1
                 session.logout()
-                eventually { session.state.value.takeIf { it == app.linkpoint.core.model.ConnectionState.DISCONNECTED } }
+                val _ = session.state.awaitState(timeoutMs = 4_000) { it == app.linkpoint.core.model.ConnectionState.DISCONNECTED }
                 session.connect(buildLogin(sim))
                 sim.inject(buildAvatarAppearancePacket(myId, texOld, cofVersion = 1))
-                val freshState = eventually { session.scene.avatarAppearance(myId)?.takeIf { it.cofVersion == 1 } }
+                val freshState = session.scene.awaitSceneValue(timeoutMs = 4_000) { it.avatarAppearance(myId)?.takeIf { app -> app.cofVersion == 1 } }
                 assertNotNull(freshState)
                 assertEquals(texOld, freshState.textures?.default?.textureId)
             } finally {
@@ -1184,6 +1191,7 @@ class AppearanceBakeCoordinatorTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val cofVersionCounter = AtomicInteger(30)
             val bakePosts = CopyOnWriteArrayList<Int>()
+            val bakePostsSignal = TestSignal()
             val bodyPartsFolderId = UUID.fromString("00000000-0000-4000-8000-000000000013")
             val rlvRootId = UUID.fromString("00000000-0000-4000-8000-000000000199")
             val rlvSubFolderId = UUID.fromString("00000000-0000-4000-8000-000000000200")
@@ -1331,6 +1339,7 @@ class AppearanceBakeCoordinatorTest {
                         val parsed = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap()!!
                         val ver = (parsed["cof_version"] as Number).toInt()
                         bakePosts += ver
+                        bakePostsSignal.signal()
                         HttpResponse(200, Llsd.toXml(mapOf("success" to true, "cof_version" to ver)).toByteArray())
                     }
 
@@ -1354,7 +1363,7 @@ class AppearanceBakeCoordinatorTest {
             )
             try {
                 session.connect(login)
-                eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                val _ = session.appearanceBakeCoordinator.regionConfig.awaitState(timeoutMs = 4_000) { it.isSsaEnabled }
                 syncInitialWearables(sim, session)
                 session.fetchInventoryFolder(cofId)
                 session.setRlvaEnabled(true)
@@ -1373,7 +1382,7 @@ class AppearanceBakeCoordinatorTest {
                 )
                 shapeUploadResponder.join()
                 assertTrue("saveWornShapeAs must succeed: $shapeResult", shapeResult is ShapeSaveResult.Success)
-                eventually { bakePosts.takeIf { it.isNotEmpty() } }
+                bakePostsSignal.awaitCondition(timeoutMs = 4_000) { bakePosts.isNotEmpty() }
                 delay(80)
                 assertEquals("saveWornShapeAs must emit exactly 1 SSA bake", 1, bakePosts.size)
 
@@ -1405,7 +1414,7 @@ class AppearanceBakeCoordinatorTest {
                 // 3. detachInventoryItem -> 1 bake
                 bakePosts.clear()
                 assertTrue(session.detachInventoryItem(attachItemId))
-                eventually { bakePosts.takeIf { it.isNotEmpty() } }
+                bakePostsSignal.awaitCondition(timeoutMs = 4_000) { bakePosts.isNotEmpty() }
                 delay(80)
                 assertEquals("detachInventoryItemInternal must emit exactly 1 SSA bake", 1, bakePosts.size)
 
@@ -1429,7 +1438,7 @@ class AppearanceBakeCoordinatorTest {
                         true,
                     ),
                 )
-                eventually { bakePosts.takeIf { it.isNotEmpty() } }
+                bakePostsSignal.awaitCondition(timeoutMs = 4_000) { bakePosts.isNotEmpty() }
                 delay(100)
                 assertEquals("dispatchRlvaSharedAttach must emit exactly 1 SSA bake", 1, bakePosts.size)
 
@@ -1452,7 +1461,7 @@ class AppearanceBakeCoordinatorTest {
                         true,
                     ),
                 )
-                eventually { bakePosts.takeIf { it.isNotEmpty() } }
+                bakePostsSignal.awaitCondition(timeoutMs = 4_000) { bakePosts.isNotEmpty() }
                 delay(100)
                 assertEquals("dispatchRlvaSharedDetach must emit exactly 1 SSA bake", 1, bakePosts.size)
             } finally {
@@ -1585,13 +1594,13 @@ class AppearanceBakeCoordinatorTest {
             }
             try {
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["UpdateAvatarAppearance"] }
+                val _ = session.capabilities.awaitStateValue(timeoutMs = 4_000) { it["UpdateAvatarAppearance"] }
                 assertFalse(session.appearanceBakeCoordinator.isSsaEnabled)
 
                 // 1. AgentWearablesUpdate handler falls back to legacy UDP AgentSetAppearance
                 sim.received.clear()
                 syncInitialWearables(sim, session)
-                eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
+                val _ = sim.awaitState(timeoutMs = 4_000) { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
                 assertEquals(0, ssaPosts.get())
 
                 // 2. requestServerSideBake() returns false with zero SSA HTTP requests
@@ -1605,14 +1614,14 @@ class AppearanceBakeCoordinatorTest {
                 val shapeOk = session.saveAndSyncShape(VisualParams.defaultParams())
                 shapeUploadResponder.join()
                 assertTrue(shapeOk)
-                eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
+                val _ = sim.awaitState(timeoutMs = 4_000) { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
                 assertTrue(session.appearanceSyncState.value is AppearanceSyncState.Succeeded)
                 assertEquals(0, ssaPosts.get())
 
                 // 4. syncAvatarAppearance() falls back to legacy UDP AgentSetAppearance
                 sim.received.clear()
                 session.syncAvatarAppearance(VisualParams.defaultParams())
-                eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
+                val _ = sim.awaitState(timeoutMs = 4_000) { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
                 assertEquals(0, ssaPosts.get())
 
                 // 5. saveWearableAsCopy() -> syncWearableAppearanceToGrid() falls back to legacy UDP AgentSetAppearance
@@ -1632,7 +1641,7 @@ class AppearanceBakeCoordinatorTest {
                 )
                 shirtUploadResponder.join()
                 assertEquals(copyShirtItemId, saved.itemId)
-                eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
+                val _ = sim.awaitState(timeoutMs = 4_000) { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
                 assertTrue(session.appearanceSyncState.value is AppearanceSyncState.Succeeded)
                 assertEquals(0, ssaPosts.get())
             } finally {
@@ -1648,7 +1657,7 @@ class AppearanceBakeCoordinatorTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val seedCall = AtomicInteger(0)
             val bakeUrls = CopyOnWriteArrayList<String>()
-            val failFirstEq = java.util.concurrent.atomic.AtomicBoolean(false)
+            val triggerFirstEqFailure = CompletableDeferred<Unit>()
 
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
@@ -1680,17 +1689,12 @@ class AppearanceBakeCoordinatorTest {
                     }
 
                     "http://sim.test/eq-v1" -> {
-                        if (failFirstEq.get()) {
-                            HttpResponse(500, ByteArray(0))
-                        } else {
-                            delay(25)
-                            HttpResponse(499, ByteArray(0))
-                        }
+                        triggerFirstEqFailure.await()
+                        HttpResponse(500, ByteArray(0))
                     }
 
                     "http://sim.test/eq-v2" -> {
-                        delay(50)
-                        HttpResponse(499, ByteArray(0))
+                        awaitCancellation()
                     }
 
                     "http://sim.test/caps/update-appearance-v1",
@@ -1714,24 +1718,22 @@ class AppearanceBakeCoordinatorTest {
             )
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 4))
-                eventually {
-                    session.appearanceBakeCoordinator.regionConfig.value.takeIf {
+                val _ =
+                    session.appearanceBakeCoordinator.regionConfig.awaitState(timeoutMs = 4_000) {
                         it.updateAvatarAppearanceUrl == "http://sim.test/caps/update-appearance-v1"
                     }
-                }
 
                 // Allow MAX_FAILURES recovery to re-fetch fresh capabilities from the seed.
                 ViewerSession::class.java.getDeclaredField("seedCapabilityConsumed").apply {
                     isAccessible = true
                     setBoolean(session, false)
                 }
-                failFirstEq.set(true)
+                val _ = triggerFirstEqFailure.complete(Unit)
 
-                val refreshedConfig = eventually(timeoutMs = 5_000L) {
-                    session.appearanceBakeCoordinator.regionConfig.value.takeIf {
+                val refreshedConfig =
+                    session.appearanceBakeCoordinator.regionConfig.awaitState(timeoutMs = 5_000L) {
                         it.updateAvatarAppearanceUrl == "http://sim.test/caps/update-appearance-v2"
                     }
-                }
                 assertEquals("http://sim.test/caps/update-appearance-v2", refreshedConfig.updateAvatarAppearanceUrl)
                 assertEquals(1, refreshedConfig.centralBakeVersion)
                 assertTrue(session.appearanceBakeCoordinator.isSsaEnabled)
@@ -1872,6 +1874,7 @@ class AppearanceBakeCoordinatorTest {
     fun legacyEnqueueCofMutationRunsAppearanceSyncStrictlyAfterMutationCompletes() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val events = CopyOnWriteArrayList<String>()
+        val eventsSignal = TestSignal()
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
 
@@ -1894,6 +1897,7 @@ class AppearanceBakeCoordinatorTest {
             debounceMs = 20L,
             onLegacyAppearanceWithIndices = { _, _ ->
                 events += "LEGACY_APPEARANCE"
+                eventsSignal.signal()
             },
         )
         try {
@@ -1901,11 +1905,11 @@ class AppearanceBakeCoordinatorTest {
             coordinator.enqueueCofMutationAndSync(triggerSync = true) {
                 delay(120L)
                 events += "COF_MUTATION_DONE"
+                eventsSignal.signal()
             }
 
-            val deadline = System.currentTimeMillis() + 3_000L
-            while (events.size < 2 && System.currentTimeMillis() < deadline) {
-                delay(10L)
+            eventsSignal.awaitCondition(timeoutMs = 3_000L, what = "2 appearance sync events") {
+                events.size >= 2
             }
 
             assertEquals(
@@ -2002,6 +2006,7 @@ class AppearanceBakeCoordinatorTest {
                 return HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
             }
         }
+        val stateSignal = TestSignal()
         val coordinator = AppearanceBakeCoordinator(
             http = http,
             scope = scope,
@@ -2010,17 +2015,20 @@ class AppearanceBakeCoordinatorTest {
             sendLegacyAppearance = {},
             isConnected = { true },
             debounceMs = 0L,
-            onBakeState = { states += it },
+            onBakeState = {
+                states += it
+                stateSignal.signal()
+            },
         )
         try {
             coordinator.configureRegion("http://sim.test/caps/update-appearance", centralBakeVersion = 1)
             coordinator.requestSync(isRebake = false, immediate = true)
             postStarted.await()
-            eventually { states.lastOrNull()?.takeIf { it is AppearanceSyncState.Baking } }
+            val _ = stateSignal.awaitValue(what = "Baking state") { states.lastOrNull()?.takeIf { it is AppearanceSyncState.Baking } }
 
             coordinator.onRegionChanging()
             postCancelled.await()
-            eventually { states.lastOrNull()?.takeIf { it == AppearanceSyncState.Idle } }
+            val _ = stateSignal.awaitValue(what = "Idle state after region change") { states.lastOrNull()?.takeIf { it == AppearanceSyncState.Idle } }
             assertEquals(AppearanceSyncState.Idle, states.last())
 
             // Verify executeSsaBake invoked directly via requestBakeAndAwait emits Idle on region change.
@@ -2050,12 +2058,15 @@ class AppearanceBakeCoordinatorTest {
                 sendLegacyAppearance = {},
                 isConnected = { true },
                 debounceMs = 0L,
-                onBakeState = { states += it },
+                onBakeState = {
+                    states += it
+                    stateSignal.signal()
+                },
             )
             directCoordinator.configureRegion("http://sim.test/caps/update-appearance", centralBakeVersion = 1)
             val directBake = async { directCoordinator.requestBakeAndAwait(emitBakeState = true) }
             directPostStarted.await()
-            eventually { states.lastOrNull()?.takeIf { it is AppearanceSyncState.Baking } }
+            val _ = stateSignal.awaitValue(what = "direct Baking state") { states.lastOrNull()?.takeIf { it is AppearanceSyncState.Baking } }
             directCoordinator.onRegionChanging()
             allowDirectPost.complete(Unit)
             assertFalse(directBake.await())
@@ -2132,8 +2143,8 @@ class AppearanceBakeCoordinatorTest {
 
                     // Inject a non-SSA server AvatarAppearance packet with cofVersion = 0.
                     sim.inject(buildAvatarAppearancePacket(avatarId = sim.agent, textureId = serverTextureId, cofVersion = 0))
-                    val applied = eventually {
-                        session.scene.avatarAppearance(sim.agent)?.takeIf {
+                    val applied = session.scene.awaitSceneValue(what = "server cofVersion=0 appearance") { scene ->
+                        scene.avatarAppearance(sim.agent)?.takeIf {
                             it.textures?.default?.textureId == serverTextureId
                         }
                     }
@@ -2151,6 +2162,7 @@ class AppearanceBakeCoordinatorTest {
     fun requestSyncRacingWithMutationCompletionNeverDropsDeferredBake() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val bakeCount = AtomicInteger(0)
+        val bakeSignal = TestSignal()
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
 
@@ -2163,6 +2175,7 @@ class AppearanceBakeCoordinatorTest {
                 maxResponseBytes: Int,
             ): HttpResponse {
                 bakeCount.incrementAndGet()
+                bakeSignal.signal()
                 return HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
             }
         }
@@ -2207,7 +2220,7 @@ class AppearanceBakeCoordinatorTest {
                 syncJob.join()
                 finished.await()
 
-                val _ = eventually(timeoutMs = 2_000L) {
+                val _ = bakeSignal.awaitValue(timeoutMs = 2_000L, what = "deferred bake after mutation") {
                     bakeCount.get().takeIf { it > before }
                 }
             }
@@ -2221,6 +2234,7 @@ class AppearanceBakeCoordinatorTest {
     fun debouncedBakeJobRacingWithMutationCompletionNeverDropsDeferredBake() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val bakeCount = AtomicInteger(0)
+        val bakeSignal = TestSignal()
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
 
@@ -2233,6 +2247,7 @@ class AppearanceBakeCoordinatorTest {
                 maxResponseBytes: Int,
             ): HttpResponse {
                 bakeCount.incrementAndGet()
+                bakeSignal.signal()
                 return HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
             }
         }
@@ -2266,7 +2281,7 @@ class AppearanceBakeCoordinatorTest {
                     }
                 }
                 finished.await()
-                val _ = eventually(timeoutMs = 2_000L) {
+                val _ = bakeSignal.awaitValue(timeoutMs = 2_000L, what = "debounced bake after mutation") {
                     bakeCount.get().takeIf { it > before }
                 }
             }
@@ -2283,6 +2298,7 @@ class AppearanceBakeCoordinatorTest {
             val invFetchCount = AtomicInteger(0)
             val bakeAttempts = AtomicInteger(0)
             val postedVersions = CopyOnWriteArrayList<Int>()
+            val postSignal = TestSignal()
             val firstFetchStarted = CompletableDeferred<Unit>()
             val releaseFirstFetch = CompletableDeferred<Unit>()
             val failingFetchStarted = CompletableDeferred<Unit>()
@@ -2349,6 +2365,7 @@ class AppearanceBakeCoordinatorTest {
                         val parsed = Llsd.parseXml(body).asLlsdMap()!!
                         val ver = (parsed["cof_version"] as Number).toInt()
                         postedVersions += ver
+                        postSignal.signal()
                         when (bakeAttempts.incrementAndGet()) {
                             1 -> HttpResponse(
                                 200,
@@ -2385,14 +2402,14 @@ class AppearanceBakeCoordinatorTest {
             )
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 10))
-                eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+                val _ = session.appearanceBakeCoordinator.regionConfig.awaitState(what = "SSA enabled") { it.isSsaEnabled }
 
                 // 1. In-flight COF fetch returns stale version 10; refreshCof must force a fresh fetch for version 12.
                 val inFlightStale = async { session.fetchInventoryFolder(cofId) }
                 firstFetchStarted.await()
 
                 val bake1 = async { session.requestServerSideBake() }
-                eventually { postedVersions.takeIf { it.size >= 1 } }
+                val _ = postSignal.awaitValue(what = "first bake posted") { postedVersions.takeIf { it.size >= 1 } }
                 delay(30)
                 releaseFirstFetch.complete(Unit)
 
@@ -2407,7 +2424,7 @@ class AppearanceBakeCoordinatorTest {
                 failingFetchStarted.await()
 
                 val bake2 = async { session.requestServerSideBake() }
-                eventually { postedVersions.takeIf { it.size >= 3 } }
+                val _ = postSignal.awaitValue(what = "third bake posted") { postedVersions.takeIf { it.size >= 3 } }
                 delay(30)
                 releaseFailingFetch.complete(Unit)
 

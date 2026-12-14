@@ -675,7 +675,7 @@ open class ViewerService : Service() {
         lastMasterMuted = masterMuted
         host?.let { h ->
             lastOnlineFriendsCount = h.session.friends.value.count { it.online == true }
-            lastUnreadImCount = h.session.chatUnreadState.value.imTotal
+            lastUnreadImCount = h.session.chatUnreadState.value.messagesTotal
             lastPresenceStatus = h.session.presenceConfig.value.status
         }
 

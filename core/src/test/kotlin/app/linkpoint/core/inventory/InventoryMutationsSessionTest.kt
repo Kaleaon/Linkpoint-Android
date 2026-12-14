@@ -1,7 +1,10 @@
 package app.linkpoint.core.inventory
 
 import app.linkpoint.core.FakeSim
+import app.linkpoint.core.TestSignal
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.awaitState
+import app.linkpoint.core.awaitStateValue
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
@@ -10,6 +13,7 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
@@ -21,6 +25,7 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.recordIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -91,24 +96,6 @@ class InventoryMutationsSessionTest {
         mfaHash = null,
         raw = emptyMap(),
     )
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, check: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(20)
-        }
-        throw AssertionError("Timed out waiting for condition")
-    }
-
-    private suspend fun <T> eventuallySuspend(timeoutMs: Long = 5000, check: suspend () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(20)
-        }
-        throw AssertionError("Timed out waiting for condition")
-    }
 
     private fun buildTestHttp(
         includeAis: Boolean,
@@ -221,16 +208,28 @@ class InventoryMutationsSessionTest {
                         val parentFromPath = url.substringAfter("/category/").substringBefore("?")
                         val reqText = body?.toString(Charsets.UTF_8).orEmpty()
                         val respXml = if (reqText.contains("<key>links</key>") || reqText.contains("\"links\"")) {
-                            val newLinkId = UUID.randomUUID()
+                            val requestedLinks = (Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>)
+                                ?.get("links") as? List<*>
+                            val embeddedLinks = linkedMapOf<String, Map<String, Any>>()
+                            if (!requestedLinks.isNullOrEmpty()) {
+                                for (entry in requestedLinks) {
+                                    val newLinkId = UUID.randomUUID()
+                                    val linkedId = (entry as? Map<*, *>)?.get("linked_id") as? UUID
+                                    val linkMap = linkedMapOf<String, Any>("item_id" to newLinkId)
+                                    if (linkedId != null) {
+                                        linkMap["linked_id"] = linkedId
+                                    }
+                                    embeddedLinks[newLinkId.toString()] = linkMap
+                                }
+                            } else {
+                                val newLinkId = UUID.randomUUID()
+                                embeddedLinks[newLinkId.toString()] = mapOf("item_id" to newLinkId)
+                            }
                             Llsd.toXml(
                                 mapOf(
                                     "category_id" to UUID.fromString(parentFromPath),
                                     "_embedded" to mapOf(
-                                        "links" to mapOf(
-                                            newLinkId.toString() to mapOf(
-                                                "item_id" to newLinkId,
-                                            ),
-                                        ),
+                                        "links" to embeddedLinks,
                                     ),
                                 ),
                             )
@@ -279,7 +278,7 @@ class InventoryMutationsSessionTest {
                 val http = buildTestHttp(includeAis = true, calls = calls)
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
 
                 // Fetch root, landmarks, and notecards
                 session.fetchInventoryFolder(rootId)
@@ -387,7 +386,7 @@ class InventoryMutationsSessionTest {
                 val http = buildTestHttp(includeAis = false, calls = calls)
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { it.containsKey("FetchInventoryDescendents2") }
                 assertNull(session.capabilities.value["InventoryAPIv3"])
 
                 session.fetchInventoryFolder(landmarksId)
@@ -396,27 +395,27 @@ class InventoryMutationsSessionTest {
                 // Create folder -> CreateInventoryFolder UDP
                 val newFolderId = session.createInventoryFolderAsync(rootId, "OpenSim Gear")
                 assertEquals("OpenSim Gear", session.inventory.value.folders[newFolderId]?.name)
-                eventually { sim.received.firstOrNull { it == Msg.CreateInventoryFolder } }
+                val _ = sim.awaitPacket(Msg.CreateInventoryFolder)
 
                 // Rename folder -> UpdateInventoryFolder UDP
                 session.renameInventoryFolderAsync(newFolderId, "OpenSim Outfits")
                 assertEquals("OpenSim Outfits", session.inventory.value.folders[newFolderId]?.name)
-                eventually { sim.received.firstOrNull { it == Msg.UpdateInventoryFolder } }
+                val _ = sim.awaitPacket(Msg.UpdateInventoryFolder)
 
                 // Rename item -> MoveInventoryItem UDP (in-place)
                 session.renameInventoryItemAsync(notecardItemId, "OpenSim Notes")
                 assertEquals("OpenSim Notes", session.inventory.value.items[notecardsId]?.single()?.name)
-                eventually { sim.received.firstOrNull { it == Msg.MoveInventoryItem } }
+                val _ = sim.awaitPacket(Msg.MoveInventoryItem)
 
                 // Move folder to Trash -> MoveInventoryFolder UDP
                 session.trashInventoryFolderAsync(newFolderId)
                 assertEquals(trashId, session.inventory.value.folders[newFolderId]?.parentId)
-                eventually { sim.received.firstOrNull { it == Msg.MoveInventoryFolder } }
+                val _ = sim.awaitPacket(Msg.MoveInventoryFolder)
 
                 // Permanent delete of a trashed folder purges its contents before removing it.
                 session.removeInventoryFolderAsync(newFolderId)
                 assertNull(session.inventory.value.folders[newFolderId])
-                eventually { sim.received.firstOrNull { it == Msg.RemoveInventoryFolder } }
+                val _ = sim.awaitPacket(Msg.RemoveInventoryFolder)
                 val purgeIndex = sim.received.indexOf(Msg.PurgeInventoryDescendents)
                 val removeIndex = sim.received.indexOf(Msg.RemoveInventoryFolder)
                 assertTrue(purgeIndex >= 0 && removeIndex > purgeIndex)
@@ -424,11 +423,11 @@ class InventoryMutationsSessionTest {
                 session.trashInventoryItemAsync(notecardItemId)
                 session.removeInventoryItemAsync(notecardItemId)
                 assertTrue(session.inventory.value.items[trashId].orEmpty().isEmpty())
-                eventually { sim.received.firstOrNull { it == Msg.RemoveInventoryItem } }
+                val _ = sim.awaitPacket(Msg.RemoveInventoryItem)
 
                 // Empty Trash -> PurgeInventoryDescendents UDP
                 session.purgeInventoryFolderAsync(trashId)
-                eventually { sim.received.firstOrNull { it == Msg.PurgeInventoryDescendents } }
+                val _ = sim.awaitPacket(Msg.PurgeInventoryDescendents)
             } finally {
                 scope.cancel()
             }
@@ -448,7 +447,7 @@ class InventoryMutationsSessionTest {
                 )
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { it.containsKey("FetchInventoryDescendents2") }
 
                 session.fetchInventoryFolder(rootId)
                 session.fetchInventoryFolder(userFolderId)
@@ -484,7 +483,7 @@ class InventoryMutationsSessionTest {
                 )
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
 
                 val savedId = session.saveCurrentOutfitAs("Saved Outfit")
 
@@ -553,13 +552,13 @@ class InventoryMutationsSessionTest {
                     )
                     val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                     session.connect(buildLogin(sim, "http://sim.test/seed"))
-                    eventually { session.capabilities.value["InventoryAPIv3"] }
+                    val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
 
                     val savedId = session.saveCurrentOutfitAs("Fallback Outfit $status")
                     assertNotNull(savedId)
                     assertEquals(47, session.inventory.value.folders[savedId]?.typeDefault)
 
-                    val linkPackets = eventually {
+                    val linkPackets = sim.awaitState(what = "2 LinkInventoryItem packets") {
                         sim.packets.filter { it.first == Msg.LinkInventoryItem }
                             .takeIf { it.size >= 2 }
                     }
@@ -605,7 +604,7 @@ class InventoryMutationsSessionTest {
                     inventorySkeleton = skeletonFolders().filterNot { it.id == currentOutfitId },
                 )
                 session.connect(loginWithoutCof)
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
 
                 val wornShapeId = UUID.fromString("10000000-0000-4000-8000-000000000055")
                 val wornShapeAssetId = UUID.fromString("20000000-0000-4000-8000-000000000055")
@@ -613,7 +612,7 @@ class InventoryMutationsSessionTest {
                 w.uuid(sim.agent).uuid(UUID.randomUUID()).u32(1L).u8(1)
                 w.uuid(wornShapeId).uuid(wornShapeAssetId).u8(WearableType.SHAPE.code)
                 sim.inject(Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), reliable = true))
-                eventually { session.wornWearables.value[WearableType.SHAPE] }
+                val _ = session.wornWearables.awaitState(what = "worn SHAPE") { it.containsKey(WearableType.SHAPE) }
 
                 val savedId = session.saveCurrentOutfitAs("No COF Outfit")
 
@@ -745,7 +744,7 @@ class InventoryMutationsSessionTest {
                 }
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
 
                 val savedId = session.saveCurrentOutfitAs("40-Item Outfit")
                 assertEquals(serverFolderId, savedId)
@@ -856,7 +855,7 @@ class InventoryMutationsSessionTest {
                 }
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
 
                 // Inject 5 new worn wearables + 1 duplicate whose itemId is already in cofTargetIds.
                 val wearableSlots = listOf(
@@ -878,7 +877,7 @@ class InventoryMutationsSessionTest {
                     .uuid(UUID.fromString("52000000-0000-4000-8000-0000000000ff"))
                     .u8(WearableType.PANTS.code)
                 sim.inject(Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), reliable = true))
-                eventually { session.wornWearables.value[WearableType.SHIRT] }
+                val _ = session.wornWearables.awaitStateValue(what = "worn SHIRT") { it[WearableType.SHIRT] }
 
                 val savedId = session.saveCurrentOutfitAs("65-Item Outfit")
                 assertEquals(serverFolderId, savedId)
@@ -995,14 +994,16 @@ class InventoryMutationsSessionTest {
                 }
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
 
                 val observedVersions = CopyOnWriteArrayList<Int>()
+                val versionsSignal = app.linkpoint.core.TestSignal()
                 val collectJob = scope.launch {
                     session.inventory.collect { st ->
                         st.folders[serverFolderId]?.version?.let { ver ->
                             if (observedVersions.lastOrNull() != ver) {
                                 observedVersions += ver
+                                versionsSignal.signal()
                             }
                         }
                     }
@@ -1016,10 +1017,13 @@ class InventoryMutationsSessionTest {
                         session.inventory.value.folders[serverFolderId]?.version,
                     )
                     assertEquals(2, chunkIndex)
-                    // Confirm no redundant version oscillations occurred after reaching merged version 9.
+                    // Wait for the asynchronous StateFlow collector to receive the final merged version 9.
+                    versionsSignal.awaitCondition(what = "merged version 9") { observedVersions.lastOrNull() == 9 }
+                    // Confirm no redundant version oscillations occurred while reaching merged version 9.
                     assertTrue(
                         "Observed versions should end at merged version 9 without redundant state churn: $observedVersions",
-                        observedVersions.isEmpty() || observedVersions.last() == 9,
+                        observedVersions.lastOrNull() == 9 &&
+                            observedVersions.zipWithNext().all { (a, b) -> a < b },
                     )
                 } finally {
                     collectJob.cancel()
@@ -1044,7 +1048,7 @@ class InventoryMutationsSessionTest {
                 )
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
 
                 val createdId = session.createInventoryFolderAsync(myOutfitsId, "Evening Wear", folderType = 47)
                 assertEquals(outfitFolderId, createdId)
@@ -1090,11 +1094,11 @@ class InventoryMutationsSessionTest {
                 val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 405, calls = calls)
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
 
                 session.moveInventoryFolderAsync(childFolderId, rootId)
                 assertEquals(rootId, session.inventory.value.folders[childFolderId]?.parentId)
-                eventually { sim.received.firstOrNull { it == Msg.MoveInventoryFolder } }
+                val _ = sim.awaitPacket(Msg.MoveInventoryFolder)
             } finally {
                 scope.cancel()
             }
@@ -1111,11 +1115,11 @@ class InventoryMutationsSessionTest {
                 val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 415, calls = calls)
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
 
                 session.moveInventoryFolderAsync(childFolderId, rootId)
                 assertEquals(rootId, session.inventory.value.folders[childFolderId]?.parentId)
-                eventually { sim.received.firstOrNull { it == Msg.MoveInventoryFolder } }
+                val _ = sim.awaitPacket(Msg.MoveInventoryFolder)
             } finally {
                 scope.cancel()
             }
@@ -1129,7 +1133,7 @@ class InventoryMutationsSessionTest {
                 val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 400, calls = calls)
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
 
                 try {
                     session.moveInventoryFolderAsync(childFolderId, rootId)
@@ -1153,7 +1157,7 @@ class InventoryMutationsSessionTest {
                 val http = buildTestHttp(includeAis = true, calls = calls)
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
 
                 val protectedIds = listOf(rootId, trashId, texturesId, notecardsId, landmarksId)
                 for (pid in protectedIds) {
@@ -1201,7 +1205,7 @@ class InventoryMutationsSessionTest {
                 val http = buildTestHttp(includeAis = true, calls = calls)
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["ViewerAsset"] }
+                val _ = session.capabilities.awaitState(what = "ViewerAsset cap") { it.containsKey("ViewerAsset") }
 
                 session.fetchInventoryFolder(landmarksId)
                 session.fetchInventoryFolder(notecardsId)
@@ -1219,7 +1223,7 @@ class InventoryMutationsSessionTest {
                 assertNotNull("Teleport progress overlay state must activate", tpState)
                 assertEquals("Sandbox Plaza", tpState!!.destination)
                 assertEquals(TeleportPhase.INITIATING, tpState.phase)
-                val sentAsset = eventually { sim.landmarkRequests.firstOrNull() }
+                val sentAsset = sim.awaitState(what = "landmark request") { sim.landmarkRequests.firstOrNull() }
                 assertEquals(landmarkAssetId, sentAsset)
 
                 // 3. RLVa @tplm=n restriction blocks landmark teleport with error notice
@@ -1315,11 +1319,11 @@ class InventoryMutationsSessionTest {
                 val http = buildTestHttp(includeAis = true, calls = calls)
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
 
                 session.fetchInventoryFolder(notecardsId)
                 val responder = scope.launch {
-                    val (_, body) = eventually { sim.packets.firstOrNull { it.first == Msg.CopyInventoryItem } }
+                    val body = sim.awaitPacket(Msg.CopyInventoryItem)
                     val r = WireReader(body)
                     r.uuid() // AgentID
                     r.uuid() // SessionID
@@ -1397,12 +1401,12 @@ class InventoryMutationsSessionTest {
                 val http = buildTestHttp(includeAis = true, calls = calls, aisCreatedFolderId = serverFolderId)
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
 
                 // Must not throw IllegalStateException when InventoryAPIv3 is advertised.
                 val pendingId = session.createInventoryFolder(userFolderId, "Sync Created")
                 assertNotNull(pendingId)
-                eventually { session.inventory.value.folders[serverFolderId] }
+                val _ = session.inventory.awaitState(what = "serverFolderId created") { it.folders.containsKey(serverFolderId) }
                 assertEquals("Sync Created", session.inventory.value.folders[serverFolderId]?.name)
                 assertEquals(userFolderId, session.inventory.value.folders[serverFolderId]?.parentId)
             } finally {
@@ -1569,7 +1573,7 @@ class InventoryMutationsSessionTest {
             try {
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed").copy(inventorySkeleton = foldersWithOutfit))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
 
                 // Neither outfitFolderId nor currentOutfitId is loaded yet -> must batch into 1 POST
                 assertTrue(session.wearOutfitFolder(outfitFolderId, replace = true))
@@ -1638,7 +1642,7 @@ class InventoryMutationsSessionTest {
                     ),
                 )
                 session.connect(login)
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
 
                 val state = session.inventory.value
                 assertFalse("User outfit folder (typeDefault=47) must be mutable", state.isProtectedFolder(outfitFolderId))
@@ -1668,22 +1672,21 @@ class InventoryMutationsSessionTest {
                 val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 500, calls = calls)
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
 
                 // Consecutive HTTP 500 faults up to threshold fall back to UDP and open the circuit breaker.
                 repeat(InventoryRepository.DEFAULT_FAILURE_THRESHOLD) { idx ->
                     session.renameInventoryFolderAsync(childFolderId, "Fault Rename $idx")
                 }
-                eventually {
-                    sim.received.count { it == Msg.UpdateInventoryFolder }
-                        .takeIf { it >= InventoryRepository.DEFAULT_FAILURE_THRESHOLD }
+                sim.awaitCondition(what = "UpdateInventoryFolder x ${InventoryRepository.DEFAULT_FAILURE_THRESHOLD}") {
+                    sim.received.count { it == Msg.UpdateInventoryFolder } >= InventoryRepository.DEFAULT_FAILURE_THRESHOLD
                 }
                 val aisCountAtTrip = calls.count { it.url.startsWith("http://sim.test/ais/") }
                 assertEquals(InventoryRepository.DEFAULT_FAILURE_THRESHOLD, aisCountAtTrip)
 
                 // Subsequent mutation during cooldown goes straight to UDP without retrying AISv3.
                 session.moveInventoryFolderAsync(childFolderId, rootId)
-                eventually { sim.received.firstOrNull { it == Msg.MoveInventoryFolder } }
+                val _ = sim.awaitPacket(Msg.MoveInventoryFolder)
                 val aisCountAfterOpen = calls.count { it.url.startsWith("http://sim.test/ais/") }
                 assertEquals(
                     "Cached repository must not retry AISv3 during circuit-breaker cooldown",
@@ -1731,7 +1734,7 @@ class InventoryMutationsSessionTest {
                     assetId = UUID.fromString("20000000-0000-4000-8000-000000000123"),
                 )
                 val responder = scope.launch {
-                    eventually { sim.received.firstOrNull { it == Msg.FetchInventoryDescendents } }
+                    val _ = sim.awaitPacket(Msg.FetchInventoryDescendents)
                     sim.inject(
                         Messages.inventoryDescendents(
                             folderId = userFolderId,
@@ -1773,7 +1776,7 @@ class InventoryMutationsSessionTest {
                 }
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { it.containsKey("FetchInventoryDescendents2") }
 
                 val udpItem = InventoryItem(
                     id = UUID.fromString("10000000-0000-4000-8000-000000000456"),
@@ -1785,7 +1788,7 @@ class InventoryMutationsSessionTest {
                     assetId = UUID.fromString("20000000-0000-4000-8000-000000000456"),
                 )
                 val responder = scope.launch {
-                    eventually { sim.received.firstOrNull { it == Msg.FetchInventoryDescendents } }
+                    val _ = sim.awaitPacket(Msg.FetchInventoryDescendents)
                     sim.inject(
                         Messages.inventoryDescendents(
                             folderId = notecardsId,
@@ -1813,6 +1816,7 @@ class InventoryMutationsSessionTest {
         val itemIds = (1..5).map { UUID.fromString("50000000-0000-4000-8000-0000000004%02x".format(it)) }
         val folders = skeletonFolders() + InventoryFolder(shoppingFolderId, rootId, "New Gear", -1, 1)
         val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+        val postSignal = TestSignal()
         val baseHttp = buildTestHttp(includeAis = true, calls = calls)
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
@@ -1861,6 +1865,7 @@ class InventoryMutationsSessionTest {
                 }
                 if (method == "POST" && url.startsWith("http://sim.test/ais/category/$currentOutfitId?tid=")) {
                     calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                    postSignal.signal()
                     return HttpResponse(201, Llsd.toXml(mapOf("_embedded" to mapOf("links" to emptyMap<String, Any>()))).toByteArray(Charsets.UTF_8))
                 }
                 return baseHttp.request(method, url, body, contentType, headers, timeoutMs)
@@ -1872,16 +1877,17 @@ class InventoryMutationsSessionTest {
             try {
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed").copy(inventorySkeleton = folders))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
                 session.fetchInventoryFolder(shoppingFolderId)
                 session.fetchInventoryFolder(currentOutfitId)
 
                 val count = session.wearFolderOutfitItems(shoppingFolderId)
                 assertEquals(5, count)
 
-                val postCall = eventually {
-                    calls.firstOrNull { it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$currentOutfitId?tid=") }
+                postSignal.awaitCondition(what = "COF link POST") {
+                    calls.any { it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$currentOutfitId?tid=") }
                 }
+                val postCall = calls.first { it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$currentOutfitId?tid=") }
                 delay(50)
                 val allPosts = calls.filter { it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$currentOutfitId?tid=") }
                 assertEquals("wearFolderOutfitItems must batch all 5 COF links into 1 POST", 1, allPosts.size)
@@ -1926,7 +1932,7 @@ class InventoryMutationsSessionTest {
                 }
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
 
                 session.fetchInventoryFolder(notecardsId)
                 val linkId = session.createInventoryLinkAsync(notecardItemId, userFolderId)
@@ -1957,11 +1963,11 @@ class InventoryMutationsSessionTest {
                 val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 405, calls = calls)
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
 
                 session.fetchInventoryFolder(notecardsId)
                 val responder = scope.launch {
-                    val (_, body) = eventually { sim.packets.firstOrNull { it.first == Msg.LinkInventoryItem } }
+                    val body = sim.awaitPacket(Msg.LinkInventoryItem)
                     val r = WireReader(body)
                     r.uuid() // AgentID
                     r.uuid() // SessionID
@@ -2035,7 +2041,7 @@ class InventoryMutationsSessionTest {
                 }
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
                 session.fetchInventoryFolder(notecardsId)
 
                 try {
@@ -2067,7 +2073,7 @@ class InventoryMutationsSessionTest {
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.udpLinkReplyTimeoutMs = 150L
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
                 session.fetchInventoryFolder(notecardsId)
 
                 try {
@@ -2118,7 +2124,7 @@ class InventoryMutationsSessionTest {
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.udpLinkReplyTimeoutMs = 150L
                 session.connect(login)
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { it.containsKey("FetchInventoryDescendents2") }
 
                 val localRoot = session.inventory.value.rootId!!
                 val notecardsFolder = session.inventory.value.folders.values.first { it.name == "Notecards" }
@@ -2131,16 +2137,18 @@ class InventoryMutationsSessionTest {
                 session.renameInventoryFolderAsync(createdFolderId, "Local Archive")
                 session.moveInventoryItemAsync(starterNote.id, createdFolderId, "Archived Welcome")
 
-                // Allow reliable UDP packets to be processed by LocalGridServer before re-fetching.
-                eventuallySuspend {
-                    session.fetchInventoryFolder(localRoot)
-                    session.inventory.value.folders[createdFolderId]?.takeIf { it.name == "Local Archive" }
+                // Use a FIFO UDP chat echo on LocalGridServer's single UDP loop as a deterministic fence.
+                session.sendChat("local-inv-sync-fence-1")
+                val _ = session.chat.awaitState(what = "LocalGridServer sync fence 1") {
+                    it.any { line -> line.text == "local-inv-sync-fence-1" }
                 }
-                eventuallySuspend {
-                    session.fetchInventoryFolder(createdFolderId)
+                session.fetchInventoryFolder(localRoot)
+                assertEquals("Local Archive", session.inventory.value.folders[createdFolderId]?.name)
+                session.fetchInventoryFolder(createdFolderId)
+                assertTrue(
                     session.inventory.value.items[createdFolderId].orEmpty()
-                        .firstOrNull { it.id == starterNote.id && it.name == "Archived Welcome" }
-                }
+                        .any { it.id == starterNote.id && it.name == "Archived Welcome" },
+                )
 
                 // Copy and link over UDP without UpdateCreateInventoryItem reconcile real server UUIDs via forced folder refresh.
                 val copiedId = session.copyInventoryItemAsync(starterNote.id, notecardsFolder.id, "Copied Welcome")
@@ -2158,10 +2166,12 @@ class InventoryMutationsSessionTest {
 
                 // Delete folder and confirm LocalGridServer removed it from root children.
                 session.removeInventoryFolderAsync(createdFolderId)
-                eventuallySuspend {
-                    session.fetchInventoryFolder(localRoot)
-                    if (session.inventory.value.folders[createdFolderId] == null) true else null
+                session.sendChat("local-inv-sync-fence-2")
+                val _ = session.chat.awaitState(what = "LocalGridServer sync fence 2") {
+                    it.any { line -> line.text == "local-inv-sync-fence-2" }
                 }
+                session.fetchInventoryFolder(localRoot)
+                assertNull(session.inventory.value.folders[createdFolderId])
                 session.logout()
             }
         } finally {
@@ -2253,13 +2263,13 @@ class InventoryMutationsSessionTest {
                     }
                     val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                     session.connect(buildLogin(sim, "http://sim.test/seed").copy(inventorySkeleton = folders))
-                    eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                    val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { it.containsKey("FetchInventoryDescendents2") }
 
                     assertTrue(session.wearOutfitFolder(outfitFolderId, replace = true))
-                    eventually {
+                    val _ = sim.awaitState(what = "RemoveInventoryItem") {
                         sim.received.count { it == Msg.RemoveInventoryItem }.takeIf { it >= 1 }
                     }
-                    eventually {
+                    val _ = sim.awaitState(what = "LinkInventoryItem batch") {
                         sim.received.count { it == Msg.LinkInventoryItem }.takeIf { it >= newItemIds.size + 1 }
                     }
                     assertEquals(1, sim.received.count { it == Msg.RemoveInventoryItem })
@@ -2296,7 +2306,7 @@ class InventoryMutationsSessionTest {
                     ),
                 )
                 session.connect(login)
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
 
                 session.fetchInventoryFolder(notecardsId)
 
@@ -2326,6 +2336,531 @@ class InventoryMutationsSessionTest {
                 val restoredFolderDest = session.restoreFolderFromTrashAsync(userFolderId)
                 assertEquals(rootId, restoredFolderDest)
                 assertEquals(rootId, session.inventory.value.folders[userFolderId]?.parentId)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun saveCurrentOutfitResultBatches35WornItemsInSingleAisPostAndUpdatesCof(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val serverFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f1")
+                val wornItemIds = (1..35).map { UUID.fromString("30000000-0000-4000-8000-0000000000%02x".format(it)) }
+                val cofLinkIds = (1..35).map { UUID.fromString("31000000-0000-4000-8000-0000000000%02x".format(it)) }
+                val baseHttp = buildTestHttp(
+                    includeAis = true,
+                    calls = calls,
+                    aisCreatedFolderId = serverFolderId,
+                )
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (url == "http://sim.test/inv") {
+                            val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                            val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                            if (folderId == currentOutfitId) {
+                                calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                                val items = wornItemIds.mapIndexed { idx, targetId ->
+                                    mapOf(
+                                        "item_id" to cofLinkIds[idx],
+                                        "parent_id" to currentOutfitId,
+                                        "name" to "Worn Item $idx",
+                                        "type" to 24,
+                                        "inv_type" to 6,
+                                        "flags" to 0,
+                                        "asset_id" to targetId,
+                                    )
+                                }
+                                val resp = mapOf(
+                                    "folders" to listOf(
+                                        mapOf(
+                                            "folder_id" to currentOutfitId,
+                                            "owner_id" to UUID(0, 1),
+                                            "version" to 1,
+                                            "descendents" to items.size,
+                                            "categories" to emptyList<Any>(),
+                                            "items" to items,
+                                        ),
+                                    ),
+                                )
+                                return HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                            }
+                        }
+                        if (method == "POST" && url.startsWith("http://sim.test/ais/category/$serverFolderId?tid=")) {
+                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                            val parsed = Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap()
+                            val reqLinks = parsed?.get("links").asLlsdList().orEmpty()
+                            val embeddedLinks = LinkedHashMap<String, Any>()
+                            for (entry in reqLinks) {
+                                val linkedId = entry.asLlsdMap()?.get("linked_id") ?: continue
+                                val newLinkId = UUID.randomUUID()
+                                embeddedLinks[newLinkId.toString()] = mapOf(
+                                    "item_id" to newLinkId,
+                                    "linked_id" to linkedId,
+                                )
+                            }
+                            val respXml = Llsd.toXml(
+                                mapOf(
+                                    "category_id" to serverFolderId,
+                                    "_embedded" to mapOf("links" to embeddedLinks),
+                                ),
+                            )
+                            return HttpResponse(201, respXml.toByteArray(Charsets.UTF_8))
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                val result = session.saveCurrentOutfitResult("Batched 35")
+
+                assertTrue("Expected SaveOutfitResult.Success, got $result", result is SaveOutfitResult.Success)
+                val success = result as SaveOutfitResult.Success
+                assertEquals(serverFolderId, success.folderId)
+                assertEquals("Batched 35", success.outfitName)
+                assertEquals(35, success.linkedItemCount)
+                assertEquals(0, success.unconfirmedItemCount)
+                assertTrue(success.cofUpdated)
+
+                val itemLinkPosts = calls.filter {
+                    it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$serverFolderId?tid=")
+                }
+                assertEquals("35 worn items must be sent in a single AISv3 batch POST", 1, itemLinkPosts.size)
+                val sentLinks = Llsd.parseXml(itemLinkPosts.single().body.orEmpty().toByteArray())
+                    .asLlsdMap()?.get("links").asLlsdList().orEmpty()
+                assertEquals(35, sentLinks.size)
+
+                val cofLinkPosts = calls.filter {
+                    it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$currentOutfitId?tid=")
+                }
+                assertEquals("Expected 1 COF base outfit update POST", 1, cofLinkPosts.size)
+                val cofFolderLinks = session.inventory.value.items[currentOutfitId].orEmpty()
+                    .filter { it.assetType == ViewerSession.AT_LINK_FOLDER }
+                assertEquals(1, cofFolderLinks.size)
+                assertEquals(serverFolderId, cofFolderLinks.single().assetId)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun saveCurrentOutfitResultRollsBackEmptyFolderOnTotalFailureAndPreservesCofBaseOutfit(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val serverFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f2")
+                val priorOutfitId = UUID.fromString("00000000-0000-4000-8000-0000000000e2")
+                val priorBaseLinkId = UUID.fromString("32000000-0000-4000-8000-0000000000e2")
+                val baseHttp = buildTestHttp(
+                    includeAis = true,
+                    calls = calls,
+                    aisCreatedFolderId = serverFolderId,
+                )
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (url == "http://sim.test/inv") {
+                            val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                            val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                            if (folderId == currentOutfitId) {
+                                calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                                val items = listOf(
+                                    mapOf(
+                                        "item_id" to wornItemId,
+                                        "parent_id" to currentOutfitId,
+                                        "name" to "Worn Shirt",
+                                        "type" to 5,
+                                        "inv_type" to 18,
+                                        "flags" to 0,
+                                        "asset_id" to UUID.fromString("20000000-0000-4000-8000-000000000003"),
+                                    ),
+                                    mapOf(
+                                        "item_id" to priorBaseLinkId,
+                                        "parent_id" to currentOutfitId,
+                                        "name" to "Prior Outfit",
+                                        "type" to ViewerSession.AT_LINK_FOLDER,
+                                        "inv_type" to 8,
+                                        "flags" to 0,
+                                        "asset_id" to priorOutfitId,
+                                    ),
+                                )
+                                val resp = mapOf(
+                                    "folders" to listOf(
+                                        mapOf(
+                                            "folder_id" to currentOutfitId,
+                                            "owner_id" to UUID(0, 1),
+                                            "version" to 1,
+                                            "descendents" to items.size,
+                                            "categories" to emptyList<Any>(),
+                                            "items" to items,
+                                        ),
+                                    ),
+                                )
+                                return HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                            }
+                        }
+                        if (method == "POST" && url.startsWith("http://sim.test/ais/category/$serverFolderId?tid=")) {
+                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                            return HttpResponse(403, "Forbidden".toByteArray(Charsets.UTF_8))
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                val result = session.saveCurrentOutfitResult("Broken Save")
+
+                assertTrue("Expected SaveOutfitResult.Failed, got $result", result is SaveOutfitResult.Failed)
+                val failed = result as SaveOutfitResult.Failed
+                assertTrue("Expected rollback to succeed", failed.rolledBack)
+                assertTrue(failed.reason.contains("403"))
+
+                // Empty folder must be purged and deleted from server and local inventory.
+                assertNull("Rolled-back folder must not remain in local inventory", session.inventory.value.folders[serverFolderId])
+                assertTrue(
+                    "Expected AISv3 DELETE on rolled-back folder",
+                    calls.any { it.method == "DELETE" && it.url == "http://sim.test/ais/category/$serverFolderId" },
+                )
+
+                // Existing COF AT_LINK_FOLDER must be preserved and no new COF link POST sent.
+                assertTrue(
+                    "COF must not be updated when outfit save fails",
+                    calls.none { it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$currentOutfitId?tid=") },
+                )
+                val cofFolderLinks = session.inventory.value.items[currentOutfitId].orEmpty()
+                    .filter { it.assetType == ViewerSession.AT_LINK_FOLDER }
+                assertEquals(1, cofFolderLinks.size)
+                assertEquals(priorOutfitId, cofFolderLinks.single().assetId)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun saveCurrentOutfitResultDoesNotThrowWhenRollbackAlsoFails(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val serverFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f3")
+                val baseHttp = buildTestHttp(
+                    includeAis = true,
+                    calls = calls,
+                    aisCreatedFolderId = serverFolderId,
+                )
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (url.startsWith("http://sim.test/ais/category/$serverFolderId")) {
+                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                            return HttpResponse(403, "Forbidden".toByteArray(Charsets.UTF_8))
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                val result = session.saveCurrentOutfitResult("Rollback Fails")
+
+                assertTrue("Expected SaveOutfitResult.Failed, got $result", result is SaveOutfitResult.Failed)
+                val failed = result as SaveOutfitResult.Failed
+                assertFalse("Rollback failure must set rolledBack=false without throwing", failed.rolledBack)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun saveCurrentOutfitResultReportsPartialFailureWithoutUpdatingCofBaseOutfit(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val serverFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f4")
+                val wornItemIds = (1..5).map { UUID.fromString("33000000-0000-4000-8000-0000000000%02x".format(it)) }
+                val cofLinkIds = (1..5).map { UUID.fromString("34000000-0000-4000-8000-0000000000%02x".format(it)) }
+                val baseHttp = buildTestHttp(
+                    includeAis = true,
+                    calls = calls,
+                    aisCreatedFolderId = serverFolderId,
+                )
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (url == "http://sim.test/inv") {
+                            val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                            val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                            if (folderId == currentOutfitId) {
+                                calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                                val items = wornItemIds.mapIndexed { idx, targetId ->
+                                    mapOf(
+                                        "item_id" to cofLinkIds[idx],
+                                        "parent_id" to currentOutfitId,
+                                        "name" to "Item $idx",
+                                        "type" to 24,
+                                        "inv_type" to 6,
+                                        "flags" to 0,
+                                        "asset_id" to targetId,
+                                    )
+                                }
+                                val resp = mapOf(
+                                    "folders" to listOf(
+                                        mapOf(
+                                            "folder_id" to currentOutfitId,
+                                            "owner_id" to UUID(0, 1),
+                                            "version" to 1,
+                                            "descendents" to items.size,
+                                            "categories" to emptyList<Any>(),
+                                            "items" to items,
+                                        ),
+                                    ),
+                                )
+                                return HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                            }
+                        }
+                        if (method == "POST" && url.startsWith("http://sim.test/ais/category/$serverFolderId?tid=")) {
+                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                            // Confirm only 3 of the 5 links.
+                            val embeddedLinks = LinkedHashMap<String, Any>()
+                            for (targetId in wornItemIds.take(3)) {
+                                val newLinkId = UUID.randomUUID()
+                                embeddedLinks[newLinkId.toString()] = mapOf(
+                                    "item_id" to newLinkId,
+                                    "linked_id" to targetId,
+                                )
+                            }
+                            val respXml = Llsd.toXml(
+                                mapOf(
+                                    "category_id" to serverFolderId,
+                                    "_embedded" to mapOf("links" to embeddedLinks),
+                                ),
+                            )
+                            return HttpResponse(201, respXml.toByteArray(Charsets.UTF_8))
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                val result = session.saveCurrentOutfitResult("Partial Look")
+
+                assertTrue("Expected SaveOutfitResult.PartialFailure, got $result", result is SaveOutfitResult.PartialFailure)
+                val partial = result as SaveOutfitResult.PartialFailure
+                assertEquals(serverFolderId, partial.folderId)
+                assertEquals("Partial Look", partial.outfitName)
+                assertEquals(3, partial.linkedItemCount)
+                assertEquals(2, partial.failedItemCount)
+                assertNotNull("Partial folder must remain so user can inspect or delete it", session.inventory.value.folders[serverFolderId])
+                assertTrue(
+                    "COF base outfit must not be updated on partial failure",
+                    calls.none { it.method == "POST" && it.url.startsWith("http://sim.test/ais/category/$currentOutfitId?tid=") },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun saveCurrentOutfitResultAcceptsEmptyBody2xxAisResponseWithoutFalseFailure(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val serverFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f5")
+                val baseHttp = buildTestHttp(
+                    includeAis = true,
+                    calls = calls,
+                    aisCreatedFolderId = serverFolderId,
+                )
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (method == "POST" && url.startsWith("http://sim.test/ais/category/$serverFolderId?tid=")) {
+                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                            return HttpResponse(201, ByteArray(0))
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                val result = session.saveCurrentOutfitResult("Empty 2xx Outfit")
+
+                assertTrue("Empty-body 2xx AISv3 response must succeed, got $result", result is SaveOutfitResult.Success)
+                val success = result as SaveOutfitResult.Success
+                assertEquals(1, success.linkedItemCount)
+                assertEquals(1, success.unconfirmedItemCount)
+                assertFalse("Saved folder must be marked unloaded so next open refreshes links", serverFolderId in session.inventory.value.loaded)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun deleteInventoryFolderResultRemovesMatchingCofBaseOutfitLink(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val activeOutfitFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f6")
+                val activeOutfitCofLinkId = UUID.fromString("35000000-0000-4000-8000-0000000000f6")
+                val baseHttp = buildTestHttp(includeAis = true, calls = calls)
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (url == "http://sim.test/inv") {
+                            val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                            val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                            if (folderId == currentOutfitId) {
+                                calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                                val items = listOf(
+                                    mapOf(
+                                        "item_id" to wornItemId,
+                                        "parent_id" to currentOutfitId,
+                                        "name" to "Worn Shirt",
+                                        "type" to 5,
+                                        "inv_type" to 18,
+                                        "flags" to 0,
+                                        "asset_id" to UUID.fromString("20000000-0000-4000-8000-000000000003"),
+                                    ),
+                                    mapOf(
+                                        "item_id" to activeOutfitCofLinkId,
+                                        "parent_id" to currentOutfitId,
+                                        "name" to "Active Outfit",
+                                        "type" to ViewerSession.AT_LINK_FOLDER,
+                                        "inv_type" to 8,
+                                        "flags" to 0,
+                                        "asset_id" to activeOutfitFolderId,
+                                    ),
+                                )
+                                val resp = mapOf(
+                                    "folders" to listOf(
+                                        mapOf(
+                                            "folder_id" to currentOutfitId,
+                                            "owner_id" to UUID(0, 1),
+                                            "version" to 1,
+                                            "descendents" to items.size,
+                                            "categories" to emptyList<Any>(),
+                                            "items" to items,
+                                        ),
+                                    ),
+                                )
+                                return HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                            }
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val login = buildLogin(sim, "http://sim.test/seed").copy(
+                    inventorySkeleton = skeletonFolders() + InventoryFolder(
+                        id = activeOutfitFolderId,
+                        parentId = myOutfitsId,
+                        name = "Active Outfit",
+                        typeDefault = 47,
+                        version = 1,
+                    ),
+                )
+                session.connect(login)
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                val deleteResult = session.deleteInventoryFolderResult(activeOutfitFolderId)
+
+                assertTrue("Expected OutfitActionResult.Success, got $deleteResult", deleteResult is OutfitActionResult.Success)
+                assertNull(session.inventory.value.folders[activeOutfitFolderId])
+                assertTrue(
+                    "Expected AISv3 DELETE for COF AT_LINK_FOLDER item",
+                    calls.any { it.method == "DELETE" && it.url == "http://sim.test/ais/item/$activeOutfitCofLinkId" },
+                )
+                val remainingCofFolderLinks = session.inventory.value.items[currentOutfitId].orEmpty()
+                    .filter { it.assetType == ViewerSession.AT_LINK_FOLDER }
+                assertTrue("Matching AT_LINK_FOLDER link must be removed from local COF state", remainingCofFolderLinks.isEmpty())
             } finally {
                 scope.cancel()
             }
@@ -2429,13 +2964,13 @@ class InventoryMutationsSessionTest {
 
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed").copy(inventorySkeleton = folders))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it.containsKey("InventoryAPIv3") }
 
                 // 52 items + 1 outfit folder link = 53 links total: chunk 1 (50) via AIS -> version 51,
                 // chunk 2 (3) returns HTTP 503 -> falls back to UDP and increments COF version 3 times to 54.
                 assertTrue(session.wearOutfitFolder(outfitFolderId, replace = true))
-                eventually {
-                    sim.received.count { it == Msg.LinkInventoryItem }.takeIf { it >= 3 }
+                sim.awaitCondition(what = "3 LinkInventoryItem packets") {
+                    sim.received.count { it == Msg.LinkInventoryItem } >= 3
                 }
                 assertEquals(2, aisCreateLinkBatchCalls)
                 assertEquals(3, sim.received.count { it == Msg.LinkInventoryItem })
@@ -2496,7 +3031,7 @@ class InventoryMutationsSessionTest {
                 val fetchJob = scope.launch {
                     session.fetchInventoryFolder(userFolderId)
                 }
-                eventually { sim.received.firstOrNull { it == Msg.FetchInventoryDescendents } }
+                val _ = sim.awaitPacket(Msg.FetchInventoryDescendents)
 
                 // Packet 1 delivers 2 unique records out of 3 expected descendents.
                 val packet1 = Messages.inventoryDescendents(
@@ -2563,7 +3098,7 @@ class InventoryMutationsSessionTest {
                     ),
                 )
                 session.connect(login)
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
                 session.fetchInventoryFolder(notecardsId)
 
                 val beforeSnapshot = session.inventory.value
@@ -2637,7 +3172,7 @@ class InventoryMutationsSessionTest {
                     assetId = UUID.fromString("20000000-0000-4000-8000-000000000801"),
                 )
                 val responder = scope.launch {
-                    eventually { sim.received.firstOrNull { it == Msg.FetchInventoryDescendents } }
+                    val _ = sim.awaitPacket(Msg.FetchInventoryDescendents)
                     sim.inject(
                         Messages.inventoryDescendents(
                             folderId = currentOutfitId,
@@ -2676,7 +3211,7 @@ class InventoryMutationsSessionTest {
                 val http = buildTestHttp(includeAis = false, calls = calls)
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
 
                 val noCopyId = UUID.fromString("10000000-0000-4000-8000-000000000501")
                 val linkId = UUID.fromString("10000000-0000-4000-8000-000000000502")
@@ -2752,7 +3287,7 @@ class InventoryMutationsSessionTest {
                 val http = buildTestHttp(includeAis = false, calls = CopyOnWriteArrayList())
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
 
                 val trashedShirt = InventoryItem(
                     id = UUID.fromString("10000000-0000-4000-8000-000000000601"),
@@ -2783,48 +3318,43 @@ class InventoryMutationsSessionTest {
                     assetId = UUID.randomUUID(),
                 )
 
-                val notices = CopyOnWriteArrayList<ViewerNotice>()
-                val noticeJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-                    session.notices.collect { notices += it }
+                val notices = session.notices.recordIn(scope)
+                sim.received.clear()
+
+                val wearRes = session.wearItemResult(trashedShirt, replace = true)
+                assertTrue("wearItemResult must fail for trashed item, got $wearRes", wearRes is OutfitActionResult.Failed)
+                assertTrue((wearRes as OutfitActionResult.Failed).reason.contains("Trash", ignoreCase = true))
+
+                val attachRes = session.attachInventoryItemResult(trashedObject, attachmentPt = 0, add = true)
+                assertTrue("attachInventoryItemResult must fail for trashed item, got $attachRes", attachRes is OutfitActionResult.Failed)
+                assertTrue((attachRes as OutfitActionResult.Failed).reason.contains("Trash", ignoreCase = true))
+
+                val rezRes = session.rezInventoryItemResult(trashedObject)
+                assertTrue("rezInventoryItemResult must fail for trashed item, got $rezRes", rezRes is OutfitActionResult.Failed)
+                assertTrue((rezRes as OutfitActionResult.Failed).reason.contains("Trash", ignoreCase = true))
+
+                val playErr = assertThrows(IllegalArgumentException::class.java) {
+                    session.playGestureItem(trashedGesture)
                 }
-                try {
-                    sim.received.clear()
+                assertTrue(playErr.message.orEmpty().contains("Trash", ignoreCase = true))
 
-                    val wearRes = session.wearItemResult(trashedShirt, replace = true)
-                    assertTrue("wearItemResult must fail for trashed item, got $wearRes", wearRes is OutfitActionResult.Failed)
-                    assertTrue((wearRes as OutfitActionResult.Failed).reason.contains("Trash", ignoreCase = true))
+                val activateErr = assertThrows(IllegalArgumentException::class.java) {
+                    session.activateGesture(trashedGesture)
+                }
+                assertTrue(activateErr.message.orEmpty().contains("Trash", ignoreCase = true))
 
-                    val attachRes = session.attachInventoryItemResult(trashedObject, attachmentPt = 0, add = true)
-                    assertTrue("attachInventoryItemResult must fail for trashed item, got $attachRes", attachRes is OutfitActionResult.Failed)
-                    assertTrue((attachRes as OutfitActionResult.Failed).reason.contains("Trash", ignoreCase = true))
-
-                    val rezRes = session.rezInventoryItemResult(trashedObject)
-                    assertTrue("rezInventoryItemResult must fail for trashed item, got $rezRes", rezRes is OutfitActionResult.Failed)
-                    assertTrue((rezRes as OutfitActionResult.Failed).reason.contains("Trash", ignoreCase = true))
-
-                    val playErr = assertThrows(IllegalArgumentException::class.java) {
-                        session.playGestureItem(trashedGesture)
-                    }
-                    assertTrue(playErr.message.orEmpty().contains("Trash", ignoreCase = true))
-
-                    val activateErr = assertThrows(IllegalArgumentException::class.java) {
-                        session.activateGesture(trashedGesture)
-                    }
-                    assertTrue(activateErr.message.orEmpty().contains("Trash", ignoreCase = true))
-
-                    assertTrue("activateGesture must not add trashed gesture to activeGestures", session.activeGestures.value.isEmpty())
-                    assertTrue(
-                        "Trashed active actions must not send wear/attach/rez/gesture packets",
-                        sim.received.none {
-                            it == Msg.AgentIsNowWearing ||
-                                it == Msg.RezSingleAttachmentFromInv ||
-                                it == Msg.RezObject ||
-                                it == Msg.ActivateGestures
-                        },
-                    )
-                    eventually { notices.filterIsInstance<ViewerNotice.Error>().takeIf { it.size >= 5 } }
-                } finally {
-                    noticeJob.cancel()
+                assertTrue("activateGesture must not add trashed gesture to activeGestures", session.activeGestures.value.isEmpty())
+                assertTrue(
+                    "Trashed active actions must not send wear/attach/rez/gesture packets",
+                    sim.received.none {
+                        it == Msg.AgentIsNowWearing ||
+                            it == Msg.RezSingleAttachmentFromInv ||
+                            it == Msg.RezObject ||
+                            it == Msg.ActivateGestures
+                    },
+                )
+                val _ = notices.awaitState(what = "5 error notices") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().size >= 5
                 }
             } finally {
                 scope.cancel()

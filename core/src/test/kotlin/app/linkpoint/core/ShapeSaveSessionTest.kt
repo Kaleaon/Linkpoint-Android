@@ -23,7 +23,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -242,15 +241,6 @@ class ShapeSaveSessionTest {
         sim.inject(Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true))
     }
 
-    private suspend fun <T> eventually(timeoutMs: Long = 3000, check: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(20)
-        }
-        throw AssertionError("Condition was not satisfied within ${timeoutMs}ms")
-    }
-
     @Test
     fun updateAgentInventoryIsExcludedFromCapsWanted() {
         assertFalse("UpdateAgentInventory" in Caps.WANTED)
@@ -271,11 +261,15 @@ class ShapeSaveSessionTest {
                 val login = buildLogin(sim)
                 val secureId = UUID.fromString(login.secureSessionId)
                 session.connect(login)
-                eventually { session.capabilities.value["ViewerAsset"] }
+                val _ = session.capabilities.awaitState(what = "ViewerAsset capability") {
+                    it["ViewerAsset"] != null
+                }
                 session.fetchInventoryFolder(bodyPartsId)
                 session.fetchInventoryFolder(cofId)
                 injectWornShapeFromSim(sim)
-                eventually { session.wornWearables.value[WearableType.SHAPE]?.lastOrNull() }
+                val _ = session.wornWearables.awaitState(what = "worn shape") {
+                    it[WearableType.SHAPE]?.isNotEmpty() == true
+                }
 
                 assertTrue(session.canModifyWornShape())
 
@@ -285,7 +279,9 @@ class ShapeSaveSessionTest {
                 var uploadedBytes: ByteArray? = null
                 var derivedAssetId: UUID? = null
                 val responder = scope.launch {
-                    val req = eventually { sim.packets.firstOrNull { it.first == Msg.AssetUploadRequest } }
+                    val req = sim.awaitState(what = "AssetUploadRequest packet") { f ->
+                        f.packets.firstOrNull { it.first == Msg.AssetUploadRequest }
+                    }
                     val r = WireReader(req.second)
                     val txId = r.uuid()
                     val assetType = r.u8()
@@ -312,8 +308,8 @@ class ShapeSaveSessionTest {
                         val out = java.io.ByteArrayOutputStream()
                         var nextPkt = 0
                         while (true) {
-                            val pkt = eventually {
-                                sim.packets.asSequence()
+                            val pkt = sim.awaitState(what = "SendXferPacket #$nextPkt") { f ->
+                                f.packets.asSequence()
                                     .filter { it.first == Msg.SendXferPacket }
                                     .map { Messages.parse(Msg.SendXferPacket, it.second) as app.linkpoint.core.net.Incoming.SendXferPacket }
                                     .firstOrNull { it.xferId == xferId && it.packetNum == nextPkt }
@@ -327,8 +323,8 @@ class ShapeSaveSessionTest {
                     }
                     val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
-                    val updatePkt = eventually { sim.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
-                    val upd = parseUpdateInventoryItem(updatePkt.second)
+                    val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                    val upd = parseUpdateInventoryItem(updateBody)
                     sim.inject(
                         encodeUpdateCreateInventoryItem(
                             agentId = sim.agent,
@@ -368,9 +364,9 @@ class ShapeSaveSessionTest {
                 assertEquals(VisualParams.normalizedToWearableFloat(eggHead, 0.80f), uploadedWearable.parameters[646]!!, 0.02f)
 
                 // Verify UpdateInventoryItem, AgentIsNowWearing & AgentSetAppearance were transmitted
-                eventually { sim.received.firstOrNull { it == Msg.UpdateInventoryItem } }
-                eventually { sim.received.firstOrNull { it == Msg.AgentIsNowWearing } }
-                eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
+                val _ = sim.awaitPacket(Msg.UpdateInventoryItem)
+                val _ = sim.awaitPacket(Msg.AgentIsNowWearing)
+                val _ = sim.awaitPacket(Msg.AgentSetAppearance)
                 assertFalse(sim.received.any { it == Msg.AgentWearablesUpdate })
                 assertEquals(derivedAssetId, session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.assetId)
             } finally {
@@ -394,14 +390,20 @@ class ShapeSaveSessionTest {
                 val login = buildLogin(sim)
                 val secureId = UUID.fromString(login.secureSessionId)
                 session.connect(login)
-                eventually { session.capabilities.value["ViewerAsset"] }
+                val _ = session.capabilities.awaitState(what = "ViewerAsset capability") {
+                    it["ViewerAsset"] != null
+                }
                 session.fetchInventoryFolder(bodyPartsId)
                 injectWornShapeFromSim(sim)
-                eventually { session.wornWearables.value[WearableType.SHAPE]?.lastOrNull() }
+                val _ = session.wornWearables.awaitState(what = "worn shape") {
+                    it[WearableType.SHAPE]?.isNotEmpty() == true
+                }
 
                 var derivedAssetId: UUID? = null
                 val responder = scope.launch {
-                    val req = eventually { sim.packets.firstOrNull { it.first == Msg.AssetUploadRequest } }
+                    val req = sim.awaitState(what = "AssetUploadRequest packet") { f ->
+                        f.packets.firstOrNull { it.first == Msg.AssetUploadRequest }
+                    }
                     val r = WireReader(req.second)
                     val txId = r.uuid()
                     val assetType = r.u8()
@@ -413,8 +415,8 @@ class ShapeSaveSessionTest {
                         .bool(true)
                         .toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
-                    val updatePkt = eventually { sim.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
-                    val upd = parseUpdateInventoryItem(updatePkt.second)
+                    val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                    val upd = parseUpdateInventoryItem(updateBody)
                     sim.inject(
                         encodeUpdateCreateInventoryItem(
                             agentId = sim.agent,
@@ -444,9 +446,9 @@ class ShapeSaveSessionTest {
                 val ok = result as ShapeSaveResult.Success
                 assertTrue(ok.usedUdpFallback)
                 assertEquals(derivedAssetId, ok.assetId)
-                eventually { sim.received.firstOrNull { it == Msg.AssetUploadRequest } }
-                eventually { sim.received.firstOrNull { it == Msg.UpdateInventoryItem } }
-                eventually { sim.received.firstOrNull { it == Msg.AgentIsNowWearing } }
+                val _ = sim.awaitPacket(Msg.AssetUploadRequest)
+                val _ = sim.awaitPacket(Msg.UpdateInventoryItem)
+                val _ = sim.awaitPacket(Msg.AgentIsNowWearing)
                 assertFalse(sim.received.any { it == Msg.AgentWearablesUpdate })
             } finally {
                 session.logout()
@@ -468,10 +470,14 @@ class ShapeSaveSessionTest {
             )
             try {
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["UpdateAgentInventory"] }
+                val _ = session.capabilities.awaitState(what = "UpdateAgentInventory capability") {
+                    it["UpdateAgentInventory"] != null
+                }
                 session.fetchInventoryFolder(bodyPartsId)
                 injectWornShapeFromSim(sim)
-                eventually { session.wornWearables.value[WearableType.SHAPE]?.lastOrNull() }
+                val _ = session.wornWearables.awaitState(what = "worn shape") {
+                    it[WearableType.SHAPE]?.isNotEmpty() == true
+                }
 
                 assertFalse(session.canModifyWornShape())
                 val result = session.saveWornShape(VisualParams.defaultParams())
@@ -499,17 +505,21 @@ class ShapeSaveSessionTest {
                 val login = buildLogin(sim)
                 val secureId = UUID.fromString(login.secureSessionId)
                 session.connect(login)
-                eventually { session.capabilities.value["ViewerAsset"] }
+                val _ = session.capabilities.awaitState(what = "ViewerAsset capability") {
+                    it["ViewerAsset"] != null
+                }
                 session.fetchInventoryFolder(bodyPartsId)
                 session.fetchInventoryFolder(cofId)
                 injectWornShapeFromSim(sim)
-                eventually { session.wornWearables.value[WearableType.SHAPE]?.lastOrNull() }
+                val _ = session.wornWearables.awaitState(what = "worn shape") {
+                    it[WearableType.SHAPE]?.isNotEmpty() == true
+                }
 
                 var derivedAssetId: UUID? = null
                 var uploadedBytes: ByteArray? = null
                 val responder = scope.launch {
-                    val createPkt = eventually { sim.packets.firstOrNull { it.first == Msg.CreateInventoryItem } }
-                    val created = parseCreateInventoryItem(createPkt.second)
+                    val createBody = sim.awaitPacket(Msg.CreateInventoryItem)
+                    val created = parseCreateInventoryItem(createBody)
                     assertEquals(WearableType.SHAPE.code, created.wearableType)
                     createdItems += mapOf<String, Any?>(
                         "item_id" to newShapeItemId,
@@ -543,7 +553,9 @@ class ShapeSaveSessionTest {
                             ),
                         ),
                     )
-                    val req = eventually { sim.packets.firstOrNull { it.first == Msg.AssetUploadRequest } }
+                    val req = sim.awaitState(what = "AssetUploadRequest packet") { f ->
+                        f.packets.firstOrNull { it.first == Msg.AssetUploadRequest }
+                    }
                     val r = WireReader(req.second)
                     val txId = r.uuid()
                     val assetType = r.u8()
@@ -570,8 +582,8 @@ class ShapeSaveSessionTest {
                         val out = java.io.ByteArrayOutputStream()
                         var nextPkt = 0
                         while (true) {
-                            val pkt = eventually {
-                                sim.packets.asSequence()
+                            val pkt = sim.awaitState(what = "SendXferPacket #$nextPkt") { f ->
+                                f.packets.asSequence()
                                     .filter { it.first == Msg.SendXferPacket }
                                     .map { Messages.parse(Msg.SendXferPacket, it.second) as app.linkpoint.core.net.Incoming.SendXferPacket }
                                     .firstOrNull { it.xferId == xferId && it.packetNum == nextPkt }
@@ -585,8 +597,8 @@ class ShapeSaveSessionTest {
                     }
                     val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
-                    val updatePkt = eventually { sim.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
-                    val upd = parseUpdateInventoryItem(updatePkt.second)
+                    val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                    val upd = parseUpdateInventoryItem(updateBody)
                     sim.inject(
                         encodeUpdateCreateInventoryItem(
                             agentId = sim.agent,
@@ -628,9 +640,9 @@ class ShapeSaveSessionTest {
 
                 // Verify new shape is worn, transmitted, and COF old link replaced with new link
                 assertEquals(newShapeItemId, session.wornWearables.value[WearableType.SHAPE]?.lastOrNull()?.itemId)
-                eventually { sim.received.firstOrNull { it == Msg.CreateInventoryItem } }
-                eventually { sim.received.firstOrNull { it == Msg.AgentIsNowWearing } }
-                eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
+                val _ = sim.awaitPacket(Msg.CreateInventoryItem)
+                val _ = sim.awaitPacket(Msg.AgentIsNowWearing)
+                val _ = sim.awaitPacket(Msg.AgentSetAppearance)
                 assertFalse(sim.received.any { it == Msg.AgentWearablesUpdate })
                 assertTrue(calls.any { it.method == "DELETE" && it.url.contains(cofShapeLinkId.toString()) })
                 assertTrue(calls.any { it.method == "POST" && it.url.contains("/ais/category/$cofId") })
@@ -656,11 +668,15 @@ class ShapeSaveSessionTest {
             )
             try {
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["UpdateAgentInventory"] }
+                val _ = session.capabilities.awaitState(what = "UpdateAgentInventory capability") {
+                    it["UpdateAgentInventory"] != null
+                }
                 session.fetchInventoryFolder(bodyPartsId)
                 session.fetchInventoryFolder(cofId)
                 injectWornShapeFromSim(sim)
-                eventually { session.wornWearables.value[WearableType.SHAPE]?.lastOrNull() }
+                val _ = session.wornWearables.awaitState(what = "worn shape") {
+                    it[WearableType.SHAPE]?.isNotEmpty() == true
+                }
 
                 session.rlva.enabled = true
                 val collarId = UUID.randomUUID()

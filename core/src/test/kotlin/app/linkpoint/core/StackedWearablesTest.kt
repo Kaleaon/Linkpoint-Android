@@ -22,9 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,6 +54,7 @@ class StackedWearablesTest {
         val nowWearing = CopyOnWriteArrayList<List<Pair<UUID, Int>>>()
         val linkedItems = CopyOnWriteArrayList<Triple<UUID, UUID, Int>>() // folderId, oldItemId, assetType
         val removedItems = CopyOnWriteArrayList<UUID>()
+        val signal = TestSignal()
 
         private val thread = Thread({
             val buf = ByteArray(65536)
@@ -181,6 +180,7 @@ class StackedWearablesTest {
 
                     else -> Unit
                 }
+                signal.signal()
             }
         }, "stacked-wearables-fake-sim").apply {
             isDaemon = true
@@ -267,15 +267,6 @@ class StackedWearablesTest {
         flags = type.code,
     )
 
-    private suspend fun waitUntil(timeoutMs: Long = 3_000L, cond: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (cond()) return
-            delay(15)
-        }
-        assertTrue("Condition not met within ${timeoutMs}ms", cond())
-    }
-
     private fun simAgentWearablesUpdate(
         agentId: UUID,
         sessionId: UUID,
@@ -292,9 +283,9 @@ class StackedWearablesTest {
     private suspend fun syncInitialWearables(sim: StackedFakeSim, session: ViewerSession) {
         val marker = listOf(WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID()))
         sim.inject(simAgentWearablesUpdate(sim.agent, UUID.randomUUID(), 1L, marker))
-        waitUntil { session.wornWearables.value.isNotEmpty() }
+        val _ = session.wornWearables.awaitState(what = "initial wearables non-empty") { it.isNotEmpty() }
         sim.inject(simAgentWearablesUpdate(sim.agent, UUID.randomUUID(), 2L, emptyList()))
-        waitUntil { session.wornWearables.value.isEmpty() }
+        val _ = session.wornWearables.awaitState(what = "initial wearables empty") { it.isEmpty() }
     }
 
     @Test
@@ -347,10 +338,11 @@ class StackedWearablesTest {
                 assertEquals(listOf(tattoo1.id, tattoo2.id), worn[WearableType.TATTOO]?.map { it.itemId })
                 assertEquals(listOf(alpha1.id, alpha2.id), worn[WearableType.ALPHA]?.map { it.itemId })
 
-                waitUntil {
-                    sim.nowWearing.size >= 5 &&
-                        sim.linkedItems.count { it.first == cofId } == 4 &&
-                        session.inventory.value.items[cofId].orEmpty().size == 4
+                sim.signal.awaitCondition(what = "5 nowWearing packets and 4 COF links") {
+                    sim.nowWearing.size >= 5 && sim.linkedItems.count { it.first == cofId } == 4
+                }
+                val _ = session.inventory.awaitState(what = "4 COF items") {
+                    it.items[cofId].orEmpty().size == 4
                 }
 
                 // Client must never send server-only AgentWearablesUpdate; AgentIsNowWearing must contain all 4 items sorted by WearableType.code (ALPHA=13, TATTOO=14)
@@ -400,7 +392,9 @@ class StackedWearablesTest {
                 assertTrue(session.wearItem(shirt1))
                 assertTrue(session.wearItem(tattoo))
                 assertTrue(session.wearItem(phys1))
-                waitUntil { session.inventory.value.items[cofId].orEmpty().size == 3 }
+                val _ = session.inventory.awaitState(what = "3 COF items") {
+                    it.items[cofId].orEmpty().size == 3
+                }
 
                 // Replace shirt slot explicitly -> shirt1 removed, tattoo & physics intact.
                 assertTrue(session.wearItem(shirt2, replace = true))
@@ -411,8 +405,8 @@ class StackedWearablesTest {
                 assertTrue(session.wearItem(phys2, replace = false))
                 assertEquals(listOf(phys2.id), session.wornWearables.value[WearableType.PHYSICS]?.map { it.itemId })
 
-                waitUntil {
-                    val targets = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                val _ = session.inventory.awaitState(what = "replaced COF targets") {
+                    val targets = it.items[cofId].orEmpty().mapNotNull { item -> item.assetId }.toSet()
                     targets == setOf(shirt2.id, tattoo.id, phys2.id)
                 }
             } finally {
@@ -451,7 +445,9 @@ class StackedWearablesTest {
                     ),
                 )
 
-                waitUntil { session.wornWearables.value[WearableType.UNIVERSAL]?.size == 3 }
+                val _ = session.wornWearables.awaitState(what = "3 universal layers") {
+                    it[WearableType.UNIVERSAL]?.size == 3
+                }
                 assertEquals(
                     listOf(u1, u2, u3),
                     session.wornWearables.value[WearableType.UNIVERSAL]?.map { it.itemId },
@@ -531,7 +527,9 @@ class StackedWearablesTest {
                 assertTrue(session.wearItem(tattoo1))
                 assertTrue(session.wearItem(tattoo2))
                 assertTrue(session.wearItem(tattoo3))
-                waitUntil { session.inventory.value.items[cofId].orEmpty().size == 4 }
+                val _ = session.inventory.awaitState(what = "4 COF items") {
+                    it.items[cofId].orEmpty().size == 4
+                }
 
                 // Mandatory body part cannot be removed via takeOffWearableItem.
                 assertFalse(session.takeOffWearableItem(shape.id))
@@ -541,9 +539,9 @@ class StackedWearablesTest {
                 val beforeUpdateCount = sim.nowWearing.size
                 assertTrue(session.takeOffWearableItem(tattoo1.id))
                 assertEquals(listOf(tattoo2.id, tattoo3.id), session.wornWearables.value[WearableType.TATTOO]?.map { it.itemId })
-                waitUntil {
-                    sim.nowWearing.size > beforeUpdateCount &&
-                        session.inventory.value.items[cofId].orEmpty().size == 3
+                sim.signal.awaitCondition(what = "nowWearing updated") { sim.nowWearing.size > beforeUpdateCount }
+                val _ = session.inventory.awaitState(what = "3 COF items") {
+                    it.items[cofId].orEmpty().size == 3
                 }
                 assertTrue("Client must not send outbound AgentWearablesUpdate", sim.wearablesUpdates.isEmpty())
                 assertEquals(
@@ -558,7 +556,9 @@ class StackedWearablesTest {
                 // Remove tattoo2 via detachInventoryItem -> tattoo3 remains.
                 assertTrue(session.detachInventoryItem(tattoo2.id))
                 assertEquals(listOf(tattoo3.id), session.wornWearables.value[WearableType.TATTOO]?.map { it.itemId })
-                waitUntil { session.inventory.value.items[cofId].orEmpty().size == 2 }
+                val _ = session.inventory.awaitState(what = "2 COF items") {
+                    it.items[cofId].orEmpty().size == 2
+                }
                 assertEquals(
                     setOf(shape.id, tattoo3.id),
                     session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet(),
@@ -567,7 +567,9 @@ class StackedWearablesTest {
                 // takeOffWearable(TATTOO) removes all remaining tattoos in the slot.
                 assertTrue(session.takeOffWearable(WearableType.TATTOO))
                 assertNull(session.wornWearables.value[WearableType.TATTOO])
-                waitUntil { session.inventory.value.items[cofId].orEmpty().size == 1 }
+                val _ = session.inventory.awaitState(what = "1 COF item") {
+                    it.items[cofId].orEmpty().size == 1
+                }
             } finally {
                 session.logout()
                 scope.cancel()
@@ -625,8 +627,7 @@ class StackedWearablesTest {
         StackedFakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-            val notices = CopyOnWriteArrayList<ViewerNotice>()
-            val collector = scope.launch { session.notices.collect { notices += it } }
+            val notices = session.notices.recordIn(scope)
             try {
                 session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
                 syncInitialWearables(sim, session)
@@ -641,14 +642,15 @@ class StackedWearablesTest {
                 // 61st item must be rejected with a clear notice.
                 assertFalse("61st wearable must be rejected", session.wearItem(items[60]))
                 assertEquals(60, session.wornWearables.value.values.sumOf { it.size })
-                waitUntil { notices.any { it is ViewerNotice.Error && it.text.contains("60") } }
-                assertNotNull(notices.firstOrNull { it is ViewerNotice.Error && it.text.contains("60") })
+                val limitNotice = notices.awaitStateValue(what = "60 wearable limit notice") { list ->
+                    list.firstOrNull { it is ViewerNotice.Error && it.text.contains("60") }
+                }
+                assertNotNull(limitNotice)
 
                 // Replacing the slot while at 60 items is allowed because net count drops to 1.
                 assertTrue("Replacing slot at limit must succeed", session.wearItem(items[60], replace = true))
                 assertEquals(listOf(items[60].id), session.wornWearables.value[WearableType.TATTOO]?.map { it.itemId })
             } finally {
-                collector.cancel()
                 session.logout()
                 scope.cancel()
             }
@@ -676,12 +678,16 @@ class StackedWearablesTest {
                 assertTrue(session.wearItem(tattoo1))
                 assertTrue(session.wearItem(tattoo2))
                 assertTrue(session.wearItem(alpha1))
-                waitUntil { session.inventory.value.items[cofId].orEmpty().size == 3 }
+                val _ = session.inventory.awaitState(what = "3 COF items") {
+                    it.items[cofId].orEmpty().size == 3
+                }
 
                 sim.linkedItems.clear()
                 val savedFolderId = session.saveCurrentOutfitAs("Stacked Look")
                 assertNotNull(savedFolderId)
-                waitUntil { sim.linkedItems.count { it.first == savedFolderId } == 3 }
+                sim.signal.awaitCondition(what = "3 saved outfit links") {
+                    sim.linkedItems.count { it.first == savedFolderId } == 3
+                }
 
                 val linkedTargets = sim.linkedItems.filter { it.first == savedFolderId }.map { it.second }
                 assertEquals(3, linkedTargets.size)
