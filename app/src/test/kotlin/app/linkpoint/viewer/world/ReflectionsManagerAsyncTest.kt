@@ -283,5 +283,57 @@ class ReflectionsManagerAsyncTest {
             "ReflectionsManager raises default maxRetainedSlabBytes to 128 KiB",
             reflectionsSrc.contains("DEFAULT_MAX_RETAINED_SLAB_BYTES = 128 * 1024"),
         )
+        assertTrue(
+            "ReflectionsManager.update supports allowRebuild guard",
+            reflectionsSrc.contains("allowRebuild: Boolean = true") &&
+                reflectionsSrc.contains("if (!allowRebuild) return false"),
+        )
+        assertTrue(
+            "WorldRenderer gates dynamic IBL cubemap rebuilds and async installs on allowDynamicIblRebuilds",
+            worldSrc.contains("allowDynamicIblRebuilds"),
+        )
+    }
+
+    @Test
+    fun `async cubemap scheduler pauses rebuilds when allowRebuild is false and resumes cleanly`() {
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            var generateCalls = 0
+            val scheduler = AsyncCubemapScheduler(
+                executor = executor,
+                ownsExecutor = false,
+                generator = { sky, state ->
+                    generateCalls++
+                    DynamicCubemap.generate(sky, state, size = 4)
+                },
+            )
+            val sample1 = RegionEnvironment.FALLBACK.sample(3600.0)
+            val sample2 = RegionEnvironment.FALLBACK.sample(7200.0)
+            val ambient = floatArrayOf(0.4f, 0.4f, 0.4f)
+
+            // Initial build succeeds when rebuilds are allowed.
+            assertTrue(scheduler.request(101L, sample1, ambient, allowRebuild = true))
+            executor.submit { }.get(5, TimeUnit.SECONDS)
+            val initial = scheduler.takeReady()
+            assertNotNull(initial)
+            scheduler.markInstalled(initial!!.fingerprint)
+            assertEquals(1, generateCalls)
+
+            // Under Battery Saver / CONSERVE / thermal / GPU overload, allowRebuild = false freezes rebuilds.
+            assertFalse(scheduler.request(202L, sample2, ambient, allowRebuild = false))
+            executor.submit { }.get(5, TimeUnit.SECONDS)
+            assertNull(scheduler.takeReady())
+            assertEquals("Frozen scheduler must not invoke DynamicCubemap.generate", 1, generateCalls)
+
+            // Restoring headroom (allowRebuild = true) resumes rebuilds for the moved sky fingerprint.
+            assertTrue(scheduler.request(202L, sample2, ambient, allowRebuild = true))
+            executor.submit { }.get(5, TimeUnit.SECONDS)
+            val resumed = scheduler.takeReady()
+            assertNotNull(resumed)
+            assertEquals(202L, resumed!!.fingerprint)
+            assertEquals(2, generateCalls)
+        } finally {
+            val _ = executor.shutdownNow()
+        }
     }
 }

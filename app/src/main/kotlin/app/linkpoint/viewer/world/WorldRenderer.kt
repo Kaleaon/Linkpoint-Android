@@ -1292,6 +1292,39 @@ class WorldRenderer(
         drawDistanceScale = currentBudget.drawDistanceScale,
     )
 
+    private fun currentPowerLoadPolicy(): FilamentPowerLoadPolicy {
+        val powerState = displayPowerMonitor.telemetry.value.powerState
+        val thermalThrottling = powerState.thermalThrottling ||
+            appliedThermalTier != ThermalHeadroomTier.NORMAL
+        return currentBudget.toFilamentPowerLoadPolicy(
+            batterySaverEnabled = batterySaverEnabled,
+            thermalThrottling = thermalThrottling,
+            gpuOverloaded = vsyncController.isSteppedDownForLoad,
+        )
+    }
+
+    private fun releaseRefractionTargets() {
+        if (!refractionPass.isReady && refractionPassLeft?.isReady != true && refractionPassRight?.isReady != true) {
+            return
+        }
+        bindWaterRefractionMap(null)
+        refractionPass.releaseTarget()
+        refractionPassLeft?.releaseTarget()
+        refractionPassRight?.releaseTarget()
+        monoRefractionTargetValid = false
+        monoRefractionLastPose = null
+        monoRefractionFramesSinceRedraw = 0
+        leftRefractionTargetValid = false
+        leftRefractionWasActive = false
+        leftRefractionLastPose = null
+        leftRefractionFramesSinceRedraw = 0
+        rightRefractionTargetValid = false
+        rightRefractionWasActive = false
+        rightRefractionLastPose = null
+        rightRefractionFramesSinceRedraw = 0
+        refractionPassActiveNow = false
+    }
+
     private fun updateFrameGovernor(
         frameDurationNanos: Long,
         targetFps: Float,
@@ -1308,6 +1341,7 @@ class WorldRenderer(
         currentBudget = nextBudget
         if (nextBudget.tier != previousTier) {
             dynamicResDirty = true
+            qualityPostDirty = true
             sunShadowsDirty = true
         }
     }
@@ -1440,6 +1474,7 @@ class WorldRenderer(
             syncQualityPostOptions()
         } else if (colorOrPowerChanged) {
             syncGlow()
+            syncQualityPostOptions()
         }
 
         if (telemetryChanged) {
@@ -1744,9 +1779,9 @@ class WorldRenderer(
                         stereoRefractionHeight = viewportHeight
                     }
                     val stereoForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
+                    val powerPolicy = currentPowerLoadPolicy()
                     val lowBudgetOrOverloaded = !currentBudget.allowWaterRefraction ||
-                        vsyncController.isSteppedDownForLoad ||
-                        appliedThermalTier != ThermalHeadroomTier.NORMAL
+                        !powerPolicy.allowWaterRefraction
                     val effectiveWaterDrawDist = effectiveDrawDistanceMeters()
                     val moderateLoad = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ||
                         shadowDetail <= 1
@@ -1761,12 +1796,16 @@ class WorldRenderer(
                         shadowDetail = shadowDetail,
                         batterySaver = batterySaverEnabled,
                         gpuOverloaded = lowBudgetOrOverloaded,
+                        powerPolicy = powerPolicy,
                     )
+                    if (!runStereoRefractionBase && FilamentRenderPolicy.shouldReleaseRefractionTarget(shadowDetail, powerPolicy)) {
+                        releaseRefractionTargets()
+                    }
                     val waterHeight = environmentRenderer.currentRegionWaterHeight
                     val waterPrimBounds = waterPrimRenderer.activeWaterPrimBounds
                     val eyeInsideWaterPrim = waterPrimRenderer.isEyeInsideAnyWaterPrim
                     val runLeftRefraction = runStereoRefractionBase &&
-                        leftPass.texture != null &&
+                        leftPass.hasViewportSize &&
                         FilamentRenderPolicy.isWaterVisibleInFrustum(
                             pose = leftEye,
                             aspect = stereoAspect.toFloat(),
@@ -1785,7 +1824,7 @@ class WorldRenderer(
                     )
                     if (runLeftRefraction) {
                         val redrawLeft = FilamentRenderPolicy.shouldRedrawRefractionPass(
-                            hasValidTarget = leftRefractionTargetValid,
+                            hasValidTarget = leftRefractionTargetValid && leftPass.isReady,
                             wasActivePreviousFrame = leftRefractionWasActive,
                             framesSinceLastRedraw = leftRefractionFramesSinceRedraw,
                             previousPose = leftRefractionLastPose,
@@ -1794,7 +1833,7 @@ class WorldRenderer(
                         )
                         if (redrawLeft) {
                             leftPass.render(renderer)
-                            leftRefractionTargetValid = true
+                            leftRefractionTargetValid = leftPass.isReady
                             leftRefractionLastPose = leftEye
                             leftRefractionFramesSinceRedraw = 0
                         } else {
@@ -1809,7 +1848,7 @@ class WorldRenderer(
                     }
                     renderer.render(view)
                     val runRightRefraction = runStereoRefractionBase &&
-                        rightPass.texture != null &&
+                        rightPass.hasViewportSize &&
                         FilamentRenderPolicy.isWaterVisibleInFrustum(
                             pose = rightEye,
                             aspect = stereoAspect.toFloat(),
@@ -1828,7 +1867,7 @@ class WorldRenderer(
                     )
                     if (runRightRefraction) {
                         val redrawRight = FilamentRenderPolicy.shouldRedrawRefractionPass(
-                            hasValidTarget = rightRefractionTargetValid,
+                            hasValidTarget = rightRefractionTargetValid && rightPass.isReady,
                             wasActivePreviousFrame = rightRefractionWasActive,
                             framesSinceLastRedraw = rightRefractionFramesSinceRedraw,
                             previousPose = rightRefractionLastPose,
@@ -1837,7 +1876,7 @@ class WorldRenderer(
                         )
                         if (redrawRight) {
                             rightPass.render(renderer)
-                            rightRefractionTargetValid = true
+                            rightRefractionTargetValid = rightPass.isReady
                             rightRefractionLastPose = rightEye
                             rightRefractionFramesSinceRedraw = 0
                         } else {
@@ -1866,9 +1905,9 @@ class WorldRenderer(
                         }
                     }
                     val camForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
+                    val powerPolicy = currentPowerLoadPolicy()
                     val lowBudgetOrOverloaded = !currentBudget.allowWaterRefraction ||
-                        vsyncController.isSteppedDownForLoad ||
-                        appliedThermalTier != ThermalHeadroomTier.NORMAL
+                        !powerPolicy.allowWaterRefraction
                     val moderateLoad = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ||
                         shadowDetail <= 1
                     val activeWaterBounds = waterPrimRenderer.activeWaterPrimBounds
@@ -1884,8 +1923,9 @@ class WorldRenderer(
                         shadowDetail = shadowDetail,
                         batterySaver = batterySaverEnabled,
                         gpuOverloaded = lowBudgetOrOverloaded,
+                        powerPolicy = powerPolicy,
                     ) &&
-                        refractionPass.texture != null &&
+                        refractionPass.hasViewportSize &&
                         FilamentRenderPolicy.isWaterVisibleInFrustum(
                             pose = lastCameraPose,
                             aspect = aspect.toFloat(),
@@ -1898,7 +1938,7 @@ class WorldRenderer(
                         )
                     if (runRefraction) {
                         val redrawMono = FilamentRenderPolicy.shouldRedrawRefractionPass(
-                            hasValidTarget = monoRefractionTargetValid,
+                            hasValidTarget = monoRefractionTargetValid && refractionPass.isReady,
                             wasActivePreviousFrame = refractionPassActiveNow,
                             framesSinceLastRedraw = monoRefractionFramesSinceRedraw,
                             previousPose = monoRefractionLastPose,
@@ -1908,7 +1948,7 @@ class WorldRenderer(
                         )
                         if (redrawMono) {
                             refractionPass.render(renderer)
-                            monoRefractionTargetValid = true
+                            monoRefractionTargetValid = refractionPass.isReady
                             monoRefractionLastPose = lastCameraPose
                             monoRefractionFramesSinceRedraw = 0
                             monoRefractionLastWaterBoundsCount = waterBoundsCount
@@ -1922,6 +1962,9 @@ class WorldRenderer(
                         refractionPassActiveNow = false
                         monoRefractionFramesSinceRedraw = 0
                         monoRefractionLastWaterBoundsCount = waterBoundsCount
+                        if (FilamentRenderPolicy.shouldReleaseRefractionTarget(shadowDetail, powerPolicy)) {
+                            releaseRefractionTargets()
+                        }
                     }
                     renderer.render(view)
                     if (!pictureInPictureMode) {
@@ -5307,7 +5350,7 @@ class WorldRenderer(
     }
 
     private fun applyReadyReflections() {
-        if (!dynamicSkyIbl) return
+        if (!dynamicSkyIbl || !currentPowerLoadPolicy().allowDynamicIblRebuilds) return
         val installed = reflections.pollAndInstall(
             engine,
             scene,
@@ -5385,8 +5428,12 @@ class WorldRenderer(
             // texture in the same sync, so SH, reflections and background all change together.
             // Both rebuilds are fingerprint-gated on the same sample, so a still sky costs
             // nothing here; the flat-colour skybox keeps its setColor only until the first
-            // cubemap skybox installs.
-            if (reflections.update(
+            // cubemap skybox installs. Pause new background cubemap rebuilds and 7-mip uploads
+            // under Battery Saver, GPU overload, thermal throttling, or CONSERVE mode while
+            // keeping the last installed cubemap and skybox bound.
+            val envPowerPolicy = currentPowerLoadPolicy()
+            if (envPowerPolicy.allowDynamicIblRebuilds &&
+                reflections.update(
                     engine,
                     scene,
                     sample,
@@ -5606,12 +5653,14 @@ class WorldRenderer(
     }
 
     private fun syncGlow() {
-        val capOptionalPostFx = appliedThermalTier != ThermalHeadroomTier.NORMAL
+        val powerPolicy = currentPowerLoadPolicy()
+        val capOptionalPostFx = !powerPolicy.allowOptionalPostFx
         val plan = FilamentRenderPolicy.resolvePostProcess(
-            glowOn = glowOn && !capOptionalPostFx,
+            glowOn = glowOn,
             auroraSettings = auroraSettings,
             auroraFrame = latestAuroraFrame,
             filter = renderDebugFilter,
+            powerPolicy = powerPolicy,
         )
         val baseGrade = CinematicLook.resolve(cinematicLook)
         // Adaptive exposure rides the user's grade: EV offset on top,
@@ -5631,13 +5680,12 @@ class WorldRenderer(
         }
         val telemetry = displayPowerMonitor.telemetry.value
         val powerState = telemetry.powerState
-        val thermalThrottling = powerState.thermalThrottling
         val colorGradingProfile = WorldRenderOptimization.resolveColorGradingOutputProfile(
             phototoolsGradingActive = grade.active,
             displayWideColorGamut = telemetry.isWideColorGamut,
-            batterySaverEnabled = batterySaverEnabled,
+            batterySaverEnabled = powerPolicy.batterySaverEnabled,
             osPowerSaveMode = powerState.osPowerSaveMode,
-            thermalThrottling = thermalThrottling,
+            thermalThrottling = powerPolicy.thermalThrottling,
             thermalTier = appliedThermalTier,
             deviceTier = deviceTier,
         )
@@ -5647,8 +5695,8 @@ class WorldRenderer(
             ssrEnabled = ssrEnabled,
             dynamicSkyIbl = dynamicSkyIbl,
             postProcessingActive = true,
-            batterySaverEnabled = batterySaverEnabled,
-            thermalThrottling = thermalThrottling,
+            batterySaverEnabled = powerPolicy.batterySaverEnabled,
+            thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.gpuOverloaded || powerPolicy.conserveMode,
         ).requiresPostProcessing
         if (
             appliedPostProcessPlan == plan &&
@@ -5750,8 +5798,7 @@ class WorldRenderer(
      * respecting Battery Saver, GPU load step-down, and thermal throttling.
      */
     private fun syncQualityPostOptions() {
-        val thermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling
-        val gpuOverloaded = vsyncController.isSteppedDownForLoad
+        val powerPolicy = currentPowerLoadPolicy()
         val effectiveTier = WorldRenderOptimization.nearestPresetLevel(
             GraphicsQualitySnapshot(
                 drawDistanceMeters = drawDistanceMeters,
@@ -5773,9 +5820,7 @@ class WorldRenderer(
         val viewQuality = FilamentRenderPolicy.resolveViewQuality(
             presetLevel = effectiveTier,
             dynamicSkyIbl = dynamicSkyIbl,
-            batterySaver = batterySaverEnabled,
-            gpuOverloaded = gpuOverloaded,
-            thermalThrottling = thermalThrottling,
+            powerPolicy = powerPolicy,
         )
         val profile = WorldRenderOptimization.resolveQualityPostOptions(
             antiAliasingMode = antiAliasingMode,
@@ -5783,8 +5828,8 @@ class WorldRenderer(
             ssrEnabled = ssrEnabled,
             dynamicSkyIbl = dynamicSkyIbl,
             postProcessingActive = true,
-            batterySaverEnabled = batterySaverEnabled,
-            thermalThrottling = thermalThrottling || gpuOverloaded,
+            batterySaverEnabled = powerPolicy.batterySaverEnabled,
+            thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.gpuOverloaded || powerPolicy.conserveMode,
         )
         if (!qualityPostDirty && appliedViewQualityPlan == viewQuality && appliedQualityPostOptions == profile) return
         qualityPostDirty = false
@@ -5818,7 +5863,7 @@ class WorldRenderer(
         }
         view.temporalAntiAliasingOptions = taa
 
-        val throttled = batterySaverEnabled || thermalThrottling || gpuOverloaded
+        val throttled = !powerPolicy.allowHighViewQuality
         val effectiveMsaaSamples = if (throttled) {
             1
         } else {
@@ -6365,6 +6410,7 @@ class WorldRenderer(
             auroraSettings = auroraSettings,
             auroraFrame = latestAuroraFrame,
             filter = renderDebugFilter,
+            powerPolicy = currentPowerLoadPolicy(),
         )
         val fogPlan = appliedViewFogPlan
         val pipelineTelemetry = RenderPipelineTelemetry(
