@@ -15,10 +15,10 @@ class AisClientTest {
 
     @Test
     fun testTransportThrowsCapabilityUnavailableOn405And501() = runBlocking {
-        val transport405 = OkHttpAisTransport { method, _, _, _ ->
+        val transport405 = FakeAisTransport { method, _, _, _ ->
             AisHttpResponse(405, "Method Not Allowed")
         }
-        val transport501 = OkHttpAisTransport { method, _, _, _ ->
+        val transport501 = FakeAisTransport { method, _, _, _ ->
             AisHttpResponse(501, "Not Implemented")
         }
 
@@ -42,7 +42,7 @@ class AisClientTest {
     @Test
     fun testAisClientThrowsCapabilityUnavailableExceptionOnUnsupportedOperations() = runBlocking {
         var transportCalls = 0
-        val transport = OkHttpAisTransport { _, _, _, _ ->
+        val transport = FakeAisTransport { _, _, _, _ ->
             transportCalls++
             AisHttpResponse(405, "Method Not Allowed")
         }
@@ -84,7 +84,7 @@ class AisClientTest {
         var capturedUrl = ""
         var capturedBody: String? = null
         var capturedHeaders: Map<String, String> = emptyMap()
-        val transport = OkHttpAisTransport { _, url, body, headers ->
+        val transport = FakeAisTransport { _, url, body, headers ->
             capturedUrl = url
             capturedBody = body
             capturedHeaders = headers
@@ -116,7 +116,7 @@ class AisClientTest {
             }
         """.trimIndent()
 
-        val transport = OkHttpAisTransport { _, _, _, _ ->
+        val transport = FakeAisTransport { _, _, _, _ ->
             AisHttpResponse(200, jsonResponseBody)
         }
         val aisClient = AisClient(transport, "http://grid.example/ais")
@@ -139,7 +139,7 @@ class AisClientTest {
             }
         """.trimIndent()
 
-        val transport = OkHttpAisTransport { _, _, _, _ ->
+        val transport = FakeAisTransport { _, _, _, _ ->
             AisHttpResponse(200, jsonResponseBody)
         }
         val aisClient = AisClient(transport, "http://grid.example/ais")
@@ -153,7 +153,7 @@ class AisClientTest {
         val calls = mutableListOf<Triple<String, String, String?>>()
         val headersSeen = mutableListOf<Map<String, String>>()
         val targetFolderUuid = "00000000-0000-4000-8000-000000000009"
-        val transport = OkHttpAisTransport { method, url, body, headers ->
+        val transport = FakeAisTransport { method, url, body, headers ->
             calls += Triple(method, url, body)
             headersSeen += headers
             when {
@@ -256,7 +256,7 @@ class AisClientTest {
             AisHttpResponse(201, """{"category_id":"parent-1"}"""),
         )
         val client = AisClient(
-            OkHttpAisTransport { _, _, _, _ -> responses.removeAt(0) },
+            FakeAisTransport { _, _, _, _ -> responses.removeAt(0) },
             "http://grid.example/ais",
         )
 
@@ -299,7 +299,7 @@ class AisClientTest {
               </map>
             </llsd>
         """.trimIndent()
-        val transport = OkHttpAisTransport { _, _, _, _ -> AisHttpResponse(200, llsdXml) }
+        val transport = FakeAisTransport { _, _, _, _ -> AisHttpResponse(200, llsdXml) }
         val aisClient = AisClient(transport, "https://sim.agni.lindenlab.com:12043/cap/ais")
         val id = aisClient.createFolder(parentId, "SL Subfolder")
         assertEquals(childId, id)
@@ -327,7 +327,7 @@ class AisClientTest {
         var seenUrl = ""
         var seenBody = ""
         var seenHeaders: Map<String, String> = emptyMap()
-        val transport = OkHttpAisTransport { method, url, body, headers ->
+        val transport = FakeAisTransport { method, url, body, headers ->
             seenMethod = method
             seenUrl = url
             seenBody = body.orEmpty()
@@ -391,7 +391,7 @@ class AisClientTest {
 
         val responses = ArrayDeque(listOf(mapCategoryJson, linkJson, itemJson))
         val client = AisClient(
-            OkHttpAisTransport { _, _, _, _ -> AisHttpResponse(200, responses.removeFirst()) },
+            FakeAisTransport { _, _, _, _ -> AisHttpResponse(200, responses.removeFirst()) },
             "http://grid.example/ais",
         )
 
@@ -473,7 +473,7 @@ class AisClientTest {
     @Test
     fun testCopyItemThrows501WithoutCallingTransport() = runBlocking {
         var transportCalls = 0
-        val transport = OkHttpAisTransport { _, _, _, _ ->
+        val transport = FakeAisTransport { _, _, _, _ ->
             transportCalls++
             AisHttpResponse(200, """{"_embedded":{"items":[{"item_id":"copied-item-5555"}]}}""")
         }
@@ -495,7 +495,7 @@ class AisClientTest {
         var seenUrl = ""
         var seenBody = ""
         var seenHeaders: Map<String, String> = emptyMap()
-        val transport = OkHttpAisTransport { method, url, body, headers ->
+        val transport = FakeAisTransport { method, url, body, headers ->
             seenMethod = method
             seenUrl = url
             seenBody = body.orEmpty()
@@ -542,7 +542,7 @@ class AisClientTest {
     @Test
     fun testCreateLinksBatchesIntoSinglePostAndMatchesOutOfOrderJsonLinks() = runBlocking {
         val calls = mutableListOf<Triple<String, String, Pair<String?, Map<String, String>>>>()
-        val transport = OkHttpAisTransport { method, url, body, headers ->
+        val transport = FakeAisTransport { method, url, body, headers ->
             calls += Triple(method, url, body to headers)
             // Return links out of order, mixing target_id and linked_id
             AisHttpResponse(
@@ -612,7 +612,7 @@ class AisClientTest {
               </map>
             </llsd>
         """.trimIndent()
-        val transport = OkHttpAisTransport { _, _, _, _ -> AisHttpResponse(201, llsdXml) }
+        val transport = FakeAisTransport { _, _, _, _ -> AisHttpResponse(201, llsdXml) }
         val aisClient = AisClient(transport, "http://grid.example/ais")
         val ids = aisClient.createLinks(
             "cof-1",
@@ -632,7 +632,7 @@ class AisClientTest {
         )
 
         // Positional fallback when server omits target_id / linked_id
-        val posTransport = OkHttpAisTransport { _, _, _, _ ->
+        val posTransport = FakeAisTransport { _, _, _, _ ->
             AisHttpResponse(201, """{"_embedded":{"links":[{"item_id":"pos-1"},{"item_id":"pos-2"}]}}""")
         }
         val posClient = AisClient(posTransport, "http://grid.example/ais")
@@ -651,7 +651,7 @@ class AisClientTest {
     @Test
     fun testCreateLinksChunksOversizedBatchesAndSkipsEmptyList() = runBlocking {
         var postCount = 0
-        val transport = OkHttpAisTransport { method, _, _, _ ->
+        val transport = FakeAisTransport { method, _, _, _ ->
             assertEquals("POST", method)
             postCount++
             AisHttpResponse(201, "")
@@ -675,7 +675,7 @@ class AisClientTest {
             <?xml version="1.0" encoding="UTF-8"?>
             <llsd><map><key>item_id</key><uuid>11111111-2222-3333-4444-555555555555</uuid></map></llsd>
         """.trimIndent()
-        val transport = OkHttpAisTransport { method, url, _, headers ->
+        val transport = FakeAisTransport { method, url, _, headers ->
             calls += Triple(method, url, headers)
             AisHttpResponse(200, llsdBody)
         }
@@ -691,7 +691,7 @@ class AisClientTest {
 
     @Test
     fun testGetItemThrowsHttpExceptionOn404() = runBlocking {
-        val transport = OkHttpAisTransport { _, _, _, _ ->
+        val transport = FakeAisTransport { _, _, _, _ ->
             AisHttpResponse(404, "Not Found")
         }
         val aisClient = AisClient(transport, "http://grid.example/ais")
@@ -715,7 +715,7 @@ class AisClientTest {
             AisHttpResponse(200, """{"item_id":"$targetId"}"""),
         )
         val client = AisClient(
-            OkHttpAisTransport { _, _, _, _ -> responses.removeAt(0) },
+            FakeAisTransport { _, _, _, _ -> responses.removeAt(0) },
             "http://grid.example/ais",
         )
 
@@ -742,7 +742,7 @@ class AisClientTest {
         var capturedUrl = ""
         var capturedBody: String? = null
         var capturedHeaders: Map<String, String> = emptyMap()
-        val transport = OkHttpAisTransport { method, url, body, headers ->
+        val transport = FakeAisTransport { method, url, body, headers ->
             capturedMethod = method
             capturedUrl = url
             capturedBody = body

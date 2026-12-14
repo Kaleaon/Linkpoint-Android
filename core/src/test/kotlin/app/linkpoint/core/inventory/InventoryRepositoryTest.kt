@@ -576,7 +576,7 @@ class InventoryRepositoryTest {
     @Test
     fun testAisClientCopyCategoryNeverEmulatesUdpMove() = runBlocking {
         val aisClient = AisClient(
-            OkHttpAisTransport { _, _, _, _ -> throw AssertionError("copyCategory must not hit transport") },
+            FakeAisTransport { _, _, _, _ -> throw AssertionError("copyCategory must not hit transport") },
             "http://grid.example/ais",
         )
         val repository = InventoryRepository(aisClient, udpDataSource)
@@ -626,7 +626,7 @@ class InventoryRepositoryTest {
 
         // 3. AIS response omitting link ID throws AisHttpException rather than falling back to targetUuid.
         val aisClient = AisClient(
-            OkHttpAisTransport { _, _, _, _ -> AisHttpResponse(200, "{}") },
+            FakeAisTransport { _, _, _, _ -> AisHttpResponse(200, "{}") },
             "http://grid.example/ais",
         )
         val aisRepo = InventoryRepository(aisClient, UdpInventoryDataSource(packetSender = sender))
@@ -689,7 +689,7 @@ class InventoryRepositoryTest {
             ),
         )
         val aisClient = AisClient(
-            OkHttpAisTransport { _, _, _, _ -> aisResponses.removeFirst() },
+            FakeAisTransport { _, _, _, _ -> aisResponses.removeFirst() },
             "http://grid.example/ais",
         )
         val aisRepo = InventoryRepository(aisClient, liveUdp)
@@ -1104,7 +1104,7 @@ class InventoryRepositoryTest {
         // and still enforces server-confirmed non-echoed copy UUIDs.
         var aisCalls = 0
         val aisClient = AisClient(
-            OkHttpAisTransport { _, _, _, _ ->
+            FakeAisTransport { _, _, _, _ ->
                 aisCalls++
                 throw AssertionError("copyItem must not invoke AIS transport")
             },
