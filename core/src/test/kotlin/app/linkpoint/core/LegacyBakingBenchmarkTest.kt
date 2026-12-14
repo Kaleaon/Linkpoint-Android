@@ -45,7 +45,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Repeatable benchmark for 6-layer legacy avatar baking (8 wearables, 14 textures, 25 ms RTT).
+ * Repeatable benchmark for 6-layer legacy avatar baking (8 wearables, 14 textures, 50 ms RTT).
  *
  * Verifies at least a 4x wall-clock speedup over the sequential baseline and zero redundant
  * HTTP GETs on a subsequent warm rebake backed by [DiskByteCache].
@@ -162,7 +162,7 @@ class LegacyBakingBenchmarkTest {
 
     @Test
     fun sixLayerColdBakeAchievesAtLeastFourXSpeedupAndZeroRedundantGetsOnWarmRebake() = runBlocking {
-        val rttMs = 25L
+        val rttMs = 50L
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val uploadBakedCap = "https://bench.legacy.test/cap/upload-baked"

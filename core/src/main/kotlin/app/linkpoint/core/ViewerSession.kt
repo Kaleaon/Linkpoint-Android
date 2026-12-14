@@ -10098,17 +10098,21 @@ class ViewerSession(
         val textureCap = (_capabilities.value["GetTexture"] ?: viewerAssetCap)?.takeIf { it.isNotBlank() }
         val universalWearables = wearablesSnapshot[WearableType.UNIVERSAL].orEmpty()
         val hasUniversal = universalWearables.isNotEmpty()
-        val httpFetchSemaphore = Semaphore(LEGACY_BAKE_HTTP_FETCH_CONCURRENCY)
-        val cpuCompositeSemaphore = Semaphore(LEGACY_BAKE_CPU_COMPOSITE_CONCURRENCY)
+        val wearableFetchSemaphore = Semaphore(LEGACY_BAKE_HTTP_FETCH_CONCURRENCY)
+        val textureFetchSemaphore = Semaphore(LEGACY_BAKE_HTTP_FETCH_CONCURRENCY)
+        val cpuCompositeSemaphore = Semaphore(
+            Runtime.getRuntime().availableProcessors().coerceIn(LEGACY_BAKE_CPU_COMPOSITE_CONCURRENCY, 4),
+        )
         val httpUploadSemaphore = Semaphore(LEGACY_BAKE_HTTP_UPLOAD_CONCURRENCY)
 
         // Stage 1-3: deduplicated bounded-parallel pipeline inside a single coroutineScope so
         // wearable fetches, texture fetches, CPU compositing, and uploads overlap cleanly without
-        // inter-stage barrier stalls while strictly honoring the 6/2/4 semaphore bounds and
+        // inter-stage barrier stalls while strictly honoring the 6/2..4/4 semaphore bounds and
         // structured cancellation.
         val hasSkirt: Boolean
         val preResolvedByIndex = HashMap<Int, UUID>()
         val bakedOutcomesByIndex: Map<Int, LegacyBakeLayerOutcome> = coroutineScope {
+            val bakeScope = this
             val wearableDeferreds = LinkedHashMap<UUID, Deferred<LLWearable?>>()
             for ((assetId, wearable) in parsedWearablesSeed) {
                 wearableDeferreds[assetId] = CompletableDeferred(wearable)
@@ -10117,10 +10121,8 @@ class ViewerSession(
                 if (worn.assetId == Messages.NULL_UUID) return
                 if (!wearableDeferreds.containsKey(worn.assetId)) {
                     wearableDeferreds[worn.assetId] = async(Dispatchers.IO) {
-                        httpFetchSemaphore.withPermit {
-                            currentCoroutineContext().ensureActive()
-                            fetchWearableAsset(worn, viewerAssetCap)
-                        }
+                        currentCoroutineContext().ensureActive()
+                        fetchWearableAsset(worn, viewerAssetCap, wearableFetchSemaphore, bakeScope)
                     }
                 }
             }
@@ -10192,10 +10194,8 @@ class ViewerSession(
                 val textureDeferreds = java.util.concurrent.ConcurrentHashMap<UUID, Deferred<ByteArray?>>()
                 fun getOrFetchTexture(texId: UUID): Deferred<ByteArray?> = textureDeferreds.computeIfAbsent(texId) {
                     async(Dispatchers.IO, start = CoroutineStart.LAZY) {
-                        httpFetchSemaphore.withPermit {
-                            currentCoroutineContext().ensureActive()
-                            fetchRawTextureBytes(textureCap, texId)
-                        }
+                        currentCoroutineContext().ensureActive()
+                        fetchRawTextureBytes(textureCap, texId, textureFetchSemaphore, bakeScope)
                     }
                 }.also {
                     val _ = it.start()
@@ -10205,28 +10205,32 @@ class ViewerSession(
                     async(Dispatchers.Default) {
                         currentCoroutineContext().ensureActive()
                         val layer = pending.layer
-                        val layerParsedWearables = HashMap<UUID, LLWearable?>()
-                        val layerTextureDeferreds = LinkedHashMap<UUID, Deferred<ByteArray?>>()
+                        val layerParsedWearables = java.util.concurrent.ConcurrentHashMap<UUID, LLWearable>()
+                        val layerTextureDeferreds = java.util.concurrent.ConcurrentHashMap<UUID, Deferred<ByteArray?>>()
+                        val wearableSlots = LinkedHashMap<UUID, MutableList<AvatarTextureSlots.WearableSlotEntry>>()
                         for (wType in layer.contributingWearables) {
                             val slotsForWearable = layer.textureSlotsFor(wType)
                             if (slotsForWearable.isEmpty()) continue
                             for (worn in wearablesSnapshot[wType].orEmpty()) {
                                 val cacheKey = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
-                                val parsed = if (layerParsedWearables.containsKey(cacheKey)) {
-                                    layerParsedWearables[cacheKey]
-                                } else {
-                                    val resolved = wearableDeferreds[cacheKey]?.await()
+                                wearableSlots.getOrPut(cacheKey) { ArrayList() }.addAll(slotsForWearable)
+                            }
+                        }
+                        coroutineScope {
+                            for ((cacheKey, slotsForWearable) in wearableSlots) {
+                                val wearableDeferred = wearableDeferreds[cacheKey] ?: continue
+                                val _ = launch {
+                                    val resolved = wearableDeferred.await() ?: return@launch
                                     layerParsedWearables[cacheKey] = resolved
-                                    resolved
-                                } ?: continue
-                                val textures = parsed.textures
-                                if (textures.isEmpty()) continue
-                                for (slotEntry in slotsForWearable) {
-                                    val texId = textures[slotEntry.teIndex] ?: continue
-                                    if (!AvatarTextureSlots.isUnsetTexture(texId) &&
-                                        !AvatarTextureSlots.isInvisibleTexture(texId)
-                                    ) {
-                                        layerTextureDeferreds.putIfAbsent(texId, getOrFetchTexture(texId))
+                                    val textures = resolved.textures
+                                    if (textures.isEmpty()) return@launch
+                                    for (slotEntry in slotsForWearable) {
+                                        val texId = textures[slotEntry.teIndex] ?: continue
+                                        if (!AvatarTextureSlots.isUnsetTexture(texId) &&
+                                            !AvatarTextureSlots.isInvisibleTexture(texId)
+                                        ) {
+                                            layerTextureDeferreds.putIfAbsent(texId, getOrFetchTexture(texId))
+                                        }
                                     }
                                 }
                             }
@@ -10479,69 +10483,89 @@ class ViewerSession(
     private suspend fun fetchWearableAsset(
         worn: WornWearable,
         viewerAssetCap: String?,
+        fetchSemaphore: Semaphore,
+        cacheWriteScope: CoroutineScope,
     ): LLWearable? {
         if (worn.assetId == Messages.NULL_UUID) return null
         val cacheKey = wearableAssetCacheKey(worn.wearableType, worn.assetId)
-        val cachedBytes = withContext(Dispatchers.IO) {
-            assetDiskCache?.get(cacheKey)
-        }
+        val cachedBytes = assetDiskCache?.get(cacheKey)
         if (cachedBytes != null && cachedBytes.isNotEmpty()) {
             runCatching { LLWearable.parse(cachedBytes) }.getOrNull()?.let { return it }
         }
-        if (viewerAssetCap != null) {
-            val paramName = if (worn.wearableType.isBodyPart) "bodypart_id" else "clothing_id"
-            val sep = if ('?' in viewerAssetCap) '&' else '?'
-            val url = "${viewerAssetCap}${sep}$paramName=${worn.assetId}"
-            val resp = try {
-                http.get(url, mapOf("Accept" to "application/octet-stream"), 15_000)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
-            if (resp != null && resp.ok && resp.body.isNotEmpty()) {
-                val parsed = runCatching { LLWearable.parse(resp.body) }.getOrNull()
-                if (parsed != null) {
-                    withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, resp.body) }
-                    return parsed
+        val httpBytes = if (viewerAssetCap != null) {
+            fetchSemaphore.withPermit {
+                currentCoroutineContext().ensureActive()
+                val paramName = if (worn.wearableType.isBodyPart) "bodypart_id" else "clothing_id"
+                val sep = if ('?' in viewerAssetCap) '&' else '?'
+                val url = "${viewerAssetCap}${sep}$paramName=${worn.assetId}"
+                val resp = try {
+                    http.get(url, mapOf("Accept" to "application/octet-stream"), 15_000)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
                 }
+                if (resp != null && resp.ok && resp.body.isNotEmpty()) resp.body else null
+            }
+        } else {
+            null
+        }
+        if (httpBytes != null) {
+            val parsed = runCatching { LLWearable.parse(httpBytes) }.getOrNull()
+            if (parsed != null) {
+                assetDiskCache?.let { cache ->
+                    val _ = cacheWriteScope.launch(Dispatchers.IO) { cache.put(cacheKey, httpBytes) }
+                }
+                return parsed
             }
         }
         val assetType = if (worn.wearableType.isBodyPart) 13 else 5
-        val udpBytes = fetchAssetBytesViaUdp(worn.assetId, assetType) ?: return null
-        if (udpBytes.isEmpty()) return null
+        val udpBytes = fetchSemaphore.withPermit {
+            currentCoroutineContext().ensureActive()
+            fetchAssetBytesViaUdp(worn.assetId, assetType)?.takeIf { it.isNotEmpty() }
+        } ?: return null
         val parsed = runCatching { LLWearable.parse(udpBytes) }.getOrNull() ?: return null
-        withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, udpBytes) }
+        assetDiskCache?.let { cache ->
+            val _ = cacheWriteScope.launch(Dispatchers.IO) { cache.put(cacheKey, udpBytes) }
+        }
         return parsed
     }
 
     private fun textureAssetCacheKey(textureId: UUID): String = "tex_$textureId"
 
-    private suspend fun fetchRawTextureBytes(textureCap: String?, textureId: UUID): ByteArray? {
+    private suspend fun fetchRawTextureBytes(
+        textureCap: String?,
+        textureId: UUID,
+        fetchSemaphore: Semaphore,
+        cacheWriteScope: CoroutineScope,
+    ): ByteArray? {
         val cacheKey = textureAssetCacheKey(textureId)
         val rawTextureCache = textureDiskCache ?: assetDiskCache
-        val cached = withContext(Dispatchers.IO) { rawTextureCache?.get(cacheKey) }
+        val cached = rawTextureCache?.get(cacheKey)
         if (cached != null && cached.isNotEmpty()) return cached
 
-        if (textureCap != null) {
-            val sep = if ('?' in textureCap) '&' else '?'
-            val url = "${textureCap}${sep}texture_id=$textureId"
-            val resp = try {
-                http.get(url, mapOf("Accept" to "image/x-j2c, application/octet-stream"), 15_000)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
+        val fetchedBytes = fetchSemaphore.withPermit {
+            currentCoroutineContext().ensureActive()
+            if (textureCap != null) {
+                val sep = if ('?' in textureCap) '&' else '?'
+                val url = "${textureCap}${sep}texture_id=$textureId"
+                val resp = try {
+                    http.get(url, mapOf("Accept" to "image/x-j2c, application/octet-stream"), 15_000)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                if (resp != null && resp.ok && resp.body.isNotEmpty()) {
+                    return@withPermit resp.body
+                }
             }
-            if (resp != null && resp.ok && resp.body.isNotEmpty()) {
-                withContext(Dispatchers.IO) { rawTextureCache?.put(cacheKey, resp.body) }
-                return resp.body
-            }
+            fetchRawTextureBytesViaUdp(textureId)?.takeIf { it.isNotEmpty() }
+        } ?: return null
+        rawTextureCache?.let { cache ->
+            val _ = cacheWriteScope.launch(Dispatchers.IO) { cache.put(cacheKey, fetchedBytes) }
         }
-        val udpBytes = fetchRawTextureBytesViaUdp(textureId) ?: return null
-        if (udpBytes.isEmpty()) return null
-        withContext(Dispatchers.IO) { rawTextureCache?.put(cacheKey, udpBytes) }
-        return udpBytes
+        return fetchedBytes
     }
 
     private suspend fun fetchAssetBytesViaUdp(assetId: UUID, assetType: Int): ByteArray? {
