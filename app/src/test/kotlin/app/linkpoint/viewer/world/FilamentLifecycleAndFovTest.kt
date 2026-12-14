@@ -49,10 +49,25 @@ class FilamentLifecycleAndFovTest {
         val pollBody = src.substring(pollStart, pollEnd)
         assertTrue("pollAndInstall accepts attachToScene = true", pollBody.contains("attachToScene: Boolean = true"))
         val attachUpdateAt = pollBody.indexOf("if (attachToScene) scene.skybox = newSkybox")
-        val destroyUpdateAt = pollBody.indexOf("oldSkybox?.let { engine.destroySkybox(it) }")
+        val retireUpdateAt = pollBody.indexOf("retiredSkybox = oldSkybox")
         assertTrue(
-            "pollAndInstall attaches newSkybox (when attachToScene) before destroying oldSkybox",
-            attachUpdateAt in 0 until destroyUpdateAt,
+            "pollAndInstall attaches newSkybox (when attachToScene) before retiring oldSkybox",
+            attachUpdateAt in 0 until retireUpdateAt,
+        )
+        // Mirror cycle 575 (Apple D93.2): the replaced skybox is retired, not
+        // destroyed on install; destroyRetired flushes the retired pair.
+        assertFalse(
+            "pollAndInstall must not destroy oldSkybox immediately on install",
+            pollBody.contains("oldSkybox?.let { engine.destroySkybox(it) }"),
+        )
+        val destroyRetiredStart = src.indexOf("fun destroyRetired(")
+        val destroyRetiredEnd = src.indexOf("fun uninstall(")
+        assertTrue("destroyRetired() located", destroyRetiredStart in 0 until destroyRetiredEnd)
+        val destroyRetiredBody = src.substring(destroyRetiredStart, destroyRetiredEnd)
+        assertTrue(
+            "destroyRetired destroys and clears the retired skybox",
+            destroyRetiredBody.contains("retiredSkybox?.let { engine.destroySkybox(it) }") &&
+                destroyRetiredBody.contains("retiredSkybox = null"),
         )
 
         val uninstallStart = src.indexOf("fun uninstall(")

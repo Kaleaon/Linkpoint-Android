@@ -55,6 +55,7 @@ class ReflectionsManager(
     )
     private var texture: Texture? = null
     private var retiredTexture: Texture? = null
+    private var retiredSkybox: Skybox? = null
     private var skybox: Skybox? = initialSkybox
     private var lastFingerprint: Long? = null
     private var formatChecked = false
@@ -128,16 +129,19 @@ class ReflectionsManager(
             return null
         }
         // Install: point the scene at the new skybox first (when not overridden by
-        // Studio Backdrop), then destroy the old skybox. Defer destroying the old
-        // texture until after consumers (water, IndirectLight) have switched to the
-        // new texture via destroyRetired(engine).
+        // Studio Backdrop), then retire the old skybox + texture pair. Destruction
+        // is deferred until consumers (water, IndirectLight) have switched to the
+        // new texture and the caller runs destroyRetired(engine); a further
+        // install flushes the previously retired pair first (mirror cycle 575,
+        // Apple D93.2 retired-skybox contract).
         val oldSkybox = skybox
         val oldTexture = texture
         skybox = newSkybox
         texture = newTexture
         if (attachToScene) scene.skybox = newSkybox
-        oldSkybox?.let { engine.destroySkybox(it) }
+        retiredSkybox?.let { engine.destroySkybox(it) }
         retiredTexture?.let { engine.destroyTexture(it) }
+        retiredSkybox = oldSkybox
         retiredTexture = oldTexture
         lastFingerprint = ready.fingerprint
         scheduler.markInstalled(ready.fingerprint)
@@ -145,8 +149,10 @@ class ReflectionsManager(
         return InstalledReflections(ready.sample, ready.ambient)
     }
 
-    /** Destroys a replaced reflections cubemap once all consumers have rebound. */
+    /** Destroys a replaced reflections skybox + cubemap once all consumers have rebound. */
     fun destroyRetired(engine: Engine) {
+        retiredSkybox?.let { engine.destroySkybox(it) }
+        retiredSkybox = null
         retiredTexture?.let { engine.destroyTexture(it) }
         retiredTexture = null
     }
@@ -157,7 +163,7 @@ class ReflectionsManager(
      * flat-colour skybox from [sky] (Lighting.sky), exposed via [activeSkybox] so the caller
      * can keep calling setColor on it while the flag is off. Resets the fingerprint, so the
      * next [update] after the flag comes back on rebuilds from scratch. The manager keeps
-     * owning the flat skybox: a later [update] destroys it when the first cubemap skybox
+     * owning the flat skybox: a later [update] retires it when the first cubemap skybox
      * installs, exactly as it did the WorldRenderer's original flat skybox. When
      * [attachToScene] is false (e.g. while a studio backdrop overrides the world sky),
      * `scene.skybox` is left untouched.
