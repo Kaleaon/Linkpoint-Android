@@ -1414,7 +1414,7 @@ class InventoryRepositoryTest {
         var chunkCalls = 0
         val mutatedFolders = mutableListOf<String>()
         val aisClient = AisClient(
-            transport = OkHttpAisTransport { _, _, _, _ ->
+            transport = FakeAisTransport { _, _, _, _ ->
                 chunkCalls++
                 if (chunkCalls == 1) {
                     AisHttpResponse(
