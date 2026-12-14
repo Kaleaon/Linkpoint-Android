@@ -311,9 +311,11 @@ class SellLandAndAbandonUiTest {
             "values-de",
             "values-es",
             "values-fr",
+            "values-it",
             "values-ja",
             "values-ko",
             "values-pt-rBR",
+            "values-ru",
             "values-zh-rCN",
         )
         val factory = DocumentBuilderFactory.newInstance()

@@ -191,11 +191,17 @@ open class LocalGridService : Service() {
                     bindAddress = host,
                     inviteCode = serverSecret,
                 )
+                val loginUrl = grid.endpoint.loginUrl
                 val installed = synchronized(serverLock) {
                     if (!isActive || isDestroyed || startupGeneration.get() != generation) {
                         false
                     } else {
                         server = grid
+                        LocalGridRuntime.update(
+                            LocalGridStatus.Hosting(loginUrl, shareable, inviteCode),
+                            secret = serverSecret,
+                            server = grid,
+                        )
                         true
                     }
                 }
@@ -203,28 +209,30 @@ open class LocalGridService : Service() {
                     val _ = runCatching { grid.close() }
                     return@launch
                 }
-                LocalGridRuntime.update(
-                    LocalGridStatus.Hosting(grid.endpoint.loginUrl, shareable, inviteCode),
-                    secret = serverSecret,
-                    server = grid,
-                )
-                updateNotification(
-                    if (shareable) {
-                        localizedString(R.string.local_grid_status_lan_visitors, grid.endpoint.loginUrl)
-                    } else {
-                        localizedString(R.string.local_grid_status_device_only)
-                    },
-                )
+                if (isActive && !isDestroyed && startupGeneration.get() == generation) {
+                    updateNotification(
+                        if (shareable) {
+                            localizedString(R.string.local_grid_status_lan_visitors, loginUrl)
+                        } else {
+                            localizedString(R.string.local_grid_status_device_only)
+                        },
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (!isActive || isDestroyed || startupGeneration.get() != generation) return@launch
-                LocalGridRuntime.update(
-                    LocalGridStatus.Failed(
-                        e.message ?: localizedString(R.string.local_grid_error_start_failed),
-                    ),
-                )
-                shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
+                val errorMessage = e.message ?: localizedString(R.string.local_grid_error_start_failed)
+                val shouldFail = synchronized(serverLock) {
+                    if (!isActive || isDestroyed || startupGeneration.get() != generation) {
+                        false
+                    } else {
+                        LocalGridRuntime.update(LocalGridStatus.Failed(errorMessage))
+                        true
+                    }
+                }
+                if (shouldFail) {
+                    shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
+                }
             }
         }
         return START_NOT_STICKY

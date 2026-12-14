@@ -20,8 +20,7 @@ class FrustumCuller private constructor(
     private val frustumMaxZ: Float,
 ) {
     /** True when the sphere `(center, radius)` intersects or lies inside the view frustum. */
-    fun intersectsSphere(center: Vec3, radius: Float): Boolean =
-        intersectsSphere(center.x, center.y, center.z, radius)
+    fun intersectsSphere(center: Vec3, radius: Float): Boolean = intersectsSphere(center.x, center.y, center.z, radius)
 
     /** Allocation-free sphere-frustum intersection test. */
     fun intersectsSphere(cx: Float, cy: Float, cz: Float, radius: Float): Boolean {
@@ -103,8 +102,12 @@ class FrustumCuller private constructor(
             writePlane(data, 16, pose.eye, (frontFar + up * halfV).cross(right).normalized(1e-6f, Vec3(1f, 0f, 0f)))
             writePlane(data, 20, pose.eye, right.cross(frontFar - up * halfV).normalized(1e-6f, Vec3(1f, 0f, 0f)))
 
-            val absRx = abs(right.x); val absRy = abs(right.y); val absRz = abs(right.z)
-            val absUx = abs(up.x); val absUy = abs(up.y); val absUz = abs(up.z)
+            val absRx = abs(right.x)
+            val absRy = abs(right.y)
+            val absRz = abs(right.z)
+            val absUx = abs(up.x)
+            val absUy = abs(up.y)
+            val absUz = abs(up.z)
             val nearExtX = absRx * nearHalfH + absUx * nearHalfV
             val nearExtY = absRy * nearHalfH + absUy * nearHalfV
             val nearExtZ = absRz * nearHalfH + absUz * nearHalfV
@@ -120,6 +123,48 @@ class FrustumCuller private constructor(
                 frustumMaxX = maxOf(nearCenter.x + nearExtX, farCenter.x + farExtX),
                 frustumMaxY = maxOf(nearCenter.y + nearExtY, farCenter.y + farExtY),
                 frustumMaxZ = maxOf(nearCenter.z + nearExtZ, farCenter.z + farExtZ),
+            )
+        }
+
+        /**
+         * Construct one conservative 6-plane frustum enclosing both [leftEye] and [rightEye]
+         * stereo views by pulling the midpoint eye origin back along `-fwd` by
+         * `halfIpd / tan(halfFovX)` and using [stereoAspect].
+         */
+        fun fromStereoEyes(
+            leftEye: CameraPose,
+            rightEye: CameraPose,
+            stereoAspect: Float,
+            near: Float = 0.1f,
+            far: Float = 256f,
+        ): FrustumCuller {
+            val leftFwd = (leftEye.center - leftEye.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
+            val rightFwd = (rightEye.center - rightEye.eye).normalized(1e-6f, leftFwd)
+            val rotatedFwd = (leftFwd + rightFwd).normalized(1e-6f, leftFwd)
+            val up = (leftEye.up + rightEye.up).normalized(1e-6f, leftEye.up)
+            val midEye = Vec3(
+                (leftEye.eye.x + rightEye.eye.x) * 0.5f,
+                (leftEye.eye.y + rightEye.eye.y) * 0.5f,
+                (leftEye.eye.z + rightEye.eye.z) * 0.5f,
+            )
+            val halfIpd = (rightEye.eye - leftEye.eye).length() * 0.5f
+            val fovY = maxOf(leftEye.fovYDegrees, rightEye.fovYDegrees)
+            val halfTanY = tan(Math.toRadians((fovY * 0.5).coerceIn(5.0, 85.0))).toFloat()
+            val safeAspect = stereoAspect.coerceAtLeast(0.2f)
+            val halfTanX = halfTanY * safeAspect
+            val pullback = if (halfIpd > 0f && halfTanX > 1e-6f) halfIpd / halfTanX else 0f
+            val enclosingEye = midEye - rotatedFwd * pullback
+            val enclosingPose = CameraPose(
+                eye = enclosingEye,
+                center = enclosingEye + rotatedFwd,
+                up = up,
+                fovYDegrees = fovY,
+            )
+            return fromCamera(
+                pose = enclosingPose,
+                aspect = safeAspect,
+                near = near + pullback,
+                far = far + pullback,
             )
         }
 
