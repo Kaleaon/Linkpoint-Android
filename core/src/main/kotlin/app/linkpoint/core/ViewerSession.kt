@@ -9843,10 +9843,12 @@ class ViewerSession(
 
     private fun onAvatarSitResponse(m: Incoming.AvatarSitResponse) {
         if (m.targetId == Messages.NULL_UUID) {
-            pendingSitRequest = null
-            pendingSitState = null
-            pendingSitUntilMs = 0L
-            _sitCamera.value = null
+            synchronized(sitStateLock) {
+                pendingSitRequest = null
+                pendingSitTarget = null
+                pendingSitUntilMs = 0L
+                _sitCamera.value = null
+            }
             _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object"))
             return
         }
@@ -9894,30 +9896,32 @@ class ViewerSession(
 
     private fun confirmSit(response: Incoming.AvatarSitResponse) {
         val c = circuit ?: return
-        pendingSitRequest = null
-        pendingGroundSitAfterStand = false
-        stopAutoPilot()
-        standUpLatchUntilMs = 0L
-        sitOnGroundLatchUntilMs = 0L
-        pendingSitState = true
-        pendingSitUntilMs = monotonicClock() + sitTransitionGraceMs
-        _isGroundSitting.value = false
-        clearFlightState(clearPending = true)
-        clearReconciledPosture()
-        if (_locomotion.value.isGroundSitting) {
-            _locomotion.update { it.copy(isGroundSitting = false) }
-        }
-        _sitCamera.value = if (response.cameraEyeOffset != Vec3.ZERO || response.cameraAtOffset != Vec3.ZERO || response.forceMouselook) {
-            SitCameraConfig(
-                targetId = response.targetId,
-                sitPosition = response.sitPosition,
-                sitRotation = response.sitRotation,
-                cameraEyeOffset = response.cameraEyeOffset,
-                cameraAtOffset = response.cameraAtOffset,
-                forceMouselook = response.forceMouselook,
-            )
-        } else {
-            null
+        synchronized(sitStateLock) {
+            pendingSitRequest = null
+            pendingGroundSitAfterStand = false
+            stopAutoPilot()
+            standUpLatchUntilMs = 0L
+            sitOnGroundLatchUntilMs = 0L
+            pendingSitTarget = PendingSitTarget.OBJECT
+            pendingSitUntilMs = monotonicClock() + sitTransitionGraceMs
+            _isGroundSitting.value = false
+            clearFlightState(clearPending = true)
+            clearReconciledPosture()
+            if (_locomotion.value.isGroundSitting) {
+                _locomotion.update { it.copy(isGroundSitting = false) }
+            }
+            _sitCamera.value = if (response.cameraEyeOffset != Vec3.ZERO || response.cameraAtOffset != Vec3.ZERO || response.forceMouselook) {
+                SitCameraConfig(
+                    targetId = response.targetId,
+                    sitPosition = response.sitPosition,
+                    sitRotation = response.sitRotation,
+                    cameraEyeOffset = response.cameraEyeOffset,
+                    cameraAtOffset = response.cameraAtOffset,
+                    forceMouselook = response.forceMouselook,
+                )
+            } else {
+                null
+            }
         }
         c.send(Messages.agentSit(agentId, sessionId))
     }
@@ -9934,7 +9938,7 @@ class ViewerSession(
             pendingGroundSitAfterStand = false
             _sitCamera.value = null
             val now = monotonicClock()
-            pendingSitState = false
+            pendingSitTarget = PendingSitTarget.STAND
             pendingSitUntilMs = now + sitTransitionGraceMs
             sitOnGroundLatchUntilMs = 0L
             standUpLatchUntilMs = monotonicLatchDeadline(STAND_UP_LATCH_MS)
@@ -9965,27 +9969,29 @@ class ViewerSession(
     }
 
     private fun beginGroundSitLatch() {
-        pendingGroundSitAfterStand = false
-        cancelPendingSit(stopWalkToSitAutoPilot = true)
-        _sitCamera.value = null
-        val now = monotonicClock()
-        pendingSitState = true
-        pendingSitUntilMs = now + sitTransitionGraceMs
-        standUpLatchUntilMs = 0L
-        sitOnGroundLatchUntilMs = monotonicLatchDeadline(SIT_ON_GROUND_LATCH_MS)
-        _isSeated.value = true
-        _isGroundSitting.value = true
-        clearFlightState(clearPending = true)
-        _locomotion.update {
-            it.copy(
-                isSeated = true,
-                isGroundSitting = true,
-                isFlying = false,
-                isFalling = false,
-                isJumping = false,
-                isCrouching = false,
-                isCrouchWalking = false,
-            )
+        synchronized(sitStateLock) {
+            pendingGroundSitAfterStand = false
+            cancelPendingSit(stopWalkToSitAutoPilot = true)
+            _sitCamera.value = null
+            val now = monotonicClock()
+            pendingSitTarget = PendingSitTarget.GROUND
+            pendingSitUntilMs = now + sitTransitionGraceMs
+            standUpLatchUntilMs = 0L
+            sitOnGroundLatchUntilMs = monotonicLatchDeadline(SIT_ON_GROUND_LATCH_MS)
+            _isSeated.value = true
+            _isGroundSitting.value = true
+            clearFlightState(clearPending = true)
+            _locomotion.update {
+                it.copy(
+                    isSeated = true,
+                    isGroundSitting = true,
+                    isFlying = false,
+                    isFalling = false,
+                    isJumping = false,
+                    isCrouching = false,
+                    isCrouchWalking = false,
+                )
+            }
         }
         sendAgentUpdate()
         agentUpdateWake.trySend(Unit)
@@ -22689,9 +22695,15 @@ class ViewerSession(
 
     @Volatile private var bodyYaw = 0f
 
+    private enum class PendingSitTarget {
+        STAND,
+        GROUND,
+        OBJECT,
+    }
+
     private val sitStateLock = Any()
 
-    @Volatile private var pendingSitState: Boolean? = null
+    @Volatile private var pendingSitTarget: PendingSitTarget? = null
 
     @Volatile private var pendingSitUntilMs = 0L
 
@@ -22887,9 +22899,13 @@ class ViewerSession(
             sitOnGroundLatchUntilMs = 0L
             if (!clearSeatedState && (_isSeated.value || _sitCamera.value != null)) {
                 pendingSitUntilMs = monotonicClock() + sitTransitionGraceMs
-                pendingSitState = true
+                pendingSitTarget = if (_isGroundSitting.value && _sitCamera.value == null) {
+                    PendingSitTarget.GROUND
+                } else {
+                    PendingSitTarget.OBJECT
+                }
             } else {
-                pendingSitState = null
+                pendingSitTarget = null
                 pendingSitUntilMs = 0L
                 if (clearSeatedState) {
                     _sitCamera.value = null
@@ -23198,13 +23214,19 @@ class ViewerSession(
             val groundSitAnim = AvatarAnimations.isGroundSitting(scene.avatarAppearance(agentId)?.animations.orEmpty())
             val simSeated = parented || groundSitAnim
             val simGroundSitting = !parented && groundSitAnim
-            val pending = pendingSitState
-            if (self == null && pending == true && now < pendingSitUntilMs) {
+            val pending = pendingSitTarget
+            val pendingExpectsSeated = pending == PendingSitTarget.OBJECT || pending == PendingSitTarget.GROUND
+            if (self == null && pendingExpectsSeated && now < pendingSitUntilMs) {
                 // Keep seated state and sit camera intact while waiting for the destination
                 // simulator to stream our avatar object during a region crossing grace window.
             } else if (pending != null) {
-                if (simSeated == pending) {
-                    pendingSitState = null
+                val satisfied = when (pending) {
+                    PendingSitTarget.OBJECT -> parented
+                    PendingSitTarget.GROUND -> simGroundSitting
+                    PendingSitTarget.STAND -> !simSeated
+                }
+                if (satisfied) {
+                    pendingSitTarget = null
                     pendingSitUntilMs = 0L
                     if (!simSeated) {
                         standUpLatchUntilMs = 0L
@@ -23218,7 +23240,7 @@ class ViewerSession(
                     _isSeated.value = simSeated
                     _isGroundSitting.value = simGroundSitting
                 } else if (now >= pendingSitUntilMs) {
-                    pendingSitState = null
+                    pendingSitTarget = null
                     pendingSitUntilMs = 0L
                     pendingGroundSitAfterStand = false
                     standUpLatchUntilMs = 0L
