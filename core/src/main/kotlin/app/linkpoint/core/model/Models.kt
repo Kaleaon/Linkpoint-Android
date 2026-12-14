@@ -870,6 +870,16 @@ data class InventoryState(
         }
     }
 
+    /**
+     * True when [item] resolves to an unloaded wearable link (`assetType == 24`, `invType == 18`)
+     * with `(flags and 0xFF) == 0`, whose underlying target could be either a mandatory `SHAPE`
+     * body part or an AISv3 zero-flag clothing wearable.
+     */
+    fun isUnresolvedAmbiguousWearableLink(item: InventoryItem): Boolean {
+        val resolved = resolveItem(item)
+        return resolved.assetType == 24 && resolved.invType == 18 && (resolved.flags and 0xFF) == 0
+    }
+
     /** Resolve the [WearableType] for [item], inspecting loaded link targets when available. */
     fun resolveWearableType(item: InventoryItem): WearableType? {
         val resolved = resolveItem(item)

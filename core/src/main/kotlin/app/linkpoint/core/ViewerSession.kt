@@ -11831,8 +11831,9 @@ class ViewerSession(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    // Preserve best-effort COF sync: if the outfit folder already loaded, continue;
-                    // otherwise retry only the outfit folder so a COF error does not block wearing.
+                    // Preserve best-effort COF sync: retry the outfit folder and COF separately
+                    // when the batched fetch fails so a transient combined failure does not leave
+                    // COF unloaded before stale-link reconciliation.
                     if (folderId !in _inventory.value.loaded) {
                         try {
                             fetchInventoryFolder(folderId)
@@ -11842,6 +11843,11 @@ class ViewerSession(
                             val msg = e.message ?: "Could not load outfit folder"
                             _notices.tryEmit(ViewerNotice.Error(msg))
                             return OutfitActionResult.Failed(msg)
+                        }
+                    }
+                    if (cofId !in _inventory.value.loaded) {
+                        appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                            val _ = cofCoordinator.ensureCofLoaded(cofId)
                         }
                     }
                 }
@@ -11912,7 +11918,7 @@ class ViewerSession(
         if (wearableItems.isEmpty() && attachmentItems.isEmpty()) {
             return OutfitActionResult.Failed("Outfit folder contains no wearable items")
         }
-        if (wearableItems.isNotEmpty() && !wearablesSyncedFromServer) {
+        if ((replace || wearableItems.isNotEmpty()) && !wearablesSyncedFromServer) {
             if (wearablesRequestSent.compareAndSet(false, true)) {
                 circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
             }
@@ -12078,40 +12084,21 @@ class ViewerSession(
             appliedWearableItems.map { inv.linkTargetId(it) } +
                 validatedAttachmentItems.map { inv.linkTargetId(it) }
             ).toSet()
-        val staleLinkIds = mutableListOf<UUID>()
+        val detachedAttachmentTargetIds = HashSet<UUID>()
         if (replace) {
             val attachmentsToDetach = LinkedHashSet<UUID>()
-            val cofAttachmentLinkIdsByTarget = LinkedHashMap<UUID, MutableList<UUID>>()
             if (cofId != null) {
                 val existingCof = inv.items[cofId].orEmpty()
                 for (cofEntry in existingCof) {
                     val cofTargetId = inv.linkTargetId(cofEntry)
                     val cofEffType = inv.effectiveAssetType(cofEntry)
-                    val cofIsBodyPart = isBodyPartItem(cofEntry, inv)
-                    val cofSlot = resolveWearableSlot(cofEntry, inv)
-                    when {
-                        cofEntry.assetType == AT_LINK_FOLDER -> staleLinkIds += cofEntry.id
-
-                        cofIsBodyPart -> Unit
-
-                        // Never remove mandatory base body parts without explicit replacement.
-                        cofTargetId in incomingTargetIds -> Unit
-
-                        // Keep active link IDs intact when carried over.
-                        cofSlot != null || cofEffType == 5 -> {
-                            val slotLocked = (cofSlot != null && !rlva.canRemoveOutfit(cofSlot.rlvaName)) ||
-                                cofTargetId in lockedWearableTargetIds
-                            if (!slotLocked) {
-                                staleLinkIds += cofEntry.id
-                            }
-                        }
-
-                        cofEffType == 6 || cofEffType == 49 -> {
-                            if (cofTargetId != Messages.NULL_UUID) {
-                                attachmentsToDetach += cofTargetId
-                                cofAttachmentLinkIdsByTarget.getOrPut(cofTargetId) { mutableListOf() }.add(cofEntry.id)
-                            }
-                        }
+                    if (cofEntry.assetType != AT_LINK_FOLDER &&
+                        !isBodyPartItem(cofEntry, inv) &&
+                        cofTargetId !in incomingTargetIds &&
+                        (cofEffType == 6 || cofEffType == 49) &&
+                        cofTargetId != Messages.NULL_UUID
+                    ) {
+                        attachmentsToDetach += cofTargetId
                     }
                 }
             }
@@ -12141,7 +12128,7 @@ class ViewerSession(
                     syncCof = false,
                 )
                 if (detachResult.isSuccess) {
-                    cofAttachmentLinkIdsByTarget[detachTargetId]?.let { staleLinkIds.addAll(it) }
+                    detachedAttachmentTargetIds += detachTargetId
                 }
             }
         }
@@ -12186,8 +12173,49 @@ class ViewerSession(
 
         val folder = _inventory.value.folders[folderId]
         appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
-            if (cofId != null && staleLinkIds.isNotEmpty()) {
-                val _ = cofCoordinator.removeLinksByIds(cofId, staleLinkIds)
+            if (replace && cofId != null) {
+                if (cofCoordinator.ensureCofLoaded(cofId)) {
+                    val freshInv = _inventory.value
+                    val staleLinkIds = buildList {
+                        for (cofEntry in freshInv.items[cofId].orEmpty()) {
+                            val cofTargetId = freshInv.linkTargetId(cofEntry)
+                            val cofEffType = freshInv.effectiveAssetType(cofEntry)
+                            val cofIsBodyPart = isBodyPartItem(cofEntry, freshInv)
+                            val cofSlot = resolveWearableSlot(cofEntry, freshInv)
+                            val isUnresolvedAmbiguousWearable = freshInv.isUnresolvedAmbiguousWearableLink(cofEntry)
+                            when {
+                                cofEntry.assetType == AT_LINK_FOLDER -> add(cofEntry.id)
+
+                                // Never remove mandatory base body parts without explicit replacement.
+                                cofIsBodyPart -> Unit
+
+                                // Keep active link IDs intact when carried over.
+                                cofTargetId in incomingTargetIds -> Unit
+
+                                // Protect unresolved zero-flag wearable links unless server wearables
+                                // are synced and live worn state confirms the entry is not a body part.
+                                isUnresolvedAmbiguousWearable && (!wearablesSyncedFromServer || cofIsBodyPart) -> Unit
+
+                                cofSlot != null || cofEffType == 5 -> {
+                                    val slotLocked = (cofSlot != null && !rlva.canRemoveOutfit(cofSlot.rlvaName)) ||
+                                        cofTargetId in lockedWearableTargetIds
+                                    if (!slotLocked) {
+                                        add(cofEntry.id)
+                                    }
+                                }
+
+                                cofEffType == 6 || cofEffType == 49 -> {
+                                    if (cofTargetId != Messages.NULL_UUID && cofTargetId in detachedAttachmentTargetIds) {
+                                        add(cofEntry.id)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (staleLinkIds.isNotEmpty()) {
+                        val _ = cofCoordinator.removeLinksByIds(cofId, staleLinkIds)
+                    }
+                }
             }
             val _ = cofCoordinator.syncAddItems(
                 itemsToLink = appliedWearableItems + appliedAttachmentItems,
