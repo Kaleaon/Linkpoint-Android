@@ -569,6 +569,55 @@ sealed interface OutfitActionResult {
     ) : OutfitActionResult
 }
 
+/** Diff between an existing outfit folder's links and the desired target item UUIDs. */
+data class OutfitLinkDiff(
+    val staleLinkIds: List<UUID>,
+    val missingTargetIds: List<UUID>,
+) {
+    val isEmpty: Boolean get() = staleLinkIds.isEmpty() && missingTargetIds.isEmpty()
+}
+
+/**
+ * Compute the minimal link diff to reconcile [existingItems] in an outfit folder with
+ * [desiredTargetIds].
+ *
+ * - Ignores `AT_LINK_FOLDER` (`assetType == 25`) entries.
+ * - Unwraps `AT_LINK` (`assetType == 24`) entries to their target `assetId` when present.
+ * - Marks entries whose target UUID is not in [desiredTargetIds] — as well as duplicate links
+ *   to the same target UUID — as [OutfitLinkDiff.staleLinkIds].
+ * - Marks target UUIDs in [desiredTargetIds] not yet present in [existingItems] (preserving
+ *   unique desired order) as [OutfitLinkDiff.missingTargetIds].
+ */
+fun computeOutfitLinkDiff(
+    existingItems: List<InventoryItem>,
+    desiredTargetIds: Collection<UUID>,
+): OutfitLinkDiff {
+    val desiredUnique = LinkedHashSet<UUID>(desiredTargetIds.size)
+    for (id in desiredTargetIds) {
+        desiredUnique.add(id)
+    }
+    val keptTargets = HashSet<UUID>()
+    val staleLinkIds = ArrayList<UUID>()
+    for (item in existingItems) {
+        if (item.assetType == 25) continue
+        val targetId = if (item.assetType == 24 && item.assetId != null) item.assetId else item.id
+        if (targetId in desiredUnique && keptTargets.add(targetId)) {
+            continue
+        }
+        staleLinkIds.add(item.id)
+    }
+    val missingTargetIds = ArrayList<UUID>()
+    for (desiredId in desiredUnique) {
+        if (desiredId !in keptTargets) {
+            missingTargetIds.add(desiredId)
+        }
+    }
+    return OutfitLinkDiff(
+        staleLinkIds = staleLinkIds,
+        missingTargetIds = missingTargetIds,
+    )
+}
+
 /** The resident's inventory as far as it has been fetched: the folder tree from login plus folder contents on demand. */
 data class InventoryState(
     val rootId: UUID? = null,

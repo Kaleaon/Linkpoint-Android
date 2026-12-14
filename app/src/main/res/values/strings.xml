@@ -411,5 +411,28 @@
     <string name="presence_widget_description">Shows your Second Life region, online friends, unread IMs, and quick links to World, Chat, and People.</string>
     <string name="qs_tile_voice_mute_label">Linkpoint Voice</string>
     <string name="qs_tile_away_label">Linkpoint Away</string>
+    <string name="outfits_search_placeholder">Search outfits &amp; worn items…</string>
+    <string name="outfits_search_clear_cd">Clear outfit search</string>
+    <string name="outfits_save_in_place">Save</string>
+    <string name="outfits_save_in_place_cd">Save changes to active outfit</string>
+    <string name="outfits_save_as">Save As</string>
+    <string name="outfits_save_as_cd">Save current outfit as a new folder</string>
+    <string name="outfits_active_badge">Active</string>
+    <string name="outfits_expand_contents_cd">Show outfit contents</string>
+    <string name="outfits_collapse_contents_cd">Hide outfit contents</string>
+    <string name="outfits_loading_contents">Loading outfit contents…</string>
+    <string name="outfits_empty_contents">No wearables or attachments in this outfit.</string>
+    <string name="outfits_load_contents_failed">Could not load outfit contents.</string>
+    <string name="outfits_no_matching_saved">No saved outfits match your search.</string>
+    <string name="outfits_no_matching_worn">No worn items match your search.</string>
+    <string name="outfits_remove_all_clothes">Remove All Clothes</string>
+    <string name="outfits_detach_all">Detach All</string>
+    <string name="outfits_remove_all_clothes_confirm_title">Remove all clothing?</string>
+    <string name="outfits_remove_all_clothes_confirm_body">Removes all currently worn clothing layers in one step. Mandatory body parts (Shape, Skin, Hair, Eyes) and RLVa-locked layers stay worn.</string>
+    <string name="outfits_detach_all_confirm_title">Detach all attachments?</string>
+    <string name="outfits_detach_all_confirm_body">Detaches all worn body attachments in one step. HUDs and RLVa-locked attachments stay worn.</string>
+    <string name="outfits_update_in_place_fallback_success">Updated active outfit</string>
+    <string name="outfits_remove_all_clothes_fallback_success">Removed clothing</string>
+    <string name="outfits_detach_all_fallback_success">Detached attachments</string>
 </resources>
 
