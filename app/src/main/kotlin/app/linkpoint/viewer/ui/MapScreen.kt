@@ -39,6 +39,8 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Star
@@ -91,6 +93,8 @@ import app.linkpoint.core.net.MapItemType
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.PairingPayload
+import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
@@ -115,6 +119,9 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import app.linkpoint.viewer.ui.qr.QrPairingSheet
+import app.linkpoint.viewer.ui.qr.QrSummaryRow
+import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -1122,7 +1129,7 @@ fun MapScreen(host: ViewerHost) {
                                 )
                             },
                             modifier = Modifier
-                                .size(32.dp)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("map_refresh_blocks_button"),
                         ) {
                             Icon(
@@ -1512,7 +1519,32 @@ fun MapScreen(host: ViewerHost) {
                         }
                     }
 
-                    // Compact SLurl Destination Bar + Find + Go + Copy SLurl
+                    // Compact SLurl Destination Bar + Find + Go + Copy SLurl + Show/Scan QR
+                    var showSlurlQrSheet by rememberSaveable { mutableStateOf(false) }
+                    val launchMapQrScanner = rememberQrScannerLauncher(
+                        onPayloadScanned = { payload ->
+                            when (payload) {
+                                is PairingPayload.Slurl -> {
+                                    val dest = payload.destination ?: SlurlParser.parseUrl(payload.rawUrl)
+                                    destination = dest?.toCoordinatePath() ?: payload.rawUrl
+                                    scope.launch {
+                                        snack.showSnackbar(
+                                            "Scanned SLurl: ${dest?.toDisplayLabel() ?: payload.rawUrl}",
+                                        )
+                                    }
+                                }
+
+                                else -> {
+                                    scope.launch {
+                                        snack.showSnackbar("Scan a SLurl QR code to populate a map destination.")
+                                    }
+                                }
+                            }
+                        },
+                        onScanError = { message ->
+                            scope.launch { snack.showSnackbar(message) }
+                        },
+                    )
                     val destinationError = if (destination.isNotBlank() && parsedDestination == null) {
                         "Enter a valid region name, Region/x/y/z, or SLurl"
                     } else {
@@ -1582,6 +1614,72 @@ fun MapScreen(host: ViewerHost) {
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("map_teleport_button"),
                             onClick = triggerTeleport,
                         ) { Text(stringResource(R.string.world_map_go)) }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedButton(
+                            onClick = { showSlurlQrSheet = true },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("map_show_qr_button"),
+                        ) {
+                            Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.qr_action_show))
+                        }
+                        ThemedButton(
+                            onClick = launchMapQrScanner,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("map_scan_qr_button"),
+                        ) {
+                            Icon(Icons.Filled.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.qr_action_scan))
+                        }
+                    }
+
+                    if (showSlurlQrSheet) {
+                        val pos = host.session.agentPosition.value
+                        val qrRegion = parsedDestination?.region ?: sel?.regionName ?: (r.name?.takeIf { it.isNotBlank() } ?: "Region")
+                        val qrX = parsedDestination?.x ?: resolvedX.toInt()
+                        val qrY = parsedDestination?.y ?: resolvedY.toInt()
+                        val qrZ = parsedDestination?.z ?: (pos?.z?.toInt() ?: resolvedZ.toInt())
+                        val qrGridHost = parsedDestination?.gridHost
+                        val canonicalSlurl = PairingPayloadCodec.encodeSlurl(
+                            regionName = qrRegion,
+                            x = qrX,
+                            y = qrY,
+                            z = qrZ,
+                            gridHost = qrGridHost,
+                        )
+                        QrPairingSheet(
+                            title = stringResource(R.string.qr_sheet_title_slurl),
+                            qrPayload = canonicalSlurl,
+                            summaryRows = listOfNotNull(
+                                QrSummaryRow(stringResource(R.string.qr_summary_destination), "$qrRegion ($qrX, $qrY, $qrZ)"),
+                                canonicalSlurl?.let { QrSummaryRow(stringResource(R.string.qr_summary_slurl), it) },
+                            ),
+                            isSensitive = false,
+                            copyActionLabel = stringResource(R.string.qr_copy_slurl),
+                            onCopyClick = {
+                                canonicalSlurl?.let { slurl ->
+                                    scope.launch {
+                                        clipboard.setClipEntry(
+                                            ClipData.newPlainText("SLurl", slurl).toClipEntry(),
+                                        )
+                                        snack.showSnackbar("Copied SLurl: $slurl")
+                                    }
+                                }
+                            },
+                            onDismiss = { showSlurlQrSheet = false },
+                            onScanQrClick = launchMapQrScanner,
+                        )
                     }
 
                     // Live Region Search Results (Find)

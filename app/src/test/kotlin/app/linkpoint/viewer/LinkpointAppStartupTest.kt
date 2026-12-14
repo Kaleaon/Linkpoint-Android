@@ -218,12 +218,19 @@ class LinkpointAppStartupTest {
         assertTrue("LinkpointApp must expose filamentInitError", source.contains("var filamentInitError: Throwable?"))
         assertTrue("LinkpointApp must route Filament.init() through initializeStartupGraphics", source.contains("initializeStartupGraphics("))
         assertTrue("LinkpointApp must guard installCoilImageLoader()", source.contains("Coil image loader init failed"))
+        val markerGateIndex = source.indexOf("PRE_UI_CRASH_MARKER_NAME")
+        val flushIndex = source.indexOf("flushPendingReportsBlocking()")
+        val graphicsIndex = source.indexOf("val graphicsResult = initializeStartupGraphics(")
         assertTrue(
-            "LinkpointApp must flush pending reports before heavy init (issue #577)",
-            source.indexOf("flushPendingReportsBlocking()") in
-                0 until source.indexOf("val graphicsResult = initializeStartupGraphics("),
+            "LinkpointApp must gate flushPendingReportsBlocking() on the pre-UI crash marker before heavy init (issue #577)",
+            markerGateIndex in 0 until flushIndex && flushIndex in 0 until graphicsIndex,
         )
         assertTrue("LinkpointApp must sync-persist ViewerHost init failure", source.contains("ViewerHost init failed"))
+        assertEquals(
+            "LinkpointApp must write the pre-UI crash marker in all three syncToDisk startup catch blocks",
+            3,
+            Regex("""bugReporter\.markPreUiCrash\(\)""").findAll(source).count(),
+        )
         val proguardCandidates = listOf(
             File("proguard-rules.pro"),
             File("app/proguard-rules.pro"),
