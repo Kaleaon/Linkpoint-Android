@@ -2,6 +2,7 @@ package app.linkpoint.viewer.diagnostics
 
 import android.content.SharedPreferences
 import app.linkpoint.viewer.data.Prefs
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,6 +20,7 @@ class AutoBugReporterUndoTest {
                     prefs = prefs,
                     reportsDir = reportsDir,
                     installDefaultHandler = false,
+                    ioDispatcher = Dispatchers.Unconfined,
                 )
             reporter.captureException(
                 throwable = IllegalStateException("Synthetic failure 1"),
@@ -58,6 +60,7 @@ class AutoBugReporterUndoTest {
                     prefs = prefs,
                     reportsDir = reportsDir,
                     installDefaultHandler = false,
+                    ioDispatcher = Dispatchers.Unconfined,
                 )
             assertEquals(
                 beforeIds.toSet(),

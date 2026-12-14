@@ -75,7 +75,8 @@
         <service
             android:name=".LocalGridService"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="dataSync"
+            android:stopWithTask="true" />
 
         <service
             android:name=".McpBridgeService"

@@ -657,6 +657,21 @@ class Prefs(private val sp: SharedPreferences) {
     val unacknowledgedCrashId: String?
         get() = sp.getString("bug_unacknowledged_crash_id", null)?.takeIf { it.isNotBlank() }
 
+    /**
+     * Async update using `apply()` for normal UI and background-worker paths.
+     * Reserve [setUnacknowledgedCrashIdSync] (`commit = true`) strictly for the dying
+     * `UncaughtExceptionHandler` path so the UI thread never blocks on disk flushes.
+     */
+    fun setUnacknowledgedCrashId(reportId: String?) {
+        sp.edit {
+            if (reportId.isNullOrBlank()) {
+                remove("bug_unacknowledged_crash_id")
+            } else {
+                putString("bug_unacknowledged_crash_id", reportId)
+            }
+        }
+    }
+
     @android.annotation.SuppressLint("ApplySharedPref")
     fun setUnacknowledgedCrashIdSync(reportId: String?) {
         sp.edit(commit = true) {

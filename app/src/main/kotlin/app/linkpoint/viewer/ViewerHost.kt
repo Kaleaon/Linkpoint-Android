@@ -3751,7 +3751,14 @@ class ViewerHost(
         val intent = Intent(app, LocalGridService::class.java)
             .putExtra(LocalGridService.EXTRA_ENABLED, true)
             .putExtra(LocalGridService.EXTRA_SHAREABLE, shareable)
-        ContextCompat.startForegroundService(app, intent)
+        try {
+            ContextCompat.startForegroundService(app, intent)
+        } catch (e: Exception) {
+            prefs.localGridEnabled = false
+            LocalGridRuntime.update(
+                LocalGridStatus.Failed(e.message ?: "Could not start Local Region foreground service"),
+            )
+        }
     }
 
     fun stopLocalGrid() {

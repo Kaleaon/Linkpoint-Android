@@ -283,6 +283,7 @@ class CrashCaptureAndLoginPopupTest {
                     reportsDir = reportsDir,
                     installDefaultHandler = false,
                     reportUploader = forbidNetworkUpload,
+                    ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
                 )
             val pending = restartedReporter.pendingCrashPrompt.value
             assertNotNull("Unacknowledged crash must reload automatically on next app launch", pending)
@@ -302,7 +303,7 @@ class CrashCaptureAndLoginPopupTest {
     fun loginPopupStateTransitionsOnDismissAndSendBugReportPreventRepeatedPrompts() {
         val reportsDir = Files.createTempDirectory("linkpoint-popup-transitions").toFile()
         try {
-            val sp = CrashTestSharedPreferences(dropAsyncApply = true)
+            val sp = CrashTestSharedPreferences(dropAsyncApply = false)
             disableRemoteUpload(sp)
             val prefs = Prefs(sp)
             val launchedUrls = mutableListOf<String>()
@@ -319,6 +320,7 @@ class CrashCaptureAndLoginPopupTest {
                         true
                     },
                     reportUploader = forbidNetworkUpload,
+                    ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
                 )
             assertNull(initialReporter.pendingCrashPrompt.value)
             assertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(initialReporter.pendingCrashPrompt.value))
@@ -349,6 +351,7 @@ class CrashCaptureAndLoginPopupTest {
                         true
                     },
                     reportUploader = forbidNetworkUpload,
+                    ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
                 )
             val crash1 = relaunchedAfterCrash1.pendingCrashPrompt.value
             assertNotNull(crash1)
@@ -379,6 +382,7 @@ class CrashCaptureAndLoginPopupTest {
                     reportsDir = reportsDir,
                     installDefaultHandler = false,
                     reportUploader = forbidNetworkUpload,
+                    ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
                 )
             assertNull(
                 "Dismissed crash must not reappear on subsequent launches",
@@ -401,6 +405,7 @@ class CrashCaptureAndLoginPopupTest {
                         true
                     },
                     reportUploader = forbidNetworkUpload,
+                    ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
                 )
             val crash2 = relaunchedAfterCrash2.pendingCrashPrompt.value
             assertNotNull(crash2)
@@ -431,6 +436,7 @@ class CrashCaptureAndLoginPopupTest {
                     reportsDir = reportsDir,
                     installDefaultHandler = false,
                     reportUploader = forbidNetworkUpload,
+                    ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
                 )
             assertNull(
                 "Reported crash must not reappear on subsequent launches",
@@ -458,7 +464,7 @@ class CrashCaptureAndLoginPopupTest {
 
         val reportsDir = Files.createTempDirectory("linkpoint-manual-github").toFile()
         try {
-            val sp = CrashTestSharedPreferences(dropAsyncApply = true)
+            val sp = CrashTestSharedPreferences(dropAsyncApply = false)
             disableRemoteUpload(sp)
             val launchedUrls = mutableListOf<String>()
             val reporter =
@@ -472,6 +478,7 @@ class CrashCaptureAndLoginPopupTest {
                         true
                     },
                     reportUploader = forbidNetworkUpload,
+                    ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
                 )
 
             // Startup Android 11+ NATIVE_OR_ANR historical exit capture must synchronously update unacknowledgedCrashId
@@ -1247,7 +1254,9 @@ class CrashCaptureAndLoginPopupTest {
                     reportsDir = reportsDir,
                     installDefaultHandler = false,
                     appKey = "scene-snapshot-key",
+                    ioDispatcher = testDispatcher,
                 )
+            advanceUntilIdle()
             val reloadedReport = reloaded.reports.value.first { it.id == report.id }
             assertEquals(240, reloadedReport.sceneObjectCount)
             assertTrue(reloadedReport.sceneReportMarkdown.contains("WhiteCubeMesh"))
@@ -1284,6 +1293,7 @@ class CrashCaptureAndLoginPopupTest {
             val snapFile = File(reportsDir, report.snapshotFileName!!)
             assertTrue(snapFile.exists())
             reporter.deleteReport(report.id)
+            advanceUntilIdle()
             assertFalse("Deleting report must remove companion snapshot JPEG", snapFile.exists())
         } finally {
             server.stop(0)
