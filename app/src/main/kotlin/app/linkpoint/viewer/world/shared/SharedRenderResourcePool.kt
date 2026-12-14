@@ -12,13 +12,28 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Effective VRAM budget: the user's setting, clamped to 64..1024 MB and to at
- * most 40% of the Java heap (the shared pools are heap-resident; issues
- * #44/#50/#37 OOM/LMK reports came from budgets sized without the heap).
+ * most 40% of the Java heap when physical RAM is not supplied (the shared pools
+ * are heap-resident; issues #44/#50/#37 OOM/LMK reports came from budgets sized
+ * without memory bounds).
  */
-internal fun effectiveVramBudgetMb(requestedMb: Int, maxHeapBytes: Long): Int {
-    val heapCapMb = (maxHeapBytes / (1024L * 1024L) * 2L / 5L).toInt()
-    return requestedMb.coerceIn(64, 1024).coerceAtMost(heapCapMb.coerceAtLeast(64))
-}
+internal fun effectiveVramBudgetMb(requestedMb: Int, maxHeapBytes: Long): Int = RenderMemoryBudget.effectiveVramBudgetMb(
+    requestedMb = requestedMb,
+    memoryProfile = DeviceMemoryProfile(
+        totalPhysicalRamBytes = 0L,
+        isLowRamDevice = false,
+        maxJavaHeapBytes = maxHeapBytes,
+    ),
+)
+
+/**
+ * Physical-RAM-aware effective VRAM budget: uses [DeviceMemoryProfile.totalPhysicalRamBytes]
+ * and [DeviceMemoryProfile.isLowRamDevice] when available so `android:largeHeap="true"` cannot
+ * inflate low-RAM devices past safe LMK ceilings.
+ */
+internal fun effectiveVramBudgetMb(requestedMb: Int, memoryProfile: DeviceMemoryProfile?): Int = RenderMemoryBudget.effectiveVramBudgetMb(
+    requestedMb = requestedMb,
+    memoryProfile = memoryProfile,
+)
 
 /**
  * Backend-agnostic lookup key for tessellated/decoded geometry shared across Filament and OpenGL ES.
@@ -227,18 +242,38 @@ class SharedRenderResourcePool(
     val geometryMisses: Long get() = synchronized(geometryLock) { _geometryMisses }
     val packedHits: Long get() = synchronized(geometryLock) { _packedHits }
 
-    /** Update shared texture & geometry RAM budgets proportionally to Settings -> VRAM Budget. */
-    fun updateVramBudgetMb(vramBudgetMb: Int) {
-        // Issues #44/#50/#37: the pools live in the Java heap, so a fixed
-        // 256 MB budget on a 256 MB-heap device is an OOM by construction.
-        // Cap the effective budget at 40% of the actual heap.
-        val clampedMb = effectiveVramBudgetMb(vramBudgetMb, Runtime.getRuntime().maxMemory()).toLong()
-        val nextTexCap = (clampedMb / 2L).coerceIn(32L, 256L) * 1024L * 1024L
-        val nextGeomCap = (clampedMb / 3L).coerceIn(32L, 192L) * 1024L * 1024L
+    /**
+     * Apply a unified [RenderMemoryBudget] across CPU texture, geometry, rigged-geometry, and
+     * native staging/scratch pools, immediately evicting excess entries.
+     */
+    fun applyBudget(budget: RenderMemoryBudget) {
+        val nextTexCap = budget.maxCpuTexturePoolBytes.coerceAtLeast(MIN_POOL_BYTES)
+        val nextGeomCap = budget.maxCpuGeometryPoolBytes.coerceAtLeast(MIN_POOL_BYTES)
+        val nextRiggedCap = budget.maxRiggedGeometryPoolBytes.coerceAtLeast(MIN_POOL_BYTES)
         maxTexturePoolBytes = nextTexCap
         maxGeometryPoolBytes = nextGeomCap
+        maxRiggedGeometryPoolBytes = nextRiggedCap
+        textureStagingPool.resize(
+            newMaxTotalRetainedBytes = budget.maxTextureStagingPoolBytes,
+            newMaxRetainedSlabBytes = budget.maxTextureStagingSlabBytes,
+        )
+        geometryScratchPool.resize(
+            newMaxTotalRetainedBytes = budget.maxGeometryScratchPoolBytes,
+            newMaxRetainedSlabBytes = budget.maxGeometryScratchSlabBytes,
+        )
         synchronized(textureLock) { evictTexturesToBudgetLocked(nextTexCap) }
-        synchronized(geometryLock) { evictGeometryToBudgetLocked(nextGeomCap) }
+        synchronized(geometryLock) {
+            evictGeometryToBudgetLocked(nextGeomCap)
+            evictRiggedGeometryToBudgetLocked(minOf(nextGeomCap, nextRiggedCap))
+        }
+    }
+
+    /** Update shared texture, geometry, rigged, and native staging budgets proportionally to Settings -> VRAM Budget. */
+    fun updateVramBudgetMb(
+        vramBudgetMb: Int,
+        memoryProfile: DeviceMemoryProfile? = null,
+    ) {
+        applyBudget(RenderMemoryBudget.forVramBudgetMb(vramBudgetMb, memoryProfile))
     }
 
     /** Retrieve a pooled decoded texture without re-decoding or hitting disk. */
@@ -647,6 +682,24 @@ class SharedRenderResourcePool(
         while (it.hasNext() && _geometryPoolBytes > targetBytes) {
             val next = it.next()
             if (next.key == protectKey) continue
+            _geometryPoolBytes = (_geometryPoolBytes - next.value.totalBytes).coerceAtLeast(0L)
+            it.remove()
+        }
+    }
+
+    private fun evictRiggedGeometryToBudgetLocked(targetRiggedBytes: Long, protectKey: SharedGeometryKey? = null) {
+        var riggedBytes = 0L
+        for ((key, entry) in geometryLru) {
+            if (key is SharedGeometryKey.RiggedMesh) {
+                riggedBytes += entry.totalBytes
+            }
+        }
+        if (riggedBytes <= targetRiggedBytes) return
+        val it = geometryLru.entries.iterator()
+        while (it.hasNext() && riggedBytes > targetRiggedBytes) {
+            val next = it.next()
+            if (next.key !is SharedGeometryKey.RiggedMesh || next.key == protectKey) continue
+            riggedBytes = (riggedBytes - next.value.totalBytes).coerceAtLeast(0L)
             _geometryPoolBytes = (_geometryPoolBytes - next.value.totalBytes).coerceAtLeast(0L)
             it.remove()
         }

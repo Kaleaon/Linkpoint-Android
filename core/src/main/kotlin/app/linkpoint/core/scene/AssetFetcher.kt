@@ -32,8 +32,15 @@ class MeshFetcher(
     maxConcurrent: Int = 6,
     diskCache: DiskByteCache? = null,
     maxRawCacheBytes: Long = DEFAULT_MAX_RAW_MESH_CACHE_BYTES,
-    private val maxDecodedEntries: Int = DEFAULT_MAX_DECODED_MESH_ENTRIES,
+    maxDecodedEntries: Int = DEFAULT_MAX_DECODED_MESH_ENTRIES,
 ) {
+    @Volatile
+    var maxDecodedEntries: Int = maxDecodedEntries.coerceAtLeast(1)
+        private set
+
+    val maxRawCacheBytes: Long
+        get() = downloads.maxCachedBytes
+
     /** Raw asset bytes, downloaded once per id and bounded in RAM (persisted in [diskCache]). */
     private val downloads = CapabilityAssetCache(
         http = http,
@@ -171,6 +178,31 @@ class MeshFetcher(
         return result
     }
 
+    /** Update raw byte and decoded entry ceilings and immediately evict excess completed meshes. */
+    fun updateCacheLimits(
+        maxRawCacheBytes: Long,
+        maxDecodedEntries: Int,
+    ) {
+        downloads.updateMaxCachedBytes(maxRawCacheBytes)
+        val clampedDecoded = maxDecodedEntries.coerceAtLeast(1)
+        this.maxDecodedEntries = clampedDecoded
+        val evicted = ArrayList<Pair<UUID, String?>>()
+        synchronized(decodedLruLock) {
+            if (decodedLru.size > clampedDecoded) {
+                val it = decodedLru.entries.iterator()
+                while (decodedLru.size > clampedDecoded && it.hasNext()) {
+                    val entry = it.next()
+                    evicted += entry.key
+                    it.remove()
+                }
+            }
+        }
+        for (victim in evicted) {
+            val d = decoded[victim]
+            if (d != null && d.completedValueOrNull() != null) decoded.remove(victim, d)
+        }
+    }
+
     /** Drop completed raw and decoded meshes from RAM under OS memory pressure. */
     fun trimMemory() {
         downloads.trimMemory()
@@ -182,13 +214,14 @@ class MeshFetcher(
     }
 
     private fun trackDecodedKey(key: Pair<UUID, String?>) {
-        if (maxDecodedEntries <= 0) return
+        val limit = maxDecodedEntries
+        if (limit <= 0) return
         val evicted = ArrayList<Pair<UUID, String?>>()
         synchronized(decodedLruLock) {
             decodedLru[key] = Unit
-            if (decodedLru.size > maxDecodedEntries) {
+            if (decodedLru.size > limit) {
                 val it = decodedLru.entries.iterator()
-                while (decodedLru.size > maxDecodedEntries && it.hasNext()) {
+                while (decodedLru.size > limit && it.hasNext()) {
                     val entry = it.next()
                     if (entry.key == key) continue
                     evicted += entry.key
@@ -268,6 +301,12 @@ class MaterialFetcher(
 
     fun failure(id: UUID): Throwable? = cache.failure(id)
 
+    /** Current in-memory material cache ceiling in bytes. */
+    val maxCachedBytes: Long get() = cache.maxCachedBytes
+
+    /** Update the in-memory material cache ceiling and immediately evict oldest completed entries. */
+    fun updateCacheLimits(maxCachedBytes: Long) = cache.updateMaxCachedBytes(maxCachedBytes)
+
     fun trimMemory() = cache.trimMemory()
 
     fun clear() = cache.clear()
@@ -323,6 +362,12 @@ class SculptFetcher(
 
     /** Snapshot of all currently decoded sculpt map images in memory, keyed by sculpt texture UUID. */
     fun loadedSculpts(): Map<UUID, J2kImage> = cache.completedEntries()
+
+    /** Current in-memory sculpt map cache ceiling in bytes. */
+    val maxCachedBytes: Long get() = cache.maxCachedBytes
+
+    /** Update the in-memory sculpt cache ceiling and immediately evict oldest completed entries. */
+    fun updateCacheLimits(maxCachedBytes: Long) = cache.updateMaxCachedBytes(maxCachedBytes)
 
     fun trimMemory() = cache.trimMemory()
 

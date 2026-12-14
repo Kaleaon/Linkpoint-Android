@@ -18,9 +18,17 @@ import java.nio.ByteOrder
  */
 class NativeBufferPool(
     private val minSlabBytes: Int = DEFAULT_MIN_SLAB_BYTES,
-    private val maxRetainedSlabBytes: Int = DEFAULT_MAX_RETAINED_SLAB_BYTES,
-    private val maxTotalRetainedBytes: Long = DEFAULT_MAX_TOTAL_RETAINED_BYTES,
+    maxRetainedSlabBytes: Int = DEFAULT_MAX_RETAINED_SLAB_BYTES,
+    maxTotalRetainedBytes: Long = DEFAULT_MAX_TOTAL_RETAINED_BYTES,
 ) {
+    @Volatile
+    var maxRetainedSlabBytes: Int = maxRetainedSlabBytes.coerceAtLeast(minSlabBytes)
+        private set
+
+    @Volatile
+    var maxTotalRetainedBytes: Long = maxTotalRetainedBytes.coerceAtLeast(0L)
+        private set
+
     private val buckets = HashMap<Int, ArrayDeque<ByteBuffer>>()
     private val lock = Any()
 
@@ -42,7 +50,8 @@ class NativeBufferPool(
     fun acquire(minBytes: Int): ByteBuffer {
         val needed = minBytes.coerceAtLeast(1)
         val bucketSize = bucketCapacityFor(needed)
-        if (bucketSize > maxRetainedSlabBytes) {
+        val effectiveSlabCap = minOf(maxRetainedSlabBytes.toLong(), maxTotalRetainedBytes)
+        if (bucketSize.toLong() > effectiveSlabCap) {
             synchronized(lock) {
                 missCount++
                 oversizedAllocations++
@@ -77,9 +86,11 @@ class NativeBufferPool(
     fun release(buffer: ByteBuffer?) {
         if (buffer == null || !buffer.isDirect) return
         val cap = buffer.capacity()
-        if (cap < minSlabBytes || cap > maxRetainedSlabBytes) return
+        if (cap < minSlabBytes) return
         if (cap and (cap - 1) != 0) return
         synchronized(lock) {
+            val effectiveSlabCap = minOf(maxRetainedSlabBytes.toLong(), maxTotalRetainedBytes)
+            if (cap.toLong() > effectiveSlabCap) return
             if (pooledBytes + cap.toLong() > maxTotalRetainedBytes) {
                 evictLargestLocked(cap.toLong())
             }
@@ -88,6 +99,37 @@ class NativeBufferPool(
             buckets.getOrPut(cap) { ArrayDeque(4) }.addLast(buffer)
             pooledBytes += cap.toLong()
             pooledCount++
+        }
+    }
+
+    /**
+     * Update the maximum total retained bytes (and optionally the per-slab ceiling) at runtime,
+     * immediately evicting oversized and excess retained native slabs.
+     */
+    fun resize(
+        newMaxTotalRetainedBytes: Long,
+        newMaxRetainedSlabBytes: Int? = null,
+    ) {
+        val clampedTotal = newMaxTotalRetainedBytes.coerceAtLeast(0L)
+        synchronized(lock) {
+            maxTotalRetainedBytes = clampedTotal
+            if (newMaxRetainedSlabBytes != null) {
+                maxRetainedSlabBytes = newMaxRetainedSlabBytes.coerceAtLeast(minSlabBytes)
+            }
+            val effectiveSlabCap = minOf(maxRetainedSlabBytes.toLong(), maxTotalRetainedBytes)
+            val it = buckets.entries.iterator()
+            while (it.hasNext()) {
+                val (slabSize, deque) = it.next()
+                if (slabSize.toLong() > effectiveSlabCap) {
+                    while (deque.isNotEmpty()) {
+                        val removed = deque.removeFirst()
+                        pooledBytes = (pooledBytes - removed.capacity().toLong()).coerceAtLeast(0L)
+                        pooledCount = (pooledCount - 1).coerceAtLeast(0)
+                    }
+                    it.remove()
+                }
+            }
+            evictLargestLocked(0L)
         }
     }
 

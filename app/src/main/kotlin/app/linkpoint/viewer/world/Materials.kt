@@ -1076,6 +1076,24 @@ class Materials(
     }
 
     /**
+     * Resize all four Filament [MaterialInstance] caches to match a new [app.linkpoint.viewer.world.shared.RenderMemoryBudget]
+     * and retire excess oldest instances for safe reclamation by [reclaimUnusedRetired].
+     *
+     * Must be invoked on the Filament render thread.
+     */
+    fun resizeCaches(
+        maxUnlit: Int,
+        maxLit: Int,
+        maxLitMasked: Int,
+        maxLitBlend: Int,
+    ) {
+        instances.resize(maxUnlit)
+        litInstances.resize(maxLit)
+        litMaskedInstances.resize(maxLitMasked)
+        litBlendInstances.resize(maxLitBlend)
+    }
+
+    /**
      * Evict cached [MaterialInstance] entries into the retired set so [reclaimUnusedRetired]
      * can safely destroy those no longer bound to any live world or HUD renderable.
      *

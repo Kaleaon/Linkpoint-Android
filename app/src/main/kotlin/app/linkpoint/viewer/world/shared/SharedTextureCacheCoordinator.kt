@@ -567,6 +567,23 @@ class SharedTextureCacheCoordinator<T : Any>(
     private fun hasAnyFullNonMediaResident(id: UUID): Boolean = residentFullKeys.contains(TextureCacheKey(id, TextureColorSpace.SRGB)) ||
         residentFullKeys.contains(TextureCacheKey(id, TextureColorSpace.LINEAR))
 
+    /**
+     * Update [budgetBytes] and immediately evict non-active resident GPU textures down to the new
+     * budget without waiting for another texture upload. Must run on the owning render or GL thread.
+     */
+    fun applyBudgetBytes(newBudgetBytes: Long) {
+        budgetBytes = newBudgetBytes.coerceAtLeast(0L)
+        evictFor(0L)
+    }
+
+    /**
+     * Enforce the current [budgetBytes] by immediately evicting non-active resident GPU textures.
+     * Must run on the owning render or GL thread.
+     */
+    fun enforceBudget() {
+        evictFor(0L)
+    }
+
     private fun evictFor(incomingBytes: Long) {
         lru.evictFor(incomingBytes, budgetBytes) { victim ->
             textures.remove(victim)?.let { backend.destroyEvictedTexture(victim.id, it) }

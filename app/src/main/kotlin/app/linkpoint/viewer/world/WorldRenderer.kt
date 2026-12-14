@@ -26,6 +26,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
+import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
 import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
 import app.linkpoint.viewer.world.shared.DiagnosticTextureInfo
@@ -33,6 +34,7 @@ import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
+import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
@@ -47,7 +49,6 @@ import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.VirtualAccessibilityTarget
 import app.linkpoint.viewer.world.shared.WorldLabelProjector
-import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -524,7 +525,9 @@ class WorldRenderer(
     private data class MeshCacheKey(val assetId: UUID, val lod: String, val mirrorMask: Int)
 
     private var lastLightRegionHandle = 0L
+    private val deviceMemoryProfile: DeviceMemoryProfile = RenderBackendProbe.detectDeviceMemoryProfile(context)
     private val pendingTrim = PendingTrimSignal()
+    private val pendingBudget = PendingBudgetSignal()
     private val primCache = BoundedGpuGeometryCache<PrimCacheKey, GpuFace>(
         maxEntries = MAX_PRIM_CACHE_ENTRIES,
         maxEstimatedBytes = MAX_PRIM_CACHE_BYTES,
@@ -865,12 +868,12 @@ class WorldRenderer(
         renderDebugFilter = RenderDebugFilter(hideSelfInMouselook = mouselookPref)
     }
 
-    /** Configure GPU texture VRAM cap in megabytes. */
+    /** Configure GPU texture VRAM cap and unified renderer cache budgets in megabytes. */
     override fun setVramBudgetMb(mb: Int) {
-        // Heap-clamped like the CPU pools: an unclamped 256MB GPU budget on a
-        // 256MB-heap device is the LMK shape of issue #37.
-        gpuTextures.budgetBytes = effectiveVramBudgetMb(mb, Runtime.getRuntime().maxMemory()).toLong() * 1024L * 1024L
-        sharedPool.updateVramBudgetMb(mb)
+        if (destroyed) return
+        val budget = RenderMemoryBudget.forVramBudgetMb(mb, deviceMemoryProfile)
+        pendingBudget.request(budget)
+        sharedPool.applyBudget(budget)
     }
 
     /** Configure max avatar complexity (ARC) and per-avatar JellyDoll overrides. */
@@ -2023,6 +2026,7 @@ class WorldRenderer(
 
         gpuTextures.beginFrame(currentBudget)
         drainPendingTrim()
+        drainPendingBudget()
         applyReadyReflections()
         gpuTextures.drainPriorityQueue(currentBudget.maxUploadsPerFrame)
         gpuTextures.pruneMediaTextures(System.currentTimeMillis())
@@ -6068,6 +6072,25 @@ class WorldRenderer(
         if (aggressive) {
             pickingSupport.clearSculptFaceCache()
         }
+    }
+
+    private fun drainPendingBudget() {
+        val budget = pendingBudget.consume() ?: return
+        gpuTextures.applyBudgetBytes(budget.gpuTextureBudgetBytes)
+        materials.resizeCaches(
+            maxUnlit = budget.maxUnlitMaterials,
+            maxLit = budget.maxLitMaterials,
+            maxLitMasked = budget.maxLitMaskedMaterials,
+            maxLitBlend = budget.maxLitBlendMaterials,
+        )
+        reclaimUnusedRetiredMaterials()
+        val activeFaces = collectActiveGpuFaces()
+        primCache.resize(budget.maxPrimEntries, budget.maxPrimBytes, activeFaces)
+        meshCache.resize(budget.maxMeshEntries, budget.maxMeshBytes, activeFaces)
+        sculptCache.resize(budget.maxSculptEntries, budget.maxSculptBytes, activeFaces)
+        primCache.sweepPending(activeFaces) { it.destroy(engine) }
+        meshCache.sweepPending(activeFaces) { it.destroy(engine) }
+        sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
     }
 
     private fun evictInactiveCachesOnRegionChange() {

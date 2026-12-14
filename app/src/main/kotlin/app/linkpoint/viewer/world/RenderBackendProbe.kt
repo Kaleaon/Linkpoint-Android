@@ -14,6 +14,7 @@ import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
+import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 
 /**
@@ -156,6 +157,28 @@ object RenderBackendProbe {
         val cfg = am?.deviceConfigurationInfo
         decodeGlEsVersion(cfg?.reqGlEsVersion ?: 0)
     }.getOrDefault(0 to 0)
+
+    /**
+     * Probe the device's physical RAM capacity and low-RAM status via Android's [ActivityManager]
+     * (`MemoryInfo.totalMem` and `isLowRamDevice`) so renderer and asset cache ceilings respect
+     * actual hardware RAM even when `android:largeHeap="true"` is enabled.
+     */
+    fun detectDeviceMemoryProfile(context: Context): DeviceMemoryProfile = runCatching {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val memInfo = ActivityManager.MemoryInfo()
+        am?.getMemoryInfo(memInfo)
+        DeviceMemoryProfile(
+            totalPhysicalRamBytes = memInfo.totalMem.coerceAtLeast(0L),
+            isLowRamDevice = am?.isLowRamDevice ?: false,
+            maxJavaHeapBytes = Runtime.getRuntime().maxMemory(),
+        )
+    }.getOrDefault(
+        DeviceMemoryProfile(
+            totalPhysicalRamBytes = 0L,
+            isLowRamDevice = false,
+            maxJavaHeapBytes = Runtime.getRuntime().maxMemory(),
+        ),
+    )
 
     /**
      * Probe the device's Vulkan hardware version and feature level via Android's [PackageManager]

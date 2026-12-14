@@ -53,10 +53,13 @@ internal class CapabilityAssetCache<T>(
     private val dispatcher: CoroutineContext = EmptyCoroutineContext,
     private val diskCache: DiskByteCache? = null,
     private val cacheKeyPrefix: String = queryParam,
-    private val maxCachedBytes: Long = Long.MAX_VALUE,
+    maxCachedBytes: Long = Long.MAX_VALUE,
     private val sizeOf: (T) -> Long = { 0L },
     private val decode: (ByteArray) -> T,
 ) {
+    @Volatile
+    var maxCachedBytes: Long = maxCachedBytes.coerceAtLeast(0L)
+        private set
     private val gate = Semaphore(maxConcurrent)
     private val priorityGate = Semaphore((maxConcurrent / 2).coerceAtLeast(2))
     private val cache = ConcurrentHashMap<UUID, Deferred<Result<T>>>()
@@ -106,6 +109,45 @@ internal class CapabilityAssetCache<T>(
                 lruBytes.remove(id)?.let { totalCachedBytes = (totalCachedBytes - it).coerceAtLeast(0L) }
             }
         }
+    }
+
+    /**
+     * Update the in-memory byte ceiling and immediately evict oldest completed entries down to
+     * [newMaxCachedBytes]. In-flight requests are preserved; disk cache retains raw payloads.
+     */
+    fun updateMaxCachedBytes(newMaxCachedBytes: Long) {
+        val clamped = newMaxCachedBytes.coerceAtLeast(0L)
+        val previous = maxCachedBytes
+        maxCachedBytes = clamped
+        if (clamped >= Long.MAX_VALUE) return
+        val evicted = ArrayList<UUID>()
+        synchronized(lruLock) {
+            if (previous >= Long.MAX_VALUE && lruBytes.isEmpty()) {
+                for ((id, deferred) in cache.entries) {
+                    val value = deferred.completedValueOrNull() ?: continue
+                    val bytes = sizeOf(value).coerceAtLeast(0L)
+                    lruBytes[id] = bytes
+                    totalCachedBytes += bytes
+                }
+            }
+            if (totalCachedBytes > clamped) {
+                val it = lruBytes.entries.iterator()
+                while (totalCachedBytes > clamped && it.hasNext()) {
+                    val entry = it.next()
+                    totalCachedBytes = (totalCachedBytes - entry.value).coerceAtLeast(0L)
+                    evicted += entry.key
+                    it.remove()
+                }
+            }
+        }
+        var removedAny = false
+        for (victim in evicted) {
+            val d = cache[victim]
+            if (d != null && d.isCompletedSuccess() && cache.remove(victim, d)) {
+                removedAny = true
+            }
+        }
+        if (removedAny) bumpCompletionVersion()
     }
 
     /** Drop completed in-memory entries under OS memory pressure (disk cache retains raw payloads). */
@@ -189,19 +231,20 @@ internal class CapabilityAssetCache<T>(
     }
 
     private fun trackCached(id: UUID, value: T) {
-        if (maxCachedBytes >= Long.MAX_VALUE) return
+        val limit = maxCachedBytes
+        if (limit >= Long.MAX_VALUE) return
         val bytes = sizeOf(value).coerceAtLeast(0L)
         val evicted = ArrayList<UUID>()
         synchronized(lruLock) {
-            lruBytes.remove(id)?.let { totalCachedBytes -= it }
+            lruBytes.remove(id)?.let { totalCachedBytes = (totalCachedBytes - it).coerceAtLeast(0L) }
             lruBytes[id] = bytes
             totalCachedBytes += bytes
-            if (totalCachedBytes > maxCachedBytes) {
+            if (totalCachedBytes > limit) {
                 val it = lruBytes.entries.iterator()
-                while (totalCachedBytes > maxCachedBytes && it.hasNext()) {
+                while (totalCachedBytes > limit && it.hasNext()) {
                     val entry = it.next()
                     if (entry.key == id) continue
-                    totalCachedBytes -= entry.value
+                    totalCachedBytes = (totalCachedBytes - entry.value).coerceAtLeast(0L)
                     evicted += entry.key
                     it.remove()
                 }

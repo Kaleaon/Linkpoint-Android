@@ -195,6 +195,16 @@ class GpuTextures(
             coordinator.budgetBytes = value
         }
 
+    /** Update GPU texture budget and immediately evict non-active textures on the Filament render thread. */
+    fun applyBudgetBytes(newBudgetBytes: Long) {
+        coordinator.applyBudgetBytes(newBudgetBytes)
+    }
+
+    /** Enforce the current [budgetBytes] by immediately evicting non-active textures on the Filament render thread. */
+    fun enforceBudget() {
+        coordinator.enforceBudget()
+    }
+
     /** Exact GPU bytes currently held (sum of the uploaded mip chains). */
     val textureBytesUsed: Long get() = coordinator.textureBytesUsed
 

@@ -85,7 +85,9 @@ import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.MultiHudState
+import app.linkpoint.viewer.world.PendingBudgetSignal
 import app.linkpoint.viewer.world.PendingTrimSignal
+import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.VSyncDecision
 import app.linkpoint.viewer.world.VSyncMode
@@ -98,10 +100,12 @@ import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
+import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
+import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
@@ -112,7 +116,6 @@ import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.SharedViewportPickCoordinator
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.WorldLabelProjector
-import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -180,7 +183,9 @@ class GlesWorldRenderer(
     )
 
     private var lastRegionHandle = 0L
+    private val deviceMemoryProfile: DeviceMemoryProfile = RenderBackendProbe.detectDeviceMemoryProfile(context)
     private val pendingTrim = PendingTrimSignal()
+    private val pendingBudget = PendingBudgetSignal()
     private val drawn = HashMap<Long, GlesDrawnObject>()
     private val dynamicDrawnIndex = GlesDynamicDrawnIndex()
     private val animatedDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.animatedDrawnIds
@@ -473,7 +478,10 @@ class GlesWorldRenderer(
     private var viewportWidth = 1
     private var viewportHeight = 1
     private var aspect = 1f
-    private var pendingVramBudgetBytes: Long = app.linkpoint.core.image.TextureEviction.DEFAULT_BUDGET_BYTES
+
+    @Volatile
+    private var lastResolvedBudget: RenderMemoryBudget =
+        RenderMemoryBudget.forVramBudgetMb(RenderMemoryBudget.DEFAULT_VRAM_BUDGET_MB, deviceMemoryProfile)
 
     private var ownLocalId: Long? = null
     private var targetX = 128f
@@ -580,10 +588,11 @@ class GlesWorldRenderer(
     )
 
     override fun setVramBudgetMb(mb: Int) {
-        val bytes = effectiveVramBudgetMb(mb, Runtime.getRuntime().maxMemory()).toLong() * 1024L * 1024L
-        pendingVramBudgetBytes = bytes
-        textures?.budgetBytes = bytes
-        sharedPool.updateVramBudgetMb(mb)
+        if (destroyed) return
+        val budget = RenderMemoryBudget.forVramBudgetMb(mb, deviceMemoryProfile)
+        lastResolvedBudget = budget
+        pendingBudget.request(budget)
+        sharedPool.applyBudget(budget)
     }
 
     override fun setAvatarComplexitySettings(
@@ -812,7 +821,7 @@ class GlesWorldRenderer(
         if (glInitialized) return
         val texCache =
             GlesTextureCache(textureFetcher, isEs3 = glContext.isEs3, sharedPool = sharedPool).also {
-                it.budgetBytes = pendingVramBudgetBytes
+                it.budgetBytes = lastResolvedBudget.gpuTextureBudgetBytes
                 it.initFallbacks()
             }
         val lib = GlesShaderLibrary(preferEs3 = glContext.isEs3).also { it.compileCore() }
@@ -1018,6 +1027,7 @@ class GlesWorldRenderer(
             }
         }
         drainPendingTrim()
+        drainPendingBudget()
         val selfId = session.selfId
         val selfAv = selfId?.let { session.scene.findByFullId(it)?.takeIf { o -> o.isAvatar } }
         ownLocalId = selfAv?.localId
@@ -3463,6 +3473,18 @@ class GlesWorldRenderer(
         if (aggressive) {
             pickingSupport.clearSculptFaceCache()
         }
+    }
+
+    private fun drainPendingBudget() {
+        val budget = pendingBudget.consume() ?: return
+        textures?.applyBudgetBytes(budget.gpuTextureBudgetBytes)
+        val activeBuffers = collectActiveMeshBuffers()
+        primCache.resize(budget.maxPrimEntries, budget.maxPrimBytes, activeBuffers)
+        meshCache.resize(budget.maxMeshEntries, budget.maxMeshBytes, activeBuffers)
+        sculptCache.resize(budget.maxSculptEntries, budget.maxSculptBytes, activeBuffers)
+        primCache.sweepPending(activeBuffers) { it.destroy() }
+        meshCache.sweepPending(activeBuffers) { it.destroy() }
+        sculptCache.sweepPending(activeBuffers) { it.destroy() }
     }
 
     private fun evictInactiveCachesOnRegionChange() {

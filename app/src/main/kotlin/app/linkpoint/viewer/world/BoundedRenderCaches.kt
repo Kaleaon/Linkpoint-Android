@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -42,6 +43,24 @@ internal class PendingTrimSignal {
         const val NORMAL = 1
         const val AGGRESSIVE = 2
     }
+}
+
+/**
+ * Thread-safe coalescing signal for runtime [RenderMemoryBudget] updates arriving from Android's
+ * UI thread so GPU texture eviction, geometry cache resizing, and Filament material reclamation
+ * always execute on the owning Filament or OpenGL ES render thread.
+ */
+internal class PendingBudgetSignal {
+    private val pending = AtomicReference<RenderMemoryBudget?>(null)
+
+    fun request(budget: RenderMemoryBudget) {
+        pending.set(budget)
+    }
+
+    /** Atomically consumes and clears the pending budget update, or returns `null` if none is pending. */
+    fun consume(): RenderMemoryBudget? = pending.getAndSet(null)
+
+    val isPending: Boolean get() = pending.get() != null
 }
 
 /**
@@ -88,10 +107,15 @@ internal class ActiveRenderEngineRegistry {
  * buffer still bound to a world or HUD renderable is ever destroyed prematurely.
  */
 internal class BoundedGpuGeometryCache<K, F>(
-    val maxEntries: Int,
-    val maxEstimatedBytes: Long,
+    maxEntries: Int,
+    maxEstimatedBytes: Long,
     private val estimateFaceBytes: (F) -> Long,
 ) {
+    var maxEntries: Int = maxEntries.coerceAtLeast(1)
+        private set
+
+    var maxEstimatedBytes: Long = maxEstimatedBytes.coerceAtLeast(1L)
+        private set
     private data class Entry<F>(
         val faces: List<F>,
         val estimatedBytes: Long,
@@ -128,6 +152,30 @@ internal class BoundedGpuGeometryCache<K, F>(
         lru[key] = Entry(faces, bytes)
         totalEstimatedBytes += bytes
         evictToLimits(protectedKey = key, entryLimit = maxEntries, byteLimit = maxEstimatedBytes)
+    }
+
+    /**
+     * Update entry-count and estimated-byte ceilings at runtime and immediately retire excess
+     * inactive entries into [pendingRetirement] while preserving any entry referencing [activeFaces].
+     */
+    fun resize(
+        newMaxEntries: Int,
+        newMaxEstimatedBytes: Long,
+        activeFaces: Set<F> = emptySet(),
+    ) {
+        maxEntries = newMaxEntries.coerceAtLeast(1)
+        maxEstimatedBytes = newMaxEstimatedBytes.coerceAtLeast(1L)
+        if (lru.isEmpty()) return
+        val it = lru.entries.iterator()
+        while (it.hasNext() && (lru.size > maxEntries || totalEstimatedBytes > maxEstimatedBytes)) {
+            val entry = it.next()
+            if (activeFaces.isNotEmpty() && entry.value.faces.any { it in activeFaces }) {
+                continue
+            }
+            totalEstimatedBytes = (totalEstimatedBytes - entry.value.estimatedBytes).coerceAtLeast(0L)
+            pendingRetirement.addAll(entry.value.faces)
+            it.remove()
+        }
     }
 
     /**
@@ -230,9 +278,12 @@ internal class BoundedGpuGeometryCache<K, F>(
  * into `Materials.retireFromCache` so texture-rebind tracking stays intact until detachment).
  */
 internal class BoundedMaterialCache<K, MI>(
-    val maxEntries: Int,
+    maxEntries: Int,
     private val onEvict: (K, MI) -> Unit,
 ) {
+    var maxEntries: Int = maxEntries.coerceAtLeast(1)
+        private set
+
     private val map = LinkedHashMap<K, MI>(64, 0.75f, true)
 
     val size: Int get() = map.size
@@ -256,6 +307,12 @@ internal class BoundedMaterialCache<K, MI>(
             return true
         }
         return false
+    }
+
+    /** Update [maxEntries] at runtime and immediately retire oldest excess entries via [onEvict]. */
+    fun resize(newMaxEntries: Int) {
+        maxEntries = newMaxEntries.coerceAtLeast(1)
+        evictOldestTo(maxEntries)
     }
 
     fun evictOldestTo(targetSize: Int) {

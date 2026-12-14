@@ -192,6 +192,8 @@ import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
+import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
+import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -1533,9 +1535,19 @@ class ViewerHost(
         enabled = prefs.predictiveTexturePreloading
     }
 
+    /** Physical RAM and low-RAM capability snapshot probed once for unified renderer/fetcher cache ceilings. */
+    val deviceMemoryProfile: DeviceMemoryProfile = RenderBackendProbe.detectDeviceMemoryProfile(app)
+
     /** Session-scoped texture, geometry, and pre-packed vertex/index pool preserved across backend swaps. */
-    val sharedRenderPool = SharedRenderResourcePool().apply {
-        updateVramBudgetMb(prefs.vramBudgetMb)
+    val sharedRenderPool = SharedRenderResourcePool().also { pool ->
+        val budget = RenderMemoryBudget.forVramBudgetMb(prefs.vramBudgetMb, deviceMemoryProfile)
+        pool.applyBudget(budget)
+        meshes.updateCacheLimits(
+            maxRawCacheBytes = budget.maxRawMeshCacheBytes,
+            maxDecodedEntries = budget.maxDecodedMeshEntries,
+        )
+        materials.updateCacheLimits(budget.maxMaterialCacheBytes)
+        sculpts.updateCacheLimits(budget.maxSculptCacheBytes)
     }
 
     /** Live predictive mipmap preloading telemetry for Settings and diagnostics. */
@@ -4099,10 +4111,21 @@ class ViewerHost(
         session.setRlvaTrustedOwners(updated)
     }
 
+    private fun applyRenderMemoryBudget(requestedVramMb: Int) {
+        val budget = RenderMemoryBudget.forVramBudgetMb(requestedVramMb, deviceMemoryProfile)
+        sharedRenderPool.applyBudget(budget)
+        meshes.updateCacheLimits(
+            maxRawCacheBytes = budget.maxRawMeshCacheBytes,
+            maxDecodedEntries = budget.maxDecodedMeshEntries,
+        )
+        materials.updateCacheLimits(budget.maxMaterialCacheBytes)
+        sculpts.updateCacheLimits(budget.maxSculptCacheBytes)
+    }
+
     fun setVramBudgetMb(mb: Int) {
         prefs.vramBudgetMb = mb
         vramBudgetMb.value = prefs.vramBudgetMb
-        sharedRenderPool.updateVramBudgetMb(prefs.vramBudgetMb)
+        applyRenderMemoryBudget(prefs.vramBudgetMb)
     }
 
     fun setMaxAvatarComplexity(arc: Int) {
@@ -5156,7 +5179,7 @@ class ViewerHost(
         ssaoQuality.value = prefs.ssaoQuality
         ssrEnabled.value = prefs.ssrEnabled
         vramBudgetMb.value = prefs.vramBudgetMb
-        sharedRenderPool.updateVramBudgetMb(prefs.vramBudgetMb)
+        applyRenderMemoryBudget(prefs.vramBudgetMb)
         maxAvatarComplexity.value = prefs.maxAvatarComplexity
         avatarOverrides.value = prefs.loadAvatarOverrides()
         stereoPreviewEnabled.value = prefs.stereoPreviewEnabled

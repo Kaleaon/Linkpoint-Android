@@ -10,11 +10,6 @@ import app.linkpoint.core.scene.AnimDecoder
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.SculptFetcher
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +26,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class CapabilityAssetCacheTest {
     private data class RecordedGet(
@@ -180,8 +180,11 @@ class CapabilityAssetCacheTest {
         )
 
         val http = RecordingHttp { req ->
-            if (animId.toString() in req.url) HttpResponse(200, animBytes)
-            else HttpResponse(503, ByteArray(0))
+            if (animId.toString() in req.url) {
+                HttpResponse(200, animBytes)
+            } else {
+                HttpResponse(503, ByteArray(0))
+            }
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
@@ -251,8 +254,11 @@ class CapabilityAssetCacheTest {
         val goodId = UUID.randomUUID()
         val badId = UUID.randomUUID()
         val http = RecordingHttp { req ->
-            if (goodId.toString() in req.url) HttpResponse(200, checker128)
-            else HttpResponse(404, ByteArray(0))
+            if (goodId.toString() in req.url) {
+                HttpResponse(200, checker128)
+            } else {
+                HttpResponse(404, ByteArray(0))
+            }
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
@@ -290,6 +296,68 @@ class CapabilityAssetCacheTest {
             val full = fetcher.peek(texId)!!
             assertEquals(128, full.width)
             assertEquals(128, full.height)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun updateMaxCachedBytesEvictsOldestCompletedEntriesWhilePreservingInFlightRequests() = runBlocking {
+        val id1 = UUID.randomUUID()
+        val id2 = UUID.randomUUID()
+        val id3 = UUID.randomUUID()
+        val id4 = UUID.randomUUID()
+        val inFlightId = UUID.randomUUID()
+        val enteredInFlight = CompletableDeferred<Unit>()
+        val releaseInFlight = CompletableDeferred<Unit>()
+        val payload = ByteArray(100) { 7 }
+
+        val http = RecordingHttp { req ->
+            if (inFlightId.toString() in req.url) {
+                enteredInFlight.complete(Unit)
+                releaseInFlight.await()
+            }
+            HttpResponse(200, payload)
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val cache = CapabilityAssetCache(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/GetMesh2" },
+                queryParam = "mesh_id",
+                label = "Mesh",
+                maxConcurrent = 4,
+                maxCachedBytes = 1_000L,
+                sizeOf = { it.size.toLong() },
+            ) { it }
+
+            assertEquals(100, cache.request(id1)!!.await().getOrThrow().size)
+            assertEquals(100, cache.request(id2)!!.await().getOrThrow().size)
+            assertEquals(100, cache.request(id3)!!.await().getOrThrow().size)
+            assertEquals(100, cache.request(id4)!!.await().getOrThrow().size)
+
+            // Touch id1 so id2 and id3 are the oldest entries.
+            assertNotNull(cache.peek(id1))
+
+            // Start an in-flight download that must not be cancelled or evicted by lowering the limit.
+            val inFlightJob = cache.request(inFlightId)!!
+            withTimeout(5_000) { enteredInFlight.await() }
+            val versionBefore = cache.completionVersion
+
+            cache.updateMaxCachedBytes(200L)
+
+            assertEquals(200L, cache.maxCachedBytes)
+            assertNull("oldest entry id2 must be evicted immediately", cache.peek(id2))
+            assertNull("second oldest entry id3 must be evicted immediately", cache.peek(id3))
+            assertNotNull("recently touched id1 must stay resident", cache.peek(id1))
+            assertNotNull("newest completed id4 must stay resident", cache.peek(id4))
+            assertTrue("eviction must bump completionVersion", cache.completionVersion > versionBefore)
+            assertEquals("in-flight download must stay active", 1, cache.pending)
+
+            releaseInFlight.complete(Unit)
+            assertEquals(100, inFlightJob.await().getOrThrow().size)
+            assertNotNull(cache.peek(inFlightId))
         } finally {
             scope.cancel()
         }

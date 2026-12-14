@@ -118,6 +118,16 @@ internal class GlesTextureCache(
             coordinator.budgetBytes = value
         }
 
+    /** Update GPU texture budget and immediately evict non-active textures on the GL render thread. */
+    fun applyBudgetBytes(newBudgetBytes: Long) {
+        coordinator.applyBudgetBytes(newBudgetBytes)
+    }
+
+    /** Enforce the current [budgetBytes] by immediately evicting non-active textures on the GL render thread. */
+    fun enforceBudget() {
+        coordinator.enforceBudget()
+    }
+
     var whiteTextureId: Int = 0
         private set
     var transparentTextureId: Int = 0
