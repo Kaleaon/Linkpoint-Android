@@ -101,7 +101,7 @@ verify_live_ruleset() {
     ruleset_id="$(find_existing_ruleset_id "$ruleset_name")"
     if [ -z "$ruleset_id" ]; then
         echo "apply_main_ruleset error: ruleset '${ruleset_name}' not found on ${REPO}." >&2
-        exit 1
+        return 1
     fi
 
     local live_json
@@ -141,7 +141,16 @@ verify_live_ruleset() {
             if mq
                 mq_params = mq["parameters"] || {}
                 exp_mq_params = exp_mq["parameters"] || {}
-                %w[merge_method grouping_strategy check_response_timeout_minutes].each do |key|
+                %w[
+                    merge_method
+                    grouping_strategy
+                    check_response_timeout_minutes
+                    max_entries_to_build
+                    max_entries_to_merge
+                    min_entries_to_merge
+                    min_entries_to_merge_wait_minutes
+                ].each do |key|
+                    next unless exp_mq_params.key?(key)
                     unless mq_params[key] == exp_mq_params[key]
                         errors << "merge_queue.#{key} mismatch: live=#{mq_params[key].inspect}, expected=#{exp_mq_params[key].inspect}"
                     end
@@ -194,6 +203,19 @@ verify_live_ruleset() {
     ' "$ruleset_file" "$REPO"
 }
 
+check_active_branch_rulesets_present() {
+    local active_count
+    active_count="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}/rulesets" | ruby -rjson -e '
+        list = JSON.parse(STDIN.read)
+        active_branch = list.select { |r| r["target"] == "branch" && r["enforcement"] == "active" }
+        puts active_branch.length
+    ')"
+    if [ "${active_count}" -eq 0 ]; then
+        echo "apply_main_ruleset error: refs/heads/main has zero active branch rulesets on ${REPO}. Run ./tools/ci/apply_main_ruleset.sh --repo ${REPO} with repository admin credentials." >&2
+        return 1
+    fi
+}
+
 apply_ruleset() {
     local ruleset_file="$1"
     local ruleset_name
@@ -211,16 +233,26 @@ apply_ruleset() {
 }
 
 if [ "$MODE" = "verify" ]; then
+    verify_failed=0
+    if ! check_active_branch_rulesets_present; then
+        verify_failed=1
+    fi
     for ruleset_file in "${RULESET_FILES[@]}"; do
-        verify_live_ruleset "$ruleset_file"
+        if ! verify_live_ruleset "$ruleset_file"; then
+            verify_failed=1
+        fi
     done
-    exit 0
+    exit "$verify_failed"
 fi
 
 for ruleset_file in "${RULESET_FILES[@]}"; do
     apply_ruleset "$ruleset_file"
 done
 
+verify_failed=0
 for ruleset_file in "${RULESET_FILES[@]}"; do
-    verify_live_ruleset "$ruleset_file"
+    if ! verify_live_ruleset "$ruleset_file"; then
+        verify_failed=1
+    fi
 done
+exit "$verify_failed"

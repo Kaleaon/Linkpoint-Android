@@ -25,21 +25,23 @@ Server-side protection for `refs/heads/main` is defined declaratively in `.githu
 - **No direct pushes, force pushes, or deletion** on `refs/heads/main`, enforced for all contributors including repository administrators (`bypass_actors: []`).
 - **Pull requests required** before merging to `main`.
 - **Strict up-to-date branch checks** (`strict_required_status_checks_policy: true`) so PRs must include the latest `main` commit before merging.
-- **Required status checks** (all from GitHub Actions, each triggered on both `pull_request` and `merge_group` so GitHub Merge Queue can also be enabled on `refs/heads/main`):
+- **Required status checks** (all from GitHub Actions, each triggered on both `pull_request` and `merge_group` so GitHub Merge Queue validates every queued batch on `refs/heads/main`):
   - `verify / Core & MockGrid JVM Tests` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml`)
   - `verify / Android App Unit Tests & Lint` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml`)
   - `verify / Android App Debug & Release APKs` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml`)
+  - `verify / Android App Instrumentation & JNI Tests` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml`)
   - `OpenSim Live Gate` (`.github/workflows/opensim-live.yml` — always runs and passes when `opensim-live` skips UI-only or docs-only PRs)
+- **GitHub Merge Queue** (`merge_queue` rule with `grouping_strategy: "ALLGREEN"`, `merge_method: "MERGE"`, and `check_response_timeout_minutes: 75`) so concurrent PR merges are serialized and re-verified against the latest `main`.
 
-Repository administrators can apply or verify the ruleset idempotently with GitHub CLI:
+Repository administrators can apply or verify the rulesets idempotently with GitHub CLI:
 
 ```sh
 ./tools/ci/apply_main_ruleset.sh --dry-run   # validate payload locally
-./tools/ci/apply_main_ruleset.sh             # create or update ruleset on GitHub
+./tools/ci/apply_main_ruleset.sh             # create or update rulesets on GitHub
 ./tools/ci/apply_main_ruleset.sh --verify    # confirm active server-side enforcement
 ```
 
-To also enforce **GitHub Merge Queue** in the `refs/heads/main` ruleset (preventing concurrent PR merges from clobbering each other), add a `merge_queue` rule (`grouping_strategy: "ALLGREEN"`, `merge_method: "SQUASH"`, `check_response_timeout_minutes: 60`) to the ruleset and verify active rules with:
+`.github/workflows/ruleset-drift-check.yml` also runs `./tools/ci/apply_main_ruleset.sh --verify` on a 6-hour schedule and via `workflow_dispatch`, failing with remediation instructions if `refs/heads/main` has zero active rulesets or if live rules drift from `.github/rulesets/`. You can also inspect active rulesets directly with:
 
 ```sh
 gh api repos/Kaleaon/Linkpoint-Android/rulesets --jq '.[] | {id, name, enforcement, rules: [.rules[].type]}'

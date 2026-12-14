@@ -283,6 +283,62 @@ else:
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("unexpected rule type deletion (must be excluded)", result.stderr)
 
+    def test_verify_alerts_when_zero_active_rulesets_exist(self) -> None:
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        state_file = tmpdir / "state.json"
+        state_file.write_text(json.dumps({"rulesets": [], "calls": []}), encoding="utf-8")
+        fake_gh_dir = self._create_fake_gh(state_file)
+
+        result = self._run_apply_script("--verify", fake_gh_dir=fake_gh_dir)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("refs/heads/main has zero active branch rulesets", result.stderr)
+        self.assertIn("ruleset 'Protect main' not found", result.stderr)
+        self.assertIn("ruleset 'Protect shared branches' not found", result.stderr)
+
+    def test_verify_detects_missing_merge_queue_rule(self) -> None:
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        main_ruleset = json.loads(MAIN_RULESET_FILE.read_text(encoding="utf-8"))
+        main_ruleset["id"] = 1
+        main_ruleset["rules"] = [r for r in main_ruleset["rules"] if r.get("type") != "merge_queue"]
+
+        shared_ruleset = json.loads(SHARED_RULESET_FILE.read_text(encoding="utf-8"))
+        shared_ruleset["id"] = 2
+
+        state_file = tmpdir / "state.json"
+        state_file.write_text(
+            json.dumps({"rulesets": [main_ruleset, shared_ruleset], "calls": []}),
+            encoding="utf-8",
+        )
+        fake_gh_dir = self._create_fake_gh(state_file)
+
+        result = self._run_apply_script("--verify", fake_gh_dir=fake_gh_dir)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("missing rule type merge_queue", result.stderr)
+
+    def test_verify_detects_drifted_merge_queue_parameters(self) -> None:
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        main_ruleset = json.loads(MAIN_RULESET_FILE.read_text(encoding="utf-8"))
+        main_ruleset["id"] = 1
+        for rule in main_ruleset["rules"]:
+            if rule["type"] == "merge_queue":
+                rule["parameters"]["grouping_strategy"] = "HEADGREEN"
+                rule["parameters"]["max_entries_to_merge"] = 10
+
+        shared_ruleset = json.loads(SHARED_RULESET_FILE.read_text(encoding="utf-8"))
+        shared_ruleset["id"] = 2
+
+        state_file = tmpdir / "state.json"
+        state_file.write_text(
+            json.dumps({"rulesets": [main_ruleset, shared_ruleset], "calls": []}),
+            encoding="utf-8",
+        )
+        fake_gh_dir = self._create_fake_gh(state_file)
+
+        result = self._run_apply_script("--verify", fake_gh_dir=fake_gh_dir)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('merge_queue.grouping_strategy mismatch: live="HEADGREEN", expected="ALLGREEN"', result.stderr)
+        self.assertIn("merge_queue.max_entries_to_merge mismatch: live=10, expected=5", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
