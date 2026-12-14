@@ -659,6 +659,31 @@
     <string name="world_planet_leave">Verlassen</string>
     <string name="world_planet_leave_confirm_title">Welt verlassen?</string>
     <string name="world_planet_leave_confirm_message">%1$s verlassen und zum Anmeldebildschirm zurückkehren?</string>
+
+    <!-- Offline PlanetScreen HUD & movement controls -->
+    <string name="planet_readout_grounded">Am Boden</string>
+    <string name="planet_readout_airborne">In der Luft</string>
+    <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
+    <string name="planet_status_subtitle">%1$s · Seed %2$d · %3$s</string>
+    <string name="planet_action_leave">Verlassen</string>
+    <string name="planet_action_look_up">Blick ↑</string>
+    <string name="planet_action_look_up_cd">Nach oben schauen</string>
+    <string name="planet_action_look_down">Blick ↓</string>
+    <string name="planet_action_look_down_cd">Nach unten schauen</string>
+    <string name="planet_action_turn_left_cd">Nach links drehen</string>
+    <string name="planet_action_turn_right_cd">Nach rechts drehen</string>
+    <string name="planet_action_strafe_left_cd">Nach links seitwärts</string>
+    <string name="planet_action_strafe_right_cd">Nach rechts seitwärts</string>
+    <string name="planet_action_forward_cd">Vorwärts bewegen</string>
+    <string name="planet_action_backward_cd">Rückwärts bewegen</string>
+    <string name="planet_action_jump">Springen</string>
+    <string name="planet_action_fly">Fliegen</string>
+    <string name="planet_action_fly_active">Fliegen ✓</string>
+    <string name="planet_fly_state_on">Fliegend</string>
+    <string name="planet_fly_state_off">Gehend</string>
+    <string name="planet_hold_state_held">Gehalten</string>
+    <string name="planet_hold_state_released">Losgelassen</string>
+
     <string name="offline_grid_cached_grids_title">Zwischengespeicherte Grids</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · Aktiv</string>
     <string name="offline_grid_cached_grids_cleared_notice">Cache für %1$s geleert.</string>

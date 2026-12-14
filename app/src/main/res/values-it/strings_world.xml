@@ -670,6 +670,31 @@
     <string name="world_planet_leave">Esci</string>
     <string name="world_planet_leave_confirm_title">Uscire dal mondo?</string>
     <string name="world_planet_leave_confirm_message">Uscire da %1$s e tornare alla schermata di accesso?</string>
+
+    <!-- Offline PlanetScreen HUD & movement controls -->
+    <string name="planet_readout_grounded">A terra</string>
+    <string name="planet_readout_airborne">In aria</string>
+    <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
+    <string name="planet_status_subtitle">%1$s · Seme %2$d · %3$s</string>
+    <string name="planet_action_leave">Esci</string>
+    <string name="planet_action_look_up">Guarda ↑</string>
+    <string name="planet_action_look_up_cd">Guarda in alto</string>
+    <string name="planet_action_look_down">Guarda ↓</string>
+    <string name="planet_action_look_down_cd">Guarda in basso</string>
+    <string name="planet_action_turn_left_cd">Gira a sinistra</string>
+    <string name="planet_action_turn_right_cd">Gira a destra</string>
+    <string name="planet_action_strafe_left_cd">Spostati a sinistra</string>
+    <string name="planet_action_strafe_right_cd">Spostati a destra</string>
+    <string name="planet_action_forward_cd">Avanti</string>
+    <string name="planet_action_backward_cd">Indietro</string>
+    <string name="planet_action_jump">Salta</string>
+    <string name="planet_action_fly">Vola</string>
+    <string name="planet_action_fly_active">Vola ✓</string>
+    <string name="planet_fly_state_on">In volo</string>
+    <string name="planet_fly_state_off">A piedi</string>
+    <string name="planet_hold_state_held">Premuto</string>
+    <string name="planet_hold_state_released">Rilasciato</string>
+
     <string name="offline_grid_cached_grids_title">Grid in cache</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · Attivo</string>
     <string name="offline_grid_cached_grids_cleared_notice">Cache svuotata per %1$s.</string>
