@@ -9,16 +9,29 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.viewer.data.Prefs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.security.SecureRandom
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicLong
 
 sealed interface LocalGridStatus {
     data object Stopped : LocalGridStatus
@@ -42,84 +55,245 @@ object LocalGridRuntime {
 }
 
 /** Hosts a single Linkpoint-compatible region while the persistent notification is present. */
-class LocalGridService : Service() {
-    @Volatile private var server: LocalGridServer? = null
+open class LocalGridService : Service() {
+    internal data class StartRequest(
+        val enabled: Boolean,
+        val shareable: Boolean,
+        val accessCode: String,
+    )
+
+    internal open val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+
+    private val serviceJob = SupervisorJob()
+    private val serviceScope by lazy { CoroutineScope(serviceJob + ioDispatcher) }
+    private val serverLock = Any()
+    private val startupGeneration = AtomicLong(0L)
+
+    @Volatile internal var server: LocalGridServer? = null
+
+    @Volatile private var startupJob: Job? = null
+
+    @Volatile private var isDestroyed = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val localized = LocalizedContextProvider.wrap(this)
-        val prefs = Prefs(this)
-        val enabled = intent?.getBooleanExtra(EXTRA_ENABLED, prefs.localGridEnabled) ?: prefs.localGridEnabled
-        if (!enabled) {
-            prefs.localGridEnabled = false
-            stopSelf(startId)
+        // Never silently resurrect a `dataSync` foreground service on a null-intent OS restart.
+        if (intent == null) {
+            shutdownAndStop(clearEnabledPref = false, updateStatusToStopped = true, startId = startId)
             return START_NOT_STICKY
         }
 
-        val shareable = intent?.getBooleanExtra(EXTRA_SHAREABLE, prefs.localGridShareable) ?: prefs.localGridShareable
-        prefs.localGridShareable = shareable
-        prefs.localGridEnabled = true
-        stopServer()
+        val request = readStartRequest(intent)
+        if (!request.enabled) {
+            tryPromoteForegroundForStop(localizedString(R.string.local_grid_status_stopping))
+            shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = true, startId = startId)
+            return START_NOT_STICKY
+        }
+
+        persistStartPrefs(request.shareable)
+        cancelStartupAndStopServer()
         LocalGridRuntime.update(LocalGridStatus.Starting)
         activeInstance = this
-        startForegroundNow(localized.getString(R.string.local_grid_status_starting))
 
         try {
-            val host = if (shareable) lanAddress(localized) else "127.0.0.1"
-            val serverSecret = if (shareable) prefs.localGridAccessCode else generateLocalSecret()
-            val inviteCode = if (shareable) serverSecret else null
-            val grid = LocalGridServer(
-                storageFile = java.io.File(filesDir, "local-grid/residents.properties"),
-                advertisedHost = host,
-                bindAddress = host,
-                inviteCode = serverSecret,
-            ).start()
-            server = grid
-            LocalGridRuntime.update(LocalGridStatus.Hosting(grid.endpoint.loginUrl, shareable, inviteCode), secret = serverSecret)
-            val statusText = if (shareable) {
-                localized.getString(R.string.local_grid_status_lan_visitors, grid.endpoint.loginUrl)
-            } else {
-                localized.getString(R.string.local_grid_status_device_only)
-            }
-            updateNotification(statusText)
+            startForegroundNow(localizedString(R.string.local_grid_status_starting))
         } catch (e: Exception) {
-            prefs.localGridEnabled = false
             LocalGridRuntime.update(
                 LocalGridStatus.Failed(
-                    e.message ?: localized.getString(R.string.local_grid_error_start_failed),
+                    e.message ?: localizedString(R.string.local_grid_error_start_failed),
                 ),
             )
-            stopSelf(startId)
+            shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
+            return START_NOT_STICKY
         }
-        return START_STICKY
+
+        val shareable = request.shareable
+        val serverSecret = if (shareable) request.accessCode else generateLocalSecret()
+        val inviteCode = if (shareable) serverSecret else null
+        val storageFile = resolveStorageFile()
+        val generation = startupGeneration.incrementAndGet()
+
+        startupJob = serviceScope.launch {
+            try {
+                val host = if (shareable) lanAddress() else "127.0.0.1"
+                ensureActive()
+                val grid = createAndStartServer(
+                    storageFile = storageFile,
+                    advertisedHost = host,
+                    bindAddress = host,
+                    inviteCode = serverSecret,
+                )
+                val installed = synchronized(serverLock) {
+                    if (!isActive || isDestroyed || startupGeneration.get() != generation) {
+                        false
+                    } else {
+                        server = grid
+                        true
+                    }
+                }
+                if (!installed) {
+                    val _ = runCatching { grid.close() }
+                    return@launch
+                }
+                LocalGridRuntime.update(
+                    LocalGridStatus.Hosting(grid.endpoint.loginUrl, shareable, inviteCode),
+                    secret = serverSecret,
+                )
+                updateNotification(
+                    if (shareable) {
+                        localizedString(R.string.local_grid_status_lan_visitors, grid.endpoint.loginUrl)
+                    } else {
+                        localizedString(R.string.local_grid_status_device_only)
+                    },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isActive || isDestroyed || startupGeneration.get() != generation) return@launch
+                LocalGridRuntime.update(
+                    LocalGridStatus.Failed(
+                        e.message ?: localizedString(R.string.local_grid_error_start_failed),
+                    ),
+                )
+                shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
+            }
+        }
+        return START_NOT_STICKY
     }
 
     // Android 15 dataSync cap: stop cleanly instead of being killed (#79 class).
     override fun onTimeout(startId: Int, fgsType: Int) {
-        stopServer()
-        stopSelf(startId)
+        handleForegroundTimeout(startId, fgsType)
+    }
+
+    /** Android 14 (API 34) timeout callback fallback. */
+    override fun onTimeout(startId: Int) {
+        handleForegroundTimeout(startId, fgsType = 0)
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val _ = runCatching {
+            Log.i(TAG, "App task removed; shutting down LocalGrid foreground service.")
+        }
+        shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = true)
     }
 
     override fun onDestroy() {
         if (activeInstance === this) {
             activeInstance = null
         }
-        stopServer()
+        isDestroyed = true
+        cancelStartupAndStopServer()
+        serviceJob.cancel()
+        stopForegroundNotification()
         if (LocalGridRuntime.status.value !is LocalGridStatus.Failed) {
             LocalGridRuntime.update(LocalGridStatus.Stopped)
         }
         super.onDestroy()
     }
 
-    private fun stopServer() {
-        server?.close()
-        server = null
+    private fun handleForegroundTimeout(startId: Int, fgsType: Int) {
+        val _ = runCatching {
+            Log.w(
+                TAG,
+                "Foreground service timeout reached (startId=$startId, fgsType=$fgsType); stopping LocalGrid immediately.",
+            )
+        }
+        shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = true)
     }
 
-    private fun lanAddress(localized: Context): String {
+    private fun localizedString(@StringRes resId: Int, vararg formatArgs: Any): String {
+        val localized = LocalizedContextProvider.wrap(this)
+        return runCatching {
+            if (formatArgs.isEmpty()) {
+                localized.getString(resId)
+            } else {
+                localized.getString(resId, *formatArgs)
+            }
+        }.getOrNull().orEmpty()
+    }
+
+    private fun shutdownAndStop(
+        clearEnabledPref: Boolean,
+        updateStatusToStopped: Boolean,
+        startId: Int? = null,
+    ) {
+        cancelStartupAndStopServer()
+        if (clearEnabledPref) {
+            setLocalGridEnabledPref(false)
+        }
+        if (updateStatusToStopped) {
+            LocalGridRuntime.update(LocalGridStatus.Stopped)
+        }
+        stopForegroundNotification()
+        if (startId != null) {
+            requestStopSelf(startId)
+        } else {
+            requestStopSelf()
+        }
+    }
+
+    private fun cancelStartupAndStopServer() {
+        val _ = startupGeneration.incrementAndGet()
+        startupJob?.cancel()
+        startupJob = null
+        stopServer()
+    }
+
+    private fun stopServer() {
+        val active = synchronized(serverLock) {
+            val current = server
+            server = null
+            current
+        }
+        val _ = runCatching { active?.close() }
+    }
+
+    private fun tryPromoteForegroundForStop(text: String) {
+        val _ = runCatching { startForegroundNow(text) }
+    }
+
+    internal open fun readStartRequest(intent: Intent): StartRequest {
+        val prefs = Prefs(this)
+        val enabled = intent.getBooleanExtra(EXTRA_ENABLED, prefs.localGridEnabled)
+        val shareable = intent.getBooleanExtra(EXTRA_SHAREABLE, prefs.localGridShareable)
+        return StartRequest(
+            enabled = enabled,
+            shareable = shareable,
+            accessCode = prefs.localGridAccessCode,
+        )
+    }
+
+    internal open fun persistStartPrefs(shareable: Boolean) {
+        val _ = runCatching {
+            val prefs = Prefs(this)
+            prefs.localGridShareable = shareable
+            prefs.localGridEnabled = true
+        }
+    }
+
+    internal open fun setLocalGridEnabledPref(enabled: Boolean) {
+        val _ = runCatching { Prefs(this).localGridEnabled = enabled }
+    }
+
+    internal open fun resolveStorageFile(): File = File(filesDir, "local-grid/residents.properties")
+
+    internal open fun createAndStartServer(
+        storageFile: File,
+        advertisedHost: String,
+        bindAddress: String,
+        inviteCode: String,
+    ): LocalGridServer = LocalGridServer(
+        storageFile = storageFile,
+        advertisedHost = advertisedHost,
+        bindAddress = bindAddress,
+        inviteCode = inviteCode,
+    ).start()
+
+    internal open fun lanAddress(): String {
         val interfaces = NetworkInterface.getNetworkInterfaces()
-            ?: throw IllegalStateException(localized.getString(R.string.local_grid_error_no_network_interface))
+            ?: throw IllegalStateException(localizedString(R.string.local_grid_error_no_network_interface))
         val addresses = Collections.list(interfaces)
             .filter { it.isUp && !it.isLoopback && !it.isVirtual }
             .sortedBy { if (it.name.startsWith("wlan", true) || it.name.startsWith("wifi", true)) 0 else 1 }
@@ -129,7 +303,7 @@ class LocalGridService : Service() {
             .filterNotNull()
             .filter(::isPrivateLanAddress)
         return addresses.firstOrNull()
-            ?: throw IllegalStateException(localized.getString(R.string.local_grid_error_no_lan_address))
+            ?: throw IllegalStateException(localizedString(R.string.local_grid_error_no_lan_address))
     }
 
     private fun isPrivateLanAddress(host: String): Boolean {
@@ -140,7 +314,7 @@ class LocalGridService : Service() {
             (octets[0] == 192 && octets[1] == 168)
     }
 
-    private fun startForegroundNow(text: String) {
+    internal open fun startForegroundNow(text: String) {
         ensureNotificationChannel(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ServiceCompat.startForeground(
@@ -154,8 +328,22 @@ class LocalGridService : Service() {
         }
     }
 
-    private fun updateNotification(text: String) {
-        getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification(text))
+    internal open fun stopForegroundNotification() {
+        val _ = runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
+    }
+
+    internal open fun requestStopSelf() {
+        stopSelf()
+    }
+
+    internal open fun requestStopSelf(startId: Int) {
+        stopSelf(startId)
+    }
+
+    internal open fun updateNotification(text: String) {
+        val _ = runCatching {
+            getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification(text))
+        }
     }
 
     private fun notification(text: String): Notification {
@@ -176,6 +364,7 @@ class LocalGridService : Service() {
     }
 
     companion object {
+        private const val TAG = "LocalGridService"
         const val EXTRA_ENABLED = "local_grid_enabled"
         const val EXTRA_SHAREABLE = "local_grid_shareable"
         private const val CHANNEL_ID = "local_grid"

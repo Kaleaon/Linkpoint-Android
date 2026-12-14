@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
@@ -81,7 +82,11 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.TrackedFriendLocation
 import app.linkpoint.core.net.MapBlockInfo
+import app.linkpoint.core.net.MapItemType
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
@@ -92,6 +97,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -455,6 +461,7 @@ internal data class WorldMapViewport(
         const val MAP_BLOCK_DEBOUNCE_MS = 200L
         const val MAX_RENDER_HALF_SPAN = 12
 
+        /** Enforce density-aware minimum tile size (`>= 24.dp` and `>= MIN_TILE_SIZE_PX`). */
         fun minTileSizePxForDensity(density: Float): Float = maxOf(MIN_TILE_SIZE_PX, MIN_TILE_SIZE_DP * density.coerceAtLeast(1f))
     }
 }
@@ -507,6 +514,13 @@ fun MapScreen(host: ViewerHost) {
     val teleportHistory by host.session.teleportHistory.collectAsState()
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
     val mapBlocks by host.session.mapBlocks.collectAsState()
+    val mapBlocksLoading by host.session.mapBlocksLoading.collectAsState()
+    val mapItems by host.session.mapItems.collectAsState()
+    val resolvedLandmarks by host.session.resolvedLandmarks.collectAsState()
+    val favoriteLandmarks by host.session.favoriteLandmarks.collectAsState()
+    val allLandmarks by host.session.allLandmarks.collectAsState()
+    val inventoryState by host.session.inventory.collectAsState()
+    val activeBeacon by host.activeBeacon.collectAsState()
     val trackedFriend by host.session.trackedFriendLocation.collectAsState()
     val terrainVersion by host.session.terrainVersion.collectAsState()
     val scope = rememberCoroutineScope()
@@ -542,7 +556,7 @@ fun MapScreen(host: ViewerHost) {
     val layout = LocalLinkpointLayout.current
     val okColor = lp.ok
     val density = LocalDensity.current
-    val minTileSizePx = WorldMapViewport.minTileSizePxForDensity(density.density)
+    val minTileSizePx = remember(density) { WorldMapViewport.minTileSizePxForDensity(density.density) }
     val defaultTileSizePx = maxOf(WorldMapViewport.DEFAULT_TILE_SIZE_PX, minTileSizePx)
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeMapSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_MAP] ?: "world"
@@ -565,8 +579,14 @@ fun MapScreen(host: ViewerHost) {
             viewport = viewport.copy(tileSizePx = minTileSizePx)
         }
     }
+    var worldZoomLevel by rememberSaveable { mutableStateOf(1) }
     var canvasSize by remember { mutableStateOf(IntSize(400, 400)) }
     var selectedTarget by remember(r.handle) { mutableStateOf<MapTapResult.OnlineRegion?>(null) }
+    var mapDestinationBeacon by remember(r.handle) { mutableStateOf<MapTapResult.OnlineRegion?>(null) }
+    var activeInspectorTab by rememberSaveable { mutableStateOf("sim_info") }
+    var showJumpGridDialog by remember { mutableStateOf(false) }
+    var jumpGridXInput by rememberSaveable { mutableStateOf("") }
+    var jumpGridYInput by rememberSaveable { mutableStateOf("") }
     var coordXInput by remember(r.handle) { mutableStateOf("") }
     var coordYInput by remember(r.handle) { mutableStateOf("") }
     var coordZInput by remember(r.handle) { mutableStateOf("") }
@@ -578,6 +598,53 @@ fun MapScreen(host: ViewerHost) {
     var showBookmarkDialog by remember { mutableStateOf(false) }
     var bookmarkNameInput by rememberSaveable { mutableStateOf("") }
     var bookmarkPinToFavorites by rememberSaveable { mutableStateOf(true) }
+
+    val tileSpan = MapTiles.tileSpan(worldZoomLevel)
+    val effectiveViewport = remember(viewport, tileSpan) {
+        if (tileSpan == 1) viewport else viewport.copy(tileSizePx = viewport.tileSizePx / tileSpan.toFloat())
+    }
+
+    val applyWorldZoom: (Float) -> Unit = { factor ->
+        if (factor.isFinite() && factor > 0f) {
+            val effectiveMax = maxOf(WorldMapViewport.MAX_TILE_SIZE_PX, minTileSizePx)
+            val proposed = viewport.tileSizePx * factor
+            when {
+                proposed < minTileSizePx && worldZoomLevel < 4 -> {
+                    worldZoomLevel += 1
+                    viewport = viewport.copy(
+                        tileSizePx = (proposed * 2f).coerceIn(minTileSizePx, effectiveMax),
+                    )
+                }
+
+                proposed > effectiveMax && worldZoomLevel > 1 -> {
+                    worldZoomLevel -= 1
+                    viewport = viewport.copy(
+                        tileSizePx = (proposed / 2f).coerceIn(minTileSizePx, effectiveMax),
+                    )
+                }
+
+                else -> {
+                    viewport = viewport.zoomBy(factor, minTileSizePx = minTileSizePx)
+                }
+            }
+        }
+    }
+
+    val displayLandmarks = remember(resolvedLandmarks, favoriteLandmarks, allLandmarks, inventoryState) {
+        WorldMapLandmarksLogic.buildDisplayList(
+            resolved = resolvedLandmarks,
+            favorites = favoriteLandmarks,
+            allLandmarks = allLandmarks,
+            inv = inventoryState,
+        )
+    }
+
+    LaunchedEffect(Unit) {
+        host.session.loadPlacesFolders()
+    }
+    LaunchedEffect(favoriteLandmarks, allLandmarks) {
+        host.session.resolveLandmarksForMap()
+    }
 
     val syncSelectedCoords: (Float, Float, Float) -> Unit = { x, y, z ->
         coordXInput = x.roundToInt().coerceIn(
@@ -653,23 +720,31 @@ fun MapScreen(host: ViewerHost) {
         }
     }
 
-    val visibleBounds = remember(viewport, canvasSize) {
-        viewport.visibleGridBounds(
+    val visibleBounds = remember(effectiveViewport, canvasSize, tileSpan) {
+        effectiveViewport.visibleGridBounds(
             widthPx = canvasSize.width.toFloat().coerceAtLeast(1f),
             heightPx = canvasSize.height.toFloat().coerceAtLeast(1f),
-            paddingTiles = 1,
+            paddingTiles = tileSpan,
         )
     }
 
-    // Debounced MapBlockRequest query (>= 150 ms) as the resident pans or zooms.
+    // Debounced, chunked grid-wide MapBlockRequest query (>= 200 ms) as the resident pans or zooms.
     LaunchedEffect(visibleBounds) {
         delay(WorldMapViewport.MAP_BLOCK_DEBOUNCE_MS)
-        host.session.requestMapBlocks(
+        val _ = host.session.requestMapBlocksForViewport(
             minX = visibleBounds.minX,
             maxX = visibleBounds.maxX,
             minY = visibleBounds.minY,
             maxY = visibleBounds.maxY,
+            centerX = viewport.centerGridX,
+            centerY = viewport.centerGridY,
         )
+    }
+
+    // Load detailed sim info (agent dots, telehubs, infohubs, events, classifieds) for selected/current region.
+    val inspectedRegionHandle = selectedTarget?.regionHandle ?: r.handle
+    LaunchedEffect(inspectedRegionHandle) {
+        val _ = host.session.requestRegionMapItems(inspectedRegionHandle)
     }
 
     val mapGridDescription = remember(r.name, r.gridX, r.gridY) {
@@ -698,11 +773,12 @@ fun MapScreen(host: ViewerHost) {
     val worldMapCanvas: @Composable (Modifier) -> Unit = { mod ->
         val tileDp = with(density) { viewport.tileSizePx.coerceAtLeast(minTileSizePx).toDp() }
         val latestMapBlocks by rememberUpdatedState(mapBlocks)
-        val latestViewport by rememberUpdatedState(viewport)
+        val latestViewport by rememberUpdatedState(effectiveViewport)
         val latestRegion by rememberUpdatedState(r)
-        val latestMinTileSizePx by rememberUpdatedState(minTileSizePx)
+        val latestTileSpan by rememberUpdatedState(tileSpan)
+        val latestApplyWorldZoom by rememberUpdatedState(applyWorldZoom)
         val currentRegionLabel = r.name?.trim()?.takeIf { it.isNotEmpty() } ?: "${r.gridX}, ${r.gridY}"
-        val zoomPercent = MapScreenAccessibility.formatWorldMapZoomPercent(viewport.tileSizePx)
+        val zoomPercent = MapScreenAccessibility.formatWorldMapZoomPercent(effectiveViewport.tileSizePx)
         val worldMapCanvasCd = stringResource(R.string.world_map_canvas_cd)
         val worldMapCanvasState = stringResource(
             R.string.world_map_canvas_state,
@@ -716,6 +792,32 @@ fun MapScreen(host: ViewerHost) {
         val zoomInLabel = stringResource(R.string.world_map_action_zoom_in)
         val zoomOutLabel = stringResource(R.string.world_map_action_zoom_out)
         val recenterLabel = stringResource(R.string.world_map_action_recenter)
+        val mapCanvasSemantics = MapScreenAccessibility.buildWorldMapCanvasSemantics(
+            canvasDescription = worldMapCanvasCd,
+            canvasState = worldMapCanvasState,
+            panNorthLabel = panNorthLabel,
+            panSouthLabel = panSouthLabel,
+            panEastLabel = panEastLabel,
+            panWestLabel = panWestLabel,
+            zoomInLabel = zoomInLabel,
+            zoomOutLabel = zoomOutLabel,
+            recenterLabel = recenterLabel,
+            onPanNorth = { viewport = viewport.panByRegions(0f, tileSpan.toFloat()) },
+            onPanSouth = { viewport = viewport.panByRegions(0f, -tileSpan.toFloat()) },
+            onPanEast = { viewport = viewport.panByRegions(tileSpan.toFloat(), 0f) },
+            onPanWest = { viewport = viewport.panByRegions(-tileSpan.toFloat(), 0f) },
+            onZoomIn = { applyWorldZoom(1.25f) },
+            onZoomOut = { applyWorldZoom(0.8f) },
+            onRecenter = {
+                worldZoomLevel = 1
+                viewport = WorldMapViewport(
+                    centerGridX = r.gridX + 0.5f,
+                    centerGridY = r.gridY + 0.5f,
+                    tileSizePx = defaultTileSizePx,
+                )
+                selectedTarget = null
+            },
+        )
 
         Box(
             modifier = mod
@@ -723,38 +825,16 @@ fun MapScreen(host: ViewerHost) {
                 .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.medium)
                 .background(Color(MapTiles.WATER_COLOR))
                 .clipToBounds()
-                .semantics(
-                    properties = MapScreenAccessibility.buildWorldMapCanvasSemantics(
-                        canvasDescription = worldMapCanvasCd,
-                        canvasState = worldMapCanvasState,
-                        panNorthLabel = panNorthLabel,
-                        panSouthLabel = panSouthLabel,
-                        panEastLabel = panEastLabel,
-                        panWestLabel = panWestLabel,
-                        zoomInLabel = zoomInLabel,
-                        zoomOutLabel = zoomOutLabel,
-                        recenterLabel = recenterLabel,
-                        onPanNorth = { viewport = viewport.panByRegions(0f, 1f) },
-                        onPanSouth = { viewport = viewport.panByRegions(0f, -1f) },
-                        onPanEast = { viewport = viewport.panByRegions(1f, 0f) },
-                        onPanWest = { viewport = viewport.panByRegions(-1f, 0f) },
-                        onZoomIn = { viewport = viewport.zoomBy(1.25f, minTileSizePx) },
-                        onZoomOut = { viewport = viewport.zoomBy(0.8f, minTileSizePx) },
-                        onRecenter = {
-                            viewport = WorldMapViewport(
-                                centerGridX = r.gridX + 0.5f,
-                                centerGridY = r.gridY + 0.5f,
-                                tileSizePx = defaultTileSizePx,
-                            )
-                            selectedTarget = null
-                        },
-                    ),
-                )
+                .semantics(properties = mapCanvasSemantics)
                 .testTag("world_map_canvas")
                 .onSizeChanged { canvasSize = it }
                 .pointerInput(r.handle) {
                     detectTransformGestures { _, pan, zoom, _ ->
-                        viewport = viewport.panByPixels(pan.x, pan.y).zoomBy(zoom, latestMinTileSizePx)
+                        val span = latestTileSpan.toFloat()
+                        viewport = viewport.panByPixels(pan.x * span, pan.y * span)
+                        if (zoom != 1f) {
+                            latestApplyWorldZoom(zoom)
+                        }
                     }
                 }
                 .pointerInput(r.handle) {
@@ -803,19 +883,34 @@ fun MapScreen(host: ViewerHost) {
             ) {
                 val cw = canvasSize.width.toFloat().coerceAtLeast(1f)
                 val ch = canvasSize.height.toFloat().coerceAtLeast(1f)
-                val renderBounds = viewport.renderGridBounds(visibleBounds, maxHalfSpan = WorldMapViewport.MAX_RENDER_HALF_SPAN)
-                val startX = renderBounds.minX
-                val endX = renderBounds.maxX
-                val startY = renderBounds.minY
-                val endY = renderBounds.maxY
+                val renderBounds = effectiveViewport.renderGridBounds(
+                    visibleBounds,
+                    maxHalfSpan = WorldMapViewport.MAX_RENDER_HALF_SPAN * tileSpan,
+                )
+                val alignedStartX = (renderBounds.minX / tileSpan) * tileSpan
+                val alignedEndX = (renderBounds.maxX / tileSpan) * tileSpan
+                val alignedStartY = (renderBounds.minY / tileSpan) * tileSpan
+                val alignedEndY = (renderBounds.maxY / tileSpan) * tileSpan
 
-                for (gy in startY..endY) {
-                    for (gx in startX..endX) {
-                        val topLeft = viewport.gridToScreen(gx.toFloat(), (gy + 1).toFloat(), cw, ch)
-                        val isCurrent = gx == r.gridX && gy == r.gridY
-                        val block = mapBlocks[gx to gy]
+                var gy = alignedStartY
+                while (gy <= alignedEndY) {
+                    var gx = alignedStartX
+                    while (gx <= alignedEndX) {
+                        val topLeft = effectiveViewport.gridToScreen(gx.toFloat(), (gy + tileSpan).toFloat(), cw, ch)
+                        val isCurrent = r.gridX in gx until (gx + tileSpan) && r.gridY in gy until (gy + tileSpan)
+                        val block = if (tileSpan == 1) {
+                            mapBlocks[gx to gy]
+                        } else {
+                            mapBlocks.values.firstOrNull {
+                                it.x in gx until (gx + tileSpan) && it.y in gy until (gy + tileSpan) && MapTiles.isBlockOnline(it)
+                            }
+                        }
                         val isOnline = isCurrent || MapTiles.isBlockOnline(block)
-                        val tileUrl = if (isOnline) MapTiles.tileUrl(gx, gy, mapServerUrl) else null
+                        val tileUrl = if (isOnline || worldZoomLevel > 1) {
+                            MapTiles.tileUrl(gx, gy, mapServerUrl, zoomLevel = worldZoomLevel)
+                        } else {
+                            null
+                        }
                         val tileRegionName = block?.name?.takeIf { it.isNotBlank() }
                             ?: if (isCurrent) r.name?.takeIf { it.isNotBlank() } else null
                         val tileDescription = MapScreenAccessibility.formatTileContentDescription(
@@ -826,17 +921,19 @@ fun MapScreen(host: ViewerHost) {
                             isOnline = isOnline,
                         )
                         val selectTileCoords: (Float, Float) -> Unit = { localX, localY ->
+                            val targetGx = block?.x ?: if (isCurrent) r.gridX else gx
+                            val targetGy = block?.y ?: if (isCurrent) r.gridY else gy
                             if (isOnline) {
-                                val resolvedName = tileRegionName ?: "Region $gx, $gy"
+                                val resolvedName = tileRegionName ?: "Region $targetGx, $targetGy"
                                 val resolvedAccess = block?.access ?: if (isCurrent) r.access else null
                                 val hit = MapTapResult.OnlineRegion(
-                                    gridX = gx,
-                                    gridY = gy,
+                                    gridX = targetGx,
+                                    gridY = targetGy,
                                     localX = localX,
                                     localY = localY,
                                     regionName = resolvedName,
                                     access = resolvedAccess,
-                                    regionHandle = MapScreenAccessibility.regionHandleForGrid(gx, gy),
+                                    regionHandle = MapScreenAccessibility.regionHandleForGrid(targetGx, targetGy),
                                 )
                                 selectedTarget = hit
                                 val landingZ = MapScreenAccessibility.resolveLandingAltitude(
@@ -862,7 +959,7 @@ fun MapScreen(host: ViewerHost) {
                                     width = if (isCurrent) 2.dp else 0.5.dp,
                                     color = if (isCurrent) cs.primary else cs.outlineVariant.copy(alpha = 0.3f),
                                 )
-                                .pointerInput(gx, gy, isOnline, block, r.handle) {
+                                .pointerInput(gx, gy, isOnline, block, r.handle, tileSpan) {
                                     detectTapGestures { offset ->
                                         val (localX, localY) = MapScreenAccessibility.tileTapToLocalCoords(
                                             tapX = offset.x,
@@ -883,7 +980,7 @@ fun MapScreen(host: ViewerHost) {
                                 }
                                 .testTag("map_tile_${gx}_$gy"),
                         ) {
-                            if (isOnline) {
+                            if (isOnline || (worldZoomLevel > 1 && tileUrl != null)) {
                                 when {
                                     tileUrl != null -> {
                                         AsyncImage(
@@ -911,7 +1008,7 @@ fun MapScreen(host: ViewerHost) {
                                         )
                                     }
                                 }
-                                if (viewport.tileSizePx >= 64f) {
+                                if (viewport.tileSizePx >= 64f && isOnline) {
                                     val regionLabel = block?.name?.takeIf { it.isNotBlank() }
                                         ?: if (isCurrent) r.name else null
                                     if (!regionLabel.isNullOrBlank()) {
@@ -941,7 +1038,9 @@ fun MapScreen(host: ViewerHost) {
                                 )
                             }
                         }
+                        gx += tileSpan
                     }
+                    gy += tileSpan
                 }
             }
 
@@ -962,9 +1061,44 @@ fun MapScreen(host: ViewerHost) {
                 for (a in nearby) {
                     val ax = r.gridX + (a.x / 256f).coerceIn(0f, 1f)
                     val ay = r.gridY + (a.y / 256f).coerceIn(0f, 1f)
-                    val pt = viewport.gridToScreen(ax, ay, cw, ch)
+                    val pt = effectiveViewport.gridToScreen(ax, ay, cw, ch)
                     drawCircle(reticleHalo, radius = 5.5f, center = pt)
                     drawCircle(okColor, radius = 3.8f, center = pt)
+                }
+
+                // Remote region agent dots & telehub/infohub/event markers from MapItemReply
+                for ((_, itemsByType) in mapItems) {
+                    val remoteAgents = itemsByType[MapItemType.AGENT_LOCATIONS].orEmpty()
+                    for (item in remoteAgents) {
+                        if (item.gridX == r.gridX && item.gridY == r.gridY) continue
+                        val pt = effectiveViewport.gridToScreen(
+                            item.gridX + (item.localX / 256f).coerceIn(0f, 1f),
+                            item.gridY + (item.localY / 256f).coerceIn(0f, 1f),
+                            cw,
+                            ch,
+                        )
+                        drawCircle(reticleHalo, radius = 5f, center = pt)
+                        drawCircle(okColor, radius = 3.4f, center = pt)
+                    }
+                    val poiTypes = listOf(
+                        MapItemType.TELEHUB,
+                        MapItemType.INFOHUB,
+                        MapItemType.PG_EVENT,
+                        MapItemType.MATURE_EVENT,
+                        MapItemType.ADULT_EVENT,
+                    )
+                    for (poiType in poiTypes) {
+                        for (poi in itemsByType[poiType].orEmpty()) {
+                            val pt = effectiveViewport.gridToScreen(
+                                poi.gridX + (poi.localX / 256f).coerceIn(0f, 1f),
+                                poi.gridY + (poi.localY / 256f).coerceIn(0f, 1f),
+                                cw,
+                                ch,
+                            )
+                            drawCircle(reticleHalo, radius = 6f, center = pt)
+                            drawCircle(cs.secondary, radius = 4f, center = pt)
+                        }
+                    }
                 }
 
                 // Tracked friend live beacon ring
@@ -972,7 +1106,7 @@ fun MapScreen(host: ViewerHost) {
                 if (locatedFriend != null) {
                     val fx = locatedFriend.gridX + (locatedFriend.localX / 256f).coerceIn(0f, 1f)
                     val fy = locatedFriend.gridY + (locatedFriend.localY / 256f).coerceIn(0f, 1f)
-                    val fPt = viewport.gridToScreen(fx, fy, cw, ch)
+                    val fPt = effectiveViewport.gridToScreen(fx, fy, cw, ch)
                     val beaconRadius = (viewport.tileSizePx * 0.16f).coerceIn(10f, 20f)
                     drawCircle(friendBeaconInk.copy(alpha = 0.22f), radius = beaconRadius * 1.45f, center = fPt)
                     drawCircle(reticleHalo, radius = beaconRadius, center = fPt, style = Stroke(width = 4.5f))
@@ -984,7 +1118,7 @@ fun MapScreen(host: ViewerHost) {
                 val selfPos = agentPosState.value
                 val selfGridX = r.gridX + (selfPos?.x?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
                 val selfGridY = r.gridY + (selfPos?.y?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
-                val selfPt = viewport.gridToScreen(selfGridX, selfGridY, cw, ch)
+                val selfPt = effectiveViewport.gridToScreen(selfGridX, selfGridY, cw, ch)
                 val ringRadius = (viewport.tileSizePx * 0.14f).coerceIn(8f, 18f)
                 val tickOuter = ringRadius * 1.5f
                 val tickInner = ringRadius * 0.65f
@@ -1009,7 +1143,7 @@ fun MapScreen(host: ViewerHost) {
             val badgeSelfPos = agentPosState.value
             val selfGridX = r.gridX + (badgeSelfPos?.x?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
             val selfGridY = r.gridY + (badgeSelfPos?.y?.let { (it / 256f).coerceIn(0f, 1f) } ?: 0.5f)
-            val selfScreen = viewport.gridToScreen(
+            val selfScreen = effectiveViewport.gridToScreen(
                 selfGridX,
                 selfGridY,
                 canvasSize.width.toFloat().coerceAtLeast(1f),
@@ -1035,7 +1169,7 @@ fun MapScreen(host: ViewerHost) {
 
             // Live Friend Beacon Pin when a friend has been located via FindAgent
             trackedFriend?.takeIf { it.status == TrackedFriendLocation.Status.LOCATED }?.let { friendLoc ->
-                val beaconPt = viewport.gridToScreen(
+                val beaconPt = effectiveViewport.gridToScreen(
                     friendLoc.gridX + friendLoc.localX / 256f,
                     friendLoc.gridY + friendLoc.localY / 256f,
                     canvasSize.width.toFloat().coerceAtLeast(1f),
@@ -1079,9 +1213,59 @@ fun MapScreen(host: ViewerHost) {
                 }
             }
 
+            // Interactive Landmark Pins for resolved user landmarks in the visible viewport
+            val visibleLandmarks = remember(displayLandmarks, visibleBounds) {
+                WorldMapLandmarksLogic.visibleLandmarkPins(displayLandmarks, visibleBounds)
+            }
+            for (lm in visibleLandmarks) {
+                val lmGridX = lm.gridX ?: continue
+                val lmGridY = lm.gridY ?: continue
+                val lmPt = effectiveViewport.gridToScreen(
+                    lmGridX + (lm.localX / 256f).coerceIn(0f, 1f),
+                    lmGridY + (lm.localY / 256f).coerceIn(0f, 1f),
+                    canvasSize.width.toFloat().coerceAtLeast(1f),
+                    canvasSize.height.toFloat().coerceAtLeast(1f),
+                )
+                Surface(
+                    onClick = {
+                        val blk = mapBlocks[lmGridX to lmGridY]
+                        val regionName = lm.regionName?.takeIf { it.isNotBlank() }
+                            ?: blk?.name?.takeIf { it.isNotBlank() }
+                            ?: "Region $lmGridX, $lmGridY"
+                        val handle = lm.regionHandle ?: MapTiles.regionHandle(lmGridX, lmGridY)
+                        selectedTarget = MapTapResult.OnlineRegion(
+                            gridX = lmGridX,
+                            gridY = lmGridY,
+                            localX = lm.localX,
+                            localY = lm.localY,
+                            regionName = regionName,
+                            access = blk?.access,
+                            regionHandle = handle,
+                        )
+                        destination = "$regionName/${lm.localX.toInt()}/${lm.localY.toInt()}/${lm.localZ.toInt()}"
+                    },
+                    shape = CircleShape,
+                    color = if (lm.isFavorite) cs.tertiaryContainer else cs.secondaryContainer,
+                    contentColor = if (lm.isFavorite) cs.onTertiaryContainer else cs.onSecondaryContainer,
+                    border = BorderStroke(1.dp, if (lm.isFavorite) cs.tertiary else cs.secondary),
+                    modifier = Modifier
+                        .offset { IntOffset((lmPt.x - 14f).roundToInt(), (lmPt.y - 14f).roundToInt()) }
+                        .size(28.dp)
+                        .testTag("map_landmark_pin_${lm.itemId}"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (lm.isFavorite) Icons.Filled.Star else Icons.Filled.Place,
+                            contentDescription = lm.name,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+
             // Highlighted Destination Pin when an online region is tapped
             selectedTarget?.let { target ->
-                val pinPt = viewport.gridToScreen(
+                val pinPt = effectiveViewport.gridToScreen(
                     target.gridX + target.localX / 256f,
                     target.gridY + target.localY / 256f,
                     canvasSize.width.toFloat().coerceAtLeast(1f),
@@ -1124,6 +1308,71 @@ fun MapScreen(host: ViewerHost) {
                 }
             }
 
+            // 2.5. Floating Top-Left Grid Coordinate HUD + Refresh & Jump-to-Grid
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(10.dp)
+                    .testTag("map_grid_hud"),
+                shape = MaterialTheme.shapes.medium,
+                color = cs.surfaceContainer.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, cs.outlineVariant),
+                tonalElevation = 2.dp,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.world_map_hud_coords,
+                            floor(viewport.centerGridX).toInt(),
+                            floor(viewport.centerGridY).toInt(),
+                            worldZoomLevel,
+                        ),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                        color = cs.onSurface,
+                        modifier = Modifier
+                            .clickable(role = Role.Button) {
+                                jumpGridXInput = floor(viewport.centerGridX).toInt().toString()
+                                jumpGridYInput = floor(viewport.centerGridY).toInt().toString()
+                                showJumpGridDialog = true
+                            }
+                            .padding(horizontal = 4.dp, vertical = 6.dp)
+                            .testTag("map_jump_grid_button"),
+                    )
+                    if (mapBlocksLoading) {
+                        LinearProgressIndicator(
+                            modifier = Modifier.width(24.dp),
+                        )
+                    } else {
+                        IconButton(
+                            onClick = {
+                                val _ = host.session.requestMapBlocksForViewport(
+                                    minX = visibleBounds.minX,
+                                    maxX = visibleBounds.maxX,
+                                    minY = visibleBounds.minY,
+                                    maxY = visibleBounds.maxY,
+                                    centerX = viewport.centerGridX,
+                                    centerY = viewport.centerGridY,
+                                    forceRefresh = true,
+                                )
+                            },
+                            modifier = Modifier
+                                .size(32.dp)
+                                .testTag("map_refresh_blocks_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = stringResource(R.string.world_map_refresh),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
             // 3. Floating Top-Right Vertical Zoom & Recenter Pill (48.dp touch targets per Stitch design)
             Surface(
                 modifier = Modifier
@@ -1136,7 +1385,7 @@ fun MapScreen(host: ViewerHost) {
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     IconButton(
-                        onClick = { viewport = viewport.zoomBy(1.25f, minTileSizePx) },
+                        onClick = { applyWorldZoom(1.25f) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_zoom_in"),
@@ -1145,7 +1394,7 @@ fun MapScreen(host: ViewerHost) {
                     }
                     HorizontalDivider(modifier = Modifier.width(36.dp), color = cs.outlineVariant)
                     IconButton(
-                        onClick = { viewport = viewport.zoomBy(0.8f, minTileSizePx) },
+                        onClick = { applyWorldZoom(0.8f) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_zoom_out"),
@@ -1155,6 +1404,7 @@ fun MapScreen(host: ViewerHost) {
                     HorizontalDivider(modifier = Modifier.width(36.dp), color = cs.outlineVariant)
                     IconButton(
                         onClick = {
+                            worldZoomLevel = 1
                             viewport = WorldMapViewport(
                                 centerGridX = r.gridX + 0.5f,
                                 centerGridY = r.gridY + 0.5f,
@@ -1182,7 +1432,7 @@ fun MapScreen(host: ViewerHost) {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
-                        onClick = { viewport = viewport.panByRegions(-1f, 0f) },
+                        onClick = { viewport = viewport.panByRegions(-tileSpan.toFloat(), 0f) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_pan_west"),
@@ -1190,7 +1440,7 @@ fun MapScreen(host: ViewerHost) {
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Pan west")
                     }
                     IconButton(
-                        onClick = { viewport = viewport.panByRegions(0f, 1f) },
+                        onClick = { viewport = viewport.panByRegions(0f, tileSpan.toFloat()) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_pan_north"),
@@ -1198,7 +1448,7 @@ fun MapScreen(host: ViewerHost) {
                         Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Pan north")
                     }
                     IconButton(
-                        onClick = { viewport = viewport.panByRegions(0f, -1f) },
+                        onClick = { viewport = viewport.panByRegions(0f, -tileSpan.toFloat()) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_pan_south"),
@@ -1206,7 +1456,7 @@ fun MapScreen(host: ViewerHost) {
                         Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Pan south")
                     }
                     IconButton(
-                        onClick = { viewport = viewport.panByRegions(1f, 0f) },
+                        onClick = { viewport = viewport.panByRegions(tileSpan.toFloat(), 0f) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_pan_east"),
@@ -1756,6 +2006,195 @@ fun MapScreen(host: ViewerHost) {
                         }
                     }
 
+                    // Inspector Tabs: Sim Info | Landmarks
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemedChip(
+                            selected = activeInspectorTab == "sim_info",
+                            onClick = { activeInspectorTab = "sim_info" },
+                            label = { Text(stringResource(R.string.world_map_tab_sim_info)) },
+                            modifier = Modifier.testTag("map_inspector_tab_sim_info"),
+                        )
+                        ThemedChip(
+                            selected = activeInspectorTab == "landmarks",
+                            onClick = {
+                                activeInspectorTab = "landmarks"
+                                host.session.loadPlacesFolders()
+                                host.session.resolveLandmarksForMap()
+                            },
+                            label = {
+                                Text(
+                                    "${stringResource(R.string.world_map_tab_landmarks)} (${displayLandmarks.size})",
+                                )
+                            },
+                            leadingIcon = { Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            modifier = Modifier.testTag("map_inspector_tab_landmarks"),
+                        )
+                    }
+
+                    if (activeInspectorTab == "sim_info") {
+                        val simInfoSnapshot = remember(sel, r, agentPos, nearby.size, mapBlocks, mapItems) {
+                            WorldMapSimInfoFormatter.buildSnapshot(
+                                selectedTarget = sel,
+                                currentRegion = r,
+                                agentLocalX = agentPos?.x ?: 128f,
+                                agentLocalY = agentPos?.y ?: 128f,
+                                agentLocalZ = agentPos?.z ?: 30f,
+                                nearbyCount = nearby.size,
+                                mapBlocks = mapBlocks,
+                                mapItemsByRegion = mapItems,
+                            )
+                        }
+                        val isBeaconHere = (activeBeacon != null && simInfoSnapshot.isCurrentRegion) ||
+                            (mapDestinationBeacon?.regionHandle == simInfoSnapshot.regionHandle)
+                        WorldMapSimInfoCard(
+                            snapshot = simInfoSnapshot,
+                            isBeaconActive = isBeaconHere,
+                            onTeleport = {
+                                val label = "${simInfoSnapshot.regionName} (${simInfoSnapshot.localX.toInt()}, ${simInfoSnapshot.localY.toInt()}, ${simInfoSnapshot.localZ.toInt()})"
+                                host.session.teleportByRegionHandle(
+                                    regionHandle = simInfoSnapshot.regionHandle,
+                                    x = simInfoSnapshot.localX,
+                                    y = simInfoSnapshot.localY,
+                                    z = simInfoSnapshot.localZ,
+                                    destinationLabel = label,
+                                )
+                                scope.launch { snack.showSnackbar("Teleporting to $label") }
+                            },
+                            onToggleBeacon = {
+                                if (isBeaconHere) {
+                                    host.setActiveBeacon(null)
+                                    mapDestinationBeacon = null
+                                    scope.launch { snack.showSnackbar("Beacon cleared") }
+                                } else {
+                                    val targetPin = MapTapResult.OnlineRegion(
+                                        gridX = simInfoSnapshot.gridX,
+                                        gridY = simInfoSnapshot.gridY,
+                                        localX = simInfoSnapshot.localX,
+                                        localY = simInfoSnapshot.localY,
+                                        regionName = simInfoSnapshot.regionName,
+                                        access = simInfoSnapshot.access,
+                                        regionHandle = simInfoSnapshot.regionHandle,
+                                    )
+                                    mapDestinationBeacon = targetPin
+                                    selectedTarget = targetPin
+                                    syncSelectedCoords(simInfoSnapshot.localX, simInfoSnapshot.localY, simInfoSnapshot.localZ)
+                                    if (simInfoSnapshot.isCurrentRegion) {
+                                        host.setActiveBeacon(
+                                            WorldBeacon(
+                                                label = simInfoSnapshot.regionName,
+                                                position = Vec3(
+                                                    simInfoSnapshot.localX,
+                                                    simInfoSnapshot.localY,
+                                                    simInfoSnapshot.localZ,
+                                                ),
+                                            ),
+                                        )
+                                    }
+                                    scope.launch {
+                                        snack.showSnackbar("Beacon set at ${simInfoSnapshot.regionName} (${simInfoSnapshot.localX.toInt()}, ${simInfoSnapshot.localY.toInt()})")
+                                    }
+                                }
+                            },
+                            onCopySlurl = {
+                                val slurl = WorldMapSimInfoFormatter.formatSlurl(simInfoSnapshot)
+                                scope.launch {
+                                    clipboard.setClipEntry(
+                                        ClipData.newPlainText("SLurl", slurl).toClipEntry(),
+                                    )
+                                    snack.showSnackbar("Copied SLurl: $slurl")
+                                }
+                            },
+                            onRefreshInfo = {
+                                val _ = host.session.requestMapBlocksForViewport(
+                                    minX = simInfoSnapshot.gridX,
+                                    maxX = simInfoSnapshot.gridX,
+                                    minY = simInfoSnapshot.gridY,
+                                    maxY = simInfoSnapshot.gridY,
+                                    centerX = simInfoSnapshot.gridX + 0.5f,
+                                    centerY = simInfoSnapshot.gridY + 0.5f,
+                                    forceRefresh = true,
+                                )
+                                val _ = host.session.requestRegionMapItems(
+                                    regionHandle = simInfoSnapshot.regionHandle,
+                                    forceRefresh = true,
+                                )
+                            },
+                            onSelectMapItem = { item ->
+                                val hit = MapTapResult.OnlineRegion(
+                                    gridX = item.gridX,
+                                    gridY = item.gridY,
+                                    localX = item.localX,
+                                    localY = item.localY,
+                                    regionName = simInfoSnapshot.regionName,
+                                    access = simInfoSnapshot.access,
+                                    regionHandle = item.regionHandle,
+                                )
+                                selectedTarget = hit
+                                syncSelectedCoords(hit.localX, hit.localY, simInfoSnapshot.localZ)
+                                destination = "${hit.regionName}/${hit.localX.toInt()}/${hit.localY.toInt()}/${simInfoSnapshot.localZ.toInt()}"
+                            },
+                        )
+                    } else {
+                        WorldMapLandmarksPanel(
+                            landmarks = displayLandmarks,
+                            onLocateLandmark = { lm: ResolvedLandmark ->
+                                val gx = lm.gridX ?: return@WorldMapLandmarksPanel
+                                val gy = lm.gridY ?: return@WorldMapLandmarksPanel
+                                val blk = mapBlocks[gx to gy]
+                                val regionName = lm.regionName?.takeIf { it.isNotBlank() }
+                                    ?: blk?.name?.takeIf { it.isNotBlank() }
+                                    ?: "Region $gx, $gy"
+                                val handle = lm.regionHandle ?: MapTiles.regionHandle(gx, gy)
+                                worldZoomLevel = 1
+                                viewport = viewport.copy(
+                                    centerGridX = (gx + lm.localX / 256f).coerceIn(0f, 65535f),
+                                    centerGridY = (gy + lm.localY / 256f).coerceIn(0f, 65535f),
+                                    tileSizePx = maxOf(viewport.tileSizePx, minTileSizePx),
+                                )
+                                selectedTarget = MapTapResult.OnlineRegion(
+                                    gridX = gx,
+                                    gridY = gy,
+                                    localX = lm.localX,
+                                    localY = lm.localY,
+                                    regionName = regionName,
+                                    access = blk?.access,
+                                    regionHandle = handle,
+                                )
+                                syncSelectedCoords(lm.localX, lm.localY, lm.localZ)
+                                destination = "$regionName/${lm.localX.toInt()}/${lm.localY.toInt()}/${lm.localZ.toInt()}"
+                                val _ = host.session.requestMapBlocksForViewport(gx, gx, gy, gy, gx + 0.5f, gy + 0.5f)
+                                val _ = host.session.requestRegionMapItems(handle)
+                                activeInspectorTab = "sim_info"
+                            },
+                            onTeleportLandmark = { lm: ResolvedLandmark ->
+                                when {
+                                    lm.assetId != null -> {
+                                        host.session.teleportToLandmark(lm.assetId!!, lm.name)
+                                        scope.launch { snack.showSnackbar("Teleporting to ${lm.name}") }
+                                    }
+
+                                    lm.regionHandle != null -> {
+                                        host.session.teleportByRegionHandle(
+                                            regionHandle = lm.regionHandle!!,
+                                            x = lm.localX,
+                                            y = lm.localY,
+                                            z = lm.localZ,
+                                            destinationLabel = lm.name,
+                                        )
+                                        scope.launch { snack.showSnackbar("Teleporting to ${lm.name}") }
+                                    }
+                                }
+                            },
+                            onRefreshLandmarks = {
+                                host.session.loadPlacesFolders()
+                                host.session.resolveLandmarksForMap(forceRefresh = true)
+                            },
+                        )
+                    }
+
                     // Teleport History (Back / Fwd) + Teleport Home
                     ThemedFlowActionRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -2109,6 +2548,71 @@ fun MapScreen(host: ViewerHost) {
             dismissButton = {
                 ThemedButton(
                     onClick = { showBookmarkDialog = false },
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    if (showJumpGridDialog) {
+        ThemedAlertDialog(
+            onDismissRequest = { showJumpGridDialog = false },
+            shape = LocalLinkpointLook.current.panelShape,
+            modifier = Modifier.testTag("map_jump_grid_dialog"),
+            title = { Text(stringResource(R.string.world_map_jump_dialog_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ThemedTextField(
+                        value = jumpGridXInput,
+                        onValueChange = { jumpGridXInput = it.filter { ch -> ch.isDigit() } },
+                        label = { Text(stringResource(R.string.world_map_jump_grid_x)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("map_jump_grid_x_input"),
+                    )
+                    ThemedTextField(
+                        value = jumpGridYInput,
+                        onValueChange = { jumpGridYInput = it.filter { ch -> ch.isDigit() } },
+                        label = { Text(stringResource(R.string.world_map_jump_grid_y)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("map_jump_grid_y_input"),
+                    )
+                }
+            },
+            confirmButton = {
+                ThemedButton(
+                    onClick = {
+                        val gx = jumpGridXInput.toIntOrNull()?.coerceIn(0, 65535)
+                        val gy = jumpGridYInput.toIntOrNull()?.coerceIn(0, 65535)
+                        if (gx != null && gy != null) {
+                            viewport = viewport.copy(
+                                centerGridX = gx + 0.5f,
+                                centerGridY = gy + 0.5f,
+                            )
+                            selectedTarget = null
+                            showJumpGridDialog = false
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("map_jump_grid_confirm_button"),
+                ) {
+                    Text(stringResource(R.string.world_map_jump_go))
+                }
+            },
+            dismissButton = {
+                ThemedButton(
+                    onClick = { showJumpGridDialog = false },
                     variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) {

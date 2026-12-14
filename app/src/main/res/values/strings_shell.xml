@@ -432,6 +432,7 @@
     <string name="local_grid_notification_channel">Local region</string>
     <string name="local_grid_notification_title">Linkpoint Local Region</string>
     <string name="local_grid_status_starting">Starting your local region</string>
+    <string name="local_grid_status_stopping">Stopping local region</string>
     <string name="local_grid_status_lan_visitors">LAN visitors can join at %1$s</string>
     <string name="local_grid_status_device_only">Available on this device only</string>
     <string name="local_grid_error_start_failed">Could not start the local region</string>
@@ -445,6 +446,8 @@
     <string name="mcp_bridge_status_kill_switch_engaged">Kill Switch engaged — agent actions halted</string>
     <string name="mcp_bridge_error_session_not_initialized">Viewer session is not initialized yet.</string>
     <string name="mcp_bridge_status_starting">Starting MCP server (%1$s)…</string>
+    <string name="mcp_bridge_status_stopping">Stopping MCP server…</string>
+    <string name="mcp_bridge_status_unavailable">MCP server unavailable</string>
     <string name="mcp_bridge_status_internet_relay">Internet Relay · %1$s</string>
     <string name="mcp_bridge_relay_off">Off (%1$s)</string>
     <string name="mcp_bridge_mode_loopback">Device only · %1$s</string>

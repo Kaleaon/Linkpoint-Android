@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import java.util.UUID
@@ -39,7 +40,12 @@ data class McpPendingApproval(
     val createdAtMs: Long,
     val expiresAtMs: Long,
     val canApproveForSession: Boolean,
-)
+    val extensionsUsed: Int = 0,
+    val maxExtensions: Int = McpPolicyController.MAX_APPROVAL_EXTENSIONS,
+) {
+    val canExtend: Boolean
+        get() = extensionsUsed < maxExtensions
+}
 
 /** Immutable ring-buffer entry for the live MCP Audit Log (never stores Bearer tokens). */
 data class McpAuditEntry(
@@ -57,16 +63,29 @@ data class McpAuditEntry(
  * controller for Linkpoint's MCP Server.
  */
 class McpPolicyController(
-    private val approvalTimeoutMs: Long = DEFAULT_APPROVAL_TIMEOUT_MS,
+    approvalTimeoutMs: Long = DEFAULT_APPROVAL_TIMEOUT_MS,
     private val clock: () -> Long = { System.currentTimeMillis() },
+    private val extensionIncrementMs: Long = APPROVAL_EXTENSION_INCREMENT_MS,
+    private val maxApprovalExtensions: Int = MAX_APPROVAL_EXTENSIONS,
 ) {
+    private class PendingApprovalEntry(
+        val deferred: CompletableDeferred<McpApprovalChoice>,
+        @Volatile var expiresAtMs: Long,
+        @Volatile var extensionsUsed: Int = 0,
+        @Volatile var timedOut: Boolean = false,
+        @Volatile var resolvedChoice: McpApprovalChoice? = null,
+    )
+
     private val permissionsMap = ConcurrentHashMap<String, McpToolPermission>().apply {
         for (tool in McpCatalog.TOOLS) {
             put(tool.name, tool.defaultPermission)
         }
     }
     private val sessionApprovedTools = ConcurrentHashMap.newKeySet<String>()
-    private val pendingDeferreds = ConcurrentHashMap<String, CompletableDeferred<McpApprovalChoice>>()
+    private val pendingEntries = ConcurrentHashMap<String, PendingApprovalEntry>()
+
+    private val _approvalTimeoutMs = MutableStateFlow(approvalTimeoutMs.coerceAtLeast(1L))
+    val approvalTimeoutMs: StateFlow<Long> = _approvalTimeoutMs.asStateFlow()
 
     private val _permissions = MutableStateFlow<Map<String, McpToolPermission>>(permissionsMap.toMap())
     val permissions: StateFlow<Map<String, McpToolPermission>> = _permissions.asStateFlow()
@@ -137,13 +156,65 @@ class McpPolicyController(
         }
     }
 
+    /** Reset permissions to catalog defaults and apply [saved] overrides (used after settings import/reset). */
+    fun reloadPersistedPermissions(saved: Map<String, String>) {
+        sessionApprovedTools.clear()
+        for (tool in McpCatalog.TOOLS) {
+            permissionsMap[tool.name] = tool.defaultPermission
+        }
+        applyPersistedPermissions(saved)
+        _permissions.value = permissionsMap.toMap()
+    }
+
     fun exportPermissions(): Map<String, String> = permissionsMap.mapValues { it.value.name }
+
+    fun setApprovalTimeoutMs(timeoutMs: Long) {
+        _approvalTimeoutMs.value = timeoutMs.coerceIn(MIN_APPROVAL_TIMEOUT_MS, MAX_APPROVAL_TIMEOUT_MS)
+    }
+
+    /**
+     * Extend a live approval card's deadline by [extensionIncrementMs] (45 seconds by default),
+     * up to [maxApprovalExtensions] (at least 10) extensions per request (WCAG 2.2 SC 2.2.1 SCR1).
+     */
+    fun extendApproval(requestId: String): Boolean {
+        val entry = pendingEntries[requestId] ?: return false
+        val updated = synchronized(entry) {
+            if (entry.timedOut || entry.deferred.isCompleted) return false
+            if (entry.extensionsUsed >= maxApprovalExtensions) return false
+            if (entry.expiresAtMs <= clock()) return false
+            entry.extensionsUsed += 1
+            entry.expiresAtMs += extensionIncrementMs
+            entry.expiresAtMs to entry.extensionsUsed
+        }
+        _pendingApprovals.update { list ->
+            list.map { item ->
+                if (item.id == requestId) {
+                    item.copy(
+                        expiresAtMs = updated.first,
+                        extensionsUsed = updated.second,
+                    )
+                } else {
+                    item
+                }
+            }
+        }
+        return true
+    }
 
     /** Resolve a live approval card from the 3D HUD or Agent Control Center. */
     fun resolveApproval(requestId: String, choice: McpApprovalChoice): Boolean {
-        val deferred = pendingDeferreds.remove(requestId) ?: return false
-        _pendingApprovals.value = _pendingApprovals.value.filterNot { it.id == requestId }
-        return deferred.complete(choice)
+        val entry = pendingEntries.remove(requestId) ?: return false
+        val completed = synchronized(entry) {
+            if (entry.timedOut) {
+                false
+            } else {
+                val ok = entry.deferred.complete(choice)
+                if (ok) entry.resolvedChoice = choice
+                ok
+            }
+        }
+        _pendingApprovals.update { list -> list.filterNot { it.id == requestId } }
+        return completed
     }
 
     /**
@@ -158,9 +229,15 @@ class McpPolicyController(
         sessionApprovedTools.clear()
 
         // Cancel all pending confirmations immediately
-        val pendingIds = pendingDeferreds.keys.toList()
+        val pendingIds = pendingEntries.keys.toList()
         for (id in pendingIds) {
-            pendingDeferreds.remove(id)?.complete(McpApprovalChoice.DENY)
+            pendingEntries.remove(id)?.let { entry ->
+                synchronized(entry) {
+                    if (entry.deferred.complete(McpApprovalChoice.DENY)) {
+                        entry.resolvedChoice = McpApprovalChoice.DENY
+                    }
+                }
+            }
         }
         _pendingApprovals.value = emptyList()
 
@@ -262,6 +339,8 @@ class McpPolicyController(
         } else {
             val reqId = UUID.randomUUID().toString().take(12)
             val now = clock()
+            val initialTimeoutMs = _approvalTimeoutMs.value
+            val initialExpiresAtMs = now + initialTimeoutMs
             val pending = McpPendingApproval(
                 id = reqId,
                 clientName = clientName,
@@ -270,16 +349,58 @@ class McpPolicyController(
                 category = def.category,
                 argumentsSummary = summary,
                 createdAtMs = now,
-                expiresAtMs = now + approvalTimeoutMs,
+                expiresAtMs = initialExpiresAtMs,
                 canApproveForSession = !def.requireConfirmationFloor,
+                extensionsUsed = 0,
+                maxExtensions = maxApprovalExtensions,
             )
             val deferred = CompletableDeferred<McpApprovalChoice>()
-            pendingDeferreds[reqId] = deferred
-            _pendingApprovals.value = _pendingApprovals.value + pending
+            val entry = PendingApprovalEntry(deferred = deferred, expiresAtMs = initialExpiresAtMs)
+            pendingEntries[reqId] = entry
+            _pendingApprovals.update { it + pending }
 
-            val choice = withTimeoutOrNull(approvalTimeoutMs) { deferred.await() }
-            pendingDeferreds.remove(reqId)
-            _pendingApprovals.value = _pendingApprovals.value.filterNot { it.id == reqId }
+            var choice: McpApprovalChoice? = null
+            while (true) {
+                val (deadlineSnapshot, remainingMs) = synchronized(entry) {
+                    val existing = entry.resolvedChoice
+                    if (existing != null) {
+                        choice = existing
+                        return@synchronized entry.expiresAtMs to -1L
+                    }
+                    val rem = entry.expiresAtMs - clock()
+                    if (rem <= 0L) {
+                        entry.timedOut = true
+                        pendingEntries.remove(reqId)
+                    }
+                    entry.expiresAtMs to rem
+                }
+                if (choice != null || remainingMs <= 0L) {
+                    break
+                }
+                val awaited = withTimeoutOrNull(remainingMs) { deferred.await() }
+                if (awaited != null) {
+                    choice = awaited
+                    break
+                }
+                val extendedDuringWait = synchronized(entry) {
+                    val existing = entry.resolvedChoice
+                    if (existing != null) {
+                        choice = existing
+                        false
+                    } else if (entry.expiresAtMs > deadlineSnapshot) {
+                        true
+                    } else {
+                        entry.timedOut = true
+                        pendingEntries.remove(reqId)
+                        false
+                    }
+                }
+                if (choice != null || !extendedDuringWait) {
+                    break
+                }
+            }
+            pendingEntries.remove(reqId)
+            _pendingApprovals.update { list -> list.filterNot { it.id == reqId } }
 
             if (_killSwitchEngaged.value) {
                 recordAudit(clientName, toolName, summary, McpAuditDecision.KILLED, "Cancelled by Kill Switch")
@@ -288,10 +409,11 @@ class McpPolicyController(
 
             when (choice) {
                 null -> {
+                    val elapsedSec = ((clock() - now).coerceAtLeast(initialTimeoutMs) / 1000L)
                     recordAudit(clientName, toolName, summary, McpAuditDecision.TIMED_OUT, "No user response")
                     return McpExecutionResult(
                         isError = true,
-                        text = "Approval timed out after ${approvalTimeoutMs / 1000}s; action safely denied.",
+                        text = "Approval timed out after ${elapsedSec}s; action safely denied.",
                     )
                 }
 
@@ -386,6 +508,11 @@ class McpPolicyController(
 
     companion object {
         const val DEFAULT_APPROVAL_TIMEOUT_MS = 45_000L
+        const val MIN_APPROVAL_TIMEOUT_MS = 45_000L
+        const val MAX_APPROVAL_TIMEOUT_MS = 450_000L
+        const val APPROVAL_EXTENSION_INCREMENT_MS = 45_000L
+        const val MAX_APPROVAL_EXTENSIONS = 10
+        val APPROVAL_TIMEOUT_PRESETS_MS: List<Long> = listOf(45_000L, 90_000L, 180_000L, 450_000L)
         const val MAX_AUDIT_ENTRIES = 100
     }
 }

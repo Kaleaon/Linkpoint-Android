@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import app.linkpoint.core.model.ConnectionState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -302,10 +303,12 @@ interface WakeLockHandle {
 class PowerAndWifiLockManager(
     private val wifiLockFactory: () -> WifiLockHandle?,
     private val wakeLockFactory: () -> WakeLockHandle?,
+    private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     private val lock = Any()
     private var wifiLock: WifiLockHandle? = null
     private var wakeLock: WakeLockHandle? = null
+    private var wakeLockDeadlineMs: Long = Long.MIN_VALUE
     private val activeWakeReasons = linkedMapOf<String, Int>()
 
     val isWifiLockHeld: Boolean
@@ -318,12 +321,16 @@ class PowerAndWifiLockManager(
         get() = synchronized(lock) { activeWakeReasons.keys.toSet() }
 
     /**
-     * Acquires the Wi-Fi lock iff [keepWifiOn] is enabled and [sessionActive] is true;
-     * otherwise releases it immediately.
+     * Acquires the Wi-Fi lock iff [keepWifiOn] is enabled, [sessionActive] is true, and
+     * [agentPaused] is false; otherwise releases it immediately.
      */
-    fun syncWifiLock(keepWifiOn: Boolean, sessionActive: Boolean) {
+    fun syncWifiLock(
+        keepWifiOn: Boolean,
+        sessionActive: Boolean,
+        agentPaused: Boolean = false,
+    ) {
         synchronized(lock) {
-            val want = keepWifiOn && sessionActive
+            val want = keepWifiOn && sessionActive && !agentPaused
             if (want) {
                 val handle = wifiLock ?: runCatching { wifiLockFactory() }.getOrNull()?.also { wifiLock = it }
                 if (handle != null && !handle.isHeld) {
@@ -340,7 +347,8 @@ class PowerAndWifiLockManager(
      * background login handshake). Timeout is clamped to [MIN_WAKE_LOCK_TIMEOUT_MS]..[MAX_WAKE_LOCK_TIMEOUT_MS]
      * so the wake lock can never be held indefinitely. Overlapping acquires for the same [reason]
      * are reference-counted so releasing one caller does not drop the wake lock while another
-     * caller for the same [reason] is still active.
+     * caller for the same [reason] is still active, and a shorter overlapping acquire will not
+     * truncate a longer active wake lock deadline.
      */
     fun acquireHandshakeWakeLock(
         reason: String,
@@ -352,7 +360,13 @@ class PowerAndWifiLockManager(
             activeWakeReasons[cleanReason] = (activeWakeReasons[cleanReason] ?: 0) + 1
             val handle = wakeLock ?: runCatching { wakeLockFactory() }.getOrNull()?.also { wakeLock = it }
             if (handle != null) {
-                val _ = runCatching { handle.acquire(boundedTimeoutMs) }
+                val candidateDeadlineMs = clockMs() + boundedTimeoutMs
+                if (!handle.isHeld || candidateDeadlineMs > wakeLockDeadlineMs) {
+                    val acquired = runCatching { handle.acquire(boundedTimeoutMs) }.isSuccess
+                    if (acquired) {
+                        wakeLockDeadlineMs = candidateDeadlineMs
+                    }
+                }
             }
         }
     }
@@ -412,6 +426,7 @@ class PowerAndWifiLockManager(
             }
         }
         wakeLock = null
+        wakeLockDeadlineMs = Long.MIN_VALUE
     }
 
     companion object {
@@ -453,7 +468,40 @@ class PowerAndWifiLockManager(
                         override fun release() = nativeLock.release()
                     }
                 },
+                clockMs = SystemClock::elapsedRealtime,
             )
         }
+    }
+}
+
+internal const val SESSION_RECONNECTING_WAKE_LOCK_REASON = "session_reconnecting"
+
+/**
+ * Keeps the `"session_reconnecting"` wake lock balanced across all [ConnectionState] transitions:
+ * acquires once upon entering [ConnectionState.RECONNECTING] and releases on any transition to
+ * [ConnectionState.CONNECTED], [ConnectionState.DISCONNECTED], [ConnectionState.LOGGING_OUT], or
+ * [ConnectionState.CONNECTING].
+ */
+internal fun syncReconnectWakeLockForState(
+    state: ConnectionState,
+    currentlyHeld: Boolean,
+    locks: PowerAndWifiLockManager,
+): Boolean = when (state) {
+    ConnectionState.RECONNECTING -> {
+        if (!currentlyHeld) {
+            locks.acquireHandshakeWakeLock(SESSION_RECONNECTING_WAKE_LOCK_REASON)
+        }
+        true
+    }
+
+    ConnectionState.CONNECTED,
+    ConnectionState.DISCONNECTED,
+    ConnectionState.LOGGING_OUT,
+    ConnectionState.CONNECTING,
+    -> {
+        if (currentlyHeld) {
+            locks.releaseHandshakeWakeLock(SESSION_RECONNECTING_WAKE_LOCK_REASON)
+        }
+        false
     }
 }

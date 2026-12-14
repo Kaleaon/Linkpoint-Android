@@ -866,6 +866,238 @@ class NotificationCenterAndLoadUrlTest {
         }
     }
 
+    @Test
+    fun notificationCodecRoundTripsGroupNoticeAndDecodesLegacyPayload() {
+        val groupId = UUID.randomUUID().toString()
+        val noticeId = UUID.randomUUID().toString()
+        val record = NotificationRecord(
+            id = "group_notice_$noticeId",
+            category = NotificationCategory.ACTIONABLE,
+            kind = NotificationKind.GROUP_NOTICE,
+            title = "Weekend Gallery Opening & Free Gift",
+            subtitle = "Caledon Arts Collective · From Aria Vance",
+            body = "Join us at secondlife://Caledon/128/128/24",
+            timestampMs = 1_700_000_000_000L,
+            status = NotificationStatus.UNREAD,
+            senderName = "Aria Vance",
+            referenceId = noticeId,
+            groupId = groupId,
+            hasAttachment = true,
+            attachmentName = "Gallery Welcome Box",
+            attachmentTypeLabel = "Object",
+        )
+        val encoded = NotificationCodec.encode(
+            app.linkpoint.core.model.PersistedNotifications(
+                items = listOf(record),
+                doNotDisturb = false,
+            ),
+        )
+        val decoded = NotificationCodec.decode(encoded)
+        assertNotNull(decoded)
+        assertEquals(1, decoded!!.items.size)
+        val restored = decoded.items.first()
+        assertEquals(NotificationKind.GROUP_NOTICE, restored.kind)
+        assertEquals(NotificationCategory.ACTIONABLE, restored.category)
+        assertEquals(groupId, restored.groupId)
+        assertTrue(restored.hasAttachment)
+        assertEquals("Gallery Welcome Box", restored.attachmentName)
+        assertEquals("Object", restored.attachmentTypeLabel)
+
+        // Legacy persisted record without groupId/attachment fields still decodes with safe defaults.
+        val legacyJson = """
+            {"items":[{"id":"alert:1","category":"ALERTS","kind":"SIMULATOR_ALERT","title":"Alert","body":"Old","timestampMs":1000}],"doNotDisturb":true}
+        """.trimIndent()
+        val legacyDecoded = NotificationCodec.decode(legacyJson)
+        assertNotNull(legacyDecoded)
+        assertTrue(legacyDecoded!!.doNotDisturb)
+        val legacyItem = legacyDecoded.items.single()
+        assertEquals(null, legacyItem.groupId)
+        assertFalse(legacyItem.hasAttachment)
+        assertEquals(null, legacyItem.attachmentName)
+        assertEquals(null, legacyItem.attachmentTypeLabel)
+    }
+
+    @Test
+    fun liveGroupNoticesRouteToNotificationCenterAndResolveOnAttachmentAction() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val session = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val liveEvents = mutableListOf<NotificationRecord>()
+            val collector = sc.launch {
+                session.liveNotifications.collect { record ->
+                    synchronized(liveEvents) { liveEvents.add(record) }
+                }
+            }
+            session.connect(login(sim))
+
+            val groupId = UUID.randomUUID()
+            val attachedNoticeId = UUID.randomUUID()
+            val textOnlyNoticeId = UUID.randomUUID()
+
+            // Live group notice WITH attachment -> ACTIONABLE
+            sim.inject(
+                Outgoing(
+                    Msg.ImprovedInstantMessage,
+                    imBody(
+                        fromAgentId = groupId,
+                        fromGroup = true,
+                        toAgentId = sim.agent,
+                        dialog = ImDialog.GROUP_NOTICE,
+                        sessionId = attachedNoticeId,
+                        fromName = "Aria Vance",
+                        message = "Weekend Gallery|Join us at secondlife://Caledon/128/128/24",
+                        binaryBucket = Messages.encodeGroupNoticeBucket(
+                            groupId = groupId,
+                            hasAttachment = true,
+                            assetType = 6,
+                            itemName = "Gallery Welcome Box",
+                        ),
+                    ),
+                    true,
+                ),
+            )
+
+            // Live text-only group notice -> ALERTS
+            sim.inject(
+                Outgoing(
+                    Msg.ImprovedInstantMessage,
+                    imBody(
+                        fromAgentId = groupId,
+                        fromGroup = true,
+                        toAgentId = sim.agent,
+                        dialog = ImDialog.GROUP_NOTICE,
+                        sessionId = textOnlyNoticeId,
+                        fromName = "Aria Vance",
+                        message = "Reminder|Doors open at 6 PM SLT",
+                        binaryBucket = Messages.encodeGroupNoticeBucket(
+                            groupId = groupId,
+                            hasAttachment = false,
+                        ),
+                    ),
+                    true,
+                ),
+            )
+
+            eventually { liveEvents.takeIf { synchronized(liveEvents) { it.size == 2 } } }
+            val byRef = session.notifications.value.associateBy { it.referenceId }
+
+            val attachedRecord = byRef[attachedNoticeId.toString()]
+            assertNotNull(attachedRecord)
+            assertEquals(NotificationKind.GROUP_NOTICE, attachedRecord!!.kind)
+            assertEquals(NotificationCategory.ACTIONABLE, attachedRecord.category)
+            assertEquals(NotificationStatus.UNREAD, attachedRecord.status)
+            assertEquals(groupId.toString(), attachedRecord.groupId)
+            assertTrue(attachedRecord.hasAttachment)
+            assertEquals("Gallery Welcome Box", attachedRecord.attachmentName)
+            assertEquals("Object", attachedRecord.attachmentTypeLabel)
+
+            val textOnlyRecord = byRef[textOnlyNoticeId.toString()]
+            assertNotNull(textOnlyRecord)
+            assertEquals(NotificationKind.GROUP_NOTICE, textOnlyRecord!!.kind)
+            assertEquals(NotificationCategory.ALERTS, textOnlyRecord.category)
+            assertFalse(textOnlyRecord.hasAttachment)
+            assertEquals(2, session.unreadNoticeCount.value)
+            assertEquals(2, session.unreadNotificationCount.value)
+
+            // Accepting attachment marks linked NotificationRecord as RESOLVED
+            val noticeWithAttachment = session.groupNotices.value.first { it.id == attachedNoticeId }
+            session.acceptGroupNoticeAttachment(noticeWithAttachment)
+            val resolvedRecord = session.notifications.value.first { it.referenceId == attachedNoticeId.toString() }
+            assertEquals(NotificationStatus.RESOLVED, resolvedRecord.status)
+            assertEquals("Saved to Inventory", resolvedRecord.resolutionSummary)
+            assertEquals(1, session.unreadNotificationCount.value)
+
+            // Declining attachment on another live notice marks it RESOLVED as Declined
+            val declineNoticeId = UUID.randomUUID()
+            sim.inject(
+                Outgoing(
+                    Msg.ImprovedInstantMessage,
+                    imBody(
+                        fromAgentId = groupId,
+                        fromGroup = true,
+                        toAgentId = sim.agent,
+                        dialog = ImDialog.GROUP_NOTICE,
+                        sessionId = declineNoticeId,
+                        fromName = "Aria Vance",
+                        message = "Promo Pack|Optional gift",
+                        binaryBucket = Messages.encodeGroupNoticeBucket(
+                            groupId = groupId,
+                            hasAttachment = true,
+                            assetType = 3,
+                            itemName = "Promo LM",
+                        ),
+                    ),
+                    true,
+                ),
+            )
+            val declineNotice = eventually {
+                val n = session.groupNotices.value.firstOrNull { it.id == declineNoticeId }
+                val hasNotif = session.notifications.value.any { it.referenceId == declineNoticeId.toString() }
+                if (n != null && hasNotif) n else null
+            }
+            session.declineGroupNoticeAttachment(declineNotice)
+            val declinedRecord = session.notifications.value.first { it.referenceId == declineNoticeId.toString() }
+            assertEquals(NotificationStatus.RESOLVED, declinedRecord.status)
+            assertEquals("Declined", declinedRecord.resolutionSummary)
+
+            collector.cancel()
+            session.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun requestedArchivedGroupNoticePopulatesSingleListWithoutUnreadOrLiveNotification() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val session = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val liveEvents = mutableListOf<NotificationRecord>()
+            val collector = sc.launch {
+                session.liveNotifications.collect { record ->
+                    synchronized(liveEvents) { liveEvents.add(record) }
+                }
+            }
+            session.connect(login(sim))
+
+            val groupId = UUID.randomUUID()
+            val archivedNoticeId = UUID.randomUUID()
+            sim.inject(
+                Outgoing(
+                    Msg.ImprovedInstantMessage,
+                    imBody(
+                        fromAgentId = groupId,
+                        fromGroup = true,
+                        toAgentId = sim.agent,
+                        dialog = ImDialog.GROUP_NOTICE_REQUESTED,
+                        sessionId = archivedNoticeId,
+                        fromName = "Archivist",
+                        message = "Old Event|See secondlife://Caledon/10/20/30",
+                        binaryBucket = Messages.encodeGroupNoticeBucket(
+                            groupId = groupId,
+                            hasAttachment = true,
+                            assetType = 3,
+                            itemName = "Old LM",
+                        ),
+                    ),
+                    true,
+                ),
+            )
+
+            val notice = eventually { session.groupNotices.value.firstOrNull { it.id == archivedNoticeId } }
+            assertEquals("Old Event", notice.subject)
+            assertTrue(notice.hasAttachment)
+            assertTrue("Archived notice must not write to legacy receivedGroupNotices", session.receivedGroupNotices.value.isEmpty())
+            assertEquals(0, session.unreadNoticeCount.value)
+            assertEquals(0, session.unreadNotificationCount.value)
+            assertTrue("Archived notice must not create Notification Center card", session.notifications.value.isEmpty())
+            assertTrue("Archived notice must not emit live notification toast", synchronized(liveEvents) { liveEvents.isEmpty() })
+
+            collector.cancel()
+            session.logout()
+            sc.cancel()
+        }
+    }
+
     private fun decodeChatFromViewerPackets(sim: FakeSim): List<Triple<String, Int, Int>> = sim.packets
         .filter { it.first == Msg.ChatFromViewer }
         .map { (_, body) ->
