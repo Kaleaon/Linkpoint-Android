@@ -9,6 +9,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.MalformedURLException
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.URL
@@ -199,6 +200,10 @@ class UrlConnectionHttp @JvmOverloads constructor(
             cont.resumeWith(Result.failure(IllegalArgumentException("maxResponseBytes must be non-negative: $maxResponseBytes")))
             return@suspendCancellableCoroutine
         }
+        if (timeoutMs < 0) {
+            cont.resumeWith(Result.failure(IllegalArgumentException("timeoutMs must be non-negative: $timeoutMs")))
+            return@suspendCancellableCoroutine
+        }
         val upperMethod = method.uppercase()
         val initialUri: URI
         val u: URL
@@ -226,6 +231,11 @@ class UrlConnectionHttp @JvmOverloads constructor(
         }
         Dispatchers.IO.dispatch(kotlin.coroutines.EmptyCoroutineContext) {
             if (!cont.isActive) return@dispatch
+            val deadlineNanos = if (timeoutMs > 0) {
+                System.nanoTime() + timeoutMs.toLong() * 1_000_000L
+            } else {
+                Long.MAX_VALUE
+            }
             var currentUri = initialUri
             var currentUrl = u
             var currentMethod = upperMethod
@@ -247,7 +257,7 @@ class UrlConnectionHttp @JvmOverloads constructor(
                         body = currentBody,
                         contentType = currentContentType,
                         headers = currentHeaders,
-                        timeoutMs = timeoutMs,
+                        deadlineNanos = deadlineNanos,
                         maxResponseBytes = maxResponseBytes,
                         activeSocket = activeSocket,
                     ) { cont.isActive }
@@ -304,7 +314,7 @@ class UrlConnectionHttp @JvmOverloads constructor(
         body: ByteArray?,
         contentType: String?,
         headers: Map<String, String>,
-        timeoutMs: Int,
+        deadlineNanos: Long,
         maxResponseBytes: Int,
         activeSocket: java.util.concurrent.atomic.AtomicReference<Socket?>? = null,
         isActive: () -> Boolean = { true },
@@ -327,12 +337,19 @@ class UrlConnectionHttp @JvmOverloads constructor(
 
         var lastConnectException: IOException? = null
         var connectedRawSocket: Socket? = null
-        for (address in validatedAddresses) {
+        for ((index, address) in validatedAddresses.withIndex()) {
             if (!isActive()) throw IOException("Request cancelled")
+            val totalRemainingMs = remainingTimeoutMs(deadlineNanos, "connect")
+            val remainingAddresses = validatedAddresses.size - index
+            val connectBudgetMs = if (totalRemainingMs == 0 || remainingAddresses <= 1) {
+                totalRemainingMs
+            } else {
+                (totalRemainingMs / remainingAddresses).coerceAtLeast(1)
+            }
             val candidate = Socket()
             activeSocket?.set(candidate)
             try {
-                candidate.connect(InetSocketAddress(address, port), timeoutMs)
+                candidate.connect(InetSocketAddress(address, port), connectBudgetMs)
                 connectedRawSocket = candidate
                 break
             } catch (e: IOException) {
@@ -340,6 +357,9 @@ class UrlConnectionHttp @JvmOverloads constructor(
                 val _ = runCatching { candidate.close() }
                 if (!isActive()) throw IOException("Request cancelled", e)
                 lastConnectException = e
+                if (deadlineNanos != Long.MAX_VALUE && System.nanoTime() >= deadlineNanos) {
+                    throw (e as? SocketTimeoutException ?: SocketTimeoutException("HTTP request timed out during connect").apply { initCause(e) })
+                }
             }
         }
         val rawSocket = connectedRawSocket
@@ -352,14 +372,15 @@ class UrlConnectionHttp @JvmOverloads constructor(
                 ((SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(rawSocket, peerHost, port, true) as SSLSocket).apply {
                     activeTransportSocket = this
                     activeSocket?.set(this)
-                    soTimeout = timeoutMs
+                    soTimeout = remainingTimeoutMs(deadlineNanos, "TLS handshake")
                     sslParameters = sslParameters.apply {
                         endpointIdentificationAlgorithm = "HTTPS"
                     }
                     startHandshake()
+                    soTimeout = remainingTimeoutMs(deadlineNanos, "read")
                 }
             } else {
-                rawSocket.apply { soTimeout = timeoutMs }
+                rawSocket.apply { soTimeout = remainingTimeoutMs(deadlineNanos, "read") }
             }
             socket.use { s ->
                 val payload = body ?: ByteArray(0)
@@ -391,7 +412,7 @@ class UrlConnectionHttp @JvmOverloads constructor(
                 if (payload.isNotEmpty()) out.write(payload)
                 out.flush()
 
-                val input = BufferedInputStream(s.getInputStream())
+                val input = BufferedInputStream(DeadlineInputStream(s, s.getInputStream(), deadlineNanos))
                 var remainingHeaderBytes = Http.MAX_HEADER_BYTES
                 var status: Int
                 val respHeaders = LinkedHashMap<String, String>()
@@ -537,6 +558,33 @@ class UrlConnectionHttp @JvmOverloads constructor(
         return out.toByteArray()
     }
 
+    private class DeadlineInputStream(
+        private val socket: Socket,
+        private val delegate: InputStream,
+        private val deadlineNanos: Long,
+    ) : InputStream() {
+        override fun read(): Int {
+            updateTimeout()
+            return delegate.read()
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            updateTimeout()
+            return delegate.read(b, off, len)
+        }
+
+        override fun available(): Int = delegate.available()
+
+        override fun close() {
+            delegate.close()
+        }
+
+        private fun updateTimeout() {
+            if (deadlineNanos == Long.MAX_VALUE) return
+            socket.soTimeout = remainingTimeoutMs(deadlineNanos, "read")
+        }
+    }
+
     private sealed class HopResult {
         class Final(val response: HttpResponse) : HopResult()
         class Redirect(val status: Int, val location: String) : HopResult()
@@ -545,6 +593,16 @@ class UrlConnectionHttp @JvmOverloads constructor(
     internal companion object {
         private const val MAX_REDIRECTS: Int = 5
         private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
+
+        internal fun remainingTimeoutMs(deadlineNanos: Long, phase: String): Int {
+            if (deadlineNanos == Long.MAX_VALUE) return 0
+            val remainingNanos = deadlineNanos - System.nanoTime()
+            if (remainingNanos <= 0L) {
+                throw SocketTimeoutException("HTTP request timed out during $phase")
+            }
+            val remainingMs = (remainingNanos + 999_999L) / 1_000_000L
+            return remainingMs.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+        }
 
         internal fun formatHostHeader(host: String, port: Int, isHttps: Boolean): String {
             val cleanHost = host.trim().removeSurrounding("[", "]")
