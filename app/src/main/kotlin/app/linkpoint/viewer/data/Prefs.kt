@@ -492,7 +492,14 @@ class Prefs(
         internal const val KEY_NOTIFY_LOCAL_CHAT = "notify_local_chat"
         internal const val KEY_NOTIFY_INVENTORY_OFFERS = "notify_inventory_offers"
         internal const val KEY_NOTIFY_WORLD_ALERTS = "notify_world_alerts"
+        internal const val KEY_NOTIFY_RADAR_ALERTS = "notify_radar_alerts"
         internal const val KEY_NOTIFY_INCOMING_VOICE_CALLS = "notify_incoming_voice_calls"
+        internal const val KEY_RADAR_ALERT_CHAT_RANGE = "radar_alert_chat_range"
+        internal const val KEY_RADAR_ALERT_DRAW_DISTANCE = "radar_alert_draw_distance"
+        internal const val KEY_RADAR_ALERT_REGION = "radar_alert_region"
+        internal const val KEY_RADAR_ALERT_LOCAL_CHAT = "radar_alert_local_chat"
+        internal const val KEY_RADAR_ALERT_TOAST = "radar_alert_toast"
+        internal const val KEY_RADAR_ALERT_SOUND = "radar_alert_sound"
         internal const val KEY_NOTIFY_TONE_PREFIX = "notify_tone_"
         internal const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
         internal const val KEY_NOTIFY_CHAT_BUBBLES = "notify_chat_bubbles"
@@ -1309,6 +1316,41 @@ class Prefs(
     var notifyWorldAlerts: Boolean
         get() = sp.getBoolean(KEY_NOTIFY_WORLD_ALERTS, true)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_WORLD_ALERTS, v) }
+
+    /** Post Android background notifications for radar presence transitions (off by default to reduce noise). */
+    var notifyRadarAlerts: Boolean
+        get() = sp.getBoolean(KEY_NOTIFY_RADAR_ALERTS, false)
+        set(v) = sp.edit { putBoolean(KEY_NOTIFY_RADAR_ALERTS, v) }
+
+    /** Emit radar presence alerts when avatars enter or leave 20m Say chat range. */
+    var radarAlertChatRange: Boolean
+        get() = sp.getBoolean(KEY_RADAR_ALERT_CHAT_RANGE, true)
+        set(v) = sp.edit { putBoolean(KEY_RADAR_ALERT_CHAT_RANGE, v) }
+
+    /** Emit radar presence alerts when avatars enter or leave active draw distance. */
+    var radarAlertDrawDistance: Boolean
+        get() = sp.getBoolean(KEY_RADAR_ALERT_DRAW_DISTANCE, false)
+        set(v) = sp.edit { putBoolean(KEY_RADAR_ALERT_DRAW_DISTANCE, v) }
+
+    /** Emit radar presence alerts when avatars arrive in or depart from the current region. */
+    var radarAlertRegion: Boolean
+        get() = sp.getBoolean(KEY_RADAR_ALERT_REGION, true)
+        set(v) = sp.edit { putBoolean(KEY_RADAR_ALERT_REGION, v) }
+
+    /** Log radar presence alerts as system notices in Local Chat. */
+    var radarAlertLocalChat: Boolean
+        get() = sp.getBoolean(KEY_RADAR_ALERT_LOCAL_CHAT, true)
+        set(v) = sp.edit { putBoolean(KEY_RADAR_ALERT_LOCAL_CHAT, v) }
+
+    /** Show non-modal floating toasts for foreground radar presence alerts. */
+    var radarAlertToast: Boolean
+        get() = sp.getBoolean(KEY_RADAR_ALERT_TOAST, true)
+        set(v) = sp.edit { putBoolean(KEY_RADAR_ALERT_TOAST, v) }
+
+    /** Play a subtle foreground chime for radar presence alerts. */
+    var radarAlertSound: Boolean
+        get() = sp.getBoolean(KEY_RADAR_ALERT_SOUND, true)
+        set(v) = sp.edit { putBoolean(KEY_RADAR_ALERT_SOUND, v) }
 
     /** Play looping ringtone in-app and post CallStyle alerts when backgrounded for incoming voice calls. */
     var notifyIncomingVoiceCalls: Boolean

@@ -478,6 +478,11 @@ class ViewerSession(
     val friends: StateFlow<List<Friend>> = _friends
     private val _nearby = MutableStateFlow<List<NearbyAvatar>>(emptyList())
     val nearby: StateFlow<List<NearbyAvatar>> = _nearby
+    private val radarPresenceTracker = RadarPresenceTracker()
+    private val _radarPresenceEvents = MutableSharedFlow<RadarPresenceEvent>(extraBufferCapacity = 64)
+
+    /** Live enter/leave transitions for nearby avatars across chat range, draw distance, and region. */
+    val radarPresenceEvents: SharedFlow<RadarPresenceEvent> = _radarPresenceEvents.asSharedFlow()
     private val _region = MutableStateFlow<RegionInfo?>(null)
     val region: StateFlow<RegionInfo?> = _region
     private val _agentPosition = MutableStateFlow<Vec3?>(null)
@@ -2965,6 +2970,8 @@ class ViewerSession(
         heightmap.clear()
         _terrainVersion.value = heightmap.version
         _nearby.value = emptyList()
+        coarse = null
+        radarPresenceTracker.reset()
         lastFetchedMediaVersion.clear()
         mediaFetchJobs.values.forEach { it.cancel() }
         mediaFetchJobs.clear()
@@ -4909,7 +4916,7 @@ class ViewerSession(
 
             is Incoming.CoarseLocations -> {
                 coarse = m
-                applyCoarse(m)
+                applyCoarse(m, detectTransitions = true)
             }
 
             is Incoming.MoneyBalance -> onMoneyBalance(m)
@@ -6268,7 +6275,7 @@ class ViewerSession(
         return txId
     }
 
-    private fun applyCoarse(c: Incoming.CoarseLocations) {
+    private fun applyCoarse(c: Incoming.CoarseLocations, detectTransitions: Boolean = false) {
         val me = c.locations.getOrNull(c.youIndex)
         val missing = ArrayList<UUID>()
         val out = ArrayList<NearbyAvatar>()
@@ -6283,7 +6290,20 @@ class ViewerSession(
             out += NearbyAvatar(id, names[id], loc[0], loc[1], z, dist)
             if (!names.containsKey(id)) missing += id
         }
-        _nearby.value = out.sortedBy { it.distance ?: Double.MAX_VALUE }
+        val sorted = out.sortedBy { it.distance ?: Double.MAX_VALUE }
+        _nearby.value = sorted
+        if (detectTransitions) {
+            val transitions = radarPresenceTracker.update(
+                nearby = sorted,
+                drawDistanceMeters = configuredDrawDistanceMeters.toDouble(),
+                timestampMs = clock(),
+            )
+            for (event in transitions) {
+                val _ = _radarPresenceEvents.tryEmit(event)
+            }
+        } else {
+            radarPresenceTracker.updateKnownNames { id -> names[id] }
+        }
         requestNames(missing)
     }
 
@@ -22729,6 +22749,8 @@ class ViewerSession(
         closeChildren()
         resetSessionState()
         _nearby.value = emptyList()
+        coarse = null
+        radarPresenceTracker.reset()
         _typingPeers.value = emptySet()
         resetOutgoingTypingState()
         expireSessionBoundNotifications()

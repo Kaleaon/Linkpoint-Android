@@ -109,6 +109,15 @@ enum class BackgroundNotificationChannel(
         descriptionRes = R.string.notif_channel_world_alerts_desc,
         importance = NotificationManager.IMPORTANCE_HIGH,
     ),
+    RADAR_ALERTS(
+        channelId = "radar_alerts",
+        displayName = "Radar Presence",
+        description = "Avatar arrivals and departures detected by Radar while Linkpoint is in the background",
+        displayNameRes = R.string.notif_channel_radar_alerts_name,
+        descriptionRes = R.string.notif_channel_radar_alerts_desc,
+        importance = NotificationManager.IMPORTANCE_LOW,
+        showBadge = false,
+    ),
     KEYWORD_ALERTS(
         channelId = "keyword_alerts",
         displayName = "Keyword Alerts",
@@ -145,6 +154,7 @@ data class BackgroundNotificationStrings(
     val fallbackConference: String = "Conference",
     val inventoryOffersTitle: String = "Inventory Offers",
     val worldAlertsTitle: String = "World Alerts",
+    val radarAlertsTitle: String = "Radar Presence",
     val groupNoticeSubject: (subject: String) -> String = { subject -> "[Notice] $subject" },
     val groupNoticeEmpty: String = "[Group Notice]",
     val offerLureFallback: String = "Offered a teleport",
@@ -175,6 +185,7 @@ data class BackgroundNotificationStrings(
                 fallbackConference = localized.getString(R.string.notif_fallback_conference),
                 inventoryOffersTitle = localized.getString(R.string.notif_channel_inventory_offers_name),
                 worldAlertsTitle = localized.getString(R.string.notif_channel_world_alerts_name),
+                radarAlertsTitle = localized.getString(R.string.notif_channel_radar_alerts_name),
                 groupNoticeSubject = { subject ->
                     localized.getString(R.string.notif_group_notice_subject, subject)
                 },
@@ -323,6 +334,7 @@ internal class NotificationIdAllocator {
         KEY_LOCAL_CHAT -> LOCAL_CHAT_NOTIFICATION_ID
         KEY_WORLD_ALERTS -> WORLD_ALERTS_NOTIFICATION_ID
         KEY_INVENTORY_OFFERS -> INVENTORY_OFFERS_NOTIFICATION_ID
+        KEY_RADAR_ALERTS -> RADAR_ALERTS_NOTIFICATION_ID
         else -> dynamicIds.getOrPut(conversationKey) { nextDynamicId++ }
     }
 
@@ -332,6 +344,7 @@ internal class NotificationIdAllocator {
         add(LOCAL_CHAT_NOTIFICATION_ID)
         add(WORLD_ALERTS_NOTIFICATION_ID)
         add(INVENTORY_OFFERS_NOTIFICATION_ID)
+        add(RADAR_ALERTS_NOTIFICATION_ID)
         addAll(dynamicIds.values)
     }
 
@@ -342,12 +355,14 @@ internal class NotificationIdAllocator {
         const val LOCAL_CHAT_NOTIFICATION_ID = 2001
         const val WORLD_ALERTS_NOTIFICATION_ID = 2002
         const val INVENTORY_OFFERS_NOTIFICATION_ID = 2003
+        const val RADAR_ALERTS_NOTIFICATION_ID = 2004
         const val DYNAMIC_START_ID = 2100
 
         const val KEY_SUMMARY = "__summary__"
         const val KEY_LOCAL_CHAT = "local_chat"
         const val KEY_WORLD_ALERTS = "world_alerts"
         const val KEY_INVENTORY_OFFERS = "inventory_offers"
+        const val KEY_RADAR_ALERTS = "radar_alerts"
     }
 }
 
@@ -569,7 +584,9 @@ internal class UnreadNotificationStore(
 
                 BackgroundNotificationChannel.GROUP_CHAT -> NotificationDestination.GROUP_CHAT
 
-                BackgroundNotificationChannel.LOCAL_CHAT -> NotificationDestination.LOCAL_CHAT
+                BackgroundNotificationChannel.LOCAL_CHAT,
+                BackgroundNotificationChannel.RADAR_ALERTS,
+                -> NotificationDestination.LOCAL_CHAT
             }
             NotificationDeepLink(destination = destination, targetId = null)
         }
@@ -627,6 +644,7 @@ internal class UnreadNotificationStore(
         BackgroundNotificationChannel.PRIVATE_IM -> 3
         BackgroundNotificationChannel.GROUP_CHAT -> 2
         BackgroundNotificationChannel.LOCAL_CHAT -> 1
+        BackgroundNotificationChannel.RADAR_ALERTS -> 0
     }
 
     companion object {
@@ -1427,6 +1445,7 @@ class BackgroundNotificationManager internal constructor(
     private val offersFlow: StateFlow<List<PendingOffer>> = session.offers,
     private val alertCooldownMs: Long = DEFAULT_ALERT_COOLDOWN_MS,
     private val notifyChatBubbles: StateFlow<Boolean> = MutableStateFlow(true),
+    private val notifyRadarAlerts: StateFlow<Boolean> = MutableStateFlow(false),
     private val keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
     private val mutedIdsProvider: () -> Set<UUID> = { session.mutedIds.value },
     private val autoReconnectState: StateFlow<AutoReconnectState> = MutableStateFlow(AutoReconnectState.Idle),
@@ -1471,6 +1490,7 @@ class BackgroundNotificationManager internal constructor(
             BackgroundNotificationChannelConfig()
         },
         notifyChatBubbles: StateFlow<Boolean> = MutableStateFlow(true),
+        notifyRadarAlerts: StateFlow<Boolean> = MutableStateFlow(false),
         keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
         autoReconnectState: StateFlow<AutoReconnectState> = MutableStateFlow(AutoReconnectState.Idle),
         willAutoReconnect: () -> Boolean = { false },
@@ -1490,6 +1510,7 @@ class BackgroundNotificationManager internal constructor(
         stringsProvider = { BackgroundNotificationStrings.fromContext(context.applicationContext) },
         notifyInventoryOffers = notifyInventoryOffers,
         notifyChatBubbles = notifyChatBubbles,
+        notifyRadarAlerts = notifyRadarAlerts,
         keywordMatcherProvider = keywordMatcherProvider,
         autoReconnectState = autoReconnectState,
         willAutoReconnect = willAutoReconnect,
@@ -1598,6 +1619,10 @@ class BackgroundNotificationManager internal constructor(
 
     fun clearInventoryOffers() {
         clearConversation(NotificationIdAllocator.KEY_INVENTORY_OFFERS)
+    }
+
+    fun clearRadarAlerts() {
+        clearConversation(NotificationIdAllocator.KEY_RADAR_ALERTS)
     }
 
     internal fun clearConversation(conversationKey: String) {
@@ -2098,6 +2123,27 @@ class BackgroundNotificationManager internal constructor(
             deepLink = NotificationDeepLink(
                 destination = NotificationDestination.WORLD_ALERTS,
                 displayName = strings.worldAlertsTitle,
+            ),
+            entryKey = alertKey,
+        ) ?: return
+        postIncomingConversation(snapshot)
+        syncSummary()
+    }
+
+    internal fun onRadarPresenceAlert(alertKey: String, summaryLine: String, timestampMs: Long = clock()) {
+        val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
+        if (!newlySeen) return
+        if (appInForeground.value || session.doNotDisturb.value || !notifyRadarAlerts.value) return
+        val strings = stringsProvider()
+        val snapshot = store.appendMessage(
+            conversationKey = NotificationIdAllocator.KEY_RADAR_ALERTS,
+            channel = BackgroundNotificationChannel.RADAR_ALERTS,
+            title = strings.radarAlertsTitle,
+            lineText = summaryLine,
+            timestampMs = timestampMs.takeIf { it > 0L } ?: clock(),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.LOCAL_CHAT,
+                displayName = strings.radarAlertsTitle,
             ),
             entryKey = alertKey,
         ) ?: return
@@ -2678,5 +2724,6 @@ internal fun AlertBackgroundChannel.toNotificationChannel(): BackgroundNotificat
     AlertBackgroundChannel.LOCAL_CHAT -> BackgroundNotificationChannel.LOCAL_CHAT
     AlertBackgroundChannel.INVENTORY_OFFERS -> BackgroundNotificationChannel.INVENTORY_OFFERS
     AlertBackgroundChannel.WORLD_ALERTS -> BackgroundNotificationChannel.WORLD_ALERTS
+    AlertBackgroundChannel.RADAR_ALERTS -> BackgroundNotificationChannel.RADAR_ALERTS
     AlertBackgroundChannel.KEYWORD_ALERTS -> BackgroundNotificationChannel.KEYWORD_ALERTS
 }
