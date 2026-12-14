@@ -1006,6 +1006,7 @@ class GroupAndOffersTest {
             }
             assertEquals(MAX_ACTIVE_GROUP_SESSIONS, s.activeGroupSessions.value.size)
             assertFalse("Oldest session should be evicted past cap", groupA in s.activeGroupSessions.value)
+            assertFalse("Evicted group session history must be pruned from groupChat", groupA in s.groupChat.value)
             val leaveMsg =
                 sim.activitySignal.awaitValue(what = "SESSION_LEAVE IM") {
                     sim.imsReceived.firstOrNull { it.dialog == ImDialog.SESSION_LEAVE && it.sessionId == groupA }

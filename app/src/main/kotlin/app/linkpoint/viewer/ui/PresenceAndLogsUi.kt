@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
@@ -80,6 +81,7 @@ import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogNavigationTarget
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
@@ -103,8 +105,11 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -344,22 +349,61 @@ fun ChatLogHistorySheet(
     val selfId = host.session.selfId
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    var allRecords by remember { mutableStateOf<List<ChatLogRecord>>(emptyList()) }
+    val initialDisplayLimit = remember(host.deviceTier) { host.defaultChatLogDisplayWindow() }
+    var displayLimit by remember { mutableStateOf(initialDisplayLimit) }
+    var window by remember {
+        mutableStateOf(
+            ChatLogWindow(
+                records = emptyList(),
+                totalStoredCount = 0,
+                totalMatchingCount = 0,
+                channels = listOf(ChatLogStore.CHANNEL_ALL to "All"),
+                hasMore = false,
+            ),
+        )
+    }
     var loading by remember { mutableStateOf(true) }
     var searchQuery by remember { mutableStateOf("") }
+    var debouncedQuery by remember { mutableStateOf("") }
     var selectedChannel by remember { mutableStateOf(ChatLogStore.CHANNEL_ALL) }
+    var filtered by remember { mutableStateOf<List<ChatLogRecord>>(emptyList()) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
+    var reloadRevision by remember { mutableStateOf(0) }
 
-    val channels = remember(allRecords) { ChatLogStore.channels(allRecords) }
-    val filtered =
-        remember(allRecords, searchQuery, selectedChannel) {
-            ChatLogStore.filter(allRecords, searchQuery, selectedChannel).asReversed()
+    val channels = window.channels
+    val selectedChannelLabel =
+        remember(channels, selectedChannel) {
+            if (selectedChannel == ChatLogStore.CHANNEL_ALL) {
+                "All Channels"
+            } else {
+                channels.firstOrNull { it.first == selectedChannel }?.second ?: selectedChannel
+            }
         }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(searchQuery) {
+        if (searchQuery.isEmpty()) {
+            debouncedQuery = ""
+        } else {
+            delay(180L)
+            debouncedQuery = searchQuery
+        }
+    }
+
+    LaunchedEffect(debouncedQuery, selectedChannel, displayLimit, reloadRevision) {
         loading = true
-        allRecords = host.loadChatLogs()
+        val loaded =
+            host.loadChatLogWindow(
+                query = debouncedQuery,
+                channelKey = selectedChannel,
+                limit = displayLimit,
+            )
+        val refined =
+            withContext(Dispatchers.Default) {
+                ChatLogStore.filter(loaded.records, debouncedQuery, selectedChannel)
+            }
+        window = loaded
+        filtered = refined
         loading = false
     }
 
@@ -369,22 +413,22 @@ fun ChatLogHistorySheet(
         ) { uri ->
             if (uri == null) return@rememberLauncherForActivityResult
             scope.launch {
-                val exportText =
-                    ChatLogStore.formatPlainTextExport(
-                        records = filtered.asReversed(),
-                        accountLabel = host.activeAccountLabel(),
-                    )
                 val result =
                     withContext(Dispatchers.IO) {
                         runCatching {
                             context.contentResolver.openOutputStream(uri)?.use { out ->
-                                out.write(exportText.toByteArray(Charsets.UTF_8))
+                                host.exportChatLogsToStream(
+                                    output = out,
+                                    query = debouncedQuery,
+                                    channelKey = selectedChannel,
+                                    channelLabel = selectedChannelLabel,
+                                )
                             } ?: error("Unable to open destination file.")
                         }
                     }
                 statusMessage =
                     result.fold(
-                        onSuccess = { "Saved ${filtered.size} log lines." },
+                        onSuccess = { exportedCount -> "Saved $exportedCount log lines." },
                         onFailure = { "Export failed: ${it.message ?: "unknown error"}" },
                     )
             }
@@ -426,7 +470,7 @@ fun ChatLogHistorySheet(
                         stringResource(
                             R.string.social_presence_and_logs_stored_lines,
                             host.activeAccountLabel(),
-                            allRecords.size,
+                            window.totalStoredCount,
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
@@ -443,7 +487,7 @@ fun ChatLogHistorySheet(
                                 .ifBlank { "linkpoint" }
                         exportLauncher.launch("linkpoint_chat_$safeName.txt")
                     },
-                    enabled = filtered.isNotEmpty(),
+                    enabled = window.totalMatchingCount > 0,
                     modifier =
                     Modifier
                         .minimumInteractiveComponentSize()
@@ -453,24 +497,60 @@ fun ChatLogHistorySheet(
                 }
                 IconButton(
                     onClick = {
-                        val exportText =
-                            ChatLogStore.formatPlainTextExport(
-                                records = filtered.asReversed(),
-                                accountLabel = host.activeAccountLabel(),
+                        scope.launch {
+                            val safeName =
+                                host
+                                    .activeAccountLabel()
+                                    .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                    .ifBlank { "linkpoint" }
+                            val shareResult =
+                                withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        val sharedDir = File(context.cacheDir, "shared").apply {
+                                            val _ = mkdirs()
+                                        }
+                                        val shareFile = File(sharedDir, "linkpoint_chat_$safeName.txt")
+                                        val exportedCount =
+                                            FileOutputStream(shareFile).use { out ->
+                                                host.exportChatLogsToStream(
+                                                    output = out,
+                                                    query = debouncedQuery,
+                                                    channelKey = selectedChannel,
+                                                    channelLabel = selectedChannelLabel,
+                                                )
+                                            }
+                                        val uri =
+                                            FileProvider.getUriForFile(
+                                                context,
+                                                "${context.packageName}.files",
+                                                shareFile,
+                                            )
+                                        uri to exportedCount
+                                    }
+                                }
+                            shareResult.fold(
+                                onSuccess = { (uri, _) ->
+                                    val shareIntent =
+                                        Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_SUBJECT, "Linkpoint Chat Log — ${host.activeAccountLabel()}")
+                                            putExtra(Intent.EXTRA_STREAM, uri)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                    val _ =
+                                        runCatching {
+                                            context.startActivity(Intent.createChooser(shareIntent, "Share chat logs"))
+                                        }.onFailure {
+                                            statusMessage = "Share unavailable on this device."
+                                        }
+                                },
+                                onFailure = {
+                                    statusMessage = "Share failed: ${it.message ?: "unknown error"}"
+                                },
                             )
-                        val shareIntent =
-                            Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "Linkpoint Chat Log — ${host.activeAccountLabel()}")
-                                putExtra(Intent.EXTRA_TEXT, exportText)
-                            }
-                        runCatching {
-                            context.startActivity(Intent.createChooser(shareIntent, "Share chat logs"))
-                        }.onFailure {
-                            statusMessage = "Share unavailable on this device."
                         }
                     },
-                    enabled = filtered.isNotEmpty(),
+                    enabled = window.totalMatchingCount > 0,
                     modifier =
                     Modifier
                         .minimumInteractiveComponentSize()
@@ -480,7 +560,7 @@ fun ChatLogHistorySheet(
                 }
                 IconButton(
                     onClick = { confirmClear = true },
-                    enabled = allRecords.isNotEmpty(),
+                    enabled = window.totalStoredCount > 0,
                     modifier =
                     Modifier
                         .minimumInteractiveComponentSize()
@@ -529,12 +609,15 @@ fun ChatLogHistorySheet(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for ((key, label) in channels) {
-                        val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) "All (${allRecords.size})" else label
+                        val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) "All (${window.totalStoredCount})" else label
                         ThemedHudChip(
                             label = chipLabel,
                             selected = selectedChannel == key,
                             role = Role.Tab,
-                            onClick = { selectedChannel = key },
+                            onClick = {
+                                selectedChannel = key
+                                displayLimit = initialDisplayLimit
+                            },
                             modifier = Modifier.testTag("chat_logs_filter_$key"),
                         )
                     }
@@ -578,7 +661,7 @@ fun ChatLogHistorySheet(
                     ) {
                         Text(
                             text =
-                            if (allRecords.isEmpty()) {
+                            if (window.totalStoredCount == 0) {
                                 "No saved chat transcripts yet for this account."
                             } else {
                                 "No log entries match your current filter."
@@ -691,6 +774,22 @@ fun ChatLogHistorySheet(
                                 }
                             }
                         }
+                        if (window.hasMore) {
+                            item(key = "chat_logs_load_more") {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    ThemedButton(
+                                        onClick = { displayLimit += initialDisplayLimit },
+                                        variant = ThemedButtonVariant.TEXT,
+                                        modifier = Modifier.testTag("chat_logs_load_more_button"),
+                                    ) {
+                                        Text("Load older entries (${window.totalMatchingCount - filtered.size} more)")
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -712,7 +811,17 @@ fun ChatLogHistorySheet(
                         confirmClear = false
                         scope.launch {
                             host.clearChatLogs()
-                            allRecords = emptyList()
+                            displayLimit = initialDisplayLimit
+                            window =
+                                ChatLogWindow(
+                                    records = emptyList(),
+                                    totalStoredCount = 0,
+                                    totalMatchingCount = 0,
+                                    channels = listOf(ChatLogStore.CHANNEL_ALL to "All"),
+                                    hasMore = false,
+                                )
+                            filtered = emptyList()
+                            reloadRevision++
                             statusMessage = "Cleared saved logs."
                         }
                     },

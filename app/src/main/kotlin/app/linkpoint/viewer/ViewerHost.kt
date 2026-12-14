@@ -155,6 +155,7 @@ import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -817,6 +818,11 @@ class ViewerHost(
         endpointPolicy = endpointPolicy,
         initialDisplayNameFormat = prefs.displayNameFormat,
         deviceTier = deviceTier,
+        maxChatEntries = prefs.deviceTierDefaults.maxChatEntries,
+        maxGroupChatPerSession = prefs.deviceTierDefaults.maxGroupChatEntriesPerSession,
+        maxRetainedGroupChatSessions = prefs.deviceTierDefaults.maxRetainedGroupChatSessions,
+        maxRetainedConferenceChatSessions = prefs.deviceTierDefaults.maxRetainedConferenceChatSessions,
+        maxTotalGroupAndConferenceChatEntries = prefs.deviceTierDefaults.maxTotalGroupAndConferenceChatEntries,
     )
 
     /** Shared appearance draft state hoisted across AppearanceEditorTab and BodyShapeStudioSheet. */
@@ -1221,7 +1227,10 @@ class ViewerHost(
             }.getOrDefault(false)
         },
     )
-    val chatLogStore = ChatLogStore(File(app.filesDir, "chat_logs"))
+    val chatLogStore = ChatLogStore(
+        rootDir = File(app.filesDir, "chat_logs"),
+        maxLogBytes = prefs.deviceTierDefaults.chatLogMaxBytes,
+    )
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
     private val aoController = ClientAoController()
     val aoProfile = MutableStateFlow(AoProfile())
@@ -3910,7 +3919,7 @@ class ViewerHost(
      * [backgroundNotifications].
      */
     private fun startGroupNoticeChatLogging() {
-        scope.launch {
+        scope.launch(Dispatchers.IO) {
             val seenNoticeIds = HashSet<UUID>()
             var firstEmission = true
             session.groupNotices.collect { notices ->
@@ -6825,8 +6834,45 @@ class ViewerHost(
         chatTranslationWifiOnly.value = wifiOnly
     }
 
+    fun defaultChatLogDisplayWindow(): Int = if (deviceTier == DeviceTier.CONSTRAINED) {
+        ChatLogStore.CONSTRAINED_DISPLAY_WINDOW
+    } else {
+        ChatLogStore.DEFAULT_DISPLAY_WINDOW
+    }
+
     suspend fun loadChatLogs(): List<ChatLogRecord> = withContext(Dispatchers.IO) {
         chatLogStore.loadAll(activeAccountKey(), legacyActiveAccountKey())
+    }
+
+    suspend fun loadChatLogWindow(
+        query: String = "",
+        channelKey: String = ChatLogStore.CHANNEL_ALL,
+        limit: Int = defaultChatLogDisplayWindow(),
+    ): ChatLogWindow = withContext(Dispatchers.IO) {
+        chatLogStore.loadWindow(
+            accountKey = activeAccountKey(),
+            query = query,
+            channelKey = channelKey,
+            limit = limit,
+            legacyAccountKey = legacyActiveAccountKey(),
+        )
+    }
+
+    suspend fun exportChatLogsToStream(
+        output: java.io.OutputStream,
+        query: String = "",
+        channelKey: String = ChatLogStore.CHANNEL_ALL,
+        channelLabel: String = "All Channels",
+    ): Int = withContext(Dispatchers.IO) {
+        chatLogStore.exportPlainText(
+            accountKey = activeAccountKey(),
+            output = output,
+            accountLabel = activeAccountLabel(),
+            query = query,
+            channelKey = channelKey,
+            channelLabel = channelLabel,
+            legacyAccountKey = legacyActiveAccountKey(),
+        )
     }
 
     suspend fun clearChatLogs() = withContext(Dispatchers.IO) {
