@@ -148,6 +148,7 @@ import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
@@ -179,6 +180,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -675,6 +677,12 @@ class ViewerHost(
         monotonicClock = SystemClock::elapsedRealtime,
         endpointPolicy = endpointPolicy,
         initialDisplayNameFormat = prefs.displayNameFormat,
+    )
+
+    /** Shared appearance draft state hoisted across AppearanceEditorTab and BodyShapeStudioSheet. */
+    internal val appearanceDraft = AppearanceDraftController(
+        setSessionEditingDirty = session::setAppearanceEditingDirty,
+        avatarAppearanceProvider = session.scene::avatarAppearance,
     )
 
     /** Controls the top-level slide-over Notification Center drawer across all shells and Zen mode. */
@@ -1559,6 +1567,23 @@ class ViewerHost(
             }
         }
         scope.launch {
+            session.appearanceDraftResetRevision.drop(1).collect {
+                val sid = session.selfId
+                appearanceDraft.reset(selfId = sid, appearance = session.scene.avatarAppearance(sid))
+            }
+        }
+        scope.launch {
+            session.appearanceSyncState.collect { syncState ->
+                appearanceDraft.onSyncStateChanged(syncState)
+            }
+        }
+        scope.launch {
+            session.scene.appearanceRevision.collect {
+                val sid = session.selfId
+                appearanceDraft.onAppearanceUpdate(sid, session.scene.avatarAppearance(sid))
+            }
+        }
+        scope.launch {
             session.state.collect { st ->
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
                 if (st == ConnectionState.CONNECTING) {
@@ -1583,6 +1608,7 @@ class ViewerHost(
                     lastDisconnectNotice.value = null
                     bugReporter.onLoginCompleted()
                     val selfId = session.selfId
+                    appearanceDraft.bindSelfId(selfId, session.scene.avatarAppearance(selfId))
                     if (selfId != null) {
                         val savedHover = prefs.avatarHoverHeight(selfId)
                         localHoverHeight.value = savedHover
@@ -1626,6 +1652,7 @@ class ViewerHost(
                     lastDisconnectWasKick = false
                     hoverSyncJob?.cancel()
                     localHoverHeight.value = 0f
+                    appearanceDraft.reset(selfId = null, appearance = null)
                     pendingTeleportPrompt.value = null
                     pendingMapDestination.value = null
                     pendingChatCommandPrompt.value = null

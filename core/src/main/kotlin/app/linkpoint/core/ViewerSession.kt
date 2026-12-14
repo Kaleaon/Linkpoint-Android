@@ -1720,6 +1720,7 @@ class ViewerSession(
         _scriptRunningStates.value = emptyMap()
         _estateCovenant.value = null
         _appearanceEditingDirty.value = false
+        _appearanceDraftResetRevision.update { it + 1L }
         _mapServerUrl.value = result.mapServerUrl
         _mapBlocks.value = emptyMap()
         _trackedFriendLocation.value = null
@@ -9092,6 +9093,8 @@ class ViewerSession(
             existingList + newWorn
         }
         _wornWearables.value = updated
+        _appearanceEditingDirty.value = false
+        _appearanceDraftResetRevision.update { it + 1L }
         transmitWornWearables(updated)
         appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
             val _ = cofCoordinator.syncAddItems(
@@ -9634,6 +9637,8 @@ class ViewerSession(
         if (appliedWearableItems.isNotEmpty() || removedWearableIds.isNotEmpty()) {
             val snapshot = updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
             _wornWearables.value = snapshot
+            _appearanceEditingDirty.value = false
+            _appearanceDraftResetRevision.update { it + 1L }
             transmitWornWearables(snapshot)
         }
 
@@ -9722,6 +9727,14 @@ class ViewerSession(
 
     /** True while the Appearance Editor holds unsaved local edits that must not be overwritten by incoming `AvatarAppearance` packets. */
     val isAppearanceEditingDirty: StateFlow<Boolean> = _appearanceEditingDirty
+
+    private val _appearanceDraftResetRevision = MutableStateFlow(0L)
+
+    /**
+     * Monotonically incremented whenever a session-level outfit/wearable wear or session
+     * lifecycle reset invalidates local unsaved appearance drafts.
+     */
+    val appearanceDraftResetRevision: StateFlow<Long> = _appearanceDraftResetRevision
 
     /** Mark whether the local Appearance Editor has unsaved edits to guard against incoming `AvatarAppearance` overwrites. */
     fun setAppearanceEditingDirty(dirty: Boolean) {
@@ -10051,6 +10064,7 @@ class ViewerSession(
                 _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
                 val baked = requestServerSideBake()
                 if (baked) {
+                    _appearanceEditingDirty.value = false
                     _appearanceSyncState.value = AppearanceSyncState.Succeeded(
                         if (saveAsNew) "Saved \"$targetName\" and baked on grid" else "Saved and synced Shape to grid",
                     )
@@ -10067,6 +10081,7 @@ class ViewerSession(
                 _appearanceSyncState.value = AppearanceSyncState.Baking("Syncing body shape to grid…")
                 if (circuit == null) throw java.io.IOException("Not connected to a grid.")
                 sendAgentSetAppearance(visualParams)
+                _appearanceEditingDirty.value = false
                 _appearanceSyncState.value = AppearanceSyncState.Succeeded(
                     if (saveAsNew) "Saved \"$targetName\" and synced to grid" else "Saved and synced body shape to grid",
                 )
@@ -17023,6 +17038,8 @@ class ViewerSession(
         wearablesRequestSent.set(false)
         _wornWearables.value = emptyMap()
         _appearanceSyncState.value = AppearanceSyncState.Idle
+        _appearanceEditingDirty.value = false
+        _appearanceDraftResetRevision.update { it + 1L }
         wearableSerial.set(1L)
         hoverPreferencesJob?.cancel()
         hoverPreferencesJob = null
