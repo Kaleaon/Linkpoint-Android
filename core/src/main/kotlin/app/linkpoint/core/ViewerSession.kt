@@ -1273,6 +1273,59 @@ class ViewerSession(
     /** Region generation for ExtEnvironment fetches; a fetch applies only to the region it was requested from. */
     private var environmentGeneration = 0
 
+    private fun resetEnvironmentState() {
+        environmentJob?.cancel()
+        environmentJob = null
+        environmentTracker.reset()
+        environmentGeneration++
+        environmentBaseUrl = null
+        localEnvironment = null
+        regionEnvironment = RegionEnvironment.FALLBACK
+        _environmentSelection.value = EnvironmentSelection.REGION
+        _fixedSkyAssetId.value = null
+        _environment.value = RegionEnvironment.FALLBACK
+    }
+
+    private fun cancelProfileWaits() {
+        profileWaits.values.forEach { it.cancel() }
+        profileWaits.clear()
+    }
+
+    private fun resetSessionState() {
+        resetEnvironmentState()
+        _viewerTime.value = null
+        cancelProfileWaits()
+        setDisplayNameWait?.cancel()
+        setDisplayNameWait = null
+        updateInventoryState { _, index ->
+            index.clear()
+            folderChildrenIndex.clear()
+            folderParentIndex.clear()
+            folderIndexDirty = true
+            InventoryState()
+        }
+        _friends.value = emptyList()
+        _groups.value = emptyList()
+        names.clear()
+        requestedNames.clear()
+        knownNamesDirty.set(false)
+        _knownNames.value = emptyMap()
+        _avatarNames.value = emptyMap()
+        _avatarGroups.value = emptyMap()
+        displayNameCache.clear()
+        _chat.value = emptyList()
+        resetUnreadCounts()
+        applyMuteEntries(emptyList(), persistToCache = false)
+        _region.value = null
+        _balance.value = null
+        _parcel.value = null
+        _offers.value = emptyList()
+        _dialogs.value = emptyList()
+        scene.clear()
+        heightmap.clear()
+        _terrainVersion.value = 0
+    }
+
     private suspend fun fetchEnvironmentOnce(base: String, parcelLocalId: Int?, generation: Int) {
         val r = http.get(ParcelEnvironment.environmentUrl(base, parcelLocalId), mapOf("Accept" to "application/llsd+xml"), 30_000)
         if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "ExtEnvironment")
@@ -1562,7 +1615,13 @@ class ViewerSession(
         cancelActiveCapsJob()
         currentSeedCapability = ""
         seedCapabilityConsumed = false
-        environmentBaseUrl = null
+        if (_state.value == ConnectionState.DISCONNECTED) {
+            resetSessionState()
+        } else {
+            resetEnvironmentState()
+            _viewerTime.value = null
+            cancelProfileWaits()
+        }
         val profile = capabilitySeparator.switchGrid(grid, resetTargetSessionCaps = true)
         _capabilities.value = emptyMap()
         _gridCapabilityProfile.value = profile
@@ -2032,6 +2091,30 @@ class ViewerSession(
     private val requestedGroupNames = SynchronizedLruSet<UUID>(MAX_REQUESTED_GROUP_NAMES_ENTRIES)
     private val startedGroupSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val groupSessionOrder = LinkedHashSet<UUID>()
+    private val reconnectSnapshotLock = Any()
+
+    @Volatile private var currentGridKey: String = ""
+
+    @Volatile private var reconnectSnapshot: ReconnectSessionSnapshot? = null
+
+    @Volatile private var pendingGroupRejoinIds: List<UUID> = emptyList()
+
+    private fun normalizeGridKey(grid: Grid?): String = grid?.key?.trim()?.lowercase()?.ifEmpty { null }
+        ?: capabilitySeparator.activeGridKey().trim().lowercase()
+
+    /** Discards any buffered reconnect continuity snapshot and pending group rejoins. */
+    fun clearReconnectSnapshot() {
+        synchronized(reconnectSnapshotLock) {
+            reconnectSnapshot = null
+            pendingGroupRejoinIds = emptyList()
+        }
+    }
+
+    internal fun currentReconnectSnapshotForTesting(): ReconnectSessionSnapshot? = synchronized(reconnectSnapshotLock) { reconnectSnapshot }
+
+    internal suspend fun triggerTransientDisconnectForTesting() {
+        teardown(preserveVoiceIntent = true, preserveReconnectState = true)
+    }
 
     @Volatile private var movementDone: CompletableDeferred<Unit>? = null
     private var logoutDone: CompletableDeferred<Unit>? = null
@@ -2068,13 +2151,17 @@ class ViewerSession(
         cancelActiveCapsJob()
         currentSeedCapability = ""
         seedCapabilityConsumed = false
-        environmentBaseUrl = null
+        resetEnvironmentState()
+        _viewerTime.value = null
+        cancelProfileWaits()
         val baselineProfile = if (grid != null) {
             resetVoiceForGrid(grid.key)
             capabilitySeparator.switchGrid(grid, resetTargetSessionCaps = true)
         } else {
             capabilitySeparator.clearActiveCapabilities()
         }
+        val targetGridKey = normalizeGridKey(grid)
+        currentGridKey = targetGridKey
         _capabilities.value = emptyMap()
         _gridCapabilityProfile.value = baselineProfile
         _chat.value = emptyList()
@@ -2267,6 +2354,25 @@ class ViewerSession(
             val cachedMutes = muteCacheStore.load(agentId)
             applyMuteEntries(cachedMutes?.entries.orEmpty(), persistToCache = false)
             restoreNotificationsForAgent(agentId)
+            val matchingSnapshot = synchronized(reconnectSnapshotLock) {
+                val existing = reconnectSnapshot
+                if (existing != null && existing.agentId == agentId && existing.gridKey == targetGridKey) {
+                    pendingGroupRejoinIds = existing.groupSessionOrder.takeLast(MAX_ACTIVE_GROUP_SESSIONS)
+                    existing
+                } else {
+                    reconnectSnapshot = null
+                    pendingGroupRejoinIds = emptyList()
+                    null
+                }
+            }
+            if (matchingSnapshot != null) {
+                _groupChat.value = matchingSnapshot.groupChat
+                synchronized(unreadCursorLock) {
+                    groupChatReadCursorIds.clear()
+                    groupChatReadCursorIds.putAll(matchingSnapshot.groupChatReadCursorIds)
+                }
+                recomputeChatUnreadState()
+            }
             _typingPeers.value = emptySet()
             resetOutgoingTypingState()
             val rootFolderId = result.inventoryRootId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
@@ -2293,6 +2399,13 @@ class ViewerSession(
             enterSimulator(result.simIp, result.simPort, result.seedCapability, startCapabilities = false)
             loginTimestampSecBacking = (clock() / 1000L).coerceAtLeast(0L)
             _state.value = ConnectionState.CONNECTED
+            if (matchingSnapshot != null) {
+                synchronized(reconnectSnapshotLock) {
+                    if (reconnectSnapshot === matchingSnapshot) {
+                        reconnectSnapshot = null
+                    }
+                }
+            }
             syncSimulatorAlwaysRun()
             resetAgentPauseState(rescheduleIfBackgrounded = true)
             val rlvCh = Channel<RlvaEffect>(Channel.UNLIMITED)
@@ -2320,6 +2433,7 @@ class ViewerSession(
             jobs += scope.launch { watchdog() }
             requestNames(_friends.value.map { it.id })
             circuit?.send(Messages.moneyBalanceRequest(agentId, sessionId))
+            replayPresenceAnimationsIfNeeded()
             // Start capabilities after CONNECTED and session jobs are registered so an immediate
             // permanent seed error cannot tear down the session before connect() finishes.
             startCaps(result.seedCapability)
@@ -3310,6 +3424,7 @@ class ViewerSession(
         val initialCaps = if (reuseExistingCaps && _capabilities.value.isNotEmpty()) _capabilities.value else null
         if (seed.isBlank() && initialCaps == null) {
             requestOfflineMsgsUdpFallback()
+            replayPendingGroupSessions()
             return
         }
         val capGridKey = capabilitySeparator.activeGridKey()
@@ -3366,6 +3481,9 @@ class ViewerSession(
                             loginRaw = login?.raw,
                         ) ?: return@launch
                         publishActiveCapabilities(updatedProfile, seedResult.simulatorFeatures)
+                        if (goneRefreshes == 0) {
+                            replayPendingGroupSessions()
+                        }
                         if (caps.containsKey("ObjectMedia")) {
                             scene.markAllMediaDirty()
                             checkObjectMedia()
@@ -4459,7 +4577,7 @@ class ViewerSession(
                 agentUpdateCoordinator.clearCameraPose()
                 seedCurrentRegionMapBlock()
                 sendAgentUpdate()
-                if (!wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
+                if (_state.value == ConnectionState.CONNECTED && !wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
                     circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
                 }
                 completeTeleportSession(_region.value?.name)
@@ -4757,7 +4875,7 @@ class ViewerSession(
                     ),
                 )
                 scope.launch {
-                    teardown(preserveVoiceIntent = true)
+                    teardown(preserveVoiceIntent = true, preserveReconnectState = false)
                 }
             }
 
@@ -11714,26 +11832,34 @@ class ViewerSession(
 
     /**
      * Reorder a stacked wearable layer identified by [itemId] within its [WearableType] slot by [delta]
-     * (negative moves toward skin/base, positive moves toward outer/top).
+     * (negative moves toward skin/base, positive moves toward outer/top), returning a typed [OutfitActionResult].
      */
-    fun moveWearableLayer(itemId: UUID, delta: Int): Boolean {
-        if (delta == 0) return false
+    fun moveWearableLayerResult(itemId: UUID, delta: Int): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
-            return false
+            return OutfitActionResult.NotConnected
+        }
+        if (delta == 0) {
+            return OutfitActionResult.Failed("Layer order is unchanged.")
         }
         val current = _wornWearables.value
         val matched = current.entries.firstNotNullOfOrNull { (slot, layers) ->
             val idx = layers.indexOfFirst { it.itemId == itemId }
             if (idx >= 0) Triple(slot, layers, idx) else null
-        } ?: return false
+        } ?: return OutfitActionResult.NotWorn("Wearable layer is not currently worn.")
         val (slot, layers, index) = matched
-        if (!slot.allowsMultipleLayers || layers.size < 2) return false
+        if (!slot.allowsMultipleLayers || layers.size < 2) {
+            return OutfitActionResult.Failed("${slot.label} cannot be reordered without multiple worn layers.")
+        }
         val targetIndex = (index + delta).coerceIn(0, layers.lastIndex)
-        if (targetIndex == index) return false
+        if (targetIndex == index) {
+            val edge = if (delta > 0) "top" else "bottom"
+            return OutfitActionResult.Failed("Layer is already at the $edge of ${slot.label}.")
+        }
         if (!rlva.canModifyOutfit() || !rlva.canAddOutfit(slot.rlvaName) || !rlva.canRemoveOutfit(slot.rlvaName)) {
-            _notices.tryEmit(ViewerNotice.Error("Reordering ${slot.label} layers is restricted by RLVa"))
-            return false
+            val detail = "Reordering ${slot.label} layers is restricted by RLVa"
+            _notices.tryEmit(ViewerNotice.Error(detail))
+            return OutfitActionResult.BlockedByRlva(detail)
         }
         val reordered = layers.toMutableList()
         val moved = reordered.removeAt(index)
@@ -11743,8 +11869,14 @@ class ViewerSession(
         _wornWearables.value = updated
         transmitWornWearables(updated)
         appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {}
-        return true
+        return OutfitActionResult.Success(itemCount = 1, detail = "Updated layer order for ${slot.label}")
     }
+
+    /**
+     * Reorder a stacked wearable layer identified by [itemId] within its [WearableType] slot by [delta]
+     * (negative moves toward skin/base, positive moves toward outer/top).
+     */
+    fun moveWearableLayer(itemId: UUID, delta: Int): Boolean = moveWearableLayerResult(itemId, delta).isSuccess
 
     /**
      * Take off a wearable (`AgentWearablesUpdate` + `AgentIsNowWearing`) or detach an object/mesh
@@ -14995,6 +15127,17 @@ class ViewerSession(
             if (anims.isNotEmpty()) sendAnimations(anims)
             sendAgentUpdate()
         }
+    }
+
+    private fun replayPresenceAnimationsIfNeeded() {
+        if (_state.value != ConnectionState.CONNECTED) return
+        val animId = when (_presenceConfig.value.status) {
+            PresenceStatus.AWAY -> PresenceStatus.AWAY_ANIM_ID
+            PresenceStatus.BUSY -> PresenceStatus.BUSY_ANIM_ID
+            PresenceStatus.ONLINE -> return
+        }
+        sendAnimations(listOf(animId to true))
+        sendAgentUpdate()
     }
 
     /** Answer a ScriptQuestion runtime permission prompt (Grant or Deny) and log a nearby-chat audit entry. */
@@ -18770,6 +18913,19 @@ class ViewerSession(
         }
     }
 
+    private fun replayPendingGroupSessions() {
+        if (_state.value != ConnectionState.CONNECTED) return
+        val groupIds = synchronized(reconnectSnapshotLock) {
+            val pending = pendingGroupRejoinIds
+            pendingGroupRejoinIds = emptyList()
+            pending
+        }
+        for (groupId in groupIds.takeLast(MAX_ACTIVE_GROUP_SESSIONS)) {
+            if (_state.value != ConnectionState.CONNECTED) return
+            startGroupSession(groupId)
+        }
+    }
+
     /** Send a message to a group chat session (`IM_SESSION_SEND`, dialog = 17), starting the session lazily if needed. */
     fun sendGroupChat(groupId: UUID, text: String) {
         requireConnected()
@@ -21874,14 +22030,15 @@ class ViewerSession(
     }
 
     /** Immediately aborts an in-flight connection or logout without waiting on simulator replies. */
-    suspend fun cancelConnection() {
+    suspend fun cancelConnection(preserveReconnectState: Boolean = false) {
         if (_state.value == ConnectionState.DISCONNECTED) {
             voice.onDisconnected(preserveIntent = false)
+            if (!preserveReconnectState) clearReconnectSnapshot()
             return
         }
         logoutDone?.cancel()
         logoutDone = null
-        teardown(preserveVoiceIntent = false)
+        teardown(preserveVoiceIntent = false, preserveReconnectState = preserveReconnectState)
     }
 
     suspend fun logout() {
@@ -21892,6 +22049,7 @@ class ViewerSession(
             pendingOutgoingVoiceCall = null
             _activeVoiceChannelLabel.value = null
             _activeMultiagentCall.value = null
+            clearReconnectSnapshot()
             return
         }
         _state.value = ConnectionState.LOGGING_OUT
@@ -21901,11 +22059,47 @@ class ViewerSession(
         if (logoutDone === done && _state.value == ConnectionState.LOGGING_OUT) {
             logoutDone = null
             circuit?.flushAcksNow()
-            teardown(preserveVoiceIntent = false)
+            teardown(preserveVoiceIntent = false, preserveReconnectState = false)
         }
     }
 
-    private suspend fun teardown(preserveVoiceIntent: Boolean = false) {
+    private suspend fun teardown(
+        preserveVoiceIntent: Boolean = false,
+        preserveReconnectState: Boolean = preserveVoiceIntent,
+    ) {
+        val wasEstablished = _state.value == ConnectionState.CONNECTED || _state.value == ConnectionState.RECONNECTING
+        if (preserveReconnectState) {
+            if (wasEstablished && ::agentId.isInitialized) {
+                val orderedGroups = synchronized(groupSessionOrder) {
+                    groupSessionOrder.toList().takeLast(MAX_ACTIVE_GROUP_SESSIONS)
+                }
+                val liveGroupChat = LinkedHashMap<UUID, List<GroupChatEntry>>()
+                for ((gid, entries) in _groupChat.value) {
+                    val live = entries.filterNot { it.isHistorical }
+                    if (live.isNotEmpty()) {
+                        liveGroupChat[gid] = live
+                    }
+                }
+                val cursors = synchronized(unreadCursorLock) {
+                    HashMap(groupChatReadCursorIds)
+                }
+                val snapshot = ReconnectSessionSnapshot(
+                    agentId = agentId,
+                    gridKey = currentGridKey,
+                    groupSessionOrder = orderedGroups,
+                    groupChat = liveGroupChat,
+                    groupChatReadCursorIds = cursors,
+                    unreadGroupCounts = HashMap(_unreadGroupCounts.value),
+                    presenceStatus = _presenceConfig.value.status,
+                )
+                synchronized(reconnectSnapshotLock) {
+                    reconnectSnapshot = snapshot
+                    pendingGroupRejoinIds = emptyList()
+                }
+            }
+        } else {
+            clearReconnectSnapshot()
+        }
         resetAgentPauseState(rescheduleIfBackgrounded = false)
         while (circuitTimeoutSignal.tryReceive().isSuccess) { /* drain stale signals */ }
         loginTimestampSecBacking = null
@@ -21954,7 +22148,6 @@ class ViewerSession(
         pendingUdpFolderFetches.values.forEach { it.deferred.cancel() }
         pendingUdpFolderFetches.clear()
         _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
-        environmentBaseUrl = null
         settingsAssets.clear()
         rlvaSharedEffectsChannel?.close()
         rlvaSharedEffectsChannel = null
@@ -21966,16 +22159,14 @@ class ViewerSession(
         circuit?.close()
         circuit = null
         closeChildren()
+        resetSessionState()
         _nearby.value = emptyList()
         _agentPosition.value = null
         _payPrices.value = emptyMap()
         _paymentNotices.value = emptyList()
-        names.clear()
-        requestedNames.clear()
         resetObjectMetadataState()
         payPriceWaits.values.forEach { it.cancel() }
         payPriceWaits.clear()
-        _chat.update { list -> list.filterNot { it.isHistorical } }
         _groupChat.value = emptyMap()
         _activeGroupSessions.value = emptySet()
         _conferenceSessions.value = emptyMap()
