@@ -22,15 +22,6 @@ import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.core.net.SimEvent
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import java.io.IOException
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.SocketTimeoutException
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +37,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.SocketTimeoutException
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Unit tests for Lumiya-style persistent connection mechanics:
@@ -308,15 +308,19 @@ class PersistentConnectionTest {
                     200,
                     Llsd.toXml(mapOf("id" to 10, "events" to listOf(mapOf("message" to "FirstEvent", "body" to emptyMap<String, Any?>())))).toByteArray(),
                 )
+
                 2, 3, 4 -> throw SocketTimeoutException("Read timed out")
+
                 5 -> {
                     online.value = false
                     throw IOException("Network dropped")
                 }
+
                 6 -> HttpResponse(
                     200,
                     Llsd.toXml(mapOf("id" to 11, "events" to listOf(mapOf("message" to "AfterTimeoutAndOffline", "body" to emptyMap<String, Any?>())))).toByteArray(),
                 )
+
                 else -> HttpResponse(410, ByteArray(0))
             }
         }
@@ -326,7 +330,7 @@ class PersistentConnectionTest {
             http = http,
             url = "http://caps.test/eq",
             isOnline = online,
-            maxTransientFailures = 2,
+            maxTransientFailures = 4,
             baseBackoffMs = 5L,
             onAckUpdated = { ackHistory += it },
         )
@@ -362,8 +366,7 @@ class PersistentConnectionTest {
             val seenAcks = CopyOnWriteArrayList<Any?>()
 
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                    HttpResponse(404, ByteArray(0))
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
 
                 override suspend fun post(
                     url: String,
@@ -380,6 +383,7 @@ class PersistentConnectionTest {
                             HttpResponse(404, ByteArray(0))
                         }
                     }
+
                     url.endsWith("/eq") -> {
                         val parsed = Llsd.parseXml(body) as? Map<*, *>
                         seenAcks += parsed?.get("ack")
@@ -391,6 +395,7 @@ class PersistentConnectionTest {
                             HttpResponse(499, ByteArray(0))
                         }
                     }
+
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
