@@ -1,37 +1,77 @@
 package app.linkpoint.viewer
 
 import android.app.Service
+import android.content.Intent
 import android.content.pm.ServiceInfo
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpLocalServer
 import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.mcp.McpSessionBridge
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.serialization.json.JsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import javax.xml.parsers.DocumentBuilderFactory
 
 class McpBridgeServiceTimeoutAndLifecycleTest {
 
     private class FakeMcpBridgeService(
         private var currentTimeMs: Long = 1_000_000L,
+        workerDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        private val nextRequest: StartRequest = StartRequest(
+            action = null,
+            enabled = true,
+            accessScope = McpAccessScope.LOOPBACK,
+            port = 0,
+            rawPublicUrl = "",
+            hasPublicUrlExtra = false,
+            rawRelayUrl = "",
+            hasRelayUrlExtra = false,
+            bearerToken = "0123456789abcdef0123456789abcdef",
+            relayToken = "",
+        ),
+        private val wifiIpv4Provider: () -> String? = { "192.168.1.50" },
+        private val serverFactory: ((McpPolicyController, McpSessionBridge, String, String, String, Int, McpAccessScope, Set<String>, String?) -> McpLocalServer)? = null,
     ) : McpBridgeService() {
+        override val ioDispatcher: CoroutineDispatcher = workerDispatcher
+
+        val startForegroundTexts = mutableListOf<String>()
         var stopForegroundCount = 0
         var stopSelfCount = 0
         var stopSelfStartIds = mutableListOf<Int>()
         var lastMcpEnabledPref: Boolean? = null
         var lastNotificationText: String? = null
+        val wifiResolveThread = AtomicReference<String?>(null)
+        val serverStartThread = AtomicReference<String?>(null)
+        val runningLatch = CountDownLatch(1)
 
         fun advanceTimeMs(deltaMs: Long) {
             currentTimeMs += deltaMs
+        }
+
+        override fun readStartRequest(intent: Intent): StartRequest = nextRequest
+
+        override fun persistStartPrefs(request: StartRequest) {
+            lastMcpEnabledPref = true
+        }
+
+        override fun startForegroundNow(text: String) {
+            startForegroundTexts += text
         }
 
         override fun stopForegroundNotification() {
@@ -52,17 +92,60 @@ class McpBridgeServiceTimeoutAndLifecycleTest {
 
         override fun updateNotification(text: String) {
             lastNotificationText = text
+            runningLatch.countDown()
+        }
+
+        override fun resolveWifiIpv4Address(): String? {
+            wifiResolveThread.set(Thread.currentThread().name)
+            return wifiIpv4Provider()
+        }
+
+        override fun createAndStartServer(
+            policy: McpPolicyController,
+            bridge: McpSessionBridge,
+            bearerToken: String,
+            advertisedHost: String,
+            bindAddress: String,
+            port: Int,
+            accessScope: McpAccessScope,
+            allowedPublicHosts: Set<String>,
+            publicEndpointUrl: String?,
+        ): McpLocalServer {
+            serverStartThread.set(Thread.currentThread().name)
+            val factory = serverFactory
+            if (factory != null) {
+                return factory(
+                    policy,
+                    bridge,
+                    bearerToken,
+                    advertisedHost,
+                    bindAddress,
+                    port,
+                    accessScope,
+                    allowedPublicHosts,
+                    publicEndpointUrl,
+                )
+            }
+            return super.createAndStartServer(
+                policy = policy,
+                bridge = bridge,
+                bearerToken = bearerToken,
+                advertisedHost = advertisedHost,
+                bindAddress = bindAddress,
+                port = port,
+                accessScope = accessScope,
+                allowedPublicHosts = allowedPublicHosts,
+                publicEndpointUrl = publicEndpointUrl,
+            )
         }
 
         override fun nowMs(): Long = currentTimeMs
     }
 
     private val noOpBridge = object : McpSessionBridge {
-        override suspend fun executeTool(toolName: String, arguments: JsonObject): McpExecutionResult =
-            McpExecutionResult(text = "{}")
+        override suspend fun executeTool(toolName: String, arguments: JsonObject): McpExecutionResult = McpExecutionResult(text = "{}")
 
-        override suspend fun readResource(uri: String): McpExecutionResult =
-            McpExecutionResult(text = "{}")
+        override suspend fun readResource(uri: String): McpExecutionResult = McpExecutionResult(text = "{}")
 
         override fun onKillSwitchTriggered() = Unit
     }
@@ -184,6 +267,167 @@ class McpBridgeServiceTimeoutAndLifecycleTest {
         assertEquals(McpRuntimeStatus.Stopped, McpRuntime.status.value)
         assertEquals(1, service.stopForegroundCount)
         assertEquals(listOf(42), service.stopSelfStartIds)
+    }
+
+    @Test
+    fun `onStartCommand with disabled intent promotes to foreground before stopping`() {
+        val service = FakeMcpBridgeService(
+            nextRequest = McpBridgeService.StartRequest(
+                action = null,
+                enabled = false,
+                accessScope = McpAccessScope.LOOPBACK,
+                port = 0,
+                rawPublicUrl = "",
+                hasPublicUrlExtra = false,
+                rawRelayUrl = "",
+                hasRelayUrlExtra = false,
+                bearerToken = "0123456789abcdef0123456789abcdef",
+                relayToken = "",
+            ),
+        )
+
+        val result = service.onStartCommand(Intent(), 0, 44)
+
+        assertEquals(Service.START_NOT_STICKY, result)
+        assertEquals(
+            "Disabled intent launched via startForegroundService must promote to foreground before stopping",
+            1,
+            service.startForegroundTexts.size,
+        )
+        assertEquals(1, service.stopForegroundCount)
+        assertEquals(false, service.lastMcpEnabledPref)
+        assertEquals(McpRuntimeStatus.Stopped, McpRuntime.status.value)
+        assertEquals(listOf(44), service.stopSelfStartIds)
+    }
+
+    @Test
+    fun `onStartCommand with null policy or bridge promotes to foreground before stopping`() {
+        McpRuntime.policyController = null
+        McpRuntime.sessionBridge = null
+        val service = FakeMcpBridgeService()
+
+        val result = service.onStartCommand(Intent(), 0, 45)
+
+        assertEquals(Service.START_NOT_STICKY, result)
+        assertEquals(
+            "Early-exit with uninitialized policy/bridge must promote to foreground before stopping",
+            1,
+            service.startForegroundTexts.size,
+        )
+        assertEquals(1, service.stopForegroundCount)
+        assertEquals(false, service.lastMcpEnabledPref)
+        assertTrue(McpRuntime.status.value is McpRuntimeStatus.Failed)
+        assertEquals(listOf(45), service.stopSelfStartIds)
+    }
+
+    @Test
+    fun `onStartCommand offloads resolveWifiIpv4Address and McpLocalServer start off the calling thread`() {
+        val callerThread = Thread.currentThread().name
+        val executor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "mcp-bridge-test-io").apply { isDaemon = true }
+        }
+        val dispatcher = executor.asCoroutineDispatcher()
+        try {
+            McpRuntime.policyController = McpPolicyController()
+            McpRuntime.sessionBridge = noOpBridge
+            val service = FakeMcpBridgeService(
+                workerDispatcher = dispatcher,
+                nextRequest = McpBridgeService.StartRequest(
+                    action = null,
+                    enabled = true,
+                    accessScope = McpAccessScope.LAN,
+                    port = 0,
+                    rawPublicUrl = "",
+                    hasPublicUrlExtra = false,
+                    rawRelayUrl = "",
+                    hasRelayUrlExtra = false,
+                    bearerToken = "0123456789abcdef0123456789abcdef",
+                    relayToken = "",
+                ),
+                wifiIpv4Provider = { "192.168.1.99" },
+                serverFactory = { policy, bridge, token, _, _, _, _, _, _ ->
+                    McpLocalServer(
+                        policy = policy,
+                        bridge = bridge,
+                        bearerToken = token,
+                        advertisedHost = "127.0.0.1",
+                        bindAddress = "127.0.0.1",
+                        port = 0,
+                    ).start().also { activeServer = it }
+                },
+            )
+
+            val result = service.onStartCommand(Intent(), 0, 46)
+
+            assertEquals(Service.START_NOT_STICKY, result)
+            assertEquals(1, service.startForegroundTexts.size)
+            assertTrue("Expected MCP server to finish starting on IO worker", service.runningLatch.await(5, TimeUnit.SECONDS))
+            assertTrue(
+                "Expected resolveWifiIpv4Address on IO worker, got ${service.wifiResolveThread.get()}",
+                service.wifiResolveThread.get()?.startsWith("mcp-bridge-test-io") == true,
+            )
+            assertTrue(
+                "Expected McpLocalServer.start on IO worker, got ${service.serverStartThread.get()}",
+                service.serverStartThread.get()?.startsWith("mcp-bridge-test-io") == true,
+            )
+            assertNotEquals(callerThread, service.wifiResolveThread.get())
+            assertNotEquals(callerThread, service.serverStartThread.get())
+            assertTrue(McpRuntime.status.value is McpRuntimeStatus.Running)
+            assertNotNull(service.server)
+
+            service.onDestroy()
+            assertNull(service.server)
+        } finally {
+            dispatcher.close()
+            val _ = executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `onTimeout cancels in-flight MCP startup and closes late-returning server`() {
+        val enteredBind = CountDownLatch(1)
+        val allowFinish = CountDownLatch(1)
+        val executor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "mcp-bridge-cancel-io").apply { isDaemon = true }
+        }
+        val dispatcher = executor.asCoroutineDispatcher()
+        try {
+            McpRuntime.policyController = McpPolicyController()
+            McpRuntime.sessionBridge = noOpBridge
+            val service = FakeMcpBridgeService(
+                workerDispatcher = dispatcher,
+                serverFactory = { policy, bridge, token, _, _, _, _, _, _ ->
+                    enteredBind.countDown()
+                    val _ = allowFinish.await(5, TimeUnit.SECONDS)
+                    McpLocalServer(
+                        policy = policy,
+                        bridge = bridge,
+                        bearerToken = token,
+                        advertisedHost = "127.0.0.1",
+                        bindAddress = "127.0.0.1",
+                        port = 0,
+                    ).start()
+                },
+            )
+
+            val result = service.onStartCommand(Intent(), 0, 47)
+            assertEquals(Service.START_NOT_STICKY, result)
+            assertTrue(enteredBind.await(5, TimeUnit.SECONDS))
+
+            service.onTimeout(47, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            allowFinish.countDown()
+
+            val drained = CountDownLatch(1)
+            executor.execute { drained.countDown() }
+            assertTrue(drained.await(5, TimeUnit.SECONDS))
+
+            assertNull("Late-returning MCP server must not be installed after timeout", service.server)
+            assertEquals(McpRuntimeStatus.Stopped, McpRuntime.status.value)
+        } finally {
+            allowFinish.countDown()
+            dispatcher.close()
+            val _ = executor.shutdownNow()
+        }
     }
 
     @Test

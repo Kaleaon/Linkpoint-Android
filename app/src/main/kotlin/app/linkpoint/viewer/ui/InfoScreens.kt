@@ -533,13 +533,9 @@ fun InventoryScreen(host: ViewerHost) {
     }
 
     // Eagerly load Inbox (typeDefault == 50) or Current Outfit (typeDefault == 46) when those tabs are opened or invalidated.
-    val tabTargetFolderId = when (filterState.tab) {
-        InventoryTab.INBOX -> inv.receivedItemsFolderId()
-        InventoryTab.WORN -> inv.currentOutfitFolderId()
-        else -> null
-    }
-    LaunchedEffect(filterState.tab, inv.folders, tabTargetFolderId != null && tabTargetFolderId in inv.loaded) {
-        val targetFolderId = tabTargetFolderId ?: return@LaunchedEffect
+    val eagerTabTargetFolderId = InventoryActionLogic.eagerLoadTargetFolderId(inv, filterState.tab)
+    LaunchedEffect(filterState.tab, eagerTabTargetFolderId, eagerTabTargetFolderId != null && eagerTabTargetFolderId in inv.loaded) {
+        val targetFolderId = eagerTabTargetFolderId ?: return@LaunchedEffect
         if (targetFolderId in inv.loaded) return@LaunchedEffect
         loading = true
         error = null

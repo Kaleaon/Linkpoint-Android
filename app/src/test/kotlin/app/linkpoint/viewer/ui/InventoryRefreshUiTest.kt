@@ -53,7 +53,9 @@ class InventoryRefreshUiTest {
         )
         assertTrue(
             "Inbox/Worn tab LaunchedEffect must key on inv.loaded membership",
-            infoSrc.contains("LaunchedEffect(filterState.tab, inv.folders, tabTargetFolderId != null && tabTargetFolderId in inv.loaded)"),
+            infoSrc.contains(
+                "LaunchedEffect(filterState.tab, eagerTabTargetFolderId, eagerTabTargetFolderId != null && eagerTabTargetFolderId in inv.loaded)",
+            ),
         )
     }
 
@@ -99,6 +101,63 @@ class InventoryRefreshUiTest {
         val afterVisible = InventoryActionLogic.resolveVisibleEntries(afterRefresh, objectsId, "")
         assertEquals(2, afterVisible.items.size)
         assertEquals(listOf("Existing Box", "Remote Scripted Gift"), afterVisible.items.map { it.name })
+    }
+
+    @Test
+    fun unrelatedSubfolderUpdatesDoNotRestartInboxOrWornTabEagerLoad() {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val inboxId = UUID.fromString("00000000-0000-4000-8000-000000000050")
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val crawledSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000099")
+
+        val beforeCrawl = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                inboxId to InventoryFolder(inboxId, rootId, "Received Items", 50, 1),
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+            ),
+            items = emptyMap(),
+            loaded = setOf(rootId),
+        )
+        val afterCrawlAddsSubfolder = beforeCrawl.copy(
+            folders = beforeCrawl.folders + (
+                crawledSubfolderId to InventoryFolder(crawledSubfolderId, rootId, "Discovered Subfolder", -1, 1)
+                ),
+        )
+
+        assertEquals(
+            inboxId,
+            InventoryActionLogic.eagerLoadTargetFolderId(beforeCrawl, InventoryTab.INBOX),
+        )
+        assertEquals(
+            InventoryActionLogic.eagerLoadTargetFolderId(beforeCrawl, InventoryTab.INBOX),
+            InventoryActionLogic.eagerLoadTargetFolderId(afterCrawlAddsSubfolder, InventoryTab.INBOX),
+        )
+        assertEquals(
+            cofId,
+            InventoryActionLogic.eagerLoadTargetFolderId(beforeCrawl, InventoryTab.WORN),
+        )
+        assertEquals(
+            InventoryActionLogic.eagerLoadTargetFolderId(beforeCrawl, InventoryTab.WORN),
+            InventoryActionLogic.eagerLoadTargetFolderId(afterCrawlAddsSubfolder, InventoryTab.WORN),
+        )
+        assertEquals(
+            null,
+            InventoryActionLogic.eagerLoadTargetFolderId(beforeCrawl, InventoryTab.ALL),
+        )
+
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+        assertTrue(
+            "Eager tab load must key on filterState.tab, resolved eagerTabTargetFolderId, and inv.loaded membership",
+            infoSrc.contains(
+                "LaunchedEffect(filterState.tab, eagerTabTargetFolderId, eagerTabTargetFolderId != null && eagerTabTargetFolderId in inv.loaded)",
+            ),
+        )
+        assertTrue(
+            "Eager tab load must not key directly on inv.folders",
+            !infoSrc.contains("LaunchedEffect(filterState.tab, inv.folders"),
+        )
     }
 
     @Test
