@@ -54,6 +54,16 @@ enum class ThermalHeadroomTier {
 }
 
 /**
+ * Graded thermal pressure level consumed by [app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor]
+ * to step down GPU workloads proactively before OS throttling starts.
+ */
+enum class ThermalPressure {
+    NONE,
+    ELEVATED,
+    THROTTLING,
+}
+
+/**
  * Snapshot of current device power and thermal conditions used by [AdaptiveVSyncController].
  */
 data class DevicePowerState(
@@ -79,6 +89,14 @@ data class DevicePowerState(
                 headroom >= THERMAL_HEADROOM_WARN_THRESHOLD -> ThermalHeadroomTier.PRE_THROTTLE
                 else -> ThermalHeadroomTier.NORMAL
             }
+        }
+
+    /** Graded thermal pressure level derived from thermal headroom and OS thermal status. */
+    val thermalPressure: ThermalPressure
+        get() = when (thermalTier) {
+            ThermalHeadroomTier.NORMAL -> ThermalPressure.NONE
+            ThermalHeadroomTier.PRE_THROTTLE -> ThermalPressure.ELEVATED
+            ThermalHeadroomTier.THROTTLED -> ThermalPressure.THROTTLING
         }
 
     /** True when headroom `>= 0.90f` or `THERMAL_STATUS_MODERATE`+ engages full thermal protection. */

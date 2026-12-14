@@ -1567,6 +1567,52 @@ class InventoryActionLogicTest {
     }
 
     @Test
+    fun globalSearchReturnsAtLinkItemsMatchingOnlyResolvedTargetNameOrDescription() {
+        val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000047")
+        val landmarkLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000101"),
+            parentId = outfitFolderId,
+            name = "Favorite Shortcut",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 3,
+            description = "",
+            assetId = landmarkItem.id,
+        )
+        val base = sampleState()
+        val state = base.copy(
+            folders = base.folders + (outfitFolderId to InventoryFolder(outfitFolderId, rootId, "Favorites", 47, 1)),
+            items = base.items + (outfitFolderId to listOf(landmarkLink)),
+            loaded = base.loaded + outfitFolderId,
+        )
+
+        // Query matches only resolved target name ("clubhub")
+        val byTargetName = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "clubhub",
+            filter = InventoryFilterState(tab = InventoryTab.ALL, assetFilter = InventoryAssetFilter.LANDMARKS),
+        )
+        assertTrue(byTargetName.isGlobalSearch)
+        assertTrue(
+            "Global search must include AT_LINK whose resolved target name matches query",
+            landmarkLink.id in byTargetName.items.map { it.id },
+        )
+
+        // Query matches only resolved target description ("Live music venue")
+        val byTargetDesc = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "Live music",
+            filter = InventoryFilterState(tab = InventoryTab.ALL),
+        )
+        assertTrue(byTargetDesc.isGlobalSearch)
+        assertTrue(
+            "Global search must include AT_LINK whose resolved target description matches query",
+            landmarkLink.id in byTargetDesc.items.map { it.id },
+        )
+    }
+
+    @Test
     fun capabilitiesForEnforcesCopyPermissionAndItemUseTrashGuardrail() {
         val state = sampleState()
 
@@ -1956,5 +2002,28 @@ class InventoryActionLogicTest {
             "InventoryActionBottomSheet must invoke onWearFolderOutfit for Add",
             sheetFolderLinkBlock.contains("onWearFolderOutfit(linkedFolder, false)"),
         )
+    }
+
+    @Test
+    fun inventoryScreenUsesSharedDestinationFolderPickerDialogWithConsistentTestTags() {
+        val candidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
+        )
+        val infoSrc = candidates.firstOrNull { it.exists() }?.readText()
+            ?: error("Could not locate InfoScreens.kt")
+        assertTrue(
+            "Must define shared InventoryDestinationFolderPickerDialog helper",
+            infoSrc.contains("private fun InventoryDestinationFolderPickerDialog("),
+        )
+        assertTrue(
+            "Must call shared InventoryDestinationFolderPickerDialog",
+            infoSrc.contains("InventoryDestinationFolderPickerDialog("),
+        )
+        assertTrue("Must expose move folder filter testTag", infoSrc.contains("inventory_move_folder_filter"))
+        assertTrue("Must expose copy folder filter testTag", infoSrc.contains("inventory_copy_folder_filter"))
+        assertTrue("Must expose link folder filter testTag", infoSrc.contains("inventory_link_folder_filter"))
+        assertTrue("Must expose bulk move folder filter testTag", infoSrc.contains("inventory_bulk_move_filter"))
+        assertTrue("Must expose bulk move dialog testTag", infoSrc.contains("inventory_bulk_move_dialog"))
     }
 }

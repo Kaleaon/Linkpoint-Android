@@ -699,6 +699,7 @@ data class InventoryState(
      * [items]. Returns the original [item] if it is not a link or its target is not loaded yet.
      */
     fun resolveItem(item: InventoryItem): InventoryItem {
+        if (item.assetType != 24) return item
         var cur = item
         val visited = HashSet<UUID>()
         while (cur.assetType == 24 && visited.add(cur.id)) {
@@ -1066,9 +1067,10 @@ data class InventoryState(
     }
 
     /**
-     * Searches across all loaded items in all loaded folders matching [query] by name or description.
-     * Excludes items inside Trash unless [includeTrash] is true, and optionally filters by [assetTypes]
-     * using [effectiveAssetType] so `AT_LINK` items match their target type.
+     * Searches across all loaded items in all loaded folders matching [query] by raw or resolved
+     * `AT_LINK` target name or description. Excludes items inside Trash unless [includeTrash] is
+     * true, and optionally filters by [assetTypes] using [effectiveAssetType] so `AT_LINK` items
+     * match their target type.
      */
     fun searchItems(
         query: String,
@@ -1085,9 +1087,13 @@ data class InventoryState(
             for (item in folderItems) {
                 if (trashId != null && isInSubtree(item.parentId, trashId)) continue
                 if (!assetTypes.isNullOrEmpty() && effectiveAssetType(item) !in assetTypes) continue
-                if ((item.name.contains(q, ignoreCase = true) || item.description.contains(q, ignoreCase = true)) &&
-                    seen.add(item.id)
-                ) {
+                val resolved = resolveItem(item)
+                val matchesQuery =
+                    item.name.contains(q, ignoreCase = true) ||
+                        item.description.contains(q, ignoreCase = true) ||
+                        resolved.name.contains(q, ignoreCase = true) ||
+                        resolved.description.contains(q, ignoreCase = true)
+                if (matchesQuery && seen.add(item.id)) {
                     matches.add(item)
                 }
             }
@@ -1928,6 +1934,28 @@ data class ScriptPermissionPrompt(
 
         /** Caution bitmask: financial debit (`0x0002`) and elevated transfer (`0x80000`). */
         const val CAUTION_PERMISSIONS = PERM_DEBIT or PERM_PRIVILEGED_DEBIT
+
+        /** Combined bitmask of all revocable LSL runtime permissions for `RevokePermissions`. */
+        const val ALL_REVOCABLE_PERMISSIONS =
+            PERM_DEBIT or
+                PERM_TAKE_CONTROLS or
+                PERM_REMAP_CONTROLS or
+                PERM_TRIGGER_ANIMATION or
+                PERM_ATTACH or
+                PERM_RELEASE_OWNERSHIP or
+                PERM_CHANGE_LINKS or
+                PERM_CHANGE_JOINTS or
+                PERM_CHANGE_PERMISSIONS or
+                PERM_TRACK_CAMERA or
+                PERM_CONTROL_CAMERA or
+                PERM_TELEPORT or
+                PERM_EXPERIENCE or
+                PERM_SILENT_ESTATE_MANAGEMENT or
+                PERM_OVERRIDE_ANIMATIONS or
+                PERM_RETURN_OBJECTS or
+                PERM_FORCE_SIT_AVATAR or
+                PERM_CHANGE_ENV or
+                PERM_PRIVILEGED_DEBIT
     }
 }
 
