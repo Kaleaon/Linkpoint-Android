@@ -52,10 +52,12 @@ class SlurlManifestAndFlowTest {
                             "action" -> if (attrs.getNamedItem("android:name")?.nodeValue == "android.intent.action.VIEW") {
                                 hasView = true
                             }
+
                             "category" -> when (attrs.getNamedItem("android:name")?.nodeValue) {
                                 "android.intent.category.DEFAULT" -> hasDefault = true
                                 "android.intent.category.BROWSABLE" -> hasBrowsable = true
                             }
+
                             "data" -> {
                                 attrs.getNamedItem("android:scheme")?.nodeValue?.let { filterSchemes += it }
                                 attrs.getNamedItem("android:host")?.nodeValue?.let { filterHosts += it }
@@ -93,7 +95,11 @@ class SlurlManifestAndFlowTest {
         assertTrue(mapScreen.contains("dest.z.toFloat()"))
 
         val loginScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
-        assertTrue(loginScreen.contains("Custom region or SLurl"))
+        val stringsShell = resolveAppFile("src/main/res/values/strings_shell.xml").readText()
+        assertTrue(
+            loginScreen.contains("R.string.shell_login_start_custom_label") &&
+                stringsShell.contains("name=\"shell_login_start_custom_label\">Custom region or SLurl</string>"),
+        )
         assertTrue(loginScreen.contains("login_custom_start_input"))
         assertTrue(loginScreen.contains("pendingLoginDestination"))
 
