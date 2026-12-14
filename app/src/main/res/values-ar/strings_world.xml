@@ -673,6 +673,15 @@
     <string name="world_tool_dock_detent_peek">رأس المعاينة</string>
     <string name="world_tool_dock_detent_compact">ارتفاع مضغوط</string>
     <string name="world_tool_dock_detent_expanded">ارتفاع موسّع</string>
+    <string name="teleport_failed_with_reason">فشل الانتقال الفوري: %1$s</string>
+    <string name="teleport_error_no_host">تعذر العثور على وجهة الانتقال الفوري. قد تكون المنطقة غير متصلة أو لم تعد موجودة.</string>
+    <string name="teleport_error_landmark_not_found">تعذر العثور على وجهة المعلم.</string>
+    <string name="teleport_error_region_full">المنطقة الوجهة ممتلئة.</string>
+    <string name="teleport_error_access_denied">الوصول إلى وجهة الانتقال الفوري مقيد.</string>
+    <string name="teleport_error_maturity_restricted">لا تسمح إعدادات تصنيف العمر لحسابك بالوصول إلى هذه الوجهة.</string>
+    <string name="teleport_error_payment_info_required">تتطلب الوجهة وجود معلومات دفع مسجلة في الحساب.</string>
+    <string name="teleport_error_in_progress">هناك انتقال فوري آخر قيد التنفيذ بالفعل.</string>
+    <string name="teleport_error_cancelled">تم إلغاء الانتقال الفوري.</string>
     <string name="world_planet_leave">مغادرة</string>
     <string name="world_planet_leave_confirm_title">مغادرة العالم؟</string>
     <string name="world_planet_leave_confirm_message">هل تريد مغادرة %1$s والعودة إلى شاشة تسجيل الدخول؟</string>

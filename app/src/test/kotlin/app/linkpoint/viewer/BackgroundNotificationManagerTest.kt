@@ -1011,7 +1011,7 @@ class BackgroundNotificationManagerTest {
     }
 
     @Test
-    fun `rotateVersionedChannel deletes prior channel ID and registers incremented versioned channel with new tone`() {
+    fun `rotateVersionedChannel creates incremented versioned channel before deleting prior channel ID`() {
         val events = mutableListOf<String>()
         val createdId = rotateVersionedChannel(
             channel = BackgroundNotificationChannel.PRIVATE_IM,
@@ -1024,13 +1024,13 @@ class BackgroundNotificationManagerTest {
         assertEquals("private_im_v2", createdId)
         assertEquals(
             listOf(
-                "delete:private_im_v1",
                 "create:private_im_v2:content://media/internal/audio/media/99",
+                "delete:private_im_v1",
             ),
             events,
         )
 
-        // OEM delete failure must not block registering the new versioned channel
+        // OEM delete failure must not fail rotation after creating the new versioned channel
         val oemEvents = mutableListOf<String>()
         val createdAfterFailure = rotateVersionedChannel(
             channel = BackgroundNotificationChannel.INVENTORY_OFFERS,
@@ -1046,10 +1046,32 @@ class BackgroundNotificationManagerTest {
         assertEquals("inventory_offers_v3", createdAfterFailure)
         assertEquals(
             listOf(
-                "delete:inventory_offers_v2",
                 "create:inventory_offers_v3:default",
+                "delete:inventory_offers_v2",
             ),
             oemEvents,
+        )
+    }
+
+    @Test
+    fun `normalizeNotificationToneUri treats blank and system default URI as null while preserving custom URIs`() {
+        val defaultUri = "content://settings/system/notification_sound"
+        assertNull(normalizeNotificationToneUri(null, systemDefaultUri = defaultUri))
+        assertNull(normalizeNotificationToneUri("", systemDefaultUri = defaultUri))
+        assertNull(normalizeNotificationToneUri("   \t\n ", systemDefaultUri = defaultUri))
+        assertNull(normalizeNotificationToneUri(defaultUri, systemDefaultUri = defaultUri))
+        assertNull(normalizeNotificationToneUri("  $defaultUri  ", systemDefaultUri = defaultUri))
+        assertEquals(
+            "content://media/internal/audio/media/42",
+            normalizeNotificationToneUri("  content://media/internal/audio/media/42  ", systemDefaultUri = defaultUri),
+        )
+        assertEquals(
+            app.linkpoint.viewer.data.Prefs.NOTIFICATION_TONE_SILENT,
+            normalizeNotificationToneUri("silent", systemDefaultUri = defaultUri),
+        )
+        assertEquals(
+            app.linkpoint.viewer.data.Prefs.NOTIFICATION_TONE_SILENT,
+            normalizeNotificationToneUri("  SILENT  ", systemDefaultUri = defaultUri),
         )
     }
 
@@ -1689,8 +1711,8 @@ class BackgroundNotificationManagerTest {
         assertEquals("local_chat_v2", createdId)
         assertEquals(
             listOf(
-                "delete:local_chat_v1",
                 "create:local_chat_v2:silent",
+                "delete:local_chat_v1",
             ),
             events,
         )
