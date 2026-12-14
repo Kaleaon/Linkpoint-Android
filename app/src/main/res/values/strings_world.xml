@@ -708,4 +708,7 @@
     <string name="teleport_maturity_raise_and_retry">Raise rating &amp; retry</string>
     <string name="teleport_maturity_raising">Updating rating…</string>
     <string name="teleport_maturity_settings">Maturity settings</string>
+    <string name="offline_grid_cached_grids_title">Cached Grids</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · Active</string>
+    <string name="offline_grid_cached_grids_cleared_notice">Cleared cache for %1$s.</string>
 </resources>

@@ -3442,13 +3442,17 @@ class ViewerHost(
     /** Clear all cache buckets for the currently active grid only, leaving other grids intact. */
     fun clearAllCaches() {
         scope.launch(Dispatchers.IO) {
-            withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
-            backgroundCache.resetPendingWrites()
-            clearInMemoryAssetCaches(clearStagedSoundFiles = true)
-            caches.clearAll()
-            cacheOverview.value = caches.overview()
-            withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
+            clearActiveGridCachesOnIo()
         }
+    }
+
+    private suspend fun clearActiveGridCachesOnIo() {
+        withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+        backgroundCache.resetPendingWrites()
+        clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+        caches.clearAll()
+        cacheOverview.value = caches.overview()
+        withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
     }
 
     /** Clear cached data across ALL grids (active + inactive grids + any legacy un-namespaced caches). */
@@ -3462,6 +3466,31 @@ class ViewerHost(
             withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
         }
     }
+
+    /**
+     * Clear cached data for a single grid identified by [gridKey].
+     * Checks [AssetCacheManager.activeGridKey] inside [Dispatchers.IO] so UI callers never block
+     * on `AssetCacheManager.lock` while another deletion is running: clears the active grid via
+     * [clearActiveGridCachesOnIo] when [gridKey] matches the active grid, or deletes only the
+     * inactive grid directory without disturbing active caches or media otherwise.
+     */
+    fun clearGridCache(gridKey: String) {
+        val targetKey = GridCacheKey.sanitize(gridKey)
+        scope.launch(Dispatchers.IO) {
+            if (targetKey == caches.activeGridKey()) {
+                clearActiveGridCachesOnIo()
+                return@launch
+            }
+            caches.clearGrid(targetKey)
+            cacheOverview.value = caches.overview()
+        }
+    }
+
+    /**
+     * Resolve a human-readable display label for a per-grid cache directory key, matching built-in
+     * presets and saved [customGrids] before falling back to [gridKey].
+     */
+    fun resolveGridDisplayLabel(gridKey: String): String = resolveGridCacheDisplayLabel(gridKey, customGrids.value)
 
     fun setCacheAutoPurgeEnabled(enabled: Boolean) {
         prefs.cacheAutoPurgeEnabled = enabled
@@ -7331,4 +7360,19 @@ internal suspend fun runAoStandCycleLoop(
         if (pausedDuringWait) continue
         onTick()
     }
+}
+
+/**
+ * Resolves a human-readable display label for a per-grid cache directory key by matching built-in
+ * grid presets (`AGNI`, `ADITI`, `OSGRID`, `KITELY`, `LOCAL`, etc.) and saved [customGrids] via
+ * [GridCacheKey.fromGrid], falling back to the raw [gridKey] for orphaned or unknown directories.
+ */
+internal fun resolveGridCacheDisplayLabel(
+    gridKey: String,
+    customGrids: Iterable<Grid>,
+): String {
+    val normalized = GridCacheKey.sanitize(gridKey)
+    Grid.ALL.firstOrNull { GridCacheKey.fromGrid(it) == normalized }?.let { return it.label }
+    customGrids.firstOrNull { GridCacheKey.fromGrid(it) == normalized }?.let { return it.label }
+    return gridKey
 }
