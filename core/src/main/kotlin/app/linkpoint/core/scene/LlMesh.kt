@@ -47,14 +47,19 @@ object LlMesh {
             val size = (entry["size"] as? Number)?.toInt() ?: continue
             if (size <= 0) continue
             val from = header.end + offset
-            if (offset < 0 || from + size > asset.size) { failure = failure ?: IllegalArgumentException("Mesh block is outside the asset"); continue }
+            if (offset < 0 || from + size > asset.size) {
+                failure = failure ?: IllegalArgumentException("Mesh block is outside the asset")
+                continue
+            }
             try {
                 val block = LlsdBinary.parse(inflate(asset, from, size))
                 val skin = decodeSkin(asset, header.end, map["skin"].asLlsdMap())
                 val faces = faces(block.value.asLlsdList() ?: throw IllegalArgumentException("Mesh block is not an array"), skin?.jointNames?.size ?: 0)
                 val declared = map["skin"].asLlsdMap()?.let { (it["size"] as? Number)?.toInt() ?: 0 }?.let { it > 0 } ?: false
                 return Decoded(lod, faces, declared, skin)
-            } catch (e: Exception) { failure = failure ?: e }
+            } catch (e: Exception) {
+                failure = failure ?: e
+            }
         }
         failure?.let { throw it }
         throw IllegalArgumentException("Mesh has no geometry")
@@ -77,7 +82,9 @@ object LlMesh {
             val altList = m["alt_inverse_bind_matrix"].asLlsdList()?.mapNotNull { matrix(it) }
             val alt = altList?.takeIf { it.size == names.size }
             MeshSkin(names, matrix(m["bind_shape_matrix"]) ?: IDENTITY, inverse, alt, (m["pelvis_offset"] as? Number)?.toFloat())
-        } catch (_: Exception) { null }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private val IDENTITY = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
@@ -99,9 +106,14 @@ object LlMesh {
                 val j = raw[p++].toInt() and 0xFF
                 if (j == 0xFF) break
                 if (p + 2 > raw.size) return null
-                val weight = u16(raw, p) / 65535f; p += 2
+                val weight = u16(raw, p) / 65535f
+                p += 2
                 read++
-                if (j < jointCount) { joints[v * 4 + kept] = j; w[v * 4 + kept] = weight; kept++ }
+                if (j < jointCount) {
+                    joints[v * 4 + kept] = j
+                    w[v * 4 + kept] = weight
+                    kept++
+                }
             }
             var sum = 0f
             for (i in 0 until 4) sum += w[v * 4 + i]
@@ -123,7 +135,9 @@ object LlMesh {
                 require(out.size() <= MAX_INFLATED) { "Mesh block is too large" }
             }
             return out.toByteArray()
-        } finally { inf.end() }
+        } finally {
+            inf.end()
+        }
     }
 
     private fun floats(v: Any?): FloatArray? = (v.asLlsdList()?.mapNotNull { (it as? Number)?.toFloat() })?.toFloatArray()?.takeIf { it.size >= 3 }
