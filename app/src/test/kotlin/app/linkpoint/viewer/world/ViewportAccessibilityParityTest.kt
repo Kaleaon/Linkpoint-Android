@@ -74,6 +74,17 @@ class ViewportAccessibilityParityTest {
             "GlesSceneDiagnostics.projectVirtualWorldNodes must accept stereo sub-viewport bounds",
             glesDiag.contains("viewportOffsetX: Int = 0") && glesDiag.contains("viewportWidth: Int = width"),
         )
+        val filamentA11y = filament.substringAfter("private fun buildVirtualAccessibilityNodes(").substringBefore("private fun handleVirtualNodeClick(")
+        assertTrue(
+            "WorldRenderer.buildVirtualAccessibilityNodes must delegate to SharedSceneDiagnostics.buildVirtualAccessibilityNodes while retaining HUD merging",
+            filamentA11y.contains("SharedSceneDiagnostics.buildVirtualAccessibilityNodes(") &&
+                filamentA11y.contains("combined.addAll(hudNodes)") &&
+                filamentA11y.contains("combined.addAll(sceneNodes)"),
+        )
+        assertTrue(
+            "GlesSceneDiagnostics.projectVirtualWorldNodes must delegate to SharedSceneDiagnostics.buildVirtualAccessibilityNodes",
+            glesDiag.substringAfter("fun projectVirtualWorldNodes(").contains("SharedSceneDiagnostics.buildVirtualAccessibilityNodes("),
+        )
         assertTrue(
             "WorldSurfaceView must expose focusedVirtualNode and thread-safe invalidateVirtualNodes",
             surface.contains("fun focusedVirtualNode(): VirtualWorldNode?") && surface.contains("Looper.getMainLooper()"),
@@ -142,13 +153,22 @@ class ViewportAccessibilityParityTest {
                 screen.contains("renderer.stereoHeadTrackingPaused = stereoHeadTrackingPaused") &&
                 screen.contains("!stereoHeadTrackingPaused"),
         )
+        val sharedPicker = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedViewportPickCoordinator.kt")
         assertTrue(
-            "WorldRenderer must map taps through CameraRig.resolveEyeViewport and respect stereoHeadTrackingPaused",
-            filament.contains("cameraRig.resolveEyeViewport(") && filament.contains("headTrackingPaused = stereoHeadTrackingPaused"),
+            "SharedViewportPickCoordinator must map taps through CameraRig.resolveEyeViewport and respect isStereoHeadTrackingPaused",
+            sharedPicker.contains("cameraRig.resolveEyeViewport(") && sharedPicker.contains("headTrackingPaused = isStereoHeadTrackingPaused()"),
         )
         assertTrue(
-            "GlesWorldRenderer must map taps through CameraRig.resolveEyeViewport and respect stereoHeadTrackingPaused",
-            gles.contains("cameraRig.resolveEyeViewport(") && gles.contains("headTrackingPaused = stereoHeadTrackingPaused"),
+            "WorldRenderer must delegate taps to SharedViewportPickCoordinator and respect stereoHeadTrackingPaused",
+            filament.contains("viewportPicker.dispatchViewportTap(") &&
+                filament.contains("isStereoHeadTrackingPaused = { stereoHeadTrackingPaused }") &&
+                filament.contains("headTrackingPaused = stereoHeadTrackingPaused"),
+        )
+        assertTrue(
+            "GlesWorldRenderer must delegate taps to SharedViewportPickCoordinator and respect stereoHeadTrackingPaused",
+            gles.contains("viewportPicker.dispatchViewportTap(") &&
+                gles.contains("isStereoHeadTrackingPaused = { stereoHeadTrackingPaused }") &&
+                gles.contains("headTrackingPaused = stereoHeadTrackingPaused"),
         )
     }
 }

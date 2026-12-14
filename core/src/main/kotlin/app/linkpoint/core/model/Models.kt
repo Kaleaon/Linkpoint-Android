@@ -1261,7 +1261,93 @@ data class ParcelInfo(
     val ownerIsGroup: Boolean = false,
     /** Whether this parcel is deeded to a group (`ParcelProperties.IsGroupOwned` / `OwnerIsGroup`). */
     val isGroupOwned: Boolean = ownerIsGroup,
+    /** Parcel landing point coordinates in region-local space (`ParcelProperties.UserLocation`). */
+    val userLocation: Vec3 = Vec3.ZERO,
+    /** Parcel landing point look direction (`ParcelProperties.UserLookAt`). */
+    val userLookAt: Vec3 = Vec3(1f, 0f, 0f),
+    /** Auto-return timer in minutes for non-group objects (`ParcelProperties.OtherCleanTime`; 0 = disabled). */
+    val otherCleanTime: Int = 0,
 )
+
+/** Per-owner prim count entry returned by `ParcelObjectOwnersReply` (Low 57). */
+data class ParcelObjectOwner(
+    val ownerId: UUID,
+    val isGroupOwned: Boolean,
+    val count: Int,
+    val onlineStatus: Boolean = false,
+    val timestamp: Long = 0L,
+    val name: String = "",
+)
+
+/** Official Second Life parcel teleport routing modes (`LLParcel::ELandingType`). */
+enum class ParcelLandingType(
+    val code: Int,
+) {
+    NONE(0),
+    LANDING_POINT(1),
+    DIRECT(2),
+    ;
+
+    companion object {
+        fun fromCode(code: Int): ParcelLandingType = entries.firstOrNull { it.code == code } ?: NONE
+    }
+}
+
+/**
+ * Scoped field bitmask for `ParcelPropertiesUpdate.ParcelData.Flags` so each admin section
+ * updates only its own fields without clobbering unrelated simulator parcel state.
+ */
+object ParcelUpdateFlags {
+    const val PARCEL_FLAGS = 0x00000001L
+    const val SALE_PRICE = 0x00000002L
+    const val NAME = 0x00000004L
+    const val DESC = 0x00000008L
+    const val MUSIC_URL = 0x00000010L
+    const val MEDIA_URL = 0x00000020L
+    const val MEDIA_ID = 0x00000040L
+    const val MEDIA_AUTO_SCALE = 0x00000080L
+    const val GROUP_ID = 0x00000100L
+    const val PASS_PRICE = 0x00000200L
+    const val PASS_HOURS = 0x00000400L
+    const val CATEGORY = 0x00000800L
+    const val AUTH_BUYER_ID = 0x00001000L
+    const val SNAPSHOT_ID = 0x00002000L
+    const val USER_LOCATION = 0x00004000L
+    const val USER_LOOK_AT = 0x00008000L
+    const val LANDING_TYPE = 0x00010000L
+
+    /** General tab fields: name, description, music stream URL, and media URL. */
+    const val GENERAL: Long = NAME or DESC or MUSIC_URL or MEDIA_URL
+
+    /** Options tab permission flags only. */
+    const val OPTIONS_FLAGS: Long = PARCEL_FLAGS
+
+    /** Landing point coordinates, look direction, and teleport routing mode. */
+    const val LANDING: Long = USER_LOCATION or USER_LOOK_AT or LANDING_TYPE
+
+    /** Combined Options tab flags and landing routing settings. */
+    const val OPTIONS: Long = OPTIONS_FLAGS or LANDING
+
+    /** All 17 defined `ParcelPropertiesUpdate` fields. */
+    const val ALL: Long =
+        PARCEL_FLAGS or
+            SALE_PRICE or
+            NAME or
+            DESC or
+            MUSIC_URL or
+            MEDIA_URL or
+            MEDIA_ID or
+            MEDIA_AUTO_SCALE or
+            GROUP_ID or
+            PASS_PRICE or
+            PASS_HOURS or
+            CATEGORY or
+            AUTH_BUYER_ID or
+            SNAPSHOT_ID or
+            USER_LOCATION or
+            USER_LOOK_AT or
+            LANDING_TYPE
+}
 
 /** Official Second Life ParcelFlags bits (llparcel.h). */
 object ParcelFlags {
@@ -1840,11 +1926,17 @@ data class ScriptControlState(
     /** True when any primary-fire / mouse button control (`LBUTTON` or `ML_LBUTTON`) is captured. */
     val hasButtonCapture: Boolean get() = (capturedMask and BUTTON_CAPTURE_MASK) != 0L
 
+    /** True when any vertical movement control (`UP_POS` or `UP_NEG`) is captured. */
+    val hasVerticalCapture: Boolean get() = (capturedMask and VERTICAL_CAPTURE_MASK) != 0L
+
     /** True when [controlBit] is captured by a script with `PassToAgent = false`. */
     fun isBlocked(controlBit: Long): Boolean = (blockedMask and controlBit) != 0L
 
     companion object {
         val NONE = ScriptControlState()
+
+        /** Bitmask covering `UP_POS` and `UP_NEG` (bits 4–5). */
+        const val VERTICAL_CAPTURE_MASK: Long = 0x10L or 0x20L
 
         /** Bitmask covering `LBUTTON_DOWN`, `LBUTTON_UP`, `ML_LBUTTON_DOWN`, and `ML_LBUTTON_UP` (bits 28–31). */
         const val BUTTON_CAPTURE_MASK: Long =

@@ -142,4 +142,9 @@
     <string name="commerce_object_buy_insufficient_balance_short">Insufficient balance (have L$%1$d, need L$%2$d).</string>
     <string name="commerce_object_buy_disconnected">Not connected to simulator.</string>
     <string name="commerce_object_buy_failed">Purchase failed.</string>
+    <string name="commerce_linden_payment_biometric_title">Confirm Payment (L$ %1$d)</string>
+    <string name="commerce_linden_payment_biometric_subtitle">Verify your identity to send L$ %1$d to %2$s</string>
+    <string name="commerce_linden_payment_biometric_required_notice">Biometric or device credential confirmation will be requested before sending L$ %1$d.</string>
+    <string name="commerce_linden_payment_biometric_cancelled">Biometric confirmation cancelled. Payment was not sent.</string>
+    <string name="commerce_linden_payment_biometric_failed">Biometric confirmation failed: %1$s</string>
 </resources>

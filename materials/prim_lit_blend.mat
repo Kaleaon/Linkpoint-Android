@@ -91,6 +91,11 @@ fragment {
         float cs = cos(materialParams.uRotation);
         float sn = sin(materialParams.uRotation);
         uv = vec2(uv.x * cs - uv.y * sn, uv.x * sn + uv.y * cs) * materialParams.uUvXform.xy + vec2(0.5) + materialParams.uUvXform.zw;
+        if (materialParams.uUseNormalMap > 0.5) {
+            vec2 nuv = khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);
+            material.normal = normalize(texture(materialParams_uNormalMap, nuv).rgb * 2.0 - 1.0);
+        }
+        prepareMaterial(material);
         vec2 baseUv = khrUv(uv, materialParams.uKhrXform, materialParams.uKhrRotation);
         vec4 tex = texture(materialParams_uTexture, baseUv);
         tex.rgb = srgbToLinear(tex.rgb);
@@ -116,12 +121,7 @@ fragment {
             emissive *= srgbToLinear(texture(materialParams_uEmissiveMap, euv).rgb);
         }
         emissive += c.rgb * c.a * materialParams.uGlow;
-        material.emissive = vec4(emissive, 1.0);
-        if (materialParams.uUseNormalMap > 0.5) {
-            vec2 nuv = khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);
-            material.normal = normalize(texture(materialParams_uNormalMap, nuv).rgb * 2.0 - 1.0);
-        }
-        prepareMaterial(material);
+        material.emissive = vec4(emissive, 0.0);
         vec3 worldNormal = getWorldNormalVector();
         // Water fog for translucent PBR: scale diffuse baseColor, emissive,
         // and dielectric reflectance by transmittance D before lighting so
