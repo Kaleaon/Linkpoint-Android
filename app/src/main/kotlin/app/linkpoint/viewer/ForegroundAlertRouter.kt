@@ -45,6 +45,7 @@ class ForegroundAlertRouter(
     ) -> Unit,
     private val radarPresenceEvents: SharedFlow<RadarPresenceEvent> = MutableSharedFlow(),
     private val shouldPlayRadarPresenceSound: (RadarPresenceEvent) -> Boolean = { false },
+    private val keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
 ) {
     private val started = AtomicBoolean(false)
 
@@ -104,7 +105,7 @@ class ForegroundAlertRouter(
                     if (entry.isHistorical) continue
                     if (entry.id <= lastSoundedChatId) continue
                     lastSoundedChatId = entry.id
-                    dispatch(AlertEventClassifier.classifyChat(entry))
+                    dispatch(AlertEventClassifier.classifyChat(entry, keywordMatcher = keywordMatcherProvider()))
                 }
             }
         }
@@ -135,7 +136,7 @@ class ForegroundAlertRouter(
                         if (entry.isHistorical) continue
                         if (entry.id <= lastId) continue
                         lastId = entry.id
-                        dispatch(AlertEventClassifier.classifyGroupChat(entry))
+                        dispatch(AlertEventClassifier.classifyGroupChat(entry, keywordMatcher = keywordMatcherProvider()))
                     }
                     if (lastId != Long.MIN_VALUE) {
                         lastSoundedGroupIds[gid] = lastId
@@ -173,7 +174,7 @@ class ForegroundAlertRouter(
                     for (entry in list) {
                         if (entry.id <= lastId) continue
                         lastId = entry.id
-                        dispatch(AlertEventClassifier.classifyConferenceChat(entry))
+                        dispatch(AlertEventClassifier.classifyConferenceChat(entry, keywordMatcher = keywordMatcherProvider()))
                     }
                     if (lastId != Long.MIN_VALUE) {
                         lastSoundedConferenceIds[sid] = lastId

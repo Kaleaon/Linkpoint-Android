@@ -2,8 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.app.Activity
 import android.content.Intent
-import android.media.AudioAttributes
-import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
 import android.provider.Settings
@@ -62,6 +60,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -1044,7 +1045,7 @@ private data class NotificationCategoryRowSpec(
  * on-demand tone preview, and direct Android OS channel settings shortcuts.
  */
 @Composable
-private fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
+internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     val ctx = LocalContext.current
     val notifyPrivateIm by host.notifyPrivateIm.collectAsState()
     val notifyGroupChat by host.notifyGroupChat.collectAsState()
@@ -1052,16 +1053,23 @@ private fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     val notifyWorldAlerts by host.notifyWorldAlerts.collectAsState()
     val notifyLocalChat by host.notifyLocalChat.collectAsState()
     val notifyRadarAlerts by host.notifyRadarAlerts.collectAsState()
+    val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
     val toneUris by host.notificationToneUris.collectAsState()
     val revisions by host.notificationChannelRevisions.collectAsState()
 
+    val lifecycleOwner = LocalLifecycleOwner.current
     var pendingPickerChannel by remember { mutableStateOf<BackgroundNotificationChannel?>(null) }
-    var activePreviewRingtone by remember { mutableStateOf<Ringtone?>(null) }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                host.stopNotificationTonePreview()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
-            val _ = runCatching { activePreviewRingtone?.stop() }
-            activePreviewRingtone = null
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            host.stopNotificationTonePreview()
         }
     }
 
@@ -1087,6 +1095,7 @@ private fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     }
 
     fun launchTonePicker(channel: BackgroundNotificationChannel, pickerTitle: String) {
+        host.stopNotificationTonePreview()
         pendingPickerChannel = channel
         val defaultUri = runCatching {
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
@@ -1115,29 +1124,7 @@ private fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     }
 
     fun previewTone(channel: BackgroundNotificationChannel) {
-        val _ = runCatching { activePreviewRingtone?.stop() }
-        activePreviewRingtone = null
-        val storedTone = toneUris[channel]
-        if (Prefs.isSilentNotificationTone(storedTone)) return
-        val defaultUri = runCatching {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        }.getOrNull()
-        val requestedUri = storedTone?.takeIf { it.isNotBlank() }?.let { raw ->
-            runCatching { raw.toUri() }.getOrNull()
-        }
-        val ringtone = runCatching {
-            requestedUri?.let { RingtoneManager.getRingtone(ctx, it) }
-        }.getOrNull() ?: runCatching {
-            defaultUri?.let { RingtoneManager.getRingtone(ctx, it) }
-        }.getOrNull() ?: return
-        val _ = runCatching {
-            ringtone.audioAttributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            ringtone.play()
-            activePreviewRingtone = ringtone
-        }
+        val _ = host.previewNotificationTone(channel)
     }
 
     fun openChannelSettings(channel: BackgroundNotificationChannel) {
@@ -1200,6 +1187,13 @@ private fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             descRes = R.string.sound_notif_channel_radar_alerts_desc,
             enabled = notifyRadarAlerts,
             onEnabledChange = host::setNotifyRadarAlerts,
+        ),
+        NotificationCategoryRowSpec(
+            channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
+            titleRes = R.string.sound_notif_channel_keyword_alerts_title,
+            descRes = R.string.sound_notif_channel_keyword_alerts_desc,
+            enabled = keywordAlertConfig.enabled,
+            onEnabledChange = host::setKeywordAlertsEnabled,
         ),
     )
 

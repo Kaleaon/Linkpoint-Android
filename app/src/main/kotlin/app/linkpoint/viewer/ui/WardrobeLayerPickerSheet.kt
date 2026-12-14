@@ -174,8 +174,11 @@ fun WardrobeLayerPickerSheet(
                 item(key = "slot_all") {
                     ThemedHudChip(
                         label = "All Slots",
-                        selected = selectedSlot == null,
-                        onClick = { selectedSlot = null },
+                        selected = selectedSlot == null && selectedCategory == LayerManagerCategory.ALL,
+                        onClick = {
+                            selectedSlot = null
+                            selectedCategory = LayerManagerCategory.ALL
+                        },
                         modifier = Modifier.testTag("bom_wardrobe_slot_all"),
                     )
                 }
@@ -184,7 +187,12 @@ fun WardrobeLayerPickerSheet(
                         label = slot.label,
                         selected = selectedSlot == slot,
                         onClick = {
-                            selectedSlot = if (selectedSlot == slot) null else slot
+                            if (selectedSlot == slot) {
+                                selectedSlot = null
+                                selectedCategory = LayerManagerCategory.ALL
+                            } else {
+                                selectedSlot = slot
+                            }
                         },
                         modifier = Modifier.testTag("bom_wardrobe_slot_${slot.rlvaName}"),
                     )

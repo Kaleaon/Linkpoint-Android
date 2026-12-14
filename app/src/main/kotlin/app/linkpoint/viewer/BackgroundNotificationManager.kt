@@ -112,6 +112,14 @@ enum class BackgroundNotificationChannel(
         importance = NotificationManager.IMPORTANCE_LOW,
         showBadge = false,
     ),
+    KEYWORD_ALERTS(
+        channelId = "keyword_alerts",
+        displayName = "Keyword Alerts",
+        description = "High-priority alerts when custom keywords appear in watched chat channels while Linkpoint is in the background",
+        displayNameRes = R.string.notif_channel_keyword_alerts_name,
+        descriptionRes = R.string.notif_channel_keyword_alerts_desc,
+        importance = NotificationManager.IMPORTANCE_HIGH,
+    ),
     ;
 
     /** Versioned Android NotificationChannel ID (e.g. `private_im_v1`) supporting API 26+ sound rotation. */
@@ -400,7 +408,7 @@ internal class UnreadNotificationStore(
     private data class MutableConversation(
         val conversationKey: String,
         val notificationId: Int,
-        val channel: BackgroundNotificationChannel,
+        var channel: BackgroundNotificationChannel,
         var title: String,
         var deepLink: NotificationDeepLink,
         var totalUnreadCount: Int = 0,
@@ -446,6 +454,9 @@ internal class UnreadNotificationStore(
 
         convo.title = cleanTitle
         convo.deepLink = deepLink
+        if (channelPriority(channel) > channelPriority(convo.channel)) {
+            convo.channel = channel
+        }
         if (replyPeerId != null) convo.replyPeerId = replyPeerId
         if (replySessionId != null) convo.replySessionId = replySessionId
         convo.totalUnreadCount += 1
@@ -552,6 +563,10 @@ internal class UnreadNotificationStore(
             snapshots.first().deepLink
         } else {
             val destination = when (highestChannel) {
+                BackgroundNotificationChannel.KEYWORD_ALERTS ->
+                    snapshots.firstOrNull { it.channel == BackgroundNotificationChannel.KEYWORD_ALERTS }
+                        ?.deepLink?.destination ?: NotificationDestination.LOCAL_CHAT
+
                 BackgroundNotificationChannel.WORLD_ALERTS,
                 BackgroundNotificationChannel.INVENTORY_OFFERS,
                 -> NotificationDestination.WORLD_ALERTS
@@ -585,7 +600,11 @@ internal class UnreadNotificationStore(
                     "$sender: ${line.text}"
                 }
 
-                channel == BackgroundNotificationChannel.GROUP_CHAT && !line.senderName.isNullOrBlank() -> {
+                (
+                    channel == BackgroundNotificationChannel.GROUP_CHAT ||
+                        (channel == BackgroundNotificationChannel.KEYWORD_ALERTS && deepLink.destination == NotificationDestination.GROUP_CHAT)
+                    ) &&
+                    !line.senderName.isNullOrBlank() -> {
                     "${line.senderName}: ${line.text}"
                 }
 
@@ -610,6 +629,7 @@ internal class UnreadNotificationStore(
     }
 
     private fun channelPriority(channel: BackgroundNotificationChannel): Int = when (channel) {
+        BackgroundNotificationChannel.KEYWORD_ALERTS -> 6
         BackgroundNotificationChannel.WORLD_ALERTS -> 5
         BackgroundNotificationChannel.INVENTORY_OFFERS -> 4
         BackgroundNotificationChannel.PRIVATE_IM -> 3
@@ -1352,6 +1372,8 @@ class BackgroundNotificationManager internal constructor(
     private val alertCooldownMs: Long = DEFAULT_ALERT_COOLDOWN_MS,
     private val notifyChatBubbles: StateFlow<Boolean> = MutableStateFlow(true),
     private val notifyRadarAlerts: StateFlow<Boolean> = MutableStateFlow(false),
+    private val keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
+    private val mutedIdsProvider: () -> Set<UUID> = { session.mutedIds.value },
 ) {
     constructor(
         context: Context,
@@ -1368,6 +1390,7 @@ class BackgroundNotificationManager internal constructor(
         },
         notifyChatBubbles: StateFlow<Boolean> = MutableStateFlow(true),
         notifyRadarAlerts: StateFlow<Boolean> = MutableStateFlow(false),
+        keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
     ) : this(
         session = session,
         scope = scope,
@@ -1385,6 +1408,7 @@ class BackgroundNotificationManager internal constructor(
         notifyInventoryOffers = notifyInventoryOffers,
         notifyChatBubbles = notifyChatBubbles,
         notifyRadarAlerts = notifyRadarAlerts,
+        keywordMatcherProvider = keywordMatcherProvider,
     )
 
     private val seenWorldAlertKeys = LinkedHashSet<String>()
@@ -1516,12 +1540,15 @@ class BackgroundNotificationManager internal constructor(
 
     internal fun onIncomingChatEntry(entry: ChatEntry) {
         if (appInForeground.value || session.doNotDisturb.value) return
-        val classification = AlertEventClassifier.classifyChat(entry) ?: return
+        val senderId = entry.fromId
+        if (senderId != null && senderId in mutedIdsProvider()) return
+        val classification = AlertEventClassifier.classifyChat(entry, keywordMatcher = keywordMatcherProvider()) ?: return
+        val isKeywordMatch = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
         val channel = classification.backgroundChannel.toNotificationChannel()
         val strings = stringsProvider()
         when (entry.kind) {
             ChatKind.IM -> {
-                if (!notifyPrivateIm.value) return
+                if (!isKeywordMatch && !notifyPrivateIm.value) return
                 val targetId = entry.fromId ?: entry.sessionId
                 val senderName = entry.fromName.ifBlank {
                     targetId?.let { session.knownName(it) } ?: strings.fallbackResident
@@ -1547,7 +1574,7 @@ class BackgroundNotificationManager internal constructor(
             }
 
             ChatKind.OBJECT_IM -> {
-                if (!notifyPrivateIm.value) return
+                if (!isKeywordMatch && !notifyPrivateIm.value) return
                 val objectName = entry.fromName.ifBlank { strings.fallbackScriptedObject }
                 val targetId = entry.fromId ?: entry.sessionId
                 val convoKey = targetId?.let { "obj_im:$it" } ?: "obj_im:name:${objectName.lowercase()}"
@@ -1568,7 +1595,7 @@ class BackgroundNotificationManager internal constructor(
             }
 
             ChatKind.LOCAL -> {
-                if (!notifyLocalChat.value) return
+                if (!isKeywordMatch && !notifyLocalChat.value) return
                 val senderName = entry.fromName.ifBlank { strings.fallbackNearby }
                 val snapshot = store.appendMessage(
                     conversationKey = NotificationIdAllocator.KEY_LOCAL_CHAT,
@@ -1590,8 +1617,12 @@ class BackgroundNotificationManager internal constructor(
     }
 
     internal fun onIncomingConferenceMessage(sessionId: UUID, title: String, entry: ConferenceChatEntry) {
-        if (appInForeground.value || session.doNotDisturb.value || !notifyPrivateIm.value) return
-        val classification = AlertEventClassifier.classifyConferenceChat(entry) ?: return
+        if (appInForeground.value || session.doNotDisturb.value) return
+        val senderId = entry.fromId
+        if (senderId != null && senderId in mutedIdsProvider()) return
+        val classification = AlertEventClassifier.classifyConferenceChat(entry, keywordMatcher = keywordMatcherProvider()) ?: return
+        val isKeywordMatch = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
+        if (!isKeywordMatch && !notifyPrivateIm.value) return
         val strings = stringsProvider()
         val cleanTitle = title.ifBlank { strings.fallbackConference }
         val sender = entry.fromName.ifBlank { strings.fallbackResident }
@@ -1613,8 +1644,12 @@ class BackgroundNotificationManager internal constructor(
     }
 
     internal fun onIncomingGroupMessage(groupId: UUID, groupName: String, entry: GroupChatEntry) {
-        if (appInForeground.value || session.doNotDisturb.value || !notifyGroupChat.value) return
-        val classification = AlertEventClassifier.classifyGroupChat(entry) ?: return
+        if (appInForeground.value || session.doNotDisturb.value) return
+        val senderId = entry.fromId
+        if (senderId != null && senderId in mutedIdsProvider()) return
+        val classification = AlertEventClassifier.classifyGroupChat(entry, keywordMatcher = keywordMatcherProvider()) ?: return
+        val isKeywordMatch = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
+        if (!isKeywordMatch && !notifyGroupChat.value) return
         val strings = stringsProvider()
         val cleanGroup = groupName.ifBlank { strings.fallbackGroup }
         val sender = entry.fromName.ifBlank { strings.fallbackMember }
@@ -2263,4 +2298,5 @@ internal fun AlertBackgroundChannel.toNotificationChannel(): BackgroundNotificat
     AlertBackgroundChannel.INVENTORY_OFFERS -> BackgroundNotificationChannel.INVENTORY_OFFERS
     AlertBackgroundChannel.WORLD_ALERTS -> BackgroundNotificationChannel.WORLD_ALERTS
     AlertBackgroundChannel.RADAR_ALERTS -> BackgroundNotificationChannel.RADAR_ALERTS
+    AlertBackgroundChannel.KEYWORD_ALERTS -> BackgroundNotificationChannel.KEYWORD_ALERTS
 }

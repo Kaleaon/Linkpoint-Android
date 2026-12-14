@@ -20,6 +20,11 @@
     <string name="voice_status_listen_only">Nur zuhören</string>
     <string name="service_action_return">Zurück</string>
     <string name="service_action_disconnect">Trennen</string>
+    <string name="media_notification_channel">Parzellen-Audio</string>
+    <string name="media_action_play">Wiedergabe</string>
+    <string name="media_action_pause">Pause</string>
+    <string name="media_action_stop">Stopp</string>
+    <string name="media_default_title">Parzellen-Audio</string>
     <string name="loading_state_default">Beladung…</string>
     <string name="loading_folder_contents">Inhalt des Ladeordners</string>
     <plurals name="inventory_folder_item_count">
