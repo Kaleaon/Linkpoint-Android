@@ -8,14 +8,22 @@ data class PrimParams(
     val pathCurve: Int = 0x10,
     /** Low nibble: 0 circle, 1 square, 2 isosceles triangle, 3 equilateral, 4 right triangle, 5 half circle. High nibble: hole shape. */
     val profileCurve: Int = 1,
-    val pathBegin: Float = 0f, val pathEnd: Float = 1f,
-    val pathScaleX: Float = 1f, val pathScaleY: Float = 1f,
-    val shearX: Float = 0f, val shearY: Float = 0f,
-    val twist: Float = 0f, val twistBegin: Float = 0f,
+    val pathBegin: Float = 0f,
+    val pathEnd: Float = 1f,
+    val pathScaleX: Float = 1f,
+    val pathScaleY: Float = 1f,
+    val shearX: Float = 0f,
+    val shearY: Float = 0f,
+    val twist: Float = 0f,
+    val twistBegin: Float = 0f,
     val radiusOffset: Float = 0f,
-    val taperX: Float = 0f, val taperY: Float = 0f,
-    val revolutions: Float = 1f, val skew: Float = 0f,
-    val profileBegin: Float = 0f, val profileEnd: Float = 1f, val profileHollow: Float = 0f,
+    val taperX: Float = 0f,
+    val taperY: Float = 0f,
+    val revolutions: Float = 1f,
+    val skew: Float = 0f,
+    val profileBegin: Float = 0f,
+    val profileEnd: Float = 1f,
+    val profileHollow: Float = 0f,
 )
 
 enum class SculptKind { NONE, SCULPT, MESH }
@@ -138,15 +146,26 @@ data class SimObject(
     val isAnimesh: Boolean = false,
     val ownerId: UUID? = null,
     val text: String? = null,
+    /** Packed ARGB (`0xAARRGGBB`) hover-text color decoded from the 4-byte RGBA `TextColor` field. */
+    val textColor: Int = DEFAULT_TEXT_COLOR,
     val particles: ParticleParams? = null,
     val updateFlags: Long = 0,
     val sound: ObjectSound? = null,
 ) {
     val isAvatar get() = pcode == PCode.AVATAR
+
+    /** True when the object carries non-blank, non-water-marker hover text with non-zero alpha. */
+    val hasVisibleHoverText: Boolean
+        get() = !text.isNullOrBlank() &&
+            (textColor ushr 24) != 0 &&
+            !WaterPrim.isWaterMarker(text)
+
     /** True when the object carries PARAMS_LIGHT (design §6, E-3). */
     val isLight get() = light != null
+
     /** True when the light has a projection texture (design §6, E-3). */
     val isSpotlight get() = light != null && lightImage?.isSpotlight == true
+
     /**
      * Resolves the number of texture/material faces on this object:
      * - When [meshFaceCount] is provided and positive (from decoded [LlMesh] geometry), uses it.
@@ -159,23 +178,25 @@ data class SimObject(
         if (meshFaceCount != null && meshFaceCount > 0) return meshFaceCount
         return when (sculpt?.kind) {
             SculptKind.SCULPT -> 1
+
             SculptKind.MESH -> {
                 val explicitMax = textures?.explicitFaces?.maxOrNull()?.plus(1) ?: 0
                 val inferred = maxOf(materialIds.size, explicitMax)
                 if (inferred > 0) inferred else DEFAULT_MAX_FACES
             }
+
             else -> PrimVolume.build(params, detail = 4).faces.size.coerceAtLeast(1)
         }
     }
 
     /** True when linear velocity, acceleration, or angular velocity is non-negligible. */
-    fun hasNonZeroKinematics(): Boolean =
-        velocity.dot(velocity) > KINEMATICS_EPS_SQ ||
-            acceleration.dot(acceleration) > KINEMATICS_EPS_SQ ||
-            angularVelocity.dot(angularVelocity) > KINEMATICS_EPS_SQ
+    fun hasNonZeroKinematics(): Boolean = velocity.dot(velocity) > KINEMATICS_EPS_SQ ||
+        acceleration.dot(acceleration) > KINEMATICS_EPS_SQ ||
+        angularVelocity.dot(angularVelocity) > KINEMATICS_EPS_SQ
 
     companion object {
         const val DEFAULT_MAX_FACES: Int = 8
+        const val DEFAULT_TEXT_COLOR: Int = 0xFFFFFFFF.toInt()
         private const val KINEMATICS_EPS_SQ = 1e-6f
     }
 }
@@ -183,6 +204,7 @@ data class SimObject(
 /** A change reported by a decoded update message. */
 sealed class ObjectChange {
     data class Full(val obj: SimObject) : ObjectChange()
+
     /** Motion only (terse update); [textures] is set when the update carried a new texture entry. */
     data class Motion(
         val localId: Long,
@@ -197,6 +219,7 @@ sealed class ObjectChange {
         val motionTimestampNanos: Long = 0L,
     ) : ObjectChange()
     data class Killed(val localId: Long) : ObjectChange()
+
     /** Objects the simulator says exist but expects the viewer to request: we keep no cache. */
     data class NeedsFull(val localIds: List<Long>) : ObjectChange()
 }

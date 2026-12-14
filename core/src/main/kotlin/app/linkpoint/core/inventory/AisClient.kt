@@ -146,7 +146,7 @@ interface AisOperations {
         itemId: String,
         targetFolderId: String,
         newName: String = "",
-    ): String = throw AisCapabilityUnavailableException(501, "copyItem not implemented by ${this::class.simpleName}")
+    ): String? = throw AisCapabilityUnavailableException(501, "copyItem not implemented by ${this::class.simpleName}")
 
     suspend fun purgeFolder(folderId: String): Boolean = throw AisCapabilityUnavailableException(501, "purgeFolder not implemented by ${this::class.simpleName}")
 
@@ -419,19 +419,22 @@ class AisClient(
         return extractIdFromResponse(response.body, itemId)
     }
 
-    override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String {
+    override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String? {
         val response = transport.execute(
             method = "COPY",
             url = "$baseUrl/item/$itemId",
             headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId"),
         )
         notifyFolderVersions(response.body, targetFolderId)
-        val copiedId = extractIdFromResponse(response.body, "")
-        val resolvedId = copiedId.ifBlank { itemId }
-        if (newName.isNotBlank() && copiedId.isNotBlank() && !copiedId.equals(itemId, ignoreCase = true)) {
+        val copiedId = extractIdFromResponse(response.body, "").takeIf {
+            it.isNotBlank() &&
+                !it.equals(itemId, ignoreCase = true) &&
+                !it.equals(targetFolderId, ignoreCase = true)
+        } ?: return null
+        if (newName.isNotBlank()) {
             renameItem(copiedId, newName)
         }
-        return resolvedId
+        return copiedId
     }
 
     override suspend fun deleteFolder(folderId: String): Boolean {
