@@ -359,6 +359,7 @@ class InventoryPushAndFetchRefreshTest {
         val sim = FakeSim()
         val seedUrl = "http://fake.local/seed"
         val fetchCapUrl = "http://fake.local/fetch-descendents"
+        val fetchedFolders = CopyOnWriteArrayList<UUID>()
         val fetchGate = AtomicReference<CompletableDeferred<Unit>?>(null)
         val http = object : Http {
             override suspend fun get(
@@ -383,6 +384,7 @@ class InventoryPushAndFetchRefreshTest {
                 val req = Llsd.parseXml(body) as Map<*, *>
                 val folderReq = (req["folders"] as List<*>).first() as Map<*, *>
                 val fid = folderReq["folder_id"] as UUID
+                fetchedFolders += fid
                 return HttpResponse(
                     200,
                     Llsd.toXml(
@@ -427,11 +429,18 @@ class InventoryPushAndFetchRefreshTest {
             dr.u8()
             dr.uuid()
             val derezTxId = dr.uuid()
-            // Re-load Objects, then confirm DeRezAck(success=true) invalidates it again
+            // Re-load Objects, then confirm DeRezAck(success=true) refreshes it
             session.fetchInventoryFolder(objectsId)
             assertTrue(objectsId in session.inventory.value.loaded)
+            val fetchesBeforeAck = fetchedFolders.count { it == objectsId }
             sim.inject(Outgoing(Msg.DeRezAck, WireWriter().uuid(derezTxId).bool(true).toByteArray(), true))
-            eventually { if (objectsId !in session.inventory.value.loaded) true else null }
+            eventually {
+                if (fetchedFolders.count { it == objectsId } > fetchesBeforeAck && objectsId in session.inventory.value.loaded) {
+                    true
+                } else {
+                    null
+                }
+            }
 
             // 2. buyObject marks destination folder stale
             session.fetchInventoryFolder(objectsId)
@@ -715,6 +724,145 @@ class InventoryPushAndFetchRefreshTest {
             assertTrue(badError!!.message.orEmpty().contains("Folder not found", ignoreCase = true))
             assertFalse(notecardsId in session.inventory.value.loaded)
             assertNull(session.inventory.value.items[notecardsId])
+        } finally {
+            session.logout()
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun deRezAckReportsRejectionsAndRefreshesUnloadedObjectsAndTrashFolders(): Unit = runBlocking {
+        val sim = FakeSim()
+        val seedUrl = "http://fake.local/seed"
+        val fetchCapUrl = "http://fake.local/fetch-descendents"
+        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000014")
+        val fetchedFolders = CopyOnWriteArrayList<UUID>()
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url == seedUrl) {
+                    return HttpResponse(200, Llsd.toXml(mapOf("FetchInventoryDescendents2" to fetchCapUrl)).toByteArray())
+                }
+                val req = Llsd.parseXml(body) as Map<*, *>
+                val folderReq = (req["folders"] as List<*>).first() as Map<*, *>
+                val fid = folderReq["folder_id"] as UUID
+                fetchedFolders += fid
+                val categories = if (fid == rootId) {
+                    listOf(
+                        mapOf(
+                            "folder_id" to objectsId,
+                            "parent_id" to rootId,
+                            "name" to "Objects",
+                            "type_default" to 6,
+                            "version" to 1,
+                        ),
+                        mapOf(
+                            "folder_id" to trashId,
+                            "parent_id" to rootId,
+                            "name" to "Trash",
+                            "type_default" to 14,
+                            "version" to 1,
+                        ),
+                    )
+                } else {
+                    emptyList<Any>()
+                }
+                return HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "folders" to listOf(
+                                mapOf(
+                                    "folder_id" to fid,
+                                    "version" to 2,
+                                    "descendents" to categories.size,
+                                    "categories" to categories,
+                                    "items" to emptyList<Any>(),
+                                ),
+                            ),
+                        ),
+                    ).toByteArray(),
+                )
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            // Connect with an inventory skeleton that has ONLY root (neither Objects nor Trash loaded yet).
+            val minimalLogin = buildLogin(sim, seedUrl).copy(
+                inventorySkeleton = listOf(InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1)),
+            )
+            session.connect(minimalLogin)
+            eventually { session.region.value }
+            eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+            assertNull(session.inventory.value.folders[objectsId])
+            assertNull(session.inventory.value.folders[trashId])
+
+            fun readTxId(packet: ByteArray): UUID {
+                val r = WireReader(packet)
+                r.uuid() // AgentID
+                r.uuid() // SessionID
+                r.uuid() // GroupID
+                r.u8() // Destination
+                r.uuid() // DestinationID
+                return r.uuid() // TransactionID
+            }
+
+            // 1. DeRezAck(success = false) on takeObject emits a user-visible system failure notice.
+            sim.packets.clear()
+            session.takeObject(localId = 2001L)
+            val failTakePkt = eventually { sim.packets.firstOrNull { it.first == Msg.DeRezObject } }
+            val failTakeTx = readTxId(failTakePkt.second)
+            sim.inject(Outgoing(Msg.DeRezAck, WireWriter().uuid(failTakeTx).bool(false).toByteArray(), true))
+            val errEntry = eventually {
+                session.chat.value.lastOrNull { it.text.contains("Could not take object", ignoreCase = true) }
+            }
+            assertTrue(errEntry.text.contains("rejected", ignoreCase = true))
+
+            // 2. trashObject called before Trash is loaded still tracks folderType=14; once Trash exists in skeleton,
+            //    DeRezAck(success = true) resolves Trash and fetches it.
+            sim.packets.clear()
+            session.trashObject(localId = 2002L)
+            val trashPkt = eventually { sim.packets.firstOrNull { it.first == Msg.DeRezObject } }
+            val trashTx = readTxId(trashPkt.second)
+
+            // Load root so Objects (6) and Trash (14) enter _inventory.folders
+            session.fetchInventoryFolder(rootId)
+            assertNotNull(session.inventory.value.folders[trashId])
+            assertFalse(trashId in session.inventory.value.loaded)
+
+            fetchedFolders.clear()
+            sim.inject(Outgoing(Msg.DeRezAck, WireWriter().uuid(trashTx).bool(true).toByteArray(), true))
+            eventually {
+                if (trashId in fetchedFolders && trashId in session.inventory.value.loaded) true else null
+            }
+
+            // 3. takeCopyObject when Objects starts unloaded refreshes Objects on DeRezAck(success = true).
+            assertFalse(objectsId in session.inventory.value.loaded)
+            sim.packets.clear()
+            session.takeCopyObject(localId = 2003L)
+            val takeCopyPkt = eventually { sim.packets.firstOrNull { it.first == Msg.DeRezObject } }
+            val takeCopyTx = readTxId(takeCopyPkt.second)
+            fetchedFolders.clear()
+            sim.inject(Outgoing(Msg.DeRezAck, WireWriter().uuid(takeCopyTx).bool(true).toByteArray(), true))
+            eventually {
+                if (objectsId in fetchedFolders && objectsId in session.inventory.value.loaded) true else null
+            }
+            assertTrue(objectsId in session.inventory.value.loaded)
         } finally {
             session.logout()
             scope.cancel()

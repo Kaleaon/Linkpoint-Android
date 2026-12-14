@@ -260,6 +260,21 @@ class AccessibleControlsTest {
 
         assertEquals("You · Alex Resident", AccessibleControlsDefaults.formatChatSenderHeader(outgoing))
         assertEquals("Incoming · Sam Builder", AccessibleControlsDefaults.formatChatSenderHeader(incoming))
+        assertEquals(
+            "You · Alex Resident",
+            AccessibleControlsDefaults.formatChatSenderHeader(fromName = "Alex Resident", outgoing = true),
+        )
+        assertEquals(
+            "Incoming · Sam Builder",
+            AccessibleControlsDefaults.formatChatSenderHeader(fromName = "Sam Builder", outgoing = false),
+        )
+        assertEquals("You", AccessibleControlsDefaults.formatChatSenderHeader(fromName = "   ", outgoing = true))
+        assertEquals("Incoming", AccessibleControlsDefaults.formatChatSenderHeader(fromName = "", outgoing = false))
+        assertEquals("You", AccessibleControlsDefaults.formatChatSenderHeader(fromName = " you ", outgoing = true))
+        assertEquals(
+            "Incoming",
+            AccessibleControlsDefaults.formatChatSenderHeader(fromName = "INCOMING", outgoing = false),
+        )
         assertEquals("(shouts) Welcome!", AccessibleControlsDefaults.formatChatBodyText(incoming))
         assertEquals(
             "Incoming · Sam Builder, 12:30 PM: (shouts) Welcome!",
@@ -2339,5 +2354,80 @@ class AccessibleControlsTest {
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
+    }
+
+    @Test
+    fun accessibleModalOverlayHostDismissesOnEscapeAndMigratesGlobalOverlaysWithoutNullIndicationScrims() {
+        // Pure Escape-key dismissal predicate
+        assertTrue(
+            shouldDismissOverlayOnKeyEvent(
+                key = Key.Escape,
+                type = KeyEventType.KeyDown,
+                canDismiss = true,
+            ),
+        )
+        assertFalse(
+            shouldDismissOverlayOnKeyEvent(
+                key = Key.Escape,
+                type = KeyEventType.KeyDown,
+                canDismiss = false,
+            ),
+        )
+        assertFalse(
+            shouldDismissOverlayOnKeyEvent(
+                key = Key.Escape,
+                type = KeyEventType.KeyUp,
+                canDismiss = true,
+            ),
+        )
+        assertFalse(
+            shouldDismissOverlayOnKeyEvent(
+                key = Key.Enter,
+                type = KeyEventType.KeyDown,
+                canDismiss = true,
+            ),
+        )
+
+        // Verify AccessibleModalOverlayHost wiring in AccessibleControls.kt
+        val controlsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt").readText()
+        val hostFn = controlsSrc
+            .substringAfter("fun AccessibleModalOverlayHost(")
+            .substringBefore("internal class WorldTextInputFocusHandle(")
+        assertTrue("AccessibleModalOverlayHost must use Dialog", hostFn.contains("Dialog("))
+        assertTrue(
+            "AccessibleModalOverlayHost must configure DialogProperties with full-bleed non-outside-dismiss modal isolation",
+            hostFn.contains("usePlatformDefaultWidth = false") &&
+                hostFn.contains("decorFitsSystemWindows = false") &&
+                hostFn.contains("dismissOnClickOutside = false") &&
+                hostFn.contains("dismissOnBackPress = canDismiss"),
+        )
+        assertTrue("AccessibleModalOverlayHost must use NonModalPanelFocusEffect", hostFn.contains("NonModalPanelFocusEffect("))
+        assertTrue("AccessibleModalOverlayHost must use accessibleOverlayPane", hostFn.contains(".accessibleOverlayPane(paneTitle)"))
+        assertTrue("AccessibleModalOverlayHost must handle Escape via onPreviewKeyEvent", hostFn.contains(".onPreviewKeyEvent") && hostFn.contains("shouldDismissOverlayOnKeyEvent("))
+        assertTrue("AccessibleModalOverlayHost scrim must use pointer detectTapGestures", hostFn.contains("detectTapGestures"))
+        assertFalse("AccessibleModalOverlayHost must not use indication = null", hostFn.contains("indication = null"))
+
+        // Verify NotificationCenterDrawer, PlacesDrawer, and SnapshotPreviewSheet migrate to AccessibleModalOverlayHost
+        val notificationFn = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt")
+            .readText()
+            .substringAfter("fun NotificationCenterDrawer(")
+        assertTrue("NotificationCenterDrawer must use AccessibleModalOverlayHost", notificationFn.contains("AccessibleModalOverlayHost("))
+        assertTrue("NotificationCenterDrawer heading must use linkpointFocusableHeader", notificationFn.contains(".linkpointFocusableHeader(headerFocusRequester)"))
+        assertFalse("NotificationCenterDrawer must not attach indication = null to a focusable scrim", notificationFn.contains("indication = null"))
+
+        val placesFn = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt")
+            .readText()
+            .substringAfter("fun PlacesDrawer(")
+        assertTrue("PlacesDrawer must use AccessibleModalOverlayHost", placesFn.contains("AccessibleModalOverlayHost("))
+        assertTrue("PlacesDrawer heading must use linkpointFocusableHeader", placesFn.contains(".linkpointFocusableHeader(headerFocusRequester)"))
+        assertFalse("PlacesDrawer must not attach indication = null to a focusable scrim", placesFn.contains("indication = null"))
+
+        val snapshotFn = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt")
+            .readText()
+            .substringAfter("fun SnapshotPreviewSheet(")
+        assertTrue("SnapshotPreviewSheet must use AccessibleModalOverlayHost", snapshotFn.contains("AccessibleModalOverlayHost("))
+        assertTrue("SnapshotPreviewSheet must pass canDismiss into AccessibleModalOverlayHost", snapshotFn.contains("canDismiss = canDismiss"))
+        assertTrue("SnapshotPreviewSheet heading must use linkpointFocusableHeader", snapshotFn.contains(".linkpointFocusableHeader(headerFocusRequester)"))
+        assertFalse("SnapshotPreviewSheet must not attach indication = null to a focusable scrim", snapshotFn.contains("indication = null"))
     }
 }

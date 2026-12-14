@@ -1106,6 +1106,32 @@ class WorldRenderer(
     @Volatile private var vsyncDirty: Boolean = true
     private var appliedThermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL
     private var appliedPostFxCapped: Boolean = false
+    private var sunShadowsDirty: Boolean = false
+
+    private fun effectiveDrawDistanceMeters(): Float = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
+        userDrawDistanceMeters = drawDistanceMeters,
+        drawDistanceScale = currentBudget.drawDistanceScale,
+    )
+
+    private fun updateFrameGovernor(
+        frameDurationNanos: Long,
+        targetFps: Float,
+        thermalPressure: ThermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+    ) {
+        val previousTier = currentBudget.tier
+        val nextBudget = frameGovernor.recordFrameTimeNanos(
+            frameDurationNanos = frameDurationNanos,
+            targetFps = targetFps,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalPressure = thermalPressure,
+            gpuOverloaded = vsyncController.isSteppedDownForLoad,
+        )
+        currentBudget = nextBudget
+        if (nextBudget.tier != previousTier) {
+            dynamicResDirty = true
+            sunShadowsDirty = true
+        }
+    }
 
     @Volatile private var currentVSyncDecision: VSyncDecision = vsyncController.resolve(
         mode = VSyncMode.DEFAULT,
@@ -1187,6 +1213,8 @@ class WorldRenderer(
             batterySaverEnabled = batterySaverEnabled,
             pictureInPictureMode = pictureInPictureMode,
             thermalTier = appliedThermalTier,
+            governorMaxScale = currentBudget.dynamicResMaxScale,
+            governorMinScale = currentBudget.dynamicResMinScale,
         )
         val opts = View.DynamicResolutionOptions()
         opts.enabled = profile.enabled
@@ -1217,6 +1245,11 @@ class WorldRenderer(
         val thermalTierChanged = thermalTier != appliedThermalTier
         if (thermalTierChanged) {
             appliedThermalTier = thermalTier
+            updateFrameGovernor(
+                frameDurationNanos = 0L,
+                targetFps = currentVSyncDecision.targetFps,
+                thermalPressure = telemetry.powerState.thermalPressure,
+            )
             dynamicResDirty = true
             syncDynamicResolution()
             syncGlow()
@@ -1496,9 +1529,10 @@ class WorldRenderer(
                         stereoRefractionHeight = viewportHeight
                     }
                     val stereoForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
-                    val lowBudgetOrOverloaded = vsyncController.isSteppedDownForLoad ||
-                        currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ||
+                    val lowBudgetOrOverloaded = !currentBudget.allowWaterRefraction ||
+                        vsyncController.isSteppedDownForLoad ||
                         appliedThermalTier != ThermalHeadroomTier.NORMAL
+                    val effectiveWaterDrawDist = effectiveDrawDistanceMeters()
                     val moderateLoad = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ||
                         shadowDetail <= 1
                     val runStereoRefractionBase = FilamentRenderPolicy.shouldRunRefractionPass(
@@ -1522,7 +1556,7 @@ class WorldRenderer(
                             pose = leftEye,
                             aspect = stereoAspect.toFloat(),
                             fovDegrees = fovDegrees,
-                            drawDistanceMeters = drawDistanceMeters,
+                            drawDistanceMeters = effectiveWaterDrawDist,
                             waterHeight = waterHeight,
                             waterPrimBounds = waterPrimBounds,
                             eyeInsideWaterPrim = eyeInsideWaterPrim,
@@ -1565,7 +1599,7 @@ class WorldRenderer(
                             pose = rightEye,
                             aspect = stereoAspect.toFloat(),
                             fovDegrees = fovDegrees,
-                            drawDistanceMeters = drawDistanceMeters,
+                            drawDistanceMeters = effectiveWaterDrawDist,
                             waterHeight = waterHeight,
                             waterPrimBounds = waterPrimBounds,
                             eyeInsideWaterPrim = eyeInsideWaterPrim,
@@ -1617,8 +1651,8 @@ class WorldRenderer(
                         }
                     }
                     val camForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
-                    val lowBudgetOrOverloaded = vsyncController.isSteppedDownForLoad ||
-                        currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ||
+                    val lowBudgetOrOverloaded = !currentBudget.allowWaterRefraction ||
+                        vsyncController.isSteppedDownForLoad ||
                         appliedThermalTier != ThermalHeadroomTier.NORMAL
                     val moderateLoad = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ||
                         shadowDetail <= 1
@@ -1641,7 +1675,7 @@ class WorldRenderer(
                             pose = lastCameraPose,
                             aspect = aspect.toFloat(),
                             fovDegrees = fovDegrees,
-                            drawDistanceMeters = drawDistanceMeters,
+                            drawDistanceMeters = effectiveDrawDistanceMeters(),
                             waterHeight = environmentRenderer.currentRegionWaterHeight,
                             waterPrimBounds = activeWaterBounds,
                             eyeInsideWaterPrim = waterPrimRenderer.isEyeInsideAnyWaterPrim,
@@ -1684,26 +1718,23 @@ class WorldRenderer(
             }
             val workNanos = System.nanoTime() - workStartNs
             performanceHintController.reportActualWorkDuration(workNanos, targetFps = decision.targetFps)
-            currentBudget = frameGovernor.recordFrameTimeNanos(
-                frameDurationNanos = workNanos,
-                targetFps = decision.targetFps,
-                batterySaverEnabled = batterySaverEnabled,
-            )
-            if (vsyncMode == VSyncMode.ADAPTIVE && !batterySaverEnabled && cubemapPoseOverride == null) {
+            if (!batterySaverEnabled && cubemapPoseOverride == null) {
                 if (vsyncController.recordFrameHealth(renderer.hasGpuFallenBehind())) {
                     vsyncDirty = true
                 }
             }
+            updateFrameGovernor(frameDurationNanos = workNanos, targetFps = decision.targetFps)
             frames++
         } else {
             // Filament skipped this frame because the GPU/backend thread is still busy.
             // Do not enqueue more update() uploads onto the backed-up command stream,
-            // and notify adaptive VSync so it can step down cleanly.
-            if (vsyncMode == VSyncMode.ADAPTIVE && !batterySaverEnabled && cubemapPoseOverride == null) {
+            // and notify the frame-health tracker and governor across all VSync modes.
+            if (!batterySaverEnabled && cubemapPoseOverride == null) {
                 if (vsyncController.recordFrameHealth(true)) {
                     vsyncDirty = true
                 }
             }
+            updateFrameGovernor(frameDurationNanos = 0L, targetFps = decision.targetFps)
         }
         val windowNanos = frameTimeNanos - fpsClock
         if (windowNanos > 1_000_000_000L) {
@@ -1789,11 +1820,12 @@ class WorldRenderer(
             pose.center.x.toDouble(), pose.center.y.toDouble(), pose.center.z.toDouble(),
             pose.up.x.toDouble(), pose.up.y.toDouble(), pose.up.z.toDouble(),
         )
+        val effectiveDrawDist = effectiveDrawDistanceMeters()
         frustumCuller = FrustumCuller.fromCamera(
             pose = pose.copy(fovYDegrees = (fovDegrees + 8f).coerceAtMost(165f)),
             aspect = aspect.toFloat().coerceAtLeast(0.2f),
             near = CAMERA_NEAR,
-            far = drawDistanceMeters + 32f,
+            far = effectiveDrawDist + 32f,
         )
         syncDynamicResolution()
 
@@ -1825,7 +1857,7 @@ class WorldRenderer(
             lastSyncMs = lastSync / 1_000_000L,
             sceneVersionChanged = structuralVer != lastStructuralVersion,
             forceSync = forceSync || materialChanged || (hasPendingStreams && now - lastSync > syncIntervalNs),
-            gpuOverloaded = vsyncController.isSteppedDownForLoad,
+            gpuOverloaded = vsyncController.isSteppedDownForLoad || currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL,
             batterySaver = batterySaverEnabled,
         )
         var posesUpdatedThisFrame = false
@@ -1857,6 +1889,9 @@ class WorldRenderer(
             terrain.updateDetail(region.terrain)
         }
         syncEnvironment(now)
+        if (sunShadowsDirty) {
+            syncSunShadows()
+        }
         val waterH = session.region.value?.waterHeight ?: 20f
         val safeAspect = aspect.toFloat().coerceAtLeast(0.2f)
         val auroraFrame = AuroraAtmosphere.evaluate(
@@ -2128,7 +2163,7 @@ class WorldRenderer(
         var failed = 0
         var skippedSculpts = 0
         val culler = frustumCuller
-        val drawDist = drawDistanceMeters
+        val drawDist = effectiveDrawDistanceMeters()
         val maxObjects = maxDrawnObjects
         val selfLocalId = ownLocalId
         val sceneVersion = session.scene.structuralVersion
@@ -3291,7 +3326,11 @@ class WorldRenderer(
         // spots by projected pixel area, gated on shadowDetail ≥ 2. The
         // camera forward axis is the lookAt direction (target − camPos).
         val camAt = (Vec3(targetX, targetY, targetZ + 1f) - cam).normalized()
-        val effectiveSpotShadowDetail = if (vsyncController.isSteppedDownForLoad || batterySaverEnabled) 0 else shadowDetail
+        val effectiveSpotShadowDetail = if (!currentBudget.allowSpotShadows || vsyncController.isSteppedDownForLoad || batterySaverEnabled) {
+            0
+        } else {
+            shadowDetail
+        }
         val shadowWinners = selectSpotShadowLights(specs.filter { it.localId != projector?.localId }, cam, camAt, effectiveSpotShadowDetail)
         val visibilityById = faded.associate { it.localId to it.visibility }
         val keep = HashSet<Long>()
@@ -5001,11 +5040,14 @@ class WorldRenderer(
      * entity-vs-instance bug Joe's crash fix removed (design §6).
      */
     private fun syncSunShadows() {
-        val gpuOverloaded = vsyncController.isSteppedDownForLoad
+        sunShadowsDirty = false
+        val budget = currentBudget
+        val gpuOverloaded = vsyncController.isSteppedDownForLoad || budget.sunCascadeReduction > 0
         val cascades = FilamentRenderPolicy.resolveSunCascadeCount(
             shadowDetail = shadowDetail,
-            gpuOverloaded = gpuOverloaded,
+            gpuOverloaded = vsyncController.isSteppedDownForLoad,
             batterySaver = batterySaverEnabled,
+            cascadeReduction = budget.sunCascadeReduction,
         )
         val enabled = sunShadowsEnabled(shadowDetail) && cascades > 0
         view.isShadowingEnabled = enabled
