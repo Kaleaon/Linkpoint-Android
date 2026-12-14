@@ -355,7 +355,9 @@ class GlesEngineTest {
         val rendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         assertTrue(
             "GlesWorldRenderer must pass maxBonesSupported into objectSignature during syncSceneObjects",
-            rendererSrc.contains("objectSignature(o, lod, ownerAv?.localId ?: 0L, maxBonesSupported)"),
+            rendererSrc.contains(
+                "objectSignature(o, lod, ownerAv?.localId ?: 0L, maxBonesSupported, attachRoot?.attachmentPoint ?: 0)",
+            ),
         )
         assertTrue(
             "GlesWorldRenderer must track lastAppliedMaxBonesSupported and trigger forceSync on change",

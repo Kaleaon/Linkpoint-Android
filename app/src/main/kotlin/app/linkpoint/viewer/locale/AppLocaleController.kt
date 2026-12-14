@@ -452,7 +452,7 @@ object AppLocaleController {
                     val locales = context.resources?.configuration?.locales
                     if (locales != null && !locales.isEmpty) locales[0] else null
                 }.getOrNull()
-                val targetEffectiveLocale = resolveTargetEffectiveLocale(context, manager, normalized)
+                val targetEffectiveLocale = resolveTargetEffectiveLocale(manager, normalized)
                 val willConfigChange = shouldDeferRefreshForConfigChange(
                     sdkInt = Build.VERSION.SDK_INT,
                     currentConfigLocale = currentConfigLocale,
@@ -494,7 +494,6 @@ object AppLocaleController {
     }
 
     private fun resolveTargetEffectiveLocale(
-        context: Context,
         manager: LocaleManager,
         normalizedTag: String,
     ): Locale {
@@ -509,7 +508,7 @@ object AppLocaleController {
         } else {
             null
         }
-        return systemLocale ?: resolveSystemLocale(context)
+        return systemLocale ?: readSystemResourcesLocale() ?: Locale.getDefault()
     }
 
     /**
@@ -574,15 +573,7 @@ object AppLocaleController {
             config.setLayoutDirection(locale)
             return base.createConfigurationContext(config) ?: base
         }
-        val systemLocale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            runCatching {
-                val manager = base.getSystemService(LocaleManager::class.java)
-                val sys = manager?.systemLocales
-                if (sys != null && !sys.isEmpty) sys[0] else null
-            }.getOrNull()
-        } else {
-            null
-        } ?: resolveSystemLocale(base)
+        val systemLocale = resolveSystemLocale(base)
         val baseConfig = base.resources?.configuration ?: return base
         val config = Configuration(baseConfig)
         config.setLocale(systemLocale)

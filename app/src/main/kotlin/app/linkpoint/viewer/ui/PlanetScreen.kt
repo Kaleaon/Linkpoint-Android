@@ -1,9 +1,14 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
+import android.view.MotionEvent
 import android.view.SurfaceView
 import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,14 +43,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -60,6 +72,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -85,7 +98,6 @@ import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.PlanetRenderSettings
 import app.linkpoint.viewer.world.PlanetRenderSurface
 import app.linkpoint.viewer.world.RenderBackendProbe
-import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.evaluatePlanetPreFlight
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -285,6 +297,8 @@ fun PlanetScreen(
 ) {
     val performHaptic = rememberHapticPerformer()
     val look = LocalLinkpointLook.current
+    val focusManager = LocalFocusManager.current
+    val inputModeManager = LocalInputModeManager.current
     val inputController = remember(session) { PlanetInputController() }
     val lifecycleOwner = LocalLifecycleOwner.current
     val pressedKeys = remember { mutableSetOf<Key>() }
@@ -292,6 +306,8 @@ fun PlanetScreen(
     var fly by rememberSaveable { mutableStateOf(false) }
     var childControlFocused by remember { mutableStateOf(false) }
     var hudControlFocused by remember { mutableStateOf(false) }
+    var surfaceViewRef by remember { mutableStateOf<SurfaceView?>(null) }
+    var hudTouchRestoreNonce by remember { mutableIntStateOf(0) }
     var readoutSnapshot by remember(session) {
         val initial = session.state
         mutableStateOf(
@@ -357,6 +373,22 @@ fun PlanetScreen(
 
     val latestShowLeaveConfirm by rememberUpdatedState(showLeaveConfirm)
 
+    fun requestViewportFocus(clearComposeFocus: Boolean = false) {
+        if (clearComposeFocus) {
+            focusManager.clearFocus()
+        }
+        hudControlFocused = false
+        val sv = surfaceViewRef ?: return
+        if (sv.isAttachedToWindow && sv.isVisible) {
+            sv.requestFocus()
+        }
+        sv.post {
+            if (sv.isAttachedToWindow && sv.isVisible && !hudControlFocused && !latestShowLeaveConfirm) {
+                sv.requestFocus()
+            }
+        }
+    }
+
     fun requestLeaveConfirm() {
         pressedKeys.clear()
         host.worldInput.clearHeld()
@@ -370,6 +402,18 @@ fun PlanetScreen(
 
     LaunchedEffect(hudControlFocused) {
         host.worldInput.viewportFocused = !hudControlFocused
+    }
+
+    LaunchedEffect(showLeaveConfirm, surfaceViewRef, hudTouchRestoreNonce) {
+        if (shouldRestoreViewportFocusAfterOverlayClose(
+                isActive = true,
+                isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                anyOverlayOpen = showLeaveConfirm,
+                textInputFocused = host.worldInput.textInputFocused,
+            )
+        ) {
+            requestViewportFocus(clearComposeFocus = true)
+        }
     }
 
     LaunchedEffect(showLeaveConfirm) {
@@ -570,7 +614,11 @@ fun PlanetScreen(
             key(session, renderEngineBackend, filamentGraphicsApi, retryNonce) {
                 AndroidView(
                     factory = { ctx ->
-                        SurfaceView(ctx).also { sv ->
+                        PlanetSurfaceView(ctx).also { sv ->
+                            surfaceViewRef = sv
+                            sv.onViewportTouchDown = {
+                                requestViewportFocus(clearComposeFocus = true)
+                            }
                             sv.contentDescription = viewportDescription
                             sv.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
                             try {
@@ -609,6 +657,10 @@ fun PlanetScreen(
                         sv.contentDescription = viewportDescription
                     },
                     onRelease = { sv ->
+                        if (surfaceViewRef === sv) {
+                            surfaceViewRef = null
+                        }
+                        sv.onViewportTouchDown = null
                         val renderer = sv.tag as? PlanetRenderSurface
                         if (renderer != null) {
                             if (activeRenderer === renderer) {
@@ -636,6 +688,32 @@ fun PlanetScreen(
                     .fillMaxSize()
                     .systemBarsPadding()
                     .padding(12.dp)
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+                            waitForUpOrCancellation(pass = PointerEventPass.Final)
+                            if (shouldRestoreViewportFocusAfterHudTouch(
+                                    isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                                    anyOverlayOpen = showLeaveConfirm,
+                                    textInputFocused = host.worldInput.textInputFocused,
+                                )
+                            ) {
+                                hudTouchRestoreNonce++
+                            }
+                        }
+                    }
+                    .onPreviewKeyEvent { keyEvent ->
+                        if (keyEvent.type == KeyEventType.KeyDown &&
+                            keyEvent.key == Key.Escape &&
+                            hudControlFocused &&
+                            !showLeaveConfirm
+                        ) {
+                            requestViewportFocus(clearComposeFocus = true)
+                            true
+                        } else {
+                            false
+                        }
+                    }
                     .onFocusChanged { hudControlFocused = it.hasFocus },
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -931,6 +1009,38 @@ fun PlanetScreen(
             dismissTestTag = "planet_leave_dismiss",
         )
     }
+}
+
+/**
+ * Focusable [SurfaceView] for [PlanetScreen] that restores 3D viewport focus on touch down
+ * while implementing [performClick] for Android accessibility compliance.
+ */
+internal class PlanetSurfaceView(
+    context: Context,
+) : SurfaceView(context) {
+    var onViewportTouchDown: (() -> Unit)? = null
+
+    init {
+        isFocusable = true
+        isFocusableInTouchMode = true
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                onViewportTouchDown?.invoke()
+                return true
+            }
+
+            MotionEvent.ACTION_UP -> {
+                performClick()
+                return true
+            }
+        }
+        return super.onTouchEvent(event)
+    }
+
+    override fun performClick(): Boolean = super.performClick()
 }
 
 /**

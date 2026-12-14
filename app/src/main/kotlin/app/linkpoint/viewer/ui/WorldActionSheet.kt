@@ -159,6 +159,12 @@ internal fun isLocalWornAttachment(
     selfAvatarLocalId: Long?,
 ): Boolean = attachRoot != null && selfAvatarLocalId != null && attachRoot.parentId == selfAvatarLocalId
 
+/** True when [obj] is a non-avatar, non-attachment world object eligible for world derez/delete/unpack actions. */
+internal fun canPerformWorldObjectInventoryActions(
+    obj: SimObject,
+    attachRoot: SimObject?,
+): Boolean = !obj.isAvatar && attachRoot == null
+
 /**
  * Compact contextual 3D object/avatar sheet shown when the resident taps a target in the 3D
  * viewport (or presses Interact via reticle / keyboard / gamepad). Shows object name, owner,
@@ -232,6 +238,14 @@ fun WorldActionSheet(
         }
     val ownerId = props?.ownerId ?: obj.ownerId
     val creatorId = props?.creatorId
+    val attachRoot = if (!hit.isAvatar) session.scene.attachmentRoot(obj) else null
+    val worldActionRoot =
+        if (!hit.isAvatar && attachRoot == null) {
+            session.scene.root(obj)?.takeUnless { it.isAvatar } ?: obj
+        } else {
+            obj
+        }
+    val showWorldInventoryActions = canPerformWorldObjectInventoryActions(obj, attachRoot)
 
     LaunchedEffect(obj.localId, targetId, hit.isAvatar, isConnected) {
         if (!isConnected) return@LaunchedEffect
@@ -737,7 +751,6 @@ fun WorldActionSheet(
 
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                 ThemedSectionTitle("Build & Inventory")
-                val attachRoot = session.scene.attachmentRoot(obj)
                 val selfAvatarLocalId = session.selfId?.let { session.scene.findByFullId(it)?.localId }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -794,7 +807,7 @@ fun WorldActionSheet(
                             onClick = {
                                 var ok = false
                                 if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                        ok = session.attachWorldObject(obj.localId, attachmentPt = 0, add = true)
+                                        ok = session.attachWorldObject(worldActionRoot.localId, attachmentPt = 0, add = true)
                                     }
                                 ) {
                                     statusMsg = if (ok) "Attached $displayName" else "Attach blocked by RLVa"
@@ -803,49 +816,51 @@ fun WorldActionSheet(
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_attach"),
                         )
                     }
-                    ThemedHudChip(
-                        label = "Unpack",
-                        icon = Icons.Filled.Unarchive,
-                        enabled = !unpackRunning,
-                        onClick = {
-                            if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                    trackingUnpack = true
-                                    host.unpackRezzedObject(obj, displayName)
+                    if (showWorldInventoryActions) {
+                        ThemedHudChip(
+                            label = "Unpack",
+                            icon = Icons.Filled.Unarchive,
+                            enabled = !unpackRunning,
+                            onClick = {
+                                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                        trackingUnpack = true
+                                        host.unpackRezzedObject(obj, displayName)
+                                    }
+                                ) {
+                                    worldActionUnpackStatusMessage(host.unpackProgress.value)?.let { message ->
+                                        statusMsg = message
+                                    }
                                 }
-                            ) {
-                                worldActionUnpackStatusMessage(host.unpackProgress.value)?.let { message ->
-                                    statusMsg = message
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_unpack"),
+                        )
+                        ThemedHudChip(
+                            label = "Take",
+                            icon = Icons.Filled.Inventory2,
+                            onClick = {
+                                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                        session.takeObject(worldActionRoot.localId)
+                                    }
+                                ) {
+                                    statusMsg = "Take request sent"
                                 }
-                            }
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_unpack"),
-                    )
-                    ThemedHudChip(
-                        label = "Take",
-                        icon = Icons.Filled.Inventory2,
-                        onClick = {
-                            if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                    session.takeObject(obj.localId)
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take"),
+                        )
+                        ThemedHudChip(
+                            label = "Take Copy",
+                            icon = Icons.Filled.ContentCopy,
+                            onClick = {
+                                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                        session.takeCopyObject(worldActionRoot.localId)
+                                    }
+                                ) {
+                                    statusMsg = "Take Copy request sent"
                                 }
-                            ) {
-                                statusMsg = "Take request sent"
-                            }
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take"),
-                    )
-                    ThemedHudChip(
-                        label = "Take Copy",
-                        icon = Icons.Filled.ContentCopy,
-                        onClick = {
-                            if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                    session.takeCopyObject(obj.localId)
-                                }
-                            ) {
-                                statusMsg = "Take Copy request sent"
-                            }
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take_copy"),
-                    )
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take_copy"),
+                        )
+                    }
                 }
 
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
@@ -854,34 +869,36 @@ fun WorldActionSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    ThemedHudChip(
-                        label = "Return",
-                        icon = Icons.AutoMirrored.Filled.Undo,
-                        accent = cs.error,
-                        onClick = {
-                            showDetails = false
-                            showBuyConfirm = false
-                            showDeleteConfirm = false
-                            showEdit = false
-                            showReturnConfirmDialog = true
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_return"),
-                    )
-                    ThemedHudChip(
-                        label = "Delete",
-                        icon = Icons.Filled.Delete,
-                        checked = showDeleteConfirm,
-                        accent = cs.error,
-                        onClick = {
-                            showDeleteConfirm = !showDeleteConfirm
-                            if (showDeleteConfirm) {
+                    if (showWorldInventoryActions) {
+                        ThemedHudChip(
+                            label = "Return",
+                            icon = Icons.AutoMirrored.Filled.Undo,
+                            accent = cs.error,
+                            onClick = {
                                 showDetails = false
                                 showBuyConfirm = false
+                                showDeleteConfirm = false
                                 showEdit = false
-                            }
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_delete"),
-                    )
+                                showReturnConfirmDialog = true
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_return"),
+                        )
+                        ThemedHudChip(
+                            label = "Delete",
+                            icon = Icons.Filled.Delete,
+                            checked = showDeleteConfirm,
+                            accent = cs.error,
+                            onClick = {
+                                showDeleteConfirm = !showDeleteConfirm
+                                if (showDeleteConfirm) {
+                                    showDetails = false
+                                    showBuyConfirm = false
+                                    showEdit = false
+                                }
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_delete"),
+                        )
+                    }
                     if (targetId != null) {
                         val isMuted = targetId in mutedIds
                         ThemedHudChip(
@@ -966,7 +983,7 @@ fun WorldActionSheet(
             }
 
             // Inline Delete confirmation drawer
-            if (showDeleteConfirm && !hit.isAvatar) {
+            if (showDeleteConfirm && !hit.isAvatar && showWorldInventoryActions) {
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                 Surface(
                     color = cs.errorContainer.copy(alpha = 0.6f),
@@ -995,7 +1012,7 @@ fun WorldActionSheet(
                                 onClick = {
                                     showDeleteConfirm = false
                                     if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                            session.trashObject(obj.localId)
+                                            session.trashObject(worldActionRoot.localId)
                                         }
                                     ) {
                                         statusMsg = "Move to Trash request sent"
@@ -1166,7 +1183,7 @@ fun WorldActionSheet(
         }
     }
 
-    if (showPermanentDeleteDialog && !hit.isAvatar) {
+    if (showPermanentDeleteDialog && !hit.isAvatar && showWorldInventoryActions) {
         ConfirmDestructiveDialog(
             title = stringResource(R.string.world_confirm_delete_object_title),
             message = stringResource(R.string.world_confirm_delete_object_message, displayName),
@@ -1174,7 +1191,7 @@ fun WorldActionSheet(
             onConfirm = {
                 showPermanentDeleteDialog = false
                 if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                        session.deleteObject(obj.localId)
+                        session.deleteObject(worldActionRoot.localId)
                     }
                 ) {
                     onDismiss()
@@ -1185,7 +1202,7 @@ fun WorldActionSheet(
         )
     }
 
-    if (showReturnConfirmDialog && !hit.isAvatar) {
+    if (showReturnConfirmDialog && !hit.isAvatar && showWorldInventoryActions) {
         ConfirmDestructiveDialog(
             title = stringResource(R.string.world_confirm_return_object_title),
             message = stringResource(R.string.world_confirm_return_object_message, displayName),
@@ -1193,7 +1210,7 @@ fun WorldActionSheet(
             onConfirm = {
                 showReturnConfirmDialog = false
                 if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                        session.returnObject(obj.localId)
+                        session.returnObject(worldActionRoot.localId)
                     }
                 ) {
                     statusMsg = "Return request sent"

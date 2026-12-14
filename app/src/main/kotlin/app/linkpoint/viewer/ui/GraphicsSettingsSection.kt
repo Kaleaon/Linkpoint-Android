@@ -26,8 +26,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,7 +42,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -65,7 +62,6 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.DevicePerformanceTier
-import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -291,20 +287,7 @@ internal fun GraphicsSettingsPanel(
     val xrIpdMm by host.xrIpdMm.collectAsState()
     val xrHeadTracking by host.xrHeadTrackingEnabled.collectAsState()
     val xrStatus = remember(ctx) { OpenXrSessionManager(ctx).status.value }
-    val displayPowerMonitor = remember(ctx) { DevicePowerDisplayMonitor(ctx) }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, displayPowerMonitor) {
-        val unbind = bindLifecycleStartStop(
-            lifecycle = lifecycleOwner.lifecycle,
-            onStart = { displayPowerMonitor.start() },
-            onStop = { displayPowerMonitor.stop() },
-        )
-        onDispose { unbind() }
-    }
-    LaunchedEffect(batterySaver) {
-        displayPowerMonitor.updateAppBatterySaver(batterySaver)
-    }
-    val displayTelemetry by displayPowerMonitor.telemetry.collectAsState()
+    val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsState()
     val previewVSyncDecision = remember(vsyncMode, frameRateCap, displayTelemetry) {
         AdaptiveVSyncController().resolve(
             mode = vsyncMode,

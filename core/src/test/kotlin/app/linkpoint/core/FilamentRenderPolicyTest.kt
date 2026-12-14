@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FilamentAntiAliasing
 import app.linkpoint.core.scene.FilamentDithering
+import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FilamentShadowType
@@ -486,7 +487,7 @@ class FilamentRenderPolicyTest {
                 gpuOverloaded = false,
             ),
         )
-        // Low preset without custom water prims -> analytic water only; with water prims -> allowed.
+        // Low preset (shadowDetail == 0) always uses analytic water, even with custom water prims.
         assertFalse(
             FilamentRenderPolicy.shouldRunRefractionPass(
                 showWater = true,
@@ -501,7 +502,7 @@ class FilamentRenderPolicyTest {
                 gpuOverloaded = false,
             ),
         )
-        assertTrue(
+        assertFalse(
             FilamentRenderPolicy.shouldRunRefractionPass(
                 showWater = true,
                 isolatedObject = false,
@@ -511,6 +512,21 @@ class FilamentRenderPolicyTest {
                 regionWaterHeight = 20f,
                 cameraForwardZ = -0.2f,
                 shadowDetail = 0,
+                batterySaver = false,
+                gpuOverloaded = false,
+            ),
+        )
+        // Mid+ preset (shadowDetail >= 1) with water prims still permits refraction at altitude.
+        assertTrue(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = false,
+                hasWaterPrims = true,
+                cameraZ = 500f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = -0.2f,
+                shadowDetail = 1,
                 batterySaver = false,
                 gpuOverloaded = false,
             ),
@@ -559,6 +575,105 @@ class FilamentRenderPolicyTest {
                 gpuOverloaded = false,
             ),
         )
+    }
+
+    @Test
+    fun `shared power-and-load policy disables optional post-FX, refraction, view upgrades, and IBL rebuilds under any guard`() {
+        val normal: FilamentPowerLoadPolicy = FilamentRenderPolicy.resolvePowerLoadPolicy()
+        assertFalse(normal.isConstrained)
+        assertTrue(normal.allowOptionalPostFx)
+        assertTrue(normal.allowWaterRefraction)
+        assertTrue(normal.allowDynamicIblRebuilds)
+        assertTrue(normal.allowHighViewQuality)
+
+        val settings = AuroraRenderSettings(bloomStrength = 0.8f)
+        val frame = sampleAuroraFrame(bloomStrength = 0.8f)
+
+        val normalPost = FilamentRenderPolicy.resolvePostProcess(
+            glowOn = true,
+            auroraSettings = settings,
+            auroraFrame = frame,
+            powerPolicy = normal,
+        )
+        assertTrue(normalPost.bloomEnabled)
+        assertTrue(
+            FilamentRenderPolicy.resolveViewQuality(
+                presetLevel = 6,
+                dynamicSkyIbl = true,
+                powerPolicy = normal,
+            ).ssaoEnabled,
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = false,
+                hasWaterPrims = true,
+                cameraZ = 25f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = -0.2f,
+                shadowDetail = 2,
+                batterySaver = false,
+                gpuOverloaded = false,
+                powerPolicy = normal,
+            ),
+        )
+        assertFalse(FilamentRenderPolicy.shouldReleaseRefractionTarget(shadowDetail = 2, powerPolicy = normal))
+        assertTrue(FilamentRenderPolicy.shouldReleaseRefractionTarget(shadowDetail = 0, powerPolicy = normal))
+
+        val constrainedPolicies = listOf(
+            FilamentRenderPolicy.resolvePowerLoadPolicy(batterySaverEnabled = true),
+            FilamentRenderPolicy.resolvePowerLoadPolicy(gpuOverloaded = true),
+            FilamentRenderPolicy.resolvePowerLoadPolicy(thermalThrottling = true),
+            FilamentRenderPolicy.resolvePowerLoadPolicy(conserveMode = true),
+        )
+        for (policy in constrainedPolicies) {
+            assertTrue(policy.isConstrained)
+            assertFalse(policy.allowOptionalPostFx)
+            assertFalse(policy.allowWaterRefraction)
+            assertFalse(policy.allowDynamicIblRebuilds)
+            assertFalse(policy.allowHighViewQuality)
+
+            val post = FilamentRenderPolicy.resolvePostProcess(
+                glowOn = true,
+                auroraSettings = settings,
+                auroraFrame = frame,
+                powerPolicy = policy,
+            )
+            assertFalse("Bloom must disable under $policy", post.bloomEnabled)
+            assertEquals(0f, post.bloomStrength, 1e-5f)
+
+            val viewQuality = FilamentRenderPolicy.resolveViewQuality(
+                presetLevel = 6,
+                dynamicSkyIbl = true,
+                powerPolicy = policy,
+            )
+            assertFalse("MSAA must disable under $policy", viewQuality.msaaEnabled)
+            assertFalse("SSAO must disable under $policy", viewQuality.ssaoEnabled)
+            assertFalse("SSR must disable under $policy", viewQuality.ssrEnabled)
+            assertEquals(FilamentShadowType.PCF, viewQuality.shadowType)
+
+            assertFalse(
+                "Refraction pass must disable under $policy",
+                FilamentRenderPolicy.shouldRunRefractionPass(
+                    showWater = true,
+                    isolatedObject = false,
+                    isUnderwater = false,
+                    hasWaterPrims = true,
+                    cameraZ = 25f,
+                    regionWaterHeight = 20f,
+                    cameraForwardZ = -0.2f,
+                    shadowDetail = 3,
+                    batterySaver = false,
+                    gpuOverloaded = false,
+                    powerPolicy = policy,
+                ),
+            )
+            assertTrue(
+                "Inactive refraction target should release under $policy",
+                FilamentRenderPolicy.shouldReleaseRefractionTarget(shadowDetail = 3, powerPolicy = policy),
+            )
+        }
     }
 
     @Test

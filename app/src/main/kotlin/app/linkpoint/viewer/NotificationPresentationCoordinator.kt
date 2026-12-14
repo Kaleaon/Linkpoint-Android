@@ -70,6 +70,14 @@ class NotificationPresentationCoordinator(
         }
     }
 
+    /**
+     * Enqueues a non-modal floating toast for a live radar presence alert without triggering
+     * [onPlayAlertSound] (radar chime playback is routed independently via [ForegroundAlertRouter]).
+     */
+    fun enqueueRadarAlertToast(record: NotificationRecord) {
+        enqueueAlertToast(record, playSound = false)
+    }
+
     private fun enqueueModalAlert(record: NotificationRecord) {
         val shouldPlaySound = synchronized(lock) {
             if (modalAlertQueue.any { it.id == record.id } || _activeModalAlert.value?.id == record.id) {
@@ -100,7 +108,7 @@ class NotificationPresentationCoordinator(
         }
     }
 
-    private fun enqueueAlertToast(record: NotificationRecord) {
+    private fun enqueueAlertToast(record: NotificationRecord, playSound: Boolean = true) {
         if (isDoNotDisturb()) return
         val key = coalesceKey(record)
         val shouldPlaySound = synchronized(lock) {
@@ -131,7 +139,7 @@ class NotificationPresentationCoordinator(
             toastKeyById[record.id] = key
             _activeAlertToasts.value = current
             scheduleToastAutoDismissLocked(record.id)
-            true
+            playSound
         }
         if (shouldPlaySound) {
             onPlayAlertSound(record)
