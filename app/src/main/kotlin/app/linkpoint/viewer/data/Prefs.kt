@@ -905,6 +905,11 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean(KEY_NOTIFY_WORLD_ALERTS, true)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_WORLD_ALERTS, v) }
 
+    /** Whether Android 13+ POST_NOTIFICATIONS runtime permission has already been requested once. */
+    var notificationPermissionRequested: Boolean
+        get() = sp.getBoolean("notification_permission_requested", false)
+        set(v) = sp.edit { putBoolean("notification_permission_requested", v) }
+
     /** Custom notification tone URI for [channelId], or `null` for the system default notification sound. */
     fun notificationToneUri(channelId: String): String? = sp.getString("$KEY_NOTIFY_TONE_PREFIX$channelId", null)?.takeIf { it.isNotBlank() }
 

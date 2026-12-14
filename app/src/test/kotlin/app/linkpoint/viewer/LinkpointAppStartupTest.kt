@@ -224,6 +224,16 @@ class LinkpointAppStartupTest {
                 0 until source.indexOf("val graphicsResult = initializeStartupGraphics("),
         )
         assertTrue("LinkpointApp must sync-persist ViewerHost init failure", source.contains("ViewerHost init failed"))
+        val proguardCandidates = listOf(
+            File("proguard-rules.pro"),
+            File("app/proguard-rules.pro"),
+        )
+        val proguard = proguardCandidates.first { it.isFile }.readText()
+        assertTrue(
+            "R8 must keep Room database _Impl constructors (issue #577 pre-splash crash)",
+            proguard.contains("-keep class **_Impl { <init>(...); }") &&
+                proguard.contains("-keep class * extends androidx.room.RoomDatabase"),
+        )
     }
 
     private class InMemorySharedPreferences : SharedPreferences {

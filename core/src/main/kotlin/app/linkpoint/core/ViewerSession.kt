@@ -14864,6 +14864,50 @@ class ViewerSession(
         val offerSubtype: NotificationOfferSubtype,
     )
 
+    /**
+     * Records a timed-out incoming voice call as a persisted actionable Notification Center entry.
+     * Uses `sessionBound = false` so the missed-call record and its Call Back metadata survive
+     * app restarts via [NotificationStore].
+     */
+    fun recordMissedVoiceCall(call: app.linkpoint.core.voice.IncomingVoiceCall): NotificationRecord {
+        val displayTitle = when {
+            call.isGroupCall && call.sessionName.isNotBlank() -> call.sessionName
+            call.callerName.isNotBlank() && call.callerName != "—" -> call.callerName
+            call.sessionName.isNotBlank() -> call.sessionName
+            else -> "Voice Call"
+        }
+        val cleanCaller = call.callerName.takeIf { it.isNotBlank() && it != "—" }
+        val subtitle = if (call.isGroupCall) {
+            if (cleanCaller != null) "Missed group voice call · $cleanCaller" else "Missed group voice call"
+        } else {
+            "Missed voice call"
+        }
+        val body = if (call.isGroupCall) {
+            "Group voice call was not answered."
+        } else {
+            "Voice call from $displayTitle was not answered."
+        }
+        val record = NotificationRecord(
+            id = "missed_voice_${call.callId}_${call.receivedAtMs}",
+            category = NotificationCategory.ACTIONABLE,
+            kind = NotificationKind.MISSED_VOICE_CALL,
+            title = displayTitle,
+            subtitle = subtitle,
+            body = body,
+            timestampMs = clock(),
+            status = NotificationStatus.UNREAD,
+            senderId = call.callerId?.toString(),
+            senderName = cleanCaller ?: displayTitle,
+            senderIsObject = false,
+            referenceId = call.callId,
+            sessionBound = false,
+            voiceSessionId = call.sessionId.toString(),
+            voiceIsGroupCall = call.isGroupCall,
+        )
+        addNotification(record)
+        return record
+    }
+
     private fun formatGroupNoticeSubtitle(groupName: String, senderName: String): String {
         val cleanGroup = groupName.trim().takeIf { it.isNotEmpty() && it != "—" }
         val cleanSender = senderName.trim().takeIf { it.isNotEmpty() && it != "—" }

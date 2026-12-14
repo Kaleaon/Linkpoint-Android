@@ -945,9 +945,9 @@ class AccessibleControlsTest {
         )
 
         // Sub-tab and single-choice strips must wrap items in selectableGroup()
+        // (GridSearchScreen's category tabs now live in Root.kt's unified shell bar.)
         val groupFiles =
             listOf(
-                "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PresenceAndLogsUi.kt",
@@ -1103,7 +1103,7 @@ class AccessibleControlsTest {
             SemanticsConfiguration().apply(
                 AccessibleControlsDefaults.buildMasterAudioMuteSemantics(muted = false),
             )
-        assertEquals(listOf("Mute all audio"), unmutedCfg[SemanticsProperties.ContentDescription])
+        assertEquals(listOf("Mute world audio"), unmutedCfg[SemanticsProperties.ContentDescription])
         assertEquals("Unmuted", unmutedCfg[SemanticsProperties.StateDescription])
         assertEquals(androidx.compose.ui.semantics.Role.Switch, unmutedCfg[SemanticsProperties.Role])
 
@@ -1111,7 +1111,7 @@ class AccessibleControlsTest {
             SemanticsConfiguration().apply(
                 AccessibleControlsDefaults.buildMasterAudioMuteSemantics(muted = true),
             )
-        assertEquals(listOf("Mute all audio"), mutedCfg[SemanticsProperties.ContentDescription])
+        assertEquals(listOf("Mute world audio"), mutedCfg[SemanticsProperties.ContentDescription])
         assertEquals("Muted", mutedCfg[SemanticsProperties.StateDescription])
         assertEquals(androidx.compose.ui.semantics.Role.Switch, mutedCfg[SemanticsProperties.Role])
     }
