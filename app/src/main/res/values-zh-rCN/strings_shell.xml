@@ -536,4 +536,41 @@
     <string name="service_status_audio_muted">世界音频已静音</string>
     <string name="service_status_voice_active">语音已开启</string>
     <string name="service_status_music_playing">正在播放音乐</string>
+
+    <!-- Unified QR pairing & zero-permission scanner -->
+    <string name="qr_action_show">显示二维码</string>
+    <string name="qr_action_scan">扫描二维码</string>
+    <string name="qr_action_close">关闭二维码面板</string>
+    <string name="qr_sheet_title_mcp">配对 MCP 客户端</string>
+    <string name="qr_sheet_title_local_region">分享本地区域</string>
+    <string name="qr_sheet_title_slurl">分享目的地</string>
+    <string name="qr_screen_capture_blocked">显示敏感信息时已阻止截屏</string>
+    <string name="qr_mcp_include_secrets_title">包含密钥令牌</string>
+    <string name="qr_mcp_include_secrets_summary">在二维码中嵌入 Android Keystore 持有者令牌</string>
+    <string name="qr_mcp_secrets_warning_title">是否在二维码中包含密钥令牌？</string>
+    <string name="qr_mcp_secrets_warning_body">任何扫描此二维码的人都将获得您的 MCP 持有者令牌（以及启用时的中继令牌），并可控制此会话。显示密钥期间将阻止截屏。</string>
+    <string name="qr_mcp_secrets_warning_confirm">包含令牌</string>
+    <string name="qr_summary_endpoint">端点</string>
+    <string name="qr_summary_tls">TLS</string>
+    <string name="qr_summary_login_url">登录 URL</string>
+    <string name="qr_summary_invite_code">邀请码</string>
+    <string name="qr_summary_destination">目的地</string>
+    <string name="qr_summary_slurl">SLurl</string>
+    <string name="qr_copy_client_config">复制客户端配置</string>
+    <string name="qr_copy_invite">复制邀请</string>
+    <string name="qr_copy_slurl">复制 SLurl</string>
+    <string name="qr_copied_notice">已复制！</string>
+    <string name="qr_code_content_description">%1$s 的二维码</string>
+    <string name="qr_encode_error">无法为此内容生成二维码。</string>
+    <string name="qr_fallback_dialog_title">从图片扫描二维码</string>
+    <string name="qr_fallback_dialog_body">实时扫描二维码需要 Google Play 服务。您仍可以从设备中选择已保存的二维码截图进行解码。</string>
+    <string name="qr_fallback_choose_image">选择二维码图片</string>
+    <string name="qr_scan_error_unrecognized">该二维码中未找到受支持的 Linkpoint SLurl 或配对代码。</string>
+    <string name="qr_scan_error_no_qr_in_image">在所选图片中未找到可读取的二维码。</string>
+    <string name="qr_scan_error_non_lan">已拒绝本地区域二维码：仅允许私有 Wi-Fi/LAN 地址。</string>
+    <string name="qr_scan_confirm_local_region_title">加入扫描到的本地区域？</string>
+    <string name="qr_scan_confirm_local_region_body">请在填充前核对局域网登录 URL 和 8 位邀请码。请仅在受信任的 Wi-Fi 网络上连接。</string>
+    <string name="qr_scan_confirm_apply">填充详情</string>
+    <string name="qr_places_share_current_cd">显示当前位置的二维码</string>
+    <string name="qr_places_share_item_cd">显示 %1$s 的二维码</string>
 </resources>
