@@ -109,9 +109,13 @@ fun LinkpointStateBlock(
 
     val accentColor: Color = when (kind) {
         StateBlockKind.EMPTY -> cs.primary
+
         StateBlockKind.LOADING -> cs.primary
+
         StateBlockKind.ERROR -> cs.error
+
         StateBlockKind.OFFLINE -> lp.warn
+
         // C.17: stale is muted — never ok/live colour.
         StateBlockKind.STALE -> cs.onSurfaceVariant
     }
@@ -130,7 +134,7 @@ fun LinkpointStateBlock(
     val accentBarColor: Color? = when (kind) {
         StateBlockKind.ERROR -> cs.error
         StateBlockKind.OFFLINE -> lp.warn
-        StateBlockKind.EMPTY, StateBlockKind.LOADING -> null
+        StateBlockKind.EMPTY, StateBlockKind.LOADING, StateBlockKind.STALE -> null
     }
     val clampedProgress = StatePrimitivesDefaults.clampProgress(progress)
 
