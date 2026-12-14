@@ -101,15 +101,17 @@ class DeclutterUiContractTest {
         assertTrue("WorldRenderer must wire SharedHudControlCoordinator.isHudEditActive", filament.contains("isHudEditActive = hudControls::isHudEditActive"))
         assertTrue("GlesWorldRenderer must wire SharedHudControlCoordinator.isHudEditActive", gles.contains("isHudEditActive = hudControls::isHudEditActive"))
 
-        val filamentTap = filament.substringAfter("private fun dispatchViewportTap(").substringBefore("val pose = lastCameraPose")
-        val glesTap = gles.substringAfter("private fun dispatchViewportTap(").substringBefore("val pose = lastCameraPose")
+        val sharedPicker = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedViewportPickCoordinator.kt")
+        val filamentTap = filament.substringAfter("private fun dispatchViewportTap(").substringBefore("override fun start()")
+        val glesTap = gles.substringAfter("private fun dispatchViewportTap(").substringBefore("private fun buildVirtualAccessibilityNodes(")
         val sharedTap = sharedControls.substringAfter("fun dispatchHudTap(").substringBefore("// ---- ViewportTouchController")
+        val sharedPickTap = sharedPicker.substringAfter("fun dispatchViewportTap(\n        hostView: View?,").substringBefore("val pose = lastCameraPoseProvider()")
         assertTrue("SharedHudControlCoordinator.dispatchHudTap must only return true when HUD onTap handles the tap", sharedTap.contains("if (onTap(") && sharedTap.contains("return true"))
         assertTrue("SharedHudControlCoordinator.dispatchHudTap must return null on HUD miss so WorldPicker runs", sharedTap.contains("return null"))
-        assertTrue("WorldRenderer.dispatchViewportTap must delegate to SharedHudControlCoordinator.dispatchHudTap", filamentTap.contains("hudControls.dispatchHudTap("))
-        assertFalse("WorldRenderer.dispatchViewportTap must not return false from HUD miss before WorldPicker", filamentTap.contains("return handled"))
-        assertTrue("GlesWorldRenderer.dispatchViewportTap must delegate to SharedHudControlCoordinator.dispatchHudTap", glesTap.contains("hudControls.dispatchHudTap("))
-        assertFalse("GlesWorldRenderer.dispatchViewportTap must not return false from HUD miss before WorldPicker", glesTap.contains("return handled"))
+        assertTrue("WorldRenderer.dispatchViewportTap must delegate to SharedViewportPickCoordinator", filamentTap.contains("viewportPicker.dispatchViewportTap("))
+        assertTrue("GlesWorldRenderer.dispatchViewportTap must delegate to SharedViewportPickCoordinator", glesTap.contains("viewportPicker.dispatchViewportTap("))
+        assertTrue("SharedViewportPickCoordinator.dispatchViewportTap must delegate to SharedHudControlCoordinator.dispatchHudTap", sharedPickTap.contains("hudControls.dispatchHudTap("))
+        assertFalse("SharedViewportPickCoordinator.dispatchViewportTap must not return false from HUD miss before WorldPicker", sharedPickTap.contains("return handled"))
 
         assertTrue("WorldScreen must expose Adjust HUD toggle button", world.contains("world_hud_adjust_toggle"))
         assertTrue("WorldScreen must render Adjust HUD top bar with Reset and Done", world.contains("world_hud_adjust_bar") && world.contains("world_hud_adjust_reset") && world.contains("world_hud_adjust_done"))
@@ -120,9 +122,13 @@ class DeclutterUiContractTest {
     fun chatComposerEmbedsInlineSayShoutToggleAndReclaimsVerticalSpace() {
         val chat = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt")
         val localChatBlock = chat.substringAfter("private fun LocalChat(").substringBefore("private fun Messages(")
+        val messagesBlock = chat.substringAfter("private fun Messages(").substringBefore("internal fun resolveImThreadTitle(")
 
         assertTrue("LocalChat must pass leadingControl into Composer", localChatBlock.contains("leadingControl ="))
-        assertTrue("Inline Say/Shout pill must keep chat_shout_switch testTag", localChatBlock.contains("chat_shout_switch"))
+        assertTrue("Inline Say/Shout/Whisper pill must keep chat_shout_switch testTag", localChatBlock.contains("chat_shout_switch"))
+        assertTrue("LocalChat must cycle 3-state LocalChatRange including Whisper", localChatBlock.contains("LocalChatRange.WHISPER") && localChatBlock.contains("range.next()"))
+        assertTrue("LocalChat must emit outgoing local typing indicators with idle timeout and disposal cleanup", localChatBlock.contains("setLocalChatTyping(true)") && localChatBlock.contains("setLocalChatTyping(false)") && localChatBlock.contains("DisposableEffect"))
+        assertTrue("Messages IM composer must emit outgoing IM typing indicators with idle timeout and disposal cleanup", messagesBlock.contains("setImTyping(id, true)") && messagesBlock.contains("setImTyping(id, false)") && messagesBlock.contains("DisposableEffect"))
         assertFalse("LocalChat must not stack a full-height ThemedSwitchRow above Composer", localChatBlock.contains("ThemedSwitchRow"))
     }
 

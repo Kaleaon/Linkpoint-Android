@@ -15,10 +15,21 @@ import kotlinx.coroutines.flow.StateFlow
  * install-time `ACCESS_NETWORK_STATE`.
  */
 class AndroidConnectivityObserver internal constructor(
-    private val cm: ConnectivityManager?,
+    private val connectivityAccess: ConnectivityAccess?,
     private val networkMonitor: BasicNetworkMonitor,
     private val registrar: NetworkCallbackRegistrar?,
+    private val capabilityReader: (NetworkCapabilities, Int) -> Boolean = { caps, cap -> caps.hasCapability(cap) },
 ) {
+    internal constructor(
+        cm: ConnectivityManager?,
+        networkMonitor: BasicNetworkMonitor,
+        registrar: NetworkCallbackRegistrar?,
+    ) : this(
+        connectivityAccess = cm?.let(::SystemConnectivityAccess),
+        networkMonitor = networkMonitor,
+        registrar = registrar,
+    )
+
     constructor(
         context: Context?,
         networkMonitor: BasicNetworkMonitor,
@@ -30,6 +41,29 @@ class AndroidConnectivityObserver internal constructor(
         registrar = null,
     )
 
+    internal interface ConnectivityAccess {
+        fun registerDefaultNetworkCallback(callback: ConnectivityManager.NetworkCallback)
+        fun unregisterNetworkCallback(callback: ConnectivityManager.NetworkCallback)
+        fun activeNetwork(): Network?
+        fun getNetworkCapabilities(network: Network): NetworkCapabilities?
+    }
+
+    private class SystemConnectivityAccess(
+        private val cm: ConnectivityManager,
+    ) : ConnectivityAccess {
+        override fun registerDefaultNetworkCallback(callback: ConnectivityManager.NetworkCallback) {
+            cm.registerDefaultNetworkCallback(callback)
+        }
+
+        override fun unregisterNetworkCallback(callback: ConnectivityManager.NetworkCallback) {
+            cm.unregisterNetworkCallback(callback)
+        }
+
+        override fun activeNetwork(): Network? = cm.activeNetwork
+
+        override fun getNetworkCapabilities(network: Network): NetworkCapabilities? = cm.getNetworkCapabilities(network)
+    }
+
     internal interface NetworkCallbackRegistrar {
         fun register(callback: ConnectivityManager.NetworkCallback)
         fun unregister(callback: ConnectivityManager.NetworkCallback)
@@ -37,7 +71,9 @@ class AndroidConnectivityObserver internal constructor(
 
     private val handleLock = Any()
     private val registrationLock = Any()
+
     @Volatile private var activeNetworkHandle: Long? = null
+
     @Volatile private var _isRegistered: Boolean = false
 
     /** True while the [ConnectivityManager.NetworkCallback] is actively registered. */
@@ -46,32 +82,38 @@ class AndroidConnectivityObserver internal constructor(
     /** Monotonic handover / connectivity-restoration counter backed by [BasicNetworkMonitor.networkGeneration]. */
     val handoverCount: StateFlow<Long> get() = networkMonitor.networkGeneration
 
+    /**
+     * Evaluates whether [capabilities] represent a validated, non-captive internet connection.
+     * Requires [NetworkCapabilities.NET_CAPABILITY_INTERNET], [NetworkCapabilities.NET_CAPABILITY_VALIDATED],
+     * and the absence of [NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL].
+     */
+    internal fun isNetworkCapabilitiesReady(capabilities: NetworkCapabilities?): Boolean {
+        if (capabilities == null) return false
+        return capabilityReader(capabilities, NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilityReader(capabilities, NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+            !capabilityReader(capabilities, NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)
+    }
+
     internal val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            val online = runCatching {
-                val caps = cm?.getNetworkCapabilities(network)
-                caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ?: true
-            }.getOrDefault(true)
-            onNetworkSnapshot(network.networkHandle, online)
+            // Rely on the immediately following onCapabilitiesChanged callback for authoritative
+            // validated capabilities instead of querying ConnectivityManager synchronously.
         }
 
         override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-            val hasInternet = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            onNetworkSnapshot(network.networkHandle, hasInternet)
+            val ready = isNetworkCapabilitiesReady(networkCapabilities)
+            onNetworkSnapshot(network.networkHandle, online = ready, forceOffline = true)
         }
 
         override fun onLost(network: Network) {
-            val active = runCatching { cm?.activeNetwork }.getOrNull()
-            if (active == null || active.networkHandle == network.networkHandle) {
-                onNetworkSnapshot(network.networkHandle, online = false)
-            } else {
-                refreshNow()
-            }
+            onNetworkSnapshot(network.networkHandle, online = false)
         }
 
         override fun onUnavailable() {
-            synchronized(handleLock) { activeNetworkHandle = null }
-            networkMonitor.setOnlineStatus(false)
+            synchronized(handleLock) {
+                activeNetworkHandle = null
+                networkMonitor.setOnlineStatus(false)
+            }
         }
     }
 
@@ -80,34 +122,40 @@ class AndroidConnectivityObserver internal constructor(
      * Detects seamless interface handoffs (different [networkHandle] while [online] remains `true`)
      * as well as offline-to-online restorations and increments [handoverCount].
      */
-    internal fun onNetworkSnapshot(networkHandle: Long?, online: Boolean) {
+    internal fun onNetworkSnapshot(
+        networkHandle: Long?,
+        online: Boolean,
+        forceOffline: Boolean = false,
+    ) {
         if (!online) {
-            val shouldMarkOffline = synchronized(handleLock) {
-                val matchesActive = networkHandle == null || activeNetworkHandle == null || activeNetworkHandle == networkHandle
+            synchronized(handleLock) {
+                val matchesActive =
+                    forceOffline ||
+                        networkHandle == null ||
+                        activeNetworkHandle == null ||
+                        activeNetworkHandle == networkHandle
                 if (matchesActive) {
                     activeNetworkHandle = null
+                    networkMonitor.setOnlineStatus(false)
                 }
-                matchesActive
-            }
-            if (shouldMarkOffline) {
-                networkMonitor.setOnlineStatus(false)
             }
             return
         }
-        val wasOnline = networkMonitor.isOnline.value
-        val switchedInterface = synchronized(handleLock) {
+        val (wasOnline, switchedInterface, generation) = synchronized(handleLock) {
+            val prevOnline = networkMonitor.isOnline.value
             val prev = activeNetworkHandle
             if (networkHandle != null) activeNetworkHandle = networkHandle
-            prev != null && networkHandle != null && prev != networkHandle
-        }
-        if (switchedInterface) {
-            networkMonitor.notifyNetworkHandover()
-        } else {
-            networkMonitor.setOnlineStatus(true)
+            val switched = prev != null && networkHandle != null && prev != networkHandle
+            if (switched) {
+                networkMonitor.notifyNetworkHandover()
+            } else {
+                networkMonitor.setOnlineStatus(true)
+            }
+            Triple(prevOnline, switched, networkMonitor.networkGeneration.value)
         }
         if (switchedInterface || !wasOnline) {
             val _ = runCatching {
-                Log.i(TAG, "Network ready (handover=$switchedInterface, gen=${networkMonitor.networkGeneration.value})")
+                Log.i(TAG, "Network ready (handover=$switchedInterface, gen=$generation)")
             }
         }
     }
@@ -126,10 +174,10 @@ class AndroidConnectivityObserver internal constructor(
                 }
                 return
             }
-            val manager = cm ?: return
+            val access = connectivityAccess ?: return
             refreshNow()
             runCatching {
-                manager.registerDefaultNetworkCallback(callback)
+                access.registerDefaultNetworkCallback(callback)
                 _isRegistered = true
             }.onFailure { t ->
                 val _ = runCatching { Log.w(TAG, "Unable to register default network callback", t) }
@@ -147,9 +195,9 @@ class AndroidConnectivityObserver internal constructor(
                 val _ = runCatching { reg.unregister(callback) }
                 return
             }
-            val manager = cm ?: return
+            val access = connectivityAccess ?: return
             runCatching {
-                manager.unregisterNetworkCallback(callback)
+                access.unregisterNetworkCallback(callback)
             }.onFailure { t ->
                 val _ = runCatching { Log.w(TAG, "Unable to unregister default network callback", t) }
             }
@@ -157,13 +205,21 @@ class AndroidConnectivityObserver internal constructor(
     }
 
     fun refreshNow() {
-        val manager = cm ?: return
-        val snapshot = runCatching {
-            val active = manager.activeNetwork ?: return@runCatching (null to false)
-            val caps = manager.getNetworkCapabilities(active) ?: return@runCatching (active.networkHandle to false)
-            active.networkHandle to caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        }.getOrDefault(null to true)
-        onNetworkSnapshot(snapshot.first, snapshot.second)
+        val access = connectivityAccess ?: return
+        val snapshotResult = runCatching {
+            val active = access.activeNetwork() ?: return@runCatching (null to false)
+            val caps = access.getNetworkCapabilities(active) ?: return@runCatching (active.networkHandle to false)
+            active.networkHandle to isNetworkCapabilitiesReady(caps)
+        }
+        snapshotResult.fold(
+            onSuccess = { (handle, ready) ->
+                onNetworkSnapshot(handle, online = ready, forceOffline = true)
+            },
+            onFailure = { t ->
+                val _ = runCatching { Log.w(TAG, "Failed to refresh network connectivity state", t) }
+                onNetworkSnapshot(networkHandle = null, online = false, forceOffline = true)
+            },
+        )
     }
 
     companion object {

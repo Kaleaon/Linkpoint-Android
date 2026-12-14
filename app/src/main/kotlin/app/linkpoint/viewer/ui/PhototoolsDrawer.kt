@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
@@ -52,6 +54,7 @@ import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.PhotoLookFilter
+import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.viewer.R
@@ -59,14 +62,18 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
@@ -161,6 +168,7 @@ fun PhototoolsDrawer(
     val auroraSettings by host.auroraSettings.collectAsState()
     val weatherSettings by host.weatherSettings.collectAsState()
     val cinematicLook by host.cinematicLook.collectAsState()
+    val savedLookPresets by host.savedLookPresets.collectAsState()
     val skyState by host.phototoolsSkyState.collectAsState()
     val glowOn by host.glowOn.collectAsState()
     val dynamicSkyIbl by host.dynamicSkyIbl.collectAsState()
@@ -205,6 +213,7 @@ fun PhototoolsDrawer(
     }
 
     var collapsed by rememberSaveable { mutableStateOf(false) }
+    var lookPresetName by rememberSaveable { mutableStateOf("") }
 
     ThemedToolPanel(
         title = "Phototools Studio",
@@ -758,6 +767,61 @@ fun PhototoolsDrawer(
                     unit = SliderValueUnit.MULTIPLIER,
                     sliderModifier = Modifier.testTag("phototools_saturation"),
                 )
+                Text(
+                    text = stringResource(R.string.world_phototools_white_balance),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.world_phototools_temperature),
+                    value = cinematicLook.temperature,
+                    onValueChange = { host.updateCinematicLook(cinematicLook.copy(temperature = it)) },
+                    valueRange = -1f..1f,
+                    enabled = offscreenPostEnabled,
+                    valueFormatter = { v -> formatSignedPercent(v) },
+                    sliderModifier = Modifier.testTag("phototools_temperature"),
+                )
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.world_phototools_tint),
+                    value = cinematicLook.tint,
+                    onValueChange = { host.updateCinematicLook(cinematicLook.copy(tint = it)) },
+                    valueRange = -1f..1f,
+                    enabled = offscreenPostEnabled,
+                    valueFormatter = { v -> formatSignedPercent(v) },
+                    sliderModifier = Modifier.testTag("phototools_tint"),
+                )
+                Text(
+                    text = stringResource(R.string.world_phototools_three_way_color_grading),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.world_phototools_shadows),
+                    value = cinematicLook.shadowsBalance,
+                    onValueChange = { host.updateCinematicLook(cinematicLook.copy(shadowsBalance = it)) },
+                    valueRange = -1f..1f,
+                    enabled = offscreenPostEnabled,
+                    valueFormatter = { v -> formatSignedPercent(v) },
+                    sliderModifier = Modifier.testTag("phototools_shadows"),
+                )
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.world_phototools_midtones),
+                    value = cinematicLook.midtonesBalance,
+                    onValueChange = { host.updateCinematicLook(cinematicLook.copy(midtonesBalance = it)) },
+                    valueRange = -1f..1f,
+                    enabled = offscreenPostEnabled,
+                    valueFormatter = { v -> formatSignedPercent(v) },
+                    sliderModifier = Modifier.testTag("phototools_midtones"),
+                )
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.world_phototools_highlights),
+                    value = cinematicLook.highlightsBalance,
+                    onValueChange = { host.updateCinematicLook(cinematicLook.copy(highlightsBalance = it)) },
+                    valueRange = -1f..1f,
+                    enabled = offscreenPostEnabled,
+                    valueFormatter = { v -> formatSignedPercent(v) },
+                    sliderModifier = Modifier.testTag("phototools_highlights"),
+                )
                 ThemedSwitchRow(
                     title = "Depth of Field (Bokeh)",
                     summary = stringResource(R.string.phototools_dof_summary),
@@ -784,6 +848,70 @@ fun PhototoolsDrawer(
                         enabled = offscreenPostEnabled,
                         valueFormatter = { v -> "f/%.1f".format(v) },
                         sliderModifier = Modifier.testTag("phototools_dof_aperture"),
+                    )
+                }
+            }
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            Text(
+                text = stringResource(R.string.world_phototools_saved_looks),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedTextField(
+                    value = lookPresetName,
+                    onValueChange = { lookPresetName = it.take(SavedLookPreset.MAX_NAME_LENGTH) },
+                    label = { Text(stringResource(R.string.world_phototools_look_name)) },
+                    singleLine = true,
+                    modifier =
+                    Modifier
+                        .weight(1f)
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("phototools_look_name_input"),
+                )
+                ThemedButton(
+                    onClick = {
+                        host.saveCurrentLookPreset(lookPresetName)
+                        lookPresetName = ""
+                    },
+                    enabled = lookPresetName.isNotBlank(),
+                    modifier =
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("phototools_save_look_button"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.world_phototools_save_look))
+                }
+            }
+            for (preset in savedLookPresets) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ThemedHudChip(
+                        label = preset.name,
+                        selected = cinematicLook == preset.settings,
+                        onClick = { host.applySavedLookPreset(preset) },
+                        modifier =
+                        Modifier
+                            .weight(1f)
+                            .testTag("phototools_saved_look_${preset.id}"),
+                    )
+                    ThemedEntityIconButton(
+                        actionLabel = stringResource(R.string.world_phototools_delete_look),
+                        entityName = preset.name,
+                        icon = Icons.Filled.Delete,
+                        iconSize = 18.dp,
+                        onClick = { host.deleteSavedLookPreset(preset.id) },
+                        modifier = Modifier.testTag("phototools_delete_look_${preset.id}"),
                     )
                 }
             }
@@ -1028,6 +1156,11 @@ fun PhototoolsDrawer(
 private fun formatSignedDegrees(value: Float): String {
     val rounded = value.roundToInt()
     return if (rounded > 0) "+$rounded°" else "$rounded°"
+}
+
+internal fun formatSignedPercent(value: Float): String {
+    val pct = (value * 100f).roundToInt()
+    return if (pct > 0) "+$pct%" else "$pct%"
 }
 
 internal fun buildPhototoolsSky(
