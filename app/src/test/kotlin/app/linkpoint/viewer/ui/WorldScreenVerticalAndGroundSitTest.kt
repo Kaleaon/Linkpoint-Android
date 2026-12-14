@@ -71,11 +71,24 @@ class WorldScreenVerticalAndGroundSitTest {
         assertTrue("touchUp must map upPressed directly", src.contains("upPressed && !downPressed -> 1"))
         assertTrue("touchUp must map downPressed directly", src.contains("downPressed && !upPressed -> -1"))
 
-        // Requirement 2 & 3: Vertical buttons visible whenever !isSeated with context-aware labels,
-        // stable test tags, and 220ms hold-duration guard.
-        assertTrue("Vertical buttons must render inside if (!isSeated)", src.contains("if (!isSeated) {"))
-        assertTrue("Up/Jump context label must switch on isFlying", src.contains("if (isFlying) R.string.world_world_up else R.string.world_world_jump"))
-        assertTrue("Down/Crouch context label must switch on isFlying", src.contains("if (isFlying) R.string.world_world_down else R.string.world_world_crouch"))
+        // Requirement 2 & 3: Vertical buttons visible when standing or when seated with vertical
+        // script controls captured, with context-aware labels, stable test tags, and 220ms hold-duration guard.
+        assertTrue(
+            "Vertical buttons must render inside if (shouldShowVerticalButtons(isSeated, scriptControls))",
+            src.contains("if (shouldShowVerticalButtons(isSeated, scriptControls)) {"),
+        )
+        assertTrue(
+            "Vertical label mode must resolve through shouldUseFlightVerticalLabels",
+            src.contains("val useFlightLabels = shouldUseFlightVerticalLabels(isFlying, isSeated, scriptControls)"),
+        )
+        assertTrue(
+            "Up/Jump context label must switch on useFlightLabels",
+            src.contains("if (useFlightLabels) R.string.world_world_up else R.string.world_world_jump"),
+        )
+        assertTrue(
+            "Down/Crouch context label must switch on useFlightLabels",
+            src.contains("if (useFlightLabels) R.string.world_world_down else R.string.world_world_crouch"),
+        )
         assertTrue("world_fly_up test tag must remain stable", src.contains("testTag = \"world_fly_up\""))
         assertTrue("world_fly_down test tag must remain stable", src.contains("testTag = \"world_fly_down\""))
         assertTrue("VerticalMovementButton must apply shouldTriggerTapStepPulse", src.contains("VerticalMovementButton("))
