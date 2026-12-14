@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Applies or verifies the declarative GitHub Repository Ruleset defined in
-# .github/rulesets/main-protection.json on refs/heads/main and enables
-# native automatic head-branch deletion (delete_branch_on_merge=true).
+# Applies or verifies the declarative GitHub Repository Rulesets defined in
+# .github/rulesets/main-protection.json and .github/rulesets/shared-branches-protection.json,
+# and enables native automatic head-branch deletion (delete_branch_on_merge=true).
 #
 # Usage:
 #   ./tools/ci/apply_main_ruleset.sh [--repo owner/repo] [--dry-run | --verify]
@@ -13,7 +13,12 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-RULESET_FILE="$REPO_ROOT/.github/rulesets/main-protection.json"
+MAIN_RULESET_FILE="$REPO_ROOT/.github/rulesets/main-protection.json"
+SHARED_RULESET_FILE="$REPO_ROOT/.github/rulesets/shared-branches-protection.json"
+RULESET_FILES=(
+    "$MAIN_RULESET_FILE"
+    "$SHARED_RULESET_FILE"
+)
 
 REPO="Kaleaon/Linkpoint-Android"
 MODE="apply"
@@ -47,17 +52,25 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 
-if [ ! -f "$RULESET_FILE" ]; then
-    echo "apply_main_ruleset error: ruleset file not found: $RULESET_FILE" >&2
-    exit 1
-fi
+for ruleset_file in "${RULESET_FILES[@]}"; do
+    if [ ! -f "$ruleset_file" ]; then
+        echo "apply_main_ruleset error: ruleset file not found: $ruleset_file" >&2
+        exit 1
+    fi
+done
 
-RULESET_NAME="$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0])).fetch("name")' "$RULESET_FILE")"
+ruleset_name_for_file() {
+    ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0])).fetch("name")' "$1"
+}
 
 if [ "$MODE" = "dry-run" ]; then
     "$SCRIPT_DIR/check_repo_guardrails.sh"
-    echo "[apply_main_ruleset] Dry-run OK for ${REPO} (ruleset '${RULESET_NAME}', delete_branch_on_merge=true):"
-    cat "$RULESET_FILE"
+    for ruleset_file in "${RULESET_FILES[@]}"; do
+        ruleset_name="$(ruleset_name_for_file "$ruleset_file")"
+        echo "[apply_main_ruleset] Dry-run OK for ${REPO} (ruleset '${ruleset_name}'):"
+        cat "$ruleset_file"
+    done
+    echo "[apply_main_ruleset] Dry-run OK for ${REPO} (repository setting: delete_branch_on_merge=true)"
     exit 0
 fi
 
@@ -72,19 +85,24 @@ API_HEADERS=(
 )
 
 find_existing_ruleset_id() {
+    local target_name="$1"
     gh api "${API_HEADERS[@]}" "/repos/${REPO}/rulesets" | ruby -rjson -e '
         target = ARGV[0]
         list = JSON.parse(STDIN.read)
         match = list.find { |r| r["name"] == target && r["target"] == "branch" }
         puts match["id"] if match
-    ' "$RULESET_NAME"
+    ' "$target_name"
 }
 
 verify_live_ruleset() {
+    local ruleset_file="$1"
+    local ruleset_name
+    ruleset_name="$(ruleset_name_for_file "$ruleset_file")"
+
     local ruleset_id
-    ruleset_id="$(find_existing_ruleset_id)"
+    ruleset_id="$(find_existing_ruleset_id "$ruleset_name")"
     if [ -z "$ruleset_id" ]; then
-        echo "apply_main_ruleset error: ruleset '${RULESET_NAME}' not found on ${REPO}." >&2
+        echo "apply_main_ruleset error: ruleset '${ruleset_name}' not found on ${REPO}." >&2
         exit 1
     fi
 
@@ -98,56 +116,95 @@ verify_live_ruleset() {
         errors << "target=#{live["target"].inspect} (expected branch)" unless live["target"] == "branch"
         bypass = live["bypass_actors"] || []
         errors << "bypass_actors must be empty, got #{bypass.inspect}" unless bypass.empty?
-        includes = live.dig("conditions", "ref_name", "include") || []
-        errors << "ref_name.include missing refs/heads/main: #{includes.inspect}" unless includes.include?("refs/heads/main")
 
+        exp_includes = (expected.dig("conditions", "ref_name", "include") || []).sort
+        live_includes = (live.dig("conditions", "ref_name", "include") || []).sort
+        unless live_includes == exp_includes
+            errors << "ref_name.include mismatch: live=#{live_includes.inspect}, expected=#{exp_includes.inspect}"
+        end
+
+        exp_rules = expected["rules"] || []
+        exp_types = exp_rules.map { |r| r["type"] }
         live_rules = live["rules"] || []
         live_types = live_rules.map { |r| r["type"] }
-        %w[deletion non_fast_forward pull_request required_status_checks merge_queue].each do |req_type|
+        exp_types.each do |req_type|
             errors << "missing rule type #{req_type}" unless live_types.include?(req_type)
         end
 
-        rsc = live_rules.find { |r| r["type"] == "required_status_checks" }
-        if rsc
-            params = rsc["parameters"] || {}
-            unless params["strict_required_status_checks_policy"] == true
-                errors << "strict_required_status_checks_policy must be true"
-            end
-            live_contexts = (params["required_status_checks"] || []).map { |c| c["context"] }.sort
-            exp_rsc = expected["rules"].find { |r| r["type"] == "required_status_checks" }
-            exp_contexts = exp_rsc.dig("parameters", "required_status_checks").map { |c| c["context"] }.sort
-            unless live_contexts == exp_contexts
-                errors << "required_status_checks mismatch: live=#{live_contexts.inspect}, expected=#{exp_contexts.inspect}"
+        %w[deletion pull_request].each do |forbidden_type|
+            if !exp_types.include?(forbidden_type) && live_types.include?(forbidden_type)
+                errors << "unexpected rule type #{forbidden_type} (must be excluded)"
             end
         end
 
-        mq = live_rules.find { |r| r["type"] == "merge_queue" }
-        if mq
-            mq_params = mq["parameters"] || {}
-            exp_mq = expected["rules"].find { |r| r["type"] == "merge_queue" }
-            exp_mq_params = (exp_mq && exp_mq["parameters"]) || {}
-            %w[
-                grouping_strategy
-                merge_method
-                check_response_timeout_minutes
-                max_entries_to_build
-                max_entries_to_merge
-                min_entries_to_merge
-                min_entries_to_merge_wait_minutes
-            ].each do |key|
-                unless mq_params[key] == exp_mq_params[key]
-                    errors << "merge_queue.#{key}=#{mq_params[key].inspect} (expected #{exp_mq_params[key].inspect})"
+        exp_pr = exp_rules.find { |r| r["type"] == "pull_request" }
+        if exp_pr
+            pr = live_rules.find { |r| r["type"] == "pull_request" }
+            if pr
+                params = pr["parameters"] || {}
+                exp_params = exp_pr["parameters"] || {}
+                %w[
+                    required_review_thread_resolution
+                    dismiss_stale_reviews_on_push
+                    required_approving_review_count
+                    require_code_owner_review
+                    require_last_push_approval
+                ].each do |key|
+                    next unless exp_params.key?(key)
+                    unless params[key] == exp_params[key]
+                        errors << "pull_request.#{key}=#{params[key].inspect} (expected #{exp_params[key].inspect})"
+                    end
+                end
+            end
+        end
+
+        exp_rsc = exp_rules.find { |r| r["type"] == "required_status_checks" }
+        if exp_rsc
+            rsc = live_rules.find { |r| r["type"] == "required_status_checks" }
+            if rsc
+                params = rsc["parameters"] || {}
+                unless params["strict_required_status_checks_policy"] == true
+                    errors << "strict_required_status_checks_policy must be true"
+                end
+                live_contexts = (params["required_status_checks"] || []).map { |c| c["context"] }.sort
+                exp_contexts = exp_rsc.dig("parameters", "required_status_checks").map { |c| c["context"] }.sort
+                unless live_contexts == exp_contexts
+                    errors << "required_status_checks mismatch: live=#{live_contexts.inspect}, expected=#{exp_contexts.inspect}"
+                end
+            end
+        end
+
+        exp_mq = exp_rules.find { |r| r["type"] == "merge_queue" }
+        if exp_mq
+            mq = live_rules.find { |r| r["type"] == "merge_queue" }
+            if mq
+                mq_params = mq["parameters"] || {}
+                exp_mq_params = exp_mq["parameters"] || {}
+                %w[
+                    grouping_strategy
+                    merge_method
+                    check_response_timeout_minutes
+                    max_entries_to_build
+                    max_entries_to_merge
+                    min_entries_to_merge
+                    min_entries_to_merge_wait_minutes
+                ].each do |key|
+                    unless mq_params[key] == exp_mq_params[key]
+                        errors << "merge_queue.#{key}=#{mq_params[key].inspect} (expected #{exp_mq_params[key].inspect})"
+                    end
                 end
             end
         end
 
         unless errors.empty?
-            errors.each { |e| STDERR.puts "apply_main_ruleset verify error: #{e}" }
+            errors.each { |e| STDERR.puts "apply_main_ruleset verify error (#{expected["name"]}): #{e}" }
             exit 1
         end
         puts "[apply_main_ruleset] Verified active ruleset ##{live["id"]} (#{live["name"]}) on #{ARGV[1]}."
-    ' "$RULESET_FILE" "$REPO"
+    ' "$ruleset_file" "$REPO"
+}
 
+verify_repo_settings() {
     local repo_json
     repo_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}")"
     printf '%s' "$repo_json" | ruby -rjson -e '
@@ -160,21 +217,38 @@ verify_live_ruleset() {
     ' "$REPO"
 }
 
+apply_ruleset() {
+    local ruleset_file="$1"
+    local ruleset_name
+    ruleset_name="$(ruleset_name_for_file "$ruleset_file")"
+
+    local existing_id
+    existing_id="$(find_existing_ruleset_id "$ruleset_name")"
+    if [ -n "$existing_id" ]; then
+        echo "[apply_main_ruleset] Updating existing ruleset #${existing_id} ('${ruleset_name}') on ${REPO}..."
+        gh api --method PUT "${API_HEADERS[@]}" "/repos/${REPO}/rulesets/${existing_id}" --input "$ruleset_file" > /dev/null
+    else
+        echo "[apply_main_ruleset] Creating ruleset '${ruleset_name}' on ${REPO}..."
+        gh api --method POST "${API_HEADERS[@]}" "/repos/${REPO}/rulesets" --input "$ruleset_file" > /dev/null
+    fi
+}
+
 if [ "$MODE" = "verify" ]; then
-    verify_live_ruleset
+    for ruleset_file in "${RULESET_FILES[@]}"; do
+        verify_live_ruleset "$ruleset_file"
+    done
+    verify_repo_settings
     exit 0
 fi
 
-EXISTING_ID="$(find_existing_ruleset_id)"
-if [ -n "$EXISTING_ID" ]; then
-    echo "[apply_main_ruleset] Updating existing ruleset #${EXISTING_ID} ('${RULESET_NAME}') on ${REPO}..."
-    gh api --method PUT "${API_HEADERS[@]}" "/repos/${REPO}/rulesets/${EXISTING_ID}" --input "$RULESET_FILE" > /dev/null
-else
-    echo "[apply_main_ruleset] Creating ruleset '${RULESET_NAME}' on ${REPO}..."
-    gh api --method POST "${API_HEADERS[@]}" "/repos/${REPO}/rulesets" --input "$RULESET_FILE" > /dev/null
-fi
+for ruleset_file in "${RULESET_FILES[@]}"; do
+    apply_ruleset "$ruleset_file"
+done
 
 echo "[apply_main_ruleset] Enabling delete_branch_on_merge=true on ${REPO}..."
 gh api --method PATCH "${API_HEADERS[@]}" "/repos/${REPO}" -F delete_branch_on_merge=true > /dev/null
 
-verify_live_ruleset
+for ruleset_file in "${RULESET_FILES[@]}"; do
+    verify_live_ruleset "$ruleset_file"
+done
+verify_repo_settings
