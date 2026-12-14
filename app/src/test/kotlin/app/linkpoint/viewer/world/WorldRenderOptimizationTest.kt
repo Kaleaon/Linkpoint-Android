@@ -47,6 +47,8 @@ class WorldRenderOptimizationTest {
             assertTrue("${curr.label} max objects should exceed ${prev.label}", curr.maxDrawnObjects > prev.maxDrawnObjects)
             assertTrue("${curr.label} LOD factor should exceed ${prev.label}", curr.lodFactor > prev.lodFactor)
             assertTrue("${curr.label} shadow detail should not regress", curr.shadowDetail >= prev.shadowDetail)
+            assertTrue("${curr.label} bounce light should not regress", curr.bounceLightLevel >= prev.bounceLightLevel)
+            assertTrue("${curr.label} adaptive exposure should not regress", !prev.adaptiveExposure || curr.adaptiveExposure)
         }
 
         for (preset in GraphicsPreset.entries) {
@@ -54,6 +56,14 @@ class WorldRenderOptimizationTest {
             assertEquals(preset, WorldRenderOptimization.matchingPreset(snap))
             assertEquals(preset.level, WorldRenderOptimization.nearestPresetLevel(snap))
         }
+
+        // Afterlight-study interior light: off through the recommended
+        // Mid preset, tint + adaptation from Mid-High, strong at the top.
+        assertEquals(0, GraphicsPreset.MID.bounceLightLevel)
+        assertFalse(GraphicsPreset.MID.adaptiveExposure)
+        assertEquals(1, GraphicsPreset.MID_HIGH.bounceLightLevel)
+        assertTrue(GraphicsPreset.MID_HIGH.adaptiveExposure)
+        assertEquals(2, GraphicsPreset.ULTRA.bounceLightLevel)
 
         val custom = GraphicsPreset.MID.toSnapshot().copy(drawDistanceMeters = 192f)
         assertNull(WorldRenderOptimization.matchingPreset(custom))

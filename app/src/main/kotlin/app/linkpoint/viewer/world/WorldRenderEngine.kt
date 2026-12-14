@@ -135,6 +135,12 @@ interface WorldRenderEngine {
     var antiAliasingMode: AntiAliasingMode
     var ssaoQuality: SsaoQuality
     var ssrEnabled: Boolean
+
+    /** Interior bounce-light level 0..2 (core/scene/InteriorLight.kt). */
+    var bounceLightLevel: Int
+
+    /** Adaptive exposure + filmic tonemap (core/scene/InteriorLight.kt). */
+    var adaptiveExposureEnabled: Boolean
     var gpuSkinningEnabled: Boolean
     var stereoPreviewEnabled: Boolean
     var stereoHeadTrackingPaused: Boolean
