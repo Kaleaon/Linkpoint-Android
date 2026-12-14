@@ -31,6 +31,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.voice.VoiceCallNotifications
@@ -53,7 +54,6 @@ class MainActivity :
         }
     }
     private lateinit var host: ViewerHost
-    private var voiceCallAcceptCoordinator: IncomingVoiceCallAcceptCoordinator? = null
     private var inputManager: InputManager? = null
 
     override fun attachBaseContext(newBase: Context) {
@@ -85,7 +85,6 @@ class MainActivity :
             host.markNotificationPermissionRequested()
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        ensureVoiceCallAcceptCoordinator(host)
         installKeyInterceptingWindowCallback()
         inputManager = getSystemService(InputManager::class.java)
         inputManager?.registerInputDeviceListener(this, null)
@@ -115,14 +114,12 @@ class MainActivity :
         if (::host.isInitialized) {
             updateWindowColorMode(host.batterySaverEnabled.value)
             host.onActivityStarted()
-            ensureVoiceCallAcceptCoordinator(host).onActivityStarted()
         }
     }
 
     override fun onStop() {
         // Session stays alive in ViewerService; IMs/groups/local chat/alerts notify from there and
         // AgentPause throttles background simulator traffic after ~10s with no visible activities.
-        voiceCallAcceptCoordinator?.onActivityStopped()
         if (::host.isInitialized) host.onActivityStopped()
         super.onStop()
     }
@@ -194,6 +191,7 @@ class MainActivity :
             batterySaverEnabled = batterySaverEnabled,
             osPowerSaveMode = osPowerSaveMode,
             thermalThrottling = thermalThrottling,
+            deviceTier = if (::host.isInitialized) host.deviceTier else DeviceTier.STANDARD,
         )
         val desiredColorMode = if (profile.wideColorGamutEnabled) {
             ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
@@ -356,24 +354,9 @@ class MainActivity :
         handleIncomingIntent(h, intent)
     }
 
-    private fun ensureVoiceCallAcceptCoordinator(host: ViewerHost): IncomingVoiceCallAcceptCoordinator = voiceCallAcceptCoordinator ?: IncomingVoiceCallAcceptCoordinator(
-        dismissIncomingNotification = {
-            app.linkpoint.viewer.voice.VoiceCallNotifications.dismissIncomingCall(this)
-        },
-        openVoiceCallUi = { host.openVoiceCallUi() },
-        acceptIncomingVoiceCall = { callId -> host.acceptIncomingVoiceCall(callId) },
-    ).also { voiceCallAcceptCoordinator = it }
-
     private fun handleIncomingIntent(host: ViewerHost, intent: android.content.Intent?) {
         if (intent == null) return
         if (BuildConfig.DEBUG) handleDebugIntent(host, intent)
-        if (intent.action == app.linkpoint.viewer.voice.VoiceCallNotifications.ACTION_ACCEPT_INCOMING_CALL) {
-            val callId = intent.getStringExtra(app.linkpoint.viewer.voice.VoiceCallNotifications.EXTRA_CALL_ID)
-            intent.action = null
-            intent.removeExtra(app.linkpoint.viewer.voice.VoiceCallNotifications.EXTRA_CALL_ID)
-            ensureVoiceCallAcceptCoordinator(host).onAcceptIntent(callId)
-            return
-        }
         if (intent.action == VoiceCallNotifications.ACTION_CALL_BACK_MISSED_CALL) {
             val request = VoiceCallNotifications.parseCallBackRequest(
                 sessionIdRaw = intent.getStringExtra(VoiceCallNotifications.EXTRA_VOICE_SESSION_ID),
@@ -535,41 +518,6 @@ internal fun shouldAutoRequestNotificationPermission(
     isGranted: Boolean,
     alreadyRequested: Boolean,
 ): Boolean = sdkInt >= Build.VERSION_CODES.TIRAMISU && !isGranted && !alreadyRequested
-
-internal class IncomingVoiceCallAcceptCoordinator(
-    private val dismissIncomingNotification: () -> Unit,
-    private val openVoiceCallUi: () -> Unit,
-    private val acceptIncomingVoiceCall: (callId: String?) -> Unit,
-) {
-    private var started: Boolean = false
-    private var hasPendingAccept: Boolean = false
-    private var pendingCallId: String? = null
-
-    fun onAcceptIntent(callId: String?) {
-        dismissIncomingNotification()
-        openVoiceCallUi()
-        if (started) {
-            acceptIncomingVoiceCall(callId)
-        } else {
-            hasPendingAccept = true
-            pendingCallId = callId
-        }
-    }
-
-    fun onActivityStarted() {
-        started = true
-        if (hasPendingAccept) {
-            val callId = pendingCallId
-            hasPendingAccept = false
-            pendingCallId = null
-            acceptIncomingVoiceCall(callId)
-        }
-    }
-
-    fun onActivityStopped() {
-        started = false
-    }
-}
 
 internal fun handleInputDeviceRemoved(worldInput: app.linkpoint.viewer.input.WorldInputController) {
     worldInput.onHardwareDeviceRemoved()

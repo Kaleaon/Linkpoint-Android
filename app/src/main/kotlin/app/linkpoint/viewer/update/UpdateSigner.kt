@@ -2,6 +2,8 @@ package app.linkpoint.viewer.update
 
 import android.content.Context
 import android.content.pm.PackageManager
+import app.linkpoint.viewer.getPackageArchiveInfoCompat
+import app.linkpoint.viewer.getPackageInfoCompat
 import java.io.File
 import java.security.MessageDigest
 
@@ -55,17 +57,15 @@ object UpdateSigner {
     }.getOrDefault(false)
 
     private fun installedSignatures(ctx: Context): List<ByteArray>? {
-        val packageManager = ctx.packageManager
-        val info = packageManager.getPackageInfo(
+        val info = ctx.packageManager.getPackageInfoCompat(
             ctx.packageName,
             PackageManager.GET_SIGNING_CERTIFICATES,
         )
-        return info.signingInfo?.apkContentsSigners?.map { it.toByteArray() }
+        return info?.signingInfo?.apkContentsSigners?.map { it.toByteArray() }
     }
 
     private fun apkSignatures(ctx: Context, apkFile: File): List<ByteArray>? {
-        val packageManager = ctx.packageManager
-        val info = packageManager.getPackageArchiveInfo(
+        val info = ctx.packageManager.getPackageArchiveInfoCompat(
             apkFile.path,
             PackageManager.GET_SIGNING_CERTIFICATES,
         )

@@ -634,9 +634,11 @@ end
 end
 
 # 5. Validate .github/workflows/publish.yml gates the build job before exposing signing secrets
+#    and keeps release artifact upload/download names deterministic and aligned
 publish_path = File.join(repo_root, ".github", "workflows", "publish.yml")
 publish_wf = YAML.safe_load(File.read(publish_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
 build_job = publish_wf.is_a?(Hash) ? (publish_wf["jobs"] || {})["build"] : nil
+release_upload_names = []
 if !build_job.is_a?(Hash)
   errors << "publish.yml: missing build job"
 else
@@ -659,6 +661,58 @@ else
   env_name = raw_env.is_a?(Hash) ? raw_env["name"].to_s.strip : raw_env.to_s.strip
   unless env_name == "production-release"
     errors << "publish.yml (job build): must target environment: production-release (got #{raw_env.inspect})"
+  end
+
+  build_outputs = build_job["outputs"].is_a?(Hash) ? build_job["outputs"] : {}
+  if build_outputs.key?("artifact_name")
+    errors << "publish.yml (job build): must not export artifact_name in outputs (secret-bearing job outputs risk masking; use a deterministic artifact name instead)"
+  end
+
+  build_steps = build_job["steps"].is_a?(Array) ? build_job["steps"] : []
+  release_upload_steps = build_steps.each_with_index.select do |step, _idx|
+    step.is_a?(Hash) &&
+      step["uses"].to_s.start_with?("actions/upload-artifact@") &&
+      !step["if"].to_s.include?("failure()")
+  end
+  if release_upload_steps.empty?
+    errors << "publish.yml (job build): missing release actions/upload-artifact step"
+  else
+    release_upload_steps.each do |step, idx|
+      step_label = step["name"] || "step ##{idx + 1}"
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      upload_name = with_cfg["name"].to_s.strip
+      if upload_name.empty?
+        errors << "publish.yml (job build, #{step_label.inspect}): release actions/upload-artifact must specify a non-empty name"
+      else
+        release_upload_names << upload_name
+      end
+    end
+  end
+end
+
+release_job = publish_wf.is_a?(Hash) ? (publish_wf["jobs"] || {})["release"] : nil
+if !release_job.is_a?(Hash)
+  errors << "publish.yml: missing release job"
+else
+  release_steps = release_job["steps"].is_a?(Array) ? release_job["steps"] : []
+  download_steps = release_steps.each_with_index.select do |step, _idx|
+    step.is_a?(Hash) && step["uses"].to_s.start_with?("actions/download-artifact@")
+  end
+  if download_steps.empty?
+    errors << "publish.yml (job release): missing actions/download-artifact step"
+  else
+    download_steps.each do |step, idx|
+      step_label = step["name"] || "step ##{idx + 1}"
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      download_name = with_cfg["name"].to_s.strip
+      if download_name.empty?
+        errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact must specify a non-empty name"
+      elsif download_name.include?("needs.build.outputs.")
+        errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact name must not reference needs.build.outputs. (got #{download_name.inspect})"
+      elsif !release_upload_names.empty? && !release_upload_names.include?(download_name)
+        errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact name #{download_name.inspect} must match jobs.build release upload name (#{release_upload_names.map(&:inspect).join(", ")})"
+      end
+    end
   end
 end
 

@@ -2,8 +2,7 @@ package app.linkpoint.viewer
 
 import android.content.Context
 import android.content.pm.PackageInfo
-import android.content.pm.PackageManager
-import android.os.Build
+import androidx.core.content.pm.PackageInfoCompat
 
 /** Resolved installed application version metadata. */
 data class AppVersionInfo(
@@ -26,12 +25,7 @@ object AppVersion {
             runCatching {
                 val pm = context.packageManager ?: return@runCatching null
                 val pkg = context.packageName ?: return@runCatching null
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
-                } else {
-                    @Suppress("DEPRECATION")
-                    pm.getPackageInfo(pkg, 0)
-                }
+                pm.getPackageInfoCompat(pkg, 0)
             }.getOrNull()
         return fromPackageInfo(info)
     }
@@ -43,11 +37,9 @@ object AppVersion {
     ): AppVersionInfo {
         if (info == null) return AppVersionInfo(fallbackName, fallbackCode)
         val name = info.versionName?.takeIf { it.isNotBlank() } ?: fallbackName
-        val code = resolveVersionCode(info).takeIf { it > 0 } ?: fallbackCode
+        val code = PackageInfoCompat.getLongVersionCode(info).toInt().takeIf { it > 0 } ?: fallbackCode
         return AppVersionInfo(name, code)
     }
-
-    private fun resolveVersionCode(info: PackageInfo): Int = info.longVersionCode.toInt()
 
     private fun fallback(): AppVersionInfo = AppVersionInfo(
         versionName = BuildConfig.VERSION_NAME,
