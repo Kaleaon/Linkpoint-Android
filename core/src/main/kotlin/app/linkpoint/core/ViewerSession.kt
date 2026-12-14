@@ -6294,7 +6294,7 @@ class ViewerSession(
             val updated = HashMap(st.folders)
             for ((fid, ver) in parsed) {
                 val existing = updated[fid]
-                if (existing != null && existing.version != ver) {
+                if (existing != null && ver > existing.version) {
                     updated[fid] = existing.copy(version = ver)
                     changed = true
                 }
@@ -10070,7 +10070,7 @@ class ViewerSession(
             val nextFolders = LinkedHashMap(st.folders)
             for ((fid, ver) in versions) {
                 val existing = nextFolders[fid] ?: continue
-                if (existing.version != ver) {
+                if (ver > existing.version) {
                     nextFolders[fid] = existing.copy(version = ver)
                     changed = true
                 }
