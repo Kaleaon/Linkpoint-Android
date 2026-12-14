@@ -239,9 +239,7 @@ class SystemAudioPolicyGate internal constructor(
                             onModeChanged = onAudioModeChanged,
                         )
                         unregisterModeListener = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                Api31ModeChangedBridge.unregister(manager, listener)
-                            }
+                            Api31ModeChangedBridge.unregister(manager, listener)
                         }
                     }
                 }
