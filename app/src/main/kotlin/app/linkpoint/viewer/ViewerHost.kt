@@ -5144,7 +5144,8 @@ class ViewerHost(
      * Persists [toneUri] for [channel], increments its Android notification channel revision
      * counter, creates the new versioned channel preserving OS customizations, and deletes the
      * prior channel ID so API 26+ devices immediately play the new tone. Returns early without
-     * rotating when the normalized tone matches the currently active tone.
+     * rotating when the normalized tone matches the currently active tone and the OS channel
+     * sound has not been overridden.
      */
     fun setNotificationTone(channel: BackgroundNotificationChannel, toneUri: String?) {
         val cleanUri = normalizeNotificationToneUri(toneUri)
@@ -5154,11 +5155,20 @@ class ViewerHost(
             prefs.notificationToneUri(channel.channelId)
         }
         val currentUri = normalizeNotificationToneUri(currentRaw)
-        if (cleanUri == currentUri) return
         val previousRevision = (
             notificationChannelRevisions.value[channel]
                 ?: prefs.notificationChannelRevision(channel.channelId)
             ).coerceAtLeast(1)
+        if (
+            cleanUri == currentUri &&
+            backgroundNotifications.currentChannelSoundMatches(
+                channel = channel,
+                revision = previousRevision,
+                expectedToneUri = cleanUri,
+            )
+        ) {
+            return
+        }
         val nextRevision = previousRevision + 1
         prefs.setNotificationToneUri(channel.channelId, cleanUri)
         prefs.setNotificationChannelRevision(channel.channelId, nextRevision)

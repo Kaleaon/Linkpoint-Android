@@ -764,6 +764,11 @@ internal interface BackgroundNotificationPoster {
         newRevision: Int,
         toneUri: String?,
     ) = Unit
+    fun currentChannelSoundMatches(
+        channel: BackgroundNotificationChannel,
+        revision: Int,
+        expectedToneUri: String?,
+    ): Boolean = true
     fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean = false)
     fun postSummary(snapshot: UnreadSummarySnapshot)
     fun cancel(notificationId: Int)
@@ -917,6 +922,22 @@ internal class AndroidBackgroundNotificationPoster(
                 createVersionedChannel(nm, localized, ch, versionedId, uri, priorChannel = priorChannel)
             },
         )
+    }
+
+    override fun currentChannelSoundMatches(
+        channel: BackgroundNotificationChannel,
+        revision: Int,
+        expectedToneUri: String?,
+    ): Boolean {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return true
+        val channelId = channel.versionedChannelId(revision.coerceAtLeast(1))
+        val existing = runCatching { nm.getNotificationChannel(channelId) }.getOrNull() ?: return true
+        val expectedSound: Uri? = if (Prefs.isSilentNotificationTone(expectedToneUri)) {
+            null
+        } else {
+            resolveSoundUri(expectedToneUri)
+        }
+        return existing.sound == expectedSound
     }
 
     override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
@@ -1595,6 +1616,21 @@ class BackgroundNotificationManager internal constructor(
             toneUri = toneUri,
         )
     }
+
+    /**
+     * Returns `true` when the active Android `NotificationChannel` for [channel] at [revision]
+     * already matches the expected sound for [expectedToneUri] (or when OS channel inspection
+     * is unavailable).
+     */
+    fun currentChannelSoundMatches(
+        channel: BackgroundNotificationChannel,
+        revision: Int,
+        expectedToneUri: String?,
+    ): Boolean = poster.currentChannelSoundMatches(
+        channel = channel,
+        revision = revision,
+        expectedToneUri = expectedToneUri,
+    )
 
     internal fun isChatBubblesEnabled(): Boolean = notifyChatBubbles.value
 
