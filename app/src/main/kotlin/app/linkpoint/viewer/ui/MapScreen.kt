@@ -1299,15 +1299,29 @@ fun MapScreen(host: ViewerHost) {
                     val sel = selectedTarget
                     val selIsSameRegion = sel != null && sel.gridX == r.gridX && sel.gridY == r.gridY
                     val selBlock = sel?.let { mapBlocks[it.gridX to it.gridY] }
-                    val inspectorAgentPos by host.session.agentPosition.collectAsState()
-                    val defaultSelectedZ = if (sel != null) {
-                        MapScreenAccessibility.resolveLandingAltitude(
-                            isSameRegion = selIsSameRegion,
-                            agentZ = inspectorAgentPos?.z,
-                            targetWaterHeight = selBlock?.waterHeight,
-                        )
-                    } else {
-                        SlurlParser.DEFAULT_Z.toFloat()
+                    val defaultSelectedZ by produceState(
+                        initialValue = if (sel != null) {
+                            MapScreenAccessibility.resolveLandingAltitude(
+                                isSameRegion = false,
+                                agentZ = null,
+                                targetWaterHeight = selBlock?.waterHeight,
+                            )
+                        } else {
+                            SlurlParser.DEFAULT_Z.toFloat()
+                        },
+                        sel,
+                        selIsSameRegion,
+                        selBlock?.waterHeight,
+                    ) {
+                        value = if (sel != null) {
+                            MapScreenAccessibility.resolveLandingAltitude(
+                                isSameRegion = selIsSameRegion,
+                                agentZ = host.session.agentPosition.value?.z,
+                                targetWaterHeight = selBlock?.waterHeight,
+                            )
+                        } else {
+                            SlurlParser.DEFAULT_Z.toFloat()
+                        }
                     }
                     val resolvedX = if (sel != null) {
                         MapScreenAccessibility.parseCoordinateOverride(coordXInput, sel.localX, isZ = false)
