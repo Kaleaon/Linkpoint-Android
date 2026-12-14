@@ -59,6 +59,60 @@ class ScriptControlHudTest {
     }
 
     @Test
+    fun verticalButtonsAppearWhenStandingOrSeatedWithVerticalCapture() {
+        assertEquals(AgentControl.UP_POS or AgentControl.UP_NEG, ScriptControlState.VERTICAL_CAPTURE_MASK)
+
+        val steeringOnly = ScriptControlState(capturedMask = AgentControl.AT_POS or AgentControl.YAW_POS)
+        val upOnly = ScriptControlState(capturedMask = AgentControl.UP_POS)
+        val downOnly = ScriptControlState(capturedMask = AgentControl.UP_NEG)
+        val bothVertical = ScriptControlState(capturedMask = AgentControl.UP_POS or AgentControl.UP_NEG)
+
+        assertFalse(ScriptControlState.NONE.hasVerticalCapture)
+        assertFalse(steeringOnly.hasVerticalCapture)
+        assertTrue(upOnly.hasVerticalCapture)
+        assertTrue(downOnly.hasVerticalCapture)
+        assertTrue(bothVertical.hasVerticalCapture)
+
+        // Standing always shows vertical buttons (Jump/Crouch or Up/Down).
+        assertTrue(shouldShowVerticalButtons(isSeated = false, scriptControls = ScriptControlState.NONE))
+        assertTrue(shouldShowVerticalButtons(isSeated = false, scriptControls = steeringOnly))
+
+        // Non-scripted seats and seats capturing only non-vertical controls keep vertical buttons hidden.
+        assertFalse(shouldShowVerticalButtons(isSeated = true, scriptControls = ScriptControlState.NONE))
+        assertFalse(shouldShowVerticalButtons(isSeated = true, scriptControls = steeringOnly))
+
+        // Seated scripted vehicles capturing UP_POS, UP_NEG, or both show vertical buttons.
+        assertTrue(shouldShowVerticalButtons(isSeated = true, scriptControls = upOnly))
+        assertTrue(shouldShowVerticalButtons(isSeated = true, scriptControls = downOnly))
+        assertTrue(shouldShowVerticalButtons(isSeated = true, scriptControls = bothVertical))
+    }
+
+    @Test
+    fun verticalLabelsUseUpDownWhenFlyingOrSeatedWithVerticalCapture() {
+        val steeringOnly = ScriptControlState(capturedMask = AgentControl.AT_POS or AgentControl.YAW_POS)
+        val upOnly = ScriptControlState(capturedMask = AgentControl.UP_POS)
+        val downOnly = ScriptControlState(capturedMask = AgentControl.UP_NEG)
+        val bothVertical = ScriptControlState(capturedMask = AgentControl.UP_POS or AgentControl.UP_NEG)
+
+        // Standing on ground uses Jump/Crouch labels.
+        assertFalse(shouldUseFlightVerticalLabels(isFlying = false, isSeated = false, scriptControls = ScriptControlState.NONE))
+        assertFalse(shouldUseFlightVerticalLabels(isFlying = false, isSeated = false, scriptControls = bothVertical))
+
+        // Flying always uses Up/Down labels.
+        assertTrue(shouldUseFlightVerticalLabels(isFlying = true, isSeated = false, scriptControls = ScriptControlState.NONE))
+        assertTrue(shouldUseFlightVerticalLabels(isFlying = true, isSeated = true, scriptControls = ScriptControlState.NONE))
+
+        // Seated without vertical capture does not use flight labels.
+        assertFalse(shouldUseFlightVerticalLabels(isFlying = false, isSeated = true, scriptControls = ScriptControlState.NONE))
+        assertFalse(shouldUseFlightVerticalLabels(isFlying = false, isSeated = true, scriptControls = steeringOnly))
+
+        // Seated with any vertical capture uses Up/Down labels.
+        assertTrue(shouldUseFlightVerticalLabels(isFlying = false, isSeated = true, scriptControls = upOnly))
+        assertTrue(shouldUseFlightVerticalLabels(isFlying = false, isSeated = true, scriptControls = downOnly))
+        assertTrue(shouldUseFlightVerticalLabels(isFlying = false, isSeated = true, scriptControls = bothVertical))
+    }
+
+    @Test
     fun primaryFireResolutionCombinesTouchKeyboardAndContextualGamepadTrigger() {
         val none = ScriptControlState.NONE
         val buttonCapture = ScriptControlState(capturedMask = AgentControl.ML_LBUTTON_DOWN)

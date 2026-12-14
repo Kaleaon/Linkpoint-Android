@@ -31,7 +31,9 @@ import org.junit.Test
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class InventoryPushAndFetchRefreshTest {
 
@@ -353,11 +355,12 @@ class InventoryPushAndFetchRefreshTest {
     }
 
     @Test
-    fun deRezAckAndAcquisitionFlowsInvalidateLoadedTargetFolders() = runBlocking {
+    fun deRezAckAndAcquisitionFlowsInvalidateLoadedTargetFolders(): Unit = runBlocking {
         val sim = FakeSim()
         val seedUrl = "http://fake.local/seed"
         val fetchCapUrl = "http://fake.local/fetch-descendents"
         val fetchedFolders = CopyOnWriteArrayList<UUID>()
+        val fetchGate = AtomicReference<CompletableDeferred<Unit>?>(null)
         val http = object : Http {
             override suspend fun get(
                 url: String,
@@ -377,6 +380,7 @@ class InventoryPushAndFetchRefreshTest {
                 if (url == seedUrl) {
                     return HttpResponse(200, Llsd.toXml(mapOf("FetchInventoryDescendents2" to fetchCapUrl)).toByteArray())
                 }
+                fetchGate.get()?.await()
                 val req = Llsd.parseXml(body) as Map<*, *>
                 val folderReq = (req["folders"] as List<*>).first() as Map<*, *>
                 val fid = folderReq["folder_id"] as UUID
@@ -452,6 +456,8 @@ class InventoryPushAndFetchRefreshTest {
             // 4. acceptOffer marks target folder stale (task offer -> assetType folder; resident offer -> folder + Received Items)
             session.fetchInventoryFolder(notecardsId)
             assertTrue(notecardsId in session.inventory.value.loaded)
+            val taskFetchGate = CompletableDeferred<Unit>()
+            fetchGate.set(taskFetchGate)
             session.acceptOffer(
                 PendingOffer.InventoryOffer(
                     id = UUID.randomUUID(),
@@ -463,9 +469,14 @@ class InventoryPushAndFetchRefreshTest {
                 ),
             )
             assertFalse("acceptOffer(task) should invalidate Notecards folder", notecardsId in session.inventory.value.loaded)
+            fetchGate.set(null)
+            taskFetchGate.complete(Unit)
+            eventually { if (notecardsId in session.inventory.value.loaded) true else null }
 
             session.fetchInventoryFolder(objectsId)
             session.fetchInventoryFolder(receivedId)
+            val residentFetchGate = CompletableDeferred<Unit>()
+            fetchGate.set(residentFetchGate)
             session.acceptOffer(
                 PendingOffer.InventoryOffer(
                     id = UUID.randomUUID(),
@@ -478,6 +489,11 @@ class InventoryPushAndFetchRefreshTest {
             )
             assertFalse("acceptOffer(resident) should invalidate Objects folder", objectsId in session.inventory.value.loaded)
             assertFalse("acceptOffer(resident) should invalidate Received Items folder", receivedId in session.inventory.value.loaded)
+            fetchGate.set(null)
+            residentFetchGate.complete(Unit)
+            eventually {
+                if (objectsId in session.inventory.value.loaded && receivedId in session.inventory.value.loaded) true else null
+            }
         } finally {
             session.logout()
             scope.cancel()
@@ -847,6 +863,167 @@ class InventoryPushAndFetchRefreshTest {
                 if (objectsId in fetchedFolders && objectsId in session.inventory.value.loaded) true else null
             }
             assertTrue(objectsId in session.inventory.value.loaded)
+        } finally {
+            session.logout()
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun acceptOfferAutomaticallyFetchesInvalidatedFoldersAndHandlesErrors() = runBlocking {
+        val sim = FakeSim()
+        val seedUrl = "http://fake.local/seed"
+        val fetchCapUrl = "http://fake.local/fetch-descendents"
+        val fetchedFolderIds = CopyOnWriteArrayList<UUID>()
+        val deliveredNotecardId = UUID.randomUUID()
+        val deliveredObjectId = UUID.randomUUID()
+        val deliveredReceivedId = UUID.randomUUID()
+        val failFetches = AtomicBoolean(false)
+
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url == seedUrl) {
+                    return HttpResponse(200, Llsd.toXml(mapOf("FetchInventoryDescendents2" to fetchCapUrl)).toByteArray())
+                }
+                val req = Llsd.parseXml(body) as Map<*, *>
+                val folderReq = (req["folders"] as List<*>).first() as Map<*, *>
+                val fid = folderReq["folder_id"] as UUID
+                fetchedFolderIds += fid
+                if (failFetches.get()) {
+                    return HttpResponse(500, ByteArray(0))
+                }
+                val items = when (fid) {
+                    notecardsId -> listOf(
+                        mapOf(
+                            "item_id" to deliveredNotecardId,
+                            "parent_id" to notecardsId,
+                            "name" to "Vendor Instructions",
+                            "type" to 7,
+                            "inv_type" to 7,
+                        ),
+                    )
+
+                    objectsId -> listOf(
+                        mapOf(
+                            "item_id" to deliveredObjectId,
+                            "parent_id" to objectsId,
+                            "name" to "Friend Crate",
+                            "type" to 6,
+                            "inv_type" to 6,
+                        ),
+                    )
+
+                    receivedId -> listOf(
+                        mapOf(
+                            "item_id" to deliveredReceivedId,
+                            "parent_id" to receivedId,
+                            "name" to "Friend Received Gift",
+                            "type" to 6,
+                            "inv_type" to 6,
+                        ),
+                    )
+
+                    else -> emptyList()
+                }
+                return HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "folders" to listOf(
+                                mapOf(
+                                    "folder_id" to fid,
+                                    "version" to 3,
+                                    "descendents" to items.size,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to items,
+                                ),
+                            ),
+                        ),
+                    ).toByteArray(),
+                )
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            session.connect(buildLogin(sim, seedUrl))
+            eventually { session.region.value }
+            eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+
+            // 1. Task offer accept triggers background fetch of destination folder and populates delivered item.
+            session.acceptOffer(
+                PendingOffer.InventoryOffer(
+                    id = UUID.randomUUID(),
+                    fromId = UUID.randomUUID(),
+                    fromName = "Vendor Box",
+                    text = "Vendor Instructions",
+                    assetType = 7,
+                    isTaskOffer = true,
+                ),
+            )
+            eventually {
+                session.inventory.value.items[notecardsId].orEmpty().firstOrNull { it.id == deliveredNotecardId }
+            }
+            assertTrue(notecardsId in session.inventory.value.loaded)
+            assertTrue(notecardsId in fetchedFolderIds)
+
+            // 2. Resident avatar offer accept fetches both destination folder and Received Items.
+            fetchedFolderIds.clear()
+            session.acceptOffer(
+                PendingOffer.InventoryOffer(
+                    id = UUID.randomUUID(),
+                    fromId = UUID.randomUUID(),
+                    fromName = "Alice",
+                    text = "Friend Crate",
+                    assetType = 6,
+                    isTaskOffer = false,
+                ),
+            )
+            eventually {
+                val inv = session.inventory.value
+                val hasObj = inv.items[objectsId].orEmpty().any { it.id == deliveredObjectId }
+                val hasRec = inv.items[receivedId].orEmpty().any { it.id == deliveredReceivedId }
+                if (hasObj && hasRec) true else null
+            }
+            assertTrue(objectsId in session.inventory.value.loaded)
+            assertTrue(receivedId in session.inventory.value.loaded)
+            assertTrue(objectsId in fetchedFolderIds)
+            assertTrue(receivedId in fetchedFolderIds)
+
+            // 3. Background fetch failure does not crash and leaves folder stale for retry.
+            fetchedFolderIds.clear()
+            failFetches.set(true)
+            session.acceptOffer(
+                PendingOffer.InventoryOffer(
+                    id = UUID.randomUUID(),
+                    fromId = UUID.randomUUID(),
+                    fromName = "Broken Vendor",
+                    text = "Unreachable Notecard",
+                    assetType = 7,
+                    isTaskOffer = true,
+                ),
+            )
+            eventually { if (notecardsId in fetchedFolderIds) true else null }
+            delay(100)
+            assertFalse(
+                "Failed post-accept background fetch must leave folder stale",
+                notecardsId in session.inventory.value.loaded,
+            )
         } finally {
             session.logout()
             scope.cancel()
