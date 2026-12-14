@@ -3,7 +3,12 @@ package app.linkpoint.core
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.MapItemType
 import app.linkpoint.core.net.Messages
@@ -20,6 +25,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,6 +37,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 class WorldMapProtocolAndLandmarksTest {
 
@@ -285,6 +294,149 @@ class WorldMapProtocolAndLandmarksTest {
         } finally {
             scope.cancel()
             dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun resolveLandmarksForMapRunsBoundedParallelBatchesStateEmissionsAndDeduplicatesViewportRequests() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val rootId = UUID.randomUUID()
+        val landmarksFolderId = UUID.randomUUID()
+
+        val totalCount = 18
+        val items = ArrayList<InventoryItem>(totalCount)
+        val payloadsByAsset = HashMap<UUID, ByteArray>(totalCount)
+        val handleA = MapTiles.regionHandle(1010, 1010)
+        val handleB = MapTiles.regionHandle(1020, 1020)
+
+        for (i in 0 until totalCount) {
+            val assetId = UUID.randomUUID()
+            val handle = if (i < 12) handleA else handleB
+            items += InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = landmarksFolderId,
+                name = "Map Pin $i",
+                description = "",
+                assetType = ViewerSession.FT_LANDMARK,
+                invType = ViewerSession.FT_LANDMARK,
+                assetId = assetId,
+            )
+            payloadsByAsset[assetId] =
+                "Landmark version 2\nlocal_pos 100.0 120.0 24.0\nregion_handle $handle".toByteArray()
+        }
+
+        val activeHttp = AtomicInteger(0)
+        val peakHttp = AtomicInteger(0)
+        val http = FakeHttp { url, _ ->
+            val current = activeHttp.incrementAndGet()
+            peakHttp.accumulateAndGet(current, ::maxOf)
+            try {
+                delay(80)
+                val matched = payloadsByAsset.entries.firstOrNull { (id, _) -> url.contains("landmark_id=$id") }
+                if (matched != null) {
+                    HttpResponse(200, matched.value)
+                } else {
+                    HttpResponse(404, ByteArray(0))
+                }
+            } finally {
+                val _ = activeHttp.decrementAndGet()
+            }
+        }
+
+        try {
+            FakeSim().use { sim ->
+                val folders = listOf(
+                    InventoryFolder(rootId, Messages.NULL_UUID, "My Inventory", 8, 1),
+                    InventoryFolder(landmarksFolderId, rootId, "Landmarks", ViewerSession.FT_LANDMARK, 1),
+                )
+                val session = ViewerSession(
+                    http = http,
+                    scope = scope,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                session.connect(
+                    LoginResult(
+                        agentId = sim.agent.toString(),
+                        sessionId = UUID.randomUUID().toString(),
+                        secureSessionId = UUID.randomUUID().toString(),
+                        circuitCode = 102,
+                        simIp = "127.0.0.1",
+                        simPort = sim.socket.localPort,
+                        seedCapability = "",
+                        firstName = "Map",
+                        lastName = "Tester",
+                        regionX = 256_000,
+                        regionY = 256_256,
+                        message = "",
+                        buddies = emptyList(),
+                        inventoryRootId = rootId.toString(),
+                        mfaHash = null,
+                        raw = emptyMap(),
+                        inventorySkeleton = folders,
+                    ),
+                )
+
+                val capsField = ViewerSession::class.java.getDeclaredField("_capabilities")
+                capsField.isAccessible = true
+                (capsField.get(session) as MutableStateFlow<Map<String, String>>).value =
+                    mapOf("ViewerAsset" to "https://sim.example/cap/viewer_asset")
+
+                val invField = ViewerSession::class.java.getDeclaredField("_inventory")
+                invField.isAccessible = true
+                (invField.get(session) as MutableStateFlow<InventoryState>).value = InventoryState(
+                    rootId = rootId,
+                    folders = folders.associateBy { it.id },
+                    items = mapOf(landmarksFolderId to items),
+                    loaded = setOf(rootId, landmarksFolderId),
+                )
+
+                val emissions = AtomicInteger(0)
+                val collector = launch(Dispatchers.Unconfined) {
+                    session.resolvedLandmarks.collect {
+                        val _ = emissions.incrementAndGet()
+                    }
+                }
+                val initialMapBlockReqs = sim.received.count { it == Msg.MapBlockRequest }
+
+                val startNs = System.nanoTime()
+                session.resolveLandmarksForMap()
+                val resolvedMap = session.resolvedLandmarks.awaitState(
+                    timeoutMs = 3_000L,
+                    what = "all 18 map landmarks resolved",
+                ) { map ->
+                    map.size == totalCount && map.values.all { it.status == ResolvedLandmark.Status.RESOLVED }
+                }
+                val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+                delay(100)
+                collector.cancel()
+
+                assertEquals(totalCount, resolvedMap.size)
+                assertTrue(
+                    "Expected bounded parallel HTTP concurrency in 2..${ViewerSession.LANDMARK_FETCH_CONCURRENCY}, got ${peakHttp.get()}",
+                    peakHttp.get() in 2..ViewerSession.LANDMARK_FETCH_CONCURRENCY,
+                )
+                // Serial execution takes >= 18 * 80 ms = 1,440 ms; parallel with concurrency 6 takes ~240 ms.
+                assertTrue(
+                    "Expected parallel map landmark resolution (< 1,100 ms), took $elapsedMs ms",
+                    elapsedMs < 1_100L,
+                )
+                // Initial empty + pending seed + 1 batched resolution update = 3 emissions (vs 20 serially).
+                assertTrue(
+                    "Expected batched _resolvedLandmarks emissions (<= 4), got ${emissions.get()}",
+                    emissions.get() <= 4,
+                )
+
+                val sentMapBlockReqs = sim.received.count { it == Msg.MapBlockRequest } - initialMapBlockReqs
+                assertTrue(
+                    "Expected deduplicated MapBlockRequest calls for 2 unique grid coords (<= 2), got $sentMapBlockReqs",
+                    sentMapBlockReqs in 1..2,
+                )
+
+                session.logout()
+            }
+        } finally {
+            scope.cancel()
         }
     }
 }

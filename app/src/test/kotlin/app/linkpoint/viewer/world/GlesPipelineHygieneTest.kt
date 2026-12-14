@@ -178,6 +178,93 @@ class GlesPipelineHygieneTest {
     }
 
     @Test
+    fun windowSurfaceAttachmentPropagatesCreateAndMakeCurrentStatuses() {
+        // Not ready when initialization or config fails.
+        var detachCalls = 0
+        var createCalls = 0
+        var makeCurrentCalls = 0
+        var attachedCalls = 0
+        assertEquals(
+            GlesEglStatus.NOT_READY,
+            GlesEglErrorPolicy.attachWindowSurface(
+                ensureReady = { false },
+                detachCurrent = { detachCalls++ },
+                createWindowSurface = {
+                    createCalls++
+                    GlesEglStatus.OK
+                },
+                makeCurrentWindow = {
+                    makeCurrentCalls++
+                    GlesEglStatus.OK
+                },
+                onAttached = { attachedCalls++ },
+            ),
+        )
+        assertEquals(0, detachCalls)
+        assertEquals(0, createCalls)
+        assertEquals(0, makeCurrentCalls)
+        assertEquals(0, attachedCalls)
+
+        // Healthy attach succeeds and invokes onAttached once after detaching any prior surface.
+        detachCalls = 0
+        attachedCalls = 0
+        assertEquals(
+            GlesEglStatus.OK,
+            GlesEglErrorPolicy.attachWindowSurface(
+                ensureReady = { true },
+                detachCurrent = { detachCalls++ },
+                createWindowSurface = { GlesEglStatus.OK },
+                makeCurrentWindow = { GlesEglStatus.OK },
+                onAttached = { attachedCalls++ },
+            ),
+        )
+        assertEquals(1, detachCalls)
+        assertEquals(1, attachedCalls)
+
+        // Window surface creation failures propagate CONTEXT_LOST and SURFACE_ERROR without calling makeCurrentWindow.
+        for ((eglError, expected) in listOf(
+            GlesEglErrorPolicy.EGL_CONTEXT_LOST to GlesEglStatus.CONTEXT_LOST,
+            0x300D to GlesEglStatus.SURFACE_ERROR,
+        )) {
+            detachCalls = 0
+            makeCurrentCalls = 0
+            attachedCalls = 0
+            val status =
+                GlesEglErrorPolicy.attachWindowSurface(
+                    ensureReady = { true },
+                    detachCurrent = { detachCalls++ },
+                    createWindowSurface = { GlesEglErrorPolicy.classify(succeeded = false, eglError = eglError) },
+                    makeCurrentWindow = {
+                        makeCurrentCalls++
+                        GlesEglStatus.OK
+                    },
+                    onAttached = { attachedCalls++ },
+                )
+            assertEquals(expected, status)
+            assertEquals(1, detachCalls)
+            assertEquals(0, makeCurrentCalls)
+            assertEquals(0, attachedCalls)
+        }
+
+        // makeCurrentWindow failures detach the newly created window surface and propagate CONTEXT_LOST / SURFACE_ERROR.
+        for (failureStatus in listOf(GlesEglStatus.CONTEXT_LOST, GlesEglStatus.SURFACE_ERROR)) {
+            detachCalls = 0
+            attachedCalls = 0
+            val status =
+                GlesEglErrorPolicy.attachWindowSurface(
+                    ensureReady = { true },
+                    detachCurrent = { detachCalls++ },
+                    createWindowSurface = { GlesEglStatus.OK },
+                    makeCurrentWindow = { failureStatus },
+                    onAttached = { attachedCalls++ },
+                )
+            assertEquals(failureStatus, status)
+            assertEquals(2, detachCalls)
+            assertEquals(0, attachedCalls)
+        }
+    }
+
+    @Test
     fun fullbrightShaderRoutingPreservesPbrAndEmissiveFacesWhileKeepingUnlitFastPath() {
         // Non-PBR, non-emissive fullbright keeps existing PRIM_UNLIT fast path.
         val plainFullbright = baseDrawItem(fullbright = true)
@@ -320,6 +407,8 @@ class GlesPipelineHygieneTest {
         // Context-loss recovery and per-view camera scratch buffer.
         assertTrue(rendererSrc.contains("private fun handleContextLost()"))
         assertTrue(rendererSrc.contains("GlesEglStatus.CONTEXT_LOST"))
+        assertTrue(rendererSrc.contains("glContext.attachWindowSurfaceStatus(holder.surface)"))
+        assertTrue(rendererSrc.contains("handleContextLost(holder.surface)"))
         assertTrue(rendererSrc.contains("uniformBuffers.resetAfterContextLoss()"))
         assertTrue(rendererSrc.contains("private val viewCamPos = FloatArray(3)"))
         assertTrue(rendererSrc.contains("camPos = viewCamPos"))

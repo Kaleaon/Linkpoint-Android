@@ -137,6 +137,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -350,6 +351,13 @@ fun WorldScreen(
                         host.soundController.updateCameraPose(eye, center, avatarPos)
                         host.session.updateCameraPose(eye, center)
                     }
+                    val initialHudLayout = host.hudOverlayLayoutSettings.value
+                    engine.setGlobalHudLayout(
+                        globalScale = initialHudLayout.globalScale,
+                        paddingH = initialHudLayout.horizontalPadding,
+                        paddingTop = initialHudLayout.topPadding,
+                        paddingBottom = initialHudLayout.bottomPadding,
+                    )
                     if (previous != null) {
                         engine.cameraRig.copyFrom(previous.cameraRig)
                         engine.restoreHudLayout(
@@ -537,36 +545,6 @@ fun WorldScreen(
             xrManager.onHeadPose = null
         }
     }
-    val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
-    val gyroController = remember(ctx) { GyroCameraController(ctx) }
-    val gyroLifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(gyroController, renderer, gyroLifecycleOwner, isActive, handheldGyroEnabled, stereoEnabled) {
-        val shouldTrack = isActive && handheldGyroEnabled && !stereoEnabled
-        gyroController.onGyroDelta = { deltaYaw, deltaPitch ->
-            renderer.cameraRig.applyGyroDelta(deltaYaw, deltaPitch)
-        }
-        fun syncGyroTracking(resumed: Boolean) {
-            if (shouldTrack && resumed) {
-                gyroController.startTracking()
-            } else {
-                gyroController.stopTracking()
-            }
-        }
-        syncGyroTracking(gyroLifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> syncGyroTracking(true)
-                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> gyroController.stopTracking()
-                else -> Unit
-            }
-        }
-        gyroLifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            gyroLifecycleOwner.lifecycle.removeObserver(observer)
-            gyroController.stopTracking()
-            gyroController.onGyroDelta = null
-        }
-    }
     val activeBeacon by host.activeBeacon.collectAsState()
     LaunchedEffect(renderer, activeBeacon) { renderer.activeBeacon = activeBeacon }
 
@@ -677,6 +655,16 @@ fun WorldScreen(
     var hudEditLayoutMode by remember { mutableStateOf(false) }
     var hudPanExpanded by remember { mutableStateOf(false) }
     var hudScalePercent by remember { mutableIntStateOf((renderer.hudScaleFactor * 100f).roundToInt()) }
+    val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsState()
+    LaunchedEffect(renderer, hudOverlayLayout) {
+        renderer.setGlobalHudLayout(
+            globalScale = hudOverlayLayout.globalScale,
+            paddingH = hudOverlayLayout.horizontalPadding,
+            paddingTop = hudOverlayLayout.topPadding,
+            paddingBottom = hudOverlayLayout.bottomPadding,
+        )
+        hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
+    }
     val localHoverHeight by host.localHoverHeight.collectAsState()
     val movementControlStyle by host.movementControlStyle.collectAsState()
     val joystickHorizontalMode by host.joystickHorizontalMode.collectAsState()
@@ -711,6 +699,13 @@ fun WorldScreen(
     var camControlsExpanded by remember { mutableStateOf(false) }
     var prevCamControlsExpanded by remember { mutableStateOf(false) }
     LaunchedEffect(camControlsExpanded) {
+        if (camControlsExpanded != prevCamControlsExpanded) {
+            if (camControlsExpanded) {
+                performUiAudio(UiInteractionSound.DRAWER_OPEN)
+            } else {
+                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+            }
+        }
         if (camControlsExpanded) {
             val _ = runCatching { activeDrawerFocusRequester.requestFocus() }
         } else if (prevCamControlsExpanded && activeTool == ActiveWorldTool.NONE && !showSnapshotPreview) {
@@ -903,8 +898,7 @@ fun WorldScreen(
 
     val anyOverlayOpen = selectedPick != null ||
         sharedMediaTarget != null ||
-        activeTool != ActiveWorldTool.NONE ||
-        camControlsExpanded ||
+        activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET ||
         hudMenuOpen ||
         hudEditLayoutMode ||
         chatMiniFeedExpanded ||
@@ -1212,6 +1206,40 @@ fun WorldScreen(
             gyroViewfinder.stopTracking()
             gyroViewfinder.onCameraDelta = null
             renderer.cameraRig.endGyroViewfinder()
+        }
+    }
+    val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
+    val gyroController = remember(ctx) { GyroCameraController(ctx) }
+    val phototoolsGyroViewfinderActive = activeTool == ActiveWorldTool.PHOTOTOOLS &&
+        gyroViewfinderState.enabled
+    val shouldTrackHandheldGyro = isActive && handheldGyroEnabled && !stereoEnabled &&
+        !phototoolsGyroViewfinderActive &&
+        !isInPip &&
+        !capturing360
+    DisposableEffect(gyroController, renderer, owner, shouldTrackHandheldGyro) {
+        gyroController.onGyroDelta = { deltaYaw, deltaPitch ->
+            renderer.cameraRig.applyGyroDelta(deltaYaw, deltaPitch)
+        }
+        fun syncGyroTracking(resumed: Boolean) {
+            if (shouldTrackHandheldGyro && resumed) {
+                gyroController.startTracking()
+            } else {
+                gyroController.stopTracking()
+            }
+        }
+        syncGyroTracking(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> syncGyroTracking(true)
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> gyroController.stopTracking()
+                else -> Unit
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            gyroController.stopTracking()
+            gyroController.onGyroDelta = null
         }
     }
     val syncWorldRenderState = remember(owner, isActive, renderer, keepWorldInBackground, batterySaver) {
@@ -2053,8 +2081,11 @@ fun WorldScreen(
                 val bottomSlots = WorldHudSlotLayout.resolve(thumbstickPlacement)
                 val pick = selectedPick
                 val banner = quickTouchBanner
+                val extraHudPadH = hudOverlayLayout.overlayExtraHorizontalInsetDp.dp
+                val extraHudPadTop = hudOverlayLayout.overlayExtraTopInsetDp.dp
+                val extraHudPadBottom = hudOverlayLayout.overlayExtraBottomInsetDp.dp
                 val chatBarVisible = !zenMode && pick == null
-                val hudBottomClearance = if (chatBarVisible) 70.dp else 16.dp
+                val hudBottomClearance = (if (chatBarVisible) 70.dp else 16.dp) + extraHudPadBottom
                 val anyBottomSheetExpanded = camControlsExpanded ||
                     activeTool != ActiveWorldTool.NONE ||
                     pick != null ||
@@ -2067,7 +2098,7 @@ fun WorldScreen(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .onSizeChanged { topHudHeightPx = it.height }
-                            .padding(start = 8.dp, top = 8.dp, end = topStartEndPadding),
+                            .padding(start = 8.dp + extraHudPadH, top = 8.dp + extraHudPadTop, end = topStartEndPadding),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         val secondaryToolActive = activeTool in setOf(
@@ -2109,6 +2140,7 @@ fun WorldScreen(
                                 icon = Icons.Filled.Tune,
                                 checked = activeTool == ActiveWorldTool.QUICK_PREFS,
                                 accent = cs.primary,
+                                playInteractionSound = false,
                                 onClick = {
                                     selectedPick = null
                                     camControlsExpanded = false
@@ -2125,6 +2157,7 @@ fun WorldScreen(
                                 icon = Icons.Filled.Apps,
                                 checked = secondaryToolActive,
                                 accent = cs.tertiary,
+                                playInteractionSound = false,
                                 onClick = {
                                     selectedPick = null
                                     camControlsExpanded = false
@@ -2314,7 +2347,7 @@ fun WorldScreen(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .onSizeChanged { topEndHudWidthPx = it.width }
-                        .padding(top = 8.dp, end = 8.dp, bottom = 8.dp),
+                        .padding(top = 8.dp + extraHudPadTop, end = 8.dp + extraHudPadH, bottom = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -2377,15 +2410,25 @@ fun WorldScreen(
                     Canvas(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(16.dp)
                             .testTag("world_hud_safe_rect_guide"),
                     ) {
+                        val minInsetPx = 16.dp.toPx()
+                        val leftInset = maxOf(minInsetPx, size.width * hudOverlayLayout.horizontalPadding)
+                        val rightInset = maxOf(minInsetPx, size.width * hudOverlayLayout.horizontalPadding)
+                        val topInset = maxOf(minInsetPx, size.height * hudOverlayLayout.topPadding)
+                        val bottomInset = maxOf(minInsetPx, size.height * hudOverlayLayout.bottomPadding)
+                        val rectW = (size.width - leftInset - rightInset).coerceAtLeast(32.dp.toPx())
+                        val rectH = (size.height - topInset - bottomInset).coerceAtLeast(32.dp.toPx())
+                        val left = leftInset.coerceAtMost(size.width - rectW)
+                        val top = topInset.coerceAtMost(size.height - rectH)
+                        val right = left + rectW
+                        val bottom = top + rectH
                         val cornerRad = 12.dp.toPx()
                         val strokePx = 1.25.dp.toPx()
                         drawRoundRect(
                             color = guideColor,
-                            topLeft = Offset.Zero,
-                            size = size,
+                            topLeft = Offset(left, top),
+                            size = Size(rectW, rectH),
                             cornerRadius = CornerRadius(cornerRad, cornerRad),
                             style = Stroke(
                                 width = strokePx,
@@ -2394,14 +2437,14 @@ fun WorldScreen(
                         )
                         val tickLen = 14.dp.toPx()
                         val tickStroke = 2.dp.toPx()
-                        drawLine(cornerColor, Offset(0f, cornerRad), Offset(0f, tickLen), tickStroke)
-                        drawLine(cornerColor, Offset(cornerRad, 0f), Offset(tickLen, 0f), tickStroke)
-                        drawLine(cornerColor, Offset(size.width - tickLen, 0f), Offset(size.width - cornerRad, 0f), tickStroke)
-                        drawLine(cornerColor, Offset(size.width, cornerRad), Offset(size.width, tickLen), tickStroke)
-                        drawLine(cornerColor, Offset(0f, size.height - tickLen), Offset(0f, size.height - cornerRad), tickStroke)
-                        drawLine(cornerColor, Offset(cornerRad, size.height), Offset(tickLen, size.height), tickStroke)
-                        drawLine(cornerColor, Offset(size.width - tickLen, size.height), Offset(size.width - cornerRad, size.height), tickStroke)
-                        drawLine(cornerColor, Offset(size.width, size.height - tickLen), Offset(size.width, size.height - cornerRad), tickStroke)
+                        drawLine(cornerColor, Offset(left, top + cornerRad), Offset(left, top + tickLen), tickStroke)
+                        drawLine(cornerColor, Offset(left + cornerRad, top), Offset(left + tickLen, top), tickStroke)
+                        drawLine(cornerColor, Offset(right - tickLen, top), Offset(right - cornerRad, top), tickStroke)
+                        drawLine(cornerColor, Offset(right, top + cornerRad), Offset(right, top + tickLen), tickStroke)
+                        drawLine(cornerColor, Offset(left, bottom - tickLen), Offset(left, bottom - cornerRad), tickStroke)
+                        drawLine(cornerColor, Offset(left + cornerRad, bottom), Offset(left + tickLen, bottom), tickStroke)
+                        drawLine(cornerColor, Offset(right - tickLen, bottom), Offset(right - cornerRad, bottom), tickStroke)
+                        drawLine(cornerColor, Offset(right, bottom - tickLen), Offset(right, bottom - cornerRad), tickStroke)
                     }
                 }
 
@@ -2751,7 +2794,12 @@ fun WorldScreen(
                             verticalArrangement = Arrangement.spacedBy(layout.spacingUnit),
                             modifier = Modifier
                                 .align(bottomSlots.movementPadAlignment)
-                                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = hudBottomClearance)
+                                .padding(
+                                    start = 12.dp + extraHudPadH,
+                                    end = 12.dp + extraHudPadH,
+                                    top = 12.dp,
+                                    bottom = hudBottomClearance,
+                                )
                                 .onSizeChanged { movementPadHeightPx = it.height }
                                 .alpha(padAlpha),
                         ) {
@@ -3036,7 +3084,12 @@ fun WorldScreen(
                     Column(
                         Modifier
                             .align(bottomSlots.camFlyAlignment)
-                            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = hudBottomClearance)
+                            .padding(
+                                start = 12.dp + extraHudPadH,
+                                end = 12.dp + extraHudPadH,
+                                top = 12.dp,
+                                bottom = hudBottomClearance,
+                            )
                             .onSizeChanged { actionClusterHeightPx = it.height }
                             .alpha(if (chatMiniFeedExpanded) 0.3f else 1f),
                         horizontalAlignment = bottomSlots.camFlyHorizontalAlignment,
@@ -3319,6 +3372,7 @@ fun WorldScreen(
                         val renderCamChip: @Composable () -> Unit = {
                             ThemedChip(
                                 selected = camControlsExpanded || abs(localHoverHeight) > 0.004f,
+                                playInteractionSound = false,
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     setCameraControlsExpanded(!camControlsExpanded)
@@ -3421,6 +3475,22 @@ fun WorldScreen(
                                             displayedHud = renderer.displayedHudId
                                             hudEditLayoutMode = false
                                             hudMenuOpen = false
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.world_hud_menu_scale_padding)) },
+                                        leadingIcon = {
+                                            Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("world_hud_open_layout_settings"),
+                                        onClick = {
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            hudMenuOpen = false
+                                            selectedPick = null
+                                            camControlsExpanded = false
+                                            activeTool = ActiveWorldTool.QUICK_PREFS
                                         },
                                     )
                                     HorizontalDivider()
@@ -3797,6 +3867,7 @@ fun WorldScreen(
                                                     subtitle = camModeLabel,
                                                     accentColor = cs.primary,
                                                     onClose = { camControlsExpanded = false },
+                                                    playCloseSound = false,
                                                     closeTestTag = "world_cam_sheet_close",
                                                     closeContentDescription = stringResource(R.string.world_cam_sheet_close_cd),
                                                     showBody = !dockedPeekCollapsed,
@@ -4363,6 +4434,7 @@ fun WorldScreen(
                         rlvaEnabled = rlvaEnabled,
                         showMinimap = !anyBottomSheetExpanded,
                         topClearance = minimapTopClearance,
+                        endPadding = 10.dp + extraHudPadH,
                         compact = isCompactMinimap,
                         canvasSizeOverride = minimapBudget.canvasSizeDp,
                         collapsedToPill = minimapBudget.collapsedToPill,
@@ -4821,7 +4893,12 @@ fun WorldScreen(
                         },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .padding(
+                                start = 8.dp + extraHudPadH,
+                                end = 8.dp + extraHudPadH,
+                                top = 6.dp,
+                                bottom = 6.dp + extraHudPadBottom,
+                            )
                             .widthIn(max = 680.dp)
                             .alpha(if (hudEditLayoutMode) 0.45f else 1f),
                     )
@@ -5138,6 +5215,7 @@ private fun BoxScope.WorldMinimapHud(
     rlvaEnabled: Boolean,
     showMinimap: Boolean,
     topClearance: Dp,
+    endPadding: Dp = 10.dp,
     compact: Boolean = false,
     canvasSizeOverride: Dp? = null,
     collapsedToPill: Boolean = false,
@@ -5198,7 +5276,7 @@ private fun BoxScope.WorldMinimapHud(
         restoreFocusRequester = minimapRestoreFocusRequester,
         modifier = Modifier
             .align(Alignment.TopEnd)
-            .padding(top = topClearance, end = 10.dp),
+            .padding(top = topClearance, end = endPadding),
     )
 }
 
