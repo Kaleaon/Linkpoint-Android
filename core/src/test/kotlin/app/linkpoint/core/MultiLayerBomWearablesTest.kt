@@ -23,7 +23,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,10 +40,9 @@ class MultiLayerBomWearablesTest {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
         val agent: UUID = UUID.randomUUID()
         val nowWearing = CopyOnWriteArrayList<List<Pair<UUID, Int>>>()
-        val nowWearingFlow = MutableStateFlow<List<List<Pair<UUID, Int>>>>(emptyList())
         val linkedItems = CopyOnWriteArrayList<Triple<UUID, UUID, Int>>() // folderId, targetId, assetType
-        val linkedItemsFlow = MutableStateFlow<List<Triple<UUID, UUID, Int>>>(emptyList())
         val createdFolders = CopyOnWriteArrayList<Pair<UUID, String>>() // folderId, name
+        val signal = TestSignal()
 
         @Volatile var running = true
         private var seq = 0
@@ -86,9 +84,8 @@ class MultiLayerBomWearablesTest {
                         val _ = r.uuid()
                         val _ = r.uuid()
                         val n = r.u8()
-                        val entry = List(n) { r.uuid() to r.u8() }
-                        val _ = nowWearing.add(entry)
-                        nowWearingFlow.update { it + listOf(entry) }
+                        val _ = nowWearing.add(List(n) { r.uuid() to r.u8() })
+                        signal.signal()
                     }
 
                     Msg.CreateInventoryFolder -> {
@@ -100,6 +97,7 @@ class MultiLayerBomWearablesTest {
                         val _ = r.u8() // type
                         val name = r.str1()
                         val _ = createdFolders.add(folderId to name)
+                        signal.signal()
                     }
 
                     Msg.LinkInventoryItem -> {
@@ -111,9 +109,8 @@ class MultiLayerBomWearablesTest {
                         val _ = r.uuid() // TransactionID
                         val oldItemId = r.uuid()
                         val assetType = r.u8()
-                        val entry = Triple(folderId, oldItemId, assetType)
-                        val _ = linkedItems.add(entry)
-                        linkedItemsFlow.update { it + entry }
+                        val _ = linkedItems.add(Triple(folderId, oldItemId, assetType))
+                        signal.signal()
                     }
 
                     Msg.LogoutRequest -> {
@@ -222,7 +219,9 @@ class MultiLayerBomWearablesTest {
                 wearables = wearables,
             ),
         )
-        val _ = session.wornWearables.awaitState(timeoutMs = 2_000L, what = "initial wearables") { it.isNotEmpty() }
+        val _ = session.wornWearables.awaitState(timeoutMs = 2_000L, what = "initial worn wearables") {
+            it.isNotEmpty()
+        }
     }
 
     @Test
@@ -334,11 +333,8 @@ class MultiLayerBomWearablesTest {
                 assertTrue(session.moveWearableLayer(tat3.id, -1))
                 val reordered = session.wornWearables.value[WearableType.TATTOO].orEmpty()
                 assertEquals(listOf(tat1.id, tat3.id, tat2.id), reordered.map { it.itemId })
-                val _ = sim.nowWearingFlow.awaitState(
-                    timeoutMs = 2_000L,
-                    what = "reordered tattoo AgentIsNowWearing",
-                ) { packets ->
-                    packets.lastOrNull()?.filter { it.second == WearableType.TATTOO.code }?.map { it.first } ==
+                sim.signal.awaitCondition(timeoutMs = 2_000L, what = "reordered tattoo AgentIsNowWearing") {
+                    sim.nowWearing.lastOrNull()?.filter { it.second == WearableType.TATTOO.code }?.map { it.first } ==
                         listOf(tat1.id, tat3.id, tat2.id)
                 }
                 assertEquals(
@@ -353,14 +349,10 @@ class MultiLayerBomWearablesTest {
 
                 // Save outfit includes all remaining stacked layers.
                 sim.linkedItems.clear()
-                sim.linkedItemsFlow.value = emptyList()
                 val savedFolderId = session.saveCurrentOutfitAs("Layered Glow")
                 assertTrue(savedFolderId != null)
-                val _ = sim.linkedItemsFlow.awaitState(
-                    timeoutMs = 2_000L,
-                    what = "saved outfit linked items",
-                ) { items ->
-                    items.any { it.first == savedFolderId && it.second == tat2.id }
+                sim.signal.awaitCondition(timeoutMs = 2_000L, what = "saved outfit linked items") {
+                    sim.linkedItems.any { it.first == savedFolderId && it.second == tat2.id }
                 }
                 val savedLinks = sim.linkedItems.filter { it.first == savedFolderId }.map { it.second }
                 assertTrue(tat1.id in savedLinks)
@@ -408,10 +400,9 @@ class MultiLayerBomWearablesTest {
                     ),
                 )
 
-                val _ = session.wornWearables.awaitState(
-                    timeoutMs = 2_000L,
-                    what = "two alpha layers",
-                ) { it[WearableType.ALPHA]?.size == 2 }
+                val _ = session.wornWearables.awaitState(timeoutMs = 2_000L, what = "two stacked alpha wearables") {
+                    it[WearableType.ALPHA]?.size == 2
+                }
                 val alphas = session.wornWearables.value[WearableType.ALPHA].orEmpty()
                 assertEquals(listOf(a1, a2), alphas.map { it.itemId })
                 assertEquals(listOf("Alpha Upper Hide", "Alpha Feet Hide"), alphas.map { it.name })

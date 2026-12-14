@@ -32,6 +32,7 @@ internal data class UnlitMaterialKey(
     val rotation: Float,
     val doubleSided: Boolean = false,
     val outputLinear: Boolean = true,
+    val hud: Boolean = false,
     override val isolationKey: Long = 0L,
 ) : MaterialCacheKey {
     companion object {
@@ -41,6 +42,7 @@ internal data class UnlitMaterialKey(
             blend: Boolean,
             doubleSided: Boolean = false,
             outputLinear: Boolean = true,
+            hud: Boolean = false,
             isolationKey: Long = 0L,
         ): UnlitMaterialKey = UnlitMaterialKey(
             blend = blend,
@@ -58,6 +60,7 @@ internal data class UnlitMaterialKey(
             rotation = app.rotation,
             doubleSided = doubleSided,
             outputLinear = outputLinear,
+            hud = hud,
             isolationKey = isolationKey,
         )
     }
@@ -96,6 +99,7 @@ internal data class LitMaterialKey(
     val khrEmissive: TextureTransform,
     val doubleSided: Boolean,
     val emissiveMask: Boolean = false,
+    val legacyNormalUv: Boolean = false,
     override val isolationKey: Long = 0L,
 ) : MaterialCacheKey {
     companion object {
@@ -111,6 +115,7 @@ internal data class LitMaterialKey(
             emissiveNative: Long,
             khrEmissive: TextureTransform,
             emissiveMask: Boolean = false,
+            legacyNormalUv: Boolean = false,
             isolationKey: Long = 0L,
         ): LitMaterialKey = LitMaterialKey(
             masked = false,
@@ -144,6 +149,7 @@ internal data class LitMaterialKey(
             khrEmissive = khrEmissive,
             doubleSided = resolved.doubleSided,
             emissiveMask = emissiveMask,
+            legacyNormalUv = legacyNormalUv,
             isolationKey = isolationKey,
         )
 
@@ -160,6 +166,7 @@ internal data class LitMaterialKey(
             khrEmissive: TextureTransform,
             cutoff: Float,
             emissiveMask: Boolean = false,
+            legacyNormalUv: Boolean = false,
             isolationKey: Long = 0L,
         ): LitMaterialKey = LitMaterialKey(
             masked = true,
@@ -193,6 +200,7 @@ internal data class LitMaterialKey(
             khrEmissive = khrEmissive,
             doubleSided = resolved.doubleSided,
             emissiveMask = emissiveMask,
+            legacyNormalUv = legacyNormalUv,
             isolationKey = isolationKey,
         )
 
@@ -208,6 +216,7 @@ internal data class LitMaterialKey(
             emissiveNative: Long,
             khrEmissive: TextureTransform,
             emissiveMask: Boolean = false,
+            legacyNormalUv: Boolean = false,
             isolationKey: Long = 0L,
         ): LitMaterialKey = LitMaterialKey(
             masked = false,
@@ -242,6 +251,7 @@ internal data class LitMaterialKey(
             khrEmissive = khrEmissive,
             doubleSided = resolved.doubleSided,
             emissiveMask = emissiveMask,
+            legacyNormalUv = legacyNormalUv,
             isolationKey = isolationKey,
         )
     }
