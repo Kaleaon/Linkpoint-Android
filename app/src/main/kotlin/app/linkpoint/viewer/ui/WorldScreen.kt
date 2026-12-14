@@ -908,8 +908,7 @@ fun WorldScreen(
 
     val anyOverlayOpen = selectedPick != null ||
         sharedMediaTarget != null ||
-        activeTool != ActiveWorldTool.NONE ||
-        camControlsExpanded ||
+        activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET ||
         hudMenuOpen ||
         hudEditLayoutMode ||
         chatMiniFeedExpanded ||
