@@ -99,3 +99,187 @@ object TextureEviction {
         return sum
     }
 }
+
+/**
+ * Stateful O(1) LRU tracker for GPU texture eviction.
+ *
+ * Maintains resident textures in an intrusive doubly-linked list ordered from oldest (`head`)
+ * to newest (`tail`) `lastUsedFrame`, indexed by a [HashMap] for O(1) lookup, touch, resize,
+ * and removal. Exact [bytesUsed] is maintained incrementally so below-budget uploads return
+ * immediately in O(1) with zero allocations, and over-budget evictions walk only the oldest
+ * entries from `head` in O(K + U) time (for `K` evicted victims and `U` entries used this frame).
+ */
+class TextureLruTracker {
+    private class Node(
+        val id: UUID,
+        var bytes: Long,
+        var lastUsedFrame: Long,
+        var prev: Node? = null,
+        var next: Node? = null,
+    )
+
+    private val nodes = HashMap<UUID, Node>()
+    private val usedThisFrame = HashSet<UUID>()
+    private var head: Node? = null
+    private var tail: Node? = null
+    private var frame: Long = 0L
+
+    /** Exact GPU bytes currently accounted across all tracked textures. */
+    var bytesUsed: Long = 0L
+        private set
+
+    /** Number of currently tracked textures. */
+    val size: Int
+        get() = nodes.size
+
+    /** Number of list nodes inspected during the most recent [evictFor] call (for regression tests). */
+    internal var lastEvictInspectedNodes: Int = 0
+        private set
+
+    /** Clear per-frame protection flags and advance the monotonic frame counter. */
+    fun beginFrame() {
+        usedThisFrame.clear()
+        frame++
+    }
+
+    /**
+     * Record a newly uploaded texture at the LRU tail (most recent).
+     *
+     * Pass [markUsedThisFrame] = `false` for background/predictive warmups (e.g. `warmPreviewMip`)
+     * so they remain eligible for eviction within the same frame if foreground uploads need space.
+     */
+    fun recordInsert(
+        id: UUID,
+        bytes: Long,
+        markUsedThisFrame: Boolean = true,
+    ) {
+        val safeBytes = bytes.coerceAtLeast(0L)
+        val existing = nodes[id]
+        if (existing != null) {
+            bytesUsed = (bytesUsed - existing.bytes + safeBytes).coerceAtLeast(0L)
+            existing.bytes = safeBytes
+            if (existing.lastUsedFrame != frame) {
+                existing.lastUsedFrame = frame
+                moveToTail(existing)
+            }
+            if (markUsedThisFrame) usedThisFrame += id
+            return
+        }
+        val node = Node(id = id, bytes = safeBytes, lastUsedFrame = frame)
+        appendTail(node)
+        nodes[id] = node
+        bytesUsed += safeBytes
+        if (markUsedThisFrame) usedThisFrame += id
+    }
+
+    /**
+     * Mark [id] as used in the current frame. Relinks the node to the LRU tail only when
+     * `node.lastUsedFrame != frame`, avoiding redundant relinking on repeated same-frame lookups.
+     */
+    fun recordTouch(id: UUID) {
+        val node = nodes[id] ?: return
+        usedThisFrame += id
+        if (node.lastUsedFrame != frame) {
+            node.lastUsedFrame = frame
+            moveToTail(node)
+        }
+    }
+
+    /** Update the accounted GPU byte size of an already-resident texture (e.g. preview-mip promotion). */
+    fun recordResize(
+        id: UUID,
+        newBytes: Long,
+    ) {
+        val node = nodes[id] ?: return
+        val safeBytes = newBytes.coerceAtLeast(0L)
+        bytesUsed = (bytesUsed - node.bytes + safeBytes).coerceAtLeast(0L)
+        node.bytes = safeBytes
+    }
+
+    /** Return the accounted GPU bytes for [id], or `0L` if not tracked. */
+    fun bytesOf(id: UUID): Long = nodes[id]?.bytes ?: 0L
+
+    /** Return `true` if [id] is currently tracked. */
+    operator fun contains(id: UUID): Boolean = nodes.containsKey(id)
+
+    /** Remove [id] from tracking and subtract its bytes in O(1). */
+    fun remove(id: UUID) {
+        val node = nodes.remove(id) ?: return
+        unlink(node)
+        usedThisFrame -= id
+        bytesUsed = (bytesUsed - node.bytes).coerceAtLeast(0L)
+    }
+
+    /** Clear all tracked entries and reset [bytesUsed] to zero (preserving monotonic frame counter). */
+    fun clear() {
+        nodes.clear()
+        usedThisFrame.clear()
+        head = null
+        tail = null
+        bytesUsed = 0L
+    }
+
+    /**
+     * Evict oldest eligible entries from the LRU head until `bytesUsed + incomingBytes <= budgetBytes`
+     * or no eligible entries remain. Returns immediately in O(1) when already within budget.
+     *
+     * Entries marked used in the current frame are never evicted. Each victim is removed from the
+     * tracker and its bytes subtracted before [onEvict] is invoked.
+     */
+    fun evictFor(
+        incomingBytes: Long,
+        budgetBytes: Long,
+        onEvict: (UUID) -> Unit,
+    ) {
+        lastEvictInspectedNodes = 0
+        if (bytesUsed + incomingBytes <= budgetBytes) return
+        var cursor = head
+        while (cursor != null && bytesUsed + incomingBytes > budgetBytes) {
+            val next = cursor.next
+            lastEvictInspectedNodes++
+            if (cursor.id !in usedThisFrame) {
+                val victimId = cursor.id
+                val _ = nodes.remove(victimId)
+                unlink(cursor)
+                bytesUsed = (bytesUsed - cursor.bytes).coerceAtLeast(0L)
+                onEvict(victimId)
+            }
+            cursor = next
+        }
+    }
+
+    private fun appendTail(node: Node) {
+        val oldTail = tail
+        node.prev = oldTail
+        node.next = null
+        if (oldTail == null) {
+            head = node
+        } else {
+            oldTail.next = node
+        }
+        tail = node
+    }
+
+    private fun unlink(node: Node) {
+        val prev = node.prev
+        val next = node.next
+        if (prev == null) {
+            head = next
+        } else {
+            prev.next = next
+        }
+        if (next == null) {
+            tail = prev
+        } else {
+            next.prev = prev
+        }
+        node.prev = null
+        node.next = null
+    }
+
+    private fun moveToTail(node: Node) {
+        if (node === tail) return
+        unlink(node)
+        appendTail(node)
+    }
+}

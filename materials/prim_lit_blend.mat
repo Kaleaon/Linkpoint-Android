@@ -56,6 +56,9 @@ material {
         { type : float,  name : uProjSize },
         { type : float3, name : uProjCenter },
         { type : float,  name : uProjShadow },
+        { type : float,  name : uUseProjShadowMap },
+        { type : mat4,   name : uProjLightSpaceMatrix },
+        { type : sampler2d, name : uProjShadowMap },
         { type : sampler2d, name : uProjMap },
         { type : float3, name : uWaterFogColor },
         { type : float,  name : uWaterFogDensity },
@@ -83,13 +86,17 @@ fragment {
     }
 
     void material(inout MaterialInputs material) {
-        prepareMaterial(material);
         vec2 uv = getUV0() - vec2(0.5);
         float cs = cos(materialParams.uRotation);
         float sn = sin(materialParams.uRotation);
         uv = vec2(uv.x * cs - uv.y * sn, uv.x * sn + uv.y * cs) * materialParams.uUvXform.xy + vec2(0.5) + materialParams.uUvXform.zw;
-        uv = khrUv(uv, materialParams.uKhrXform, materialParams.uKhrRotation);
-        vec4 tex = texture(materialParams_uTexture, uv);
+        if (materialParams.uUseNormalMap > 0.5) {
+            vec2 nuv = khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);
+            material.normal = normalize(texture(materialParams_uNormalMap, nuv).rgb * 2.0 - 1.0);
+        }
+        prepareMaterial(material);
+        vec2 baseUv = khrUv(uv, materialParams.uKhrXform, materialParams.uKhrRotation);
+        vec4 tex = texture(materialParams_uTexture, baseUv);
         tex.rgb = srgbToLinear(tex.rgb);
         vec4 base = materialParams.uUseTexture > 0.5 ? tex : vec4(1.0);
         vec4 c = base * materialParams.uColor;
@@ -113,11 +120,7 @@ fragment {
             emissive *= srgbToLinear(texture(materialParams_uEmissiveMap, euv).rgb);
         }
         emissive += c.rgb * c.a * materialParams.uGlow;
-        material.emissive = vec4(emissive, 1.0);
-        if (materialParams.uUseNormalMap > 0.5) {
-            vec2 nuv = khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);
-            material.normal = normalize(texture(materialParams_uNormalMap, nuv).rgb * 2.0 - 1.0);
-        }
+        material.emissive = vec4(emissive, 0.0);
         if (materialParams.uUseProjector > 0.5) {
             vec3 projPos = getWorldPosition();
             vec3 projToCenter = projPos - materialParams.uProjCenter;
@@ -146,7 +149,26 @@ fragment {
                     float projDistAtten = projAtten * projAtten * 2.0;
                     vec3 projL = normalize(materialParams.uProjOrigin - projPos);
                     float projNl = max(dot(material.normal, projL), 0.0);
-                    vec3 projDiffuse = projDlit * 3.25 * projDistAtten * materialParams.uProjShadow
+                    float projShadow = materialParams.uProjShadow;
+                    if (materialParams.uUseProjShadowMap > 0.5) {
+                        vec4 projClip = materialParams.uProjLightSpaceMatrix * vec4(projPos, 1.0);
+                        if (projClip.w > 0.0) {
+                            vec3 projNdc = projClip.xyz / projClip.w;
+                            vec2 projShadowUv = uvToRenderTargetUV(projNdc.xy * 0.5 + vec2(0.5));
+                            if (all(greaterThanEqual(projShadowUv, vec2(0.0))) && all(lessThanEqual(projShadowUv, vec2(1.0)))) {
+                                float projBias = max(0.005 * (1.0 - projNl), 0.001) * projNdc.z;
+                                float projRefDepth = projNdc.z + projBias;
+                                vec2 projTexel = vec2(1.0 / 512.0);
+                                float projPcf = 0.0;
+                                projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2(-0.5, -0.5) * projTexel).r, projRefDepth);
+                                projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2( 0.5, -0.5) * projTexel).r, projRefDepth);
+                                projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2(-0.5,  0.5) * projTexel).r, projRefDepth);
+                                projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2( 0.5,  0.5) * projTexel).r, projRefDepth);
+                                projShadow = projPcf * 0.25;
+                            }
+                        }
+                    }
+                    vec3 projDiffuse = projDlit * 3.25 * projDistAtten * projShadow
                         * (material.baseColor.rgb / 3.14159265) * projNl;
                     vec4 projAmbTex = textureLod(materialParams_uProjMap, projTc, materialParams.uProjLod);
                     projAmbTex.rgb = srgbToLinear(projAmbTex.rgb);
