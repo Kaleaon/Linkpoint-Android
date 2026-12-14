@@ -40,6 +40,7 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
+import app.linkpoint.viewer.ViewerService
 import app.linkpoint.viewer.theme.ColorContrast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -206,7 +207,7 @@ class PresenceGlanceWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(setOf(COMPACT_SIZE, EXPANDED_SIZE))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = SessionPresenceStore.read(context)
+        val snapshot = SessionPresenceStore.readEffective(context, ViewerService.isRunning)
         val model = mapWidgetPresentation(snapshot)
         provideContent {
             PresenceWidgetContent(context = context, model = model)

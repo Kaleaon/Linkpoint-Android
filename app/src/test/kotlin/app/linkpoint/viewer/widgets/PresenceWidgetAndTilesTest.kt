@@ -3,6 +3,7 @@ package app.linkpoint.viewer.widgets
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.Build
 import android.service.quicksettings.Tile
 import androidx.compose.ui.graphics.Color
@@ -35,8 +36,88 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 class PresenceWidgetAndTilesTest {
-    private class StubContext : ContextWrapper(null) {
+    private class InMemorySharedPreferences : SharedPreferences {
+        private val values = mutableMapOf<String, Any?>()
+
+        override fun getAll(): MutableMap<String, *> = HashMap(values)
+
+        override fun getString(key: String?, defValue: String?): String? = values[key] as? String ?: defValue
+
+        @Suppress("UNCHECKED_CAST")
+        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = values[key] as? MutableSet<String> ?: defValues
+
+        override fun getInt(key: String?, defValue: Int): Int = values[key] as? Int ?: defValue
+
+        override fun getLong(key: String?, defValue: Long): Long = values[key] as? Long ?: defValue
+
+        override fun getFloat(key: String?, defValue: Float): Float = values[key] as? Float ?: defValue
+
+        override fun getBoolean(key: String?, defValue: Boolean): Boolean = values[key] as? Boolean ?: defValue
+
+        override fun contains(key: String?): Boolean = values.containsKey(key)
+
+        override fun edit(): SharedPreferences.Editor = EditorImpl()
+
+        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+
+        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+
+        private inner class EditorImpl : SharedPreferences.Editor {
+            private val pending = mutableMapOf<String, Any?>()
+            private var clearAll = false
+
+            override fun putString(key: String?, value: String?): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = value
+            }
+
+            override fun putStringSet(key: String?, values: MutableSet<String>?): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = values?.toMutableSet()
+            }
+
+            override fun putInt(key: String?, value: Int): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = value
+            }
+
+            override fun putLong(key: String?, value: Long): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = value
+            }
+
+            override fun putFloat(key: String?, value: Float): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = value
+            }
+
+            override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = value
+            }
+
+            override fun remove(key: String?): SharedPreferences.Editor = apply {
+                if (key != null) pending[key] = null
+            }
+
+            override fun clear(): SharedPreferences.Editor = apply {
+                clearAll = true
+            }
+
+            override fun commit(): Boolean {
+                apply()
+                return true
+            }
+
+            override fun apply() {
+                if (clearAll) values.clear()
+                for ((k, v) in pending) {
+                    if (v == null) values.remove(k) else values[k] = v
+                }
+            }
+        }
+    }
+
+    private class StubContext(
+        val prefs: SharedPreferences = InMemorySharedPreferences(),
+    ) : ContextWrapper(null) {
         override fun getApplicationContext(): Context = this
+
+        override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = prefs
     }
 
     private class FakeIntent(
@@ -209,6 +290,189 @@ class PresenceWidgetAndTilesTest {
         )
         assertEquals(SessionPresenceSnapshot.OFFLINE, widgetSnapshots.last())
         assertEquals(SessionPresenceSnapshot.OFFLINE, SessionPresenceStore.snapshot.value)
+    }
+
+    @Test
+    fun `throttled friend counts and cleared unread IM badges flush after cooldown and cancel on offline`() {
+        val context = StubContext()
+        var now = 10_000L
+        val widgetSnapshots = mutableListOf<SessionPresenceSnapshot>()
+        val tileSnapshots = mutableListOf<SessionPresenceSnapshot>()
+        val scheduledDelays = mutableListOf<Long>()
+        val scheduledTasks = mutableListOf<() -> Unit>()
+        val cancelledFlags = mutableListOf<Boolean>()
+
+        SessionPresenceStore.clockMs = { now }
+        SessionPresenceStore.widgetRefreshDispatcher = { _, snap -> widgetSnapshots += snap }
+        SessionPresenceStore.tileRefreshDispatcher = { _, snap -> tileSnapshots += snap }
+        SessionPresenceStore.trailingFlushScheduler = { delayMs, task ->
+            val index = scheduledTasks.size
+            scheduledDelays += delayMs
+            scheduledTasks += task
+            cancelledFlags += false
+            { cancelledFlags[index] = true }
+        }
+
+        val initial = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 2,
+            unreadImCount = 3,
+            presenceStatus = PresenceStatus.ONLINE,
+        )
+        assertTrue(SessionPresenceStore.publish(context, initial))
+        assertEquals(1, widgetSnapshots.size)
+        assertTrue(scheduledTasks.isEmpty())
+
+        // Friend count burst and unread IM badge clearing within the 750ms cooldown are deferred.
+        now = 10_200L
+        assertFalse(SessionPresenceStore.publish(context, initial.copy(onlineFriendsCount = 5)))
+        assertEquals(listOf(550L), scheduledDelays)
+        assertEquals(1, scheduledTasks.size)
+
+        // Subsequent deferred update coalesces into the same scheduled trailing flush.
+        now = 10_400L
+        assertFalse(
+            SessionPresenceStore.publish(
+                context,
+                initial.copy(onlineFriendsCount = 8, unreadImCount = 0),
+            ),
+        )
+        assertEquals(1, scheduledTasks.size)
+        assertEquals(1, widgetSnapshots.size)
+
+        // Advancing past cooldown and running the trailing flush delivers coalesced friends and cleared IM badge.
+        now = 10_750L
+        scheduledTasks[0].invoke()
+        assertEquals(2, widgetSnapshots.size)
+        assertEquals(2, tileSnapshots.size)
+        assertEquals(8, widgetSnapshots.last().onlineFriendsCount)
+        assertEquals(0, widgetSnapshots.last().unreadImCount)
+        assertNull(mapWidgetPresentation(widgetSnapshots.last()).unreadImBadge)
+
+        // Defer another update, then immediately publish OFFLINE: pending flush must be cancelled.
+        now = 10_900L
+        assertFalse(SessionPresenceStore.publish(context, initial.copy(onlineFriendsCount = 9, unreadImCount = 0)))
+        assertEquals(2, scheduledTasks.size)
+        assertFalse(cancelledFlags[1])
+
+        now = 10_950L
+        assertTrue(SessionPresenceStore.publish(context, SessionPresenceSnapshot.OFFLINE, forceImmediate = true))
+        assertTrue(cancelledFlags[1])
+        assertEquals(SessionPresenceSnapshot.OFFLINE, SessionPresenceStore.snapshot.value)
+
+        // Even if the stale timer callback fires late, offline state must not be overwritten.
+        now = 12_000L
+        scheduledTasks[1].invoke()
+        assertEquals(SessionPresenceSnapshot.OFFLINE, SessionPresenceStore.snapshot.value)
+        assertEquals(SessionPresenceSnapshot.OFFLINE, widgetSnapshots.last())
+    }
+
+    @Test
+    fun `readEffective hydrates offline and clears stale connected prefs after process restart`() {
+        val context = StubContext()
+        // Simulate persisted connected snapshot left on disk after unexpected process death.
+        ViewerService.isRunning = true
+        assertTrue(
+            SessionPresenceStore.publish(
+                context,
+                SessionPresenceSnapshot(
+                    connected = true,
+                    regionName = "Caledon",
+                    onlineFriendsCount = 6,
+                    unreadImCount = 2,
+                    presenceStatus = PresenceStatus.AWAY,
+                ),
+            ),
+        )
+        assertTrue(context.prefs.getBoolean("connected", false))
+
+        // Simulate cold process restart with ViewerService not running.
+        SessionPresenceStore.resetForTesting()
+        ViewerService.isRunning = false
+
+        val hydrated = SessionPresenceStore.readEffective(context, isServiceRunning = ViewerService.isRunning)
+        assertEquals(SessionPresenceSnapshot.OFFLINE, hydrated)
+        assertEquals(SessionPresenceSnapshot.OFFLINE, SessionPresenceStore.snapshot.value)
+        assertFalse("Stale persisted connected flag must be cleared on cold offline hydration", context.prefs.getBoolean("connected", true))
+
+        val presentation = mapWidgetPresentation(hydrated)
+        assertFalse(presentation.isConnected)
+        assertEquals("Offline", presentation.regionTitle)
+        assertEquals("Offline", presentation.statusBadge)
+        assertNull(presentation.unreadImBadge)
+    }
+
+    @Test
+    fun `ViewerService publishes offline snapshots during CONNECTING and RECONNECTING and Away tile blocks click`() {
+        val context = StubContext()
+        var now = 20_000L
+        val widgetSnapshots = mutableListOf<SessionPresenceSnapshot>()
+        SessionPresenceStore.clockMs = { now }
+        SessionPresenceStore.widgetRefreshDispatcher = { _, snap -> widgetSnapshots += snap }
+        SessionPresenceStore.tileRefreshDispatcher = { _, _ -> }
+
+        ViewerService.isRunning = true
+
+        // CONNECTING must publish OFFLINE even when ViewerService is running.
+        assertTrue(
+            ViewerService.publishPresenceSnapshot(
+                context = context,
+                connectionState = ConnectionState.CONNECTING,
+                regionName = "Ahern",
+                onlineFriendsCount = 3,
+                unreadImCount = 1,
+                voiceActive = false,
+                voiceMuted = false,
+                presenceStatus = PresenceStatus.ONLINE,
+            ),
+        )
+        assertEquals(SessionPresenceSnapshot.OFFLINE, SessionPresenceStore.snapshot.value)
+        assertEquals(SessionPresenceSnapshot.OFFLINE, widgetSnapshots.last())
+
+        // CONNECTED transitions to live online snapshot.
+        now = 20_100L
+        assertTrue(
+            ViewerService.publishPresenceSnapshot(
+                context = context,
+                connectionState = ConnectionState.CONNECTED,
+                regionName = "Ahern",
+                onlineFriendsCount = 3,
+                unreadImCount = 1,
+                voiceActive = false,
+                voiceMuted = false,
+                presenceStatus = PresenceStatus.ONLINE,
+            ),
+        )
+        assertTrue(SessionPresenceStore.snapshot.value.connected)
+        assertEquals("Ahern", SessionPresenceStore.snapshot.value.regionName)
+
+        // RECONNECTING transitions back to OFFLINE immediately so tiles and widgets do not appear online.
+        now = 20_200L
+        assertTrue(
+            ViewerService.publishPresenceSnapshot(
+                context = context,
+                connectionState = ConnectionState.RECONNECTING,
+                regionName = "Ahern",
+                onlineFriendsCount = 3,
+                unreadImCount = 1,
+                voiceActive = false,
+                voiceMuted = false,
+                presenceStatus = PresenceStatus.ONLINE,
+            ),
+        )
+        assertEquals(SessionPresenceSnapshot.OFFLINE, SessionPresenceStore.snapshot.value)
+        assertEquals(SessionPresenceSnapshot.OFFLINE, widgetSnapshots.last())
+
+        // Away tile click must no-op when live session state is not CONNECTED even if a stale snapshot looks connected.
+        val setStatuses = mutableListOf<PresenceStatus>()
+        assertNull(
+            handleAwayTileClick(
+                snapshot = SessionPresenceSnapshot(connected = true, presenceStatus = PresenceStatus.ONLINE),
+                isSessionConnected = false,
+            ) { setStatuses += it },
+        )
+        assertTrue(setStatuses.isEmpty())
     }
 
     @Test
