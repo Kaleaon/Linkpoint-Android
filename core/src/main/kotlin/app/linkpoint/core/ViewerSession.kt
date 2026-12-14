@@ -671,6 +671,7 @@ class ViewerSession(
         currentCofId = ::currentOutfitFolderId,
         inventoryFlow = _inventory,
         fetchFolder = ::fetchInventoryFolder,
+        refreshFolder = { folderId -> fetchInventoryFolder(folderId, force = true) },
         repositoryProvider = { inventoryRepository() },
         onSyncFailure = { message, cause ->
             val detail = cause?.message?.takeIf { it.isNotBlank() }?.let { "$message: $it" } ?: message
@@ -678,7 +679,10 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error(message))
         },
         onUpdatedCategoryVersions = ::applyInventoryFolderVersions,
-        canFetchCof = { !_capabilities.value["FetchInventoryDescendents2"].isNullOrBlank() },
+        canFetchCof = {
+            _state.value == ConnectionState.CONNECTED &&
+                (!_capabilities.value["FetchInventoryDescendents2"].isNullOrBlank() || circuit != null)
+        },
         onLocalInventoryIdsCreated = { ids -> recordLocalInventoryIds(*ids.toTypedArray()) },
         updateInventory = { transform -> updateInventoryState { st, _ -> transform(st) } },
         onItemsAddedToFolder = { folderId, itemIds ->
@@ -17207,20 +17211,11 @@ class ViewerSession(
         // the existing outfit folder.
         if (diff.missingTargetIds.isNotEmpty()) {
             val missingRequests = diff.missingTargetIds.mapNotNull { desiredLinksByTarget[it] }
-            val createResult =
-                try {
-                    repo.createLinksWithVersions(targetFolderId.toString(), missingRequests)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not update outfit links."
-                    _notices.tryEmit(ViewerNotice.Error(msg))
-                    return OutfitActionResult.Failed(msg)
-                }
-            applyCategoryVersions(parseCategoryVersionUuids(createResult.categoryVersions))
-            if (createResult.value.size < missingRequests.size || createResult.value.any { it.isNullOrBlank() }) {
+            val linkOutcome = createInventoryLinksBatched(targetFolderId, missingRequests)
+            if (linkOutcome.failedCount > 0) {
                 updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
-                val msg = "Could not create all outfit links; existing links were preserved."
+                val msg = linkOutcome.firstError?.message?.takeIf { it.isNotBlank() }
+                    ?: "Could not create all outfit links; existing links were preserved."
                 _notices.tryEmit(ViewerNotice.Error(msg))
                 return OutfitActionResult.Failed(msg)
             }
