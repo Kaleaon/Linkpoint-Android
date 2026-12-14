@@ -805,6 +805,8 @@ class WorldRenderer(
     private var appliedViewQualityPlan: FilamentViewQualityPlan? = null
     private var appliedQualityPostOptions: WorldRenderOptimization.QualityPostOptionsProfile? = null
     private var appliedQualityPostRequiresPost: Boolean = false
+    private var appliedDynamicResolutionEnabled: Boolean = false
+    private var appliedBloomEnabled: Boolean = false
     private var appliedViewFogPlan: FilamentViewFogPlan? = null
     private var latestEnvSample: EnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
     private var latestAuroraFrame: AuroraAtmosphereFrame? = null
@@ -1434,8 +1436,18 @@ class WorldRenderer(
         opts.enabled = profile.enabled
         opts.minScale = profile.minScale
         opts.maxScale = profile.maxScale
-        opts.quality = if (profile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
+        opts.quality = when (profile.upscalingQuality) {
+            FilamentQualityLevel.ULTRA -> View.QualityLevel.ULTRA
+            FilamentQualityLevel.HIGH -> View.QualityLevel.HIGH
+            FilamentQualityLevel.MEDIUM -> View.QualityLevel.MEDIUM
+            FilamentQualityLevel.LOW -> View.QualityLevel.LOW
+        }
+        opts.sharpness = profile.upscalingSharpness
         view.dynamicResolutionOptions = opts
+        if (appliedDynamicResolutionEnabled != profile.enabled) {
+            appliedDynamicResolutionEnabled = profile.enabled
+            qualityPostDirty = true
+        }
         stats = stats.copy(
             batterySaverActive = batterySaverEnabled,
             maxRenderScalePercent = (profile.maxScale * 100f).roundToInt(),
@@ -1470,6 +1482,7 @@ class WorldRenderer(
             syncQualityPostOptions()
         } else if (colorOrPowerChanged) {
             syncGlow()
+            syncQualityPostOptions()
         }
 
         if (telemetryChanged) {
@@ -5731,6 +5744,7 @@ class WorldRenderer(
             bloom.enabled = false
         }
         view.setBloomOptions(bloom)
+        appliedBloomEnabled = bloom.enabled
 
         val dof = View.DepthOfFieldOptions()
         dof.enabled = grade.dofEnabled && postRequiredByPasses && !capOptionalPostFx
@@ -5832,6 +5846,8 @@ class WorldRenderer(
             postProcessingActive = true,
             batterySaverEnabled = batterySaverEnabled,
             thermalThrottling = thermalThrottling || gpuOverloaded,
+            dynamicResolutionActive = appliedDynamicResolutionEnabled,
+            bloomEnabled = appliedBloomEnabled,
         )
         if (!qualityPostDirty && appliedViewQualityPlan == viewQuality && appliedQualityPostOptions == profile) return
         qualityPostDirty = false
@@ -5862,6 +5878,11 @@ class WorldRenderer(
         taa.enabled = profile.taaEnabled
         if (profile.taaEnabled) {
             taa.feedback = 0.04f
+            // Filament 1.81.1 exposes TemporalAntiAliasingOptions.upscaling as a float factor
+            // (1.0f = off, > 1.0f = active TAA upscaling).
+            taa.upscaling = profile.taaUpscalingFactor
+        } else {
+            taa.upscaling = WorldRenderOptimization.DISABLED_TAA_UPSCALING_FACTOR
         }
         view.temporalAntiAliasingOptions = taa
 
@@ -5904,6 +5925,10 @@ class WorldRenderer(
             ssr.stride = profile.ssrStride
         }
         view.screenSpaceReflectionsOptions = ssr
+
+        val guardBand = View.GuardBandOptions()
+        guardBand.enabled = profile.guardBandEnabled
+        view.guardBandOptions = guardBand
     }
 
     private fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
