@@ -91,6 +91,7 @@ import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.PendingTrimSignal
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
+import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.VSyncDecision
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.ViewportTapDetector
@@ -100,27 +101,25 @@ import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
+import app.linkpoint.viewer.world.effectiveWorldLodFactor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
-import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
 import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
+import app.linkpoint.viewer.world.shared.SharedProjectedWorldLabelCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.SharedViewportPickCoordinator
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
-import app.linkpoint.viewer.world.shared.WorldLabelProjector
 import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.UUID
@@ -176,6 +175,7 @@ class GlesWorldRenderer(
     private data class PrimCacheKey(
         val params: PrimParams,
         val mirrorMask: Int,
+        val detail: Int = 24,
     )
 
     private data class MeshCacheKey(
@@ -400,41 +400,25 @@ class GlesWorldRenderer(
 
     @Volatile override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
 
-    private val _projectedWorldLabels = MutableStateFlow<List<ProjectedWorldLabel>>(emptyList())
-    override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> = _projectedWorldLabels.asStateFlow()
-    private var lastProjectedLabelsNanos = 0L
+    private val projectedLabels = SharedProjectedWorldLabelCoordinator()
+    override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> get() = projectedLabels.projectedWorldLabels
 
-    @Volatile override var showHoverTextLabels: Boolean = true
+    override var showHoverTextLabels: Boolean
+        get() = projectedLabels.showHoverTextLabels
         set(value) {
-            if (field != value) {
-                field = value
-                lastProjectedLabelsNanos = 0L
-                if (!value) {
-                    pruneProjectedLabelsImmediate()
-                }
-            }
+            projectedLabels.showHoverTextLabels = value
         }
 
-    @Volatile override var showAvatarNameplateLabels: Boolean = true
+    override var showAvatarNameplateLabels: Boolean
+        get() = projectedLabels.showAvatarNameplateLabels
         set(value) {
-            if (field != value) {
-                field = value
-                lastProjectedLabelsNanos = 0L
-                if (!value) {
-                    pruneProjectedLabelsImmediate()
-                }
-            }
+            projectedLabels.showAvatarNameplateLabels = value
         }
 
-    @Volatile override var allowAvatarNameplateLabels: Boolean = true
+    override var allowAvatarNameplateLabels: Boolean
+        get() = projectedLabels.allowAvatarNameplateLabels
         set(value) {
-            if (field != value) {
-                field = value
-                lastProjectedLabelsNanos = 0L
-                if (!value) {
-                    pruneProjectedLabelsImmediate()
-                }
-            }
+            projectedLabels.allowAvatarNameplateLabels = value
         }
 
     @Volatile override var stats: WorldStats = WorldStats(engineLabel = "GLES 3.0")
@@ -785,10 +769,7 @@ class GlesWorldRenderer(
         started = false
         lastFrameNanos = 0L
         lastRenderedFrameNanos = 0L
-        lastProjectedLabelsNanos = 0L
-        if (_projectedWorldLabels.value.isNotEmpty()) {
-            _projectedWorldLabels.value = emptyList()
-        }
+        projectedLabels.reset()
         displayPowerMonitor.stop()
         Choreographer.getInstance().removeFrameCallback(this)
         trimDispatcher.onStopped()
@@ -1145,7 +1126,12 @@ class GlesWorldRenderer(
                 glowEnabled = glowOn,
             )
         if (region != null) {
-            envPasses?.updateTerrain(session.heightmap, region.terrain, region.gridX, region.gridY, nowNanos)
+            val terrainStep = TerrainLodPolicy.selectStep(
+                effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier),
+                budgetTier = currentBudget.tier,
+                minStep = if (glContext.isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
+            )
+            envPasses?.updateTerrain(session.heightmap, region.terrain, region.gridX, region.gridY, nowNanos, step = terrainStep)
         }
 
         avatarTracker.updatePoses(
@@ -1189,63 +1175,22 @@ class GlesWorldRenderer(
 
         stepDynamicGeometry(dt, nowNanos)
         stepParticles(dt)
-        updateProjectedWorldLabels(pose, selfAv?.localId, nowNanos)
-    }
-
-    private fun pruneProjectedLabelsImmediate() {
-        val current = _projectedWorldLabels.value
-        if (current.isEmpty()) return
-        val allowHover = showHoverTextLabels
-        val allowAvatars = showAvatarNameplateLabels && allowAvatarNameplateLabels
-        val filtered = when {
-            !allowHover && !allowAvatars -> emptyList()
-            !allowHover -> current.filter { it.kind != ProjectedWorldLabelKind.HOVER_TEXT }
-            !allowAvatars -> current.filter { it.kind != ProjectedWorldLabelKind.AVATAR_NAMEPLATE }
-            else -> current
-        }
-        if (filtered.size != current.size) {
-            _projectedWorldLabels.value = filtered
-        }
-    }
-
-    private fun updateProjectedWorldLabels(pose: CameraPose, selfLocalId: Long?, nowNanos: Long) {
-        val allowHover = showHoverTextLabels
-        val allowAvatars = showAvatarNameplateLabels && allowAvatarNameplateLabels
-        if (destroyed || cubemapPoseOverride != null || (!allowHover && !allowAvatars) || viewportWidth <= 0 || viewportHeight <= 0) {
-            if (_projectedWorldLabels.value.isNotEmpty()) {
-                _projectedWorldLabels.value = emptyList()
-            }
-            return
-        }
-        if (lastProjectedLabelsNanos != 0L &&
-            nowNanos - lastProjectedLabelsNanos < WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS
-        ) {
-            return
-        }
-        lastProjectedLabelsNanos = nowNanos
-        val isStereo = stereoPreviewEnabled && viewportWidth >= 2
-        val activePose = if (isStereo) lastStereoEyes?.first ?: pose else pose
-        val vpWidth = if (isStereo) (viewportWidth / 2).coerceAtLeast(1) else viewportWidth
-        val next = WorldLabelProjector.projectLabels(
+        projectedLabels.update(
             session = session,
-            pose = activePose,
+            pose = pose,
             fovDegrees = fovDegrees,
             nearPlane = CAMERA_NEAR,
             farPlane = drawDistanceMeters,
-            selfLocalId = selfLocalId,
-            width = viewportWidth,
-            height = viewportHeight,
-            showHoverText = allowHover,
-            showAvatarNameplates = showAvatarNameplateLabels,
-            allowAvatarNames = allowAvatarNameplateLabels,
+            selfLocalId = selfAv?.localId,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
             nowNanos = nowNanos,
+            destroyed = destroyed,
+            cubemapPoseOverride = cubemapPoseOverride,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            lastStereoEyes = lastStereoEyes,
             derenderedIds = assetBlacklist.objectAndAvatarIds,
-            viewportOffsetX = 0,
-            viewportWidth = vpWidth,
         )
-        if (WorldLabelProjector.labelsChanged(_projectedWorldLabels.value, next)) {
-            _projectedWorldLabels.value = next
-        }
     }
 
     /**
@@ -1273,7 +1218,7 @@ class GlesWorldRenderer(
             if (d.hasTransparentFace) {
                 invalidateDrawCache = true
             }
-            if (o.sculpt?.kind == SculptKind.MESH && d.meshLod != null) {
+            if (!o.isAvatar && o.pcode == PCode.PRIM && d.meshLod != null) {
                 val dx = wt.first.x - camPos[0]
                 val dy = wt.first.y - camPos[1]
                 val dz = wt.first.z - camPos[2]
@@ -1429,9 +1374,7 @@ class GlesWorldRenderer(
             val rawRad = maxOf(abs(o.scale.x), abs(o.scale.y), abs(o.scale.z), 0.5f)
             val rad = if (ownerAv != null) maxOf(rawRad, AVATAR_ATTACHMENT_MIN_RADIUS) else rawRad
             val lod =
-                if (o.sculpt?.kind ==
-                    SculptKind.MESH
-                ) {
+                if (!o.isAvatar && o.pcode == PCode.PRIM) {
                     MeshLod.selectLodName(dist, rad, effectiveLodFactor, currentLod = drawn[o.localId]?.meshLod)
                 } else {
                     null
@@ -1848,12 +1791,13 @@ class GlesWorldRenderer(
 
         if (s != null && s.kind == SculptKind.SCULPT) {
             val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
-            val key = "${s.assetId}:${s.type}:$mask"
+            val gridSize = MeshLod.sculptGridForLodName(lod)
+            val key = "${s.assetId}:${s.type}:$mask:$gridSize"
             val bufs =
-                sculptCache[key] ?: uploadFromSharedOrBuild(SharedGeometryKey.Sculpt(s.assetId, s.type, mask), isEs3) {
+                sculptCache[key] ?: uploadFromSharedOrBuild(SharedGeometryKey.Sculpt(s.assetId, s.type, mask, gridSize), isEs3) {
                     if (!sculpts.request(s.assetId)) return@uploadFromSharedOrBuild null
                     val img = sculpts.peek(s.assetId) ?: return@uploadFromSharedOrBuild null
-                    val built = Sculpt.build(img, s.type)
+                    val built = Sculpt.build(img, s.type, maxGrid = gridSize)
                     listOf(if (mask != 0) Geometry.mirrorFace(built, mask) else built)
                 }?.also { sculptCache[key] = it } ?: return null
             if (bufs.isEmpty()) return null
@@ -1868,17 +1812,19 @@ class GlesWorldRenderer(
                 isSelfAttachment = isSelfAtt,
                 attachmentPointName = attName,
                 meshAssetId = s.assetId.toString(),
+                meshLod = lod,
                 geometryKind = "Sculpt",
             )
         }
 
         if (o.pcode != PCode.PRIM) return null
         val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
+        val detail = MeshLod.primDetailForLodName(lod)
         if (o.flexible != null) {
-            val flexKey = SharedGeometryKey.Prim(o.params, mask)
+            val flexKey = SharedGeometryKey.Prim(o.params, mask, detail)
             val baseFaces =
                 sharedPool.getOrPutFaces(flexKey) {
-                    PrimVolume.build(o.params).faces.map { if (mask != 0) Geometry.mirrorFace(it, mask) else it }
+                    PrimVolume.build(o.params, detail = detail).faces.map { if (mask != 0) Geometry.mirrorFace(it, mask) else it }
                 } ?: return null
             val bufs =
                 baseFaces.mapNotNull {
@@ -1902,14 +1848,15 @@ class GlesWorldRenderer(
                 isBodyAttachment = attachRoot != null,
                 isSelfAttachment = isSelfAtt,
                 attachmentPointName = attName,
+                meshLod = lod,
                 geometryKind = "Prim",
             )
         }
 
-        val cacheKey = PrimCacheKey(o.params, mask)
+        val cacheKey = PrimCacheKey(o.params, mask, detail)
         val bufs =
-            primCache[cacheKey] ?: uploadFromSharedOrBuild(SharedGeometryKey.Prim(o.params, mask), isEs3) {
-                PrimVolume.build(o.params).faces.map { if (mask != 0) Geometry.mirrorFace(it, mask) else it }
+            primCache[cacheKey] ?: uploadFromSharedOrBuild(SharedGeometryKey.Prim(o.params, mask, detail), isEs3) {
+                PrimVolume.build(o.params, detail = detail).faces.map { if (mask != 0) Geometry.mirrorFace(it, mask) else it }
             }?.also { primCache[cacheKey] = it } ?: return null
         if (bufs.isEmpty()) return null
         return GlesDrawnObject(
@@ -1922,6 +1869,7 @@ class GlesWorldRenderer(
             isBodyAttachment = attachRoot != null,
             isSelfAttachment = isSelfAtt,
             attachmentPointName = attName,
+            meshLod = lod,
             geometryKind = "Prim",
         )
     }
