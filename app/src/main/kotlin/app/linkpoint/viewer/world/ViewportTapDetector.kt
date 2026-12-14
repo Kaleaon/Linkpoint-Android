@@ -39,6 +39,9 @@ class ViewportTapDetector(
     private var lastX = 0f
     private var lastY = 0f
     private var lastPinchSpread = 0f
+    private var hasLastMidpoint = false
+    private var lastMidpointX = 0f
+    private var lastMidpointY = 0f
     private var dragged = false
     private var multiTouch = false
 
@@ -76,6 +79,7 @@ class ViewportTapDetector(
             lastX = x
             lastY = y
             lastPinchSpread = 0f
+            resetMidpoint()
             dragged = false
             multiTouch = false
             return ownedPointers.size
@@ -91,6 +95,7 @@ class ViewportTapDetector(
         }
         if (ownedPointers.size >= 2) {
             lastPinchSpread = currentOwnedSpread().coerceAtLeast(1f)
+            anchorMidpoint()
         }
         return ownedPointers.size
     }
@@ -122,12 +127,19 @@ class ViewportTapDetector(
             if (ownedPointers.isEmpty()) {
                 active = false
                 lastPinchSpread = 0f
+                resetMidpoint()
                 return MoveResult(isDragging = false, isPinching = false)
             }
             val anchor = ownedPointers.values.first()
             lastX = anchor.x
             lastY = anchor.y
-            lastPinchSpread = if (ownedPointers.size >= 2) currentOwnedSpread().coerceAtLeast(1f) else 0f
+            if (ownedPointers.size >= 2) {
+                lastPinchSpread = currentOwnedSpread().coerceAtLeast(1f)
+                anchorMidpoint()
+            } else {
+                lastPinchSpread = 0f
+                resetMidpoint()
+            }
         }
 
         if (ownedPointers.size >= 2) {
@@ -136,11 +148,38 @@ class ViewportTapDetector(
             val curSpread = currentOwnedSpread().coerceAtLeast(1f)
             val ratio = if (lastPinchSpread > 0f) curSpread / lastPinchSpread else 1f
             lastPinchSpread = curSpread
+            val curMidpoint = currentOwnedMidpoint()
+            val panDx: Float
+            val panDy: Float
+            if (curMidpoint != null) {
+                if (hasLastMidpoint) {
+                    panDx = curMidpoint.first - lastMidpointX
+                    panDy = curMidpoint.second - lastMidpointY
+                } else {
+                    panDx = 0f
+                    panDy = 0f
+                }
+                lastMidpointX = curMidpoint.first
+                lastMidpointY = curMidpoint.second
+                hasLastMidpoint = true
+            } else {
+                panDx = 0f
+                panDy = 0f
+                resetMidpoint()
+            }
             val primary = ownedPointers.values.first()
             lastX = primary.x
             lastY = primary.y
-            return MoveResult(isDragging = true, isPinching = true, pinchRatio = ratio)
+            return MoveResult(
+                isDragging = true,
+                isPinching = true,
+                panDx = panDx,
+                panDy = panDy,
+                pinchRatio = ratio,
+            )
         }
+
+        resetMidpoint()
 
         val primary = ownedPointers.values.first()
         val x = primary.x
@@ -178,11 +217,18 @@ class ViewportTapDetector(
             val remaining = ownedPointers.values.first()
             lastX = remaining.x
             lastY = remaining.y
-            lastPinchSpread = if (ownedPointers.size >= 2) currentOwnedSpread().coerceAtLeast(1f) else 0f
+            if (ownedPointers.size >= 2) {
+                lastPinchSpread = currentOwnedSpread().coerceAtLeast(1f)
+                anchorMidpoint()
+            } else {
+                lastPinchSpread = 0f
+                resetMidpoint()
+            }
             return false
         }
         active = false
         lastPinchSpread = 0f
+        resetMidpoint()
         if (dragged || multiTouch) return false
         val duration = eventTimeMs - downTimeMs
         if (duration < 0L || duration > tapMaxDurationMs) return false
@@ -205,6 +251,7 @@ class ViewportTapDetector(
         }
         ownedPointers[LEGACY_SECONDARY_POINTER_ID] = PointerPos(primary.x + spreadPx.coerceAtLeast(1f), primary.y)
         lastPinchSpread = spreadPx.coerceAtLeast(1f)
+        anchorMidpoint()
     }
 
     fun onPointerUp(remainingX: Float, remainingY: Float) {
@@ -216,6 +263,7 @@ class ViewportTapDetector(
         lastX = remainingX
         lastY = remainingY
         lastPinchSpread = 0f
+        resetMidpoint()
     }
 
     fun onMove(
@@ -235,9 +283,11 @@ class ViewportTapDetector(
             lastY = y
             ownedPointers[LEGACY_PRIMARY_POINTER_ID] = PointerPos(x, y)
             ownedPointers[LEGACY_SECONDARY_POINTER_ID] = PointerPos(x + curSpread, y)
+            anchorMidpoint()
             return MoveResult(isDragging = true, isPinching = true, pinchRatio = ratio)
         }
         ownedPointers.remove(LEGACY_SECONDARY_POINTER_ID)
+        resetMidpoint()
         val primary = ownedPointers[LEGACY_PRIMARY_POINTER_ID]
         if (primary != null) {
             primary.x = x
@@ -269,6 +319,7 @@ class ViewportTapDetector(
         ownedPointers.clear()
         active = false
         lastPinchSpread = 0f
+        resetMidpoint()
         if (dragged || multiTouch) return false
         val duration = eventTimeMs - downTimeMs
         if (duration < 0L || duration > tapMaxDurationMs) return false
@@ -283,6 +334,7 @@ class ViewportTapDetector(
         dragged = true
         multiTouch = false
         lastPinchSpread = 0f
+        resetMidpoint()
     }
 
     private fun currentOwnedSpread(): Float {
@@ -291,6 +343,31 @@ class ViewportTapDetector(
         val first = iter.next()
         val second = iter.next()
         return hypot((first.x - second.x).toDouble(), (first.y - second.y).toDouble()).toFloat()
+    }
+
+    private fun currentOwnedMidpoint(): Pair<Float, Float>? {
+        if (ownedPointers.size < 2) return null
+        val iter = ownedPointers.values.iterator()
+        val first = iter.next()
+        val second = iter.next()
+        return (first.x + second.x) * 0.5f to (first.y + second.y) * 0.5f
+    }
+
+    private fun anchorMidpoint() {
+        val midpoint = currentOwnedMidpoint()
+        if (midpoint != null) {
+            lastMidpointX = midpoint.first
+            lastMidpointY = midpoint.second
+            hasLastMidpoint = true
+        } else {
+            resetMidpoint()
+        }
+    }
+
+    private fun resetMidpoint() {
+        hasLastMidpoint = false
+        lastMidpointX = 0f
+        lastMidpointY = 0f
     }
 
     companion object {

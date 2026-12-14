@@ -10,7 +10,11 @@ import kotlin.math.sqrt
 
 /** Geometry for one face of a prim, in the prim's unit space (multiply by the object scale to place it). */
 class MeshFace(
-    val faceIndex: Int, val positions: FloatArray, val normals: FloatArray, val uvs: FloatArray, val indices: IntArray,
+    val faceIndex: Int,
+    val positions: FloatArray,
+    val normals: FloatArray,
+    val uvs: FloatArray,
+    val indices: IntArray,
     /** Rigged meshes only: four joint indices per vertex (into [MeshSkin.jointNames]); unused slots are 0 with weight 0. */
     val skinJoints: IntArray? = null,
     /** Rigged meshes only: four weights per vertex, normalised to sum to 1 (all zero for a vertex with no influence). */
@@ -25,9 +29,15 @@ class PrimMesh(val faces: List<MeshFace>) {
     fun bounds(): FloatArray? {
         var any = false
         val b = floatArrayOf(Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE)
-        for (f in faces) for (i in 0 until f.vertexCount) {
-            any = true
-            for (a in 0..2) { val v = f.positions[i * 3 + a]; if (v < b[a]) b[a] = v; if (v > b[a + 3]) b[a + 3] = v }
+        for (f in faces) {
+            for (i in 0 until f.vertexCount) {
+                any = true
+                for (a in 0..2) {
+                    val v = f.positions[i * 3 + a]
+                    if (v < b[a]) b[a] = v
+                    if (v > b[a + 3]) b[a + 3] = v
+                }
+            }
         }
         return if (any) b else null
     }
@@ -56,7 +66,9 @@ class PrimMesh(val faces: List<MeshFace>) {
             val idx = if (face.indices.isNotEmpty()) face.indices else IntArray(face.vertexCount) { it }
             var i = 0
             while (i + 2 < idx.size) {
-                val a = idx[i]; val b = idx[i + 1]; val c = idx[i + 2]
+                val a = idx[i]
+                val b = idx[i + 1]
+                val c = idx[i + 2]
                 if (a in 0 until face.vertexCount && b in 0 until face.vertexCount && c in 0 until face.vertexCount) {
                     out += MeshFace(
                         next++,
@@ -71,9 +83,12 @@ class PrimMesh(val faces: List<MeshFace>) {
                             face.normals[c * 3], face.normals[c * 3 + 1], face.normals[c * 3 + 2],
                         ),
                         floatArrayOf(
-                            face.uvs[a * 2], face.uvs[a * 2 + 1],
-                            face.uvs[b * 2], face.uvs[b * 2 + 1],
-                            face.uvs[c * 2], face.uvs[c * 2 + 1],
+                            face.uvs[a * 2],
+                            face.uvs[a * 2 + 1],
+                            face.uvs[b * 2],
+                            face.uvs[b * 2 + 1],
+                            face.uvs[c * 2],
+                            face.uvs[c * 2 + 1],
                         ),
                         intArrayOf(0, 1, 2),
                     )
@@ -121,7 +136,8 @@ object PrimVolume {
     private fun cum(poly: List<V2>): FloatArray {
         val c = FloatArray(poly.size + 1)
         for (i in poly.indices) {
-            val a = poly[i]; val b = poly[(i + 1) % poly.size]
+            val a = poly[i]
+            val b = poly[(i + 1) % poly.size]
             c[i + 1] = c[i] + sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y))
         }
         return c
@@ -130,7 +146,10 @@ object PrimVolume {
     private fun pointAt(kind: Int, s: Float): V2 {
         val poly = polygon(kind)
         if (poly == null) {
-            if (kind == 5) { val a = (-0.5 + s) * PI; return V2((0.5 * cos(a)).toFloat(), (0.5 * sin(a)).toFloat()) }
+            if (kind == 5) {
+                val a = (-0.5 + s) * PI
+                return V2((0.5 * cos(a)).toFloat(), (0.5 * sin(a)).toFloat())
+            }
             val a = 2.0 * PI * s
             return V2((0.5 * cos(a)).toFloat(), (0.5 * sin(a)).toFloat())
         }
@@ -140,7 +159,8 @@ object PrimVolume {
         while (i < poly.size - 1 && d > c[i + 1]) i++
         val seg = c[i + 1] - c[i]
         val f = if (seg > 0f) ((d - c[i]) / seg).coerceIn(0f, 1f) else 0f
-        val a = poly[i]; val b = poly[(i + 1) % poly.size]
+        val a = poly[i]
+        val b = poly[(i + 1) % poly.size]
         return V2(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f)
     }
 
@@ -165,7 +185,12 @@ object PrimVolume {
 
     private fun profile(p: PrimParams, detail: Int): Profile {
         val kind = p.profileCurve and 0x0F
-        val holeKind = when (p.profileCurve and 0xF0) { 0x10 -> 0; 0x20 -> 1; 0x30 -> 2; else -> kind }
+        val holeKind = when (p.profileCurve and 0xF0) {
+            0x10 -> 0
+            0x20 -> 1
+            0x30 -> 2
+            else -> kind
+        }
         val b = p.profileBegin.coerceIn(0f, 0.99f)
         val e = p.profileEnd.coerceIn(b + 0.01f, 1f)
         val poly = polygon(kind)
@@ -202,7 +227,9 @@ object PrimVolume {
             if (!full && (j == 0 || j == sList.size - 1)) return false
             return poly == null || outerCorners.none { abs(it - s) < 1e-5f }
         }
-        val innerFaceId = m + 2; val cutA = m + 3; val cutB = m + 4
+        val innerFaceId = m + 2
+        val cutA = m + 3
+        val cutB = m + 4
 
         if (hollowAmt <= 0f) {
             if (full) {
@@ -227,7 +254,10 @@ object PrimVolume {
                     Loop(outer, outerFace, BooleanArray(outer.size) { smoothOuter(it) }, true),
                     Loop(rev, IntArray(rev.size) { innerFaceId }, BooleanArray(rev.size) { smoothInner(rev.size - 1 - it) }, true),
                 ),
-                m, true, false, false,
+                m,
+                true,
+                false,
+                false,
             )
         }
         // Open and hollow: outer arc forward, a cut edge, inner arc backward, a cut edge back to the start.
@@ -257,8 +287,9 @@ object PrimVolume {
             val steps = (0 until n).map { k ->
                 val t = b + (e - b) * k / (n - 1)
                 Step(
-                    p.shearX * t, p.shearY * t, t - 0.5f, 1f, 0f, 0f, 0f, 1f, 0f,
-                    (1f + (p.pathScaleX - 1f) * t) * taperScale(p.taperX, t), (1f + (p.pathScaleY - 1f) * t) * taperScale(p.taperY, t),
+                    p.shearX * (t - 0.5f), p.shearY * (t - 0.5f), t - 0.5f, 1f, 0f, 0f, 0f, 1f, 0f,
+                    taperScale(1f - p.pathScaleX, t) * taperScale(p.taperX, t),
+                    taperScale(1f - p.pathScaleY, t) * taperScale(p.taperY, t),
                     (p.twistBegin + (p.twist - p.twistBegin) * t) * PI.toFloat(), t,
                 )
             }
@@ -266,20 +297,34 @@ object PrimVolume {
         }
         val rev = p.revolutions.coerceIn(1f, 4f)
         val n = max(3, ceil(detail * rev * (e - b)).toInt() + 1)
-        val tubeX: Float; val tubeY: Float; val r0: Float
-        if (halfCircle) { tubeX = p.pathScaleX; tubeY = p.pathScaleY; r0 = 0f }
-        else {
+        val tubeX: Float
+        val tubeY: Float
+        val r0: Float
+        if (halfCircle) {
+            tubeX = p.pathScaleX
+            tubeY = p.pathScaleY
+            r0 = 0f
+        } else {
             // Torus proportion: default hole size (1.0, 0.25) gives a ring of outer radius 0.5 and tube radius 0.16.
-            tubeX = (0.32f * p.pathScaleX).coerceIn(0.02f, 1f); tubeY = (1.28f * p.pathScaleY).coerceIn(0.02f, 1f); r0 = 0.5f - tubeX / 2f
+            tubeX = (0.32f * p.pathScaleX).coerceIn(0.02f, 1f)
+            tubeY = (1.28f * p.pathScaleY).coerceIn(0.02f, 1f)
+            r0 = 0.5f - tubeX / 2f
         }
         val radiusStart = r0 * if (p.radiusOffset < 0f) 1f + p.radiusOffset else 1f
         val radiusEnd = r0 * if (p.radiusOffset > 0f) 1f - p.radiusOffset else 1f
         val steps = (0 until n).map { k ->
             val t = b + (e - b) * k / (n - 1)
             val a = (2.0 * PI * rev * t).toFloat()
-            val c = cos(a); val s = sin(a)
+            val c = cos(a)
+            val s = sin(a)
             val radius = radiusStart + (radiusEnd - radiusStart) * t
-            val alternateOffset = if (circle2 && k % 2 == 0) 0.5f else if (circle2) -0.5f else 0f
+            val alternateOffset = if (circle2 && k % 2 == 0) {
+                0.5f
+            } else if (circle2) {
+                -0.5f
+            } else {
+                0f
+            }
             Step(
                 radius * c + p.shearY * radius * s,
                 radius * s,
@@ -300,10 +345,23 @@ object PrimVolume {
     // ---- assembly ---------------------------------------------------------------------------------
 
     private class Builder {
-        val pos = ArrayList<Float>(); val uv = ArrayList<Float>(); val idx = ArrayList<Int>()
+        val pos = ArrayList<Float>()
+        val uv = ArrayList<Float>()
+        val idx = ArrayList<Int>()
         val vertexCount get() = pos.size / 3
-        fun add(x: Float, y: Float, z: Float, u: Float, v: Float): Int { pos += x; pos += y; pos += z; uv += u; uv += v; return vertexCount - 1 }
-        fun tri(a: Int, b: Int, c: Int) { idx += a; idx += b; idx += c }
+        fun add(x: Float, y: Float, z: Float, u: Float, v: Float): Int {
+            pos += x
+            pos += y
+            pos += z
+            uv += u
+            uv += v
+            return vertexCount - 1
+        }
+        fun tri(a: Int, b: Int, c: Int) {
+            idx += a
+            idx += b
+            idx += c
+        }
         fun build(index: Int): MeshFace {
             val p = pos.toFloatArray()
             val iArr = idx.toIntArray()
@@ -312,9 +370,12 @@ object PrimVolume {
     }
 
     private fun place(s: Step, x: Float, y: Float): FloatArray {
-        val cx = x * s.sx; val cy = y * s.sy
-        val c = cos(s.twist); val sn = sin(s.twist)
-        val rx = cx * c - cy * sn; val ry = cx * sn + cy * c
+        val cx = x * s.sx
+        val cy = y * s.sy
+        val c = cos(s.twist)
+        val sn = sin(s.twist)
+        val rx = cx * c - cy * sn
+        val ry = cx * sn + cy * c
         return floatArrayOf(s.ox + s.xx * rx + s.yx * ry, s.oy + s.xy * rx + s.yy * ry, s.oz + s.xz * rx + s.yz * ry)
     }
 
@@ -338,7 +399,8 @@ object PrimVolume {
                 // Cumulative profile length for u (or v on circular paths so poles/latitude run vertically).
                 val lens = FloatArray(cols)
                 for (c in 1 until cols) {
-                    val a = loop.pts[(j + c - 1) % n]; val b = loop.pts[(j + c) % n]
+                    val a = loop.pts[(j + c - 1) % n]
+                    val b = loop.pts[(j + c) % n]
                     lens[c] = lens[c - 1] + sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y))
                 }
                 val total = if (lens.last() > 0f) lens.last() else 1f
@@ -353,13 +415,19 @@ object PrimVolume {
                         fb.add(q[0], q[1], q[2], u, v)
                     }
                 }
-                for (c in 0 until cols - 1) for (k in 0 until rows - 1) {
-                    val a = base + c * rows + k; val bq = base + (c + 1) * rows + k
-                    val cq = base + (c + 1) * rows + k + 1; val d = base + c * rows + k + 1
-                    if (isCirclePath) {
-                        fb.tri(a, cq, bq); fb.tri(a, d, cq)
-                    } else {
-                        fb.tri(a, bq, cq); fb.tri(a, cq, d)
+                for (c in 0 until cols - 1) {
+                    for (k in 0 until rows - 1) {
+                        val a = base + c * rows + k
+                        val bq = base + (c + 1) * rows + k
+                        val cq = base + (c + 1) * rows + k + 1
+                        val d = base + c * rows + k + 1
+                        if (isCirclePath) {
+                            fb.tri(a, cq, bq)
+                            fb.tri(a, d, cq)
+                        } else {
+                            fb.tri(a, bq, cq)
+                            fb.tri(a, cq, d)
+                        }
                     }
                 }
                 j = end + 1
@@ -374,7 +442,10 @@ object PrimVolume {
                 val fb = face(faceIdx)
                 val step = steps[k]
                 val ring = prof.loops[0]
-                fun addPt(pt: V2): Int { val q = place(step, pt.x, pt.y); return fb.add(q[0], q[1], q[2], pt.x + 0.5f, pt.y + 0.5f) }
+                fun addPt(pt: V2): Int {
+                    val q = place(step, pt.x, pt.y)
+                    return fb.add(q[0], q[1], q[2], pt.x + 0.5f, pt.y + 0.5f)
+                }
                 if (!prof.hollow) {
                     val centre = if (prof.open && !prof.halfCircle) ring.pts[0] else V2(0f, 0f)
                     val c = addPt(centre)
@@ -382,7 +453,8 @@ object PrimVolume {
                     val ids = (start until ring.pts.size).map { addPt(ring.pts[it]) }
                     val last = if (ring.closed && !prof.open) ids.size else ids.size - 1
                     for (i in 0 until last) {
-                        val a = ids[i]; val b = ids[(i + 1) % ids.size]
+                        val a = ids[i]
+                        val b = ids[(i + 1) % ids.size]
                         if (outwardUp) fb.tri(c, a, b) else fb.tri(c, b, a)
                     }
                 } else if (!prof.open) {
@@ -390,8 +462,13 @@ object PrimVolume {
                     val inn = prof.loops[1].pts.reversed().map { addPt(it) }
                     for (i in o.indices) {
                         val i2 = (i + 1) % o.size
-                        if (outwardUp) { fb.tri(o[i], o[i2], inn[i2]); fb.tri(o[i], inn[i2], inn[i]) }
-                        else { fb.tri(o[i], inn[i2], o[i2]); fb.tri(o[i], inn[i], inn[i2]) }
+                        if (outwardUp) {
+                            fb.tri(o[i], o[i2], inn[i2])
+                            fb.tri(o[i], inn[i2], inn[i])
+                        } else {
+                            fb.tri(o[i], inn[i2], o[i2])
+                            fb.tri(o[i], inn[i], inn[i2])
+                        }
                     }
                 } else {
                     val all = ring.pts
@@ -399,8 +476,13 @@ object PrimVolume {
                     val o = (0 until half).map { addPt(all[it]) }
                     val inn = (all.size - 1 downTo half).map { addPt(all[it]) }
                     for (i in 0 until half - 1) {
-                        if (outwardUp) { fb.tri(o[i], o[i + 1], inn[i + 1]); fb.tri(o[i], inn[i + 1], inn[i]) }
-                        else { fb.tri(o[i], inn[i + 1], o[i + 1]); fb.tri(o[i], inn[i], inn[i + 1]) }
+                        if (outwardUp) {
+                            fb.tri(o[i], o[i + 1], inn[i + 1])
+                            fb.tri(o[i], inn[i + 1], inn[i])
+                        } else {
+                            fb.tri(o[i], inn[i + 1], o[i + 1])
+                            fb.tri(o[i], inn[i], inn[i + 1])
+                        }
                     }
                 }
             }
