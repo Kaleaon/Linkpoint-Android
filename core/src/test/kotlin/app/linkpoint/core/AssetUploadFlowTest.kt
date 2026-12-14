@@ -145,6 +145,7 @@ class AssetUploadFlowTest {
 
         val seedUrl = "http://fake.grid/seed"
         val capUrl = "http://fake.grid/cap/new_file"
+        val fetchCapUrl = "http://fake.grid/cap/fetch_inventory"
         val uploaderUrl = "http://fake.grid/cap/uploader/1"
 
         val http = object : Http {
@@ -165,8 +166,47 @@ class AssetUploadFlowTest {
             ): HttpResponse = when (url) {
                 seedUrl -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("NewFileAgentInventory" to capUrl)).toByteArray(Charsets.UTF_8),
+                    Llsd.toXml(
+                        mapOf(
+                            "NewFileAgentInventory" to capUrl,
+                            "FetchInventoryDescendents2" to fetchCapUrl,
+                        ),
+                    ).toByteArray(Charsets.UTF_8),
                 )
+
+                fetchCapUrl -> {
+                    val req = Llsd.parseXml(body).asLlsdMap().orEmpty()
+                    val requested = req["folders"].asLlsdList().orEmpty()
+                    val folders = requested.mapNotNull { entry ->
+                        val fid = entry.asLlsdMap()?.get("folder_id") as? UUID ?: return@mapNotNull null
+                        val items = if (fid == objectsFolderId && step2Calls.get() > 0) {
+                            listOf(
+                                mapOf(
+                                    "item_id" to mintedItemId,
+                                    "parent_id" to objectsFolderId,
+                                    "name" to "Cyber Helmet v2",
+                                    "desc" to "Test mesh",
+                                    "asset_id" to mintedAssetId,
+                                    "type" to 49,
+                                    "inv_type" to 6,
+                                ),
+                            )
+                        } else {
+                            emptyList()
+                        }
+                        mapOf(
+                            "folder_id" to fid,
+                            "version" to 2,
+                            "descendents" to items.size,
+                            "categories" to emptyList<Any>(),
+                            "items" to items,
+                        )
+                    }
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("folders" to folders)).toByteArray(Charsets.UTF_8),
+                    )
+                }
 
                 capUrl -> {
                     val map = Llsd.parseXml(body).asLlsdMap().orEmpty()
@@ -316,6 +356,7 @@ class AssetUploadFlowTest {
 
         val seedUrl = "http://fake.grid/seed"
         val capUrl = "http://fake.grid/cap/new_file"
+        val fetchCapUrl = "http://fake.grid/cap/fetch_inventory"
         val uploaderUrl = "http://fake.grid/cap/uploader/snapshot-1"
 
         val http = object : Http {
@@ -336,8 +377,47 @@ class AssetUploadFlowTest {
             ): HttpResponse = when (url) {
                 seedUrl -> HttpResponse(
                     200,
-                    Llsd.toXml(mapOf("NewFileAgentInventory" to capUrl)).toByteArray(Charsets.UTF_8),
+                    Llsd.toXml(
+                        mapOf(
+                            "NewFileAgentInventory" to capUrl,
+                            "FetchInventoryDescendents2" to fetchCapUrl,
+                        ),
+                    ).toByteArray(Charsets.UTF_8),
                 )
+
+                fetchCapUrl -> {
+                    val req = Llsd.parseXml(body).asLlsdMap().orEmpty()
+                    val requested = req["folders"].asLlsdList().orEmpty()
+                    val folders = requested.mapNotNull { entry ->
+                        val fid = entry.asLlsdMap()?.get("folder_id") as? UUID ?: return@mapNotNull null
+                        val items = if (fid == photoAlbumFolderId && step2Calls.get() > 0) {
+                            listOf(
+                                mapOf(
+                                    "item_id" to mintedItemId,
+                                    "parent_id" to photoAlbumFolderId,
+                                    "name" to "Sunset Harbor 2026",
+                                    "desc" to "Captured in Phototools",
+                                    "asset_id" to mintedAssetId,
+                                    "type" to 0,
+                                    "inv_type" to 15,
+                                ),
+                            )
+                        } else {
+                            emptyList()
+                        }
+                        mapOf(
+                            "folder_id" to fid,
+                            "version" to 2,
+                            "descendents" to items.size,
+                            "categories" to emptyList<Any>(),
+                            "items" to items,
+                        )
+                    }
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("folders" to folders)).toByteArray(Charsets.UTF_8),
+                    )
+                }
 
                 capUrl -> {
                     val map = Llsd.parseXml(body).asLlsdMap().orEmpty()

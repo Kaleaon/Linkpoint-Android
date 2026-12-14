@@ -240,6 +240,12 @@ class GlesWorldRenderer(
 
     @Volatile override var glowOn: Boolean = true
 
+    // Bounce tint / adaptive exposure are Filament-path features for now;
+    // the GLES post chain keeps its fixed ACES curve (see glowOn above).
+    @Volatile override var bounceLightLevel: Int = 0
+
+    @Volatile override var adaptiveExposureEnabled: Boolean = false
+
     @Volatile override var antiAliasingMode: app.linkpoint.viewer.world.AntiAliasingMode =
         app.linkpoint.viewer.world.AntiAliasingMode.DEFAULT
 
