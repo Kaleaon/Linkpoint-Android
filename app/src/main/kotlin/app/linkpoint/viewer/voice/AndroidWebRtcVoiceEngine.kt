@@ -56,10 +56,25 @@ class AndroidWebRtcVoiceEngine(
 
     @Volatile private var processing = VoiceProcessingSettings.DEFAULT
     private var factory: PeerConnectionFactory? = null
+    private val admLock = Any()
     private var audioDeviceModule: JavaAudioDeviceModule? = null
+
+    @Volatile private var speakerMuted: Boolean = false
     private var apmFactory: LinkpointAudioProcessingFactory? = null
     private val activePeers = CopyOnWriteArrayList<AndroidPeerConnection>()
-    private val audioLeaseManager = VoiceAudioLeaseManager(appContext, audioFocusCoordinator)
+    private val audioLeaseManager = VoiceAudioLeaseManager(
+        appContext = appContext,
+        coordinator = audioFocusCoordinator,
+        setSpeakerMute = ::setSpeakerMute,
+    )
+
+    internal fun setSpeakerMute(muted: Boolean) {
+        synchronized(admLock) {
+            speakerMuted = muted
+            val adm = audioDeviceModule ?: return
+            val _ = runCatching { adm.setSpeakerMute(muted) }
+        }
+    }
 
     private fun ensureFactory(): PeerConnectionFactory {
         factory?.let { return it }
@@ -82,7 +97,10 @@ class AndroidWebRtcVoiceEngine(
                 .setUseHardwareAcousticEchoCanceler(false)
                 .setUseHardwareNoiseSuppressor(false)
                 .createAudioDeviceModule()
-            audioDeviceModule = adm
+            synchronized(admLock) {
+                audioDeviceModule = adm
+                val _ = runCatching { adm.setSpeakerMute(speakerMuted) }
+            }
             apmFactory = customApm
             val builder = PeerConnectionFactory.builder()
                 .setAudioDeviceModule(adm)
@@ -142,10 +160,14 @@ class AndroidWebRtcVoiceEngine(
                 factory?.dispose()
             } catch (_: Exception) {}
             factory = null
-            try {
-                audioDeviceModule?.release()
-            } catch (_: Exception) {}
-            audioDeviceModule = null
+            synchronized(admLock) {
+                val adm = audioDeviceModule
+                audioDeviceModule = null
+                speakerMuted = false
+                try {
+                    adm?.release()
+                } catch (_: Exception) {}
+            }
         }
         val _ = runCatching { audioLeaseManager.releaseAll() }
     }
@@ -166,6 +188,7 @@ internal interface VoiceAudioLease {
  * transition.
  */
 internal class VoiceAudioLeaseManager internal constructor(
+    private val setSpeakerMute: (Boolean) -> Unit = {},
     controllerFactory: (
         onFocusSuspended: () -> Unit,
         onFocusRestored: () -> Unit,
@@ -175,7 +198,9 @@ internal class VoiceAudioLeaseManager internal constructor(
     constructor(
         appContext: Context,
         coordinator: AppAudioFocusCoordinator? = null,
+        setSpeakerMute: (Boolean) -> Unit = {},
     ) : this(
+        setSpeakerMute = setSpeakerMute,
         controllerFactory = { onSuspended, onRestored, onLostPermanently ->
             VoiceAudioFocusController(
                 context = appContext,
@@ -189,12 +214,19 @@ internal class VoiceAudioLeaseManager internal constructor(
 
     private val controllerLock = Any()
     private val listenersLock = Any()
+    private val speakerMuteLock = Any()
     private val activeLeases = LinkedHashSet<LeaseToken>()
 
+    @Volatile
+    private var speakerMuted: Boolean = false
+
+    val isSpeakerMuted: Boolean
+        get() = speakerMuted
+
     internal val controller: VoiceAudioFocusController = controllerFactory(
-        { notifyActiveLeases { it.onFocusSuspended() } },
-        { notifyActiveLeases { it.onFocusRestored() } },
-        { notifyActiveLeases { it.onFocusLostPermanently() } },
+        { handleFocusSuspended() },
+        { handleFocusRestored() },
+        { handleFocusLostPermanently() },
     )
 
     val activeLeaseCount: Int
@@ -219,6 +251,7 @@ internal class VoiceAudioLeaseManager internal constructor(
             if (shouldAcquire) {
                 val _ = controller.acquire()
             }
+            updateSpeakerMute(!controller.isAcquired || controller.isFocusMuted)
         }
         return token
     }
@@ -229,6 +262,7 @@ internal class VoiceAudioLeaseManager internal constructor(
                 activeLeases.clear()
             }
             controller.release()
+            updateSpeakerMute(false)
         }
     }
 
@@ -240,6 +274,7 @@ internal class VoiceAudioLeaseManager internal constructor(
             }
             if (shouldRelease) {
                 controller.release()
+                updateSpeakerMute(false)
             }
         }
     }
@@ -248,12 +283,40 @@ internal class VoiceAudioLeaseManager internal constructor(
         val granted = synchronized(controllerLock) {
             val isActive = synchronized(listenersLock) { token in activeLeases }
             if (!isActive) return false
-            controller.reacquire()
+            val reacquired = controller.reacquire()
+            updateSpeakerMute(!reacquired || !controller.isAcquired || controller.isFocusMuted)
+            reacquired
         }
         if (granted) {
             notifyActiveLeases { it.onFocusRestored() }
         }
         return granted
+    }
+
+    private fun handleFocusSuspended() {
+        updateSpeakerMute(true)
+        notifyActiveLeases { it.onFocusSuspended() }
+    }
+
+    private fun handleFocusRestored() {
+        val hasActiveLeases = synchronized(listenersLock) { activeLeases.isNotEmpty() }
+        if (hasActiveLeases) {
+            updateSpeakerMute(false)
+        }
+        notifyActiveLeases { it.onFocusRestored() }
+    }
+
+    private fun handleFocusLostPermanently() {
+        updateSpeakerMute(true)
+        notifyActiveLeases { it.onFocusLostPermanently() }
+    }
+
+    private fun updateSpeakerMute(muted: Boolean) {
+        synchronized(speakerMuteLock) {
+            if (speakerMuted == muted) return
+            speakerMuted = muted
+            val _ = runCatching { setSpeakerMute(muted) }
+        }
     }
 
     private fun notifyActiveLeases(action: (LeaseToken) -> Unit) {

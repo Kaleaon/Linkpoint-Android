@@ -109,7 +109,7 @@ data class DirectReplyRequest(
 /** Outcome of dispatching a [DirectReplyRequest]. */
 sealed interface DirectReplyOutcome {
     data class Sent(val request: DirectReplyRequest) : DirectReplyOutcome
-    data class Queued(val request: DirectReplyRequest) : DirectReplyOutcome
+    data class Queued(val request: DirectReplyRequest, val clientId: String = "") : DirectReplyOutcome
     data class Disconnected(val request: DirectReplyRequest) : DirectReplyOutcome
     data object Ignored : DirectReplyOutcome
 }
@@ -356,30 +356,24 @@ class ChatDirectReplyDispatcher(
     private val onReplyDisconnected: (DirectReplyRequest) -> Unit,
     private val markImRead: (peerId: UUID, sessionId: UUID?) -> Unit = { _, _ -> },
     private val markGroupRead: (groupId: UUID) -> Unit = {},
+    private val canQueueWhileReconnecting: () -> Boolean = { false },
+    private val enqueuePrivateIm: (peerId: UUID, text: String, peerName: String?, sessionId: UUID?) -> String? = { _, _, _, _ -> null },
+    private val enqueueGroupChat: (groupId: UUID, text: String, groupName: String?) -> String? = { _, _, _ -> null },
+    private val onReplyQueued: (DirectReplyRequest, String) -> Unit = { _, _ -> },
     private val isReconnecting: () -> Boolean = { false },
-    private val onReplyQueued: (DirectReplyRequest) -> Unit = { onReplyDisconnected(it) },
+    private val onReplyBuffered: (DirectReplyRequest) -> Unit = { onReplyDisconnected(it) },
 ) {
     fun dispatch(request: DirectReplyRequest?): DirectReplyOutcome {
         if (request == null) return DirectReplyOutcome.Ignored
         if (!isConnected()) {
-            if (isReconnecting()) {
-                val queuedRequest = resolveRequestForQueue(request)
-                onReplyQueued(queuedRequest)
-                return DirectReplyOutcome.Queued(queuedRequest)
-            }
-            onReplyDisconnected(request)
-            return DirectReplyOutcome.Disconnected(request)
+            return tryQueueOrDisconnect(request)
         }
-        var resolvedRequest = request
         val dispatched = try {
             when (val target = request.target) {
                 is DirectReplyTarget.PrivateIm -> {
                     val resolvedPeerId = target.peerId
                         ?: target.sessionId?.let(resolvePeerIdForSession)
                         ?: return DirectReplyOutcome.Ignored
-                    if (target.peerId == null) {
-                        resolvedRequest = request.copy(target = target.copy(peerId = resolvedPeerId))
-                    }
                     sendPrivateIm(resolvedPeerId, request.replyText, target.peerName.ifBlank { null })
                     markImRead(resolvedPeerId, target.sessionId)
                     true
@@ -395,12 +389,7 @@ class ChatDirectReplyDispatcher(
             false
         }
         if (!dispatched) {
-            if (isReconnecting()) {
-                onReplyQueued(resolvedRequest)
-                return DirectReplyOutcome.Queued(resolvedRequest)
-            }
-            onReplyDisconnected(request)
-            return DirectReplyOutcome.Disconnected(request)
+            return tryQueueOrDisconnect(request)
         }
         onReplySent(request)
         return DirectReplyOutcome.Sent(request)
@@ -415,6 +404,53 @@ class ChatDirectReplyDispatcher(
             }
         }
         return request
+    }
+
+    private fun tryQueueOrDisconnect(request: DirectReplyRequest): DirectReplyOutcome {
+        if (canQueueWhileReconnecting()) {
+            val queuedId = when (val target = request.target) {
+                is DirectReplyTarget.PrivateIm -> {
+                    val resolvedPeerId = target.peerId
+                        ?: target.sessionId?.let(resolvePeerIdForSession)
+                        ?: return DirectReplyOutcome.Ignored
+                    val id = enqueuePrivateIm(
+                        resolvedPeerId,
+                        request.replyText,
+                        target.peerName.ifBlank { null },
+                        target.sessionId,
+                    )
+                    if (id != null) {
+                        markImRead(resolvedPeerId, target.sessionId)
+                    }
+                    id
+                }
+
+                is DirectReplyTarget.GroupChat -> {
+                    val id = enqueueGroupChat(
+                        target.groupId,
+                        request.replyText,
+                        target.groupName.ifBlank { null },
+                    )
+                    if (id != null) {
+                        markGroupRead(target.groupId)
+                    }
+                    id
+                }
+            }
+            if (queuedId != null) {
+                onReplyQueued(request, queuedId)
+                return DirectReplyOutcome.Queued(request, queuedId)
+            }
+            onReplyDisconnected(request)
+            return DirectReplyOutcome.Disconnected(request)
+        }
+        if (isReconnecting()) {
+            val queuedRequest = resolveRequestForQueue(request)
+            onReplyBuffered(queuedRequest)
+            return DirectReplyOutcome.Queued(queuedRequest)
+        }
+        onReplyDisconnected(request)
+        return DirectReplyOutcome.Disconnected(request)
     }
 }
 
@@ -488,7 +524,7 @@ class ChatDirectReplyReceiver : BroadcastReceiver() {
                     )
                 }
             },
-            onReplyQueued = { req ->
+            onReplyBuffered = { req ->
                 if (host != null) {
                     host.backgroundNotifications.enqueuePendingDirectReply(
                         request = req,
@@ -504,6 +540,37 @@ class ChatDirectReplyReceiver : BroadcastReceiver() {
                     host.backgroundNotifications.onDirectReplyDisconnected(req)
                 } else {
                     poster.postDirectReplyDisconnected(req)
+                }
+            },
+            canQueueWhileReconnecting = { host?.canQueueOutboundChat() == true },
+            enqueuePrivateIm = { peerId, text, peerName, sessionId ->
+                host?.enqueuePrivateIm(
+                    peerId = peerId,
+                    text = text,
+                    peerName = peerName,
+                    sessionId = sessionId,
+                )?.clientId
+            },
+            enqueueGroupChat = { groupId, text, groupName ->
+                host?.enqueueGroupChat(
+                    groupId = groupId,
+                    text = text,
+                    groupName = groupName,
+                )?.clientId
+            },
+            onReplyQueued = { req, _ ->
+                if (host != null) {
+                    host.backgroundNotifications.onDirectReplyQueued(
+                        request = req,
+                        senderName = selfName,
+                        timestampMs = nowMs,
+                    )
+                } else {
+                    poster.postDirectReplyQueued(
+                        request = req,
+                        senderName = selfName,
+                        timestampMs = nowMs,
+                    )
                 }
             },
         )
