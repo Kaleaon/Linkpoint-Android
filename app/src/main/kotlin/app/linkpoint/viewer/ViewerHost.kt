@@ -3258,6 +3258,7 @@ class ViewerHost(
             backgroundCache.resetPendingWrites()
             clearInMemoryAssetCaches(clearStagedSoundFiles = false)
             caches.switchGrid(targetKey)
+            backgroundCache.resetPendingWrites()
             val newGridRoot = caches.rootDirectory()
             soundController.switchCacheDirectory(File(newGridRoot, "sound_stage"))
             streamingCache.reconfigure(
