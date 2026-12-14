@@ -127,4 +127,164 @@ class TerrainTest {
         assertArrayEquals(byteArrayOf(0, Math.round(0.5f * 255f).toByte(), (-1).toByte()), b)
         assertEquals(0.0, TerrainComposition.noise2(3.0, 4.0), 1e-9) // lattice points are zero
     }
+
+    @Test fun cachedCompositionIsBitIdenticalAcrossHeightsAndInvalidatesOnOriginOrSizeChange() {
+        val size = 64
+        val count = size * size
+        val heightsA = FloatArray(count) { idx ->
+            val x = idx % size
+            val y = idx / size
+            15f + 0.25f * x + 6f * cos((y * PI / 16.0)).toFloat()
+        }
+        val heightsB = FloatArray(count) { idx ->
+            val x = idx % size
+            val y = idx / size
+            35f - 0.15f * y + 4f * cos((x * PI / 12.0)).toFloat()
+        }
+        val params = TerrainComposition.Params(
+            startHeights = floatArrayOf(8f, 12f, 10f, 14f),
+            heightRanges = floatArrayOf(35f, 40f, 45f, 38f),
+            originX = 1000.0 * 256.0,
+            originY = 1000.0 * 256.0,
+        )
+
+        // Compute uncached reference for heightsA and heightsB.
+        TerrainComposition.clearNoiseCache()
+        val uncachedA = TerrainComposition.compose(heightsA, size, params)
+        val firstNoiseTable = TerrainComposition.noiseOffsetsFor(size, params.originX, params.originY)
+
+        TerrainComposition.clearNoiseCache()
+        val uncachedB = TerrainComposition.compose(heightsB, size, params)
+
+        // Populate cache with heightsA, then evaluate heightsB using cached noise and scratch buffers.
+        TerrainComposition.clearNoiseCache()
+        val scratchValues = FloatArray(count)
+        val scratchBytes = ByteArray(count)
+        val cachedA = TerrainComposition.compose(heightsA, size, params, scratchValues)
+        assertSame(scratchValues, cachedA)
+        val cachedNoiseAfterA = TerrainComposition.noiseOffsetsFor(size, params.originX, params.originY)
+        assertNotSame(firstNoiseTable, cachedNoiseAfterA)
+        for (i in 0 until count) {
+            assertEquals("heightsA mismatch at $i", uncachedA[i].toRawBits(), cachedA[i].toRawBits())
+        }
+
+        val cachedB = TerrainComposition.compose(heightsB, size, params, scratchValues)
+        assertSame(scratchValues, cachedB)
+        val cachedNoiseAfterB = TerrainComposition.noiseOffsetsFor(size, params.originX, params.originY)
+        assertSame("Same (size, originX, originY) must reuse cached noise table", cachedNoiseAfterA, cachedNoiseAfterB)
+        for (i in 0 until count) {
+            assertEquals("heightsB mismatch at $i", uncachedB[i].toRawBits(), cachedB[i].toRawBits())
+        }
+
+        val expectedBytesB = TerrainComposition.toBytes(uncachedB)
+        val actualBytesB = TerrainComposition.toBytes(cachedB, scratchBytes)
+        assertSame(scratchBytes, actualBytesB)
+        assertArrayEquals(expectedBytesB, actualBytesB)
+
+        // Invalidation when originX changes.
+        val paramsOriginX = TerrainComposition.Params(params.startHeights, params.heightRanges, 1001.0 * 256.0, params.originY)
+        val outOriginX = TerrainComposition.compose(heightsA, size, paramsOriginX)
+        val noiseOriginX = TerrainComposition.noiseOffsetsFor(size, paramsOriginX.originX, paramsOriginX.originY)
+        assertNotSame("Changing originX must invalidate noise cache", cachedNoiseAfterB, noiseOriginX)
+        TerrainComposition.clearNoiseCache()
+        val uncachedOriginX = TerrainComposition.compose(heightsA, size, paramsOriginX)
+        for (i in 0 until count) {
+            assertEquals("originX mismatch at $i", uncachedOriginX[i].toRawBits(), outOriginX[i].toRawBits())
+        }
+
+        // Invalidation when originY changes.
+        val paramsOriginY = TerrainComposition.Params(params.startHeights, params.heightRanges, paramsOriginX.originX, 1002.0 * 256.0)
+        val noiseBeforeY = TerrainComposition.noiseOffsetsFor(size, paramsOriginX.originX, paramsOriginX.originY)
+        val outOriginY = TerrainComposition.compose(heightsA, size, paramsOriginY)
+        val noiseOriginY = TerrainComposition.noiseOffsetsFor(size, paramsOriginY.originX, paramsOriginY.originY)
+        assertNotSame("Changing originY must invalidate noise cache", noiseBeforeY, noiseOriginY)
+        TerrainComposition.clearNoiseCache()
+        val uncachedOriginY = TerrainComposition.compose(heightsA, size, paramsOriginY)
+        for (i in 0 until count) {
+            assertEquals("originY mismatch at $i", uncachedOriginY[i].toRawBits(), outOriginY[i].toRawBits())
+        }
+
+        // Invalidation when size changes.
+        val smallSize = 32
+        val smallHeights = FloatArray(smallSize * smallSize) { 22f }
+        val noiseBeforeSize = TerrainComposition.noiseOffsetsFor(size, paramsOriginY.originX, paramsOriginY.originY)
+        val outSmall = TerrainComposition.compose(smallHeights, smallSize, paramsOriginY)
+        val noiseSmall = TerrainComposition.noiseOffsetsFor(smallSize, paramsOriginY.originX, paramsOriginY.originY)
+        assertNotSame("Changing size must invalidate noise cache", noiseBeforeSize, noiseSmall)
+        assertEquals(smallSize * smallSize, noiseSmall.size)
+        TerrainComposition.clearNoiseCache()
+        val uncachedSmall = TerrainComposition.compose(smallHeights, smallSize, paramsOriginY)
+        for (i in 0 until smallSize * smallSize) {
+            assertEquals("size mismatch at $i", uncachedSmall[i].toRawBits(), outSmall[i].toRawBits())
+        }
+    }
+
+    @Test fun terrainRebuildThrottleBypassesOnceOnCompletionEnforcesCooldownAndResetsOnClear() {
+        val h = Heightmap()
+        val throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L)
+        val flat = FloatArray(256) { 20f }
+
+        // Empty heightmap never rebuilds.
+        assertFalse(throttle.shouldRebuild(h, nowNanos = 0L))
+
+        // First patch builds immediately.
+        h.put(TerrainPatch(0, 0, flat))
+        assertTrue(throttle.shouldRebuild(h, nowNanos = 100_000_000L))
+        assertFalse(throttle.hasShownComplete)
+
+        // Same version does not rebuild.
+        assertFalse(throttle.shouldRebuild(h, nowNanos = 2_000_000_000L))
+
+        // Second patch within 1s cooldown is throttled while incomplete.
+        h.put(TerrainPatch(1, 0, flat))
+        assertFalse(throttle.shouldRebuild(h, nowNanos = 300_000_000L))
+
+        // Fill remaining patches so Heightmap.isComplete transitions false -> true.
+        for (py in 0 until Heightmap.PATCHES_PER_EDGE) {
+            for (px in 0 until Heightmap.PATCHES_PER_EDGE) {
+                if (!h.has(px, py)) {
+                    h.put(TerrainPatch(px, py, flat))
+                }
+            }
+        }
+        assertTrue(h.isComplete)
+
+        // Completion bypasses the 1s cooldown exactly once.
+        assertTrue(throttle.shouldRebuild(h, nowNanos = 400_000_000L))
+        assertTrue(throttle.hasShownComplete)
+
+        // Subsequent terraforming patch within 1s cooldown MUST be throttled.
+        h.put(TerrainPatch(5, 5, FloatArray(256) { 25f }))
+        assertTrue(h.isComplete)
+        assertFalse(throttle.shouldRebuild(h, nowNanos = 500_000_000L))
+        assertFalse(throttle.shouldRebuild(h, nowNanos = 1_399_999_999L))
+
+        // Once 1s has elapsed since the completion build, terraforming rebuild proceeds.
+        assertTrue(throttle.shouldRebuild(h, nowNanos = 1_400_000_000L))
+        assertTrue(throttle.hasShownComplete)
+
+        // Heightmap.clear() resets isComplete to false, which resets shownComplete.
+        h.clear()
+        assertFalse(h.isComplete)
+        assertFalse(throttle.shouldRebuild(h, nowNanos = 1_450_000_000L))
+        assertFalse(throttle.hasShownComplete)
+
+        // Reloading a new region: partial patch waits for cooldown, then completion bypasses once again.
+        h.put(TerrainPatch(0, 0, flat))
+        assertFalse(throttle.shouldRebuild(h, nowNanos = 1_500_000_000L))
+        for (py in 0 until Heightmap.PATCHES_PER_EDGE) {
+            for (px in 0 until Heightmap.PATCHES_PER_EDGE) {
+                if (!h.has(px, py)) {
+                    h.put(TerrainPatch(px, py, flat))
+                }
+            }
+        }
+        assertTrue(h.isComplete)
+        assertTrue(throttle.shouldRebuild(h, nowNanos = 1_600_000_000L))
+        assertTrue(throttle.hasShownComplete)
+
+        // Post-completion terraforming in the new region is throttled again.
+        h.put(TerrainPatch(3, 3, FloatArray(256) { 30f }))
+        assertFalse(throttle.shouldRebuild(h, nowNanos = 1_700_000_000L))
+    }
 }

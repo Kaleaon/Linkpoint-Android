@@ -38,6 +38,7 @@ import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
+import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -496,7 +497,6 @@ class WorldRenderer(
 
     @Volatile private var currentBudget = frameGovernor.currentSnapshot
     private val bgPrepWorker = BackgroundFramePrepWorker("linkpoint-filament-frame-prep")
-    private var particleStepCounter = 0L
 
     /**
      * Punctual light entities (design §6, E-3 renderer remainder): localId →
@@ -550,7 +550,8 @@ class WorldRenderer(
         maxEstimatedBytes = MAX_SCULPT_CACHE_BYTES,
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
-    private val emitters = HashMap<Long, Pair<Int, ParticleEmitter>>()
+    private val particleStepCoordinator = SharedParticleStepCoordinator()
+    private val particleStepGroups = HashMap<Pair<UUID, Boolean>, ArrayList<ParticleSprite>>()
     private val tm get() = engine.transformManager
     private val rm get() = engine.renderableManager
 
@@ -5888,104 +5889,36 @@ class WorldRenderer(
     // ---- particles -----------------------------------------------------------------------------
 
     private fun stepParticles(dt: Float) {
-        val seen = HashSet<Long>()
-        val groups = HashMap<Pair<UUID, Boolean>, ArrayList<ParticleSprite>>()
-        val filter = renderDebugFilter
-        val isMouselook = cameraRig.mode == CameraMode.MOUSELOOK
         val budget = currentBudget
-        val maxParticleDist = minOf(PARTICLE_DISTANCE, drawDistanceMeters)
-        val culler = frustumCuller
-        val selfUuid = session.selfId
-        val isolatedId = filter.isolatedLocalId
-        val divisor = budget.particleStepDivisor.coerceAtLeast(1)
-        particleStepCounter++
-        var totalBudgeted = 0
-        val blacklist = assetBlacklist
-        val derenderedIds = blacklist.objectAndAvatarIds
-        val blacklistedTexIds = blacklist.textureIds
-        if ((filter.showParticles || isolatedId != null) && budget.maxParticles > 0) {
-            for (o in session.scene.particleObjects()) {
-                val p = o.particles ?: continue
-                if (AvatarTextureSlots.isInvisibleTexture(p.textureId)) continue
-                if (blacklistedTexIds.isNotEmpty() && p.textureId in blacklistedTexIds) continue
-                if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(o, session.scene, derenderedIds, selfUuid)) continue
-                val attachRoot = if (!o.isAvatar) session.scene.attachmentRoot(o) else null
-                if (attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint)) continue
-                val ownerAvatar = if (attachRoot != null) {
-                    session.scene.get(attachRoot.parentId)?.takeIf { it.isAvatar } ?: continue
-                } else {
-                    null
-                }
-                val isSelfAtt = ownerAvatar != null && (ownerAvatar.localId == ownLocalId || (selfUuid != null && ownerAvatar.fullId == selfUuid))
-                val ownerJellyDolled = ownerAvatar != null && avatarRenderer.isJellyDolled(ownerAvatar.localId)
-                val wt = if (attachRoot != null && ownerAvatar != null) {
-                    val avWt = session.scene.worldTransform(ownerAvatar) ?: continue
-                    avatarRenderer.attachmentWorldTransform(
-                        ownerAvatar,
-                        avWt.first,
-                        avWt.second,
-                        attachRoot,
-                        o,
-                        session.scene,
-                        isRigged = drawn[o.localId]?.isRiggedAttachment == true,
-                    )?.let { it.first to it.second } ?: avWt
-                } else {
-                    session.scene.worldTransform(o) ?: continue
-                }
-                val dx = wt.first.x - camPos[0]
-                val dy = wt.first.y - camPos[1]
-                val dz = wt.first.z - camPos[2]
-                val d2 = dx * dx + dy * dy + dz * dz
-                val isMeshObj = o.sculpt?.kind == SculptKind.MESH
-                val isSculptObj = o.sculpt?.kind == SculptKind.SCULPT
-                val isPrimObj = !o.isAvatar && o.sculpt == null
-                if (!WorldRenderOptimization.shouldEmitParticles(
-                        localId = o.localId,
-                        filter = filter,
-                        isAttachment = attachRoot != null,
-                        isSelfAttachment = isSelfAtt,
-                        isMesh = isMeshObj,
-                        isSculpt = isSculptObj,
-                        isPrim = isPrimObj,
-                        isMouselook = isMouselook,
-                        ownerJellyDolled = ownerJellyDolled,
-                        distSq = d2,
-                        maxDistanceMeters = maxParticleDist,
-                    )
-                ) {
-                    continue
-                }
-                if (isolatedId != o.localId && !isSelfAtt && culler != null && d2 > 64f &&
-                    !culler.intersectsSphere(wt.first, meshRadius(o).coerceAtLeast(2f))
-                ) {
-                    continue
-                }
-                seen += o.localId
-                val key = p.hashCode() * 31 + p.startColor.contentHashCode() + p.endColor.contentHashCode()
-                var e = emitters[o.localId]
-                if (e == null || e.first != key) {
-                    e = key to ParticleEmitter(p)
-                    emitters[o.localId] = e
-                }
-                if (divisor <= 1 || d2 <= 256f || (particleStepCounter + o.localId) % divisor == 0L) {
-                    val effectiveDt = if (divisor > 1 && d2 > 256f) dt * divisor else dt
-                    e.second.step(effectiveDt, wt.first, wt.second)
-                }
-                if (totalBudgeted >= budget.maxParticles) continue
-                val sprites = e.second.sprites()
-                if (sprites.isEmpty()) continue
-                val remaining = budget.maxParticles - totalBudgeted
-                val batch = groups.getOrPut(p.textureId to p.emissive) { ArrayList(minOf(sprites.size, remaining)) }
-                if (sprites.size <= remaining) {
-                    batch += sprites
-                    totalBudgeted += sprites.size
-                } else {
-                    for (idx in 0 until remaining) batch += sprites[idx]
-                    totalBudgeted += remaining
-                }
-            }
-        }
-        emitters.keys.retainAll(seen)
+        val groups = particleStepCoordinator.step(
+            dt = dt,
+            scene = session.scene,
+            camX = camPos[0],
+            camY = camPos[1],
+            camZ = camPos[2],
+            drawDistanceMeters = drawDistanceMeters,
+            filter = renderDebugFilter,
+            isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
+            maxParticles = budget.maxParticles,
+            particleStepDivisor = budget.particleStepDivisor,
+            frustumCuller = frustumCuller,
+            assetBlacklist = assetBlacklist,
+            ownLocalId = ownLocalId,
+            selfUuid = session.selfId,
+            isJellyDolled = avatarRenderer::isJellyDolled,
+            attachmentWorldTransform = { ownerAvatar, avPos, avRot, attachRoot, o ->
+                avatarRenderer.attachmentWorldTransform(
+                    ownerAvatar,
+                    avPos,
+                    avRot,
+                    attachRoot,
+                    o,
+                    session.scene,
+                    isRigged = drawn[o.localId]?.isRiggedAttachment == true,
+                )?.let { it.first to it.second }
+            },
+            outGroups = particleStepGroups,
+        ).groups
         val l = FloatArray(3)
         val u = FloatArray(3)
         camera.getLeftVector(l)
@@ -6541,6 +6474,8 @@ class WorldRenderer(
         particleBatches.clear()
         particleTextureApplied.clear()
         particleBatchTextures.clear()
+        particleStepCoordinator.clear()
+        particleStepGroups.clear()
         predictivePreloadCoordinator.clearWarmQueue()
         if (sharedPool.textureStreamer.onTexturePooled === sharedTexturePooledListener) {
             sharedPool.textureStreamer.onTexturePooled = null
@@ -6586,7 +6521,6 @@ class WorldRenderer(
         const val AVATAR_SKIN_DISTANCE = 48f
         const val AVATAR_GPU_SKIN_DISTANCE = 96f
         const val AVATAR_ATTACHMENT_MIN_RADIUS = 0.85f
-        const val PARTICLE_DISTANCE = 96f
         const val MAX_CREATE_PER_SYNC = 40
         const val MAX_PREDICTIVE_WARM_QUEUE = 48
         const val PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS = 100_000_000L
