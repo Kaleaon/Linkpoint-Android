@@ -151,9 +151,9 @@
     <string name="commerce_notecard_discard_body">「%1$s」への編集はまだ保存されていません。今閉じると破棄されます。</string>
     <string name="commerce_inventory_properties_discard_title">未保存の変更を破棄しますか？</string>
     <string name="commerce_inventory_properties_discard_body">「%1$s」のプロパティ変更はまだ保存されていません。今閉じると破棄されます。</string>
-    <string name="commerce_grid_search_show_on_map">マップに表示</string>
+    <string name="commerce_grid_search_show_on_map">地図で表示</string>
     <string name="commerce_grid_search_filters">フィルター</string>
     <string name="commerce_grid_search_filters_count">フィルター (%1$d)</string>
-    <string name="commerce_grid_search_max_price">最大価格 (L$)</string>
+    <string name="commerce_grid_search_max_price">上限価格 (L$)</string>
     <string name="commerce_grid_search_min_area">最小面積 (m²)</string>
 </resources>

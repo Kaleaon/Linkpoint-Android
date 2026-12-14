@@ -406,7 +406,7 @@
     <string name="chat_conference_roster">Participantes</string>
     <string name="chat_conference_roster_title">Participantes da conferência</string>
     <string name="chat_conference_roster_empty">Nenhum participante listado ainda.</string>
-    <string name="chat_conference_empty_transcript">Ainda não há mensagens nesta conferência.</string>
+    <string name="chat_conference_empty_transcript">Nenhuma mensagem nesta conferência ainda.</string>
     <string name="chat_conference_tap_to_open">Toque para abrir a conferência</string>
     <string name="social_conference_select">Conferência</string>
     <string name="social_conference_cancel">Cancelar</string>

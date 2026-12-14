@@ -1152,7 +1152,7 @@ class LLWearableCodecAndUploadTest {
             val login = buildLogin(sim)
             val secureId = UUID.fromString(login.secureSessionId)
             session.connect(login)
-            val _ = session.capabilities.awaitStateValue(what = "ViewerAsset capability") { it["ViewerAsset"] }
+            val _ = session.capabilities.awaitStateValue(what = "ViewerAsset cap") { it["ViewerAsset"] }
             session.fetchInventoryFolder(clothingFolderId)
             session.fetchInventoryFolder(cofId)
             sendAgentWearablesUpdate(
@@ -1183,9 +1183,7 @@ class LLWearableCodecAndUploadTest {
             // Saving layer 1 in place updates only layer 1 and keeps layers 2 and 3 in bake order.
             var derivedAssetId: UUID? = null
             val responder = scope.launch {
-                val body = sim.awaitState(what = "AssetUploadRequest packet") { s ->
-                    s.packets.firstOrNull { it.first == Msg.AssetUploadRequest }?.second
-                }
+                val body = sim.awaitPacket(Msg.AssetUploadRequest)
                 val r = WireReader(body)
                 val txId = r.uuid()
                 val assetType = r.u8()
@@ -1222,7 +1220,7 @@ class LLWearableCodecAndUploadTest {
             assertEquals(copiedTattoo2AssetId, layersAfterCopy[1].assetId)
             assertEquals(tattoo3AssetId, layersAfterCopy[2].assetId)
 
-            val _ = session.inventory.awaitState(what = "COF links updated after copy") { inv ->
+            val _ = session.inventory.awaitState(what = "COF links updated") { inv ->
                 val cofTargets = inv.items[cofId].orEmpty().map { it.assetId }.toSet()
                 tattoo1ItemId in cofTargets && copiedTattoo2ItemId in cofTargets && tattoo3ItemId in cofTargets &&
                     tattoo2ItemId !in cofTargets
@@ -1292,7 +1290,7 @@ class LLWearableCodecAndUploadTest {
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim))
-            val _ = session.capabilities.awaitStateValue(what = "FetchInventory2 capability") { it["FetchInventory2"] }
+            val _ = session.capabilities.awaitStateValue(what = "FetchInventory2 cap") { it["FetchInventory2"] }
             // Intentionally DO NOT fetch clothingFolderId so inventory metadata is absent.
             sendAgentWearablesUpdate(
                 sim,

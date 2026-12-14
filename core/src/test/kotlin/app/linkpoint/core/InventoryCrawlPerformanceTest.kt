@@ -95,8 +95,8 @@ class InventoryCrawlPerformanceTest {
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         runBlocking {
             session.connect(login)
-            val _ = session.capabilities.awaitStateValue(timeoutMs = 5_000L, what = "FetchInventoryDescendents2 cap") {
-                it["FetchInventoryDescendents2"]
+            val _ = session.capabilities.awaitState(timeoutMs = 5_000L, what = "FetchInventoryDescendents2 cap") {
+                "FetchInventoryDescendents2" in it
             }
             assertTrue("FetchInventoryDescendents2 must be negotiated", "FetchInventoryDescendents2" in session.capabilities.value)
         }

@@ -436,17 +436,17 @@
     <string name="shell_more_mute_flag_text">Text</string>
     <string name="shell_more_mute_flag_voice">Sprache</string>
     <string name="shell_more_mute_flag_particles">Partikel</string>
-    <string name="shell_more_mute_flag_sounds">Sounds</string>
+    <string name="shell_more_mute_flag_sounds">Geräusche</string>
     <string name="shell_more_block_search_residents">Bewohner suchen</string>
     <string name="shell_more_block_search_objects">Objekte in der Nähe suchen</string>
-    <string name="shell_more_block_exact_name">Exakter Objekt-/Bewohnername</string>
+    <string name="shell_more_block_exact_name">Genauer Objekt-/Bewohnername</string>
     <string name="shell_more_block_uuid_optional">UUID (optional)</string>
     <string name="shell_more_block_no_residents">Keine passenden Bewohner gefunden. Gib unten einen Namen oder eine UUID ein.</string>
     <string name="shell_more_block_no_objects">Keine passenden Objekte in der Nähe gefunden. Gib unten eine UUID ein.</string>
-    <string name="shell_more_block_error_select_resident">Wähle einen Bewohner aus oder gib eine gültige, nicht-leere UUID ein.</string>
-    <string name="shell_more_block_error_select_object">Wähle ein Objekt in der Nähe aus oder gib eine gültige, nicht-leere UUID ein.</string>
+    <string name="shell_more_block_error_select_resident">Wähle einen Bewohner oder gib eine gültige UUID ungleich Null ein.</string>
+    <string name="shell_more_block_error_select_object">Wähle ein Objekt in der Nähe oder gib eine gültige UUID ungleich Null ein.</string>
     <string name="shell_more_block_error_self">Du kannst dich nicht selbst blockieren.</string>
-    <string name="shell_more_block_error_invalid_uuid">Gib eine gültige, nicht-leere UUID ein.</string>
+    <string name="shell_more_block_error_invalid_uuid">Gib eine gültige UUID ungleich Null ein.</string>
     <string name="shell_more_block_error_empty_name">Gib einen Namen zum Blockieren ein.</string>
     <string name="shell_notification_center_call_back">Zurückrufen</string>
 </resources>
