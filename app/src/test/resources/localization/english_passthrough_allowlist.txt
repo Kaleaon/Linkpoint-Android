@@ -38,6 +38,7 @@ string:shell_classic_app_linkpoint
 string:shell_classic_app_linkpoint_winamp
 string:shell_design_pack_chevron
 string:shell_design_pack_sgc
+string:shell_help_android_os
 string:shell_login_128kbps
 string:shell_root_47_ok
 string:shell_root_lcars_47
@@ -69,9 +70,11 @@ string:frame_rate_cap_auto
 string:group_tab_roles
 string:inventory_properties_sale_original
 string:parcel_prim_usage_label
+string:settings_maturity_option_general
 string:settings_outfits_appearance_editable_title
 string:settings_outfits_appearance_shape_cat_torso
 string:settings_parcel_admin_owner_prim_summary
+string:shell_help_grid_label
 string:shell_notification_center_ok
 string:social_chat_local
 string:social_info_chat
@@ -93,6 +96,7 @@ string:qr_summary_endpoint
 string:settings_parcel_admin_owner_prim_summary
 string:shell_bug_report_lod_face_s_v_t
 string:shell_grid_splash_status
+string:shell_help_grid_label
 string:shell_more_links
 string:social_profile_extras_web
 string:world_shared_media_face_chip
@@ -172,6 +176,7 @@ string:settings_parcel_admin_owner_prim_summary
 string:shell_bug_report_downloads
 string:shell_design_pack_pip_os
 string:shell_grid_splash_status
+string:shell_help_grid_label
 string:shell_more_block_uuid_optional
 string:shell_more_links
 string:shell_more_mute_flag_text

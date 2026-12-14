@@ -69,8 +69,7 @@ object Geometry {
     private const val QUAT_SHORT_SCALE = 32767f
 
     /** Bitmask of negative object scale axes: bit 0 = X, bit 1 = Y, bit 2 = Z. */
-    fun mirrorMask(sx: Float, sy: Float, sz: Float): Int =
-        (if (sx < 0f) 1 else 0) or (if (sy < 0f) 2 else 0) or (if (sz < 0f) 4 else 0)
+    fun mirrorMask(sx: Float, sy: Float, sz: Float): Int = (if (sx < 0f) 1 else 0) or (if (sy < 0f) 2 else 0) or (if (sz < 0f) 4 else 0)
 
     /**
      * Mirror geometry vertices and normals across negative-scaled axes in unit space and flip
@@ -86,9 +85,18 @@ object Geometry {
         val n = f.normals.copyOf()
         var i = 0
         while (i + 2 < p.size) {
-            if (mx) { p[i] = -p[i]; n[i] = -n[i] }
-            if (my) { p[i + 1] = -p[i + 1]; n[i + 1] = -n[i + 1] }
-            if (mz) { p[i + 2] = -p[i + 2]; n[i + 2] = -n[i + 2] }
+            if (mx) {
+                p[i] = -p[i]
+                n[i] = -n[i]
+            }
+            if (my) {
+                p[i + 1] = -p[i + 1]
+                n[i + 1] = -n[i + 1]
+            }
+            if (mz) {
+                p[i + 2] = -p[i + 2]
+                n[i + 2] = -n[i + 2]
+            }
             i += 3
         }
         val flipWinding = (Integer.bitCount(mask) and 1) == 1
@@ -159,15 +167,25 @@ object Geometry {
             so.destroy()
 
             val data = ByteBuffer.allocateDirect(n * STRIDE).order(ByteOrder.nativeOrder())
-            var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE; var minZ = Float.MAX_VALUE
-            var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE; var maxZ = -Float.MAX_VALUE
+            var minX = Float.MAX_VALUE
+            var minY = Float.MAX_VALUE
+            var minZ = Float.MAX_VALUE
+            var maxX = -Float.MAX_VALUE
+            var maxY = -Float.MAX_VALUE
+            var maxZ = -Float.MAX_VALUE
             for (i in 0 until n) {
-                val x = f.positions[i * 3]; val y = f.positions[i * 3 + 1]; val z = f.positions[i * 3 + 2]
+                val x = f.positions[i * 3]
+                val y = f.positions[i * 3 + 1]
+                val z = f.positions[i * 3 + 2]
                 data.putFloat(x).putFloat(y).putFloat(z)
                 data.putShort(quats.getShort(i * 8)).putShort(quats.getShort(i * 8 + 2)).putShort(quats.getShort(i * 8 + 4)).putShort(quats.getShort(i * 8 + 6))
                 data.putFloat(f.uvs[i * 2]).putFloat(f.uvs[i * 2 + 1])
-                if (x < minX) minX = x; if (y < minY) minY = y; if (z < minZ) minZ = z
-                if (x > maxX) maxX = x; if (y > maxY) maxY = y; if (z > maxZ) maxZ = z
+                if (x < minX) minX = x
+                if (y < minY) minY = y
+                if (z < minZ) minZ = z
+                if (x > maxX) maxX = x
+                if (y > maxY) maxY = y
+                if (z > maxZ) maxZ = z
             }
             data.flip()
             val c = floatArrayOf((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2)
@@ -236,9 +254,15 @@ object Geometry {
             val sum = w0 + w1 + w2 + w3
             if (sum > 1e-5f) {
                 val inv = 1f / sum
-                w0 *= inv; w1 *= inv; w2 *= inv; w3 *= inv
+                w0 *= inv
+                w1 *= inv
+                w2 *= inv
+                w3 *= inv
             } else {
-                w0 = 1f; w1 = 0f; w2 = 0f; w3 = 0f
+                w0 = 1f
+                w1 = 0f
+                w2 = 0f
+                w3 = 0f
             }
             skinData.put(j0.toByte()).put(j1.toByte()).put(j2.toByte()).put(j3.toByte())
             skinData.putFloat(w0).putFloat(w1).putFloat(w2).putFloat(w3)
@@ -338,9 +362,13 @@ object Geometry {
         val nz: Float
         if (lenSq > 1e-12f) {
             val inv = 1f / sqrt(lenSq)
-            nx = nxIn * inv; ny = nyIn * inv; nz = nzIn * inv
+            nx = nxIn * inv
+            ny = nyIn * inv
+            nz = nzIn * inv
         } else {
-            nx = 0f; ny = 0f; nz = 1f
+            nx = 0f
+            ny = 0f
+            nz = 1f
         }
 
         // Build orthonormal right-handed basis [T, B, N] from N.
@@ -349,17 +377,25 @@ object Geometry {
         var tz: Float
         if (abs(nz) < 0.999f) {
             // cross((0, 0, 1), N) = (-ny, nx, 0)
-            tx = -ny; ty = nx; tz = 0f
+            tx = -ny
+            ty = nx
+            tz = 0f
         } else {
             // cross((1, 0, 0), N) = (0, -nz, ny)
-            tx = 0f; ty = -nz; tz = ny
+            tx = 0f
+            ty = -nz
+            tz = ny
         }
         val tLen = sqrt(tx * tx + ty * ty + tz * tz)
         if (tLen > 1e-6f) {
             val invT = 1f / tLen
-            tx *= invT; ty *= invT; tz *= invT
+            tx *= invT
+            ty *= invT
+            tz *= invT
         } else {
-            tx = 1f; ty = 0f; tz = 0f
+            tx = 1f
+            ty = 0f
+            tz = 0f
         }
         // B = cross(N, T)
         val bx = ny * tz - nz * ty
@@ -367,9 +403,15 @@ object Geometry {
         val bz = nx * ty - ny * tx
 
         // Convert 3x3 rotation matrix with columns (T, B, N) to unit quaternion (qx, qy, qz, qw).
-        val m00 = tx; val m01 = bx; val m02 = nx
-        val m10 = ty; val m11 = by; val m12 = ny
-        val m20 = tz; val m21 = bz; val m22 = nz
+        val m00 = tx
+        val m01 = bx
+        val m02 = nx
+        val m10 = ty
+        val m11 = by
+        val m12 = ny
+        val m20 = tz
+        val m21 = bz
+        val m22 = nz
         val trace = m00 + m11 + m22
         var qx: Float
         var qy: Float
@@ -405,12 +447,21 @@ object Geometry {
         val qLen = sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
         if (qLen > 1e-6f) {
             val invQ = 1f / qLen
-            qx *= invQ; qy *= invQ; qz *= invQ; qw *= invQ
+            qx *= invQ
+            qy *= invQ
+            qz *= invQ
+            qw *= invQ
         } else {
-            qx = 0f; qy = 0f; qz = 0f; qw = 1f
+            qx = 0f
+            qy = 0f
+            qz = 0f
+            qw = 1f
         }
         if (qw < 0f) {
-            qx = -qx; qy = -qy; qz = -qz; qw = -qw
+            qx = -qx
+            qy = -qy
+            qz = -qz
+            qw = -qw
         }
         // Keep qw strictly positive after int16 quantization so Filament's sign(q.w) stays +1.
         val minBias = 1f / QUAT_SHORT_SCALE
@@ -420,7 +471,9 @@ object Geometry {
             val xyzLen = sqrt(qx * qx + qy * qy + qz * qz)
             if (xyzLen > 1e-6f) {
                 val k = scale / xyzLen
-                qx *= k; qy *= k; qz *= k
+                qx *= k
+                qy *= k
+                qz *= k
             }
         }
         out.putShort((qx * QUAT_SHORT_SCALE).roundToInt().coerceIn(-32767, 32767).toShort())
@@ -439,14 +492,20 @@ object Geometry {
     ): Pair<FloatArray, FloatArray> {
         val n = f.vertexCount
         out.clear()
-        var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE; var minZ = Float.MAX_VALUE
-        var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE; var maxZ = -Float.MAX_VALUE
+        var minX = Float.MAX_VALUE
+        var minY = Float.MAX_VALUE
+        var minZ = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
+        var maxZ = -Float.MAX_VALUE
         val pos = f.positions
         val nrm = f.normals
         val uvs = f.uvs
         for (i in 0 until n) {
             val p3 = i * 3
-            val x = pos[p3]; val y = pos[p3 + 1]; val z = pos[p3 + 2]
+            val x = pos[p3]
+            val y = pos[p3 + 1]
+            val z = pos[p3 + 2]
             out.putFloat(x).putFloat(y).putFloat(z)
             val nx = if (p3 + 2 < nrm.size) nrm[p3] else 0f
             val ny = if (p3 + 2 < nrm.size) nrm[p3 + 1] else 0f
@@ -456,8 +515,12 @@ object Geometry {
             val u = if (u2 + 1 < uvs.size) uvs[u2] else 0f
             val v = if (u2 + 1 < uvs.size) uvs[u2 + 1] else 0f
             out.putFloat(u).putFloat(v)
-            if (x < minX) minX = x; if (y < minY) minY = y; if (z < minZ) minZ = z
-            if (x > maxX) maxX = x; if (y > maxY) maxY = y; if (z > maxZ) maxZ = z
+            if (x < minX) minX = x
+            if (y < minY) minY = y
+            if (z < minZ) minZ = z
+            if (x > maxX) maxX = x
+            if (y > maxY) maxY = y
+            if (z > maxZ) maxZ = z
         }
         out.flip()
         val c = floatArrayOf((minX + maxX) / 2f, (minY + maxY) / 2f, (minZ + maxZ) / 2f)
@@ -484,6 +547,5 @@ object Geometry {
     }
 
     /** Column-major 4x4 for translate * rotate(quaternion) * scale. */
-    fun transform(px: Float, py: Float, pz: Float, qx: Float, qy: Float, qz: Float, qw: Float, sx: Float, sy: Float, sz: Float, out: FloatArray = FloatArray(16)): FloatArray =
-        composeTrsMatrix(px, py, pz, qx, qy, qz, qw, sx, sy, sz, out)
+    fun transform(px: Float, py: Float, pz: Float, qx: Float, qy: Float, qz: Float, qw: Float, sx: Float, sy: Float, sz: Float, out: FloatArray = FloatArray(16)): FloatArray = composeTrsMatrix(px, py, pz, qx, qy, qz, qw, sx, sy, sz, out)
 }
