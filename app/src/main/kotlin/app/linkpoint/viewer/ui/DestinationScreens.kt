@@ -42,7 +42,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Upload
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -91,6 +90,7 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -503,7 +503,7 @@ fun TransactionsScreen(
 
     selectedReceipt?.let { receipt ->
         val formattedReceipt = remember(receipt) { TransactionsLogic.formatReceiptText(receipt) }
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { selectedReceipt = null },
             shape = MaterialTheme.shapes.large,
             icon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, tint = cs.primary) },

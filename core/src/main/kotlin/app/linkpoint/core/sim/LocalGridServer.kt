@@ -873,6 +873,10 @@ class LocalGridServer(
                         send(peer, avatarAnimation(visitor.account.id, listOf(AvatarAnimations.SIT_GROUND_IDS.first())))
                     }
                 }
+                // Stream terrain patches after handshake, avatar, and visitor animation packets so a burst
+                // of 256 unreliable LayerData datagrams cannot overflow the client's UDP receive buffer
+                // and drop critical initial visitor state.
+                sendInitialTerrain(peer)
             }
 
             Msg.RegionHandshakeReply -> Unit
@@ -1331,6 +1335,9 @@ class LocalGridServer(
 
         for (sceneObject in sceneObjects) send(peer, primitiveUpdate(sceneObject))
         send(peer, avatarUpdate(peer, spawn))
+    }
+
+    private fun sendInitialTerrain(peer: Peer) {
         for (py in 0 until 16) {
             for (px in 0 until 16) {
                 val heights = FloatArray(256) { TERRAIN_HEIGHT }

@@ -23,6 +23,8 @@ data class ChatEntry(
     val timestampMs: Long,
     /** Resolved conversation peer name (recipient on outgoing IMs, sender on incoming IMs). */
     val peerName: String? = null,
+    /** True when hydrated from persisted local chat logs rather than received live in this session. */
+    val isHistorical: Boolean = false,
 )
 
 /** Session-scoped unread chat counts derived from per-channel message ID read cursors. */
@@ -567,6 +569,55 @@ sealed interface OutfitActionResult {
     ) : OutfitActionResult
 }
 
+/** Diff between an existing outfit folder's links and the desired target item UUIDs. */
+data class OutfitLinkDiff(
+    val staleLinkIds: List<UUID>,
+    val missingTargetIds: List<UUID>,
+) {
+    val isEmpty: Boolean get() = staleLinkIds.isEmpty() && missingTargetIds.isEmpty()
+}
+
+/**
+ * Compute the minimal link diff to reconcile [existingItems] in an outfit folder with
+ * [desiredTargetIds].
+ *
+ * - Ignores `AT_LINK_FOLDER` (`assetType == 25`) entries.
+ * - Unwraps `AT_LINK` (`assetType == 24`) entries to their target `assetId` when present.
+ * - Marks entries whose target UUID is not in [desiredTargetIds] — as well as duplicate links
+ *   to the same target UUID — as [OutfitLinkDiff.staleLinkIds].
+ * - Marks target UUIDs in [desiredTargetIds] not yet present in [existingItems] (preserving
+ *   unique desired order) as [OutfitLinkDiff.missingTargetIds].
+ */
+fun computeOutfitLinkDiff(
+    existingItems: List<InventoryItem>,
+    desiredTargetIds: Collection<UUID>,
+): OutfitLinkDiff {
+    val desiredUnique = LinkedHashSet<UUID>(desiredTargetIds.size)
+    for (id in desiredTargetIds) {
+        desiredUnique.add(id)
+    }
+    val keptTargets = HashSet<UUID>()
+    val staleLinkIds = ArrayList<UUID>()
+    for (item in existingItems) {
+        if (item.assetType == 25) continue
+        val targetId = if (item.assetType == 24 && item.assetId != null) item.assetId else item.id
+        if (targetId in desiredUnique && keptTargets.add(targetId)) {
+            continue
+        }
+        staleLinkIds.add(item.id)
+    }
+    val missingTargetIds = ArrayList<UUID>()
+    for (desiredId in desiredUnique) {
+        if (desiredId !in keptTargets) {
+            missingTargetIds.add(desiredId)
+        }
+    }
+    return OutfitLinkDiff(
+        staleLinkIds = staleLinkIds,
+        missingTargetIds = missingTargetIds,
+    )
+}
+
 /** The resident's inventory as far as it has been fetched: the folder tree from login plus folder contents on demand. */
 data class InventoryState(
     val rootId: UUID? = null,
@@ -805,6 +856,66 @@ data class InventoryState(
         return folderId != trash && isInSubtree(folderId, trash)
     }
 
+    /** True when [folderId] is the Current Outfit folder (`typeDefault == 46`) or lies inside its subtree. */
+    fun isInCurrentOutfit(folderId: UUID): Boolean {
+        var cur: UUID? = folderId
+        val visited = HashSet<UUID>()
+        while (cur != null && visited.add(cur)) {
+            val folder = folders[cur] ?: break
+            if (folder.typeDefault == 46) return true
+            cur = folder.parentId
+        }
+        return false
+    }
+
+    /**
+     * Returns a user-facing error message when [destinationFolderId] is not a valid destination for
+     * a move, copy, or link operation, or `null` when the destination is allowed.
+     *
+     * Rejects:
+     * - Unknown folder IDs not present in [folders]
+     * - Current Outfit (`typeDefault == 46`) and any of its descendants
+     * - Trash (`typeDefault == 14`) and its descendants unless [allowTrash] is true
+     * - [movingFolderId] itself or any of its descendants (to prevent folder cycles)
+     */
+    fun destinationValidationError(
+        destinationFolderId: UUID,
+        movingFolderId: UUID? = null,
+        allowTrash: Boolean = false,
+    ): String? {
+        val destination = folders[destinationFolderId]
+            ?: return "Destination folder not found."
+        if (isInCurrentOutfit(destination.id)) {
+            return "Cannot place items or folders in Current Outfit."
+        }
+        if (!allowTrash) {
+            val trash = trashFolderId()
+            if (destination.typeDefault == 14 || (trash != null && isInSubtree(destination.id, trash))) {
+                return "Use Move to Trash to move items or folders into Trash."
+            }
+        }
+        if (movingFolderId != null && isInSubtree(destination.id, movingFolderId)) {
+            val movingName = folders[movingFolderId]?.name
+            return if (movingName != null) {
+                "Cannot move \"$movingName\" into itself or one of its subfolders."
+            } else {
+                "Cannot move a folder into itself or one of its subfolders."
+            }
+        }
+        return null
+    }
+
+    /** True when [destinationFolderId] satisfies [destinationValidationError]. */
+    fun isValidDestinationFolder(
+        destinationFolderId: UUID,
+        movingFolderId: UUID? = null,
+        allowTrash: Boolean = false,
+    ): Boolean = destinationValidationError(
+        destinationFolderId = destinationFolderId,
+        movingFolderId = movingFolderId,
+        allowTrash = allowTrash,
+    ) == null
+
     /** Collects [folderId] and all loaded/known descendant folder UUIDs recursively. */
     fun subtreeFolderIds(folderId: UUID): Set<UUID> {
         val result = LinkedHashSet<UUID>()
@@ -968,22 +1079,22 @@ data class InventoryState(
     }
 
     /**
-     * Eligible destination folders when moving an item or folder:
-     * excludes Trash and its descendants (use "Move to Trash" explicitly for trashing), and when
-     * moving [movingFolderId], excludes that folder and its descendants to prevent cycles.
+     * Eligible destination folders when moving, copying, or linking an item or folder:
+     * enforces [isValidDestinationFolder] so Trash, Current Outfit (`typeDefault == 46`), and
+     * their descendants are excluded, and when moving [movingFolderId], excludes that folder and
+     * its descendants to prevent cycles.
      */
-    fun eligibleMoveTargets(movingFolderId: UUID? = null): List<InventoryFolder> {
-        val trash = trashFolderId()
-        return folders.values
-            .filter { candidate ->
-                val notTrash = trash == null || !isInSubtree(candidate.id, trash)
-                val notSelfOrDescendant = movingFolderId == null || !isInSubtree(candidate.id, movingFolderId)
-                notTrash && notSelfOrDescendant
-            }.sortedWith(
-                compareBy<InventoryFolder> { if (it.id == rootId) 0 else 1 }
-                    .thenBy { folderBreadcrumb(it.id).lowercase() },
+    fun eligibleMoveTargets(movingFolderId: UUID? = null): List<InventoryFolder> = folders.values
+        .filter { candidate ->
+            isValidDestinationFolder(
+                destinationFolderId = candidate.id,
+                movingFolderId = movingFolderId,
+                allowTrash = false,
             )
-    }
+        }.sortedWith(
+            compareBy<InventoryFolder> { if (it.id == rootId) 0 else 1 }
+                .thenBy { folderBreadcrumb(it.id).lowercase() },
+        )
 }
 
 /** Sort order for displaying inventory items. */
@@ -1019,10 +1130,13 @@ object GroupPowers {
     const val ROLE_CHANGE_ACTIONS: Long = 1L shl 10
     const val GROUP_CHANGE_IDENTITY: Long = 1L shl 11
 
-    /** Deed land and buy land for group (`GP_LAND_DEED = 0x1 << 11`). */
-    const val GP_LAND_DEED: Long = 1L shl 11
+    /** Deed land and buy land for group (`GP_LAND_DEED = 0x1 << 12`). */
+    const val GP_LAND_DEED: Long = 1L shl 12
     const val NOTICES_SEND: Long = 1L shl 42
     const val NOTICES_RECEIVE: Long = 1L shl 43
+
+    /** Manage the group ban list (`GP_GROUP_BAN_ACCESS = 0x1 << 47`). */
+    const val GROUP_BAN_ACCESS: Long = 1L shl 47
     const val ALL_POWERS: Long = -1L
 
     fun hasPower(
@@ -1147,7 +1261,93 @@ data class ParcelInfo(
     val ownerIsGroup: Boolean = false,
     /** Whether this parcel is deeded to a group (`ParcelProperties.IsGroupOwned` / `OwnerIsGroup`). */
     val isGroupOwned: Boolean = ownerIsGroup,
+    /** Parcel landing point coordinates in region-local space (`ParcelProperties.UserLocation`). */
+    val userLocation: Vec3 = Vec3.ZERO,
+    /** Parcel landing point look direction (`ParcelProperties.UserLookAt`). */
+    val userLookAt: Vec3 = Vec3(1f, 0f, 0f),
+    /** Auto-return timer in minutes for non-group objects (`ParcelProperties.OtherCleanTime`; 0 = disabled). */
+    val otherCleanTime: Int = 0,
 )
+
+/** Per-owner prim count entry returned by `ParcelObjectOwnersReply` (Low 57). */
+data class ParcelObjectOwner(
+    val ownerId: UUID,
+    val isGroupOwned: Boolean,
+    val count: Int,
+    val onlineStatus: Boolean = false,
+    val timestamp: Long = 0L,
+    val name: String = "",
+)
+
+/** Official Second Life parcel teleport routing modes (`LLParcel::ELandingType`). */
+enum class ParcelLandingType(
+    val code: Int,
+) {
+    NONE(0),
+    LANDING_POINT(1),
+    DIRECT(2),
+    ;
+
+    companion object {
+        fun fromCode(code: Int): ParcelLandingType = entries.firstOrNull { it.code == code } ?: NONE
+    }
+}
+
+/**
+ * Scoped field bitmask for `ParcelPropertiesUpdate.ParcelData.Flags` so each admin section
+ * updates only its own fields without clobbering unrelated simulator parcel state.
+ */
+object ParcelUpdateFlags {
+    const val PARCEL_FLAGS = 0x00000001L
+    const val SALE_PRICE = 0x00000002L
+    const val NAME = 0x00000004L
+    const val DESC = 0x00000008L
+    const val MUSIC_URL = 0x00000010L
+    const val MEDIA_URL = 0x00000020L
+    const val MEDIA_ID = 0x00000040L
+    const val MEDIA_AUTO_SCALE = 0x00000080L
+    const val GROUP_ID = 0x00000100L
+    const val PASS_PRICE = 0x00000200L
+    const val PASS_HOURS = 0x00000400L
+    const val CATEGORY = 0x00000800L
+    const val AUTH_BUYER_ID = 0x00001000L
+    const val SNAPSHOT_ID = 0x00002000L
+    const val USER_LOCATION = 0x00004000L
+    const val USER_LOOK_AT = 0x00008000L
+    const val LANDING_TYPE = 0x00010000L
+
+    /** General tab fields: name, description, music stream URL, and media URL. */
+    const val GENERAL: Long = NAME or DESC or MUSIC_URL or MEDIA_URL
+
+    /** Options tab permission flags only. */
+    const val OPTIONS_FLAGS: Long = PARCEL_FLAGS
+
+    /** Landing point coordinates, look direction, and teleport routing mode. */
+    const val LANDING: Long = USER_LOCATION or USER_LOOK_AT or LANDING_TYPE
+
+    /** Combined Options tab flags and landing routing settings. */
+    const val OPTIONS: Long = OPTIONS_FLAGS or LANDING
+
+    /** All 17 defined `ParcelPropertiesUpdate` fields. */
+    const val ALL: Long =
+        PARCEL_FLAGS or
+            SALE_PRICE or
+            NAME or
+            DESC or
+            MUSIC_URL or
+            MEDIA_URL or
+            MEDIA_ID or
+            MEDIA_AUTO_SCALE or
+            GROUP_ID or
+            PASS_PRICE or
+            PASS_HOURS or
+            CATEGORY or
+            AUTH_BUYER_ID or
+            SNAPSHOT_ID or
+            USER_LOCATION or
+            USER_LOOK_AT or
+            LANDING_TYPE
+}
 
 /** Official Second Life ParcelFlags bits (llparcel.h). */
 object ParcelFlags {
@@ -1400,6 +1600,8 @@ data class GroupChatEntry(
     val text: String,
     val outgoing: Boolean = false,
     val timestampMs: Long,
+    /** True when hydrated from persisted local chat logs rather than received live in this session. */
+    val isHistorical: Boolean = false,
 )
 
 enum class NoticeAttachmentState { AVAILABLE, ACCEPTED, DECLINED }
@@ -1724,11 +1926,17 @@ data class ScriptControlState(
     /** True when any primary-fire / mouse button control (`LBUTTON` or `ML_LBUTTON`) is captured. */
     val hasButtonCapture: Boolean get() = (capturedMask and BUTTON_CAPTURE_MASK) != 0L
 
+    /** True when any vertical movement control (`UP_POS` or `UP_NEG`) is captured. */
+    val hasVerticalCapture: Boolean get() = (capturedMask and VERTICAL_CAPTURE_MASK) != 0L
+
     /** True when [controlBit] is captured by a script with `PassToAgent = false`. */
     fun isBlocked(controlBit: Long): Boolean = (blockedMask and controlBit) != 0L
 
     companion object {
         val NONE = ScriptControlState()
+
+        /** Bitmask covering `UP_POS` and `UP_NEG` (bits 4–5). */
+        const val VERTICAL_CAPTURE_MASK: Long = 0x10L or 0x20L
 
         /** Bitmask covering `LBUTTON_DOWN`, `LBUTTON_UP`, `ML_LBUTTON_DOWN`, and `ML_LBUTTON_UP` (bits 28–31). */
         const val BUTTON_CAPTURE_MASK: Long =
@@ -1855,6 +2063,111 @@ data class DirClassifiedResult(
     val priceForListing: Int,
 )
 
+/** Standard Second Life / OpenSim parcel directory categories (`LLParcel::ECategory`). */
+enum class GridSearchPlaceCategory(
+    val id: Int,
+    val label: String,
+) {
+    ANY(-1, "Any"),
+    LINDEN(1, "Linden Location"),
+    ADULT(2, "Adult"),
+    ARTS(3, "Arts & Culture"),
+    BUSINESS(4, "Business"),
+    EDUCATIONAL(5, "Educational"),
+    GAMING(6, "Gaming"),
+    HANGOUT(7, "Hangout"),
+    NEWCOMER(8, "Newcomer Friendly"),
+    PARK(9, "Parks & Nature"),
+    RESIDENTIAL(10, "Residential"),
+    SHOPPING(11, "Shopping"),
+    STAGE(12, "Stage"),
+    OTHER(13, "Other"),
+    RENTAL(14, "Rental"),
+    ;
+
+    companion object {
+        fun fromId(id: Int): GridSearchPlaceCategory = entries.firstOrNull { it.id == id } ?: ANY
+    }
+}
+
+/** Wire-level constants and pagination helpers for Second Life / OpenSim `Dir*Query` messages. */
+object GridSearchDirectory {
+    /** Base dwell-sorted query flag used by Places, Events, and Groups directory queries. */
+    const val DFQ_BASE: Long = 0x00000401L
+
+    /** Base flag for `DirPeopleQuery` (`DFQ_PEOPLE`). */
+    const val DFQ_PEOPLE: Long = 0x00000001L
+
+    /** Include General (PG) maturity results in `DirPlacesQuery`, `DirEventsQuery`, and `DirGroupsQuery`. */
+    const val DFQ_INC_PG: Long = 0x01000000L
+
+    /** Include Moderate (Mature) maturity results in `DirPlacesQuery`, `DirEventsQuery`, and `DirGroupsQuery`. */
+    const val DFQ_INC_MATURE: Long = 0x02000000L
+
+    /** Include Adult maturity results in `DirPlacesQuery`, `DirEventsQuery`, and `DirGroupsQuery`. */
+    const val DFQ_INC_ADULT: Long = 0x04000000L
+
+    /** Include General (PG) maturity results in `DirClassifiedQuery`. */
+    const val CLASSIFIED_QUERY_INC_PG: Long = 0x00000004L
+
+    /** Include Moderate (Mature) maturity results in `DirClassifiedQuery`. */
+    const val CLASSIFIED_QUERY_INC_MATURE: Long = 0x00000008L
+
+    /** Include Adult maturity results in `DirClassifiedQuery`. */
+    const val CLASSIFIED_QUERY_INC_ADULT: Long = 0x00000040L
+
+    const val PLACE_CATEGORY_ANY: Int = -1
+    const val CLASSIFIED_CATEGORY_ANY: Long = 0L
+
+    const val DEFAULT_PAGE_SIZE: Int = 100
+    const val CLASSIFIED_PAGE_SIZE: Int = 16
+
+    fun pageSize(tab: GridSearchTab): Int = when (tab) {
+        GridSearchTab.CLASSIFIEDS -> CLASSIFIED_PAGE_SIZE
+
+        GridSearchTab.PLACES,
+        GridSearchTab.EVENTS,
+        GridSearchTab.GROUPS,
+        GridSearchTab.PEOPLE,
+        -> DEFAULT_PAGE_SIZE
+    }
+
+    /** Encodes the Second Life `QueryFlags` bitmask for [tab] and active maturity ratings. */
+    fun encodeQueryFlags(
+        tab: GridSearchTab,
+        includeGeneral: Boolean = true,
+        includeModerate: Boolean = true,
+        includeAdult: Boolean = false,
+    ): Long = when (tab) {
+        GridSearchTab.PEOPLE -> DFQ_PEOPLE
+
+        GridSearchTab.CLASSIFIEDS -> {
+            var flags = 0L
+            if (includeGeneral) flags = flags or CLASSIFIED_QUERY_INC_PG
+            if (includeModerate) flags = flags or CLASSIFIED_QUERY_INC_MATURE
+            if (includeAdult) flags = flags or CLASSIFIED_QUERY_INC_ADULT
+            flags
+        }
+
+        GridSearchTab.PLACES,
+        GridSearchTab.EVENTS,
+        GridSearchTab.GROUPS,
+        -> {
+            var flags = DFQ_BASE
+            if (includeGeneral) flags = flags or DFQ_INC_PG
+            if (includeModerate) flags = flags or DFQ_INC_MATURE
+            if (includeAdult) flags = flags or DFQ_INC_ADULT
+            flags
+        }
+    }
+
+    fun nextQueryStart(currentStart: Int, tab: GridSearchTab): Int = currentStart.coerceAtLeast(0) + pageSize(tab)
+
+    fun previousQueryStart(currentStart: Int, tab: GridSearchTab): Int = (currentStart - pageSize(tab)).coerceAtLeast(0)
+
+    fun pageNumber(queryStart: Int, tab: GridSearchTab): Int = (queryStart.coerceAtLeast(0) / pageSize(tab)) + 1
+}
+
 data class GridSearchState(
     val queryId: UUID? = null,
     val tab: GridSearchTab = GridSearchTab.PLACES,
@@ -1865,6 +2178,15 @@ data class GridSearchState(
     val groups: List<DirGroupResult> = emptyList(),
     val people: List<DirPeopleResult> = emptyList(),
     val classifieds: List<DirClassifiedResult> = emptyList(),
+    val includeGeneral: Boolean = true,
+    val includeModerate: Boolean = true,
+    val includeAdult: Boolean = false,
+    val placeCategory: Int = GridSearchDirectory.PLACE_CATEGORY_ANY,
+    val classifiedCategory: Long = GridSearchDirectory.CLASSIFIED_CATEGORY_ANY,
+    val regionFilter: String = "",
+    val queryStart: Int = 0,
+    val hasMore: Boolean = false,
+    val hasSearched: Boolean = false,
 )
 
 /**
@@ -2464,6 +2786,8 @@ data class GroupProfile(
     val showInList: Boolean = true,
     val powersMask: Long = 0L,
     val ownerRole: UUID = UUID(0L, 0L),
+    val allowPublish: Boolean = true,
+    val maturePublish: Boolean = false,
 )
 
 /** Role title available to the current resident in a group (`GroupTitlesReply`, Low 376). */
@@ -2500,6 +2824,74 @@ data class GroupMembersState(
     val members: List<GroupMember> = emptyList(),
     val loading: Boolean = false,
     val complete: Boolean = false,
+)
+
+/** Banned resident entry returned by the `GroupBanList` capability. */
+data class GroupBanEntry(
+    val agentId: UUID,
+    val banDateIso: String = "",
+)
+
+/** Per-group ban list state fetched from the `GroupBanList` capability. */
+data class GroupBanListState(
+    val groupId: UUID,
+    val entries: List<GroupBanEntry> = emptyList(),
+    val loading: Boolean = false,
+    val capAvailable: Boolean = true,
+    val error: String? = null,
+)
+
+/** Role-to-member association returned by `GroupRoleMembersReply` (Low 374). */
+data class GroupRoleMemberPair(
+    val roleId: UUID,
+    val memberId: UUID,
+)
+
+/** Single role assignment mutation sent in `GroupRoleChanges` (Low 342). */
+data class GroupRoleChange(
+    val roleId: UUID,
+    val memberId: UUID,
+    /** `true` adds the member to [roleId] (`0`), `false` removes them (`1`). */
+    val add: Boolean,
+)
+
+/** Action code for `GroupRoleUpdate` (Low 378). */
+enum class GroupRoleUpdateType(val code: Int) {
+    NO_CHANGE(0),
+    UPDATE_POWERS(1),
+    UPDATE_PROPERTIES(2),
+    UPDATE_ALL(3),
+    CREATE(4),
+    DELETE(5),
+}
+
+/** Single role mutation entry sent in `GroupRoleUpdate` (Low 378). */
+data class GroupRoleUpdateAction(
+    val roleId: UUID,
+    val name: String,
+    val description: String,
+    val title: String,
+    val powers: Long,
+    val updateType: GroupRoleUpdateType,
+)
+
+/** Mutable group profile properties sent in `UpdateGroupInfo` (Low 341). */
+data class GroupInfoUpdate(
+    val groupId: UUID,
+    val charter: String,
+    val showInList: Boolean,
+    val insigniaId: UUID = UUID(0L, 0L),
+    val membershipFee: Int = 0,
+    val openEnrollment: Boolean = false,
+    val allowPublish: Boolean = true,
+    val maturePublish: Boolean = false,
+)
+
+/** Result of `CreateGroupRequest` -> `CreateGroupReply` (Low 339 / 340). */
+data class CreateGroupResult(
+    val groupId: UUID,
+    val success: Boolean,
+    val message: String,
 )
 
 /** Detailed parcel metadata returned by `ParcelInfoReply` (Low 55) for directory search results. */
@@ -2813,7 +3205,7 @@ object TaskInventoryParser {
                         "inv_type" -> invType = value.toIntOrNull() ?: (invTypeMap[value.lowercase()] ?: -1)
                         "flags" -> flags = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "owner_mask" -> ownerMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
-                        "next_mask" -> nextMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
+                        "next_owner_mask", "next_mask" -> nextMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                     }
                 }
             }
