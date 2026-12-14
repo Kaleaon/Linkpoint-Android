@@ -605,8 +605,8 @@ class WorldRenderer(
     private val weatherRenderer = WeatherRenderer(engine, scene, materials)
     private var studioSkybox: Skybox? = null
     private var appliedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD
-    private val linearPassThroughColorGrading: ColorGrading = ColorGrading.Builder()
-        .toneMapper(ToneMapper.Linear())
+    private val neutralFallbackColorGrading: ColorGrading = ColorGrading.Builder()
+        .toneMapper(ToneMapper.Generic())
         .build(engine)
     private var appliedColorGrading: ColorGrading? = null
     private var appliedCinematicGrade: ResolvedCinematicGrade? = null
@@ -1390,7 +1390,7 @@ class WorldRenderer(
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
         view.shadowType = View.ShadowType.PCF
         view.isShadowingEnabled = sunShadowsEnabled(shadowDetail)
-        view.colorGrading = linearPassThroughColorGrading
+        view.colorGrading = neutralFallbackColorGrading
         view.isPostProcessingEnabled = true
         view.antiAliasing = View.AntiAliasing.FXAA
         view.dithering = View.Dithering.TEMPORAL
@@ -5689,30 +5689,27 @@ class WorldRenderer(
         }
     }
 
+    /**
+     * Synchronize Filament bloom, Depth of Field, and unified HDR [ColorGrading] on the main
+     * [View]. All presets run through the same [ColorGrading.Builder] path with LUT quality,
+     * gamut mapping, and temporal dithering resolved from [WorldRenderOptimization.resolveColorGradingOutputProfile],
+     * while [adaptiveExposureEnabled] only contributes its EV offset.
+     */
     private fun syncGlow() {
         val capOptionalPostFx = appliedThermalTier != ThermalHeadroomTier.NORMAL
+        val baseGrade = CinematicLook.resolve(cinematicLook)
+        val grade = FilamentRenderPolicy.applyAdaptiveExposure(
+            baseGrade = baseGrade,
+            adaptiveExposureEnabled = adaptiveExposureEnabled,
+            adaptiveExposureEv = adaptiveExposureEv,
+        )
         val plan = FilamentRenderPolicy.resolvePostProcess(
             glowOn = glowOn && !capOptionalPostFx,
             auroraSettings = auroraSettings,
             auroraFrame = latestAuroraFrame,
             filter = renderDebugFilter,
+            toneMapper = grade.toneMapper,
         )
-        val baseGrade = CinematicLook.resolve(cinematicLook)
-        // Adaptive exposure rides the user's grade: EV offset on top,
-        // filmic curve only when the user left the tone mapper neutral.
-        val grade = if (adaptiveExposureEnabled) {
-            baseGrade.copy(
-                active = true,
-                exposureEv = (baseGrade.exposureEv + adaptiveExposureEv).coerceIn(-2.5f, 2.5f),
-                toneMapper = if (baseGrade.toneMapper == ToneMapperCurve.NEUTRAL) {
-                    ToneMapperCurve.FILMIC
-                } else {
-                    baseGrade.toneMapper
-                },
-            )
-        } else {
-            baseGrade
-        }
         val telemetry = displayPowerMonitor.telemetry.value
         val powerState = telemetry.powerState
         val thermalThrottling = powerState.thermalThrottling
@@ -5779,50 +5776,42 @@ class WorldRenderer(
         view.setDepthOfFieldOptions(dof)
 
         val oldGrading = appliedColorGrading
-        if (grade.active) {
-            val toneMapper: ToneMapper = when (grade.toneMapper) {
-                ToneMapperCurve.LINEAR -> ToneMapper.Linear()
-                ToneMapperCurve.ACES -> ToneMapper.ACES()
-                ToneMapperCurve.FILMIC -> ToneMapper.Filmic()
-                ToneMapperCurve.NEUTRAL -> ToneMapper.Generic()
-            }
-            val threeWay = CinematicLook.threeWayWeights(grade)
-            val lutQuality = when (colorGradingProfile.lutQuality) {
-                ColorGradingLutQuality.MEDIUM -> ColorGrading.QualityLevel.MEDIUM
-                ColorGradingLutQuality.HIGH -> ColorGrading.QualityLevel.HIGH
-                ColorGradingLutQuality.ULTRA -> ColorGrading.QualityLevel.ULTRA
-            }
-            val newGrading = ColorGrading.Builder()
-                .quality(lutQuality)
-                .gamutMapping(!colorGradingProfile.wideColorGamutEnabled && grade.active)
-                .toneMapper(toneMapper)
-                .exposure(grade.exposureEv)
-                .contrast(grade.contrast)
-                .saturation(grade.saturation)
-                .whiteBalance(grade.temperature, grade.tint)
-                .shadowsMidtonesHighlights(
-                    threeWay.shadows,
-                    threeWay.midtones,
-                    threeWay.highlights,
-                    threeWay.ranges,
-                )
-                .build(engine)
-            view.colorGrading = newGrading
-            view.dithering = if (colorGradingProfile.temporalDitheringEnabled) {
-                View.Dithering.TEMPORAL
-            } else {
-                View.Dithering.NONE
-            }
-            appliedColorGrading = newGrading
-            if (oldGrading != null) {
-                engine.destroyColorGrading(oldGrading)
-            }
+        val toneMapper: ToneMapper = when (grade.toneMapper) {
+            ToneMapperCurve.LINEAR -> ToneMapper.Linear()
+            ToneMapperCurve.ACES -> ToneMapper.ACES()
+            ToneMapperCurve.FILMIC -> ToneMapper.Filmic()
+            ToneMapperCurve.NEUTRAL -> ToneMapper.Generic()
+        }
+        val threeWay = CinematicLook.threeWayWeights(grade)
+        val lutQuality = when (colorGradingProfile.lutQuality) {
+            ColorGradingLutQuality.MEDIUM -> ColorGrading.QualityLevel.MEDIUM
+            ColorGradingLutQuality.HIGH -> ColorGrading.QualityLevel.HIGH
+            ColorGradingLutQuality.ULTRA -> ColorGrading.QualityLevel.ULTRA
+        }
+        val newGrading = ColorGrading.Builder()
+            .quality(lutQuality)
+            .gamutMapping(!colorGradingProfile.wideColorGamutEnabled)
+            .toneMapper(toneMapper)
+            .exposure(grade.exposureEv)
+            .contrast(grade.contrast)
+            .saturation(grade.saturation)
+            .whiteBalance(grade.temperature, grade.tint)
+            .shadowsMidtonesHighlights(
+                threeWay.shadows,
+                threeWay.midtones,
+                threeWay.highlights,
+                threeWay.ranges,
+            )
+            .build(engine)
+        view.colorGrading = newGrading
+        view.dithering = if (colorGradingProfile.temporalDitheringEnabled) {
+            View.Dithering.TEMPORAL
         } else {
-            view.colorGrading = linearPassThroughColorGrading
-            appliedColorGrading = null
-            if (oldGrading != null) {
-                engine.destroyColorGrading(oldGrading)
-            }
+            View.Dithering.NONE
+        }
+        appliedColorGrading = newGrading
+        if (oldGrading != null) {
+            engine.destroyColorGrading(oldGrading)
         }
         view.isPostProcessingEnabled = true
         qualityPostDirty = true
@@ -5878,9 +5867,11 @@ class WorldRenderer(
         appliedViewQualityPlan = viewQuality
         appliedQualityPostOptions = profile
 
-        view.dithering = when (viewQuality.dithering) {
-            FilamentDithering.TEMPORAL -> View.Dithering.TEMPORAL
-            FilamentDithering.NONE -> View.Dithering.NONE
+        val allowTemporalDithering = appliedColorGradingProfile?.temporalDitheringEnabled != false
+        view.dithering = if (allowTemporalDithering && viewQuality.dithering == FilamentDithering.TEMPORAL) {
+            View.Dithering.TEMPORAL
+        } else {
+            View.Dithering.NONE
         }
         view.shadowType = when (viewQuality.shadowType) {
             FilamentShadowType.PCF -> View.ShadowType.PCF
@@ -6489,17 +6480,20 @@ class WorldRenderer(
     ): SceneDiagnosticsSnapshot {
         val me = session.selfId
         val selfLocalId = ownLocalId ?: me?.let { session.scene.findByFullId(it)?.takeIf { o -> o.isAvatar }?.localId }
+        val activeToneMapper = appliedCinematicGrade?.toneMapper ?: CinematicLook.resolve(cinematicLook).toneMapper
         val postPlan = appliedPostProcessPlan ?: FilamentRenderPolicy.resolvePostProcess(
             glowOn = glowOn,
             auroraSettings = auroraSettings,
             auroraFrame = latestAuroraFrame,
             filter = renderDebugFilter,
+            toneMapper = activeToneMapper,
         )
         val fogPlan = appliedViewFogPlan
         val pipelineTelemetry = RenderPipelineTelemetry(
             backendLabel = stats.engineLabel,
             postProcessingEnabled = postPlan.postProcessingEnabled,
-            toneMapping = postPlan.toneMappingLabel,
+            toneMapping = appliedCinematicGrade?.let { FilamentRenderPolicy.toneMappingLabel(it.toneMapper) }
+                ?: postPlan.toneMappingLabel,
             bloomEnabled = postPlan.bloomEnabled,
             bloomStrength = postPlan.bloomStrength,
             bloomLevels = postPlan.bloomLevels,
@@ -6620,7 +6614,7 @@ class WorldRenderer(
         view.colorGrading = null
         appliedColorGrading?.let { engine.destroyColorGrading(it) }
         appliedColorGrading = null
-        engine.destroyColorGrading(linearPassThroughColorGrading)
+        engine.destroyColorGrading(neutralFallbackColorGrading)
         waterPrimRenderer.destroy()
         refractionPass.destroy()
         refractionPassLeft?.destroy()
