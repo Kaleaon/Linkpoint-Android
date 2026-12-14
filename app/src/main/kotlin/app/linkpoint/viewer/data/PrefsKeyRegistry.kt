@@ -129,6 +129,7 @@ object PrefsKeyRegistry {
         "mute_raw_",
         "mute_crc_",
         "notifications_",
+        "cached_favorites_",
         Prefs.KEY_NOTIFY_TONE_PREFIX,
         Prefs.KEY_NOTIFY_REVISION_PREFIX,
     )
@@ -144,6 +145,10 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("reduce_motion_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("show_favorites_bar", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("minimap_visible", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("hud_global_scale", SettingsCategory.APPEARANCE_UI, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("hud_padding_horizontal", SettingsCategory.APPEARANCE_UI, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("hud_padding_top", SettingsCategory.APPEARANCE_UI, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("hud_padding_bottom", SettingsCategory.APPEARANCE_UI, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("display_name_format", SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_APP_LANGUAGE_TAG, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_APP_LOCALE_TAGS, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
@@ -299,6 +304,7 @@ object PrefsKeyRegistry {
 
     /** Allowlisted dynamic prefixes for per-grid, per-account, or per-avatar preference keys. */
     val PREFIX_KEYS: List<PrefixPrefKeySpec> = listOf(
+        PrefixPrefKeySpec("avatar_overrides_v2_", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING),
         PrefixPrefKeySpec("recent_teleports_", SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
         PrefixPrefKeySpec("ao_profile_", SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec("asset_blacklist_v1_", SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
