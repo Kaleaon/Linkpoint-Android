@@ -157,6 +157,7 @@ class ParcelAudioPlayer(
         scope = scope,
         cacheController = cacheController,
         onPlayerChanged = { syncMediaSession() },
+        onAudioBecomingNoisy = ::handleAudioBecomingNoisy,
     ) { s, m, meta ->
         _state.value = _state.value.copy(music = s, musicMessage = m, musicMeta = meta)
         syncMediaSession()
@@ -166,6 +167,7 @@ class ParcelAudioPlayer(
         scope = scope,
         cacheController = cacheController,
         onPlayerChanged = { syncMediaSession() },
+        onAudioBecomingNoisy = ::handleAudioBecomingNoisy,
     ) { s, m, meta ->
         _state.value = _state.value.copy(mediaStatus = s, mediaMessage = m, mediaMeta = meta)
         syncMediaSession()
@@ -360,6 +362,15 @@ class ParcelAudioPlayer(
     fun reconnectActiveStreams() {
         music.reconnect()
         media.reconnect()
+    }
+
+    private fun handleAudioBecomingNoisy() {
+        val coordinator = audioFocusCoordinator
+        if (coordinator != null) {
+            coordinator.onMediaAudioBecomingNoisy()
+        } else {
+            userPaused.value = true
+        }
     }
 
     private fun apply(

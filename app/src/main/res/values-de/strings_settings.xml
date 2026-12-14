@@ -283,6 +283,10 @@
     <string name="settings_reduce_motion">Reduzieren der Bewegung</string>
     <string name="settings_reduce_motion_enabled_summary">Dekorative Branding- und Recovery-Animationen werden sofort in statische Frames aufgenommen</string>
     <string name="settings_reduce_motion_disabled_summary">Befolgt die Einstellung Android-Animationen entfernen; Schalten Sie die Deaktivierung nicht wesentlicher Bewegungen in Linkpoint ein</string>
+    <string name="settings_large_type_title">Große Schrift</string>
+    <string name="settings_large_type_summary_on">Aktiviert — skaliert Fließtext auf 18sp und vergrößert kleine Beschriftungen auf 14sp in allen Layout-Paketen</string>
+    <string name="settings_large_type_summary_off">Standard-Schriftgröße — aktivieren für größeren 18sp-Fließtext und 14sp-Beschriftungen in allen Layout-Paketen</string>
+    <string name="settings_large_type_badge_on">GROSSE SCHRIFT: EIN</string>
     <string name="settings_lovense_panel_title">Lovense Haptics (Standard-API)</string>
     <string name="settings_lovense_subtitle_disabled">Disabled (Opt-in)</string>
     <string name="settings_lovense_subtitle_paused">Angehalten · Panikstopp aktiv</string>
@@ -561,7 +565,7 @@
     <string name="settings_keyword_alerts_enable_title">Schlüsselwort-Benachrichtigungen aktivieren</string>
     <string name="settings_keyword_alerts_enable_summary">Benachrichtigen, wenn eigene Wörter im Chat erscheinen</string>
     <string name="settings_keyword_alerts_input_label">Schlüsselwörter</string>
-    <string name="settings_keyword_alerts_input_placeholder">Kalea, music, event, teleport</string>
+    <string name="settings_keyword_alerts_input_placeholder">Kalea, Musik, Event, Teleport</string>
     <string name="settings_keyword_alerts_input_hint">Schlüsselwörter mit Kommas oder Zeilenumbrüchen trennen</string>
     <string name="settings_keyword_alerts_include_avatar_title">Meinen Avatarnamen einschließen</string>
     <string name="settings_keyword_alerts_whole_words_title">Nur ganze Wörter abgleichen</string>
@@ -573,7 +577,7 @@
     <string name="settings_keyword_highlight_alert">Alarm</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
-    <string name="settings_keyword_alerts_preview_body">Hey Kalea, the live music event starts at the plaza in five minutes!</string>
+    <string name="settings_keyword_alerts_preview_body">Hey Kalea, das Live-Musik-Event startet in fünf Minuten auf dem Platz!</string>
     <string name="settings_maturity_title">Konto-Altersfreigabe</string>
     <string name="settings_maturity_subtitle_current_max">%1$s · Berechtigt bis %2$s</string>
     <string name="settings_maturity_subtitle_current_only">Aktiv: %1$s</string>

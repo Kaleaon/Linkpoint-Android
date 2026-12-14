@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.view.SurfaceView
+import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Icon
@@ -35,11 +37,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.PlanetRenderSettings
@@ -92,7 +108,7 @@ private data class PlanetReadoutSnapshot(
 
 /**
  * Thread-safe merger for [PlanetScreen] touch [PlanetHoldAction] state, one-shot jump latch,
- * and hardware [InputAxesState] from `host.worldInput`.
+ * Compose keyboard shortcuts, and hardware [InputAxesState] from `host.worldInput`.
  */
 internal class PlanetInputController(
     val inputRef: AtomicReference<MoveInput> = AtomicReference(MoveInput.NONE),
@@ -110,6 +126,7 @@ internal class PlanetInputController(
     private var descendHeld = false
     private var pendingJump = false
     private var flyEnabled = false
+    private var keyboardInput = MoveInput.NONE
     private var hardwareAxes = InputAxesState()
     private var inputConfig = InputConfig.DEFAULT
 
@@ -129,6 +146,9 @@ internal class PlanetInputController(
         if (!enabled) {
             ascendHeld = false
             descendHeld = false
+            keyboardInput = keyboardInput.copy(fly = false, descend = false)
+        } else {
+            keyboardInput = keyboardInput.copy(fly = true)
         }
     }
 
@@ -137,9 +157,34 @@ internal class PlanetInputController(
         pendingJump = true
     }
 
+    fun updateKeyboardInput(input: MoveInput) = updateLocked {
+        keyboardInput = input
+    }
+
+    fun currentKeyboardInput(): MoveInput = synchronized(lock) {
+        keyboardInput.copy(fly = flyEnabled)
+    }
+
     fun updateHardwareInput(axes: InputAxesState, config: InputConfig) = updateLocked {
         hardwareAxes = axes
         inputConfig = config
+    }
+
+    /** Clears all held movement axes on focus loss or window blur while preserving fly mode. */
+    fun releaseHeldAxes() = updateLocked {
+        turnLeftHeld = false
+        turnRightHeld = false
+        lookUpHeld = false
+        lookDownHeld = false
+        strafeLeftHeld = false
+        strafeRightHeld = false
+        forwardHeld = false
+        backwardHeld = false
+        ascendHeld = false
+        descendHeld = false
+        pendingJump = false
+        keyboardInput = PlanetScreenAccessibility.releaseHeldAxes(keyboardInput)
+        hardwareAxes = InputAxesState()
     }
 
     /** Clears all held touch/hardware movement and pending jump on lifecycle pause or dispose. */
@@ -156,6 +201,7 @@ internal class PlanetInputController(
             ascendHeld = false
             descendHeld = false
             pendingJump = false
+            keyboardInput = MoveInput.NONE
             hardwareAxes = InputAxesState()
             inputRef.set(MoveInput.NONE)
         }
@@ -198,15 +244,17 @@ internal class PlanetInputController(
             ((if (lookUpHeld) 1.0 else 0.0) - (if (lookDownHeld) 1.0 else 0.0)) * PLANET_TOUCH_PITCH_RATE_RAD_PER_SEC
 
         // WorldInput.moveStrafe uses +1 = left, -1 = right; MoveInput.strafe uses +1 = right.
-        val forward = (touchForward + hardwareAxes.moveForward.toDouble()).coerceIn(-1.0, 1.0)
-        val strafe = (touchStrafe - hardwareAxes.moveStrafe.toDouble()).coerceIn(-1.0, 1.0)
+        val forward = (touchForward + keyboardInput.forward + hardwareAxes.moveForward.toDouble()).coerceIn(-1.0, 1.0)
+        val strafe = (touchStrafe + keyboardInput.strafe - hardwareAxes.moveStrafe.toDouble()).coerceIn(-1.0, 1.0)
         val yawRate = touchYawRate +
+            keyboardInput.yawRate +
             hardwareAxes.turnYaw.toDouble() * inputConfig.turnSpeedRadPerSec.toDouble() -
             hardwareAxes.lookYaw.toDouble() * PLANET_LOOK_YAW_RATE_RAD_PER_SEC
         val pitchRate = touchPitchRate +
+            keyboardInput.pitchRate +
             hardwareAxes.lookPitch.toDouble() * PLANET_LOOK_PITCH_RATE_RAD_PER_SEC
-        val jump = (includeJumpLatch && pendingJump) || ascendHeld || hardwareAxes.moveUp > 0.5f
-        val descend = descendHeld || hardwareAxes.moveUp < -0.5f
+        val jump = (includeJumpLatch && pendingJump) || ascendHeld || keyboardInput.jump || hardwareAxes.moveUp > 0.5f
+        val descend = descendHeld || keyboardInput.descend || hardwareAxes.moveUp < -0.5f
 
         return MoveInput(
             strafe = strafe,
@@ -237,7 +285,10 @@ fun PlanetScreen(
     val look = LocalLinkpointLook.current
     val inputController = remember(session) { PlanetInputController() }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val pressedKeys = remember { mutableSetOf<Key>() }
+    val windowInfo = LocalWindowInfo.current
     var fly by rememberSaveable { mutableStateOf(false) }
+    var childControlFocused by remember { mutableStateOf(false) }
     var hudControlFocused by remember { mutableStateOf(false) }
     var readoutSnapshot by remember(session) {
         val initial = session.state
@@ -303,6 +354,7 @@ fun PlanetScreen(
     val latestShowLeaveConfirm by rememberUpdatedState(showLeaveConfirm)
 
     fun requestLeaveConfirm() {
+        pressedKeys.clear()
         host.worldInput.clearHeld()
         inputController.resetForPause()
         showLeaveConfirm = true
@@ -319,6 +371,7 @@ fun PlanetScreen(
     LaunchedEffect(showLeaveConfirm) {
         host.worldInput.overlayOpen = showLeaveConfirm
         if (showLeaveConfirm) {
+            pressedKeys.clear()
             host.worldInput.clearHeld()
             inputController.resetForPause()
         } else {
@@ -339,6 +392,7 @@ fun PlanetScreen(
                 }
 
                 Lifecycle.Event.ON_PAUSE -> {
+                    pressedKeys.clear()
                     host.worldInput.worldActive = false
                     host.worldInput.clearHeld()
                     inputController.resetForPause()
@@ -358,6 +412,7 @@ fun PlanetScreen(
         }
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            pressedKeys.clear()
             host.worldInput.overlayOpen = false
             host.worldInput.worldActive = false
             host.worldInput.viewportFocused = true
@@ -391,6 +446,25 @@ fun PlanetScreen(
         }
     }
 
+    fun releaseAllMovementAxes() {
+        pressedKeys.clear()
+        host.worldInput.clearHeld()
+        inputController.releaseHeldAxes()
+    }
+
+    DisposableEffect(session) {
+        onDispose {
+            pressedKeys.clear()
+            inputController.resetForPause()
+        }
+    }
+
+    LaunchedEffect(windowInfo.isWindowFocused) {
+        if (!windowInfo.isWindowFocused) {
+            releaseAllMovementAxes()
+        }
+    }
+
     LaunchedEffect(session) {
         while (true) {
             val st = session.state
@@ -404,6 +478,7 @@ fun PlanetScreen(
         }
     }
 
+    val viewportDescription = PlanetScreenAccessibility.viewportContentDescription(session.params.name)
     val groundedLabel = stringResource(
         if (readoutSnapshot.grounded) R.string.planet_readout_grounded else R.string.planet_readout_airborne,
     )
@@ -421,7 +496,32 @@ fun PlanetScreen(
         positionReadout,
     )
 
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onFocusChanged { focusState ->
+                childControlFocused = focusState.hasFocus && !focusState.isFocused
+                if (!focusState.hasFocus) {
+                    releaseAllMovementAxes()
+                }
+            }
+            .linkpointFocusable()
+            .onKeyEvent { event ->
+                PlanetScreenAccessibility.handleKeyEvent(
+                    key = event.key,
+                    type = event.type,
+                    pressedKeys = pressedKeys,
+                    currentInput = inputController.currentKeyboardInput(),
+                    childControlFocused = childControlFocused,
+                    hasSystemModifier = event.isCtrlPressed || event.isAltPressed || event.isMetaPressed,
+                    onInputUpdated = { nextInput -> inputController.updateKeyboardInput(nextInput) },
+                    onFlyToggled = { nextFly ->
+                        fly = nextFly
+                        inputController.setFly(nextFly)
+                    },
+                )
+            },
+    ) {
         val initErrorDetail = rendererErrorDetail
         if (initErrorDetail != null) {
             ThemedCard(
@@ -441,6 +541,8 @@ fun PlanetScreen(
                 AndroidView(
                     factory = { ctx ->
                         SurfaceView(ctx).also { sv ->
+                            sv.contentDescription = viewportDescription
+                            sv.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
                             try {
                                 if (renderSettings.renderEngineBackend == RenderEngineBackend.FILAMENT) {
                                     NativeGraphicsLoader.ensureInitialized(host.bugReporter)
@@ -464,6 +566,9 @@ fun PlanetScreen(
                             }
                         }
                     },
+                    update = { sv ->
+                        sv.contentDescription = viewportDescription
+                    },
                     onRelease = { sv ->
                         val renderer = sv.tag as? PlanetRenderSurface
                         if (renderer != null) {
@@ -475,7 +580,12 @@ fun PlanetScreen(
                             renderer.destroy()
                         }
                     },
-                    modifier = Modifier.fillMaxSize().testTag("planet_surface"),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .semantics {
+                            contentDescription = viewportDescription
+                        }
+                        .testTag("planet_surface"),
                 )
             }
         }
@@ -616,18 +726,27 @@ fun PlanetScreen(
                             }
                         }
                         val flyControl: @Composable (Modifier) -> Unit = { mod ->
+                            fun setFlyMode(nextFly: Boolean) {
+                                performHaptic(if (nextFly) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF)
+                                fly = nextFly
+                                inputController.setFly(nextFly)
+                            }
                             ThemedButton(
-                                onClick = {
-                                    val nextFly = !fly
-                                    performHaptic(if (nextFly) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF)
-                                    fly = nextFly
-                                    inputController.setFly(nextFly)
-                                },
+                                onClick = { setFlyMode(!fly) },
                                 variant = if (fly) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
                                 contentPadding = upperPillPadding,
                                 modifier = mod
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .semantics { stateDescription = flyStateDescription }
+                                    .semantics(mergeDescendants = true) {
+                                        role = Role.Switch
+                                        stateDescription = flyStateDescription
+                                        toggleableState = ToggleableState(fly)
+                                    }
+                                    .toggleable(
+                                        value = fly,
+                                        role = Role.Switch,
+                                        onValueChange = { nextFly -> setFlyMode(nextFly) },
+                                    )
                                     .testTag("planet_fly"),
                             ) {
                                 Text(
