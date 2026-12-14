@@ -38,6 +38,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SessionPresenceSnapshot
@@ -198,10 +199,11 @@ class PresenceGlanceWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(setOf(COMPACT_SIZE, EXPANDED_SIZE))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = SessionPresenceStore.readEffective(context, ViewerService.isRunning)
+        val localizedContext = LocalizedContextProvider.wrap(context)
+        val snapshot = SessionPresenceStore.readEffective(localizedContext, ViewerService.isRunning)
         val model = mapWidgetPresentation(snapshot)
         provideContent {
-            PresenceWidgetContent(context = context, model = model)
+            PresenceWidgetContent(context = localizedContext, model = model)
         }
     }
 
