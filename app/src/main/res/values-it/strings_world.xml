@@ -13,9 +13,10 @@
     <string name="world_area_search_scripted">Con script</string>
     <string name="world_area_search_hover_text">Testo fluttuante</string>
     <string name="world_area_search_lights">Luci</string>
+    <string name="world_area_search_no_matching_objects_or_residents">Nessun oggetto o residente corrispondente nelle vicinanze.</string>
     <string name="world_area_search_action_focus">Metti a fuoco</string>
-    <string name="world_area_search_action_beacon">Segnale</string>
-    <string name="world_area_search_action_clear_beacon">Rimuovi segnale</string>
+    <string name="world_area_search_action_beacon">Segnalatore</string>
+    <string name="world_area_search_action_clear_beacon">Cancella segnalatore</string>
     <string name="world_area_search_action_touch">Tocca</string>
     <string name="world_area_search_action_sit">Siediti</string>
     <string name="world_area_search_action_stand">Alzati</string>
@@ -24,7 +25,6 @@
     <string name="world_area_search_action_owner_profile">Profilo proprietario</string>
     <string name="world_area_search_action_resident_profile">Profilo residente</string>
     <string name="world_area_search_action_pay">Paga L$</string>
-    <string name="world_area_search_no_matching_objects_or_residents">Nessun oggetto o residente corrispondente nelle vicinanze.</string>
     <string name="world_build_studio_name">Nome</string>
     <string name="world_build_studio_description">Descrizione</string>
     <string name="world_build_studio_update_name_description">Aggiorna nome e descrizione</string>
@@ -705,4 +705,15 @@
     <string name="planet_fly_state_off">A piedi</string>
     <string name="planet_hold_state_held">Premuto</string>
     <string name="planet_hold_state_released">Rilasciato</string>
+
+    <string name="world_places_tab_destinations">Destinazioni</string>
+    <string name="world_places_destinations_hint">Tocca un link SLurl per teletrasportarti</string>
+    <string name="world_places_destinations_open_fullscreen">Apri a schermo intero</string>
+    <string name="world_places_destinations_reload">Ricarica</string>
+    <string name="world_places_destinations_reload_cd">Ricarica guida destinazioni</string>
+    <string name="teleport_maturity_account_summary">Classificazione account: %1$s · Idoneo fino a %2$s</string>
+    <string name="teleport_maturity_account_current_only">Classificazione account: %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">Aumenta classificazione e riprova</string>
+    <string name="teleport_maturity_raising">Aggiornamento classificazione…</string>
+    <string name="teleport_maturity_settings">Impostazioni classificazione</string>
 </resources>

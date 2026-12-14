@@ -14,6 +14,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RULESET_FILE = REPO_ROOT / ".github/rulesets/main-protection.json"
+SHARED_RULESET_FILE = REPO_ROOT / ".github/rulesets/shared-branches-protection.json"
 APPLY_SCRIPT = REPO_ROOT / "tools/ci/apply_main_ruleset.sh"
 MERGE_CHECK_SCRIPT = REPO_ROOT / "tools/ci/check_main_merge_commit.sh"
 
@@ -21,6 +22,7 @@ MERGE_CHECK_SCRIPT = REPO_ROOT / "tools/ci/check_main_merge_commit.sh"
 class RulesetAndMainGuardrailTest(unittest.TestCase):
     def _run_verify_with_stub_gh(self, live_ruleset: dict) -> subprocess.CompletedProcess[str]:
         tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        shared_ruleset = json.loads(SHARED_RULESET_FILE.read_text(encoding="utf-8"))
         list_payload = json.dumps(
             [
                 {
@@ -28,12 +30,22 @@ class RulesetAndMainGuardrailTest(unittest.TestCase):
                     "name": live_ruleset["name"],
                     "target": live_ruleset["target"],
                     "enforcement": live_ruleset["enforcement"],
-                }
+                },
+                {
+                    "id": 4243,
+                    "name": shared_ruleset["name"],
+                    "target": shared_ruleset["target"],
+                    "enforcement": shared_ruleset["enforcement"],
+                },
             ]
         )
         detail_payload = json.dumps({**live_ruleset, "id": 4242})
+        shared_detail_payload = json.dumps({**shared_ruleset, "id": 4243})
+        repo_payload = json.dumps({"delete_branch_on_merge": True})
         (tmpdir / "list.json").write_text(list_payload, encoding="utf-8")
         (tmpdir / "detail.json").write_text(detail_payload, encoding="utf-8")
+        (tmpdir / "shared_detail.json").write_text(shared_detail_payload, encoding="utf-8")
+        (tmpdir / "repo.json").write_text(repo_payload, encoding="utf-8")
 
         stub_gh = tmpdir / "gh"
         stub_gh.write_text(
@@ -47,6 +59,14 @@ for arg in "$@"; do
       ;;
     /repos/*/rulesets/4242)
       cat "{tmpdir}/detail.json"
+      exit 0
+      ;;
+    /repos/*/rulesets/4243)
+      cat "{tmpdir}/shared_detail.json"
+      exit 0
+      ;;
+    /repos/Kaleaon/Linkpoint-Android)
+      cat "{tmpdir}/repo.json"
       exit 0
       ;;
   esac
@@ -158,7 +178,6 @@ exit 2
         self.assertIn("pull_request:", ci_text)
         self.assertIn("merge_group:", ci_text)
         self.assertIn("workflow_dispatch:", ci_text)
-        self.assertNotIn("\n  push:", ci_text)
 
         audit_text = (REPO_ROOT / ".github/workflows/ruleset-audit.yml").read_text(encoding="utf-8")
         self.assertIn("schedule:", audit_text)

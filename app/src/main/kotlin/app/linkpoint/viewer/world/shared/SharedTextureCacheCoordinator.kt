@@ -79,6 +79,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val clockNs: () -> Long = System::nanoTime,
     private val maxUploadTimeBudgetNs: Long = TextureUploadBudget.DEFAULT_MAX_TIME_BUDGET_NS,
+    var collectActiveTextureIds: (() -> Set<UUID>)? = null,
 ) {
     private val textures = HashMap<TextureCacheKey, T>()
     private val residentFullKeys = ConcurrentHashMap.newKeySet<TextureCacheKey>()
@@ -540,6 +541,16 @@ class SharedTextureCacheCoordinator<T : Any>(
 
     fun failed(id: UUID): Boolean = fetcher.failure(id) != null
 
+    /**
+     * Refresh the LRU position of any resident color-space variant of [id] to the current frame.
+     * Called when a surface unbinds a texture or leaves the scene so newly unbound textures age
+     * out in true least-recently-unbound order.
+     */
+    fun touch(id: UUID) {
+        lru.recordTouch(TextureCacheKey(id, TextureColorSpace.SRGB))
+        lru.recordTouch(TextureCacheKey(id, TextureColorSpace.LINEAR))
+    }
+
     fun updateMediaFrame(id: UUID, frameData: MediaFrame, backgroundColorArgb: Int, clearFirst: Boolean): Boolean {
         if (!frameData.isValid) return false
         val size = mediaSizes[id]
@@ -603,14 +614,27 @@ class SharedTextureCacheCoordinator<T : Any>(
             MemoryTrimTier.AGGRESSIVE -> 0L
         }
         val allowEvictUsedThisFrame = tier == MemoryTrimTier.AGGRESSIVE && !protectActiveFrame
-        lru.evictToBudget(targetBytes, allowEvictUsedThisFrame = allowEvictUsedThisFrame) { victim ->
-            textures.remove(victim)?.let { backend.destroyEvictedTexture(victim.id, it) }
-            val _ = residentFullKeys.remove(victim)
-            if (!mediaTextures.containsKey(victim.id) && !hasAnyFullNonMediaResident(victim.id)) {
-                val _ = residentFullIds.remove(victim.id)
+        if (lru.bytesUsed > targetBytes) {
+            val activeIds = if (protectActiveFrame && !allowEvictUsedThisFrame) {
+                collectActiveTextureIds?.invoke()
+            } else {
+                null
             }
-            if (!hasAnyNonMediaResident(victim.id)) {
-                val _ = queuedHints.remove(victim.id)
+            val isProtected: ((TextureCacheKey) -> Boolean)? =
+                activeIds?.takeIf { it.isNotEmpty() }?.let { ids -> { key -> key.id in ids } }
+            lru.evictToBudget(
+                targetBytes = targetBytes,
+                allowEvictUsedThisFrame = allowEvictUsedThisFrame,
+                isProtected = isProtected,
+            ) { victim ->
+                textures.remove(victim)?.let { backend.destroyEvictedTexture(victim.id, it) }
+                val _ = residentFullKeys.remove(victim)
+                if (!mediaTextures.containsKey(victim.id) && !hasAnyFullNonMediaResident(victim.id)) {
+                    val _ = residentFullIds.remove(victim.id)
+                }
+                if (!hasAnyNonMediaResident(victim.id)) {
+                    val _ = queuedHints.remove(victim.id)
+                }
             }
         }
         pruneMediaTextures(
@@ -633,7 +657,11 @@ class SharedTextureCacheCoordinator<T : Any>(
     }
 
     private fun evictFor(incomingBytes: Long) {
-        lru.evictFor(incomingBytes, budgetBytes) { victim ->
+        if (lru.bytesUsed + incomingBytes <= budgetBytes) return
+        val activeIds = collectActiveTextureIds?.invoke()
+        val isProtected: ((TextureCacheKey) -> Boolean)? =
+            activeIds?.takeIf { it.isNotEmpty() }?.let { ids -> { key -> key.id in ids } }
+        lru.evictFor(incomingBytes, budgetBytes, isProtected = isProtected) { victim ->
             textures.remove(victim)?.let { backend.destroyEvictedTexture(victim.id, it) }
             val _ = residentFullKeys.remove(victim)
             if (!mediaTextures.containsKey(victim.id) && !hasAnyFullNonMediaResident(victim.id)) {
@@ -642,6 +670,24 @@ class SharedTextureCacheCoordinator<T : Any>(
             if (!hasAnyNonMediaResident(victim.id)) {
                 val _ = queuedHints.remove(victim.id)
             }
+        }
+    }
+
+    fun flushCachedTextures() {
+        loadQueue.clear()
+        queuedHints.clear()
+        val evicted = textures.entries.toList()
+        textures.clear()
+        residentFullKeys.clear()
+        val it = residentFullIds.iterator()
+        while (it.hasNext()) {
+            if (!mediaTextures.containsKey(it.next())) {
+                it.remove()
+            }
+        }
+        lru.clear()
+        for ((key, texture) in evicted) {
+            backend.destroyEvictedTexture(key.id, texture)
         }
     }
 

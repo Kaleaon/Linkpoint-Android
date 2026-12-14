@@ -242,7 +242,7 @@ class WorldHudCoordinatorTest {
         // TopEnd minimap uses measured topClearance and Top-Center priority banner slot (hosting MCP approval & autopilot) uses hudTopClearance
         val hudFnBody = world.substringAfter("private fun BoxScope.WorldMinimapHud(")
         assertTrue(
-            "WorldMinimapHud must default endPadding to 10.dp and apply measured topClearance",
+            "WorldMinimapHud must apply measured topClearance",
             hudFnBody.contains("endPadding: Dp = 10.dp") &&
                 hudFnBody.contains(".padding(top = topClearance, end = endPadding)"),
         )
@@ -375,61 +375,117 @@ class WorldHudCoordinatorTest {
             for (placement in ThumbstickPlacement.entries) {
                 for (useDpad in listOf(false, true)) {
                     for (isSeated in listOf(false, true)) {
-                        for (hasWornHud in listOf(false, true)) {
-                            val geom = WorldHudSlotLayout.solveBottomSlots(
-                                viewportWidthDp = width,
-                                viewportHeightDp = height,
-                                placement = placement,
-                                useDpad = useDpad,
-                                movementPadRevealed = true,
-                                isSeated = isSeated,
-                                hasWornHud = hasWornHud,
-                                hudAdjustActive = false,
-                                chatBarVisible = true,
-                            )
-                            val label = "${width.toInt()}x${height.toInt()} $placement dpad=$useDpad seated=$isSeated hud=$hasWornHud"
-                            assertTrue("Compact action rows expected at $label", geom.compactActionRows)
-                            assertFalse(
-                                "Movement pad must not overlap opposing action cluster ($label)",
-                                geom.movementPadBounds.overlaps(geom.actionClusterBounds),
-                            )
-                            val chatBar = requireNotNull(geom.chatBarBounds)
-                            assertFalse(
-                                "Movement pad must not overlap chat bar ($label)",
-                                geom.movementPadBounds.overlaps(chatBar),
-                            )
-                            assertFalse(
-                                "Action cluster must not overlap chat bar ($label)",
-                                geom.actionClusterBounds.overlaps(chatBar),
-                            )
-                            if (isSeated) {
-                                val stand = requireNotNull(geom.standButtonBounds)
+                        val groundSitStates = if (isSeated) listOf(false, true) else listOf(false)
+                        for (isGroundSitting in groundSitStates) {
+                            for (hasWornHud in listOf(false, true)) {
+                                val geom = WorldHudSlotLayout.solveBottomSlots(
+                                    viewportWidthDp = width,
+                                    viewportHeightDp = height,
+                                    placement = placement,
+                                    useDpad = useDpad,
+                                    movementPadRevealed = true,
+                                    isSeated = isSeated,
+                                    isGroundSitting = isGroundSitting,
+                                    hasWornHud = hasWornHud,
+                                    hudAdjustActive = false,
+                                    chatBarVisible = true,
+                                )
+                                val label = "${width.toInt()}x${height.toInt()} $placement dpad=$useDpad seated=$isSeated groundSit=$isGroundSitting hud=$hasWornHud"
+                                assertTrue("Compact action rows expected at $label", geom.compactActionRows)
                                 assertFalse(
-                                    "Seated Stand button must not overlap movement pad ($label)",
-                                    stand.overlaps(geom.movementPadBounds),
+                                    "Movement pad must not overlap opposing action cluster ($label)",
+                                    geom.movementPadBounds.overlaps(geom.actionClusterBounds),
+                                )
+                                val chatBar = requireNotNull(geom.chatBarBounds)
+                                assertFalse(
+                                    "Movement pad must not overlap chat bar ($label)",
+                                    geom.movementPadBounds.overlaps(chatBar),
                                 )
                                 assertFalse(
-                                    "Seated Stand button must not overlap opposing action cluster ($label)",
-                                    stand.overlaps(geom.actionClusterBounds),
+                                    "Action cluster must not overlap chat bar ($label)",
+                                    geom.actionClusterBounds.overlaps(chatBar),
                                 )
-                                assertFalse(
-                                    "Seated Stand button must not overlap chat bar ($label)",
-                                    stand.overlaps(chatBar),
-                                )
-                                assertTrue(
-                                    "Seated Stand button must sit >= 8dp above movement pad ($label)",
-                                    stand.verticalGapTo(geom.movementPadBounds) >= 8f,
-                                )
-                                assertTrue(
-                                    "Seated Stand button must sit >= 8dp above action cluster ($label)",
-                                    stand.verticalGapTo(geom.actionClusterBounds) >= 8f,
-                                )
+                                if (isSeated) {
+                                    val stand = requireNotNull(geom.standButtonBounds)
+                                    assertFalse(
+                                        "Seated Stand button must not overlap movement pad ($label)",
+                                        stand.overlaps(geom.movementPadBounds),
+                                    )
+                                    assertFalse(
+                                        "Seated Stand button must not overlap opposing action cluster ($label)",
+                                        stand.overlaps(geom.actionClusterBounds),
+                                    )
+                                    assertFalse(
+                                        "Seated Stand button must not overlap chat bar ($label)",
+                                        stand.overlaps(chatBar),
+                                    )
+                                    assertTrue(
+                                        "Seated Stand button must sit >= 8dp above movement pad ($label)",
+                                        stand.verticalGapTo(geom.movementPadBounds) >= 8f,
+                                    )
+                                    assertTrue(
+                                        "Seated Stand button must sit >= 8dp above action cluster ($label)",
+                                        stand.verticalGapTo(geom.actionClusterBounds) >= 8f,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    @Test
+    fun solveBottomSlotsIncludesSitChipBoundsWhileSeatedOnObjectAndHidesWhenGroundSitting() {
+        // Narrow phone (390x844dp): seated on an object shows [Sit] row above [Cam] row; ground-sitting hides [Sit].
+        val narrowObjectSeat = WorldHudSlotLayout.solveBottomSlots(
+            viewportWidthDp = 390f,
+            viewportHeightDp = 844f,
+            isSeated = true,
+            isGroundSitting = false,
+            isFlying = false,
+            hasWornHud = false,
+        )
+        val narrowGroundSit = WorldHudSlotLayout.solveBottomSlots(
+            viewportWidthDp = 390f,
+            viewportHeightDp = 844f,
+            isSeated = true,
+            isGroundSitting = true,
+            isFlying = false,
+            hasWornHud = false,
+        )
+        assertTrue(
+            "Narrow action cluster height must include the Sit chip row while seated on an object",
+            narrowObjectSeat.actionClusterBounds.height > narrowGroundSit.actionClusterBounds.height,
+        )
+        val narrowStand = requireNotNull(narrowObjectSeat.standButtonBounds)
+        assertFalse(
+            "Stand button must not overlap narrow action cluster when Sit chip is shown",
+            narrowStand.overlaps(narrowObjectSeat.actionClusterBounds),
+        )
+
+        // Wide viewport (600x800dp): seated on an object includes Sit chip width alongside Cam/HUD; ground-sitting hides Sit.
+        val wideObjectSeat = WorldHudSlotLayout.solveBottomSlots(
+            viewportWidthDp = 600f,
+            viewportHeightDp = 800f,
+            isSeated = true,
+            isGroundSitting = false,
+            isFlying = false,
+            hasWornHud = true,
+        )
+        val wideGroundSit = WorldHudSlotLayout.solveBottomSlots(
+            viewportWidthDp = 600f,
+            viewportHeightDp = 800f,
+            isSeated = true,
+            isGroundSitting = true,
+            isFlying = false,
+            hasWornHud = true,
+        )
+        assertTrue(
+            "Wide action cluster width must include Sit chip while seated on an object",
+            wideObjectSeat.actionClusterBounds.width > wideGroundSit.actionClusterBounds.width,
+        )
     }
 
     @Test

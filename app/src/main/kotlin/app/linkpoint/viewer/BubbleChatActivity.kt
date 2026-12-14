@@ -72,13 +72,7 @@ class BubbleChatActivity : ComponentActivity() {
     }
 
     override fun attachBaseContext(newBase: Context) {
-        val languageTag = Prefs.readAppLanguageTag(newBase)
-        val wrapped = if (languageTag.isNotEmpty()) {
-            AppLocaleController.wrapContext(newBase, languageTag)
-        } else {
-            LocalizedContextProvider.wrap(newBase)
-        }
-        super.attachBaseContext(wrapped)
+        super.attachBaseContext(AppLocaleController.wrapContext(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -94,7 +88,7 @@ class BubbleChatActivity : ComponentActivity() {
             val appLanguageTag = if (host != null) {
                 host.appLanguageTag.collectAsState().value
             } else {
-                remember { Prefs.readAppLanguageTag(this@BubbleChatActivity) }
+                remember { AppLocaleController.readActiveTag(this@BubbleChatActivity) }
             }
             val systemLayoutDirection = LocalLayoutDirection.current
             val resolvedLayoutDirection = remember(appLanguageTag, systemLayoutDirection) {
