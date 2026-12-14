@@ -59,6 +59,8 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicReference
 
 private const val HOLD_PAD_TAP_PULSE_MS = 180L
+private const val TURN_YAW_RATE_RAD_PER_SEC = 1.8
+private const val LOOK_PITCH_RATE_RAD_PER_SEC = 1.2
 private const val READOUT_POLL_MS = 250L
 
 private data class PlanetReadoutSnapshot(
@@ -272,7 +274,7 @@ fun PlanetScreen(
                                 contentPadding = upperPillPadding,
                                 modifier = mod.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) { held ->
-                                update { it.copy(pitchDelta = if (held) 0.02 else 0.0) }
+                                update { it.copy(pitchRate = if (held) LOOK_PITCH_RATE_RAD_PER_SEC else 0.0) }
                             }
                         }
                         val lookDownControl: @Composable (Modifier) -> Unit = { mod ->
@@ -286,7 +288,7 @@ fun PlanetScreen(
                                 contentPadding = upperPillPadding,
                                 modifier = mod.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) { held ->
-                                update { it.copy(pitchDelta = if (held) -0.02 else 0.0) }
+                                update { it.copy(pitchRate = if (held) -LOOK_PITCH_RATE_RAD_PER_SEC else 0.0) }
                             }
                         }
                         val jumpControl: @Composable (Modifier) -> Unit = { mod ->
@@ -397,7 +399,7 @@ fun PlanetScreen(
                                         border = pillBorder,
                                         modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 56.dp),
                                     ) { held ->
-                                        update { it.copy(yawDelta = if (held) 0.03 else 0.0) }
+                                        update { it.copy(yawRate = if (held) TURN_YAW_RATE_RAD_PER_SEC else 0.0) }
                                     }
                                     PlanetHoldAction(
                                         label = "⟳",
@@ -407,7 +409,7 @@ fun PlanetScreen(
                                         border = pillBorder,
                                         modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 56.dp),
                                     ) { held ->
-                                        update { it.copy(yawDelta = if (held) -0.03 else 0.0) }
+                                        update { it.copy(yawRate = if (held) -TURN_YAW_RATE_RAD_PER_SEC else 0.0) }
                                     }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1429,4 +1429,86 @@ class WorldInputTest {
             job.cancel()
         }
     }
+
+    @Test
+    fun dockedPanelAllowsHardwareLocomotionWhileFocusAndModalOverlayStillGateInput() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.overlayOpen = false // Docked viewport tool or Camera Controls open (non-modal)
+        controller.viewportFocused = true
+        controller.textInputFocused = false
+
+        val emittedActions = ArrayList<WorldAction>()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val job = scope.launch { controller.actions.collect { emittedActions += it } }
+        try {
+            // 1. Physical keyboard locomotion, turning, jump/fly, crouch, and sit stay active while docked panel is open.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_D, down = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_E, down = true))
+            assertTrue(controller.axes.value.moveForward > 0.5f)
+            assertTrue(controller.axes.value.turnYaw < -0.5f)
+            assertTrue(controller.axes.value.moveUp > 0.5f)
+
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_E, down = false))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_C, down = true))
+            assertTrue(controller.axes.value.moveUp < -0.5f)
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_C, down = false))
+
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_F, down = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_S, down = true, shift = true, ctrl = true))
+            assertEquals(listOf(WorldAction.TOGGLE_FLY, WorldAction.SIT_OR_STAND), emittedActions)
+
+            // Gamepad left stick & buttons also remain active while docked panel is open.
+            assertTrue(controller.dispatchMotionDirect(rawLeftY = -1f))
+            assertTrue(controller.axes.value.moveForward > 0.5f)
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true))
+            assertTrue(controller.axes.value.moveUp > 0.5f)
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = false, isGamepad = true))
+
+            // 2. Moving keyboard focus into a docked panel sets viewportFocused = false, clears held axes,
+            //    and passes Tab, Shift+Tab, Enter, Space, Escape, and D-pad keys through to Compose.
+            controller.viewportFocused = false
+            assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+            assertEquals(0f, controller.axes.value.turnYaw, 1e-4f)
+            val navKeys = listOf(
+                KeyEvent.KEYCODE_TAB,
+                KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_SPACE,
+                KeyEvent.KEYCODE_ESCAPE,
+                KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_RIGHT,
+            )
+            for (code in navKeys) {
+                assertFalse("Key $code must pass through to focused docked panel", controller.dispatchKeyDirect(code, down = true))
+            }
+            assertFalse("Shift+Tab must pass through to focused docked panel", controller.dispatchKeyDirect(KeyEvent.KEYCODE_TAB, down = true, shift = true))
+
+            // 3. Focusing a text field inside a docked panel suppresses both keyboard and gamepad world bindings.
+            controller.textInputFocused = true
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+            assertFalse(controller.dispatchMotionDirect(rawLeftY = -1f))
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true))
+            assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+
+            // 4. Tapping the 3D viewport while the docked panel stays open restores viewportFocused and keyboard movement.
+            controller.textInputFocused = false
+            controller.viewportFocused = true
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+            assertTrue(controller.axes.value.moveForward > 0.5f)
+
+            // 5. Opening a MODAL_SHEET tool or blocking dialog sets overlayOpen = true, clears held axes,
+            //    and blocks both keyboard and gamepad world bindings.
+            controller.overlayOpen = true
+            assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+            assertFalse(controller.dispatchMotionDirect(rawLeftY = -1f))
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true))
+            assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+        } finally {
+            job.cancel()
+        }
+    }
 }
