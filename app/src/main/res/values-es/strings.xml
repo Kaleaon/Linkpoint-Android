@@ -424,6 +424,8 @@
     <string name="shortcut_teleport_home_long">Teletransporte a casa</string>
     <string name="shortcut_upload_texture_short">Subir textura</string>
     <string name="shortcut_upload_texture_long">Subir textura</string>
+    <string name="shortcut_switch_account_long">Cambiar a %1$s (%2$s)</string>
+    <string name="shortcut_teleport_landmark_long">Teletransportarse a %1$s</string>
     <string name="inbound_share_banner_from_app">Compartido desde %1$s · Listo para JPEG2000 (.j2c)</string>
     <string name="inbound_share_banner_generic">Imagen compartida · Lista para JPEG2000 (.j2c)</string>
     <string name="inbound_share_text_banner">Texto compartido · Listo como tarjeta de notas (.txt)</string>

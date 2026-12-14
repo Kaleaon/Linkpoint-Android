@@ -13,6 +13,7 @@ import java.nio.ByteBuffer
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -23,20 +24,22 @@ import java.util.concurrent.atomic.AtomicReference
  * Owns the scene's cubemap Texture and the Skybox built from it. [update] dispatches
  * [DynamicCubemap.generate] (GGX importance-sampled roughness prefiltered cubemap) onto a
  * dedicated single-thread background executor whenever [DynamicSH.fingerprint] moves,
- * returning without blocking the Filament render thread. Once the worker finishes,
- * [pollAndInstall] (called on the render thread) uploads the packed R11F_G11F_B10F faces
- * using pooled native-order direct [ByteBuffer] slabs from [NativeBufferPool] released via
- * Filament upload completion callbacks, and swaps the Texture + Skybox atomically.
+ * returning without blocking the Filament render thread. On the worker thread, all 7 mip
+ * levels are packed contiguously (6 faces per level) into pooled native-order direct
+ * [ByteBuffer] slabs from [NativeBufferPool]. Once the worker finishes, [pollAndInstall]
+ * (called on the render thread) submits one contiguous 6-face upload per mip level (7 total)
+ * with Filament upload completion callbacks returning each slab to [NativeBufferPool], and
+ * swaps the Texture + Skybox atomically.
  *
  * Stale worker results (superseded by a newer sky fingerprint, [uninstall], or [destroy])
- * are dropped cleanly via monotonic generation gating. All Filament Engine/Texture/Skybox
- * calls remain strictly on the Filament render thread.
+ * are dropped cleanly via monotonic generation gating and immediately return their pooled
+ * slabs. All Filament Engine/Texture/Skybox calls remain strictly on the Filament render thread.
  */
 class ReflectionsManager(
     initialSkybox: Skybox?,
     private val stagingPool: NativeBufferPool = NativeBufferPool(
         minSlabBytes = NativeBufferPool.DEFAULT_MIN_SLAB_BYTES,
-        maxRetainedSlabBytes = 64 * 1024,
+        maxRetainedSlabBytes = DEFAULT_MAX_RETAINED_SLAB_BYTES,
         maxTotalRetainedBytes = 512L * 1024L,
     ),
     workerExecutor: ExecutorService? = null,
@@ -51,6 +54,7 @@ class ReflectionsManager(
         executor = workerExecutor ?: Executors.newSingleThreadExecutor { r ->
             Thread(r, "linkpoint-ibl-cubemap").apply { isDaemon = true }
         },
+        stagingPool = stagingPool,
         ownsExecutor = workerExecutor == null,
     )
     private var texture: Texture? = null
@@ -116,7 +120,7 @@ class ReflectionsManager(
         attachToScene: Boolean = true,
     ): InstalledReflections? {
         val ready = scheduler.takeReady() ?: return null
-        val newTexture = buildTexture(engine, ready.cubemap)
+        val newTexture = buildTexture(engine, ready)
         if (newTexture == null) {
             scheduler.clearRequestedOnFailure(ready.fingerprint)
             return null
@@ -183,26 +187,27 @@ class ReflectionsManager(
     }
 
     /**
-     * Uploads one generated cubemap as a mip-mapped SAMPLER_CUBEMAP texture, acquiring
-     * reusable direct [ByteBuffer] slabs from [stagingPool] and releasing each slab through
-     * Filament's upload completion callback. Returns null on any failure, destroying a
-     * half-built texture first; never throws.
+     * Uploads one worker-packed cubemap as a mip-mapped SAMPLER_CUBEMAP texture, submitting
+     * one contiguous 6-face direct [ByteBuffer] slab per mip level (`zOffset = 0`, `depth = 6`)
+     * and releasing each slab through Filament's upload completion callback. Returns null on
+     * any failure, releasing unsubmitted slabs and destroying any half-built texture; never throws.
      */
-    private fun buildTexture(engine: Engine, cubemap: DynamicCubemap.Cubemap): Texture? {
+    private fun buildTexture(engine: Engine, ready: AsyncCubemapScheduler.ReadyCubemap): Texture? {
         val texture = try {
             Texture.Builder()
-                .width(cubemap.size).height(cubemap.size).levels(cubemap.levels)
+                .width(ready.size).height(ready.size).levels(ready.levels)
                 .sampler(Texture.Sampler.SAMPLER_CUBEMAP)
                 .format(Texture.InternalFormat.R11F_G11F_B10F)
                 .usage(Texture.Usage.SAMPLEABLE)
                 .build(engine)
         } catch (_: Exception) {
+            ready.releaseBuffers(stagingPool)
             return null
         }
         try {
-            uploadCubemapFaces(cubemap, stagingPool) { level, face, size, buf, onComplete ->
+            uploadCubemapLevels(ready.size, ready.levels, ready.levelBuffers, stagingPool) { level, levelSize, buf, onComplete ->
                 texture.uploadImage(
-                    engine, level, 0, 0, face, size, size, 1,
+                    engine, level, 0, 0, 0, levelSize, levelSize, DynamicCubemap.FACE_COUNT,
                     buf,
                     Texture.Format.RGB, Texture.Type.UINT_10F_11F_11F_REV,
                     callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
@@ -228,32 +233,34 @@ class ReflectionsManager(
     }
 
     companion object {
+        internal const val DEFAULT_MAX_RETAINED_SLAB_BYTES = 128 * 1024
         private val DIRECT_CALLBACK_EXECUTOR = Executor { runnable -> runnable.run() }
 
         /**
-         * Packs and uploads every mip/face of [cubemap] using slabs borrowed from [stagingPool],
-         * releasing each slab when [uploadFace]'s completion callback fires (or immediately on
-         * throw). Pure JVM helper so unit tests can verify zero-allocation slab reuse after warmup.
+         * Submits pre-packed per-level contiguous 6-face slabs to [uploadLevel], releasing each
+         * slab back to [stagingPool] when its completion callback fires (or immediately in
+         * `finally` for any slabs not yet handed off if [uploadLevel] throws). Pure JVM helper
+         * so unit tests can verify 7-upload batching and zero-allocation slab reuse after warmup.
          */
-        internal fun uploadCubemapFaces(
-            cubemap: DynamicCubemap.Cubemap,
+        internal fun uploadCubemapLevels(
+            size: Int,
+            levels: Int,
+            levelBuffers: Array<ByteBuffer>,
             stagingPool: NativeBufferPool,
-            uploadFace: (level: Int, face: Int, size: Int, buffer: ByteBuffer, onComplete: Runnable) -> Unit,
+            uploadLevel: (level: Int, levelSize: Int, buffer: ByteBuffer, onComplete: Runnable) -> Unit,
         ) {
-            for (level in 0 until cubemap.levels) {
-                val size = cubemap.levelSize(level)
-                val bytes = cubemap.faceBytes(level)
-                for (face in 0 until DynamicCubemap.FACE_COUNT) {
-                    val buf = stagingPool.acquire(bytes)
-                    var handedOff = false
-                    try {
-                        val _ = cubemap.packFaceInto(level, face, buf)
-                        val releaseCallback = Runnable { stagingPool.release(buf) }
-                        uploadFace(level, face, size, buf, releaseCallback)
-                        handedOff = true
-                    } finally {
-                        if (!handedOff) stagingPool.release(buf)
-                    }
+            var uploadedCount = 0
+            try {
+                for (level in 0 until levels) {
+                    val levelSize = size shr level
+                    val buf = levelBuffers[level]
+                    val releaseCallback = Runnable { stagingPool.release(buf) }
+                    uploadLevel(level, levelSize, buf, releaseCallback)
+                    uploadedCount = level + 1
+                }
+            } finally {
+                for (level in uploadedCount until levels) {
+                    stagingPool.release(levelBuffers[level])
                 }
             }
         }
@@ -261,23 +268,39 @@ class ReflectionsManager(
 }
 
 /**
- * Generation-gated background scheduler for [DynamicCubemap.generate], separated from Filament
- * handles so JVM unit tests can verify non-blocking dispatch and stale-result dropping.
+ * Generation-gated background scheduler for [DynamicCubemap.generate] and contiguous per-level
+ * R11F_G11F_B10F packing, separated from Filament handles so JVM unit tests can verify
+ * non-blocking dispatch, worker-thread packing, pooled slab reuse, and stale-result dropping.
  */
 internal class AsyncCubemapScheduler(
     private val executor: ExecutorService,
+    private val stagingPool: NativeBufferPool = NativeBufferPool(
+        minSlabBytes = NativeBufferPool.DEFAULT_MIN_SLAB_BYTES,
+        maxRetainedSlabBytes = ReflectionsManager.DEFAULT_MAX_RETAINED_SLAB_BYTES,
+        maxTotalRetainedBytes = 512L * 1024L,
+    ),
     private val ownsExecutor: Boolean = false,
-    private val generator: (Sky, SkyState) -> DynamicCubemap.Cubemap = { sky, state ->
-        DynamicCubemap.generate(sky, state)
-    },
+    private val generator: (Sky, SkyState) -> DynamicCubemap.Cubemap = defaultGenerator(),
 ) {
-    internal data class ReadyCubemap(
+    internal class ReadyCubemap(
         val generation: Long,
         val fingerprint: Long,
-        val cubemap: DynamicCubemap.Cubemap,
+        val size: Int,
+        val levels: Int,
+        val levelBuffers: Array<ByteBuffer>,
         val sample: EnvSample,
         val ambient: FloatArray,
-    )
+    ) {
+        private val released = AtomicBoolean(false)
+
+        fun releaseBuffers(pool: NativeBufferPool) {
+            if (released.compareAndSet(false, true)) {
+                for (buf in levelBuffers) {
+                    pool.release(buf)
+                }
+            }
+        }
+    }
 
     private val generation = AtomicLong(0L)
     private val pendingResult = AtomicReference<ReadyCubemap?>(null)
@@ -287,14 +310,14 @@ internal class AsyncCubemapScheduler(
     @Volatile private var installedFingerprint: Long? = null
 
     /**
-     * Submits a background cubemap build for [fingerprint] unless it is already installed or
-     * in flight. Returns true when a new worker job was enqueued.
+     * Submits a background cubemap build + per-level pack for [fingerprint] unless it is already
+     * installed or in flight. Returns true when a new worker job was enqueued.
      */
     fun request(fingerprint: Long, sample: EnvSample, ambient: FloatArray): Boolean {
         if (fingerprint == installedFingerprint || fingerprint == requestedFingerprint) return false
         val gen = generation.incrementAndGet()
         requestedFingerprint = fingerprint
-        pendingResult.set(null)
+        pendingResult.getAndSet(null)?.releaseBuffers(stagingPool)
         val ambientCopy = ambient.copyOf()
         try {
             executor.execute {
@@ -308,7 +331,47 @@ internal class AsyncCubemapScheduler(
                     return@execute
                 }
                 if (generation.get() != gen) return@execute
-                pendingResult.set(ReadyCubemap(gen, fingerprint, cubemap, sample, ambientCopy))
+                val packedBuffers = arrayOfNulls<ByteBuffer>(cubemap.levels)
+                var packedCount = 0
+                try {
+                    for (level in 0 until cubemap.levels) {
+                        if (generation.get() != gen) {
+                            releasePartial(packedBuffers, packedCount)
+                            return@execute
+                        }
+                        val buf = stagingPool.acquire(cubemap.levelBytes(level))
+                        packedBuffers[level] = buf
+                        packedCount++
+                        val _ = cubemap.packLevelInto(level, buf)
+                    }
+                } catch (e: Throwable) {
+                    releasePartial(packedBuffers, packedCount)
+                    if (e is Exception) {
+                        if (generation.get() == gen && requestedFingerprint == fingerprint) {
+                            requestedFingerprint = null
+                        }
+                        return@execute
+                    }
+                    throw e
+                }
+                val ready = ReadyCubemap(
+                    generation = gen,
+                    fingerprint = fingerprint,
+                    size = cubemap.size,
+                    levels = cubemap.levels,
+                    levelBuffers = Array(cubemap.levels) { packedBuffers[it]!! },
+                    sample = sample,
+                    ambient = ambientCopy,
+                )
+                if (generation.get() != gen) {
+                    ready.releaseBuffers(stagingPool)
+                    return@execute
+                }
+                val previous = pendingResult.getAndSet(ready)
+                previous?.releaseBuffers(stagingPool)
+                if (generation.get() != gen && pendingResult.compareAndSet(ready, null)) {
+                    ready.releaseBuffers(stagingPool)
+                }
             }
         } catch (_: Exception) {
             if (requestedFingerprint == fingerprint) requestedFingerprint = null
@@ -319,11 +382,13 @@ internal class AsyncCubemapScheduler(
 
     /**
      * Atomically consumes a completed worker result if and only if its generation and
-     * fingerprint still match the latest request; stale results are dropped cleanly.
+     * fingerprint still match the latest request; stale results release their pooled slabs
+     * and are dropped cleanly.
      */
     fun takeReady(): ReadyCubemap? {
         val ready = pendingResult.getAndSet(null) ?: return null
         if (ready.generation != generation.get() || ready.fingerprint != requestedFingerprint) {
+            ready.releaseBuffers(stagingPool)
             return null
         }
         return ready
@@ -341,7 +406,7 @@ internal class AsyncCubemapScheduler(
 
     fun invalidate() {
         val _ = generation.incrementAndGet()
-        pendingResult.set(null)
+        pendingResult.getAndSet(null)?.releaseBuffers(stagingPool)
         requestedFingerprint = null
         installedFingerprint = null
     }
@@ -350,6 +415,22 @@ internal class AsyncCubemapScheduler(
         invalidate()
         if (ownsExecutor) {
             val _ = executor.shutdownNow()
+        }
+    }
+
+    private fun releasePartial(buffers: Array<ByteBuffer?>, count: Int) {
+        for (i in 0 until count) {
+            stagingPool.release(buffers[i])
+        }
+    }
+
+    companion object {
+        private fun defaultGenerator(): (Sky, SkyState) -> DynamicCubemap.Cubemap {
+            var scratch: DynamicCubemap.Scratch? = null
+            return { sky, state ->
+                val s = scratch ?: DynamicCubemap.Scratch(DynamicCubemap.BASE_SIZE).also { scratch = it }
+                DynamicCubemap.generate(sky, state, s)
+            }
         }
     }
 }
