@@ -2,12 +2,18 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.MatFileParser
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.world.LitMaterial.LitVariant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -276,5 +282,77 @@ class LitMaterialTest {
         assertEquals(0.6f, uColor[1], 1e-6f)
         assertEquals(0.4f, uColor[2], 1e-6f)
         assertEquals(0.75f, uColor[3], 1e-6f)
+    }
+
+    @Test
+    fun worldRendererResolvesNonPbrStaticFacesToDielectricWhilePreservingGltfPrecedence() {
+        // Static non-PBR face without legacy material -> dielectric LEGACY_PRIM_PBR (metallic = 0.0f).
+        val staticNonPbr = resolveEffectiveFacePbr(pbr = null, legacyMaterial = null, isBom = false, isGpuSkinned = false, hud = false)
+        assertEquals(0.0f, staticNonPbr.metallic, 0f)
+        assertEquals(LitMaterial.LEGACY_PRIM_PBR.roughness, staticNonPbr.roughness, 0f)
+
+        // BoM / GPU-skinned non-PBR face without legacy material -> AVATAR_SKIN_PBR (metallic = 0.0f).
+        val bomNonPbr = resolveEffectiveFacePbr(pbr = null, legacyMaterial = null, isBom = true, isGpuSkinned = false, hud = false)
+        assertEquals(0.0f, bomNonPbr.metallic, 0f)
+        assertEquals(LitMaterial.AVATAR_SKIN_PBR.roughness, bomNonPbr.roughness, 0f)
+
+        // Non-PBR face with legacy Blinn-Phong material -> converted dielectric PBR with NormMap + roughness.
+        val legacyNorm = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val legacyNormXform = TextureTransform(offsetU = 0.25f, scaleU = 2f, scaleV = 2f)
+        val legacy = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.EMISSIVE,
+            normMap = legacyNorm,
+            normTransform = legacyNormXform,
+            specExp = 200,
+            envIntensity = 80,
+        )
+        val fromLegacy = resolveEffectiveFacePbr(pbr = null, legacyMaterial = legacy)
+        assertEquals(0.0f, fromLegacy.metallic, 0f)
+        assertEquals(legacyNorm, fromLegacy.textures[TextureSlot.NORMAL])
+        assertEquals(legacyNormXform, fromLegacy.transforms[TextureSlot.NORMAL])
+        assertEquals(legacyNorm, resolveEffectiveNormalTextureId(pbr = null, legacyMaterial = legacy))
+        assertTrue(resolveDiffuseAlphaEmissiveMask(pbr = null, legacyMaterial = legacy, hud = false))
+        assertFalse(resolveDiffuseAlphaEmissiveMask(pbr = null, legacyMaterial = legacy, hud = true))
+
+        // Explicit glTF PBR (even with default metallic = 1.0f) strictly overrides legacy material.
+        val explicitGltf = ResolvedPbr.resolve(null, null)
+        assertEquals(1.0f, explicitGltf.metallic, 0f)
+        val withGltf = resolveEffectiveFacePbr(pbr = explicitGltf, legacyMaterial = legacy)
+        assertEquals(1.0f, withGltf.metallic, 0f)
+        assertNull(resolveEffectiveNormalTextureId(pbr = explicitGltf, legacyMaterial = legacy))
+        assertFalse(resolveDiffuseAlphaEmissiveMask(pbr = explicitGltf, legacyMaterial = legacy, hud = false))
+    }
+
+    @Test
+    fun litMaterialKeysSeparateEmissiveMaskInstancesAcrossOpaqueMaskedAndBlend() {
+        val face = app()
+        val pbr = LitMaterial.LEGACY_PRIM_PBR
+        val xform = TextureTransform()
+
+        val opaqueOff = LitMaterialKey.ofOpaque(face, 1L, pbr, xform, 0L, xform, 0L, xform, 0L, xform, emissiveMask = false)
+        val opaqueOn = LitMaterialKey.ofOpaque(face, 1L, pbr, xform, 0L, xform, 0L, xform, 0L, xform, emissiveMask = true)
+        assertNotEquals(opaqueOff, opaqueOn)
+
+        val maskedOff = LitMaterialKey.ofMasked(face, 1L, pbr, xform, 0L, xform, 0L, xform, 0L, xform, cutoff = 0.5f, emissiveMask = false)
+        val maskedOn = LitMaterialKey.ofMasked(face, 1L, pbr, xform, 0L, xform, 0L, xform, 0L, xform, cutoff = 0.5f, emissiveMask = true)
+        assertNotEquals(maskedOff, maskedOn)
+
+        val blendOff = LitMaterialKey.ofBlend(face, 1L, pbr, xform, 0L, xform, 0L, xform, 0L, xform, emissiveMask = false)
+        val blendOn = LitMaterialKey.ofBlend(face, 1L, pbr, xform, 0L, xform, 0L, xform, 0L, xform, emissiveMask = true)
+        assertNotEquals(blendOff, blendOn)
+    }
+
+    @Test
+    fun litShadersDeclareEmissiveMaskAndAddDiffuseAlphaEmissiveBeforeAssignment() {
+        for (name in listOf("prim_lit.mat", "prim_lit_mask.mat", "prim_lit_blend.mat")) {
+            val src = mat(name)
+            assertTrue("$name: uEmissiveMask parameter", src.contains("{ type : float,  name : uEmissiveMask }"))
+            val guardIdx = src.indexOf("if (materialParams.uEmissiveMask > 0.5)")
+            val addIdx = src.indexOf("emissive += c.rgb * tex.a;")
+            val assignIdx = src.indexOf("material.emissive = vec4(emissive, 0.0);")
+            assertTrue("$name: uEmissiveMask guard present", guardIdx >= 0)
+            assertTrue("$name: emissive += c.rgb * tex.a present after guard", addIdx > guardIdx)
+            assertTrue("$name: emissive mask additive precedes material.emissive assignment", addIdx < assignIdx)
+        }
     }
 }

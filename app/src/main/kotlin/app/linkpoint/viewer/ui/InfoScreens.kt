@@ -117,6 +117,7 @@ import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.tools.Ics
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -140,6 +141,7 @@ import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -429,6 +431,7 @@ fun InventoryScreen(host: ViewerHost) {
     val trashId = inv.trashFolderId()
     val isTrashRoot = currentFolder?.typeDefault == 14 || (trashId != null && current == trashId)
     val isInTrashSubtree = isTrashRoot || (trashId != null && inv.isInSubtree(current, trashId))
+    val isInCurrentOutfitSubtree = inv.isCurrentOutfitFolder(current)
     val defaultLoadError = stringResource(R.string.inventory_load_failed)
 
     fun runMutation(actionLabel: String, block: suspend () -> Unit) {
@@ -885,7 +888,7 @@ fun InventoryScreen(host: ViewerHost) {
                             ) {
                                 Icon(Icons.Filled.DeleteSweep, contentDescription = "Empty Trash")
                             }
-                        } else if (!visible.isGlobalSearch && !visible.isRecentView && !isInTrashSubtree) {
+                        } else if (!visible.isGlobalSearch && !visible.isRecentView && !isInTrashSubtree && !isInCurrentOutfitSubtree) {
                             IconButton(
                                 onClick = { notecardEditorMode = NotecardEditMode.Create(current) },
                                 modifier = Modifier
@@ -1252,7 +1255,7 @@ fun InventoryScreen(host: ViewerHost) {
                         items.count { InventoryActionLogic.isWearableOrAttachable(inv, it) }
                     }
                 }
-                if (wearableCountInFolder > 0 && !isInTrashSubtree) {
+                if (wearableCountInFolder > 0 && !isInTrashSubtree && !isInCurrentOutfitSubtree) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -4191,43 +4194,44 @@ fun GroupsScreen(host: ViewerHost) {
                     }
                 }
 
-                SecondaryScrollableTabRow(
-                    selectedTabIndex = activeTab.ordinal,
-                    containerColor = cs.surfaceContainer,
-                    edgePadding = 8.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Tab(
-                        selected = activeTab == GroupDetailTab.OVERVIEW,
-                        onClick = { activeTab = GroupDetailTab.OVERVIEW },
-                        text = { Text(stringResource(R.string.group_tab_overview)) },
-                        modifier = Modifier.testTag("group_tab_overview"),
-                    )
-                    Tab(
-                        selected = activeTab == GroupDetailTab.NOTICES,
-                        onClick = { activeTab = GroupDetailTab.NOTICES },
-                        text = { Text(stringResource(R.string.group_tab_notices)) },
-                        modifier = Modifier.testTag("group_tab_notices"),
-                    )
-                    Tab(
-                        selected = activeTab == GroupDetailTab.MEMBERS,
-                        onClick = { activeTab = GroupDetailTab.MEMBERS },
-                        text = { Text(stringResource(R.string.group_tab_members)) },
-                        modifier = Modifier.testTag("group_tab_members"),
-                    )
-                    Tab(
-                        selected = activeTab == GroupDetailTab.ROLES,
-                        onClick = { activeTab = GroupDetailTab.ROLES },
-                        text = { Text(stringResource(R.string.group_tab_roles)) },
-                        modifier = Modifier.testTag("group_tab_roles"),
-                    )
-                    Tab(
-                        selected = activeTab == GroupDetailTab.BANS,
-                        onClick = { activeTab = GroupDetailTab.BANS },
-                        text = { Text(stringResource(R.string.group_tab_bans)) },
-                        modifier = Modifier.testTag("group_tab_bans"),
+                val groupDetailTabs = remember {
+                    listOf(
+                        SubViewEntry("overview", "Overview"),
+                        SubViewEntry("notices", "Notices"),
+                        SubViewEntry("members", "Members"),
+                        SubViewEntry("roles", "Roles"),
+                        SubViewEntry("bans", "Bans"),
                     )
                 }
+                ThemedSegmentedSubViewBar(
+                    entries = groupDetailTabs,
+                    selectedId = activeTab.name.lowercase(),
+                    onSelect = { selectedId ->
+                        GroupDetailTab.entries
+                            .firstOrNull { it.name.equals(selectedId, ignoreCase = true) }
+                            ?.let { activeTab = it }
+                    },
+                    hideOnLcars = false,
+                    scrollable = true,
+                    labelProvider = { entry ->
+                        when (entry.id) {
+                            "overview" -> stringResource(R.string.group_tab_overview)
+                            "notices" -> stringResource(R.string.group_tab_notices)
+                            "members" -> stringResource(R.string.group_tab_members)
+                            "roles" -> stringResource(R.string.group_tab_roles)
+                            else -> stringResource(R.string.group_tab_bans)
+                        }
+                    },
+                    testTagProvider = { entry ->
+                        when (entry.id) {
+                            "overview" -> "group_tab_overview"
+                            "notices" -> "group_tab_notices"
+                            "members" -> "group_tab_members"
+                            "roles" -> "group_tab_roles"
+                            else -> "group_tab_bans"
+                        }
+                    },
+                )
 
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
