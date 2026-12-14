@@ -48,12 +48,12 @@ class InventoryLinkResolutionTest {
     }
 
     @Test
-    fun unloadedShapeLinkClassifiesAsBodyPartAndShapeWearable() {
+    fun unloadedZeroFlagWearableLinkDoesNotInferShapeWhileExplicitFlagsAndLoadedTargetsDo() {
         val state = sampleState()
-        val unloadedShapeLink = InventoryItem(
+        val unloadedZeroFlagLink = InventoryItem(
             id = UUID.fromString("30000000-0000-4000-8000-000000000000"),
             parentId = outfitId,
-            name = "My Shape",
+            name = "Unloaded Wearable Link",
             assetType = 24,
             invType = 18,
             description = "",
@@ -61,17 +61,39 @@ class InventoryLinkResolutionTest {
             flags = 0,
         )
 
-        assertEquals(13, state.effectiveAssetType(unloadedShapeLink))
-        assertEquals(WearableType.SHAPE, state.resolveWearableType(unloadedShapeLink))
+        assertEquals(5, state.effectiveAssetType(unloadedZeroFlagLink))
+        assertNull(state.resolveWearableType(unloadedZeroFlagLink))
 
-        val unloadedTattooLink = unloadedShapeLink.copy(
+        val unloadedSkinLink = unloadedZeroFlagLink.copy(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000003"),
+            name = "My Skin",
+            flags = WearableType.SKIN.code,
+        )
+        assertEquals(13, state.effectiveAssetType(unloadedSkinLink))
+        assertEquals(WearableType.SKIN, state.resolveWearableType(unloadedSkinLink))
+
+        val unloadedTattooLink = unloadedZeroFlagLink.copy(
             id = UUID.fromString("30000000-0000-4000-8000-000000000001"),
             flags = WearableType.TATTOO.code,
         )
         assertEquals(5, state.effectiveAssetType(unloadedTattooLink))
         assertEquals(WearableType.TATTOO, state.resolveWearableType(unloadedTattooLink))
 
-        val unloadedMeshLink = unloadedShapeLink.copy(
+        val loadedShapeTarget = InventoryItem(
+            id = unloadedZeroFlagLink.assetId!!,
+            parentId = objectsId,
+            name = "My Shape",
+            assetType = 13,
+            invType = 18,
+            description = "",
+            assetId = UUID.fromString("91000000-0000-4000-8000-000000000000"),
+            flags = 0,
+        )
+        val loadedState = state.copy(items = mapOf(objectsId to listOf(loadedShapeTarget)))
+        assertEquals(13, loadedState.effectiveAssetType(unloadedZeroFlagLink))
+        assertEquals(WearableType.SHAPE, loadedState.resolveWearableType(unloadedZeroFlagLink))
+
+        val unloadedMeshLink = unloadedZeroFlagLink.copy(
             id = UUID.fromString("30000000-0000-4000-8000-000000000002"),
             invType = 22,
             flags = 0,
@@ -253,18 +275,18 @@ class InventoryLinkResolutionTest {
             )
             assertEquals(WearableType.SHIRT, session.resolveWearableType(clothingZeroFlags))
 
-            // Unloaded Shape link (assetType == 24, invType == 18, flags == 0) resolves to SHAPE
-            val unloadedShapeLink = InventoryItem(
+            // Unloaded zero-flag wearable link (assetType == 24, invType == 18, flags == 0) must not guess SHAPE when not worn
+            val unloadedZeroFlagWearableLink = InventoryItem(
                 id = UUID.randomUUID(),
                 parentId = outfitId,
-                name = "Shape Link",
+                name = "Unloaded Wearable Link",
                 assetType = 24,
                 invType = 18,
                 description = "",
                 assetId = UUID.randomUUID(),
                 flags = 0,
             )
-            assertEquals(WearableType.SHAPE, session.resolveWearableType(unloadedShapeLink))
+            assertNull(session.resolveWearableType(unloadedZeroFlagWearableLink))
 
             // 3. Fetch folders and verify shadow_id parsed during folder fetch
             session.fetchInventoryFolder(objectsId)
