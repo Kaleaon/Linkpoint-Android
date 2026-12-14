@@ -767,6 +767,8 @@
         <item quantity="many">تمت إعادة تعيين %1$d فئة إعدادات إلى الافتراضي</item>
         <item quantity="other">تمت إعادة تعيين %1$d فئة إعدادات إلى الافتراضي</item>
     </plurals>
+    <string name="settings_graphics_max_texture_res_title">الحد الأقصى لدقة القوام</string>
+    <string name="settings_graphics_max_texture_res_summary">يحدد الحد الأقصى لحجم قوام العالم والأفاتار المفككة (ضمن حدود معالج الرسوميات) لموازنة الوضوح والذاكرة</string>
     <string name="frame_rate_cap_title">الحد الأقصى لمعدل الإطارات</string>
     <string name="frame_rate_cap_summary">يحد من معدل إطارات العرض بشكل مستقل عن موفر البطارية دون تقليل دقة العرض أو التأثيرات البصرية. تظل حدود الطاقة الأقل ذات أولوية.</string>
     <string name="frame_rate_cap_auto">تلقائي</string>
