@@ -153,6 +153,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.PaymentTarget
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
 import app.linkpoint.viewer.voice.VoiceCallNotifications
@@ -983,6 +984,12 @@ class ViewerHost(
     /** Filament Screen-Space Reflections toggle (active when Dynamic Sky IBL is also on). */
     val ssrEnabled = MutableStateFlow(prefs.ssrEnabled)
 
+    /** Interior bounce-light level 0..2 (Afterlight study; preset-driven). */
+    val bounceLightLevel = MutableStateFlow(prefs.bounceLightLevel)
+
+    /** Adaptive exposure + filmic tonemap (Afterlight study; preset-driven). */
+    val adaptiveExposure = MutableStateFlow(prefs.adaptiveExposure)
+
     /** Firestorm-compatible RLVa toggle — strictly OFF by default. */
     val rlvaEnabled = MutableStateFlow(prefs.rlvaEnabled)
 
@@ -1061,6 +1068,7 @@ class ViewerHost(
     val notifyGroupChat = MutableStateFlow(prefs.notifyGroupChat)
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
+    val notifyChatBubbles = MutableStateFlow(prefs.notifyChatBubbles)
 
     /** Optional auto-send after voice dictation completes in WorldChatBar (default off). */
     val autoSendDictatedChat = MutableStateFlow(prefs.autoSendDictatedChat)
@@ -1090,6 +1098,7 @@ class ViewerHost(
         notifyGroupChat = notifyGroupChat,
         notifyLocalChat = notifyLocalChat,
         notifyWorldAlerts = notifyWorldAlerts,
+        notifyChatBubbles = notifyChatBubbles,
     )
 
     /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
@@ -1395,6 +1404,12 @@ class ViewerHost(
     /** External SLurl destination waiting to prefill LoginScreen's start location when disconnected. */
     val pendingLoginDestination = MutableStateFlow<SlurlDestination?>(null)
 
+    /** Inbound shared image/text or Upload Texture shortcut queued for AssetUploadScreen. */
+    val pendingInboundUpload = MutableStateFlow<PendingInboundUpload?>(null)
+
+    /** Disconnected launcher shortcut action (Teleport Home / Favorite Landmark) queued until login. */
+    val pendingShortcutAction = MutableStateFlow<PendingShortcutAction?>(null)
+
     /** External SLurl destination awaiting explicit resident confirmation before teleporting in-session. */
     val pendingTeleportPrompt = MutableStateFlow<SlurlDestination?>(null)
 
@@ -1667,6 +1682,7 @@ class ViewerHost(
                     )
                     evaluateAoNow()
                     syncForegroundService()
+                    flushPendingInboundActionsOnConnect()
                     chatHydrationJob?.cancel()
                     if (chatLogsEnabled.value && selfId != null) {
                         val accountKey = activeAccountKey()
@@ -1742,6 +1758,7 @@ class ViewerHost(
                     pendingMapRegionQuery.value = null
                     notificationPresentation.reset()
                     backgroundNotifications.cancelAllBackgroundNotifications()
+                    VoiceCallNotifications.dismissIncomingCall(app)
                     subViews.reset()
                     unpackProgress.value = UnpackProgressState.Idle
                     miniMapState.update { it.copy(activeWaypoint = null) }
@@ -2172,6 +2189,18 @@ class ViewerHost(
                     voiceMuted = controls.voiceMuted,
                     presenceStatus = controls.presenceStatus,
                 )
+            }
+        }
+        // Keep Android dynamic launcher shortcuts (most recent saved account + top favorite landmark)
+        // synchronized whenever savedAccounts or favoriteLandmarks change.
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                savedAccounts,
+                session.favoriteLandmarks,
+            ) { accounts, landmarks ->
+                accounts to landmarks
+            }.collect { (accounts, landmarks) ->
+                LauncherShortcutPublisher.publish(app, accounts, landmarks)
             }
         }
     }
@@ -2889,35 +2918,43 @@ class ViewerHost(
         }
     }
 
+    private fun clearSessionTransientState(userInitiated: Boolean) {
+        if (userInitiated) {
+            userInitiatedLogout = true
+            lastDisconnectNotice.value = null
+        }
+        quickRoutineRunner.stop("Session ended")
+        activeBeacon.value = null
+        paymentTarget.value = null
+        profileTarget.value = null
+        abuseReportTarget.value = null
+        groupTarget.value = null
+        groupNoticeTarget.value = null
+        peopleHubTab.value = null
+        pendingTeleportPrompt.value = null
+        pendingMapDestination.value = null
+        pendingChatCommandPrompt.value = null
+        groupInspectorJob?.cancel()
+        groupInspectorState.value = null
+        parcelInspectorJob?.cancel()
+        parcelInspectorState.value = null
+        notificationDrawerOpen.value = false
+        placesDrawerOpen.value = false
+        assetBlacklistStore.clearTemporary()
+        pendingMapRegionQuery.value = null
+        notificationPresentation.reset()
+        backgroundNotifications.cancelAllBackgroundNotifications()
+        VoiceCallNotifications.dismissIncomingCall(app)
+        subViews.reset()
+    }
+
     fun logout() {
         userWantsConnected = false
         retainedSecret = ""
         retainedRemember = false
         autoReconnectController.cancel()
-        userInitiatedLogout = true
-        lastDisconnectNotice.value = null
-        quickRoutineRunner.stop("Session ended")
-        backgroundNotifications.cancelAllBackgroundNotifications()
+        clearSessionTransientState(userInitiated = true)
         scope.launch {
-            activeBeacon.value = null
-            paymentTarget.value = null
-            profileTarget.value = null
-            abuseReportTarget.value = null
-            peopleHubTab.value = null
-            pendingTeleportPrompt.value = null
-            pendingMapDestination.value = null
-            pendingChatCommandPrompt.value = null
-            groupInspectorJob?.cancel()
-            groupInspectorState.value = null
-            parcelInspectorJob?.cancel()
-            parcelInspectorState.value = null
-            notificationDrawerOpen.value = false
-            placesDrawerOpen.value = false
-            assetBlacklistStore.clearTemporary()
-            pendingMapRegionQuery.value = null
-            notificationPresentation.reset()
-            VoiceCallNotifications.dismissIncomingCall(app)
-            subViews.reset()
             session.logout()
             stopSessionForegroundService()
         }
@@ -3138,6 +3175,128 @@ class ViewerHost(
      */
     fun handleExternalSlurl(rawUri: String): Boolean = uriRouter.route(rawUri, sourceLabel = null)
 
+    /** Routes a staged inbound `ACTION_SEND` image to `AssetUploadScreen` (or queues until login). */
+    fun handleInboundSharedImage(
+        filePath: String,
+        displayName: String,
+        sourceAppLabel: String? = null,
+    ) {
+        bugReporter.recordBreadcrumb("share", "Inbound shared image queued: $displayName")
+        pendingInboundUpload.value =
+            PendingInboundUpload.StagedImage(
+                filePath = filePath,
+                displayName = displayName,
+                sourceAppLabel = sourceAppLabel,
+            )
+        if (session.state.value == ConnectionState.CONNECTED) {
+            requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
+        }
+    }
+
+    /** Routes non-SLURL inbound `ACTION_SEND` text into `AssetUploadScreen` in Notecard mode. */
+    fun handleInboundSharedText(
+        text: String,
+        subject: String? = null,
+    ) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        bugReporter.recordBreadcrumb("share", "Inbound shared text queued for Notecard upload")
+        pendingInboundUpload.value =
+            PendingInboundUpload.SharedText(
+                text = clean,
+                subject = subject,
+            )
+        if (session.state.value == ConnectionState.CONNECTED) {
+            requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
+        }
+    }
+
+    /** Handles static and dynamic Android launcher shortcut intents with safe disconnected queuing. */
+    fun handleLauncherShortcut(action: LauncherShortcutAction) {
+        when (action) {
+            LauncherShortcutAction.TeleportHome -> {
+                bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Teleport Home")
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    session.teleportHome()
+                    requestAppNavigation(tab = "WORLD")
+                } else {
+                    prefs.startLocation = "home"
+                    pendingShortcutAction.value = PendingShortcutAction.TeleportHome
+                }
+            }
+
+            LauncherShortcutAction.UploadTexture -> {
+                bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Upload Texture")
+                pendingInboundUpload.value = PendingInboundUpload.OpenTextureMode
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
+                }
+            }
+
+            is LauncherShortcutAction.SwitchAccount -> {
+                bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Switch Account (${action.gridKey})")
+                val matched =
+                    savedAccounts.value.firstOrNull { profile ->
+                        profile.gridKey.equals(action.gridKey, ignoreCase = true) &&
+                            profile.residentName.equals(action.residentName, ignoreCase = true)
+                    }
+                if (matched != null) {
+                    switchToSavedAccount(matched)
+                }
+            }
+
+            is LauncherShortcutAction.TeleportLandmark -> {
+                bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Teleport Landmark (${action.landmarkName})")
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    session.teleportToLandmark(action.assetId, action.landmarkName)
+                    requestAppNavigation(tab = "WORLD")
+                } else {
+                    pendingShortcutAction.value =
+                        PendingShortcutAction.TeleportLandmark(
+                            assetId = action.assetId,
+                            landmarkName = action.landmarkName,
+                        )
+                }
+            }
+        }
+    }
+
+    fun consumePendingInboundUpload(): PendingInboundUpload? {
+        val current = pendingInboundUpload.value
+        if (current != null) {
+            pendingInboundUpload.value = null
+        }
+        return current
+    }
+
+    fun dismissPendingInboundActions() {
+        val currentUpload = pendingInboundUpload.value
+        if (currentUpload is PendingInboundUpload.StagedImage) {
+            val _ = runCatching { java.io.File(currentUpload.filePath).delete() }
+        }
+        pendingInboundUpload.value = null
+        pendingShortcutAction.value = null
+    }
+
+    private fun flushPendingInboundActionsOnConnect() {
+        if (pendingInboundUpload.value != null) {
+            requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
+        }
+        val shortcut = pendingShortcutAction.value ?: return
+        pendingShortcutAction.value = null
+        when (shortcut) {
+            PendingShortcutAction.TeleportHome -> {
+                // Login startLocation was already set to "home" when queued disconnected.
+                requestAppNavigation(tab = "WORLD")
+            }
+
+            is PendingShortcutAction.TeleportLandmark -> {
+                session.teleportToLandmark(shortcut.assetId, shortcut.landmarkName)
+                requestAppNavigation(tab = "WORLD")
+            }
+        }
+    }
+
     /** Routes an inline URI tapped in chat, the mini-feed, or a group notice through [uriRouter]. */
     fun handleViewerUri(rawUri: String, sourceLabel: String? = null): Boolean = uriRouter.route(rawUri, sourceLabel = sourceLabel)
 
@@ -3233,6 +3392,8 @@ class ViewerHost(
         prefs.mediaVolume = n.mediaVolume
         prefs.uiSoundsOn = n.uiSoundsOn
         prefs.uiSoundsVolume = n.uiSoundsVolume
+        prefs.uiInteractionSoundsOn = n.uiInteractionSoundsOn
+        prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
         prefs.earsAtCamera = n.earsAtCamera
         audioSettings.value = n
     }
@@ -3246,10 +3407,14 @@ class ViewerHost(
 
     fun setLayout(key: String) {
         val pack = LayoutPacks.byKey(key)
+        val changed = pack.key != layout.value
         layoutPackController.switchPack(pack.key, palette.value)
         prefs.layoutKey = pack.key
         layout.value = pack.key
         _activeLayoutPack.value = pack
+        if (changed) {
+            uiSounds.playInteraction(UiInteractionSound.LAYOUT_SWITCH, pack.navChrome)
+        }
     }
 
     fun setLayoutPanelVisible(panelId: String, visible: Boolean) {
@@ -3277,6 +3442,14 @@ class ViewerHost(
     fun setGlowOn(on: Boolean) {
         prefs.glowOn = on
         glowOn.value = on
+    }
+    fun setBounceLightLevel(v: Int) {
+        prefs.bounceLightLevel = v
+        bounceLightLevel.value = prefs.bounceLightLevel
+    }
+    fun setAdaptiveExposure(on: Boolean) {
+        prefs.adaptiveExposure = on
+        adaptiveExposure.value = on
     }
 
     fun setShowHoverText(enabled: Boolean) {
@@ -3575,6 +3748,10 @@ class ViewerHost(
     fun setNotifyWorldAlerts(on: Boolean) {
         prefs.notifyWorldAlerts = on
         notifyWorldAlerts.value = on
+    }
+    fun setNotifyChatBubbles(on: Boolean) {
+        prefs.notifyChatBubbles = on
+        notifyChatBubbles.value = on
     }
     fun setAutoSendDictatedChat(on: Boolean) {
         prefs.autoSendDictatedChat = on
@@ -4006,7 +4183,14 @@ class ViewerHost(
         val intent = Intent(app, LocalGridService::class.java)
             .putExtra(LocalGridService.EXTRA_ENABLED, true)
             .putExtra(LocalGridService.EXTRA_SHAREABLE, shareable)
-        ContextCompat.startForegroundService(app, intent)
+        try {
+            ContextCompat.startForegroundService(app, intent)
+        } catch (e: Exception) {
+            prefs.localGridEnabled = false
+            LocalGridRuntime.update(
+                LocalGridStatus.Failed(e.message ?: "Could not start Local Region foreground service"),
+            )
+        }
     }
 
     fun stopLocalGrid() {
@@ -4096,6 +4280,8 @@ class ViewerHost(
         shadowDetail = shadowDetail.value,
         shadowResolutionScale = shadowResolutionScale.value,
         glowOn = glowOn.value,
+        bounceLightLevel = bounceLightLevel.value,
+        adaptiveExposure = adaptiveExposure.value,
         dynamicSkyIbl = dynamicSkyIbl.value,
         gpuSkinningEnabled = gpuSkinningEnabled.value,
         vramBudgetMb = vramBudgetMb.value,
@@ -4114,6 +4300,8 @@ class ViewerHost(
         setShadowDetail(s.shadowDetail)
         setShadowResolutionScale(s.shadowResolutionScale)
         setGlowOn(s.glowOn)
+        setBounceLightLevel(s.bounceLightLevel)
+        setAdaptiveExposure(s.adaptiveExposure)
         setDynamicSkyIbl(s.dynamicSkyIbl)
         setGpuSkinningEnabled(s.gpuSkinningEnabled)
         setVramBudgetMb(s.vramBudgetMb)
@@ -4710,6 +4898,44 @@ class ViewerHost(
 
     fun setAoEnabled(enabled: Boolean) = updateAoProfile { it.copy(enabled = enabled) }
 
+    // ---- Avatar Health Recovery ----------------------------------------------------------------
+
+    /**
+     * Stop all active animations on the self avatar via `AgentAnimation`, pausing client-side AO
+     * first so it does not immediately restart animations during recovery.
+     */
+    fun stopAvatarAnimationsForRecovery(): app.linkpoint.core.AvatarHealthActionResult {
+        if (aoProfile.value.enabled) {
+            setAoEnabled(false)
+        }
+        return session.stopAvatarAnimations()
+    }
+
+    /**
+     * Stop all active animations, pause client-side AO, revoke runtime permissions from animating
+     * and session-granted script objects, and release script-captured controls.
+     */
+    fun stopAnimationsAndRevokeForRecovery(): app.linkpoint.core.AvatarHealthActionResult {
+        if (aoProfile.value.enabled) {
+            setAoEnabled(false)
+        }
+        return session.stopAnimationsAndRevokePermissions()
+    }
+
+    /** Resync worn mesh and scripted attachments with the region. */
+    fun refreshAttachmentsForRecovery(): app.linkpoint.core.AvatarHealthActionResult = session.refreshWornAttachments()
+
+    /** Force a full Bakes on Mesh and classic wearable appearance rebake. */
+    fun forceAppearanceUpdateForRecovery(): app.linkpoint.core.AvatarHealthActionResult = session.forceAvatarAppearanceUpdate()
+
+    /** Run full one-tap avatar recovery: pause AO, stop & revoke, reset skeleton, refresh attachments, and rebake. */
+    fun fullAvatarResetForRecovery(onResetSkeleton: () -> Unit): app.linkpoint.core.AvatarHealthActionResult {
+        if (aoProfile.value.enabled) {
+            setAoEnabled(false)
+        }
+        return session.fullAvatarReset(onResetSkeleton = onResetSkeleton)
+    }
+
     fun selectAoSet(setId: String) = updateAoProfile { profile ->
         if (profile.sets.any { it.id == setId }) profile.copy(activeSetId = setId) else profile
     }
@@ -4871,26 +5097,9 @@ class ViewerHost(
         retainedSecret = ""
         retainedRemember = false
         autoReconnectController.cancel()
+        clearSessionTransientState(userInitiated = true)
         scope.launch {
-            notificationDrawerOpen.value = false
-            placesDrawerOpen.value = false
-            pendingMapRegionQuery.value = null
-            notificationPresentation.reset()
-            subViews.reset()
-            pendingChatCommandPrompt.value = null
-            groupInspectorJob?.cancel()
-            groupInspectorState.value = null
-            parcelInspectorJob?.cancel()
-            parcelInspectorState.value = null
-            backgroundNotifications.cancelAllBackgroundNotifications()
-            peopleHubTab.value = null
             if (session.state.value != ConnectionState.DISCONNECTED) {
-                activeBeacon.value = null
-                paymentTarget.value = null
-                profileTarget.value = null
-                abuseReportTarget.value = null
-                pendingTeleportPrompt.value = null
-                pendingMapDestination.value = null
                 session.logout()
                 stopSessionForegroundService()
                 repeat(40) {
@@ -5246,20 +5455,14 @@ class ViewerHost(
     }
 
     /** Copy a single item from an in-world object's task inventory into the resident's Inventory. */
-    fun copyTaskItemToInventory(obj: SimObject, item: TaskInventoryItem) {
-        if (session.state.value != ConnectionState.CONNECTED) return
-        scope.launch {
-            val destFolderId = session.inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id
-                ?: session.inventory.value.rootId
-                ?: UUID(0, 0)
-            runCatching {
-                session.copyTaskInventoryToFolder(obj.localId, destFolderId, item.itemId)
-                delay(350L)
-                session.fetchInventoryFolder(destFolderId)
-            }.onFailure { err ->
-                if (err is kotlinx.coroutines.CancellationException) throw err
-            }
+    suspend fun copyTaskItemToInventory(obj: SimObject, item: TaskInventoryItem) {
+        check(session.state.value == ConnectionState.CONNECTED) {
+            "Not connected to simulator"
         }
+        val destFolderId = session.defaultFolderForAssetType(item.assetType)
+        session.copyTaskInventoryToFolder(obj.localId, destFolderId, item.itemId)
+        delay(350L)
+        session.fetchInventoryFolder(destFolderId)
     }
 
     /**

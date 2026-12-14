@@ -272,6 +272,22 @@ internal class BoundedMaterialCache<K, MI>(
         }
     }
 
+    fun evictWhere(predicate: (K) -> Boolean): Int {
+        val evicted = ArrayList<Pair<K, MI>>()
+        val it = map.entries.iterator()
+        while (it.hasNext()) {
+            val entry = it.next()
+            if (predicate(entry.key)) {
+                evicted += entry.key to entry.value
+                it.remove()
+            }
+        }
+        for ((k, v) in evicted) {
+            onEvict(k, v)
+        }
+        return evicted.size
+    }
+
     fun evictAll() {
         evictOldestTo(0)
     }

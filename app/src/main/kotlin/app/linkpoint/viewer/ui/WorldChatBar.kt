@@ -813,6 +813,8 @@ fun WorldChatBar(
     onMessageSent: () -> Unit = {},
     onDismissed: () -> Unit = {},
     compactLayout: Boolean = false,
+    feedExpanded: Boolean? = null,
+    onFeedExpandedChange: ((Boolean) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -861,7 +863,12 @@ fun WorldChatBar(
 
     var text by rememberSaveable { mutableStateOf("") }
     var range by rememberSaveable { mutableStateOf(LocalChatRange.SAY) }
-    var showFeed by rememberSaveable { mutableStateOf(false) }
+    var internalShowFeed by rememberSaveable { mutableStateOf(false) }
+    val showFeed = feedExpanded ?: internalShowFeed
+    fun setShowFeed(expanded: Boolean) {
+        internalShowFeed = expanded
+        onFeedExpandedChange?.invoke(expanded)
+    }
     var inputFocused by remember { mutableStateOf(false) }
     var commandError by rememberSaveable { mutableStateOf<String?>(null) }
     var dictationBaseText by rememberSaveable { mutableStateOf("") }
@@ -897,7 +904,7 @@ fun WorldChatBar(
     var activeToasts by remember(host.session) { mutableStateOf<List<NearbyChatToastItem>>(emptyList()) }
 
     fun openMiniFeed() {
-        showFeed = true
+        setShowFeed(true)
         activeToasts = toastQueue.clear()
         host.session.markLocalChatRead()
     }
@@ -1261,7 +1268,7 @@ fun WorldChatBar(
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         if (showFeed) {
-                            showFeed = false
+                            setShowFeed(false)
                         } else {
                             openMiniFeed()
                         }
