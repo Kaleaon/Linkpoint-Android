@@ -2528,6 +2528,25 @@ class ViewerHost(
                 }
             }
         }
+        // Keep the lock-screen / Quick Settings MediaStyle notification synced with ParcelAudioPlayer.
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                parcelAudio.mediaNotificationState,
+                audioSettings,
+            ) { mediaState, audio ->
+                mediaState to audio.masterMuted
+            }.collect { (mediaState, masterMuted) ->
+                withContext(Dispatchers.Main) {
+                    ViewerService.syncMediaNotification(
+                        context = app,
+                        mediaSession = if (mediaState.active) mediaState.mediaSession else null,
+                        metadata = mediaState.metadata,
+                        isPlaying = mediaState.isPlaying,
+                        masterMuted = masterMuted,
+                    )
+                }
+            }
+        }
         // Route incoming WebRTC voice call alerts respecting Do Not Disturb, the Incoming Voice Calls
         // toggle, foreground/background state, and foreground Silence actions.
         scope.launch {
@@ -3506,6 +3525,16 @@ class ViewerHost(
         autoReconnectController.cancel()
         clearSessionTransientState(userInitiated = true)
         scope.launch {
+            withContext(Dispatchers.Main) {
+                parcelAudio.releaseMediaSession()
+                ViewerService.syncMediaNotification(
+                    context = app,
+                    mediaSession = null,
+                    metadata = null,
+                    isPlaying = false,
+                    masterMuted = false,
+                )
+            }
             session.logout()
             stopSessionForegroundService()
         }
