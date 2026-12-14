@@ -378,6 +378,8 @@ class ShapeSaveAndBakeStatusTest {
                     uploadedShapeText = receivedBytes.toString(Charsets.UTF_8)
                     val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                    val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, expectedAsset))
                 }
 
                 val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == 33 }
@@ -742,8 +744,8 @@ class ShapeSaveAndBakeStatusTest {
             val uploadResponder = scope.launch {
                 var nextXferId = 7001L
                 while (true) {
-                    val req = sim.awaitState(what = "AssetUploadRequest #$handledUploads") { f ->
-                        f.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(handledUploads)
+                    val req = sim.awaitState(what = "AssetUploadRequest #$handledUploads") { s ->
+                        s.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(handledUploads)
                     }
                     handledUploads++
                     val r = WireReader(req.second)
@@ -768,8 +770,8 @@ class ShapeSaveAndBakeStatusTest {
                         )
                         var nextPkt = 0
                         while (true) {
-                            val pkt = sim.awaitState(what = "SendXferPacket $nextPkt for xfer $xferId") { f ->
-                                f.packets.asSequence()
+                            val pkt = sim.awaitState(what = "SendXferPacket $xferId#$nextPkt") { s ->
+                                s.packets.asSequence()
                                     .filter { it.first == Msg.SendXferPacket }
                                     .map { Messages.parse(Msg.SendXferPacket, it.second) as app.linkpoint.core.net.Incoming.SendXferPacket }
                                     .firstOrNull { it.xferId == xferId && it.packetNum == nextPkt }
@@ -781,6 +783,11 @@ class ShapeSaveAndBakeStatusTest {
                     }
                     val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                    val updateIndex = handledUploads - 1
+                    val updatePkt = sim.awaitState(what = "UpdateInventoryItem #$updateIndex") { f ->
+                        f.packets.filter { it.first == Msg.UpdateInventoryItem }.getOrNull(updateIndex)
+                    }
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updatePkt.second, expectedAsset))
                 }
             }
             try {
@@ -790,8 +797,8 @@ class ShapeSaveAndBakeStatusTest {
                 session.fetchInventoryFolder(bodyPartsId)
                 assertTrue(session.wearItem(session.inventory.value.findItem(shapeItemId)!!))
                 assertTrue(session.wearItem(session.inventory.value.findItem(skinItemId)!!))
-                val _ = session.wornWearables.awaitStateValue(what = "worn skin $skinItemId") {
-                    it[WearableType.SKIN]?.firstOrNull { worn -> worn.itemId == skinItemId }
+                val _ = session.wornWearables.awaitStateValue(what = "worn skin") {
+                    it[WearableType.SKIN]?.firstOrNull { w -> w.itemId == skinItemId }
                 }
 
                 val params = VisualParams.defaultParams()

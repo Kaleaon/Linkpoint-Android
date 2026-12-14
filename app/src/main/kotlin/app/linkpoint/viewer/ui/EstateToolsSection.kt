@@ -23,9 +23,9 @@ import app.linkpoint.core.model.ParcelPurchaseValidationResult
 import app.linkpoint.core.model.ParcelPurchaseValidator
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -320,21 +320,9 @@ fun EstateToolsSection(
             else -> "Restart Region?" to "Schedule a simulator restart in 120 seconds for all residents in this region?"
         }
         val confirmEnabled = isConnected && (act != "BUY_PASS" || passValidation is ParcelPurchaseValidationResult.Valid)
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = title,
             onDismissRequest = { confirmAction = null },
-            title = { Text(title) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(body)
-                    if (act == "BUY_PASS" && passValidation != null && passValidation !is ParcelPurchaseValidationResult.Valid) {
-                        Text(
-                            text = BuyLandModalDefaults.validationSummary(passValidation),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            },
             confirmButton = {
                 ThemedButton(
                     enabled = confirmEnabled,
@@ -401,6 +389,15 @@ fun EstateToolsSection(
             dismissButton = {
                 ThemedButton(onClick = { confirmAction = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
-        )
+        ) {
+            Text(body)
+            if (act == "BUY_PASS" && passValidation != null && passValidation !is ParcelPurchaseValidationResult.Valid) {
+                Text(
+                    text = BuyLandModalDefaults.validationSummary(passValidation),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
     }
 }

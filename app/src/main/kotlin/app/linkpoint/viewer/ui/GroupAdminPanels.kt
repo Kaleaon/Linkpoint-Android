@@ -61,13 +61,12 @@ import app.linkpoint.core.model.GroupRoleUpdateType
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
-import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -474,7 +473,6 @@ internal fun RoleEditorDialog(
     effectivePowers: Long,
     onDismiss: () -> Unit,
 ) {
-    val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val isCreate = existingRole == null
     val canEditProperties = isCreate || GroupPowers.hasPower(effectivePowers, GroupPowers.ROLE_PROPERTIES)
@@ -487,86 +485,12 @@ internal fun RoleEditorDialog(
     var nameError by remember { mutableStateOf<String?>(null) }
     val nameRequiredText = stringResource(R.string.group_role_name_required)
 
-    ThemedAlertDialog(
+    ThemedDialog(
+        title = stringResource(
+            if (isCreate) R.string.group_role_editor_create_title else R.string.group_role_editor_edit_title,
+        ),
         onDismissRequest = onDismiss,
-        shape = look.panelShape,
-        title = {
-            Text(
-                stringResource(
-                    if (isCreate) R.string.group_role_editor_create_title else R.string.group_role_editor_edit_title,
-                ),
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                ThemedTextField(
-                    value = name,
-                    onValueChange = {
-                        name = it
-                        nameError = null
-                    },
-                    enabled = canEditProperties,
-                    label = { Text(stringResource(R.string.group_role_name_label)) },
-                    errorMessage = nameError,
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("group_role_name_input"),
-                )
-                ThemedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    enabled = canEditProperties,
-                    label = { Text(stringResource(R.string.group_role_title_label)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("group_role_title_input"),
-                )
-                ThemedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    enabled = canEditProperties,
-                    label = { Text(stringResource(R.string.group_role_description_label)) },
-                    minLines = 2,
-                    maxLines = 4,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput),
-                )
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-                Text(
-                    text = stringResource(R.string.group_role_abilities_heading),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                if (isOwnersRole) {
-                    Text(
-                        text = stringResource(R.string.group_role_owners_locked_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
-                EDITABLE_GROUP_ABILITIES.forEach { ability ->
-                    val checked = GroupPowers.hasPower(powers, ability.bit)
-                    GroupAdminSwitchRow(
-                        label = stringResource(ability.labelRes),
-                        checked = checked,
-                        enabled = canEditAbilities,
-                        onCheckedChange = { enabled ->
-                            powers = if (enabled) powers or ability.bit else powers and ability.bit.inv()
-                        },
-                    )
-                }
-            }
-        },
+        scrollableBody = false,
         confirmButton = {
             ThemedButton(
                 onClick = {
@@ -619,7 +543,76 @@ internal fun RoleEditorDialog(
                 Text(stringResource(R.string.action_cancel))
             }
         },
-    )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ThemedTextField(
+                value = name,
+                onValueChange = {
+                    name = it
+                    nameError = null
+                },
+                enabled = canEditProperties,
+                label = { Text(stringResource(R.string.group_role_name_label)) },
+                errorMessage = nameError,
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("group_role_name_input"),
+            )
+            ThemedTextField(
+                value = title,
+                onValueChange = { title = it },
+                enabled = canEditProperties,
+                label = { Text(stringResource(R.string.group_role_title_label)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("group_role_title_input"),
+            )
+            ThemedTextField(
+                value = description,
+                onValueChange = { description = it },
+                enabled = canEditProperties,
+                label = { Text(stringResource(R.string.group_role_description_label)) },
+                minLines = 2,
+                maxLines = 4,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput),
+            )
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+            Text(
+                text = stringResource(R.string.group_role_abilities_heading),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (isOwnersRole) {
+                Text(
+                    text = stringResource(R.string.group_role_owners_locked_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            EDITABLE_GROUP_ABILITIES.forEach { ability ->
+                val checked = GroupPowers.hasPower(powers, ability.bit)
+                GroupAdminSwitchRow(
+                    label = stringResource(ability.labelRes),
+                    checked = checked,
+                    enabled = canEditAbilities,
+                    onCheckedChange = { enabled ->
+                        powers = if (enabled) powers or ability.bit else powers and ability.bit.inv()
+                    },
+                )
+            }
+        }
+    }
 }
 
 /** Explicit confirmation dialog before deleting a non-default group role. */
@@ -630,13 +623,10 @@ internal fun DeleteRoleConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    ThemedAlertDialog(
+    ThemedDialog(
+        title = stringResource(R.string.group_role_delete_confirm_title, role.name.ifBlank { "—" }),
         onDismissRequest = onDismiss,
-        shape = look.panelShape,
-        title = { Text(stringResource(R.string.group_role_delete_confirm_title, role.name.ifBlank { "—" })) },
-        text = { Text(stringResource(R.string.group_role_delete_confirm_body, role.name.ifBlank { "—" }, groupName)) },
         confirmButton = {
             ThemedButton(
                 onClick = onConfirm,
@@ -657,7 +647,9 @@ internal fun DeleteRoleConfirmDialog(
                 Text(stringResource(R.string.action_cancel))
             }
         },
-    )
+    ) {
+        Text(stringResource(R.string.group_role_delete_confirm_body, role.name.ifBlank { "—" }, groupName))
+    }
 }
 
 /** Explicit confirmation dialog before banning a resident from a group. */
@@ -668,13 +660,10 @@ internal fun BanConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    ThemedAlertDialog(
+    ThemedDialog(
+        title = stringResource(R.string.group_ban_confirm_title, targetName),
         onDismissRequest = onDismiss,
-        shape = look.panelShape,
-        title = { Text(stringResource(R.string.group_ban_confirm_title, targetName)) },
-        text = { Text(stringResource(R.string.group_ban_confirm_body, targetName, groupName)) },
         confirmButton = {
             ThemedButton(
                 onClick = onConfirm,
@@ -695,7 +684,9 @@ internal fun BanConfirmDialog(
                 Text(stringResource(R.string.action_cancel))
             }
         },
-    )
+    ) {
+        Text(stringResource(R.string.group_ban_confirm_body, targetName, groupName))
+    }
 }
 
 /** Dialog to select a resident by UUID or known name to ban from the group. */
@@ -707,7 +698,6 @@ internal fun BanResidentDialog(
     onSelectResident: (UUID, String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val look = LocalLinkpointLook.current
     var query by remember { mutableStateOf("") }
     var inputError by remember { mutableStateOf<String?>(null) }
     val invalidMsg = stringResource(R.string.group_ban_add_invalid)
@@ -728,52 +718,10 @@ internal fun BanResidentDialog(
             .toList()
     }
 
-    ThemedAlertDialog(
+    ThemedDialog(
+        title = stringResource(R.string.group_ban_add_title),
         onDismissRequest = onDismiss,
-        shape = look.panelShape,
-        title = { Text(stringResource(R.string.group_ban_add_title)) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                ThemedTextField(
-                    value = query,
-                    onValueChange = {
-                        query = it
-                        inputError = null
-                    },
-                    label = { Text(stringResource(R.string.group_ban_add_input_label)) },
-                    placeholder = { Text(stringResource(R.string.group_ban_add_input_hint)) },
-                    errorMessage = inputError,
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("group_ban_resident_input"),
-                )
-                if (candidates.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.group_ban_known_residents_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    candidates.forEach { (id, name) ->
-                        ThemedButton(
-                            onClick = { onSelectResident(id, name) },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
-        },
+        scrollableBody = false,
         confirmButton = {
             ThemedButton(
                 onClick = {
@@ -805,7 +753,48 @@ internal fun BanResidentDialog(
                 Text(stringResource(R.string.action_cancel))
             }
         },
-    )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ThemedTextField(
+                value = query,
+                onValueChange = {
+                    query = it
+                    inputError = null
+                },
+                label = { Text(stringResource(R.string.group_ban_add_input_label)) },
+                placeholder = { Text(stringResource(R.string.group_ban_add_input_hint)) },
+                errorMessage = inputError,
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("group_ban_resident_input"),
+            )
+            if (candidates.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.group_ban_known_residents_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                candidates.forEach { (id, name) ->
+                    ThemedButton(
+                        onClick = { onSelectResident(id, name) },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** Dialog for assigning or removing roles on a group member. */
@@ -821,7 +810,6 @@ internal fun AssignMemberRolesDialog(
     onSave: (addRoleIds: Set<UUID>, removeRoleIds: Set<UUID>) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val canAssign = GroupPowers.hasPower(effectivePowers, GroupPowers.ROLE_ASSIGN_MEMBER)
     val canRemove = GroupPowers.hasPower(effectivePowers, GroupPowers.ROLE_REMOVE_MEMBER)
@@ -831,54 +819,10 @@ internal fun AssignMemberRolesDialog(
         mutableStateOf(initialAssignedRoleIds + Messages.NULL_UUID)
     }
 
-    ThemedAlertDialog(
+    ThemedDialog(
+        title = stringResource(R.string.group_assign_roles_title, memberName),
         onDismissRequest = onDismiss,
-        shape = look.panelShape,
-        title = { Text(stringResource(R.string.group_assign_roles_title, memberName)) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.group_assign_roles_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
-                if (roles.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.group_assign_roles_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                } else {
-                    roles.forEach { role ->
-                        val isEveryone = role.roleId == Messages.NULL_UUID
-                        val isOwners = ownerRoleId != Messages.NULL_UUID && role.roleId == ownerRoleId
-                        val checked = isEveryone || role.roleId in selectedRoles
-                        val canToggleOn = !checked && canAssign && !isEveryone
-                        val canToggleOff = checked && canRemove && !isEveryone && !(isOwners && protectOwnerRole)
-                        val enabled = canToggleOn || canToggleOff
-                        val hint = when {
-                            isEveryone -> stringResource(R.string.group_assign_roles_locked_everyone)
-                            isOwners && protectOwnerRole -> stringResource(R.string.group_assign_roles_locked_owner)
-                            else -> role.title.ifBlank { null }
-                        }
-                        GroupAdminSwitchRow(
-                            label = role.name.ifBlank { "—" },
-                            description = hint,
-                            checked = checked,
-                            enabled = enabled,
-                            onCheckedChange = { next ->
-                                selectedRoles = if (next) selectedRoles + role.roleId else selectedRoles - role.roleId
-                            },
-                        )
-                    }
-                }
-            }
-        },
+        scrollableBody = false,
         confirmButton = {
             ThemedButton(
                 onClick = {
@@ -903,7 +847,50 @@ internal fun AssignMemberRolesDialog(
                 Text(stringResource(R.string.action_cancel))
             }
         },
-    )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.group_assign_roles_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            if (roles.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.group_assign_roles_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            } else {
+                roles.forEach { role ->
+                    val isEveryone = role.roleId == Messages.NULL_UUID
+                    val isOwners = ownerRoleId != Messages.NULL_UUID && role.roleId == ownerRoleId
+                    val checked = isEveryone || role.roleId in selectedRoles
+                    val canToggleOn = !checked && canAssign && !isEveryone
+                    val canToggleOff = checked && canRemove && !isEveryone && !(isOwners && protectOwnerRole)
+                    val enabled = canToggleOn || canToggleOff
+                    val hint = when {
+                        isEveryone -> stringResource(R.string.group_assign_roles_locked_everyone)
+                        isOwners && protectOwnerRole -> stringResource(R.string.group_assign_roles_locked_owner)
+                        else -> role.title.ifBlank { null }
+                    }
+                    GroupAdminSwitchRow(
+                        label = role.name.ifBlank { "—" },
+                        description = hint,
+                        checked = checked,
+                        enabled = enabled,
+                        onCheckedChange = { next ->
+                            selectedRoles = if (next) selectedRoles + role.roleId else selectedRoles - role.roleId
+                        },
+                    )
+                }
+            }
+        }
+    }
 }
 
 /** Dialog for updating group charter, insignia UUID, membership fee, and enrollment flags. */
@@ -914,7 +901,6 @@ internal fun EditGroupInfoDialog(
     profile: GroupProfile?,
     onDismiss: () -> Unit,
 ) {
-    val look = LocalLinkpointLook.current
     var charter by remember(group.id, profile?.charter) { mutableStateOf(profile?.charter.orEmpty()) }
     var insigniaText by remember(group.id, profile?.insigniaId) {
         mutableStateOf(
@@ -938,76 +924,10 @@ internal fun EditGroupInfoDialog(
     val invalidInsigniaMsg = stringResource(R.string.group_create_invalid_insignia)
     val invalidFeeMsg = stringResource(R.string.group_create_invalid_fee)
 
-    ThemedAlertDialog(
+    ThemedDialog(
+        title = stringResource(R.string.group_edit_info_title, group.name.ifBlank { "—" }),
         onDismissRequest = onDismiss,
-        shape = look.panelShape,
-        title = { Text(stringResource(R.string.group_edit_info_title, group.name.ifBlank { "—" })) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                ThemedTextField(
-                    value = charter,
-                    onValueChange = { charter = it },
-                    label = { Text(stringResource(R.string.group_create_charter_label)) },
-                    minLines = 3,
-                    maxLines = 6,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("group_edit_charter_input"),
-                )
-                ThemedTextField(
-                    value = insigniaText,
-                    onValueChange = {
-                        insigniaText = it
-                        insigniaError = null
-                    },
-                    label = { Text(stringResource(R.string.group_create_insignia_label)) },
-                    errorMessage = insigniaError,
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput),
-                )
-                ThemedTextField(
-                    value = feeText,
-                    onValueChange = {
-                        feeText = it
-                        feeError = null
-                    },
-                    label = { Text(stringResource(R.string.group_create_fee_label)) },
-                    errorMessage = feeError,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("group_edit_fee_input"),
-                )
-                GroupAdminSwitchRow(
-                    label = stringResource(R.string.group_create_open_enrollment),
-                    description = stringResource(R.string.group_create_open_enrollment_desc),
-                    checked = openEnrollment,
-                    onCheckedChange = { openEnrollment = it },
-                )
-                GroupAdminSwitchRow(
-                    label = stringResource(R.string.group_create_show_in_search),
-                    description = stringResource(R.string.group_create_show_in_search_desc),
-                    checked = showInList,
-                    onCheckedChange = { showInList = it },
-                )
-                GroupAdminSwitchRow(
-                    label = stringResource(R.string.group_create_mature),
-                    description = stringResource(R.string.group_create_mature_desc),
-                    checked = maturePublish,
-                    onCheckedChange = { maturePublish = it },
-                )
-            }
-        },
+        scrollableBody = false,
         confirmButton = {
             ThemedButton(
                 onClick = {
@@ -1058,7 +978,72 @@ internal fun EditGroupInfoDialog(
                 Text(stringResource(R.string.action_cancel))
             }
         },
-    )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ThemedTextField(
+                value = charter,
+                onValueChange = { charter = it },
+                label = { Text(stringResource(R.string.group_create_charter_label)) },
+                minLines = 3,
+                maxLines = 6,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("group_edit_charter_input"),
+            )
+            ThemedTextField(
+                value = insigniaText,
+                onValueChange = {
+                    insigniaText = it
+                    insigniaError = null
+                },
+                label = { Text(stringResource(R.string.group_create_insignia_label)) },
+                errorMessage = insigniaError,
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput),
+            )
+            ThemedTextField(
+                value = feeText,
+                onValueChange = {
+                    feeText = it
+                    feeError = null
+                },
+                label = { Text(stringResource(R.string.group_create_fee_label)) },
+                errorMessage = feeError,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("group_edit_fee_input"),
+            )
+            GroupAdminSwitchRow(
+                label = stringResource(R.string.group_create_open_enrollment),
+                description = stringResource(R.string.group_create_open_enrollment_desc),
+                checked = openEnrollment,
+                onCheckedChange = { openEnrollment = it },
+            )
+            GroupAdminSwitchRow(
+                label = stringResource(R.string.group_create_show_in_search),
+                description = stringResource(R.string.group_create_show_in_search_desc),
+                checked = showInList,
+                onCheckedChange = { showInList = it },
+            )
+            GroupAdminSwitchRow(
+                label = stringResource(R.string.group_create_mature),
+                description = stringResource(R.string.group_create_mature_desc),
+                checked = maturePublish,
+                onCheckedChange = { maturePublish = it },
+            )
+        }
+    }
 }
 
 /**
@@ -1070,7 +1055,6 @@ internal fun CreateGroupDialog(
     host: ViewerHost,
     onDismiss: () -> Unit,
 ) {
-    val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
 
@@ -1094,115 +1078,10 @@ internal fun CreateGroupDialog(
     val invalidFeeMsg = stringResource(R.string.group_create_invalid_fee)
     val genericFailMsg = stringResource(R.string.group_create_failed)
 
-    ThemedAlertDialog(
+    ThemedDialog(
+        title = stringResource(R.string.group_create_title),
         onDismissRequest = { if (!submitting) onDismiss() },
-        shape = look.panelShape,
-        title = { Text(stringResource(R.string.group_create_title)) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.secondaryContainer.copy(alpha = 0.6f),
-                    border = BorderStroke(1.dp, cs.outlineVariant),
-                ) {
-                    Text(
-                        text = stringResource(R.string.group_create_fee_notice),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSecondaryContainer,
-                        modifier = Modifier.padding(10.dp),
-                    )
-                }
-                ThemedTextField(
-                    value = name,
-                    onValueChange = {
-                        name = it
-                        nameError = null
-                        submitError = null
-                    },
-                    enabled = !submitting,
-                    label = { Text(stringResource(R.string.group_create_name_label)) },
-                    errorMessage = nameError,
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("group_create_name_input"),
-                )
-                ThemedTextField(
-                    value = charter,
-                    onValueChange = { charter = it },
-                    enabled = !submitting,
-                    label = { Text(stringResource(R.string.group_create_charter_label)) },
-                    minLines = 2,
-                    maxLines = 4,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput),
-                )
-                ThemedTextField(
-                    value = insigniaText,
-                    onValueChange = {
-                        insigniaText = it
-                        insigniaError = null
-                    },
-                    enabled = !submitting,
-                    label = { Text(stringResource(R.string.group_create_insignia_label)) },
-                    errorMessage = insigniaError,
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput),
-                )
-                ThemedTextField(
-                    value = feeText,
-                    onValueChange = {
-                        feeText = it
-                        feeError = null
-                    },
-                    enabled = !submitting,
-                    label = { Text(stringResource(R.string.group_create_fee_label)) },
-                    errorMessage = feeError,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput),
-                )
-                GroupAdminSwitchRow(
-                    label = stringResource(R.string.group_create_open_enrollment),
-                    description = stringResource(R.string.group_create_open_enrollment_desc),
-                    checked = openEnrollment,
-                    enabled = !submitting,
-                    onCheckedChange = { openEnrollment = it },
-                )
-                GroupAdminSwitchRow(
-                    label = stringResource(R.string.group_create_show_in_search),
-                    description = stringResource(R.string.group_create_show_in_search_desc),
-                    checked = showInList,
-                    enabled = !submitting,
-                    onCheckedChange = { showInList = it },
-                )
-                GroupAdminSwitchRow(
-                    label = stringResource(R.string.group_create_mature),
-                    description = stringResource(R.string.group_create_mature_desc),
-                    checked = maturePublish,
-                    enabled = !submitting,
-                    onCheckedChange = { maturePublish = it },
-                )
-                if (submitError != null) {
-                    Text(
-                        text = submitError.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
-                    )
-                }
-            }
-        },
+        scrollableBody = false,
         confirmButton = {
             ThemedButton(
                 enabled = !submitting,
@@ -1240,14 +1119,116 @@ internal fun CreateGroupDialog(
                 Text(stringResource(R.string.action_cancel))
             }
         },
-    )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = cs.secondaryContainer.copy(alpha = 0.6f),
+                border = BorderStroke(1.dp, cs.outlineVariant),
+            ) {
+                Text(
+                    text = stringResource(R.string.group_create_fee_notice),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSecondaryContainer,
+                    modifier = Modifier.padding(10.dp),
+                )
+            }
+            ThemedTextField(
+                value = name,
+                onValueChange = {
+                    name = it
+                    nameError = null
+                    submitError = null
+                },
+                enabled = !submitting,
+                label = { Text(stringResource(R.string.group_create_name_label)) },
+                errorMessage = nameError,
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("group_create_name_input"),
+            )
+            ThemedTextField(
+                value = charter,
+                onValueChange = { charter = it },
+                enabled = !submitting,
+                label = { Text(stringResource(R.string.group_create_charter_label)) },
+                minLines = 2,
+                maxLines = 4,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput),
+            )
+            ThemedTextField(
+                value = insigniaText,
+                onValueChange = {
+                    insigniaText = it
+                    insigniaError = null
+                },
+                enabled = !submitting,
+                label = { Text(stringResource(R.string.group_create_insignia_label)) },
+                errorMessage = insigniaError,
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput),
+            )
+            ThemedTextField(
+                value = feeText,
+                onValueChange = {
+                    feeText = it
+                    feeError = null
+                },
+                enabled = !submitting,
+                label = { Text(stringResource(R.string.group_create_fee_label)) },
+                errorMessage = feeError,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput),
+            )
+            GroupAdminSwitchRow(
+                label = stringResource(R.string.group_create_open_enrollment),
+                description = stringResource(R.string.group_create_open_enrollment_desc),
+                checked = openEnrollment,
+                enabled = !submitting,
+                onCheckedChange = { openEnrollment = it },
+            )
+            GroupAdminSwitchRow(
+                label = stringResource(R.string.group_create_show_in_search),
+                description = stringResource(R.string.group_create_show_in_search_desc),
+                checked = showInList,
+                enabled = !submitting,
+                onCheckedChange = { showInList = it },
+            )
+            GroupAdminSwitchRow(
+                label = stringResource(R.string.group_create_mature),
+                description = stringResource(R.string.group_create_mature_desc),
+                checked = maturePublish,
+                enabled = !submitting,
+                onCheckedChange = { maturePublish = it },
+            )
+            if (submitError != null) {
+                Text(
+                    text = submitError.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.error,
+                )
+            }
+        }
+    }
 
     if (showFeeConfirm) {
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.group_create_confirm_title, name.trim()),
             onDismissRequest = { showFeeConfirm = false },
-            shape = look.panelShape,
-            title = { Text(stringResource(R.string.group_create_confirm_title, name.trim())) },
-            text = { Text(stringResource(R.string.group_create_confirm_body, name.trim())) },
             confirmButton = {
                 ThemedButton(
                     onClick = {
@@ -1300,7 +1281,9 @@ internal fun CreateGroupDialog(
                     Text(stringResource(R.string.action_cancel))
                 }
             },
-        )
+        ) {
+            Text(stringResource(R.string.group_create_confirm_body, name.trim()))
+        }
     }
 }
 

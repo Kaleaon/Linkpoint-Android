@@ -288,8 +288,10 @@
     <string name="social_voice_incoming_call_title">来电了</string>
     <string name="social_voice_incoming_group_call_title">即将到来的群体语音呼叫</string>
     <string name="social_voice_incoming_call_from">从 %1$s</string>
+    <string name="social_voice_incoming_ringing_status">正在通过设备铃声响铃</string>
     <string name="social_voice_call_accept">接受</string>
     <string name="social_voice_call_decline">递减</string>
+    <string name="social_voice_call_silence">静音</string>
     <string name="social_info_detach">调试</string>
     <string name="social_info_add_layer">添加图层</string>
     <string name="social_info_copy_to_folder">复制到文件夹…</string>
@@ -379,13 +381,13 @@
     <string name="social_alt_switch_biometric_cancelled">已取消生物识别解锁。账号切换已中止。</string>
     <string name="social_alt_switch_biometric_failed">生物识别解锁失败：%1$s</string>
     <string name="chat_conference_invite_title">会议邀请</string>
-    <string name="chat_conference_invite_from">由 %1$s 邀请</string>
+    <string name="chat_conference_invite_from">来自 %1$s 的邀请</string>
     <string name="chat_conference_join">加入</string>
     <string name="chat_conference_decline">拒绝</string>
     <string name="chat_conference_leave">离开</string>
     <string name="chat_conference_roster">参与者</string>
     <string name="chat_conference_roster_title">会议参与者</string>
-    <string name="chat_conference_roster_empty">尚无参与者列表。</string>
+    <string name="chat_conference_roster_empty">尚未列出参与者。</string>
     <string name="chat_conference_empty_transcript">此会议中尚无消息。</string>
     <string name="chat_conference_tap_to_open">点击打开会议</string>
     <string name="social_conference_select">会议</string>

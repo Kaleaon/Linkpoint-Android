@@ -405,6 +405,10 @@
     <string name="settings_parcel_admin_landing_apply">应用着陆设置</string>
     <string name="settings_parcel_admin_landing_confirmed">已更新地块着陆点和传送路由（模拟器已确认）。</string>
     <string name="settings_parcel_admin_landing_position_unavailable">化身位置尚不可用。</string>
+    <string name="settings_notification_channel_shortcut">Android 通知渠道设置（%1$s）</string>
+    <string name="settings_notify_incoming_voice_calls_title">语音来电提醒</string>
+    <string name="settings_notify_incoming_voice_calls_summary_on">已开启 — 未开启勿扰模式时，应用内循环播放铃声，后台通过 CallStyle 提醒</string>
+    <string name="settings_notify_incoming_voice_calls_summary_off">已关闭 — 语音来电保持静音，仅在应用内显示</string>
     <string name="settings_notify_chat_bubbles_title">悬浮聊天气泡</string>
     <string name="settings_notify_chat_bubbles_summary_on">已开启 — 在 Android 11+ 上以悬浮气泡弹出私聊和群聊会话</string>
     <string name="settings_notify_chat_bubbles_summary_off">已关闭 — 私聊和群聊通知保留在通知栏中</string>
@@ -489,14 +493,14 @@
     <string name="sound_ui_preview_shutter">快门</string>
     <string name="settings_outfits_appearance_layers_header">图层</string>
     <plurals name="settings_outfits_appearance_layers_active_count">
-        <item quantity="other">%1$d 个已启用</item>
+        <item quantity="other">已启用 %1$d 项</item>
     </plurals>
     <string name="settings_notifications_panel_subtitle_blocked">已在 Android 设置中屏蔽</string>
     <string name="settings_notifications_blocked_title">Android 通知已关闭</string>
-    <string name="settings_notifications_blocked_body">在为 Linkpoint 开启通知之前，后台私信、世界提醒和语音来电将无法显示。</string>
+    <string name="settings_notifications_blocked_body">在为 Linkpoint 启用通知之前，无法显示后台私信、世界警报和来电语音通话。</string>
     <string name="settings_notifications_allow_button">允许通知</string>
     <string name="settings_notifications_open_settings_button">打开 Android 设置</string>
-    <string name="settings_auto_send_dictated_chat_title">自动发送语音听写消息</string>
-    <string name="settings_auto_send_dictated_chat_summary_on">已开启 — 3D 聊天栏中的语音听写在识别完成后立即发送</string>
-    <string name="settings_auto_send_dictated_chat_summary_off">已关闭 — 听写文本将保留在聊天栏中，供发送前检查</string>
+    <string name="settings_auto_send_dictated_chat_title">自动发送听写消息</string>
+    <string name="settings_auto_send_dictated_chat_summary_on">开启 — 3D 聊天栏中的语音听写在识别完成后立即发送</string>
+    <string name="settings_auto_send_dictated_chat_summary_off">关闭 — 听写文本保留在聊天栏中，便于发送前检查</string>
 </resources>

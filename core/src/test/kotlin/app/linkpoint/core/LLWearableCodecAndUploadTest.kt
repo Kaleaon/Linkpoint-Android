@@ -562,6 +562,8 @@ class LLWearableCodecAndUploadTest {
                 derivedAssetId = expectedAsset
                 val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                 sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, expectedAsset))
             }
 
             val newAsset = session.saveWearableInPlace(WearableType.SHAPE, edited, editedVisualParams)
@@ -778,6 +780,8 @@ class LLWearableCodecAndUploadTest {
             val expectedAsset = UdpAssetUploader.deriveAssetId(txId, secureId)
             val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
             sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+            val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+            sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, expectedAsset))
         }
         try {
             session.connect(login)
@@ -1152,7 +1156,7 @@ class LLWearableCodecAndUploadTest {
             val login = buildLogin(sim)
             val secureId = UUID.fromString(login.secureSessionId)
             session.connect(login)
-            val _ = session.capabilities.awaitState(what = "ViewerAsset cap") { it["ViewerAsset"] != null }
+            val _ = session.capabilities.awaitStateValue(what = "ViewerAsset cap") { it["ViewerAsset"] }
             session.fetchInventoryFolder(clothingFolderId)
             session.fetchInventoryFolder(cofId)
             sendAgentWearablesUpdate(
@@ -1163,7 +1167,7 @@ class LLWearableCodecAndUploadTest {
                     WornWearable(WearableType.TATTOO, tattoo3ItemId, tattoo3AssetId, "Neck Script"),
                 ),
             )
-            val _ = session.wornWearables.awaitState(what = "3 worn tattoos") { it[WearableType.TATTOO]?.size == 3 }
+            val _ = session.wornWearables.awaitState(what = "3 tattoo layers") { it[WearableType.TATTOO]?.size == 3 }
 
             // Default (itemId = null) resolves topmost layer (layer 3); explicit itemId targets exact layer.
             assertEquals("Neck Script", session.fetchWornWearable(WearableType.TATTOO)?.name)
@@ -1183,9 +1187,7 @@ class LLWearableCodecAndUploadTest {
             // Saving layer 1 in place updates only layer 1 and keeps layers 2 and 3 in bake order.
             var derivedAssetId: UUID? = null
             val responder = scope.launch {
-                val body = sim.awaitState(what = "AssetUploadRequest") { s ->
-                    s.packets.firstOrNull { it.first == Msg.AssetUploadRequest }?.second
-                }
+                val body = sim.awaitPacket(Msg.AssetUploadRequest)
                 val r = WireReader(body)
                 val txId = r.uuid()
                 val assetType = r.u8()
@@ -1193,6 +1195,8 @@ class LLWearableCodecAndUploadTest {
                 derivedAssetId = expectedAsset
                 val reply = WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray()
                 sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, expectedAsset))
             }
             val newTattoo1Asset = session.saveWearableInPlace(
                 wearableType = WearableType.TATTOO,
@@ -1222,7 +1226,7 @@ class LLWearableCodecAndUploadTest {
             assertEquals(copiedTattoo2AssetId, layersAfterCopy[1].assetId)
             assertEquals(tattoo3AssetId, layersAfterCopy[2].assetId)
 
-            val _ = session.inventory.awaitState(what = "COF links after copy") { inv ->
+            val _ = session.inventory.awaitState(what = "COF links updated") { inv ->
                 val cofTargets = inv.items[cofId].orEmpty().map { it.assetId }.toSet()
                 tattoo1ItemId in cofTargets && copiedTattoo2ItemId in cofTargets && tattoo3ItemId in cofTargets &&
                     tattoo2ItemId !in cofTargets
@@ -1292,7 +1296,7 @@ class LLWearableCodecAndUploadTest {
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim))
-            val _ = session.capabilities.awaitState(what = "FetchInventory2 cap") { it["FetchInventory2"] != null }
+            val _ = session.capabilities.awaitStateValue(what = "FetchInventory2 cap") { it["FetchInventory2"] }
             // Intentionally DO NOT fetch clothingFolderId so inventory metadata is absent.
             sendAgentWearablesUpdate(
                 sim,
@@ -1302,7 +1306,7 @@ class LLWearableCodecAndUploadTest {
                     WornWearable(WearableType.SHIRT, unresolvableShirtItemId, unresolvableShirtAssetId, "Missing Metadata Shirt"),
                 ),
             )
-            val _ = session.wornWearables.awaitState(what = "3 worn shirts") { it[WearableType.SHIRT]?.size == 3 }
+            val _ = session.wornWearables.awaitState(what = "3 shirt layers") { it[WearableType.SHIRT]?.size == 3 }
 
             // Before inventory hydration, synchronous permission checks fail closed, and saveWearableInPlace
             // rejects writes when authoritative metadata cannot be resolved.

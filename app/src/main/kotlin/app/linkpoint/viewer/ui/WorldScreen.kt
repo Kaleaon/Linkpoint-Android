@@ -94,7 +94,6 @@ import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -105,7 +104,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -201,6 +199,7 @@ import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -214,6 +213,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.world.CapturedSnapshot
+import app.linkpoint.viewer.world.GyroCameraController
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -527,6 +527,36 @@ fun WorldScreen(
         onDispose {
             xrManager.stopTracking()
             xrManager.onHeadPose = null
+        }
+    }
+    val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
+    val gyroController = remember(ctx) { GyroCameraController(ctx) }
+    val gyroLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(gyroController, renderer, gyroLifecycleOwner, isActive, handheldGyroEnabled, stereoEnabled) {
+        val shouldTrack = isActive && handheldGyroEnabled && !stereoEnabled
+        gyroController.onGyroDelta = { deltaYaw, deltaPitch ->
+            renderer.cameraRig.applyGyroDelta(deltaYaw, deltaPitch)
+        }
+        fun syncGyroTracking(resumed: Boolean) {
+            if (shouldTrack && resumed) {
+                gyroController.startTracking()
+            } else {
+                gyroController.stopTracking()
+            }
+        }
+        syncGyroTracking(gyroLifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> syncGyroTracking(true)
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> gyroController.stopTracking()
+                else -> Unit
+            }
+        }
+        gyroLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            gyroLifecycleOwner.lifecycle.removeObserver(observer)
+            gyroController.stopTracking()
+            gyroController.onGyroDelta = null
         }
     }
     val activeBeacon by host.activeBeacon.collectAsState()
@@ -2101,6 +2131,24 @@ fun WorldScreen(
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("world_xr_exit_chip"),
+                                )
+                            }
+                            val phototoolsGyroActive = activeTool == ActiveWorldTool.PHOTOTOOLS &&
+                                gyroViewfinderState.hasSensor &&
+                                gyroViewfinderState.enabled
+                            if (handheldGyroEnabled && !stereoEnabled && gyroController.hasRotationSensor && !phototoolsGyroActive) {
+                                ThemedHudChip(
+                                    label = stringResource(R.string.world_gyro_recenter_chip),
+                                    icon = Icons.Filled.MyLocation,
+                                    active = true,
+                                    accent = cs.primary,
+                                    onClick = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        gyroController.recenter()
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_gyro_recenter_chip"),
                                 )
                             }
                             if (activeTool == ActiveWorldTool.PHOTOTOOLS && gyroViewfinderState.hasSensor) {
@@ -4002,6 +4050,12 @@ fun WorldScreen(
                                                     host = host,
                                                     onClose = { activeTool = ActiveWorldTool.NONE },
                                                     embeddedInSheet = true,
+                                                    hasGyroSensor = gyroController.hasRotationSensor,
+                                                    stereoEnabled = stereoEnabled,
+                                                    onRecenterGyro = {
+                                                        performHaptic(HapticEffect.CHIP_TAP)
+                                                        gyroController.recenter()
+                                                    },
                                                     modifier = Modifier.fillMaxWidth(),
                                                 )
 
@@ -4172,13 +4226,9 @@ fun WorldScreen(
                 if (!zenMode && pick == null) {
                     if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET) {
                         val toolSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                        ModalBottomSheet(
+                        ThemedBottomSheet(
                             onDismissRequest = { activeTool = ActiveWorldTool.NONE },
                             sheetState = toolSheetState,
-                            containerColor = cs.surfaceContainerHigh,
-                            contentColor = cs.onSurface,
-                            shape = MaterialTheme.shapes.large,
-                            dragHandle = { BottomSheetDefaults.DragHandle(color = cs.outlineVariant) },
                             modifier = Modifier.testTag(
                                 if (activeTool == ActiveWorldTool.TOOLS_MENU) "world_tools_drawer" else "world_active_tool_sheet",
                             ),

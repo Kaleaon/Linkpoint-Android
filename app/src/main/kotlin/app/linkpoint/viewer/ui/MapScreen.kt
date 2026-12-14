@@ -99,10 +99,10 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -1287,18 +1287,16 @@ fun MapScreen(host: ViewerHost) {
                     val sel = selectedTarget
                     val selIsSameRegion = sel != null && sel.gridX == r.gridX && sel.gridY == r.gridY
                     val selBlock = sel?.let { mapBlocks[it.gridX to it.gridY] }
-                    val sameRegionAgentZ = rememberSameRegionAgentZ(
-                        agentPositionFlow = host.session.agentPosition,
-                        enabled = selIsSameRegion,
-                    )
-                    val defaultSelectedZ = if (sel != null) {
-                        MapScreenAccessibility.resolveLandingAltitude(
-                            isSameRegion = selIsSameRegion,
-                            agentZ = sameRegionAgentZ,
-                            targetWaterHeight = selBlock?.waterHeight,
-                        )
-                    } else {
-                        SlurlParser.DEFAULT_Z.toFloat()
+                    val defaultSelectedZ = remember(sel, selIsSameRegion, selBlock?.waterHeight) {
+                        if (sel != null) {
+                            MapScreenAccessibility.resolveLandingAltitude(
+                                isSameRegion = selIsSameRegion,
+                                agentZ = snapshotAgentZ(host),
+                                targetWaterHeight = selBlock?.waterHeight,
+                            )
+                        } else {
+                            SlurlParser.DEFAULT_Z.toFloat()
+                        }
                     }
                     val resolvedX = if (sel != null) {
                         MapScreenAccessibility.parseCoordinateOverride(coordXInput, sel.localX, isZ = false)
@@ -2182,48 +2180,10 @@ fun MapScreen(host: ViewerHost) {
     }
 
     if (showBookmarkDialog) {
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.world_map_bookmark_dialog_title),
             onDismissRequest = { showBookmarkDialog = false },
-            shape = LocalLinkpointLook.current.panelShape,
             modifier = Modifier.testTag("map_bookmark_dialog"),
-            icon = { Icon(Icons.Filled.BookmarkAdd, contentDescription = null) },
-            title = { Text(stringResource(R.string.world_map_bookmark_dialog_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ThemedTextField(
-                        value = bookmarkNameInput,
-                        onValueChange = { bookmarkNameInput = it },
-                        label = { Text(stringResource(R.string.world_map_bookmark_name_label)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("map_bookmark_name_input"),
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .toggleable(
-                                value = bookmarkPinToFavorites,
-                                role = Role.Switch,
-                                onValueChange = { bookmarkPinToFavorites = it },
-                            )
-                            .testTag("map_bookmark_pin_switch"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.world_map_bookmark_pin_to_favorites),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        ThemedSwitch(
-                            checked = bookmarkPinToFavorites,
-                            onCheckedChange = null,
-                        )
-                    }
-                }
-            },
             confirmButton = {
                 ThemedButton(
                     enabled = isConnected,
@@ -2269,41 +2229,47 @@ fun MapScreen(host: ViewerHost) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
-        )
+        ) {
+            ThemedTextField(
+                value = bookmarkNameInput,
+                onValueChange = { bookmarkNameInput = it },
+                label = { Text(stringResource(R.string.world_map_bookmark_name_label)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("map_bookmark_name_input"),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .toggleable(
+                        value = bookmarkPinToFavorites,
+                        role = Role.Switch,
+                        onValueChange = { bookmarkPinToFavorites = it },
+                    )
+                    .testTag("map_bookmark_pin_switch"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(R.string.world_map_bookmark_pin_to_favorites),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                ThemedSwitch(
+                    checked = bookmarkPinToFavorites,
+                    onCheckedChange = null,
+                )
+            }
+        }
     }
 
     if (showJumpGridDialog) {
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.world_map_jump_dialog_title),
             onDismissRequest = { showJumpGridDialog = false },
-            shape = LocalLinkpointLook.current.panelShape,
             modifier = Modifier.testTag("map_jump_grid_dialog"),
-            title = { Text(stringResource(R.string.world_map_jump_dialog_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ThemedTextField(
-                        value = jumpGridXInput,
-                        onValueChange = { jumpGridXInput = it.filter { ch -> ch.isDigit() } },
-                        label = { Text(stringResource(R.string.world_map_jump_grid_x)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("map_jump_grid_x_input"),
-                    )
-                    ThemedTextField(
-                        value = jumpGridYInput,
-                        onValueChange = { jumpGridYInput = it.filter { ch -> ch.isDigit() } },
-                        label = { Text(stringResource(R.string.world_map_jump_grid_y)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("map_jump_grid_y_input"),
-                    )
-                }
-            },
             confirmButton = {
                 ThemedButton(
                     onClick = {
@@ -2334,7 +2300,32 @@ fun MapScreen(host: ViewerHost) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
-        )
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ThemedTextField(
+                    value = jumpGridXInput,
+                    onValueChange = { jumpGridXInput = it.filter { ch -> ch.isDigit() } },
+                    label = { Text(stringResource(R.string.world_map_jump_grid_x)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("map_jump_grid_x_input"),
+                )
+                ThemedTextField(
+                    value = jumpGridYInput,
+                    onValueChange = { jumpGridYInput = it.filter { ch -> ch.isDigit() } },
+                    label = { Text(stringResource(R.string.world_map_jump_grid_y)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("map_jump_grid_y_input"),
+                )
+            }
+        }
     }
 }
 
@@ -3139,15 +3130,4 @@ private fun WorldMapSimInfoSection(
     )
 }
 
-@Composable
-private fun rememberSameRegionAgentZ(
-    agentPositionFlow: StateFlow<Vec3?>,
-    enabled: Boolean,
-): Float? {
-    if (!enabled) return null
-    val agentPosState = agentPositionFlow.collectAsState()
-    val integerZ by remember(agentPosState) {
-        derivedStateOf { agentPosState.value?.z?.takeIf { it.isFinite() }?.roundToInt()?.toFloat() }
-    }
-    return integerZ
-}
+private fun snapshotAgentZ(host: ViewerHost): Float? = host.session.agentPosition.value?.z

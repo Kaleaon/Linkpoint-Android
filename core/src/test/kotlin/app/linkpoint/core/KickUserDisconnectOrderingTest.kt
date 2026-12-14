@@ -9,7 +9,6 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -61,7 +60,7 @@ class KickUserDisconnectOrderingTest {
 
                 val eventOrder = CopyOnWriteArrayList<String>()
                 val eventOrderSignal = TestSignal()
-                val noticeJob = sc.launch(start = CoroutineStart.UNDISPATCHED) {
+                val noticeJob = sc.launch(Dispatchers.Unconfined) {
                     session.notices.collect { notice ->
                         if (notice is ViewerNotice.Disconnected && notice.kicked) {
                             eventOrder += "KICK_NOTICE:${notice.reason}"
@@ -69,7 +68,7 @@ class KickUserDisconnectOrderingTest {
                         }
                     }
                 }
-                val stateJob = sc.launch(start = CoroutineStart.UNDISPATCHED) {
+                val stateJob = sc.launch(Dispatchers.Unconfined) {
                     session.state.collect { state ->
                         if (state == ConnectionState.DISCONNECTED) {
                             eventOrder += "STATE_DISCONNECTED"

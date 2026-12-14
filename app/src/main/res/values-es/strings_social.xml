@@ -302,8 +302,10 @@
     <string name="social_voice_incoming_call_title">Llamada de voz entrante</string>
     <string name="social_voice_incoming_group_call_title">Voz de grupo entrante</string>
     <string name="social_voice_incoming_call_from">De %1$s</string>
+    <string name="social_voice_incoming_ringing_status">Sonando con el tono del dispositivo</string>
     <string name="social_voice_call_accept">Aceptar</string>
     <string name="social_voice_call_decline">Declin</string>
+    <string name="social_voice_call_silence">Silenciar</string>
     <string name="social_info_detach">Desmontaje</string>
     <string name="social_info_add_layer">Añadir capa</string>
     <string name="social_info_copy_to_folder">Copiado a la Carpeta…</string>
@@ -405,7 +407,7 @@
     <string name="chat_conference_leave">Salir</string>
     <string name="chat_conference_roster">Participantes</string>
     <string name="chat_conference_roster_title">Participantes de la conferencia</string>
-    <string name="chat_conference_roster_empty">Aún no hay participantes listados.</string>
+    <string name="chat_conference_roster_empty">Aún no hay participantes en la lista.</string>
     <string name="chat_conference_empty_transcript">Aún no hay mensajes en esta conferencia.</string>
     <string name="chat_conference_tap_to_open">Toca para abrir la conferencia</string>
     <string name="social_conference_select">Conferencia</string>

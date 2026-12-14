@@ -405,6 +405,10 @@
     <string name="settings_parcel_admin_landing_apply">착지 설정 적용</string>
     <string name="settings_parcel_admin_landing_confirmed">토지 착지 지점 및 텔레포트 경로가 업데이트되었습니다(시뮬레이터 확인 완료).</string>
     <string name="settings_parcel_admin_landing_position_unavailable">아바타 위치를 아직 사용할 수 없습니다.</string>
+    <string name="settings_notification_channel_shortcut">Android 채널 설정 (%1$s)</string>
+    <string name="settings_notify_incoming_voice_calls_title">수신 음성 통화 알림</string>
+    <string name="settings_notify_incoming_voice_calls_summary_on">켜짐 — 방해 금지가 꺼져 있으면 앱 내에서 벨소리를 반복 재생하고 백그라운드에서는 CallStyle로 알립니다</string>
+    <string name="settings_notify_incoming_voice_calls_summary_off">꺼짐 — 수신 음성 통화가 무음으로 유지되며 앱 내에서만 표시됩니다</string>
     <string name="settings_notify_chat_bubbles_title">플로팅 채팅 버블</string>
     <string name="settings_notify_chat_bubbles_summary_on">사용 — Android 11 이상에서 개인 IM 및 그룹 채팅 스레드를 플로팅 버블로 표시</string>
     <string name="settings_notify_chat_bubbles_summary_off">끔 — 개인 IM 및 그룹 채팅 알림이 알림 창에 유지됨</string>
@@ -493,10 +497,10 @@
     </plurals>
     <string name="settings_notifications_panel_subtitle_blocked">Android 설정에서 차단됨</string>
     <string name="settings_notifications_blocked_title">Android 알림이 꺼져 있습니다</string>
-    <string name="settings_notifications_blocked_body">Linkpoint 알림을 활성화할 때까지 백그라운드 IM, 월드 알림 및 수신 음성 통화가 표시되지 않습니다.</string>
+    <string name="settings_notifications_blocked_body">Linkpoint의 알림을 활성화할 때까지 백그라운드 IM, 월드 알림 및 수신 음성 통화가 표시되지 않습니다.</string>
     <string name="settings_notifications_allow_button">알림 허용</string>
     <string name="settings_notifications_open_settings_button">Android 설정 열기</string>
-    <string name="settings_auto_send_dictated_chat_title">받아쓴 메시지 자동 전송</string>
-    <string name="settings_auto_send_dictated_chat_summary_on">켜짐 — 3D 채팅 바의 음성 받아쓰기가 인식이 끝나면 즉시 전송됩니다</string>
-    <string name="settings_auto_send_dictated_chat_summary_off">꺼짐 — 받아쓴 텍스트가 전송 전 검토할 수 있도록 채팅 바에 남습니다</string>
+    <string name="settings_auto_send_dictated_chat_title">음성 입력 메시지 자동 전송</string>
+    <string name="settings_auto_send_dictated_chat_summary_on">사용 — 3D 채팅 바의 음성 입력이 인식 완료 즉시 전송됩니다</string>
+    <string name="settings_auto_send_dictated_chat_summary_off">꺼짐 — 전송 전에 검토할 수 있도록 음성 입력 텍스트가 채팅 바에 유지됩니다</string>
 </resources>

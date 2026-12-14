@@ -417,6 +417,10 @@
     <string name="settings_parcel_admin_landing_apply">Aplicar pouso</string>
     <string name="settings_parcel_admin_landing_confirmed">Ponto de pouso e roteamento de teleporte atualizados (confirmado pelo simulador).</string>
     <string name="settings_parcel_admin_landing_position_unavailable">A posição do avatar ainda não está disponível.</string>
+    <string name="settings_notification_channel_shortcut">Configurações do canal do Android (%1$s)</string>
+    <string name="settings_notify_incoming_voice_calls_title">Alertas de chamadas de voz recebidas</string>
+    <string name="settings_notify_incoming_voice_calls_summary_on">Ativo — toca toque em loop no aplicativo e via CallStyle em segundo plano, salvo se Não Perturbe estiver ativo</string>
+    <string name="settings_notify_incoming_voice_calls_summary_off">Desativado — chamadas de voz recebidas ficam silenciosas e aparecem apenas dentro do aplicativo</string>
     <string name="settings_notify_chat_bubbles_title">Balões de chat flutuantes</string>
     <string name="settings_notify_chat_bubbles_summary_on">Ativo — exibe conversas de MI privada e chat de grupo como balões flutuantes no Android 11+</string>
     <string name="settings_notify_chat_bubbles_summary_off">Desativado — notificações de MI privada e chat de grupo permanecem na barra de notificações</string>
@@ -507,10 +511,10 @@
     </plurals>
     <string name="settings_notifications_panel_subtitle_blocked">Bloqueadas nas configurações do Android</string>
     <string name="settings_notifications_blocked_title">As notificações do Android estão desativadas</string>
-    <string name="settings_notifications_blocked_body">IMs em segundo plano, alertas do mundo e chamadas de voz recebidas não aparecerão até que as notificações estejam ativadas para o Linkpoint.</string>
+    <string name="settings_notifications_blocked_body">MIs em segundo plano, alertas do mundo e chamadas de voz recebidas não podem aparecer até que as notificações estejam ativadas para o Linkpoint.</string>
     <string name="settings_notifications_allow_button">Permitir notificações</string>
     <string name="settings_notifications_open_settings_button">Abrir configurações do Android</string>
-    <string name="settings_auto_send_dictated_chat_title">Enviar automaticamente mensagens ditadas</string>
-    <string name="settings_auto_send_dictated_chat_summary_on">Ativado — o ditado por voz na barra de chat 3D envia imediatamente quando o reconhecimento termina</string>
-    <string name="settings_auto_send_dictated_chat_summary_off">Desativado — o texto ditado permanece na barra de chat para você revisar antes de enviar</string>
+    <string name="settings_auto_send_dictated_chat_title">Enviar mensagens ditadas automaticamente</string>
+    <string name="settings_auto_send_dictated_chat_summary_on">Ativado — o ditado por voz na barra de chat 3D é enviado imediatamente quando o reconhecimento termina</string>
+    <string name="settings_auto_send_dictated_chat_summary_off">Desativado — o texto ditado permanece na barra de chat para revisão antes de enviar</string>
 </resources>
