@@ -877,7 +877,9 @@ class CameraRig {
 
     /**
      * Resolve stereo Left & Right eye poses for OpenXR / side-by-side stereo rendering,
-     * offsetting each eye by `±ipd/2` along the camera's local right vector.
+     * applying [StereoConfig.headRotation] in the camera's local orthonormal basis
+     * (`+X` forward, `+Y` left, `+Z` up), offsetting each eye by `±ipd/2` along the rotated
+     * right vector, and preserving head roll via the rotated up vector.
      */
     fun resolveStereoEyes(
         avatarPos: Vec3,
@@ -885,21 +887,52 @@ class CameraRig {
         headTrackingPaused: Boolean = false,
     ): Pair<CameraPose, CameraPose> {
         val mono = resolveMono(avatarPos, avatarEyeHeight)
-        val fwd = (mono.center - mono.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
-        val rotatedFwd = if (!headTrackingPaused && stereo.headRotation != Quat.IDENTITY) {
-            stereo.headRotation.rotate(fwd)
+        val baseFwd = (mono.center - mono.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
+        val rawRight = baseFwd.cross(mono.up)
+        val baseRight = if (rawRight.length() > 1e-6f) {
+            rawRight.normalized(1e-6f, Vec3(0f, -1f, 0f))
         } else {
-            fwd
+            val altUp = if (abs(baseFwd.z) < 0.9f) Vec3(0f, 0f, 1f) else Vec3(1f, 0f, 0f)
+            baseFwd.cross(altUp).normalized(1e-6f, Vec3(0f, -1f, 0f))
         }
-        val right = rotatedFwd.cross(mono.up).normalized(1e-6f, Vec3(1f, 0f, 0f))
+        val baseUp = baseRight.cross(baseFwd).normalized(1e-6f, Vec3(0f, 0f, 1f))
+
+        val rotatedFwd: Vec3
+        val rotatedRight: Vec3
+        val rotatedUp: Vec3
+        if (!headTrackingPaused && stereo.headRotation != Quat.IDENTITY) {
+            val q = stereo.headRotation.normalized()
+            val localFwd = q.rotate(Vec3(1f, 0f, 0f))
+            val localRight = q.rotate(Vec3(0f, -1f, 0f))
+            val localUp = q.rotate(Vec3(0f, 0f, 1f))
+            rotatedFwd = (baseFwd * localFwd.x - baseRight * localFwd.y + baseUp * localFwd.z)
+                .normalized(1e-6f, baseFwd)
+            rotatedRight = (baseFwd * localRight.x - baseRight * localRight.y + baseUp * localRight.z)
+                .normalized(1e-6f, baseRight)
+            rotatedUp = (baseFwd * localUp.x - baseRight * localUp.y + baseUp * localUp.z)
+                .normalized(1e-6f, baseUp)
+        } else {
+            rotatedFwd = baseFwd
+            rotatedRight = baseRight
+            rotatedUp = baseUp
+        }
+
         val halfIpd = stereo.ipdMeters * 0.5f
-        val leftEye = Vec3(mono.eye.x - right.x * halfIpd, mono.eye.y - right.y * halfIpd, mono.eye.z - right.z * halfIpd)
-        val rightEye = Vec3(mono.eye.x + right.x * halfIpd, mono.eye.y + right.y * halfIpd, mono.eye.z + right.z * halfIpd)
+        val leftEye = Vec3(
+            mono.eye.x - rotatedRight.x * halfIpd,
+            mono.eye.y - rotatedRight.y * halfIpd,
+            mono.eye.z - rotatedRight.z * halfIpd,
+        )
+        val rightEye = Vec3(
+            mono.eye.x + rotatedRight.x * halfIpd,
+            mono.eye.y + rotatedRight.y * halfIpd,
+            mono.eye.z + rotatedRight.z * halfIpd,
+        )
         val convergence = if (mode == CameraMode.MOUSELOOK) 10f else distance.coerceAtLeast(2f)
         val leftCenter = leftEye + rotatedFwd * convergence
         val rightCenter = rightEye + rotatedFwd * convergence
-        return CameraPose(leftEye, leftCenter, mono.up, mono.fovYDegrees) to
-            CameraPose(rightEye, rightCenter, mono.up, mono.fovYDegrees)
+        return CameraPose(leftEye, leftCenter, rotatedUp, mono.fovYDegrees) to
+            CameraPose(rightEye, rightCenter, rotatedUp, mono.fovYDegrees)
     }
 
     /**

@@ -14,6 +14,7 @@ import app.linkpoint.core.env.Amblit
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.AuroraRenderSettings
+import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.PrecipitationKind
 import app.linkpoint.core.env.WeatherEngine
@@ -586,6 +587,13 @@ class WorldRenderer(
     private val projectorShadowPass = ProjectorShadowPass(engine, scene)
     private var activeBoundProjector: SpotProjector? = null
     private var projectorShadowEnabledThisFrame: Boolean = false
+    private var projectorShadowTargetValid: Boolean = false
+    private var projectorShadowWasActive: Boolean = false
+    private var projectorShadowLastProjector: SpotProjector? = null
+    private var projectorShadowFramesSinceRedraw: Int = 0
+    private var projectorShadowLastStructuralVersion: Long = -1L
+    private var projectorShadowSceneMotionDirty: Boolean = false
+    private var projectorShadowAvatarMoved: Boolean = false
 
     /**
      * The per-eye refraction passes for the stereoscopic preview (same
@@ -1215,6 +1223,13 @@ class WorldRenderer(
     /** Reset active HUD scale and pan offsets to default anchored fit. */
     override fun resetHudLayout() = hudControls.resetHudLayout()
 
+    override fun setGlobalHudLayout(
+        globalScale: Float,
+        paddingH: Float,
+        paddingTop: Float,
+        paddingBottom: Float,
+    ) = hudControls.setGlobalHudLayout(globalScale, paddingH, paddingTop, paddingBottom)
+
     /** Restore multi-HUD visibility and per-HUD layout offsets/scale across an in-place engine swap. */
     override fun restoreHudLayout(
         displayedHudId: Long?,
@@ -1452,7 +1467,7 @@ class WorldRenderer(
         sx: Float,
         sy: Float,
         sz: Float,
-    ) {
+    ): Boolean {
         d.worldCenterPos = Vec3(px, py, pz)
         d.worldCenterRot = Quat(qx, qy, qz, qw)
         d.appliedScale = Vec3(sx, sy, sz)
@@ -1465,7 +1480,9 @@ class WorldRenderer(
         if (!scratchTx.contentEquals(d.tx)) {
             System.arraycopy(scratchTx, 0, d.tx, 0, 16)
             tm.setTransform(tm.getInstance(d.entity), d.tx)
+            return true
         }
+        return false
     }
 
     // ---- surface and frame loop ---------------------------------------------------------------
@@ -1626,12 +1643,40 @@ class WorldRenderer(
                 update(dt, frameTimeNanos)
                 val boundProjector = activeBoundProjector
                 if (projectorShadowEnabledThisFrame && boundProjector != null) {
-                    // Unbind the depth target before writing to it to prevent a read/write feedback loop.
-                    materials.bindProjectorShadowMap(null, null)
-                    val lightSpaceMatrix = projectorShadowPass.render(renderer, boundProjector)
-                    materials.bindProjectorShadowMap(projectorShadowPass.depthTexture, lightSpaceMatrix)
+                    val structuralVer = session.scene.structuralVersion
+                    val redrawShadow = FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                        hasValidTarget = projectorShadowTargetValid && projectorShadowPass.isReady && materials.hasBoundProjectorShadow,
+                        wasActivePreviousFrame = projectorShadowWasActive,
+                        framesSinceLastRedraw = projectorShadowFramesSinceRedraw,
+                        previousProjector = projectorShadowLastProjector,
+                        currentProjector = boundProjector,
+                        structuralVersionChanged = structuralVer != projectorShadowLastStructuralVersion,
+                        hasSceneMotion = projectorShadowSceneMotionDirty,
+                        avatarMoved = projectorShadowAvatarMoved,
+                    )
+                    if (redrawShadow) {
+                        // Unbind the depth target before writing to it to prevent a read/write feedback loop.
+                        materials.bindProjectorShadowMap(null, null)
+                        val lightSpaceMatrix = projectorShadowPass.render(renderer, boundProjector)
+                        materials.bindProjectorShadowMap(projectorShadowPass.depthTexture, lightSpaceMatrix)
+                        projectorShadowTargetValid = projectorShadowPass.isReady
+                        projectorShadowLastProjector = boundProjector
+                        projectorShadowFramesSinceRedraw = 0
+                        projectorShadowLastStructuralVersion = structuralVer
+                        projectorShadowSceneMotionDirty = false
+                        projectorShadowAvatarMoved = false
+                    } else {
+                        projectorShadowFramesSinceRedraw++
+                    }
+                    projectorShadowWasActive = true
                 } else {
                     materials.bindProjectorShadowMap(null, null)
+                    projectorShadowTargetValid = false
+                    projectorShadowWasActive = false
+                    projectorShadowLastProjector = null
+                    projectorShadowFramesSinceRedraw = 0
+                    projectorShadowSceneMotionDirty = false
+                    projectorShadowAvatarMoved = false
                 }
                 val cubemap = cubemapPoseOverride
                 if (cubemap != null) {
@@ -1653,12 +1698,11 @@ class WorldRenderer(
                     val (leftPass, rightPass) = ensureStereoRefractionPasses()
                     val halfW = viewportWidth / 2
                     val stereoAspect = halfW.toDouble() / viewportHeight.coerceAtLeast(1)
-                    val (leftEye, rightEye) = cameraRig.resolveStereoEyes(
+                    val (leftEye, rightEye) = lastStereoEyes ?: cameraRig.resolveStereoEyes(
                         Vec3(targetX, targetY, targetZ),
                         avatarEyeHeight = lastAvatarEyeHeight,
                         headTrackingPaused = stereoHeadTrackingPaused,
-                    )
-                    lastStereoEyes = leftEye to rightEye
+                    ).also { lastStereoEyes = it }
                     camera.setProjection(fovDegrees.toDouble(), stereoAspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
                     if (stereoRefractionWidth != viewportWidth || stereoRefractionHeight != viewportHeight) {
                         bindWaterRefractionMap(null)
@@ -1968,12 +2012,31 @@ class WorldRenderer(
             pose.up.x.toDouble(), pose.up.y.toDouble(), pose.up.z.toDouble(),
         )
         val effectiveDrawDist = effectiveDrawDistanceMeters()
-        frustumCuller = FrustumCuller.fromCamera(
-            pose = pose.copy(fovYDegrees = (fovDegrees + 8f).coerceAtMost(165f)),
-            aspect = aspect.toFloat().coerceAtLeast(0.2f),
-            near = CAMERA_NEAR,
-            far = effectiveDrawDist + 32f,
-        )
+        val cullFovDegrees = (fovDegrees + 8f).coerceAtMost(165f)
+        frustumCuller = if (stereoPreviewEnabled && viewportWidth >= 2) {
+            val halfW = viewportWidth / 2
+            val stereoAspect = halfW.toFloat() / viewportHeight.coerceAtLeast(1)
+            val (leftEye, rightEye) = cameraRig.resolveStereoEyes(
+                avatarPos,
+                avatarEyeHeight = lastAvatarEyeHeight,
+                headTrackingPaused = stereoHeadTrackingPaused,
+            )
+            lastStereoEyes = leftEye to rightEye
+            FrustumCuller.fromStereoEyes(
+                leftEye = leftEye.copy(fovYDegrees = cullFovDegrees),
+                rightEye = rightEye.copy(fovYDegrees = cullFovDegrees),
+                stereoAspect = stereoAspect,
+                near = CAMERA_NEAR,
+                far = effectiveDrawDist + 32f,
+            )
+        } else {
+            FrustumCuller.fromCamera(
+                pose = pose.copy(fovYDegrees = cullFovDegrees),
+                aspect = aspect.toFloat().coerceAtLeast(0.2f),
+                near = CAMERA_NEAR,
+                far = effectiveDrawDist + 32f,
+            )
+        }
         syncDynamicResolution()
 
         gpuTextures.beginFrame(currentBudget)
@@ -1997,6 +2060,9 @@ class WorldRenderer(
         val materialVer = materialFetcher.completionVersion
         val materialChanged = materialVer != lastMaterialCompletionVersion
         val motionBatch = session.scene.drainMotionDirty(SceneStore.MotionConsumer.FILAMENT)
+        if (motionBatch.localIds.isNotEmpty() || motionBatch.overflowed) {
+            projectorShadowSceneMotionDirty = true
+        }
         if (motionBatch.overflowed) {
             forceSync = true
         }
@@ -2223,7 +2289,9 @@ class WorldRenderer(
             }
             if (o.isAvatar || (d.isAnimesh && d.riggedDecoded != null)) {
                 val wt = session.scene.interpolatedWorldTransform(o, nowNanos) ?: continue
-                applyTransformIfChanged(d, wt.first.x, wt.first.y, wt.first.z, wt.second.x, wt.second.y, wt.second.z, wt.second.w, 1f, 1f, 1f)
+                if (applyTransformIfChanged(d, wt.first.x, wt.first.y, wt.first.z, wt.second.x, wt.second.y, wt.second.z, wt.second.w, 1f, 1f, 1f)) {
+                    projectorShadowAvatarMoved = true
+                }
             } else if (d.ownerAvatarLocalId != null) {
                 if (localId !in animatedDrawnIds) {
                     val owner = session.scene.get(d.ownerAvatarLocalId)?.takeIf { it.isAvatar } ?: continue
@@ -2238,16 +2306,21 @@ class WorldRenderer(
                         session.scene,
                         d.isRiggedAttachment,
                     ) ?: continue
-                    applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)
+                    if (applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)) {
+                        projectorShadowAvatarMoved = true
+                    }
                 }
             } else {
                 val wt = session.scene.interpolatedWorldTransform(o, nowNanos) ?: continue
-                applyTransformIfChanged(
-                    d,
-                    wt.first.x, wt.first.y, wt.first.z,
-                    wt.second.x, wt.second.y, wt.second.z, wt.second.w,
-                    abs(o.scale.x), abs(o.scale.y), abs(o.scale.z),
-                )
+                if (applyTransformIfChanged(
+                        d,
+                        wt.first.x, wt.first.y, wt.first.z,
+                        wt.second.x, wt.second.y, wt.second.z, wt.second.w,
+                        abs(o.scale.x), abs(o.scale.y), abs(o.scale.z),
+                    )
+                ) {
+                    projectorShadowSceneMotionDirty = true
+                }
                 if (o.sculpt?.kind == SculptKind.MESH && d.meshLod != null) {
                     val dx = wt.first.x - camPos[0]
                     val dy = wt.first.y - camPos[1]
@@ -2289,7 +2362,12 @@ class WorldRenderer(
         syncWaterPrims()
 
         val camVec = Vec3(camPos[0], camPos[1], camPos[2])
-        val camForward = BackgroundFramePrepWorker.cameraForwardFromPose(lastCameraPose)
+        val cullingPose = if (stereoPreviewEnabled && viewportWidth >= 2) {
+            lastStereoEyes?.first ?: lastCameraPose
+        } else {
+            lastCameraPose
+        }
+        val camForward = BackgroundFramePrepWorker.cameraForwardFromPose(cullingPose)
         val readyVersionBeforeSync = readyAttachmentsVersion
         val materialVersionBeforeSync = materialFetcher.completionVersion
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
@@ -2525,12 +2603,16 @@ class WorldRenderer(
             refreshTextures(d, o, distMeters = dist)
             when {
                 o.isAvatar -> {
-                    applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, 1f, 1f, 1f)
+                    if (applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, 1f, 1f, 1f)) {
+                        projectorShadowAvatarMoved = true
+                    }
                 }
 
                 d.isAnimesh && d.riggedDecoded != null -> {
                     // Rigged Animesh bakes o.scale.z into AvatarRig.computePose; keep entity transform unit-scaled.
-                    applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, 1f, 1f, 1f)
+                    if (applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, 1f, 1f, 1f)) {
+                        projectorShadowAvatarMoved = true
+                    }
                 }
 
                 c.ownerAvatar != null && c.attachRoot != null -> {
@@ -2543,11 +2625,15 @@ class WorldRenderer(
                         session.scene,
                         d.isRiggedAttachment,
                     ) ?: continue
-                    applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)
+                    if (applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)) {
+                        projectorShadowAvatarMoved = true
+                    }
                 }
 
                 else -> {
-                    applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, abs(o.scale.x), abs(o.scale.y), abs(o.scale.z))
+                    if (applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, abs(o.scale.x), abs(o.scale.y), abs(o.scale.z))) {
+                        projectorShadowSceneMotionDirty = true
+                    }
                 }
             }
         }
@@ -2590,7 +2676,9 @@ class WorldRenderer(
             }
             keep += o.localId
             refreshTextures(d, o, distMeters = item.distMeters)
-            applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, abs(o.scale.x), abs(o.scale.y), abs(o.scale.z))
+            if (applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, abs(o.scale.x), abs(o.scale.y), abs(o.scale.z))) {
+                projectorShadowSceneMotionDirty = true
+            }
         }
         staticInstancePool.syncBatches(instancedBatches)
         sharedPool.pumpAsyncStreams(textureFetcherRef, prepareTopDownSlab = true)
@@ -3050,7 +3138,9 @@ class WorldRenderer(
                 if (dx * dx + dy * dy + dz * dz <= maxSkinD2) {
                     avatarRenderer.reskinAvatarBodyIfNeeded(o.localId, d, rm)
                 }
-                applyTransformIfChanged(d, wt.first.x, wt.first.y, wt.first.z, wt.second.x, wt.second.y, wt.second.z, wt.second.w, 1f, 1f, 1f)
+                if (applyTransformIfChanged(d, wt.first.x, wt.first.y, wt.first.z, wt.second.x, wt.second.y, wt.second.z, wt.second.w, 1f, 1f, 1f)) {
+                    projectorShadowAvatarMoved = true
+                }
             } else {
                 val attachRoot = session.scene.attachmentRoot(o) ?: continue
                 val owner = session.scene.get(ownerId)?.takeIf { it.isAvatar } ?: continue
@@ -3067,7 +3157,9 @@ class WorldRenderer(
                     session.scene,
                     d.isRiggedAttachment,
                 ) ?: continue
-                applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)
+                if (applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)) {
+                    projectorShadowAvatarMoved = true
+                }
             }
         }
     }
@@ -5175,10 +5267,14 @@ class WorldRenderer(
             attachToScene = !appliedStudioBackdrop.overridesWorldSky,
         ) ?: return
         bindWaterEnvironmentMap(reflections.reflections)
+        val bounceSh = DynamicSH.injectBounceTint(
+            installed.sample.shIrradiance,
+            bounceLight.currentTint(),
+        )
         val iblRebuilt = ibl.update(
             engine,
             scene,
-            installed.sample.shIrradiance,
+            bounceSh,
             installed.ambient,
             reflections.reflections,
             installed.sample.sky.reflectionProbeAmbiance,
@@ -5198,6 +5294,25 @@ class WorldRenderer(
         val water = session.region.value?.waterHeight ?: 20f
         val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
         environmentRenderer.update(sample, water, camPos, ((now - envStart) / 1e9).toFloat(), pixelAngle, lighting)
+        // Interior bounce tint (Afterlight study, core/scene/InteriorLight.kt): advance
+        // the bounce smoother BEFORE the IBL update below so its isolated RGB delta can
+        // be injected into the L0 SH band for all lit PBR surfaces, terrain, and avatars.
+        // Keep lighting.ambient at the raw EnvSample.ambientColor until after reflections
+        // and IBL update so ReflectionsManager stays keyed on raw sky ambient (no cubemap
+        // churn from smoothing) and IndirectLight intensity stays unchanged.
+        val interiorDt = if (lastInteriorSyncNanos == 0L) {
+            1f
+        } else {
+            ((now - lastInteriorSyncNanos) / 1e9).toFloat()
+        }
+        lastInteriorSyncNanos = now
+        val tintedAmbient = bounceLight.update(
+            level = bounceLightLevel,
+            ambient = lighting.ambient,
+            lightColor = lighting.lightColor,
+            skyColor = lighting.sky,
+            dtSeconds = interiorDt,
+        )
         // Dynamic-sky IBL flag (design §6; Lumiya P3 s31 splice, step 4): the whole IBL
         // path — reflections cubemap + skybox, IndirectLight — follows one switch.
         // Off tears the IBL down (IndirectLight removed, cubemap skybox replaced by a
@@ -5244,11 +5359,14 @@ class WorldRenderer(
             // way, no pop (see bindEnvironmentMap).
             bindWaterEnvironmentMap(reflections.reflections)
             // Dynamic-sky IBL (Lumiya P3 s31 splice, step 2): rebuild the scene's IndirectLight
-            // from the sample's SH only when the fingerprint moved; the intensity comes from the
-            // Lighting.ambient the EnvironmentRenderer just updated from the same sample, times
-            // the sample sky's probe weight (design §6, E-6 remainder, session 262 — s² in
-            // the normal range, 0 at s = 0, so the diffuse is pure amblit there).
-            if (ibl.update(engine, scene, sample.shIrradiance, lighting.ambient, reflections.reflections, sample.sky.reflectionProbeAmbiance)) stats = stats.copy(iblRebuilds = ibl.rebuilds)
+            // from the bounce-adjusted SH only when the fingerprint moved; the intensity comes
+            // from the raw Lighting.ambient the EnvironmentRenderer just updated from the same
+            // sample, times the sample sky's probe weight (design §6, E-6 remainder, session
+            // 262 — s² in the normal range, 0 at s = 0, so the diffuse is pure amblit there).
+            val bounceSh = DynamicSH.injectBounceTint(sample.shIrradiance, bounceLight.currentTint())
+            if (ibl.update(engine, scene, bounceSh, lighting.ambient, reflections.reflections, sample.sky.reflectionProbeAmbiance)) {
+                stats = stats.copy(iblRebuilds = ibl.rebuilds)
+            }
             reflections.destroyRetired(engine)
         }
         // Screen-space refraction (Killer Frost water prims, spec §3 R/D/P;
@@ -5265,26 +5383,10 @@ class WorldRenderer(
         val activeMonoRefraction = if (refractionPassActiveNow) refractionPass.texture else null
         bindWaterRefractionMap(activeMonoRefraction)
         stats = stats.copy(dynamicSkyIbl = dynamicSkyIbl)
-        // Interior bounce tint + adaptive exposure (Afterlight study,
-        // core/scene/InteriorLight.kt): advance both state machines on
-        // this ~1/s cadence. Bounce runs AFTER the IBL update above so
-        // the tint lifts only the analytic ambient the materials read,
-        // never the IndirectLight intensity. Exposure feeds syncGlow
-        // below; its EV is quantized in core so ColorGrading rebuilds
-        // only when the quantized value moves.
-        val interiorDt = if (lastInteriorSyncNanos == 0L) {
-            1f
-        } else {
-            ((now - lastInteriorSyncNanos) / 1e9).toFloat()
-        }
-        lastInteriorSyncNanos = now
-        lighting.ambient = bounceLight.update(
-            level = bounceLightLevel,
-            ambient = lighting.ambient,
-            lightColor = lighting.lightColor,
-            skyColor = lighting.sky,
-            dtSeconds = interiorDt,
-        )
+        // Apply tinted ambient for unlit materials (uAmbientColor) and adaptive
+        // exposure (its EV is quantized in core so ColorGrading rebuilds only
+        // when the quantized value moves).
+        lighting.ambient = tintedAmbient
         adaptiveExposureEv = if (adaptiveExposureEnabled) {
             adaptiveExposure.update(
                 exposureLuminanceProxy(lighting.ambient, lighting.lightColor),

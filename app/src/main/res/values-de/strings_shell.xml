@@ -486,6 +486,7 @@
     <string name="shell_login_log_in">Anmelden</string>
     <string name="shell_login_password_saved_disclosure">Gespeicherte Passwörter und MFA-Hashes werden im Android Keystore verschlüsselt gespeichert und nur an dein gewähltes Grid gesendet.</string>
     <string name="shell_login_password_not_saved_disclosure">Passwörter werden nur an den Anmeldedienst des Grids gesendet und nicht auf diesem Gerät gespeichert.</string>
+    <string name="shell_login_language_cd">Sprache: %1$s</string>
     <string name="shell_login_sound">Ton</string>
     <string name="shell_login_tab_sign_in">Anmelden</string>
     <string name="shell_login_tab_splash_destinations">Startbild &amp; Ziele</string>
@@ -545,4 +546,41 @@
     <string name="service_status_audio_muted">Weltaudio stummgeschaltet</string>
     <string name="service_status_voice_active">Sprache aktiv</string>
     <string name="service_status_music_playing">Musik läuft</string>
+
+    <!-- Unified QR pairing & zero-permission scanner -->
+    <string name="qr_action_show">QR anzeigen</string>
+    <string name="qr_action_scan">QR scannen</string>
+    <string name="qr_action_close">QR-Blatt schließen</string>
+    <string name="qr_sheet_title_mcp">MCP-Client koppeln</string>
+    <string name="qr_sheet_title_local_region">Lokale Region teilen</string>
+    <string name="qr_sheet_title_slurl">Ziel teilen</string>
+    <string name="qr_screen_capture_blocked">Bildschirmaufnahmen blockiert, solange Geheimnisse angezeigt werden</string>
+    <string name="qr_mcp_include_secrets_title">Geheime Token einbetten</string>
+    <string name="qr_mcp_include_secrets_summary">Bettet den Android-Keystore-Bearer-Token in den QR-Code ein</string>
+    <string name="qr_mcp_secrets_warning_title">Geheime Token in QR-Code einbetten?</string>
+    <string name="qr_mcp_secrets_warning_body">Jeder, der diesen QR-Code scannt, erhält Ihren MCP-Bearer-Token (und ggf. den Relay-Token) und kann diese Sitzung steuern. Bildschirmaufnahmen werden blockiert, solange Geheimnisse angezeigt werden.</string>
+    <string name="qr_mcp_secrets_warning_confirm">Token einbetten</string>
+    <string name="qr_summary_endpoint">Endpunkt</string>
+    <string name="qr_summary_tls">TLS</string>
+    <string name="qr_summary_login_url">Login-URL</string>
+    <string name="qr_summary_invite_code">Einladungscode</string>
+    <string name="qr_summary_destination">Ziel</string>
+    <string name="qr_summary_slurl">SLurl</string>
+    <string name="qr_copy_client_config">Client-Konfiguration kopieren</string>
+    <string name="qr_copy_invite">Einladung kopieren</string>
+    <string name="qr_copy_slurl">SLurl kopieren</string>
+    <string name="qr_copied_notice">Kopiert!</string>
+    <string name="qr_code_content_description">QR-Code für %1$s</string>
+    <string name="qr_encode_error">Für diese Nutzdaten konnte kein QR-Code erzeugt werden.</string>
+    <string name="qr_fallback_dialog_title">QR-Code aus Bild scannen</string>
+    <string name="qr_fallback_dialog_body">Live-QR-Scannen erfordert Google Play-Dienste. Sie können dennoch einen gespeicherten QR-Code-Screenshot von Ihrem Gerät dekodieren.</string>
+    <string name="qr_fallback_choose_image">QR-Bild auswählen</string>
+    <string name="qr_scan_error_unrecognized">In diesem QR-Code wurde keine unterstützte Linkpoint-SLurl oder Kopplungskennung gefunden.</string>
+    <string name="qr_scan_error_no_qr_in_image">Im ausgewählten Bild konnte kein lesbarer QR-Code gefunden werden.</string>
+    <string name="qr_scan_error_non_lan">QR-Code für lokale Region abgelehnt: Es sind nur private WLAN-/LAN-Adressen zulässig.</string>
+    <string name="qr_scan_confirm_local_region_title">Gescannter lokaler Region beitreten?</string>
+    <string name="qr_scan_confirm_local_region_body">Prüfen Sie die LAN-Login-URL und den 8-stelligen Einladungscode vor dem Ausfüllen. Verbinden Sie sich nur in vertrauenswürdigen WLAN-Netzwerken.</string>
+    <string name="qr_scan_confirm_apply">Details ausfüllen</string>
+    <string name="qr_places_share_current_cd">QR-Code für aktuellen Standort anzeigen</string>
+    <string name="qr_places_share_item_cd">QR-Code für %1$s anzeigen</string>
 </resources>

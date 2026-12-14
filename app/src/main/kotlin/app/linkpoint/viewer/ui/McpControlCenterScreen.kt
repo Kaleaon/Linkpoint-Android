@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Dangerous
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SmartToy
@@ -37,8 +38,6 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -70,13 +69,17 @@ import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.McpUrlValidation
+import app.linkpoint.core.tools.McpTransport
+import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityFilterChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -84,6 +87,8 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import app.linkpoint.viewer.ui.qr.QrPairingSheet
+import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import kotlinx.coroutines.delay
 
 /**
@@ -100,6 +105,7 @@ fun McpControlCenterScreen(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val context = LocalContext.current
     val status by host.mcpStatus.collectAsState()
     val accessScope by host.mcpAccessScope.collectAsState()
@@ -176,16 +182,11 @@ fun McpControlCenterScreen(
 
         // ---- Emergency Kill Switch Banner / Panic Control ----
         item {
-            Card(
-                colors =
-                CardDefaults.cardColors(
-                    containerColor = if (killEngaged) cs.errorContainer else cs.surfaceContainerHigh,
-                ),
-                border =
-                BorderStroke(
-                    width = if (killEngaged) 2.dp else 1.dp,
-                    color = if (killEngaged) cs.error else cs.outlineVariant,
-                ),
+            ThemedCard(
+                containerColor = if (killEngaged) cs.errorContainer else null,
+                contentColor = if (killEngaged) cs.onErrorContainer else null,
+                border = if (killEngaged) BorderStroke(width = 2.dp, color = cs.error) else null,
+                accentBarColor = if (killEngaged) cs.error else null,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -274,9 +275,7 @@ fun McpControlCenterScreen(
 
         // ---- Curated On-Device Quick Routines ----
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cs.surfaceContainer),
-                border = BorderStroke(1.dp, cs.outlineVariant),
+            ThemedCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("mcp_quick_routines_card"),
@@ -305,9 +304,7 @@ fun McpControlCenterScreen(
 
         // ---- Server Endpoint, Internet Access & Security Card ----
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cs.surfaceContainer),
-                border = BorderStroke(1.dp, cs.outlineVariant),
+            ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -416,7 +413,7 @@ fun McpControlCenterScreen(
                     ) {
                         Surface(
                             color = cs.tertiaryContainer.copy(alpha = 0.45f),
-                            shape = MaterialTheme.shapes.small,
+                            shape = look.cardShape,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
@@ -579,7 +576,7 @@ fun McpControlCenterScreen(
                     )
                     Surface(
                         color = cs.surfaceContainerHighest,
-                        shape = MaterialTheme.shapes.small,
+                        shape = look.inputShape,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -613,7 +610,7 @@ fun McpControlCenterScreen(
                         )
                         Surface(
                             color = cs.surfaceContainerHighest,
-                            shape = MaterialTheme.shapes.small,
+                            shape = look.inputShape,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
@@ -652,7 +649,7 @@ fun McpControlCenterScreen(
                     )
                     Surface(
                         color = cs.surfaceContainerHighest,
-                        shape = MaterialTheme.shapes.small,
+                        shape = look.inputShape,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
@@ -670,7 +667,7 @@ fun McpControlCenterScreen(
                         )
                         Surface(
                             color = cs.surfaceContainerHighest,
-                            shape = MaterialTheme.shapes.small,
+                            shape = look.inputShape,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
@@ -721,6 +718,48 @@ fun McpControlCenterScreen(
                         }
                     }
 
+                    var showMcpQrSheet by remember { mutableStateOf(false) }
+                    var includeMcpQrSecrets by remember { mutableStateOf(false) }
+
+                    fun buildClientConfigSnippet(): String = if (accessScope == McpAccessScope.INTERNET_RELAY) {
+                        """
+                            {
+                              "mcpServers": {
+                                "linkpoint": {
+                                  "type": "websocket-relay",
+                                  "relayUrl": "$primaryDisplayUrl",
+                                  "headers": {
+                                    "Authorization": "Bearer $relayToken"
+                                  },
+                                  "envelope": {
+                                    "bearerToken": "$token"
+                                  }
+                                }
+                              }
+                            }
+                        """.trimIndent()
+                    } else {
+                        val tlsLine =
+                            running
+                                ?.tlsCertFingerprintSha256
+                                ?.let { fp ->
+                                    ",\n          \"tlsFingerprintSha256\": \"$fp\""
+                                }.orEmpty()
+                        """
+                            {
+                              "mcpServers": {
+                                "linkpoint": {
+                                  "type": "streamable-http",
+                                  "url": "$primaryDisplayUrl"$tlsLine,
+                                  "headers": {
+                                    "Authorization": "Bearer $token"
+                                  }
+                                }
+                              }
+                            }
+                        """.trimIndent()
+                    }
+
                     Row(
                         modifier =
                         Modifier
@@ -728,6 +767,21 @@ fun McpControlCenterScreen(
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        ThemedButton(
+                            onClick = {
+                                includeMcpQrSecrets = false
+                                showMcpQrSheet = true
+                            },
+                            modifier =
+                            Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("mcp_show_qr_button"),
+                            variant = ThemedButtonVariant.TONAL,
+                        ) {
+                            Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.qr_action_show))
+                        }
                         ThemedButton(
                             onClick = { copyText("MCP URL", primaryDisplayUrl) },
                             modifier =
@@ -753,48 +807,7 @@ fun McpControlCenterScreen(
                             Text(stringResource(R.string.settings_mcp_control_center_copy_token))
                         }
                         ThemedButton(
-                            onClick = {
-                                val snippet =
-                                    if (accessScope == McpAccessScope.INTERNET_RELAY) {
-                                        """
-                                        {
-                                          "mcpServers": {
-                                            "linkpoint": {
-                                              "type": "websocket-relay",
-                                              "relayUrl": "$primaryDisplayUrl",
-                                              "headers": {
-                                                "Authorization": "Bearer $relayToken"
-                                              },
-                                              "envelope": {
-                                                "bearerToken": "$token"
-                                              }
-                                            }
-                                          }
-                                        }
-                                        """.trimIndent()
-                                    } else {
-                                        val tlsLine =
-                                            running
-                                                ?.tlsCertFingerprintSha256
-                                                ?.let { fp ->
-                                                    ",\n          \"tlsFingerprintSha256\": \"$fp\""
-                                                }.orEmpty()
-                                        """
-                                        {
-                                          "mcpServers": {
-                                            "linkpoint": {
-                                              "type": "streamable-http",
-                                              "url": "$primaryDisplayUrl"$tlsLine,
-                                              "headers": {
-                                                "Authorization": "Bearer $token"
-                                              }
-                                            }
-                                          }
-                                        }
-                                        """.trimIndent()
-                                    }
-                                copyText("MCP Client JSON", snippet)
-                            },
+                            onClick = { copyText("MCP Client JSON", buildClientConfigSnippet()) },
                             modifier =
                             Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -803,6 +816,55 @@ fun McpControlCenterScreen(
                         ) {
                             Text(stringResource(R.string.settings_mcp_control_center_copy_client_config))
                         }
+                    }
+
+                    if (showMcpQrSheet) {
+                        val mcpTransport =
+                            if (accessScope == McpAccessScope.INTERNET_RELAY) {
+                                McpTransport.WEBSOCKET_RELAY
+                            } else {
+                                McpTransport.STREAMABLE_HTTP
+                            }
+                        val mcpQrPayload =
+                            remember(
+                                primaryDisplayUrl,
+                                mcpTransport,
+                                tlsFingerprint,
+                                token,
+                                relayToken,
+                                includeMcpQrSecrets,
+                            ) {
+                                PairingPayloadCodec.encodeMcp(
+                                    endpointUrl = primaryDisplayUrl,
+                                    transport = mcpTransport,
+                                    tlsFingerprintSha256 = tlsFingerprint,
+                                    bearerToken = token,
+                                    relayToken = if (accessScope == McpAccessScope.INTERNET_RELAY) relayToken else null,
+                                    includeSecrets = includeMcpQrSecrets,
+                                )
+                            }
+                        val mcpSummaryRows =
+                            buildList {
+                                add(QrSummaryRow(stringResource(R.string.qr_summary_endpoint), primaryDisplayUrl))
+                                if (!tlsFingerprint.isNullOrBlank()) {
+                                    add(QrSummaryRow(stringResource(R.string.qr_summary_tls), "SHA256: $tlsFingerprint"))
+                                }
+                            }
+                        QrPairingSheet(
+                            title = stringResource(R.string.qr_sheet_title_mcp),
+                            qrPayload = mcpQrPayload,
+                            summaryRows = mcpSummaryRows,
+                            isSensitive = includeMcpQrSecrets,
+                            copyActionLabel = stringResource(R.string.qr_copy_client_config),
+                            onCopyClick = { copyText("MCP Client JSON", buildClientConfigSnippet()) },
+                            onDismiss = {
+                                includeMcpQrSecrets = false
+                                showMcpQrSheet = false
+                            },
+                            showSecretsToggle = true,
+                            includeSecretsChecked = includeMcpQrSecrets,
+                            onIncludeSecretsChange = { includeMcpQrSecrets = it },
+                        )
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -853,9 +915,7 @@ fun McpControlCenterScreen(
 
         // ---- Approval Prompt Timeout Presets (WCAG 2.2 SC 2.2.1 G180) ----
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerLow),
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+            ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -899,9 +959,7 @@ fun McpControlCenterScreen(
 
         // ---- Quick Permission Governance Presets ----
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerLow),
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+            ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -992,9 +1050,7 @@ fun McpControlCenterScreen(
             }
         items(filteredTools, key = { it.name }) { tool ->
             val currentPerm = permissions[tool.name] ?: tool.defaultPermission
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerLow),
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+            ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -1106,7 +1162,7 @@ fun McpControlCenterScreen(
                     }
                 Surface(
                     color = cs.surfaceContainerLowest,
-                    shape = MaterialTheme.shapes.small,
+                    shape = look.cardShape,
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {

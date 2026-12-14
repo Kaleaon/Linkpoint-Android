@@ -78,6 +78,7 @@ import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -395,14 +396,22 @@ internal fun ToolPanelCloseButton(
     tint: Color,
     iconSize: Dp?,
     closeTestTag: String? = null,
+    playInteractionSound: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
+    val performUiAudio = rememberUiAudioPerformer()
+    val handleClose = {
+        if (playInteractionSound) {
+            performUiAudio(UiInteractionSound.BUTTON_TAP)
+        }
+        onClose()
+    }
     val tagModifier = Modifier
         .testTag("tool_panel_close")
         .then(if (closeTestTag != null) Modifier.testTag(closeTestTag) else Modifier)
     when (closeStyle) {
         PanelCloseStyle.ICON_BUTTON -> IconButton(
-            onClick = onClose,
+            onClick = handleClose,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .minimumInteractiveComponentSize()
@@ -419,7 +428,7 @@ internal fun ToolPanelCloseButton(
         PanelCloseStyle.BEVELED_SQUARE -> Box(
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .clickable(role = Role.Button, onClick = onClose)
+                .clickable(role = Role.Button, onClick = handleClose)
                 .then(tagModifier),
             contentAlignment = Alignment.Center,
         ) {
@@ -709,6 +718,7 @@ fun ThemedToolPanel(
     headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current,
     scrollableBody: Boolean = false,
     embeddedInSheet: Boolean = false,
+    playCloseSound: Boolean = !embeddedInSheet,
     fillHeight: Boolean = false,
     bodyPaddingOverride: PaddingValues? = null,
     bodySpacingOverride: Dp? = null,
@@ -814,6 +824,7 @@ fun ThemedToolPanel(
                         tint = style.closeIconTint,
                         iconSize = style.closeIconSize,
                         closeTestTag = closeTestTag,
+                        playInteractionSound = playCloseSound,
                     )
                 }
             }
@@ -1071,13 +1082,11 @@ fun ThemedHudChip(
                 },
             )
             if (playInteractionSound) {
-                performUiAudio(
-                    if (isStateful) {
-                        UiInteractionSound.SELECTION_TICK
-                    } else {
-                        UiInteractionSound.BUTTON_TAP
-                    },
-                )
+                when {
+                    checked != null -> LinkpointUiAudio.performToggle(performUiAudio, !checked)
+                    isStateful -> performUiAudio(UiInteractionSound.SELECTION_TICK)
+                    else -> performUiAudio(UiInteractionSound.BUTTON_TAP)
+                }
             }
             onClick()
         }
@@ -1132,51 +1141,53 @@ fun ThemedHudChip(
         else -> Modifier
     }
 
-    Row(
-        modifier = modifier
-            .then(semanticsModifier)
-            .then(interactionModifier)
-            .minimumInteractiveComponentSize()
-            .defaultMinSize(minHeight = 36.dp)
-            .then(skinSurfaceModifier)
-            .clip(shape)
-            .then(if (bg != Color.Transparent && !(pack.navChrome == NavChrome.MAC_AQUA && isActive)) Modifier.background(bg, shape) else Modifier)
-            .then(if (border != null) Modifier.border(border, shape) else Modifier)
-            .then(topPivotBarModifier)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-    ) {
-        if (pack.navChrome == NavChrome.WINAMP_CLASSIC) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(if (isActive) fg else cs.outlineVariant.copy(alpha = 0.55f)),
+    CompositionLocalProvider(LocalFocusRingShape provides shape) {
+        Row(
+            modifier = modifier
+                .then(semanticsModifier)
+                .then(interactionModifier)
+                .minimumInteractiveComponentSize()
+                .defaultMinSize(minHeight = 36.dp)
+                .then(skinSurfaceModifier)
+                .clip(shape)
+                .then(if (bg != Color.Transparent && !(pack.navChrome == NavChrome.MAC_AQUA && isActive)) Modifier.background(bg, shape) else Modifier)
+                .then(if (border != null) Modifier.border(border, shape) else Modifier)
+                .then(topPivotBarModifier)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        ) {
+            if (pack.navChrome == NavChrome.WINAMP_CLASSIC) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (isActive) fg else cs.outlineVariant.copy(alpha = 0.55f)),
+                )
+            }
+            if (showStatefulActiveCue) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = effectiveFg,
+                    modifier = Modifier.size(14.dp),
+                )
+            } else if (icon != null) {
+                Icon(icon, contentDescription = null, tint = effectiveFg, modifier = Modifier.size(16.dp))
+            }
+            Text(
+                text = displayLabel,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) FontWeight.Bold else FontWeight.SemiBold,
+                    letterSpacing = if (pack.uppercaseHeaders) 0.9.sp else 0.sp,
+                ),
+                color = effectiveFg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = if (!accessibilityLabel.isNullOrBlank()) Modifier.clearAndSetSemantics {} else Modifier,
             )
+            trailingContent?.invoke(this)
         }
-        if (showStatefulActiveCue) {
-            Icon(
-                imageVector = Icons.Filled.Check,
-                contentDescription = null,
-                tint = effectiveFg,
-                modifier = Modifier.size(14.dp),
-            )
-        } else if (icon != null) {
-            Icon(icon, contentDescription = null, tint = effectiveFg, modifier = Modifier.size(16.dp))
-        }
-        Text(
-            text = displayLabel,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) FontWeight.Bold else FontWeight.SemiBold,
-                letterSpacing = if (pack.uppercaseHeaders) 0.9.sp else 0.sp,
-            ),
-            color = effectiveFg,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = if (!accessibilityLabel.isNullOrBlank()) Modifier.clearAndSetSemantics {} else Modifier,
-        )
-        trailingContent?.invoke(this)
     }
 }
 
@@ -1298,7 +1309,8 @@ data class TrackSegment(
 
 /**
  * Theme-adapted linear progress/meter track with a recessed [LinkpointColors.trackFill]
- * interior and a 1dp [LinkpointColors.trackOutline] border (WCAG 2.2 SC 1.4.11, G209).
+ * interior and a [ResolvedLook.controlBorderWidth] [LinkpointColors.trackOutline] border
+ * (WCAG 2.2 SC 1.4.11, G209). Defaults to [ResolvedLook.progressTrackShape].
  */
 @Composable
 fun ThemedLinearTrack(
@@ -1308,16 +1320,19 @@ fun ThemedLinearTrack(
     trackFillColor: Color = LocalLinkpoint.current.trackFill,
     borderColor: Color = LocalLinkpoint.current.trackOutline,
     height: Dp = 6.dp,
-    shape: Shape = RoundedCornerShape(999.dp),
+    shape: Shape? = null,
 ) {
+    val look = LocalLinkpointLook.current
+    val resolvedShape = shape ?: look.progressTrackShape
+    val borderWidth = look.controlBorderWidth
     val clamped = progress.coerceIn(0f, 1f)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .clip(shape)
+            .clip(resolvedShape)
             .background(trackFillColor)
-            .border(1.dp, borderColor, shape),
+            .border(borderWidth, borderColor, resolvedShape),
     ) {
         if (clamped > 0f) {
             Box(
@@ -1332,7 +1347,8 @@ fun ThemedLinearTrack(
 
 /**
  * Theme-adapted multi-segment stacked bar with a recessed [LinkpointColors.trackFill]
- * interior and a 1dp [LinkpointColors.trackOutline] border (WCAG 2.2 SC 1.4.11, G209).
+ * interior and a [ResolvedLook.controlBorderWidth] [LinkpointColors.trackOutline] border
+ * (WCAG 2.2 SC 1.4.11, G209). Defaults to [ResolvedLook.progressTrackShape].
  */
 @Composable
 fun ThemedStackedTrack(
@@ -1341,16 +1357,19 @@ fun ThemedStackedTrack(
     trackFillColor: Color = LocalLinkpoint.current.trackFill,
     borderColor: Color = LocalLinkpoint.current.trackOutline,
     height: Dp = 16.dp,
-    shape: Shape = RoundedCornerShape(8.dp),
+    shape: Shape? = null,
     minSegmentWidth: Dp = 3.dp,
 ) {
+    val look = LocalLinkpointLook.current
+    val resolvedShape = shape ?: look.progressTrackShape
+    val borderWidth = look.controlBorderWidth
     Canvas(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .clip(shape)
+            .clip(resolvedShape)
             .background(trackFillColor)
-            .border(1.dp, borderColor, shape),
+            .border(borderWidth, borderColor, resolvedShape),
     ) {
         var cursorX = 0f
         val minNonZeroPx = minSegmentWidth.toPx()

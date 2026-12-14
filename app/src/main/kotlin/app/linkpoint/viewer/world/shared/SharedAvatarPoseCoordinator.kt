@@ -188,6 +188,14 @@ class SharedAvatarPoseCoordinator(
         }
     }
 
+    private fun consumePendingSkeletonReset(ownAvatarId: UUID?) {
+        if (pendingSkeletonReset.compareAndSet(true, false)) {
+            val targetId = pendingResetAvatarId ?: ownAvatarId
+            pendingResetAvatarId = null
+            resetSkeletonAndUndeform(targetId)
+        }
+    }
+
     /** Update skeletal poses, `.anim` clips, shape morphs, ARC JellyDoll state, and BoM visibility from a flat object list. */
     fun updatePoses(
         all: List<SimObject>,
@@ -202,11 +210,7 @@ class SharedAvatarPoseCoordinator(
         materialVersion: Long = UNVERSIONED,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
     ) {
-        if (pendingSkeletonReset.compareAndSet(true, false)) {
-            val targetId = pendingResetAvatarId ?: ownAvatarId
-            pendingResetAvatarId = null
-            resetSkeletonAndUndeform(targetId)
-        }
+        consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
         seenAnimesh.clear()
         val bodyAttachments = HashMap<Long, ArrayList<SimObject>>()
@@ -265,6 +269,7 @@ class SharedAvatarPoseCoordinator(
         materialVersion: Long = UNVERSIONED,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
     ) {
+        consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
         seenAnimesh.clear()
 

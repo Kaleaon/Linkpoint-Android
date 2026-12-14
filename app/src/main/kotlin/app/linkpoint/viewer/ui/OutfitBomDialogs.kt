@@ -308,6 +308,7 @@ fun BomWearablesStatusCard(
     modifier: Modifier = Modifier,
     onTakeOffWearable: ((UUID, WearableType, String) -> Unit)? = null,
     onOpenBodyShape: (() -> Unit)? = null,
+    onManageLayers: (() -> Unit)? = null,
     onStatusMessage: ((String) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -518,6 +519,20 @@ fun BomWearablesStatusCard(
                             },
                         )
                     }
+                }
+            }
+            if (onManageLayers != null) {
+                ThemedButton(
+                    onClick = onManageLayers,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("outfits_open_layer_manager"),
+                ) {
+                    Icon(Icons.Filled.Layers, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text("Manage BoM & Clothing Layers")
                 }
             }
         }

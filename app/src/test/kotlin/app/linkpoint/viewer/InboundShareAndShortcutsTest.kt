@@ -318,6 +318,51 @@ class InboundShareAndShortcutsTest {
         )
     }
 
+    @Test
+    fun plansDynamicShortcutsWithLocalizedLongLabelFormattersAndTruncation() {
+        val account = SavedAccountProfile(
+            gridKey = "agni",
+            gridLabel = "Second Life",
+            residentName = "Kalea Resident",
+            lastLoginMs = 3_000L,
+        )
+        val landmark = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Ahern Welcome Hub",
+            assetId = UUID.randomUUID(),
+            assetType = 3,
+            invType = 3,
+            description = "",
+        )
+
+        val localizedSpecs = LauncherShortcutPlanner.planDynamicShortcuts(
+            savedAccounts = listOf(account),
+            favoriteLandmarks = listOf(landmark),
+            formatSwitchAccountLongLabel = { resident, grid -> "$resident（$grid）に切り替え" },
+            formatTeleportLandmarkLongLabel = { name -> "$name へテレポート" },
+        )
+
+        assertEquals(2, localizedSpecs.size)
+        assertEquals("Kalea Resident", localizedSpecs[0].shortLabel)
+        assertEquals("Kalea Resident（Second Life）に切り替え", localizedSpecs[0].longLabel)
+        assertEquals("Ahern Welcome Hub", localizedSpecs[1].shortLabel)
+        assertEquals("Ahern Welcome Hub へテレポート", localizedSpecs[1].longLabel)
+
+        val longNameLandmark = landmark.copy(
+            name = "Very Long Favorite Landmark Name That Exceeds Maximum Shortcut Label Length",
+        )
+        val truncatedSpecs = LauncherShortcutPlanner.planDynamicShortcuts(
+            savedAccounts = emptyList(),
+            favoriteLandmarks = listOf(longNameLandmark),
+            formatTeleportLandmarkLongLabel = { name -> "الانتقال إلى $name" },
+        )
+        assertEquals(1, truncatedSpecs.size)
+        assertTrue(truncatedSpecs[0].longLabel.startsWith("الانتقال إلى "))
+        assertTrue(truncatedSpecs[0].longLabel.endsWith("…"))
+        assertTrue(truncatedSpecs[0].longLabel.length <= 48)
+    }
+
     // ---- Manifest & shortcuts.xml integrity ----------------------------------------------------
 
     @Test

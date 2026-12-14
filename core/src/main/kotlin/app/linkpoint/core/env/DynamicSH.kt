@@ -49,11 +49,13 @@ import kotlin.math.sqrt
 object DynamicSH {
     /** Coefficients: 9 basis functions x 3 channels. */
     const val SH_COEFFS = 27
+
     /** Quadrature samples (Fibonacci sphere). */
     const val SAMPLE_COUNT = 1024
 
     /** Sun-glow scale (session-24 cmgen calibration). */
     const val SUN_GLOW_SCALE = 0.6
+
     /** Ground colour = horizon * this (see class header). */
     const val GROUND_FRACTION = 0.16
 
@@ -67,6 +69,7 @@ object DynamicSH {
         0.282095, -0.488602, 0.488602, -0.488602,
         1.092548, -1.092548, 0.315392, -1.092548, 0.546274,
     )
+
     // Clamped-cosine convolution factors per band l = 0, 1, 2 (Ramamoorthi: pi, 2*pi/3, pi/4).
     private val BAND_FACTOR = doubleArrayOf(PI, 2.0 * PI / 3.0, PI / 4.0)
     private val BAND_OF = intArrayOf(0, 1, 1, 1, 2, 2, 2, 2, 2)
@@ -77,6 +80,7 @@ object DynamicSH {
     private val sampleTSky = DoubleArray(SAMPLE_COUNT)
     private val sampleTGround = DoubleArray(SAMPLE_COUNT)
     private val sampleUp = BooleanArray(SAMPLE_COUNT)
+
     // sRGB -> linear LUT (256 entries, exact sRGB EOTF).
     private val srgbLut = DoubleArray(256)
 
@@ -101,8 +105,7 @@ object DynamicSH {
     }
 
     /** sRGB EOTF (display -> linear), the formula cmgen applies to the PNG on input. */
-    fun srgbToLinear(c: Double): Double =
-        if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+    fun srgbToLinear(c: Double): Double = if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
 
     /** Real SH basis, Filament/cmgen convention, order Y00 Y1-1 Y10 Y11 Y2-2 Y2-1 Y20 Y21 Y22. */
     fun basis(x: Double, y: Double, z: Double, out: DoubleArray) {
@@ -121,8 +124,16 @@ object DynamicSH {
     // of the sky function: [skyRadiance] computes the elevation weights per direction,
     // [computeSH] passes the precomputed ones.
     private fun evalSample(
-        zenith: DoubleArray, horizon: DoubleArray, sky: Sky, state: SkyState,
-        x: Double, y: Double, z: Double, tSky: Double, tGround: Double, up: Boolean,
+        zenith: DoubleArray,
+        horizon: DoubleArray,
+        sky: Sky,
+        state: SkyState,
+        x: Double,
+        y: Double,
+        z: Double,
+        tSky: Double,
+        tGround: Double,
+        up: Boolean,
         outRgb: DoubleArray,
     ) {
         var r: Double
@@ -242,6 +253,37 @@ object DynamicSH {
     }
 
     /**
+     * Injects a display-space RGB interior bounce tint delta (e.g. from `BounceLight.currentTint`)
+     * into the L0 irradiance band (`sh[0..2]`) of a pre-scaled SH array.
+     *
+     * Because a uniform linear radiance `L` projects to pre-scaled `sh[0..2] = L` with all
+     * higher-order bands zero (see [projectRadiance]), linearising the display-space bounce
+     * delta via [srgbToLinear] and adding it to `sh[0..2]` lifts isotropic diffuse IBL across
+     * all lit PBR surfaces without altering directional sky/sun lobes (`sh[3..26]`).
+     *
+     * Non-finite or non-positive channels contribute 0; channels above 1.0 are clamped to 1.0
+     * for energy safety. When all three channels contribute 0 (e.g. `BOUNCE_LIGHT_OFF`), [sh]
+     * is returned unchanged (bit-identical, zero allocation).
+     */
+    fun injectBounceTint(sh: FloatArray, bounceTint: FloatArray): FloatArray {
+        if (sh.size < 3 || bounceTint.size < 3) return sh
+        val dr = linearBounceChannel(bounceTint[0])
+        val dg = linearBounceChannel(bounceTint[1])
+        val db = linearBounceChannel(bounceTint[2])
+        if (dr == 0f && dg == 0f && db == 0f) return sh
+        val out = sh.copyOf()
+        out[0] = out[0] + dr
+        out[1] = out[1] + dg
+        out[2] = out[2] + db
+        return out
+    }
+
+    private fun linearBounceChannel(displayValue: Float): Float {
+        if (!displayValue.isFinite() || displayValue <= 0f) return 0f
+        return srgbToLinear(displayValue.coerceAtMost(1f).toDouble()).toFloat()
+    }
+
+    /**
      * IBL intensity from the ambient and the probe scale — the Lumiya rule
      * (FilamentEnvironment) as the BASE, with the session-260 probe-scale
      * rule on top (design §6, E-6 remainder): the default noon SH (cmgen) has
@@ -290,8 +332,7 @@ object DynamicSH {
         return fp
     }
 
-    private fun quantize(value: Float, step: Float): Long =
-        if (step <= 0f) 0L else Math.round(value / step).toLong()
+    private fun quantize(value: Float, step: Float): Long = if (step <= 0f) 0L else Math.round(value / step).toLong()
 
     /**
      * Irradiance in one direction from pre-scaled SH coefficients. The stored coefficients

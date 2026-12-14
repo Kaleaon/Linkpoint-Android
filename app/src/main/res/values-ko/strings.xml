@@ -404,6 +404,8 @@
     <string name="shortcut_teleport_home_long">홈으로 텔레포트</string>
     <string name="shortcut_upload_texture_short">텍스처 업로드</string>
     <string name="shortcut_upload_texture_long">텍스처 업로드</string>
+    <string name="shortcut_switch_account_long">%1$s(%2$s)(으)로 전환</string>
+    <string name="shortcut_teleport_landmark_long">%1$s(으)로 텔레포트</string>
     <string name="inbound_share_banner_from_app">%1$s에서 공유됨 · JPEG2000 (.j2c) 준비 완료</string>
     <string name="inbound_share_banner_generic">공유된 이미지 · JPEG2000 (.j2c) 준비 완료</string>
     <string name="inbound_share_text_banner">공유된 텍스트 · 노트카드 (.txt) 준비 완료</string>
@@ -627,7 +629,6 @@
     <string name="transactions_buy_lindex_error">LindeX 결제 페이지를 열 수 없습니다.</string>
     <string name="transactions_no_matches">현재 필터와 일치하는 거래가 없습니다.</string>
     <string name="diagnostics_live_telemetry_title">실시간 시뮬레이터 텔레메트리</string>
-    <string name="diagnostics_live_telemetry_subtitle">실시간 UDP SimStats 및 회선 상태 (1 Hz)</string>
     <string name="diagnostics_sim_fps_label">Sim FPS</string>
     <string name="diagnostics_time_dilation_label">시간 지연율</string>
     <string name="diagnostics_ping_rtt_label">Ping RTT</string>
