@@ -53,6 +53,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -85,6 +86,7 @@ import app.linkpoint.core.diagnostics.GitHubBugReportBuilder
 import app.linkpoint.core.diagnostics.MeshAssetDiagnosticReport
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
+import app.linkpoint.core.model.SimStatsFreshness
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
@@ -601,6 +603,14 @@ fun DiagnosticsAndBugReportsContent(
     val region by session.region.collectAsState()
     val caps by session.capabilities.collectAsState()
     val simTelemetry by session.simTelemetry.collectAsState()
+    // C.17: age must advance even when no new sample arrives, so live flips to stale.
+    var telemetryNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            telemetryNowMs = System.currentTimeMillis()
+            kotlinx.coroutines.delay(1_000L)
+        }
+    }
     val clipboard = LocalClipboard.current
     val reports by host.bugReporter.reports.collectAsState()
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsState()
@@ -705,15 +715,28 @@ fun DiagnosticsAndBugReportsContent(
                     session.currentCircuit?.packetLossRatio ?: 0f
                 }
                 val lossText = LocaleFormatters.formatDecimal((liveLoss * 100f).coerceIn(0f, 100f), decimals = 1, template = "%s%%")
-                val fpsHealthy = (simTelemetry.simFps ?: 45f) >= 35f
-                val dilationHealthy = (simTelemetry.timeDilation ?: 1f) >= 0.85f
-                val pingHealthy = (liveRtt ?: 0L) <= 250L
-                val lossHealthy = liveLoss <= 0.02f
+                // C.17: absent/stale figures never default healthy and never take ok colour;
+                // threshold colouring is suspended unless the sample is live.
+                val freshness = simTelemetry.freshness(telemetryNowMs)
+                val isLive = freshness == SimStatsFreshness.LIVE
+                val fpsHealthy = isLive && (simTelemetry.simFps?.let { it >= 35f } ?: false)
+                val dilationHealthy = isLive && (simTelemetry.timeDilation?.let { it >= 0.85f } ?: false)
+                val pingHealthy = isLive && (liveRtt?.let { it <= 250L } ?: false)
+                val lossHealthy = isLive && liveLoss <= 0.02f
+                val mutedAccent = cs.onSurfaceVariant
+                val freshnessSubtitle = when (freshness) {
+                    SimStatsFreshness.LIVE ->
+                        "SIMSTATS·LIVE · ${simTelemetry.ageLabel(telemetryNowMs)} · source: SimStats from ${region?.name ?: "unknown"}"
+                    SimStatsFreshness.STALE ->
+                        "SIMSTATS·STALE (last-known) · last update ${simTelemetry.lastUpdateLabel() ?: "unknown"} · ${simTelemetry.ageLabel(telemetryNowMs)} · source: SimStats from ${region?.name ?: "unknown"}"
+                    SimStatsFreshness.NO_SAMPLE ->
+                        "SIMSTATS·NO SAMPLE · source: unknown"
+                }
                 val telemetryCopiedMsg = stringResource(R.string.diagnostics_telemetry_copied)
 
                 ThemedToolPanel(
                     title = stringResource(R.string.diagnostics_live_telemetry_title),
-                    subtitle = stringResource(R.string.diagnostics_live_telemetry_subtitle),
+                    subtitle = freshnessSubtitle,
                     accentColor = cs.primary,
                     modifier = Modifier.testTag("diagnostics_live_telemetry_panel"),
                 ) {
@@ -724,13 +747,13 @@ fun DiagnosticsAndBugReportsContent(
                         TelemetryMetricTile(
                             label = stringResource(R.string.diagnostics_sim_fps_label),
                             value = fpsText,
-                            accent = if (fpsHealthy) extra.ok else extra.warn,
+                            accent = if (!isLive) mutedAccent else if (fpsHealthy) extra.ok else extra.warn,
                             modifier = Modifier.weight(1f).testTag("diagnostics_metric_fps"),
                         )
                         TelemetryMetricTile(
                             label = stringResource(R.string.diagnostics_time_dilation_label),
                             value = dilationText,
-                            accent = if (dilationHealthy) extra.ok else extra.warn,
+                            accent = if (!isLive) mutedAccent else if (dilationHealthy) extra.ok else extra.warn,
                             modifier = Modifier.weight(1f).testTag("diagnostics_metric_dilation"),
                         )
                     }
@@ -741,13 +764,13 @@ fun DiagnosticsAndBugReportsContent(
                         TelemetryMetricTile(
                             label = stringResource(R.string.diagnostics_ping_rtt_label),
                             value = pingText,
-                            accent = if (pingHealthy) cs.primary else extra.warn,
+                            accent = if (!isLive) mutedAccent else if (pingHealthy) cs.primary else extra.warn,
                             modifier = Modifier.weight(1f).testTag("diagnostics_metric_ping"),
                         )
                         TelemetryMetricTile(
                             label = stringResource(R.string.diagnostics_packet_loss_label),
                             value = lossText,
-                            accent = if (lossHealthy) extra.ok else cs.error,
+                            accent = if (!isLive) mutedAccent else if (lossHealthy) extra.ok else cs.error,
                             modifier = Modifier.weight(1f).testTag("diagnostics_metric_loss"),
                         )
                     }
@@ -756,7 +779,7 @@ fun DiagnosticsAndBugReportsContent(
                             val snapshot = simTelemetry.copy(
                                 pingRttMs = liveRtt,
                                 packetLossRatio = liveLoss,
-                            ).formatSnapshot(region?.name)
+                            ).formatSnapshotWithFreshness(region?.name, System.currentTimeMillis())
                             scope.launch {
                                 clipboard.setClipEntry(
                                     ClipData.newPlainText("Linkpoint Telemetry", snapshot).toClipEntry(),
