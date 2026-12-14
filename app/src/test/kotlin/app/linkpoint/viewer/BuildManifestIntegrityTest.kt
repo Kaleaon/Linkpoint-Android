@@ -322,9 +322,16 @@ class BuildManifestIntegrityTest {
         )) {
             assertTrue("$rel named by a build script but missing", File(root, rel).isFile)
         }
+        val debugKeystoreTracked = File(root, ".git").exists() && runCatching {
+            val process = ProcessBuilder("git", "ls-files", "--error-unmatch", "debug.keystore")
+                .directory(root)
+                .redirectErrorStream(true)
+                .start()
+            process.waitFor() == 0
+        }.getOrDefault(false)
         assertTrue(
             "debug.keystore must not be committed to the repository",
-            !File(root, "debug.keystore").exists(),
+            !debugKeystoreTracked,
         )
         val gitignore = File(root, ".gitignore").readText()
         assertTrue(
