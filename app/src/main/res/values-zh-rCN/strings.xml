@@ -409,6 +409,16 @@
     <string name="snapshot_preview_fee_free">收费:免费</string>
     <string name="snapshot_preview_fee_paid">支付:%1$d美元</string>
     <string name="snapshot_preview_save_device">保存到设备</string>
+    <string name="snapshot_preview_share">分享</string>
+    <string name="snapshot_preview_sharing">正在分享…</string>
+    <string name="snapshot_preview_share_chooser_title">分享快照</string>
+    <string name="snapshot_preview_share_failed">无法准备要分享的快照。</string>
+    <string name="snapshot_preview_postcard_label">明信片徽章</string>
+    <string name="snapshot_preview_postcard_summary">在照片底部添加精美的区域、地块和 SLURL 标注</string>
+    <string name="snapshot_preview_include_location_label">包含位置与 SLURL</string>
+    <string name="snapshot_preview_include_location_summary">在照片元数据和分享文案中嵌入区域、地块和 SLURL</string>
+    <string name="snapshot_preview_include_photographer_label">包含摄影师名称</string>
+    <string name="snapshot_preview_include_photographer_summary">将您的化身名称添加到照片元数据和明信片徽章中</string>
     <string name="snapshot_preview_upload_sl">上传到 SL</string>
     <string name="snapshot_preview_quoting">引文为…</string>
     <string name="snapshot_preview_confirm_upload_fee">确认上传( %1$d 美元)</string>

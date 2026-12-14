@@ -409,6 +409,16 @@
     <string name="snapshot_preview_fee_free">요금: 무료</string>
     <string name="snapshot_preview_fee_paid">지불: L$%1$d</string>
     <string name="snapshot_preview_save_device">관련 상품</string>
+    <string name="snapshot_preview_share">공유</string>
+    <string name="snapshot_preview_sharing">공유 중…</string>
+    <string name="snapshot_preview_share_chooser_title">스냅샷 공유</string>
+    <string name="snapshot_preview_share_failed">공유할 스냅샷을 준비할 수 없습니다.</string>
+    <string name="snapshot_preview_postcard_label">엽서 배지</string>
+    <string name="snapshot_preview_postcard_summary">사진 하단에 지역, 토지 및 SLURL 정보를 은은하게 표시합니다</string>
+    <string name="snapshot_preview_include_location_label">위치 및 SLURL 포함</string>
+    <string name="snapshot_preview_include_location_summary">사진 메타데이터와 공유 문구에 지역, 토지 및 SLURL을 포함합니다</string>
+    <string name="snapshot_preview_include_photographer_label">촬영자 이름 포함</string>
+    <string name="snapshot_preview_include_photographer_summary">사진 메타데이터와 엽서 배지에 아바타 이름을 추가합니다</string>
     <string name="snapshot_preview_upload_sl">SL에 업로드</string>
     <string name="snapshot_preview_quoting">쿼터 …</string>
     <string name="snapshot_preview_confirm_upload_fee">업로드 (L$%1$d)</string>

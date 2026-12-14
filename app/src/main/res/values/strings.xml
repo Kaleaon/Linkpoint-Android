@@ -421,6 +421,16 @@
     <string name="snapshot_preview_fee_free">Fee: Free</string>
     <string name="snapshot_preview_fee_paid">Paid: L$%1$d</string>
     <string name="snapshot_preview_save_device">Save to Device</string>
+    <string name="snapshot_preview_share">Share</string>
+    <string name="snapshot_preview_sharing">Sharing…</string>
+    <string name="snapshot_preview_share_chooser_title">Share snapshot</string>
+    <string name="snapshot_preview_share_failed">Could not prepare snapshot for sharing.</string>
+    <string name="snapshot_preview_postcard_label">Postcard badge</string>
+    <string name="snapshot_preview_postcard_summary">Add a subtle region, parcel, and SLURL footer to the photo</string>
+    <string name="snapshot_preview_include_location_label">Include location &amp; SLURL</string>
+    <string name="snapshot_preview_include_location_summary">Embed region, parcel, and SLURL in photo metadata and share caption</string>
+    <string name="snapshot_preview_include_photographer_label">Include photographer name</string>
+    <string name="snapshot_preview_include_photographer_summary">Add your avatar name to photo metadata and postcard badge</string>
     <string name="snapshot_preview_upload_sl">Upload to SL</string>
     <string name="snapshot_preview_quoting">Quoting…</string>
     <string name="snapshot_preview_confirm_upload_fee">Confirm Upload (L$%1$d)</string>

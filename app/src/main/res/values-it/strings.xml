@@ -428,6 +428,16 @@
     <string name="snapshot_preview_fee_free">Costo: Gratis</string>
     <string name="snapshot_preview_fee_paid">Pagato: L$%1$d</string>
     <string name="snapshot_preview_save_device">Salva sul dispositivo</string>
+    <string name="snapshot_preview_share">Condividi</string>
+    <string name="snapshot_preview_sharing">Condivisione…</string>
+    <string name="snapshot_preview_share_chooser_title">Condividi istantanea</string>
+    <string name="snapshot_preview_share_failed">Impossibile preparare l\'istantanea per la condivisione.</string>
+    <string name="snapshot_preview_postcard_label">Cornice cartolina</string>
+    <string name="snapshot_preview_postcard_summary">Aggiungi un discreto piè di foto con regione, parcella e SLURL</string>
+    <string name="snapshot_preview_include_location_label">Includi posizione e SLURL</string>
+    <string name="snapshot_preview_include_location_summary">Incorpora regione, parcella e SLURL nei metadati e nella didascalia</string>
+    <string name="snapshot_preview_include_photographer_label">Includi nome del fotografo</string>
+    <string name="snapshot_preview_include_photographer_summary">Aggiungi il nome del tuo avatar ai metadati e alla cornice cartolina</string>
     <string name="snapshot_preview_upload_sl">Carica su SL</string>
     <string name="snapshot_preview_quoting">Calcolo costo…</string>
     <string name="snapshot_preview_confirm_upload_fee">Conferma caricamento (L$%1$d)</string>
