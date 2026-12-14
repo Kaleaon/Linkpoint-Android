@@ -1077,15 +1077,20 @@ class InventoryActionLogicTest {
             description = "",
             assetId = UUID.fromString("90000000-0000-4000-8000-000000000011"),
         )
-        val unloadedShapeLink = InventoryItem(
+        val unloadedZeroFlagWearableLink = InventoryItem(
             id = UUID.fromString("30000000-0000-4000-8000-000000000012"),
             parentId = customFolderId,
-            name = "Avatar Shape Link",
+            name = "Avatar Wearable Link",
             assetType = InventoryActionLogic.ASSET_LINK,
             invType = 18,
             description = "",
             assetId = UUID.fromString("90000000-0000-4000-8000-000000000012"),
             flags = 0,
+        )
+        val unloadedSkinLink = unloadedZeroFlagWearableLink.copy(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000017"),
+            name = "Avatar Skin Link",
+            flags = WearableType.SKIN.code,
         )
         val loadedLandmarkLink = InventoryItem(
             id = UUID.fromString("30000000-0000-4000-8000-000000000013"),
@@ -1121,10 +1126,12 @@ class InventoryActionLogicTest {
 
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, meshItem))
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedMeshLink))
-        assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedShapeLink))
+        assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedZeroFlagWearableLink))
+        assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedSkinLink))
         assertEquals("Mesh", InventoryActionLogic.assetTypeLabel(state, meshItem))
         assertEquals("Mesh link", InventoryActionLogic.assetTypeLabel(state, unloadedMeshLink))
-        assertEquals("Body part link", InventoryActionLogic.assetTypeLabel(state, unloadedShapeLink))
+        assertEquals("Clothing link", InventoryActionLogic.assetTypeLabel(state, unloadedZeroFlagWearableLink))
+        assertEquals("Body part link", InventoryActionLogic.assetTypeLabel(state, unloadedSkinLink))
         assertEquals("Folder link", InventoryActionLogic.assetTypeLabel(state, validFolderLink))
 
         assertEquals(

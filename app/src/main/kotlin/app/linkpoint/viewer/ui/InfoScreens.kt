@@ -3005,7 +3005,7 @@ private fun InventoryActionBottomSheet(
 
                         is InventoryTarget.Item -> {
                             val resolvedItem = inv.resolveItem(target.item)
-                            val wt = inv.resolveWearableType(target.item)
+                            val wt = wornHeaderEntry?.wearableType ?: inv.resolveWearableType(target.item)
                             val typeLabel = InventoryActionLogic.assetTypeLabel(inv, target.item)
                             val permLabel = InventoryActionLogic.permissionSummary(resolvedItem)
                             if (wt != null) {
@@ -3272,8 +3272,8 @@ private fun InventoryActionBottomSheet(
                         InventoryActionLogic.ASSET_CLOTHING,
                         InventoryActionLogic.ASSET_BODY_PART,
                         -> {
-                            val wt = inv.resolveWearableType(item)
                             val wornEntry = InventoryActionLogic.findWornWearable(inv, item, wornWearables)
+                            val wt = wornEntry?.wearableType ?: inv.resolveWearableType(item)
                             if (caps.canUseItemActions) {
                                 SafeListItem(
                                     headlineContent = {
@@ -3304,10 +3304,12 @@ private fun InventoryActionBottomSheet(
                                         }
                                         .testTag("inventory_sheet_wear_item"),
                                 )
-                                if (wt != null && wt.isStackable) {
+                                if (wt == null || wt.isStackable) {
                                     SafeListItem(
                                         headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
-                                        supportingContent = { Text(stringResource(R.string.social_info_wear_on_top_of_layers, wt.label)) },
+                                        supportingContent = wt?.let { slot ->
+                                            { Text(stringResource(R.string.social_info_wear_on_top_of_layers, slot.label)) }
+                                        },
                                         leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
