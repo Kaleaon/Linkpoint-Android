@@ -640,4 +640,26 @@
     <string name="world_tool_dock_detent_peek">Cabeçalho recolhido</string>
     <string name="world_tool_dock_detent_compact">Altura compacta</string>
     <string name="world_tool_dock_detent_expanded">Altura expandida</string>
+
+    <!-- My World (PlanetScreen) controls and telemetry -->
+    <string name="world_planet_leave">Sair</string>
+    <string name="world_planet_status_grounded">no chão</string>
+    <string name="world_planet_status_airborne">no ar</string>
+    <string name="world_planet_coords_readout">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
+    <string name="world_planet_header_subtitle">%1$s · semente %2$d · %3$s</string>
+    <string name="world_planet_fly_active">Voar ✓</string>
+    <string name="world_planet_fly_state_on">Voo ativado</string>
+    <string name="world_planet_fly_state_off">Voo desativado</string>
+    <string name="world_planet_turn_left_cd">Virar à esquerda</string>
+    <string name="world_planet_turn_right_cd">Virar à direita</string>
+    <string name="world_planet_look_up_label">Olhar ↑</string>
+    <string name="world_planet_look_up_cd">Olhar para cima</string>
+    <string name="world_planet_look_down_label">Olhar ↓</string>
+    <string name="world_planet_look_down_cd">Olhar para baixo</string>
+    <string name="world_planet_strafe_left_cd">Mover para a esquerda</string>
+    <string name="world_planet_strafe_right_cd">Mover para a direita</string>
+    <string name="world_planet_move_forward_cd">Avançar</string>
+    <string name="world_planet_move_backward_cd">Recuar</string>
+    <string name="world_planet_pad_state_held">Pressionado</string>
+    <string name="world_planet_pad_state_released">Solto</string>
 </resources>

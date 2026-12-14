@@ -632,4 +632,26 @@
     <string name="sound_audio_profile_glass_aqua">Glass &amp; Aqua</string>
     <string name="sound_audio_profile_minimal_editorial">Minimal Editorial</string>
     <string name="sound_audio_profile_neutral">Neutral</string>
+
+    <!-- My World (PlanetScreen) controls and telemetry -->
+    <string name="world_planet_leave">Leave</string>
+    <string name="world_planet_status_grounded">grounded</string>
+    <string name="world_planet_status_airborne">airborne</string>
+    <string name="world_planet_coords_readout">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
+    <string name="world_planet_header_subtitle">%1$s · seed %2$d · %3$s</string>
+    <string name="world_planet_fly_active">Fly ✓</string>
+    <string name="world_planet_fly_state_on">Flight on</string>
+    <string name="world_planet_fly_state_off">Flight off</string>
+    <string name="world_planet_turn_left_cd">Turn left</string>
+    <string name="world_planet_turn_right_cd">Turn right</string>
+    <string name="world_planet_look_up_label">Look ↑</string>
+    <string name="world_planet_look_up_cd">Look up</string>
+    <string name="world_planet_look_down_label">Look ↓</string>
+    <string name="world_planet_look_down_cd">Look down</string>
+    <string name="world_planet_strafe_left_cd">Strafe left</string>
+    <string name="world_planet_strafe_right_cd">Strafe right</string>
+    <string name="world_planet_move_forward_cd">Move forward</string>
+    <string name="world_planet_move_backward_cd">Move backward</string>
+    <string name="world_planet_pad_state_held">Held</string>
+    <string name="world_planet_pad_state_released">Released</string>
 </resources>

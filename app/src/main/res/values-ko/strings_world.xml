@@ -618,4 +618,26 @@
     <string name="world_tool_dock_detent_peek">헤더 미리보기</string>
     <string name="world_tool_dock_detent_compact">간략 높이</string>
     <string name="world_tool_dock_detent_expanded">확장 높이</string>
+
+    <!-- My World (PlanetScreen) controls and telemetry -->
+    <string name="world_planet_leave">나가기</string>
+    <string name="world_planet_status_grounded">지상</string>
+    <string name="world_planet_status_airborne">공중</string>
+    <string name="world_planet_coords_readout">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
+    <string name="world_planet_header_subtitle">%1$s · 시드 %2$d · %3$s</string>
+    <string name="world_planet_fly_active">비행 ✓</string>
+    <string name="world_planet_fly_state_on">비행 켜짐</string>
+    <string name="world_planet_fly_state_off">비행 꺼짐</string>
+    <string name="world_planet_turn_left_cd">왼쪽으로 회전</string>
+    <string name="world_planet_turn_right_cd">오른쪽으로 회전</string>
+    <string name="world_planet_look_up_label">시선 ↑</string>
+    <string name="world_planet_look_up_cd">위 보기</string>
+    <string name="world_planet_look_down_label">시선 ↓</string>
+    <string name="world_planet_look_down_cd">아래 보기</string>
+    <string name="world_planet_strafe_left_cd">왼쪽으로 이동</string>
+    <string name="world_planet_strafe_right_cd">오른쪽으로 이동</string>
+    <string name="world_planet_move_forward_cd">앞으로 이동</string>
+    <string name="world_planet_move_backward_cd">뒤로 이동</string>
+    <string name="world_planet_pad_state_held">누름</string>
+    <string name="world_planet_pad_state_released">해제됨</string>
 </resources>

@@ -618,4 +618,26 @@
     <string name="world_tool_dock_detent_peek">ヘッダーのみ表示</string>
     <string name="world_tool_dock_detent_compact">コンパクト表示</string>
     <string name="world_tool_dock_detent_expanded">拡大表示</string>
+
+    <!-- My World (PlanetScreen) controls and telemetry -->
+    <string name="world_planet_leave">退出</string>
+    <string name="world_planet_status_grounded">接地</string>
+    <string name="world_planet_status_airborne">空中</string>
+    <string name="world_planet_coords_readout">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
+    <string name="world_planet_header_subtitle">%1$s · シード %2$d · %3$s</string>
+    <string name="world_planet_fly_active">飛行 ✓</string>
+    <string name="world_planet_fly_state_on">飛行オン</string>
+    <string name="world_planet_fly_state_off">飛行オフ</string>
+    <string name="world_planet_turn_left_cd">左に回転</string>
+    <string name="world_planet_turn_right_cd">右に回転</string>
+    <string name="world_planet_look_up_label">視点 ↑</string>
+    <string name="world_planet_look_up_cd">上を見る</string>
+    <string name="world_planet_look_down_label">視点 ↓</string>
+    <string name="world_planet_look_down_cd">下を見る</string>
+    <string name="world_planet_strafe_left_cd">左へ平行移動</string>
+    <string name="world_planet_strafe_right_cd">右へ平行移動</string>
+    <string name="world_planet_move_forward_cd">前進</string>
+    <string name="world_planet_move_backward_cd">後退</string>
+    <string name="world_planet_pad_state_held">押下中</string>
+    <string name="world_planet_pad_state_released">解除</string>
 </resources>

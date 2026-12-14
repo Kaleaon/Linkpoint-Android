@@ -618,4 +618,26 @@
     <string name="world_tool_dock_detent_peek">仅显示标题栏</string>
     <string name="world_tool_dock_detent_compact">紧凑高度</string>
     <string name="world_tool_dock_detent_expanded">展开高度</string>
+
+    <!-- My World (PlanetScreen) controls and telemetry -->
+    <string name="world_planet_leave">离开</string>
+    <string name="world_planet_status_grounded">地面</string>
+    <string name="world_planet_status_airborne">空中</string>
+    <string name="world_planet_coords_readout">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
+    <string name="world_planet_header_subtitle">%1$s · 种子 %2$d · %3$s</string>
+    <string name="world_planet_fly_active">飞行 ✓</string>
+    <string name="world_planet_fly_state_on">飞行已开启</string>
+    <string name="world_planet_fly_state_off">飞行已关闭</string>
+    <string name="world_planet_turn_left_cd">向左转</string>
+    <string name="world_planet_turn_right_cd">向右转</string>
+    <string name="world_planet_look_up_label">视角 ↑</string>
+    <string name="world_planet_look_up_cd">向上看</string>
+    <string name="world_planet_look_down_label">视角 ↓</string>
+    <string name="world_planet_look_down_cd">向下看</string>
+    <string name="world_planet_strafe_left_cd">向左平移</string>
+    <string name="world_planet_strafe_right_cd">向右平移</string>
+    <string name="world_planet_move_forward_cd">前进</string>
+    <string name="world_planet_move_backward_cd">后退</string>
+    <string name="world_planet_pad_state_held">按住</string>
+    <string name="world_planet_pad_state_released">已松开</string>
 </resources>

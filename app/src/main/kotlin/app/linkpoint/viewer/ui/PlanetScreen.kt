@@ -1,18 +1,23 @@
 package app.linkpoint.viewer.ui
 
 import android.view.SurfaceView
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -33,8 +41,10 @@ import app.linkpoint.core.worlds.MoveInput
 import app.linkpoint.core.worlds.WorldSession
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.world.FilamentRuntimeState
 import app.linkpoint.viewer.world.PlanetRenderer
@@ -53,7 +63,7 @@ import java.util.concurrent.atomic.AtomicReference
 fun PlanetScreen(host: ViewerHost, session: WorldSession) {
     val inputRef = remember { AtomicReference(MoveInput.NONE) }
     var fly by remember { mutableStateOf(false) }
-    var readout by remember { mutableStateOf("") }
+    var worldState by remember(session) { mutableStateOf(session.state) }
     var rendererErrorDetail by remember {
         mutableStateOf(
             FilamentRuntimeState.initError?.let { err ->
@@ -68,23 +78,44 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
 
     LaunchedEffect(session) {
         while (true) {
-            val st = session.state
-            readout = "%.1f, %.1f, %.1f m · %s".format(
-                st.position.x,
-                st.position.y,
-                st.position.z,
-                if (st.grounded) "grounded" else "airborne",
-            )
+            worldState = session.state
             delay(250)
         }
     }
 
+    val statusLabel = stringResource(
+        if (worldState.grounded) {
+            R.string.world_planet_status_grounded
+        } else {
+            R.string.world_planet_status_airborne
+        },
+    )
+    val coordsReadout = stringResource(
+        R.string.world_planet_coords_readout,
+        worldState.position.x,
+        worldState.position.y,
+        worldState.position.z,
+        statusLabel,
+    )
+    val headerSubtitle = stringResource(
+        R.string.world_planet_header_subtitle,
+        session.displayName,
+        session.params.seed,
+        coordsReadout,
+    )
+    val flyStateDescription = stringResource(
+        if (fly) {
+            R.string.world_planet_fly_state_on
+        } else {
+            R.string.world_planet_fly_state_off
+        },
+    )
+
     Box(Modifier.fillMaxSize()) {
         val initErrorDetail = rendererErrorDetail
         if (initErrorDetail != null) {
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                tonalElevation = 2.dp,
+            ThemedCard(
+                contentPadding = PaddingValues(16.dp),
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(horizontal = 24.dp)
@@ -93,7 +124,6 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
                 Text(
                     text = stringResource(R.string.render_fallback_filament_init_failed, initErrorDetail),
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(16.dp),
                 )
             }
         } else {
@@ -124,25 +154,41 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
             Modifier.fillMaxSize().systemBarsPadding().padding(12.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp) {
+            ThemedCard(
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            ) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column {
-                        Text(session.params.name, style = MaterialTheme.typography.titleMedium)
+                    Icon(
+                        imageVector = Icons.Filled.Public,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "${session.displayName} · seed ${session.params.seed} · $readout",
+                            text = session.params.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = headerSubtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     ThemedButton(
                         onClick = { host.leaveWorld() },
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier.testTag("planet_leave"),
-                    ) { Text("Leave") }
+                    ) {
+                        Text(stringResource(R.string.world_planet_leave))
+                    }
                 }
             }
 
@@ -150,29 +196,57 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     // Left cluster: turn + strafe
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HoldPad("⟲", "Turn left", "planet_turn_left") { held ->
+                        HoldPad(
+                            label = "⟲",
+                            contentDescription = stringResource(R.string.world_planet_turn_left_cd),
+                            tag = "planet_turn_left",
+                        ) { held ->
                             update { it.copy(yawDelta = if (held) 0.03 else 0.0) }
                         }
-                        HoldPad("⟳", "Turn right", "planet_turn_right") { held ->
+                        HoldPad(
+                            label = "⟳",
+                            contentDescription = stringResource(R.string.world_planet_turn_right_cd),
+                            tag = "planet_turn_right",
+                        ) { held ->
                             update { it.copy(yawDelta = if (held) -0.03 else 0.0) }
                         }
                     }
                     // Right cluster: look + jump/fly
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HoldPad("Look ↑", "Look up", "planet_look_up") { held ->
+                        HoldPad(
+                            label = stringResource(R.string.world_planet_look_up_label),
+                            contentDescription = stringResource(R.string.world_planet_look_up_cd),
+                            tag = "planet_look_up",
+                        ) { held ->
                             update { it.copy(pitchDelta = if (held) 0.02 else 0.0) }
                         }
-                        HoldPad("Look ↓", "Look down", "planet_look_down") { held ->
+                        HoldPad(
+                            label = stringResource(R.string.world_planet_look_down_label),
+                            contentDescription = stringResource(R.string.world_planet_look_down_cd),
+                            tag = "planet_look_down",
+                        ) { held ->
                             update { it.copy(pitchDelta = if (held) -0.02 else 0.0) }
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom,
+                ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HoldPad("◀", "Strafe left", "planet_strafe_left") { held ->
+                        HoldPad(
+                            label = "◀",
+                            contentDescription = stringResource(R.string.world_planet_strafe_left_cd),
+                            tag = "planet_strafe_left",
+                        ) { held ->
                             update { it.copy(strafe = if (held) -1.0 else 0.0) }
                         }
-                        HoldPad("▶", "Strafe right", "planet_strafe_right") { held ->
+                        HoldPad(
+                            label = "▶",
+                            contentDescription = stringResource(R.string.world_planet_strafe_right_cd),
+                            tag = "planet_strafe_right",
+                        ) { held ->
                             update { it.copy(strafe = if (held) 1.0 else 0.0) }
                         }
                     }
@@ -182,12 +256,21 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val jumpLabel = stringResource(if (fly) R.string.world_world_up else R.string.world_world_jump)
-                            HoldPad(jumpLabel, jumpLabel, "planet_jump") { held ->
+                            HoldPad(
+                                label = jumpLabel,
+                                contentDescription = jumpLabel,
+                                tag = "planet_jump",
+                                emphasized = true,
+                            ) { held ->
                                 update { it.copy(jump = held) }
                             }
                             if (fly) {
                                 val descendLabel = stringResource(R.string.world_world_down)
-                                HoldPad(descendLabel, descendLabel, "planet_descend") { held ->
+                                HoldPad(
+                                    label = descendLabel,
+                                    contentDescription = descendLabel,
+                                    tag = "planet_descend",
+                                ) { held ->
                                     update { it.copy(descend = held) }
                                 }
                             }
@@ -199,14 +282,34 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
                                 update { it.copy(fly = f, descend = if (f) it.descend else false) }
                             },
                             variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier.size(width = 76.dp, height = 56.dp).testTag("planet_fly"),
-                        ) { Text(if (fly) "Fly ✓" else "Fly") }
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 64.dp, minHeight = 56.dp)
+                                .semantics { stateDescription = flyStateDescription }
+                                .testTag("planet_fly"),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (fly) R.string.world_planet_fly_active else R.string.world_world_fly,
+                                ),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HoldPad("▲", "Move forward", "planet_forward") { held ->
+                        HoldPad(
+                            label = "▲",
+                            contentDescription = stringResource(R.string.world_planet_move_forward_cd),
+                            tag = "planet_forward",
+                        ) { held ->
                             update { it.copy(forward = if (held) 1.0 else 0.0) }
                         }
-                        HoldPad("▼", "Move backward", "planet_back") { held ->
+                        HoldPad(
+                            label = "▼",
+                            contentDescription = stringResource(R.string.world_planet_move_backward_cd),
+                            tag = "planet_back",
+                        ) { held ->
                             update { it.copy(forward = if (held) -1.0 else 0.0) }
                         }
                     }
@@ -225,12 +328,18 @@ private fun HoldPad(
     label: String,
     contentDescription: String,
     tag: String,
+    emphasized: Boolean = false,
     onHeld: (Boolean) -> Unit,
 ) {
+    val look = LocalLinkpointLook.current
     val scope = rememberCoroutineScope()
     var held by remember { mutableStateOf(false) }
     var tapPulseJob by remember { mutableStateOf<Job?>(null) }
     val latestOnHeld by rememberUpdatedState(onHeld)
+    val stateDescription = stringResource(
+        if (held) R.string.world_planet_pad_state_held else R.string.world_planet_pad_state_released,
+    )
+    val usePrimaryColors = emphasized || held
 
     ThemedHoldActionButton(
         active = held,
@@ -259,12 +368,23 @@ private fun HoldPad(
                 }
         },
         contentDescription = contentDescription,
-        stateDescription = if (held) "Held" else "Released",
-        shape = MaterialTheme.shapes.medium,
-        tonalElevation = 4.dp,
+        stateDescription = stateDescription,
+        shape = look.buttonShape,
+        containerColor = if (usePrimaryColors) look.primaryButtonContainer else look.tonalButtonContainer,
+        contentColor = if (usePrimaryColors) look.primaryButtonContent else look.tonalButtonContent,
+        border = if (emphasized) null else BorderStroke(look.controlBorderWidth, look.outlinedButtonBorder),
+        tonalElevation = look.cardElevation,
         pointerInputKey = tag,
-        modifier = Modifier.size(width = 64.dp, height = 56.dp).testTag(tag),
+        modifier = Modifier
+            .defaultMinSize(minWidth = 56.dp, minHeight = 56.dp)
+            .testTag(tag),
     ) {
-        Text(label, style = MaterialTheme.typography.titleMedium)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
     }
 }

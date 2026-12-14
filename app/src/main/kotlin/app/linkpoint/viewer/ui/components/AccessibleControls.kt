@@ -2159,11 +2159,6 @@ fun ThemedHoldActionButton(
     clickLabel: String = contentDescription,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val layout = LocalLinkpointLayout.current
-
-    var isFocused by remember { mutableStateOf(false) }
     var keyboardHeld by remember { mutableStateOf(false) }
     var pointerHeld by remember { mutableStateOf(false) }
 
@@ -2183,22 +2178,6 @@ fun ThemedHoldActionButton(
         }
     }
 
-    val focusRingModifier = if (isFocused) {
-        val focusColor = HoldActionAccessibility.resolveFocusIndicatorColor(
-            preferredFocusColor = look.inputFocusedBorder,
-            surface = cs.surface,
-        )
-        Modifier
-            .border(
-                width = (layout.borderWidth + 2.dp).coerceAtLeast(3.dp),
-                color = focusColor,
-                shape = shape,
-            )
-            .padding(2.dp)
-    } else {
-        Modifier
-    }
-
     Surface(
         shape = shape,
         color = containerColor,
@@ -2207,13 +2186,11 @@ fun ThemedHoldActionButton(
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
         modifier = modifier
-            .then(focusRingModifier)
             .defaultMinSize(
                 minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                 minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
             )
             .onFocusChanged { focusState ->
-                isFocused = focusState.isFocused
                 HoldActionAccessibility.handleFocusChanged(
                     isFocused = focusState.isFocused,
                     keyboardHeld = keyboardHeld,
@@ -2223,7 +2200,7 @@ fun ThemedHoldActionButton(
                     },
                 )
             }
-            .focusable(enabled = enabled)
+            .linkpointFocusable(shape = shape, enabled = enabled)
             .onKeyEvent { event ->
                 if (!currentEnabled) {
                     false

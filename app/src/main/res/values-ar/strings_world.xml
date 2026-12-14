@@ -673,4 +673,26 @@
     <string name="world_tool_dock_detent_peek">رأس المعاينة</string>
     <string name="world_tool_dock_detent_compact">ارتفاع مضغوط</string>
     <string name="world_tool_dock_detent_expanded">ارتفاع موسّع</string>
+
+    <!-- My World (PlanetScreen) controls and telemetry -->
+    <string name="world_planet_leave">مغادرة</string>
+    <string name="world_planet_status_grounded">على الأرض</string>
+    <string name="world_planet_status_airborne">في الجو</string>
+    <string name="world_planet_coords_readout">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
+    <string name="world_planet_header_subtitle">%1$s · بذرة %2$d · %3$s</string>
+    <string name="world_planet_fly_active">طيران ✓</string>
+    <string name="world_planet_fly_state_on">الطيران قيد التشغيل</string>
+    <string name="world_planet_fly_state_off">الطيران متوقف</string>
+    <string name="world_planet_turn_left_cd">الالتفاف لليسار</string>
+    <string name="world_planet_turn_right_cd">الالتفاف لليمين</string>
+    <string name="world_planet_look_up_label">نظر ↑</string>
+    <string name="world_planet_look_up_cd">النظر للأعلى</string>
+    <string name="world_planet_look_down_label">نظر ↓</string>
+    <string name="world_planet_look_down_cd">النظر للأسفل</string>
+    <string name="world_planet_strafe_left_cd">التحرك جانبياً لليسار</string>
+    <string name="world_planet_strafe_right_cd">التحرك جانبياً لليمين</string>
+    <string name="world_planet_move_forward_cd">التحرك للأمام</string>
+    <string name="world_planet_move_backward_cd">التحرك للخلف</string>
+    <string name="world_planet_pad_state_held">مضغوط</string>
+    <string name="world_planet_pad_state_released">محرّر</string>
 </resources>
