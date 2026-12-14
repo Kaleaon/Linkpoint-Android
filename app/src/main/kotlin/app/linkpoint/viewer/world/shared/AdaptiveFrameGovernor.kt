@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.scene.FilamentPowerLoadPolicy
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.ThermalPressure
 
@@ -44,7 +46,24 @@ class AdaptiveFrameGovernor(
         val sunCascadeReduction: Int,
         val allowSpotShadows: Boolean,
         val allowWaterRefraction: Boolean,
-    )
+        val allowOptionalPostFx: Boolean = tier != BudgetTier.CONSERVE,
+        val allowDynamicIblRebuilds: Boolean = tier != BudgetTier.CONSERVE,
+    ) {
+        /**
+         * Combine this governor snapshot's budget tier with live Battery Saver, thermal throttling,
+         * and GPU load step-down signals into the shared [FilamentPowerLoadPolicy].
+         */
+        fun toFilamentPowerLoadPolicy(
+            batterySaverEnabled: Boolean = false,
+            thermalThrottling: Boolean = false,
+            gpuOverloaded: Boolean = false,
+        ): FilamentPowerLoadPolicy = FilamentRenderPolicy.resolvePowerLoadPolicy(
+            batterySaverEnabled = batterySaverEnabled,
+            gpuOverloaded = gpuOverloaded,
+            thermalThrottling = thermalThrottling,
+            conserveMode = tier == BudgetTier.CONSERVE,
+        )
+    }
 
     private var currentTier: BudgetTier = BudgetTier.FULL
     private var emaFrameMs: Float = 16.0f
@@ -161,6 +180,8 @@ class AdaptiveFrameGovernor(
             sunCascadeReduction = 0,
             allowSpotShadows = true,
             allowWaterRefraction = true,
+            allowOptionalPostFx = true,
+            allowDynamicIblRebuilds = true,
         )
 
         BudgetTier.BALANCED -> BudgetSnapshot(
@@ -184,6 +205,8 @@ class AdaptiveFrameGovernor(
             sunCascadeReduction = 1,
             allowSpotShadows = false,
             allowWaterRefraction = false,
+            allowOptionalPostFx = true,
+            allowDynamicIblRebuilds = true,
         )
 
         BudgetTier.CONSERVE -> BudgetSnapshot(
@@ -207,6 +230,8 @@ class AdaptiveFrameGovernor(
             sunCascadeReduction = 2,
             allowSpotShadows = false,
             allowWaterRefraction = false,
+            allowOptionalPostFx = false,
+            allowDynamicIblRebuilds = false,
         )
     }
 

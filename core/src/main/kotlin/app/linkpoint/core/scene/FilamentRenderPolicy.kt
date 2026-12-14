@@ -5,6 +5,41 @@ import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.AuroraRenderSettings
 
 /**
+ * Unified Filament runtime power-and-load guard state combining Battery Saver, GPU load step-down,
+ * non-normal thermal headroom / throttling, and adaptive frame-governor `CONSERVE` mode.
+ *
+ * Pure Kotlin model in `:core` so post-processing (Bloom, Depth of Field, view quality), offscreen
+ * water refraction, and dynamic sky IBL rebuilds share one source of truth independently of
+ * Android JNI bindings.
+ */
+data class FilamentPowerLoadPolicy(
+    val batterySaverEnabled: Boolean = false,
+    val gpuOverloaded: Boolean = false,
+    val thermalThrottling: Boolean = false,
+    val conserveMode: Boolean = false,
+) {
+    /** True whenever any power, thermal, GPU overload, or budget conservation guard is active. */
+    val isConstrained: Boolean
+        get() = batterySaverEnabled || gpuOverloaded || thermalThrottling || conserveMode
+
+    /** Optional post-processing passes (Bloom, Depth of Field) run only under normal headroom. */
+    val allowOptionalPostFx: Boolean
+        get() = !isConstrained
+
+    /** Offscreen water refraction requires normal power, thermal, GPU, and budget headroom. */
+    val allowWaterRefraction: Boolean
+        get() = !isConstrained
+
+    /** Background `DynamicCubemap` rebuilds and 7-mip uploads pause under any constraint. */
+    val allowDynamicIblRebuilds: Boolean
+        get() = !isConstrained
+
+    /** View-level quality upgrades (MSAA, SSAO, SSR, DPCF/PCSS shadows) step down when constrained. */
+    val allowHighViewQuality: Boolean
+        get() = !isConstrained
+}
+
+/**
  * Resolved Filament 1.81 post-processing & bloom configuration.
  *
  * Pure Kotlin model in `:core` so unit tests can pin Filament's bloom/highlight/post-process
@@ -137,6 +172,23 @@ object FilamentRenderPolicy {
     const val MAX_FILAMENT_GOD_RAYS_STRENGTH: Float = 0.45f
 
     /**
+     * Resolve the unified Filament runtime power-and-load guard policy from Battery Saver,
+     * GPU load step-down, thermal throttling / non-normal thermal headroom, and `CONSERVE` budget
+     * tier.
+     */
+    fun resolvePowerLoadPolicy(
+        batterySaverEnabled: Boolean = false,
+        gpuOverloaded: Boolean = false,
+        thermalThrottling: Boolean = false,
+        conserveMode: Boolean = false,
+    ): FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(
+        batterySaverEnabled = batterySaverEnabled,
+        gpuOverloaded = gpuOverloaded,
+        thermalThrottling = thermalThrottling,
+        conserveMode = conserveMode,
+    )
+
+    /**
      * Map a [ToneMapperCurve] to its canonical telemetry label for [RenderPipelineTelemetry].
      *
      * [ToneMapperCurve.NEUTRAL] binds Filament's `ToneMapper.Generic()` HDR curve (`"GENERIC"`),
@@ -171,18 +223,21 @@ object FilamentRenderPolicy {
 
     /**
      * Resolve safe Filament post-processing and bloom options from viewer glow settings,
-     * Aurora frame parameters, live 3D diagnostic overrides, and the active tone mapper curve.
+     * Aurora frame parameters, live 3D diagnostic overrides, the shared power-and-load policy,
+     * and the active tone mapper curve.
      */
     fun resolvePostProcess(
         glowOn: Boolean,
         auroraSettings: AuroraRenderSettings,
         auroraFrame: AuroraAtmosphereFrame?,
         filter: RenderDebugFilter = RenderDebugFilter(),
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
         toneMapper: ToneMapperCurve = ToneMapperCurve.NEUTRAL,
     ): FilamentPostProcessPlan {
         val toneMappingLabel = toneMappingLabel(toneMapper)
         val requestedStrength = auroraFrame?.bloomStrength ?: auroraSettings.bloomStrength
         val bloomActive = glowOn &&
+            powerPolicy.allowOptionalPostFx &&
             filter.showFilamentBloom &&
             auroraSettings.bloomStrength > 0.01f &&
             requestedStrength > 0.01f
@@ -235,8 +290,13 @@ object FilamentRenderPolicy {
         batterySaver: Boolean = false,
         gpuOverloaded: Boolean = false,
         thermalThrottling: Boolean = false,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(
+            batterySaverEnabled = batterySaver,
+            gpuOverloaded = gpuOverloaded,
+            thermalThrottling = thermalThrottling,
+        ),
     ): FilamentViewQualityPlan {
-        val throttled = batterySaver || gpuOverloaded || thermalThrottling
+        val throttled = !powerPolicy.allowHighViewQuality || batterySaver || gpuOverloaded || thermalThrottling
         val tier = presetLevel.coerceIn(0, 6)
         if (throttled) {
             return FilamentViewQualityPlan(
@@ -448,11 +508,15 @@ object FilamentRenderPolicy {
         shadowDetail: Int,
         batterySaver: Boolean,
         gpuOverloaded: Boolean,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(
+            batterySaverEnabled = batterySaver,
+            gpuOverloaded = gpuOverloaded,
+        ),
     ): Boolean {
         if (!showWater || isolatedObject || isUnderwater) return false
-        if (batterySaver || gpuOverloaded) return false
-        // Low preset (shadowDetail == 0) uses fast analytic water unless custom water prims are present.
-        if (shadowDetail <= 0 && !hasWaterPrims) return false
+        if (batterySaver || gpuOverloaded || !powerPolicy.allowWaterRefraction) return false
+        // Low preset (shadowDetail <= 0) always uses fast analytic water, even with custom water prims.
+        if (shadowDetail <= 0) return false
         if (!hasWaterPrims) {
             val altitudeAboveWater = cameraZ - regionWaterHeight
             if (altitudeAboveWater > REFRACTION_MAX_ALTITUDE_METERS) return false
@@ -460,6 +524,17 @@ object FilamentRenderPolicy {
         }
         return true
     }
+
+    /**
+     * Decide whether inactive offscreen [RefractionPass] targets should be released to reclaim VRAM.
+     * Releases when `LOW` preset (`shadowDetail <= 0`) or the shared power/load policy disables
+     * offscreen refraction (Battery Saver, GPU overload, thermal throttling, or `CONSERVE` mode),
+     * while keeping targets allocated across transient frustum culls or brief camera tilts.
+     */
+    fun shouldReleaseRefractionTarget(
+        shadowDetail: Int,
+        powerPolicy: FilamentPowerLoadPolicy,
+    ): Boolean = shadowDetail <= 0 || !powerPolicy.allowWaterRefraction
 
     // --- Offscreen Refraction Pass Adaptive Cadence & Camera-Delta Throttling ---
 
@@ -539,6 +614,12 @@ object FilamentRenderPolicy {
     /** Minimum projector frustum scalar delta (`tanHalfFov`, `aspect`, `near`, `far`) before triggering a shadow redraw. */
     const val PROJECTOR_SHADOW_FRUSTUM_EPSILON: Float = 1e-4f
 
+    /** Offscreen projector shadow redraw cadence during in-cone motion (every 3 frames). */
+    const val PROJECTOR_SHADOW_MOTION_CADENCE_FRAMES: Int = 3
+
+    /** Reduced offscreen projector shadow redraw cadence under moderate load (every 6 frames). */
+    const val PROJECTOR_SHADOW_MODERATE_LOAD_CADENCE_FRAMES: Int = 6
+
     /** Maximum frames to hold a cached projector shadow map before refreshing for subtle dynamic content. */
     const val PROJECTOR_SHADOW_MAX_STALE_FRAMES: Int = 30
 
@@ -571,8 +652,11 @@ object FilamentRenderPolicy {
      * projector shadows are active, or reuse the previously rendered 512x512 depth map.
      *
      * Camera motion alone does not alter light-space occlusion, so stationary scenes skip
-     * offscreen shadow renders until the projector pose/frustum changes, scene geometry or
-     * avatars move, or [framesSinceLastRedraw] reaches [maxStaleFrames].
+     * offscreen shadow renders until [framesSinceLastRedraw] reaches [maxStaleFrames]. Projector
+     * pose/frustum changes, structural scene changes, invalid targets, and first-active frames
+     * redraw immediately; in-cone scene or avatar motion is throttled to
+     * [PROJECTOR_SHADOW_MOTION_CADENCE_FRAMES] (or [PROJECTOR_SHADOW_MODERATE_LOAD_CADENCE_FRAMES]
+     * when [moderateLoad] is true).
      */
     fun shouldRedrawProjectorShadowPass(
         hasValidTarget: Boolean,
@@ -583,16 +667,22 @@ object FilamentRenderPolicy {
         structuralVersionChanged: Boolean,
         hasSceneMotion: Boolean,
         avatarMoved: Boolean,
+        moderateLoad: Boolean = false,
         maxStaleFrames: Int = PROJECTOR_SHADOW_MAX_STALE_FRAMES,
     ): Boolean {
         if (!hasValidTarget || !wasActivePreviousFrame || previousProjector == null) {
             return true
         }
-        if (structuralVersionChanged || hasSceneMotion || avatarMoved) {
+        if (structuralVersionChanged || hasProjectorShadowPoseChanged(previousProjector, currentProjector)) {
             return true
         }
-        if (hasProjectorShadowPoseChanged(previousProjector, currentProjector)) {
-            return true
+        if (hasSceneMotion || avatarMoved) {
+            val cadence = if (moderateLoad) {
+                PROJECTOR_SHADOW_MODERATE_LOAD_CADENCE_FRAMES
+            } else {
+                PROJECTOR_SHADOW_MOTION_CADENCE_FRAMES
+            }
+            return framesSinceLastRedraw >= minOf(cadence, maxStaleFrames)
         }
         return framesSinceLastRedraw >= maxStaleFrames
     }

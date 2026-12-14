@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FilamentAntiAliasing
 import app.linkpoint.core.scene.FilamentDithering
+import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FilamentShadowType
@@ -486,7 +487,7 @@ class FilamentRenderPolicyTest {
                 gpuOverloaded = false,
             ),
         )
-        // Low preset without custom water prims -> analytic water only; with water prims -> allowed.
+        // Low preset (shadowDetail == 0) always uses analytic water, even with custom water prims.
         assertFalse(
             FilamentRenderPolicy.shouldRunRefractionPass(
                 showWater = true,
@@ -501,7 +502,7 @@ class FilamentRenderPolicyTest {
                 gpuOverloaded = false,
             ),
         )
-        assertTrue(
+        assertFalse(
             FilamentRenderPolicy.shouldRunRefractionPass(
                 showWater = true,
                 isolatedObject = false,
@@ -511,6 +512,21 @@ class FilamentRenderPolicyTest {
                 regionWaterHeight = 20f,
                 cameraForwardZ = -0.2f,
                 shadowDetail = 0,
+                batterySaver = false,
+                gpuOverloaded = false,
+            ),
+        )
+        // Mid+ preset (shadowDetail >= 1) with water prims still permits refraction at altitude.
+        assertTrue(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = false,
+                hasWaterPrims = true,
+                cameraZ = 500f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = -0.2f,
+                shadowDetail = 1,
                 batterySaver = false,
                 gpuOverloaded = false,
             ),
@@ -559,6 +575,105 @@ class FilamentRenderPolicyTest {
                 gpuOverloaded = false,
             ),
         )
+    }
+
+    @Test
+    fun `shared power-and-load policy disables optional post-FX, refraction, view upgrades, and IBL rebuilds under any guard`() {
+        val normal: FilamentPowerLoadPolicy = FilamentRenderPolicy.resolvePowerLoadPolicy()
+        assertFalse(normal.isConstrained)
+        assertTrue(normal.allowOptionalPostFx)
+        assertTrue(normal.allowWaterRefraction)
+        assertTrue(normal.allowDynamicIblRebuilds)
+        assertTrue(normal.allowHighViewQuality)
+
+        val settings = AuroraRenderSettings(bloomStrength = 0.8f)
+        val frame = sampleAuroraFrame(bloomStrength = 0.8f)
+
+        val normalPost = FilamentRenderPolicy.resolvePostProcess(
+            glowOn = true,
+            auroraSettings = settings,
+            auroraFrame = frame,
+            powerPolicy = normal,
+        )
+        assertTrue(normalPost.bloomEnabled)
+        assertTrue(
+            FilamentRenderPolicy.resolveViewQuality(
+                presetLevel = 6,
+                dynamicSkyIbl = true,
+                powerPolicy = normal,
+            ).ssaoEnabled,
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = false,
+                hasWaterPrims = true,
+                cameraZ = 25f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = -0.2f,
+                shadowDetail = 2,
+                batterySaver = false,
+                gpuOverloaded = false,
+                powerPolicy = normal,
+            ),
+        )
+        assertFalse(FilamentRenderPolicy.shouldReleaseRefractionTarget(shadowDetail = 2, powerPolicy = normal))
+        assertTrue(FilamentRenderPolicy.shouldReleaseRefractionTarget(shadowDetail = 0, powerPolicy = normal))
+
+        val constrainedPolicies = listOf(
+            FilamentRenderPolicy.resolvePowerLoadPolicy(batterySaverEnabled = true),
+            FilamentRenderPolicy.resolvePowerLoadPolicy(gpuOverloaded = true),
+            FilamentRenderPolicy.resolvePowerLoadPolicy(thermalThrottling = true),
+            FilamentRenderPolicy.resolvePowerLoadPolicy(conserveMode = true),
+        )
+        for (policy in constrainedPolicies) {
+            assertTrue(policy.isConstrained)
+            assertFalse(policy.allowOptionalPostFx)
+            assertFalse(policy.allowWaterRefraction)
+            assertFalse(policy.allowDynamicIblRebuilds)
+            assertFalse(policy.allowHighViewQuality)
+
+            val post = FilamentRenderPolicy.resolvePostProcess(
+                glowOn = true,
+                auroraSettings = settings,
+                auroraFrame = frame,
+                powerPolicy = policy,
+            )
+            assertFalse("Bloom must disable under $policy", post.bloomEnabled)
+            assertEquals(0f, post.bloomStrength, 1e-5f)
+
+            val viewQuality = FilamentRenderPolicy.resolveViewQuality(
+                presetLevel = 6,
+                dynamicSkyIbl = true,
+                powerPolicy = policy,
+            )
+            assertFalse("MSAA must disable under $policy", viewQuality.msaaEnabled)
+            assertFalse("SSAO must disable under $policy", viewQuality.ssaoEnabled)
+            assertFalse("SSR must disable under $policy", viewQuality.ssrEnabled)
+            assertEquals(FilamentShadowType.PCF, viewQuality.shadowType)
+
+            assertFalse(
+                "Refraction pass must disable under $policy",
+                FilamentRenderPolicy.shouldRunRefractionPass(
+                    showWater = true,
+                    isolatedObject = false,
+                    isUnderwater = false,
+                    hasWaterPrims = true,
+                    cameraZ = 25f,
+                    regionWaterHeight = 20f,
+                    cameraForwardZ = -0.2f,
+                    shadowDetail = 3,
+                    batterySaver = false,
+                    gpuOverloaded = false,
+                    powerPolicy = policy,
+                ),
+            )
+            assertTrue(
+                "Inactive refraction target should release under $policy",
+                FilamentRenderPolicy.shouldReleaseRefractionTarget(shadowDetail = 3, powerPolicy = policy),
+            )
+        }
     }
 
     @Test
@@ -1162,9 +1277,9 @@ class FilamentRenderPolicyTest {
             )
         }
 
-        // Structural version advance, motion batch, or avatar movement must trigger a redraw immediately.
+        // Structural version advance must trigger a redraw immediately even at framesSinceLastRedraw = 0 and moderateLoad = true.
         assertTrue(
-            "Structural version change must trigger shadow redraw",
+            "Structural version change must trigger shadow redraw immediately",
             FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
                 hasValidTarget = true,
                 wasActivePreviousFrame = true,
@@ -1174,33 +1289,142 @@ class FilamentRenderPolicyTest {
                 structuralVersionChanged = true,
                 hasSceneMotion = false,
                 avatarMoved = false,
+                moderateLoad = true,
             ),
         )
+
+        // Motion and avatar dirty flags obey normal (3-frame) and moderate-load (6-frame) cadences.
+        val normalCadence = FilamentRenderPolicy.PROJECTOR_SHADOW_MOTION_CADENCE_FRAMES
+        val moderateCadence = FilamentRenderPolicy.PROJECTOR_SHADOW_MODERATE_LOAD_CADENCE_FRAMES
+        for (frame in 0 until normalCadence) {
+            assertFalse(
+                "hasSceneMotion at frame $frame (< $normalCadence) must throttle",
+                FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                    hasValidTarget = true,
+                    wasActivePreviousFrame = true,
+                    framesSinceLastRedraw = frame,
+                    previousProjector = base,
+                    currentProjector = base,
+                    structuralVersionChanged = false,
+                    hasSceneMotion = true,
+                    avatarMoved = false,
+                    moderateLoad = false,
+                ),
+            )
+            assertFalse(
+                "avatarMoved at frame $frame (< $normalCadence) must throttle",
+                FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                    hasValidTarget = true,
+                    wasActivePreviousFrame = true,
+                    framesSinceLastRedraw = frame,
+                    previousProjector = base,
+                    currentProjector = base,
+                    structuralVersionChanged = false,
+                    hasSceneMotion = false,
+                    avatarMoved = true,
+                    moderateLoad = false,
+                ),
+            )
+        }
         assertTrue(
-            "Non-empty motion batch must trigger shadow redraw",
+            "hasSceneMotion must trigger shadow redraw at normal cadence ($normalCadence)",
             FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
                 hasValidTarget = true,
                 wasActivePreviousFrame = true,
-                framesSinceLastRedraw = 0,
+                framesSinceLastRedraw = normalCadence,
                 previousProjector = base,
                 currentProjector = base,
                 structuralVersionChanged = false,
                 hasSceneMotion = true,
                 avatarMoved = false,
+                moderateLoad = false,
             ),
         )
         assertTrue(
-            "Avatar movement must trigger shadow redraw",
+            "avatarMoved must trigger shadow redraw at normal cadence ($normalCadence)",
             FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
                 hasValidTarget = true,
                 wasActivePreviousFrame = true,
-                framesSinceLastRedraw = 0,
+                framesSinceLastRedraw = normalCadence,
                 previousProjector = base,
                 currentProjector = base,
                 structuralVersionChanged = false,
                 hasSceneMotion = false,
                 avatarMoved = true,
+                moderateLoad = false,
             ),
         )
+
+        for (frame in 0 until moderateCadence) {
+            assertFalse(
+                "Moderate load must throttle in-cone motion at frame $frame (< $moderateCadence)",
+                FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                    hasValidTarget = true,
+                    wasActivePreviousFrame = true,
+                    framesSinceLastRedraw = frame,
+                    previousProjector = base,
+                    currentProjector = base,
+                    structuralVersionChanged = false,
+                    hasSceneMotion = true,
+                    avatarMoved = true,
+                    moderateLoad = true,
+                ),
+            )
+        }
+        assertTrue(
+            "Moderate load must trigger shadow redraw at moderate cadence ($moderateCadence)",
+            FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = moderateCadence,
+                previousProjector = base,
+                currentProjector = base,
+                structuralVersionChanged = false,
+                hasSceneMotion = true,
+                avatarMoved = true,
+                moderateLoad = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `shouldRedrawProjectorShadowPass regression prevents per-frame redraws on continuous motion`() {
+        val base = sampleProjector()
+
+        fun simulateRedraws(frames: Int, hasSceneMotion: Boolean, avatarMoved: Boolean, moderateLoad: Boolean): Int {
+            var redraws = 0
+            var sinceRedraw = 0
+            repeat(frames) {
+                val redraw = FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                    hasValidTarget = true,
+                    wasActivePreviousFrame = true,
+                    framesSinceLastRedraw = sinceRedraw,
+                    previousProjector = base,
+                    currentProjector = base,
+                    structuralVersionChanged = false,
+                    hasSceneMotion = hasSceneMotion,
+                    avatarMoved = avatarMoved,
+                    moderateLoad = moderateLoad,
+                )
+                if (redraw) {
+                    redraws++
+                    sinceRedraw = 0
+                } else {
+                    sinceRedraw++
+                }
+            }
+            return redraws
+        }
+
+        val stationary = simulateRedraws(600, hasSceneMotion = false, avatarMoved = false, moderateLoad = false)
+        val normalMotion = simulateRedraws(600, hasSceneMotion = true, avatarMoved = false, moderateLoad = false)
+        val normalAvatar = simulateRedraws(600, hasSceneMotion = false, avatarMoved = true, moderateLoad = false)
+        val moderateMotion = simulateRedraws(600, hasSceneMotion = true, avatarMoved = true, moderateLoad = true)
+
+        assertTrue("Stationary 600-frame redraws must be <= 20, got $stationary", stationary in 1..20)
+        assertTrue("Normal-load scene motion must not redraw every frame (<= 200/600), got $normalMotion", normalMotion in 1..200)
+        assertTrue("Normal-load avatar motion must not redraw every frame (<= 200/600), got $normalAvatar", normalAvatar in 1..200)
+        assertTrue("Moderate-load motion must throttle further (<= 100/600), got $moderateMotion", moderateMotion in 1..100)
+        assertTrue("Moderate load ($moderateMotion) must draw strictly less than normal load ($normalMotion)", moderateMotion < normalMotion)
     }
 }
