@@ -225,6 +225,8 @@ data class RenderPipelineTelemetry(
     val godRaysActive: Boolean,
     val godRaysStrength: Float,
     val refractionPassActive: Boolean,
+    val shaderVariantsWarmed: Int = 0,
+    val shaderVariantsScheduled: Int = 0,
 )
 
 data class SceneDiagnosticsSnapshot(
@@ -717,6 +719,7 @@ object SceneDiagnosticsFormatter {
                 appendLine("- **Filament View Fog:** enabled=`${pt.viewFogEnabled}`, iblColor=`${pt.viewFogIblColor}`")
                 appendLine("- **Dynamic Resolution:** enabled=`${pt.dynamicResolutionEnabled}`, maxScale=`${pt.maxRenderScalePercent}%`")
                 appendLine("- **Atmosphere & Offscreen Passes:** auroraSky=`${pt.auroraSkyActive}`, godRays=`${pt.godRaysActive}` (strength=`${f3(pt.godRaysStrength)}`), refractionPass=`${pt.refractionPassActive}`")
+                appendLine("- **Shader Variant Warmup:** warmed=`${pt.shaderVariantsWarmed}/${pt.shaderVariantsScheduled}`")
             }
             appendLine()
 

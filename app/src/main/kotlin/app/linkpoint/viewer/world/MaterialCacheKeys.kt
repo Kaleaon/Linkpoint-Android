@@ -12,7 +12,9 @@ import app.linkpoint.core.scene.TextureTransform
  * KHR PBR transforms, roughness/metallic/emissive factors, alpha cutoff, double-sided flags, and
  * native texture handles.
  */
-internal sealed interface MaterialCacheKey
+internal sealed interface MaterialCacheKey {
+    val isolationKey: Long
+}
 
 internal data class UnlitMaterialKey(
     val blend: Boolean,
@@ -29,6 +31,7 @@ internal data class UnlitMaterialKey(
     val offsetV: Float,
     val rotation: Float,
     val doubleSided: Boolean = false,
+    override val isolationKey: Long = 0L,
 ) : MaterialCacheKey {
     companion object {
         fun of(
@@ -36,6 +39,7 @@ internal data class UnlitMaterialKey(
             textureNative: Long,
             blend: Boolean,
             doubleSided: Boolean = false,
+            isolationKey: Long = 0L,
         ): UnlitMaterialKey = UnlitMaterialKey(
             blend = blend,
             colorR = app.color.getOrElse(0) { 1f },
@@ -51,6 +55,7 @@ internal data class UnlitMaterialKey(
             offsetV = app.offsetV,
             rotation = app.rotation,
             doubleSided = doubleSided,
+            isolationKey = isolationKey,
         )
     }
 }
@@ -87,6 +92,7 @@ internal data class LitMaterialKey(
     val emissiveNative: Long,
     val khrEmissive: TextureTransform,
     val doubleSided: Boolean,
+    override val isolationKey: Long = 0L,
 ) : MaterialCacheKey {
     companion object {
         fun ofOpaque(
@@ -100,6 +106,7 @@ internal data class LitMaterialKey(
             khrMr: TextureTransform,
             emissiveNative: Long,
             khrEmissive: TextureTransform,
+            isolationKey: Long = 0L,
         ): LitMaterialKey = LitMaterialKey(
             masked = false,
             cutoff = 0f,
@@ -131,6 +138,7 @@ internal data class LitMaterialKey(
             emissiveNative = emissiveNative,
             khrEmissive = khrEmissive,
             doubleSided = resolved.doubleSided,
+            isolationKey = isolationKey,
         )
 
         fun ofMasked(
@@ -145,6 +153,7 @@ internal data class LitMaterialKey(
             emissiveNative: Long,
             khrEmissive: TextureTransform,
             cutoff: Float,
+            isolationKey: Long = 0L,
         ): LitMaterialKey = LitMaterialKey(
             masked = true,
             cutoff = cutoff,
@@ -176,6 +185,7 @@ internal data class LitMaterialKey(
             emissiveNative = emissiveNative,
             khrEmissive = khrEmissive,
             doubleSided = resolved.doubleSided,
+            isolationKey = isolationKey,
         )
 
         fun ofBlend(
@@ -189,6 +199,7 @@ internal data class LitMaterialKey(
             khrMr: TextureTransform,
             emissiveNative: Long,
             khrEmissive: TextureTransform,
+            isolationKey: Long = 0L,
         ): LitMaterialKey = LitMaterialKey(
             masked = false,
             blended = true,
@@ -221,6 +232,7 @@ internal data class LitMaterialKey(
             emissiveNative = emissiveNative,
             khrEmissive = khrEmissive,
             doubleSided = resolved.doubleSided,
+            isolationKey = isolationKey,
         )
     }
 }
