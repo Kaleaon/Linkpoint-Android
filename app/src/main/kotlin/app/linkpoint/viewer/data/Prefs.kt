@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
@@ -19,6 +20,8 @@ import app.linkpoint.viewer.KeywordAlertConfig
 import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.theme.DeviceHardwareTier
+import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.SsaoQuality
 import java.util.UUID
@@ -27,20 +30,46 @@ import java.util.UUID
 class Prefs(
     private val sp: SharedPreferences,
     val deviceTierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
+    val hardwareTier: DeviceHardwareTier = if (deviceTierDefaults.tier == DeviceTier.CONSTRAINED) {
+        DeviceHardwareTier.CONSTRAINED
+    } else {
+        DeviceHardwareTier.STANDARD
+    },
     private val defaultKeepWorldSceneInBackground: Boolean = deviceTierDefaults.keepWorldSceneInBackground,
 ) {
+    constructor(
+        sp: SharedPreferences,
+        hardwareTier: DeviceHardwareTier,
+    ) : this(
+        sp = sp,
+        deviceTierDefaults = if (hardwareTier == DeviceHardwareTier.CONSTRAINED) {
+            DeviceTierDefaults.CONSTRAINED
+        } else {
+            DeviceTierDefaults.STANDARD
+        },
+        hardwareTier = hardwareTier,
+    )
+
     constructor(
         context: Context,
         deviceTierDefaults: DeviceTierDefaults =
             ((context as? LinkpointApp) ?: (context.applicationContext as? LinkpointApp))?.deviceTierDefaults
                 ?: DeviceTierDefaults.STANDARD,
+        hardwareTier: DeviceHardwareTier = if (deviceTierDefaults.tier == DeviceTier.CONSTRAINED) {
+            DeviceHardwareTier.CONSTRAINED
+        } else {
+            UiEffectsPolicy.detectHardwareTier(context)
+        },
         defaultKeepWorldSceneInBackground: Boolean =
             deviceTierDefaults.keepWorldSceneInBackground && resolveDefaultKeepWorldSceneInBackground(context),
     ) : this(
         sp = context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE),
         deviceTierDefaults = deviceTierDefaults,
+        hardwareTier = hardwareTier,
         defaultKeepWorldSceneInBackground = defaultKeepWorldSceneInBackground,
     )
+
+    private val defaultUiEffectsEnabled: Boolean = UiEffectsPolicy.defaultEffectsEnabled(hardwareTier)
 
     var paletteKey: String
         get() = sp.getString("palette", "ink") ?: "ink"
@@ -71,12 +100,12 @@ class Prefs(
 
     /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
     var crtEffectsEnabled: Boolean
-        get() = sp.getBoolean("crt_effects_enabled", deviceTierDefaults.crtEffectsEnabled)
+        get() = sp.getBoolean("crt_effects_enabled", deviceTierDefaults.crtEffectsEnabled && defaultUiEffectsEnabled)
         set(v) = sp.edit { putBoolean("crt_effects_enabled", v) }
 
     /** Optional Liquid Glass AGSL refractive shader, frosted blur, and wave atmosphere effects. */
     var glassEffectsEnabled: Boolean
-        get() = sp.getBoolean("glass_effects_enabled", deviceTierDefaults.glassEffectsEnabled)
+        get() = sp.getBoolean("glass_effects_enabled", deviceTierDefaults.glassEffectsEnabled && defaultUiEffectsEnabled)
         set(v) = sp.edit { putBoolean("glass_effects_enabled", v) }
 
     /** Semantic Large Type typography scale (18sp body / 14sp small labels across all layout packs). */
