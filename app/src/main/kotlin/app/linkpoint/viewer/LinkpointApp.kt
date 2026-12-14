@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
+import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.world.FilamentRuntimeState
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 
@@ -156,10 +157,20 @@ open class LinkpointApp : Application() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        val currentTag = LocalizedContextProvider.activeLocaleTag(this)
-        if (currentTag != lastObservedLocaleTag) {
+        val syncedTag = AppLocaleController.syncFromPlatform(this, Prefs(this))
+        if (::host.isInitialized) {
+            host.syncAppLanguageTagFromPlatform(syncedTag)
+        }
+        val refreshContext = if (!newConfig.locales.isEmpty && newConfig.locales != resources.configuration.locales) {
+            createConfigurationContext(newConfig)
+        } else {
+            this
+        }
+        val currentTag = LocalizedContextProvider.activeLocaleTag(refreshContext)
+        val pendingRefresh = AppLocaleController.consumePendingConfigRefresh()
+        if (pendingRefresh || currentTag != lastObservedLocaleTag) {
             lastObservedLocaleTag = currentTag
-            LocaleRefreshCoordinator.refresh(this)
+            LocaleRefreshCoordinator.refresh(refreshContext)
         }
     }
 

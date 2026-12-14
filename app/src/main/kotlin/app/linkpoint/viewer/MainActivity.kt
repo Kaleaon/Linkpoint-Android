@@ -31,7 +31,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
-import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
@@ -57,13 +56,7 @@ class MainActivity :
     private var inputManager: InputManager? = null
 
     override fun attachBaseContext(newBase: Context) {
-        val languageTag = Prefs.readAppLanguageTag(newBase)
-        val wrapped = if (languageTag.isNotEmpty()) {
-            AppLocaleController.wrapContext(newBase, languageTag)
-        } else {
-            LocalizedContextProvider.wrap(newBase)
-        }
-        super.attachBaseContext(wrapped)
+        super.attachBaseContext(AppLocaleController.wrapContext(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

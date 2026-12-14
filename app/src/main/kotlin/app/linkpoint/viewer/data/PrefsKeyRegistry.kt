@@ -117,6 +117,7 @@ object PrefsKeyRegistry {
         "notification_permission_requested",
         // Ephemeral server-side cache / legacy migration flags
         "last_mute_crc",
+        Prefs.KEY_APP_LOCALE_MIGRATED_API33,
         Prefs.KEY_NOTIFY_IM_GROUP_LEGACY,
         Prefs.KEY_NOTIFY_IM_GROUP_MIGRATED,
     )

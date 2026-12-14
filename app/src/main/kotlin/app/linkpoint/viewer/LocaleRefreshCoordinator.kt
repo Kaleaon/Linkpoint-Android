@@ -9,40 +9,44 @@ import app.linkpoint.viewer.widgets.PresenceGlanceWidget
  * the in-app language changes or the system configuration locale updates.
  */
 object LocaleRefreshCoordinator {
+    @Volatile
+    internal var refreshObserverForTest: ((Context) -> Unit)? = null
+
     /**
      * Re-registers notification channels for [BackgroundNotificationManager], [ViewerService],
      * [LocalGridService], and [McpBridgeService], refreshes any active foreground notifications,
      * pushes an update to [PresenceGlanceWidget], and requests a refresh for Quick Settings tiles.
      */
     fun refresh(context: Context) {
+        refreshObserverForTest?.invoke(context)
         val appContext = context.applicationContext ?: context
         val app = appContext as? LinkpointApp
         refreshInternal(
             refreshBackgroundNotifications = {
                 val manager = app?.let { runCatching { it.host.backgroundNotifications }.getOrNull() }
                 if (manager != null) {
-                    manager.ensureChannelsRegistered()
+                    manager.ensureChannelsRegistered(context)
                 } else {
-                    AndroidBackgroundNotificationPoster(appContext).ensureChannelsRegistered()
+                    AndroidBackgroundNotificationPoster(context).ensureChannelsRegistered()
                 }
             },
             refreshViewerService = {
-                ViewerService.ensureNotificationChannel(appContext)
-                ViewerService.refreshActiveNotification(appContext)
+                ViewerService.ensureNotificationChannel(context)
+                ViewerService.refreshActiveNotification(context)
             },
             refreshLocalGridService = {
-                LocalGridService.ensureNotificationChannel(appContext)
-                LocalGridService.refreshActiveNotification(appContext)
+                LocalGridService.ensureNotificationChannel(context)
+                LocalGridService.refreshActiveNotification(context)
             },
             refreshMcpBridgeService = {
-                McpBridgeService.ensureNotificationChannel(appContext)
-                McpBridgeService.refreshActiveNotification(appContext)
+                McpBridgeService.ensureNotificationChannel(context)
+                McpBridgeService.refreshActiveNotification(context)
             },
             refreshPresenceWidget = {
-                PresenceGlanceWidget.pushUpdate(appContext)
+                PresenceGlanceWidget.pushUpdate(context)
             },
             refreshQuickSettingsTiles = {
-                requestQuickSettingsTilesRefresh(appContext)
+                requestQuickSettingsTilesRefresh(context)
             },
         )
     }

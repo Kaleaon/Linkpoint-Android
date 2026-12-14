@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Bundle
@@ -25,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -44,6 +46,10 @@ class BubbleChatActivity : ComponentActivity() {
     private val deepLinkState = mutableStateOf<NotificationDeepLink?>(null)
     private val hostState = mutableStateOf<ViewerHost?>(null)
     private var serviceBound = false
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocaleController.wrapContext(newBase))
+    }
 
     private val viewerServiceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {

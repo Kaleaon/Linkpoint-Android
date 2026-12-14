@@ -156,7 +156,6 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
-import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
@@ -1010,7 +1009,7 @@ class ViewerHost(
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
-        AppLocaleController.readInitialTag(app, prefs.appLanguageTag.ifBlank { prefs.appLocaleTags }),
+        AppLocaleController.readInitialTag(app, prefs),
     )
 
     /** Layout pack switcher backed by persisted per-pack panel/slot overrides in [Prefs]. */
@@ -3867,12 +3866,13 @@ class ViewerHost(
     }
 
     fun setAppLanguage(tag: String) {
-        val normalized = AppLanguages.normalizeTag(tag)
-        prefs.appLanguageTag = normalized
-        prefs.appLocaleTags = normalized
+        val normalized = AppLocaleController.writeStoredTag(prefs, tag)
         appLanguageTag.value = normalized
-        AppLocaleController.applyAppLocale(app, normalized)
-        LocaleRefreshCoordinator.refresh(app)
+        AppLocaleController.applyAppLocaleAndRefresh(app, normalized)
+    }
+
+    internal fun syncAppLanguageTagFromPlatform(tag: String) {
+        appLanguageTag.value = AppLocaleController.normalizeStoredTag(tag)
     }
 
     fun setDynamicSkyIbl(on: Boolean) {
@@ -5053,6 +5053,9 @@ class ViewerHost(
         showFavoritesBar.value = prefs.showFavoritesBar
         miniMapState.value = miniMapState.value.copy(visible = prefs.miniMapVisible)
         session.setDisplayNameFormat(prefs.displayNameFormat)
+        val restoredLanguageTag = AppLocaleController.readStoredTag(prefs)
+        appLanguageTag.value = restoredLanguageTag
+        AppLocaleController.applyAppLocaleAndRefresh(app, restoredLanguageTag)
 
         // Graphics & Phototools
         val nextBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey)
