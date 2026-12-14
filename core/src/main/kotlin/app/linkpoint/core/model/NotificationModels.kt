@@ -34,6 +34,7 @@ enum class NotificationOfferSubtype {
     FRIEND,
     INVENTORY,
     GROUP_INVITATION,
+    CONFERENCE_INVITATION,
 }
 
 /** Lifecycle status of a notification card in the Notification Center. */

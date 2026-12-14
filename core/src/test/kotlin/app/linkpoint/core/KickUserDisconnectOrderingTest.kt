@@ -13,7 +13,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -51,18 +50,6 @@ class KickUserDisconnectOrderingTest {
         raw = emptyMap(),
     )
 
-    private suspend fun <T> eventually(
-        timeoutMs: Long = 8_000L,
-        predicate: () -> T?,
-    ): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            predicate()?.let { return it }
-            delay(20L)
-        }
-        throw AssertionError("condition not met within ${timeoutMs}ms")
-    }
-
     @Test
     fun kickUserEmitsKickedNoticeBeforeDisconnectedState() = runBlocking {
         FakeSim().use { sim ->
@@ -70,13 +57,15 @@ class KickUserDisconnectOrderingTest {
             try {
                 val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login(sim.socket.localPort, sim.agent))
-                eventually { session.state.value.takeIf { it == ConnectionState.CONNECTED } }
+                val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
 
                 val eventOrder = CopyOnWriteArrayList<String>()
+                val eventOrderSignal = TestSignal()
                 val noticeJob = sc.launch(start = CoroutineStart.UNDISPATCHED) {
                     session.notices.collect { notice ->
                         if (notice is ViewerNotice.Disconnected && notice.kicked) {
                             eventOrder += "KICK_NOTICE:${notice.reason}"
+                            eventOrderSignal.signal()
                         }
                     }
                 }
@@ -84,6 +73,7 @@ class KickUserDisconnectOrderingTest {
                     session.state.collect { state ->
                         if (state == ConnectionState.DISCONNECTED) {
                             eventOrder += "STATE_DISCONNECTED"
+                            eventOrderSignal.signal()
                         }
                     }
                 }
@@ -101,10 +91,8 @@ class KickUserDisconnectOrderingTest {
                     ),
                 )
 
-                eventually {
-                    eventOrder.takeIf { list ->
-                        list.any { it.startsWith("KICK_NOTICE:") } && list.contains("STATE_DISCONNECTED")
-                    }
+                eventOrderSignal.awaitCondition(what = "kick notice and disconnected state") {
+                    eventOrder.any { it.startsWith("KICK_NOTICE:") } && eventOrder.contains("STATE_DISCONNECTED")
                 }
 
                 val kickIdx = eventOrder.indexOfFirst { it.startsWith("KICK_NOTICE:") }

@@ -1,5 +1,7 @@
 package app.linkpoint.core.mcp
 
+import app.linkpoint.core.awaitStateValue
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -23,8 +25,7 @@ class McpRelayProtocolTest {
             return McpExecutionResult(text = """{"ok":true,"tool":"$toolName"}""")
         }
 
-        override suspend fun readResource(uri: String): McpExecutionResult =
-            McpExecutionResult(text = """{"uri":"$uri"}""")
+        override suspend fun readResource(uri: String): McpExecutionResult = McpExecutionResult(text = """{"uri":"$uri"}""")
 
         override fun onKillSwitchTriggered() = Unit
     }
@@ -130,15 +131,13 @@ class McpRelayProtocolTest {
                     )
                 }
 
-                val deadline = System.currentTimeMillis() + 3_000L
-                while (policy.pendingApprovals.value.isEmpty() && System.currentTimeMillis() < deadline) {
-                    Thread.sleep(20L)
+                val pending = runBlocking {
+                    policy.pendingApprovals.awaitStateValue(timeoutMs = 3_000L, what = "pending approval prompt") {
+                        it.firstOrNull()
+                    }
                 }
-
-                val pending = policy.pendingApprovals.value.firstOrNull()
-                assertNotNull("Expected pending approval prompt", pending)
                 assertTrue(
-                    "Relay-supplied clientName must be marked untrusted, got: ${pending!!.clientName}",
+                    "Relay-supplied clientName must be marked untrusted, got: ${pending.clientName}",
                     McpRelayProtocol.isUntrustedRelayClientName(pending.clientName),
                 )
                 assertFalse("Control characters must be stripped", pending.clientName.contains('\n'))

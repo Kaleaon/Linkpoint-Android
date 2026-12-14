@@ -11,7 +11,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -24,15 +23,6 @@ import java.util.UUID
  * caching, and `searchPeople` / `requestAvatarNames` helpers against [MockGrid].
  */
 class AreaPrefetchAndResidentLookupTest {
-
-    private suspend fun <T> eventually(timeoutMs: Long = 10_000, what: String, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("timed out waiting for $what")
-    }
 
     @Test
     fun prefetchMissingObjectNamesBatchesRequestsCachesLocalIdsAndPopulatesKnownNames() = runBlocking<Unit> {
@@ -48,7 +38,7 @@ class AreaPrefetchAndResidentLookupTest {
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
 
-                eventually(what = "scene objects loaded") { if (session.scene.size >= 14) true else null }
+                val _ = session.scene.awaitSceneValue(what = "scene objects loaded") { if (it.size >= 14) true else null }
 
                 val progressEvents = ArrayList<Int>()
                 val sentFirst = session.prefetchMissingObjectNames(
@@ -63,12 +53,12 @@ class AreaPrefetchAndResidentLookupTest {
 
                 // MockGrid replies to RequestObjectPropertiesFamily for Object #1 (Mock Bench).
                 val benchId = UUID(0x1234, 1L)
-                val resolvedBenchName = eventually(what = "resolved Mock Bench name") {
-                    session.knownName(benchId)?.takeIf { it.isNotBlank() }
+                val resolvedBenchName = session.knownNames.awaitStateValue(what = "resolved Mock Bench name") {
+                    session.knownName(benchId)?.takeIf { n -> n.isNotBlank() }
                 }
                 assertNotNull(resolvedBenchName)
-                val publishedBenchName = eventually(what = "coalesced knownNames snapshot for Mock Bench") {
-                    session.knownNames.value[benchId]?.takeIf { it.isNotBlank() }
+                val publishedBenchName = session.knownNames.awaitStateValue(what = "coalesced knownNames snapshot for Mock Bench") {
+                    it[benchId]?.takeIf { n -> n.isNotBlank() }
                 }
                 assertEquals(resolvedBenchName, publishedBenchName)
 

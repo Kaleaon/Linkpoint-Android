@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -54,6 +56,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 
 /** Semantic visual emphasis variants for [ThemedButton]. */
 enum class ThemedButtonVariant {
@@ -86,7 +89,27 @@ fun ThemedButton(
     val look = LocalLinkpointLook.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedShape = shape ?: look.buttonShape
-    val sizedModifier = modifier.minimumInteractiveComponentSize()
+    val isRetroBevel = look.navChrome == NavChrome.WIN95_CLASSIC || look.navChrome == NavChrome.WINAMP_CLASSIC
+    val applyRetroBevel = isRetroBevel && variant != ThemedButtonVariant.TEXT
+    val resolvedInteractionSource = if (applyRetroBevel) {
+        interactionSource ?: remember { MutableInteractionSource() }
+    } else {
+        interactionSource
+    }
+    val isPressed = if (applyRetroBevel && resolvedInteractionSource != null) {
+        resolvedInteractionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
+    val sizedModifier = modifier
+        .minimumInteractiveComponentSize()
+        .then(
+            if (applyRetroBevel) {
+                Modifier.bevel3DFrame(sunken = isPressed, doubleBevel = true)
+            } else {
+                Modifier
+            },
+        )
     val wrappedOnClick = {
         performUiAudio(UiInteractionSound.BUTTON_TAP)
         onClick()
@@ -104,7 +127,7 @@ fun ThemedButton(
             ),
             border = border,
             contentPadding = contentPadding,
-            interactionSource = interactionSource,
+            interactionSource = resolvedInteractionSource,
             content = content,
         )
 
@@ -119,7 +142,7 @@ fun ThemedButton(
             ),
             border = border,
             contentPadding = contentPadding,
-            interactionSource = interactionSource,
+            interactionSource = resolvedInteractionSource,
             content = content,
         )
 
@@ -131,9 +154,9 @@ fun ThemedButton(
             colors = colors ?: ButtonDefaults.outlinedButtonColors(
                 contentColor = look.outlinedButtonContent,
             ),
-            border = border ?: BorderStroke(look.controlBorderWidth, look.outlinedButtonBorder),
+            border = border ?: if (isRetroBevel) null else BorderStroke(look.controlBorderWidth, look.outlinedButtonBorder),
             contentPadding = contentPadding,
-            interactionSource = interactionSource,
+            interactionSource = resolvedInteractionSource,
             content = content,
         )
 
@@ -147,7 +170,7 @@ fun ThemedButton(
             ),
             border = border,
             contentPadding = contentPadding,
-            interactionSource = interactionSource,
+            interactionSource = resolvedInteractionSource,
             content = content,
         )
     }
