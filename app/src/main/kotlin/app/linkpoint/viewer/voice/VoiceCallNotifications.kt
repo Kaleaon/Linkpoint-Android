@@ -12,6 +12,7 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.content.ContextCompat
@@ -19,6 +20,7 @@ import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerService
 import java.util.UUID
 
 /**
@@ -28,6 +30,7 @@ import java.util.UUID
  * - Ongoing active-call notification actions (Mute/Unmute, Hang Up) and tap-to-open Voice UI.
  */
 object VoiceCallNotifications {
+    private const val TAG = "VoiceCallNotifications"
     internal const val LEGACY_CHANNEL_INCOMING_CALL = "voice_incoming_call"
     const val CHANNEL_INCOMING_CALL = "voice_incoming_call_v2"
     const val CHANNEL_ACTIVE_CALL = "voice_active_call"
@@ -199,18 +202,97 @@ object VoiceCallNotifications {
         return notification
     }
 
+    fun buildFallbackIncomingCallNotification(context: Context, call: IncomingVoiceCall): Notification {
+        val localized = LocalizedContextProvider.wrap(context)
+        val text = formatIncomingCallNotificationText(
+            call = call,
+            incomingCallTitle = localized.getString(R.string.voice_incoming_call_title),
+            incomingGroupCallTitle = localized.getString(R.string.voice_incoming_group_call_title),
+        )
+        val acceptPending = acceptIncomingCallPendingIntent(
+            context = context,
+            callId = call.callId,
+        )
+        val rejectPending = actionBroadcastPendingIntent(
+            context = context,
+            action = ACTION_REJECT_INCOMING_CALL,
+            callId = call.callId,
+        )
+        val notification = NotificationCompat.Builder(localized, CHANNEL_INCOMING_CALL)
+            .setContentTitle(text.title)
+            .setContentText(text.subtitle)
+            .setSmallIcon(android.R.drawable.sym_action_call)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setContentIntent(openVoiceUiPendingIntent(context))
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                localized.getString(R.string.voice_action_decline),
+                rejectPending,
+            )
+            .addAction(
+                android.R.drawable.ic_menu_call,
+                localized.getString(R.string.voice_action_accept),
+                acceptPending,
+            )
+            .build()
+        notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        return notification
+    }
+
+    internal fun showIncomingCallInternal(
+        promoteViaViewerService: () -> Boolean,
+        cancelFallbackNotification: () -> Unit,
+        postFallbackNotification: () -> Unit,
+        logWarning: (String, Throwable?) -> Unit,
+    ): Boolean {
+        val promoted = runCatching { promoteViaViewerService() }.getOrElse { error ->
+            logWarning("ViewerService incoming CallStyle promotion failed; falling back", error)
+            false
+        }
+        if (promoted) {
+            val _ = runCatching { cancelFallbackNotification() }
+            return true
+        }
+        return runCatching {
+            postFallbackNotification()
+            true
+        }.getOrElse { error ->
+            logWarning("Failed to post incoming call notification via ViewerService and fallback", error)
+            false
+        }
+    }
+
     fun showIncomingCall(context: Context, call: IncomingVoiceCall): Boolean {
         if (!canPostNotifications(context)) return false
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
         ensureChannels(context, nm)
-        val notification = buildIncomingCallNotification(context, call)
-        return runCatching {
-            nm.notify(NOTIFICATION_ID_INCOMING_CALL, notification)
-            true
-        }.getOrDefault(false)
+        return showIncomingCallInternal(
+            promoteViaViewerService = {
+                if (ViewerService.isRunning) {
+                    ViewerService.showIncomingCallNotification(buildIncomingCallNotification(context, call))
+                } else {
+                    false
+                }
+            },
+            cancelFallbackNotification = { nm.cancel(NOTIFICATION_ID_INCOMING_CALL) },
+            postFallbackNotification = {
+                val fallbackNotification = buildFallbackIncomingCallNotification(context, call)
+                nm.notify(NOTIFICATION_ID_INCOMING_CALL, fallbackNotification)
+            },
+            logWarning = { message, error ->
+                val _ = runCatching {
+                    if (error != null) Log.w(TAG, message, error) else Log.w(TAG, message)
+                }
+            },
+        )
     }
 
     fun dismissIncomingCall(context: Context) {
+        val _ = ViewerService.dismissIncomingCallNotification(context)
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val _ = runCatching { nm.cancel(NOTIFICATION_ID_INCOMING_CALL) }
     }

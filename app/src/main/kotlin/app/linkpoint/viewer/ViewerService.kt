@@ -169,6 +169,9 @@ open class ViewerService : Service() {
     @Volatile
     internal var lastPresenceStatus: PresenceStatus = PresenceStatus.ONLINE
 
+    @Volatile
+    internal var activeIncomingCall: Boolean = false
+
     inner class LocalBinder : Binder() {
         fun getService(): ViewerService = this@ViewerService
 
@@ -225,11 +228,14 @@ open class ViewerService : Service() {
         )
         if (!promoted) {
             stopRunningServiceForTimeout(startId)
+        } else {
+            activeIncomingCall = false
         }
     }
 
     private fun stopRunningServiceForTimeout(startId: Int) {
         cancelDisconnectFallback()
+        activeIncomingCall = false
         isRunning = false
         if (activeInstance === this) {
             activeInstance = null
@@ -244,6 +250,7 @@ open class ViewerService : Service() {
         wifiLockController?.stop()
         wifiLockController = null
         prefs = null
+        activeIncomingCall = false
         isRunning = false
         if (activeInstance === this) {
             activeInstance = null
@@ -435,11 +442,25 @@ open class ViewerService : Service() {
         return false
     }
 
+    internal fun promoteIncomingCallNotification(notification: Notification): Boolean {
+        if (!isRunning) return false
+        val fgsType = currentFgsType
+        return try {
+            startForegroundCompat(notification, fgsType)
+            activeIncomingCall = true
+            true
+        } catch (e: RuntimeException) {
+            logWarning("startForeground rejected for incoming call notification (type=$fgsType)", e)
+            false
+        }
+    }
+
     private fun stopColdOrRunningService(
         startId: Int,
         ensureForegroundIfCold: Boolean = true,
     ) {
         cancelDisconnectFallback()
+        activeIncomingCall = false
         if (!isRunning && ensureForegroundIfCold) {
             val baseType = computeBaseForegroundServiceType(currentSdkInt())
             val notification = buildNotification(
@@ -483,6 +504,12 @@ open class ViewerService : Service() {
         lastNowPlaying = nowPlaying
         if (masterMuted != null) {
             lastMasterMuted = masterMuted
+        }
+        if (voiceActive) {
+            activeIncomingCall = false
+        } else if (activeIncomingCall) {
+            publishCurrentPresenceSnapshot()
+            return
         }
 
         val notification = buildNotification(
@@ -560,6 +587,7 @@ open class ViewerService : Service() {
             lastVoiceConnecting = false
             lastMediaActive = false
             lastNowPlaying = null
+            activeIncomingCall = false
             val notification = buildNotification(
                 context = this,
                 statusText = DISCONNECTING_STATUS,
@@ -614,7 +642,9 @@ open class ViewerService : Service() {
                 nowPlaying = lastNowPlaying,
             )
             if (isRunning) {
-                postNotificationInPlace(notification)
+                if (!activeIncomingCall) {
+                    postNotificationInPlace(notification)
+                }
             } else {
                 val baseType = computeBaseForegroundServiceType(currentSdkInt())
                 val promoted = applyForegroundNotification(
@@ -677,6 +707,15 @@ open class ViewerService : Service() {
             lastOnlineFriendsCount = h.session.friends.value.count { it.online == true }
             lastUnreadImCount = h.session.chatUnreadState.value.messagesTotal
             lastPresenceStatus = h.session.presenceConfig.value.status
+        }
+
+        if (isRunning && activeIncomingCall && !voiceActive) {
+            syncWifiLock()
+            publishCurrentPresenceSnapshot(forceImmediate = true)
+            return START_NOT_STICKY
+        }
+        if (voiceActive) {
+            activeIncomingCall = false
         }
 
         val notification = buildNotification(
@@ -1068,6 +1107,28 @@ open class ViewerService : Service() {
         }
 
         /**
+         * Promotes an incoming `CallStyle` notification on [NOTIFICATION_ID] through the running
+         * foreground service while preserving [currentFgsType] so background promotion never
+         * triggers a foreground-service type escalation.
+         */
+        fun showIncomingCallNotification(notification: Notification): Boolean {
+            if (!isRunning) return false
+            val instance = activeInstance ?: return false
+            return instance.promoteIncomingCallNotification(notification)
+        }
+
+        /**
+         * Clears the active incoming-call alert and restores the ongoing session or active-call
+         * notification on [NOTIFICATION_ID].
+         */
+        fun dismissIncomingCallNotification(context: Context): Boolean {
+            val instance = activeInstance ?: return false
+            if (!instance.activeIncomingCall) return false
+            instance.activeIncomingCall = false
+            return updateNotification(context = context)
+        }
+
+        /**
          * Updates the ongoing foreground service notification in place using
          * [NotificationManager.notify], avoiding `startForegroundService` calls from the background.
          * Returns `true` if the service is active and the update was dispatched.
@@ -1127,14 +1188,16 @@ open class ViewerService : Service() {
                 instance.lastMediaActive = resolvedMedia
                 instance.lastNowPlaying = resolvedNowPlaying
                 instance.lastMasterMuted = resolvedMasterMuted
-                val notification = instance.buildNotification(
-                    context = instance,
-                    statusText = resolvedStatus,
-                    voiceActive = resolvedVoice,
-                    mediaActive = resolvedMedia,
-                    nowPlaying = resolvedNowPlaying,
-                )
-                instance.postNotificationInPlace(notification)
+                if (!instance.activeIncomingCall) {
+                    val notification = instance.buildNotification(
+                        context = instance,
+                        statusText = resolvedStatus,
+                        voiceActive = resolvedVoice,
+                        mediaActive = resolvedMedia,
+                        nowPlaying = resolvedNowPlaying,
+                    )
+                    instance.postNotificationInPlace(notification)
+                }
                 instance.publishCurrentPresenceSnapshot()
                 return true
             }

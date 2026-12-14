@@ -4,6 +4,8 @@
     <string name="service_title">Linkpoint は接続されます</string>
     <string name="voice_incoming_channel">ボイスコールの着信</string>
     <string name="voice_active_channel">アクティブボイスコール</string>
+    <string name="voice_action_accept">応答</string>
+    <string name="voice_action_decline">拒否</string>
     <string name="voice_action_mute">ミュート</string>
     <string name="voice_action_unmute">ミュート解除</string>
     <string name="voice_action_hang_up">通話終了</string>

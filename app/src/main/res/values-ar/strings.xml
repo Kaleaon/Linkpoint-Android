@@ -4,6 +4,8 @@
     <string name="service_title">Linkpoint متصل</string>
     <string name="voice_incoming_channel">نداءات الصوت الواردة</string>
     <string name="voice_active_channel">أصوات نشطة</string>
+    <string name="voice_action_accept">قبول</string>
+    <string name="voice_action_decline">رفض</string>
     <string name="voice_action_mute">كتم الصوت</string>
     <string name="voice_action_unmute">إلغاء الكتم</string>
     <string name="voice_action_hang_up">إنهاء المكالمة</string>
