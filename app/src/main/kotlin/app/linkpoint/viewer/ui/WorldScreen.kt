@@ -223,6 +223,7 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.GyroCameraController
 import app.linkpoint.viewer.world.MobileMaterialCompiler
+import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
@@ -314,6 +315,9 @@ fun WorldScreen(
     var engineSelection by remember { mutableStateOf<Pair<WorldRenderEngine, RenderBackendStatus>?>(null) }
 
     LaunchedEffect(renderEngineBackend, filamentGraphicsApi) {
+        if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
+            NativeGraphicsLoader.ensureInitialized(host.bugReporter)
+        }
         val (glesMajor, glesMinor) = RenderBackendProbe.detectDeviceGlEsVersion(ctx)
         val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(ctx)
         val preFlight = RenderBackendProbe.evaluatePreFlight(
@@ -1223,7 +1227,6 @@ fun WorldScreen(
                 isStarted = started,
                 isInPictureInPictureMode = inPip,
             )
-            val shouldWarmInBackground = !isActive && resumed && keepWorldInBackground && !batterySaver
             host.worldInput.worldActive = shouldRenderVisible && !inPip
             if (shouldRenderVisible) {
                 if (inPip) {
@@ -1237,13 +1240,9 @@ fun WorldScreen(
                 haltWorldInputs()
                 diagnosticPickMode = false
                 renderer.diagnosticPickMode = false
-                if (shouldWarmInBackground) {
-                    // Keep Choreographer ticking while SurfaceView is GONE so the 1x1 headless
-                    // SwapChain / EGL pbuffer warms pending uploads at ~2 Hz.
-                    renderer.start()
-                } else {
-                    renderer.stop()
-                }
+                // Pause Choreographer immediately whenever the World viewport is not visible
+                // while keeping the mounted WorldRenderEngine parked in memory if keepWorldReady.
+                renderer.stop()
             }
         }
     }

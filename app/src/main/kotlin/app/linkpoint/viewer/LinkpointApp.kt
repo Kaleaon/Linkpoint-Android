@@ -7,7 +7,7 @@ import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.world.FilamentRuntimeState
-import app.linkpoint.viewer.world.MobileMaterialCompiler
+import app.linkpoint.viewer.world.NativeGraphicsLoader
 
 internal data class StartupGraphicsResult(
     val filamentInitialized: Boolean,
@@ -93,7 +93,7 @@ open class LinkpointApp : Application() {
         // lose that race on every start and no report would ever leave the device.
         // Bounded and a no-op when nothing is pending.
         bugReporter.flushPendingReportsBlocking()
-        initNativeGraphics()
+        NativeGraphicsLoader.registerAppInitializer { initNativeGraphics() }
         host = try {
             ViewerHost(this, prefs, bugReporter)
         } catch (t: Throwable) {
@@ -120,13 +120,14 @@ open class LinkpointApp : Application() {
     }
 
     /**
-     * Loads native Filament and mobile material-compiler libraries.
+     * Loads native Filament library on first 3D entry (invoked lazily via [NativeGraphicsLoader]).
+     * `filamat-android` (`MobileMaterialCompiler.ensureInitialized()`) remains separately lazy and
+     * runs only when runtime `.mat` compilation occurs.
      * Overridden as a no-op by Robolectric JVM tests where Android `.so` libraries are absent.
      */
     protected open fun initNativeGraphics() {
-        val graphicsResult = initializeStartupGraphics(
+        val filamentError = NativeGraphicsLoader.initializeFilament(
             initFilament = { com.google.android.filament.Filament.init() },
-            initMobileMaterialCompiler = { MobileMaterialCompiler.ensureInitialized() },
             onFilamentFailure = { error ->
                 val _ = bugReporter.captureException(
                     throwable = error,
@@ -135,23 +136,9 @@ open class LinkpointApp : Application() {
                     syncToDisk = true,
                 )
             },
-            onFilamatSkipped = {
-                bugReporter.recordBreadcrumb(
-                    category = "renderer",
-                    message = "Skipped filamat-android init because Filament native init failed",
-                )
-            },
-            onFilamatFailure = { error ->
-                val _ = bugReporter.captureException(
-                    throwable = error,
-                    severity = BugReportSeverity.RENDERER_ERROR,
-                    title = "filamat-android mobile init failed",
-                    syncToDisk = true,
-                )
-            },
         )
-        isFilamentInitialized = graphicsResult.filamentInitialized
-        filamentInitError = graphicsResult.filamentInitError
+        isFilamentInitialized = filamentError == null
+        filamentInitError = filamentError
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

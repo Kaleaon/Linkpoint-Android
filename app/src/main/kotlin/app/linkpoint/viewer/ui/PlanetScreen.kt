@@ -37,6 +37,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.world.FilamentRuntimeState
+import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.PlanetRenderer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -55,6 +56,7 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
     var fly by remember { mutableStateOf(false) }
     var readout by remember { mutableStateOf("") }
     var rendererErrorDetail by remember {
+        NativeGraphicsLoader.ensureInitialized(host.bugReporter)
         mutableStateOf(
             FilamentRuntimeState.initError?.let { err ->
                 err.message?.trim()?.takeIf { it.isNotEmpty() }?.take(120) ?: err::class.java.simpleName

@@ -216,12 +216,19 @@ class LinkpointAppStartupTest {
         val source = candidates.first { it.isFile }.readText()
         assertTrue("LinkpointApp must expose isFilamentInitialized", source.contains("var isFilamentInitialized: Boolean"))
         assertTrue("LinkpointApp must expose filamentInitError", source.contains("var filamentInitError: Throwable?"))
-        assertTrue("LinkpointApp must route Filament.init() through initializeStartupGraphics", source.contains("initializeStartupGraphics("))
+        assertTrue(
+            "LinkpointApp must register lazy native graphics init via NativeGraphicsLoader",
+            source.contains("NativeGraphicsLoader.registerAppInitializer { initNativeGraphics() }"),
+        )
+        assertTrue(
+            "LinkpointApp.initNativeGraphics must route Filament.init() through NativeGraphicsLoader.initializeFilament",
+            source.contains("NativeGraphicsLoader.initializeFilament("),
+        )
         assertTrue("LinkpointApp must guard installCoilImageLoader()", source.contains("Coil image loader init failed"))
         assertTrue(
             "LinkpointApp must flush pending reports before heavy init (issue #577)",
             source.indexOf("flushPendingReportsBlocking()") in
-                0 until source.indexOf("val graphicsResult = initializeStartupGraphics("),
+                0 until source.indexOf("ViewerHost(this, prefs, bugReporter)"),
         )
         assertTrue("LinkpointApp must sync-persist ViewerHost init failure", source.contains("ViewerHost init failed"))
         val proguardCandidates = listOf(
