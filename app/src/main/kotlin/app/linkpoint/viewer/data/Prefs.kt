@@ -50,14 +50,19 @@ class Prefs(
     /** Persisted BCP-47 language tag, or empty string for System default. */
     var appLanguageTag: String
         get() = sp.getString(KEY_APP_LANGUAGE_TAG, "") ?: ""
-        set(v) = sp.edit { putString(KEY_APP_LANGUAGE_TAG, v) }
+        set(v) = sp.edit {
+            putString(KEY_APP_LANGUAGE_TAG, v)
+            remove(KEY_APP_LOCALE_TAGS)
+        }
 
-    /** Persisted BCP-47 language tags for per-app locale wrapping on API 26–32 (empty = system default). */
-    var appLocaleTags: String
+    /** Read-only legacy BCP-47 language tags key kept only for one-time migration and backup fallback. */
+    val appLocaleTags: String
         get() = sp.getString(KEY_APP_LOCALE_TAGS, "") ?: ""
-        set(v) = sp.edit { putString(KEY_APP_LOCALE_TAGS, v) }
 
-    /** Whether legacy Prefs locale selection has been migrated to Android 13+ platform LocaleManager. */
+    /**
+     * One-time sentinel recording whether any legacy stored language tag has already been
+     * reconciled with platform [android.app.LocaleManager] on Android 13+ (API 33+).
+     */
     var appLocaleMigratedToPlatform: Boolean
         get() = sp.getBoolean(KEY_APP_LOCALE_MIGRATED_TO_PLATFORM, false)
         set(v) = sp.edit { putBoolean(KEY_APP_LOCALE_MIGRATED_TO_PLATFORM, v) }
@@ -71,6 +76,11 @@ class Prefs(
     var glassEffectsEnabled: Boolean
         get() = sp.getBoolean("glass_effects_enabled", deviceTierDefaults.glassEffectsEnabled)
         set(v) = sp.edit { putBoolean("glass_effects_enabled", v) }
+
+    /** Semantic Large Type typography scale (18sp body / 14sp small labels across all layout packs). */
+    var largeTypeEnabled: Boolean
+        get() = sp.getBoolean("large_type_enabled", false)
+        set(v) = sp.edit { putBoolean("large_type_enabled", v) }
     var gridKey: String
         get() {
             val stored = sp.getString("grid", "agni") ?: "agni"
@@ -506,9 +516,15 @@ class Prefs(
             }
         }
 
-        fun readAppLanguageTag(context: Context): String = context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE)
-            .getString(KEY_APP_LANGUAGE_TAG, "")
-            .orEmpty()
+        fun readAppLanguageTag(context: Context): String {
+            val sp = context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE)
+            val canonical = sp.getString(KEY_APP_LANGUAGE_TAG, "").orEmpty()
+            if (canonical.isNotBlank()) {
+                return app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(canonical)
+            }
+            val legacy = sp.getString(KEY_APP_LOCALE_TAGS, "").orEmpty()
+            return app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(legacy)
+        }
     }
 
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
@@ -1969,10 +1985,32 @@ class Prefs(
             categories = appliedCategories,
             previousValues = captureSettingsSnapshot(appliedCategories),
         )
-        if (validatedEntries.isNotEmpty()) {
+        // Map legacy app_locale_tags backup entries into the canonical app_language_tag key
+        // so old backups import cleanly without keeping dual locale keys in SharedPreferences.
+        val legacyLocaleEntry = validatedEntries.remove(KEY_APP_LOCALE_TAGS) as? TypedPrefValue.StringVal
+        var clearLegacyLocaleKey = legacyLocaleEntry != null
+        if (legacyLocaleEntry != null) {
+            val existingCanonical = (validatedEntries[KEY_APP_LANGUAGE_TAG] as? TypedPrefValue.StringVal)?.value
+            if (existingCanonical.isNullOrBlank()) {
+                val mappedTag = app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(legacyLocaleEntry.value)
+                validatedEntries[KEY_APP_LANGUAGE_TAG] = TypedPrefValue.StringVal(mappedTag)
+            }
+        } else if (KEY_APP_LANGUAGE_TAG in validatedEntries) {
+            val canonicalRaw = (validatedEntries[KEY_APP_LANGUAGE_TAG] as? TypedPrefValue.StringVal)?.value
+            if (canonicalRaw != null) {
+                validatedEntries[KEY_APP_LANGUAGE_TAG] = TypedPrefValue.StringVal(
+                    app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(canonicalRaw),
+                )
+            }
+            clearLegacyLocaleKey = true
+        }
+        if (validatedEntries.isNotEmpty() || clearLegacyLocaleKey) {
             sp.edit {
                 for ((key, typed) in validatedEntries) {
                     writeTypedPref(key, typed)
+                }
+                if (clearLegacyLocaleKey) {
+                    remove(KEY_APP_LOCALE_TAGS)
                 }
             }
         }

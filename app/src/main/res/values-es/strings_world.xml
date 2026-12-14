@@ -716,4 +716,7 @@
     <string name="teleport_maturity_raise_and_retry">Subir clasificación y reintentar</string>
     <string name="teleport_maturity_raising">Actualizando clasificación…</string>
     <string name="teleport_maturity_settings">Ajustes de madurez</string>
+    <string name="offline_grid_cached_grids_title">Grids en caché</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · Activo</string>
+    <string name="offline_grid_cached_grids_cleared_notice">Se borró la caché de %1$s.</string>
 </resources>
