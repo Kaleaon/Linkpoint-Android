@@ -6,9 +6,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,10 +52,14 @@ fun QuickPrefsDrawer(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     embeddedInSheet: Boolean = false,
+    hasGyroSensor: Boolean = true,
+    stereoEnabled: Boolean = false,
+    onRecenterGyro: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val thumbstickPlacement by host.thumbstickPlacement.collectAsState()
     val joystickHorizontalMode by host.joystickHorizontalMode.collectAsState()
+    val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
     val drawDistance by host.drawDistanceMeters.collectAsState()
     val maxComplexity by host.maxAvatarComplexity.collectAsState()
     val glowOn by host.glowOn.collectAsState()
@@ -105,6 +113,41 @@ fun QuickPrefsDrawer(
                             .testTag("quick_prefs_presence_${status.name.lowercase()}"),
                     )
                 }
+            }
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+
+            // Camera Motion (Handheld Gyroscope Look + Recenter)
+            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_camera_motion_section))
+            val gyroSummary = when {
+                !hasGyroSensor -> stringResource(R.string.world_quick_prefs_gyro_unavailable)
+                stereoEnabled -> stringResource(R.string.world_quick_prefs_gyro_paused_stereo)
+                else -> stringResource(R.string.world_quick_prefs_gyro_look_summary)
+            }
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_quick_prefs_gyro_look_title),
+                summary = gyroSummary,
+                checked = handheldGyroEnabled && hasGyroSensor,
+                enabled = hasGyroSensor,
+                onCheckedChange = host::setHandheldGyroEnabled,
+                modifier = Modifier.testTag("quick_prefs_gyro_look"),
+            )
+            if (hasGyroSensor) {
+                ThemedChip(
+                    onClick = onRecenterGyro,
+                    enabled = handheldGyroEnabled && !stereoEnabled,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.MyLocation,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    label = { Text(stringResource(R.string.world_gyro_recenter_chip)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("quick_prefs_gyro_recenter"),
+                )
             }
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))

@@ -416,7 +416,7 @@ class InventoryBulkOperationsTest {
                 assertNull("No-copy descendant must be removed from local inventory", session.inventory.value.findItem(childNoCopyItemId))
                 assertNotNull("Copyable descendant must remain in local inventory", session.inventory.value.findItem(parentCopyItemId))
 
-                val offers = sim.awaitState(what = "inventory offer IM") { s ->
+                val offers = sim.awaitState(what = "INVENTORY_OFFERED IM") { s ->
                     val matched = s.packets.filter { (msgId, pktBody) ->
                         if (msgId != Msg.ImprovedInstantMessage) return@filter false
                         val r = WireReader(pktBody)
@@ -562,7 +562,9 @@ class InventoryBulkOperationsTest {
             )
             try {
                 session.connect(buildLogin(sim, "http://sim.test/seed").copy(inventorySkeleton = extraFolders))
-                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") {
+                    it["FetchInventoryDescendents2"]
+                }
                 session.fetchInventoryFolder(linkChildId)
                 session.fetchInventoryFolder(noTransferChildId)
 

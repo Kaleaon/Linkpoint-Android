@@ -790,8 +790,8 @@ class ShapeSaveAndBakeStatusTest {
                 session.fetchInventoryFolder(bodyPartsId)
                 assertTrue(session.wearItem(session.inventory.value.findItem(shapeItemId)!!))
                 assertTrue(session.wearItem(session.inventory.value.findItem(skinItemId)!!))
-                val _ = session.wornWearables.awaitStateValue(what = "worn skin $skinItemId") { worn ->
-                    worn[WearableType.SKIN]?.firstOrNull { it.itemId == skinItemId }
+                val _ = session.wornWearables.awaitStateValue(what = "worn skin") {
+                    it[WearableType.SKIN]?.firstOrNull { w -> w.itemId == skinItemId }
                 }
 
                 val params = VisualParams.defaultParams()

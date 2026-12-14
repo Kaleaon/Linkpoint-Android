@@ -214,6 +214,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.world.CapturedSnapshot
+import app.linkpoint.viewer.world.GyroCameraController
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -527,6 +528,36 @@ fun WorldScreen(
         onDispose {
             xrManager.stopTracking()
             xrManager.onHeadPose = null
+        }
+    }
+    val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
+    val gyroController = remember(ctx) { GyroCameraController(ctx) }
+    val gyroLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(gyroController, renderer, gyroLifecycleOwner, isActive, handheldGyroEnabled, stereoEnabled) {
+        val shouldTrack = isActive && handheldGyroEnabled && !stereoEnabled
+        gyroController.onGyroDelta = { deltaYaw, deltaPitch ->
+            renderer.cameraRig.applyGyroDelta(deltaYaw, deltaPitch)
+        }
+        fun syncGyroTracking(resumed: Boolean) {
+            if (shouldTrack && resumed) {
+                gyroController.startTracking()
+            } else {
+                gyroController.stopTracking()
+            }
+        }
+        syncGyroTracking(gyroLifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> syncGyroTracking(true)
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> gyroController.stopTracking()
+                else -> Unit
+            }
+        }
+        gyroLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            gyroLifecycleOwner.lifecycle.removeObserver(observer)
+            gyroController.stopTracking()
+            gyroController.onGyroDelta = null
         }
     }
     val activeBeacon by host.activeBeacon.collectAsState()
@@ -2109,6 +2140,24 @@ fun WorldScreen(
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("world_xr_exit_chip"),
+                                )
+                            }
+                            val phototoolsGyroActive = activeTool == ActiveWorldTool.PHOTOTOOLS &&
+                                gyroViewfinderState.hasSensor &&
+                                gyroViewfinderState.enabled
+                            if (handheldGyroEnabled && !stereoEnabled && gyroController.hasRotationSensor && !phototoolsGyroActive) {
+                                ThemedHudChip(
+                                    label = stringResource(R.string.world_gyro_recenter_chip),
+                                    icon = Icons.Filled.MyLocation,
+                                    active = true,
+                                    accent = cs.primary,
+                                    onClick = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        gyroController.recenter()
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_gyro_recenter_chip"),
                                 )
                             }
                             if (activeTool == ActiveWorldTool.PHOTOTOOLS && gyroViewfinderState.hasSensor) {
@@ -4010,6 +4059,12 @@ fun WorldScreen(
                                                     host = host,
                                                     onClose = { activeTool = ActiveWorldTool.NONE },
                                                     embeddedInSheet = true,
+                                                    hasGyroSensor = gyroController.hasRotationSensor,
+                                                    stereoEnabled = stereoEnabled,
+                                                    onRecenterGyro = {
+                                                        performHaptic(HapticEffect.CHIP_TAP)
+                                                        gyroController.recenter()
+                                                    },
                                                     modifier = Modifier.fillMaxWidth(),
                                                 )
 

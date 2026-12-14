@@ -1350,8 +1350,8 @@ class MobileNetworkRecoveryTest {
                     // Cancel capsJob immediately as the CrossedRegion event is processed.
                     s.cancelCapsJobForTesting()
 
-                    val _ = s.region.awaitStateValue(timeoutMs = 5_000, what = "NeighborCrossSim region") {
-                        it?.takeIf { r -> r.name == "NeighborCrossSim" }
+                    val _ = s.region.awaitState(timeoutMs = 5_000, what = "NeighborCrossSim region") {
+                        it?.name == "NeighborCrossSim"
                     }
                     assertEquals(ConnectionState.CONNECTED, s.state.value)
                     assertEquals(neighbor.socket.localPort, s.currentCircuit?.remote?.port)
@@ -1379,9 +1379,7 @@ class MobileNetworkRecoveryTest {
                     )
                 try {
                     s.connect(login(origin.socket.localPort, origin.agent))
-                    val _ = s.region.awaitStateValue(what = "OriginRollbackSim region") {
-                        it?.takeIf { r -> r.name == "OriginRollbackSim" }
-                    }
+                    val _ = s.region.awaitState(what = "OriginRollbackSim region") { it?.name == "OriginRollbackSim" }
                     val previousCircuit = s.currentCircuit!!
 
                     // Start a region crossing to the unresponsive neighbor simulator.
@@ -1403,14 +1401,14 @@ class MobileNetworkRecoveryTest {
                     )
 
                     // Wait until enterSimulator() has created the fresh circuit and sent packets to hungNeighbor.
-                    val _ = hungNeighbor.awaitState(timeoutMs = 3_000) {
-                        hungNeighbor.distinctClients.takeIf { it >= 1 }
+                    hungNeighbor.awaitCondition(timeoutMs = 3_000, what = "hungNeighbor client") {
+                        it.distinctClients >= 1
                     }
                     val freshCircuit = s.currentCircuit!!
                     assertNotEquals("Expected enterSimulator to create a fresh circuit", previousCircuit, freshCircuit)
 
-                    // Cancel the in-flight crossing handoff and await its finally rollback block.
-                    s.cancelRegionCrossingForTesting()
+                    // Cancel the in-flight crossing handoff and await rollback completion.
+                    withTimeout(3_000) { s.cancelRegionCrossingForTesting() }
 
                     assertEquals(previousCircuit, s.currentCircuit)
                     assertFalse("Fresh circuit must be closed on cancellation", freshCircuit.rebind())

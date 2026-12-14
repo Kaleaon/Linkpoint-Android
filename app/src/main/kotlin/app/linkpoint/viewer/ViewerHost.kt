@@ -1468,6 +1468,11 @@ class ViewerHost(
     /** Hardware IMU head tracking toggle for OpenXR / stereo mode. */
     val xrHeadTrackingEnabled = MutableStateFlow(prefs.xrHeadTrackingEnabled)
 
+    private val _handheldGyroEnabled = MutableStateFlow(prefs.handheldGyroEnabled)
+
+    /** Hardware rotation-vector gyroscope look toggle for handheld mono mode (default off). */
+    val handheldGyroEnabled: StateFlow<Boolean> = _handheldGyroEnabled.asStateFlow()
+
     /** Active 3D in-world Area Search beacon, or null when cleared. */
     val activeBeacon = MutableStateFlow<WorldBeacon?>(null)
 
@@ -4790,6 +4795,11 @@ class ViewerHost(
         xrHeadTrackingEnabled.value = on
     }
 
+    fun setHandheldGyroEnabled(on: Boolean) {
+        prefs.handheldGyroEnabled = on
+        _handheldGyroEnabled.value = on
+    }
+
     suspend fun fetchGridLiveInfo(grid: Grid): GridLiveInfo = withContext(Dispatchers.IO) {
         val gridPolicy = endpointPolicyForGrid(grid)
         val gridHttp: Http = if (gridPolicy.allowsLocal) {
@@ -5023,6 +5033,7 @@ class ViewerHost(
         hapticFeedbackEnabled.value = prefs.hapticFeedbackEnabled
         autoSendDictatedChat.value = prefs.autoSendDictatedChat
         hideSelfInMouselook.value = prefs.hideSelfInMouselook
+        _handheldGyroEnabled.value = prefs.handheldGyroEnabled
         audioSettings.value = AudioSettings.load(prefs)
         session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
 
