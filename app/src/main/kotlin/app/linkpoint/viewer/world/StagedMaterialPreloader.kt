@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -8,8 +9,9 @@ import kotlinx.coroutines.ensureActive
  * attachment with structured coroutine cancellation.
  *
  * Used by `WorldScreen`'s `LaunchedEffect(renderEngineBackend)` so backend switching or leaving
- * `WorldScreen` cleanly cancels in-flight background asset I/O and shader compilation without
- * touching Filament's main-thread `Engine` off-thread or after disposal.
+ * `WorldScreen` cleanly cancels in-flight background asset I/O, shader compilation, and pending
+ * Filament variant warmup callbacks without touching Filament's main-thread `Engine` off-thread
+ * or after disposal.
  */
 internal object StagedMaterialPreloader {
     /**
@@ -17,8 +19,10 @@ internal object StagedMaterialPreloader {
      * 1. Preload core material payloads off-main-thread when [needsCorePreload] is true.
      * 2. Construct the engine on the caller's (main) dispatcher after verifying coroutine liveness.
      * 3. Publish the engine via [onEngineReady].
-     * 4. Incrementally prepare and attach each optional material in [optionalNames], checking
-     *    cancellation before each prepare and before each main-thread attach.
+     * 4. Incrementally prepare and attach each optional material in [optionalNames], triggering
+     *    background shader variant warmup via [warmOptionalVariant] immediately after each
+     *    successful attach and cancelling pending warmup callbacks via [cancelPendingWarmups]
+     *    if the coroutine is cancelled.
      */
     suspend fun <E> initializeAndStageOptional(
         needsCorePreload: Boolean,
@@ -29,6 +33,8 @@ internal object StagedMaterialPreloader {
         shouldStageOptional: (E) -> Boolean,
         prepareOptional: suspend (String) -> PreparedMaterialPayload,
         attachOptional: (E, String, PreparedMaterialPayload) -> Boolean,
+        warmOptionalVariant: (E, String) -> Unit = { _, _ -> },
+        cancelPendingWarmups: (E) -> Unit = {},
     ): E {
         val corePayloads = if (needsCorePreload) {
             currentCoroutineContext().ensureActive()
@@ -41,11 +47,19 @@ internal object StagedMaterialPreloader {
         onEngineReady(engine)
 
         if (shouldStageOptional(engine)) {
-            for (name in optionalNames) {
-                currentCoroutineContext().ensureActive()
-                val payload = prepareOptional(name)
-                currentCoroutineContext().ensureActive()
-                val _ = attachOptional(engine, name, payload)
+            try {
+                for (name in optionalNames) {
+                    currentCoroutineContext().ensureActive()
+                    val payload = prepareOptional(name)
+                    currentCoroutineContext().ensureActive()
+                    if (attachOptional(engine, name, payload)) {
+                        currentCoroutineContext().ensureActive()
+                        warmOptionalVariant(engine, name)
+                    }
+                }
+            } catch (e: CancellationException) {
+                cancelPendingWarmups(engine)
+                throw e
             }
         }
         return engine
