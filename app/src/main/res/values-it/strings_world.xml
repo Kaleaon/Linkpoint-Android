@@ -667,4 +667,7 @@
     <string name="teleport_error_payment_info_required">La destinazione richiede un metodo di pagamento registrato.</string>
     <string name="teleport_error_in_progress">Un altro teletrasporto è già in corso.</string>
     <string name="teleport_error_cancelled">Teletrasporto annullato.</string>
+    <string name="world_planet_leave">Esci</string>
+    <string name="world_planet_leave_confirm_title">Uscire dal mondo?</string>
+    <string name="world_planet_leave_confirm_message">Uscire da %1$s e tornare alla schermata di accesso?</string>
 </resources>

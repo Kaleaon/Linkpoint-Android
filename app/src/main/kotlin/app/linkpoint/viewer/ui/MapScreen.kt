@@ -1645,7 +1645,7 @@ fun MapScreen(host: ViewerHost) {
                     }
 
                     if (showSlurlQrSheet) {
-                        val pos = host.session.agentPosition.value
+                        val pos by host.session.agentPosition.collectAsState()
                         val qrRegion = parsedDestination?.region ?: sel?.regionName ?: (r.name?.takeIf { it.isNotBlank() } ?: "Region")
                         val qrX = parsedDestination?.x ?: resolvedX.toInt()
                         val qrY = parsedDestination?.y ?: resolvedY.toInt()

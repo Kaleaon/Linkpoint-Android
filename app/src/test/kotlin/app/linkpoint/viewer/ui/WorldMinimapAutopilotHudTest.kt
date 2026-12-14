@@ -35,8 +35,9 @@ class WorldMinimapAutopilotHudTest {
         assertTrue(
             "WorldMinimapHud must align TopEnd, use measured topClearance, and auto-hide when any bottom sheet is expanded",
             worldScreen.contains("showMinimap = !anyBottomSheetExpanded") &&
+                hudFnBody.contains("endPadding: Dp = 10.dp") &&
                 hudFnBody.contains(".align(Alignment.TopEnd)") &&
-                hudFnBody.contains(".padding(top = topClearance, end = 10.dp)") &&
+                hudFnBody.contains(".padding(top = topClearance, end = endPadding)") &&
                 hudFnBody.contains("WorldMinimapOverlay("),
         )
         assertTrue(

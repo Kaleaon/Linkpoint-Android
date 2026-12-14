@@ -678,4 +678,7 @@
     <string name="teleport_error_payment_info_required">Для посещения этого места требуются сохранённые платёжные данные.</string>
     <string name="teleport_error_in_progress">Другая телепортация уже выполняется.</string>
     <string name="teleport_error_cancelled">Телепортация отменена.</string>
+    <string name="world_planet_leave">Выйти</string>
+    <string name="world_planet_leave_confirm_title">Покинуть мир?</string>
+    <string name="world_planet_leave_confirm_message">Покинуть %1$s и вернуться на экран входа?</string>
 </resources>
