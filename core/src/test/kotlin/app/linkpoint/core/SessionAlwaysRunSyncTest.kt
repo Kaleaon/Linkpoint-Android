@@ -10,12 +10,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 
 class SessionAlwaysRunSyncTest {
 
@@ -137,6 +139,102 @@ class SessionAlwaysRunSyncTest {
                 session.setMovement(forward = 1, strafe = 0, fast = false)
                 delay(80)
                 assertEquals(emptyList<Boolean>(), alwaysRunFlags(sim))
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun setAlwaysRunEnabledBeforeConnectFinishesFlushesOnceConnected() = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                // Enable Always Run before connect() reaches CONNECTED.
+                session.setAlwaysRun(true)
+                assertTrue(session.alwaysRun.value)
+                assertEquals(emptyList<Boolean>(), alwaysRunFlags(sim))
+
+                session.connect(login(sim))
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                assertTrue(session.alwaysRun.value)
+
+                val flags = sim.awaitState(what = "SetAlwaysRun(true) on CONNECTED") {
+                    alwaysRunFlags(it).takeIf { f -> f.isNotEmpty() }
+                }
+                assertEquals(listOf(true), flags)
+
+                // Subsequent movement ticks must not emit redundant SetAlwaysRun(true) packets.
+                session.setMovement(forward = 1, strafe = 0, fast = false)
+                delay(80)
+                assertEquals(listOf(true), alwaysRunFlags(sim))
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun setAlwaysRunToggledDuringReconnectingFlushesOnRecoveryToConnected() = runBlocking {
+        FakeSim("ReconnectAlwaysRunSim").use { sim ->
+            val fakeMono = AtomicLong(1_000L)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                monotonicClock = fakeMono::get,
+                reconnectProbeMs = 200L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(login(sim))
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                assertEquals(emptyList<Boolean>(), alwaysRunFlags(sim))
+
+                // Phase 1: Toggle Always Run ON while RECONNECTING -> flushes SetAlwaysRun(true) on CONNECTED.
+                sim.ignoreFirstClients = 1
+                val handoverOnJob = scope.launch { session.probeOrReconnectAfterHandover() }
+                val _ = sim.awaitState(what = "2 distinct clients") { it.distinctClients.takeIf { c -> c >= 2 } }
+                fakeMono.addAndGet(250L)
+                val _ = session.state.awaitState(what = "RECONNECTING (enable)") { it == ConnectionState.RECONNECTING }
+
+                session.setAlwaysRun(true)
+                assertTrue(session.alwaysRun.value)
+                assertEquals(emptyList<Boolean>(), alwaysRunFlags(sim))
+
+                handoverOnJob.join()
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                val enabledFlags = sim.awaitState(what = "SetAlwaysRun(true) after recovery") {
+                    alwaysRunFlags(it).takeIf { f -> f == listOf(true) }
+                }
+                assertEquals(listOf(true), enabledFlags)
+
+                // Phase 2: Toggle Always Run OFF while RECONNECTING -> flushes SetAlwaysRun(false) on CONNECTED.
+                sim.packets.clear()
+                val clientsBeforeSecond = sim.distinctClients
+                sim.ignoreFirstClients = 2
+                val handoverOffJob = scope.launch { session.probeOrReconnectAfterHandover() }
+                val _ = sim.awaitState(what = "rebound client for second handover") {
+                    it.distinctClients.takeIf { c -> c >= clientsBeforeSecond + 1 }
+                }
+                fakeMono.addAndGet(250L)
+                val _ = session.state.awaitState(what = "RECONNECTING (disable)") { it == ConnectionState.RECONNECTING }
+
+                session.setAlwaysRun(false)
+                assertFalse(session.alwaysRun.value)
+                assertEquals(emptyList<Boolean>(), alwaysRunFlags(sim))
+
+                handoverOffJob.join()
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                val disabledFlags = sim.awaitState(what = "SetAlwaysRun(false) after recovery") {
+                    alwaysRunFlags(it).takeIf { f -> f == listOf(false) }
+                }
+                assertEquals(listOf(false), disabledFlags)
             } finally {
                 session.logout()
                 scope.cancel()

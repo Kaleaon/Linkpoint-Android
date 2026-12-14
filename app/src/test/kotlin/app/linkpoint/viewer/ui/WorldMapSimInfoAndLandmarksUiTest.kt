@@ -13,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.util.UUID
 
 class WorldMapSimInfoAndLandmarksUiTest {
@@ -189,5 +190,33 @@ class WorldMapSimInfoAndLandmarksUiTest {
         )
         assertEquals(1, visiblePins.size)
         assertEquals(favId, visiblePins.first().itemId)
+    }
+
+    @Test
+    fun mapRefreshBlocksButtonEnforces48DpTouchTargetWithCompactIcon() {
+        val candidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt"),
+        )
+        val mapScreenFile = candidates.first { it.exists() }
+        val source = mapScreenFile.readText()
+        val hudSection = source
+            .substringAfter(""".testTag("map_grid_hud")""")
+            .substringBefore(""".testTag("map_zoom_in")""")
+
+        assertTrue(
+            "map_refresh_blocks_button must enforce 48dp minWidth and minHeight",
+            Regex(
+                """\.defaultMinSize\(\s*minWidth\s*=\s*48\.dp,\s*minHeight\s*=\s*48\.dp,?\s*\)\s*\.testTag\("map_refresh_blocks_button"\)""",
+            ).containsMatchIn(hudSection),
+        )
+        assertFalse(
+            "map_refresh_blocks_button must not shrink IconButton touch target to 32.dp",
+            Regex("""\.size\(32\.dp\)\s*\.testTag\("map_refresh_blocks_button"\)""").containsMatchIn(hudSection),
+        )
+        assertTrue(
+            "map_refresh_blocks_button should keep its inner Refresh icon compact (16.dp)",
+            hudSection.contains("Icons.Filled.Refresh") && hudSection.contains("Modifier.size(16.dp)"),
+        )
     }
 }
