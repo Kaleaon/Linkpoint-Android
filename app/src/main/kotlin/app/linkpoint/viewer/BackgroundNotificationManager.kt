@@ -37,6 +37,7 @@ import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.notifications.ChatDirectReply
 import app.linkpoint.viewer.notifications.DirectReplyRequest
 import app.linkpoint.viewer.notifications.DirectReplyTarget
@@ -771,7 +772,12 @@ internal class AndroidBackgroundNotificationPoster(
         ).apply {
             description = localized.getString(channel.descriptionRes)
             setShowBadge(channel.showBadge)
-            setSound(resolveSoundUri(toneUri), notificationAudioAttributes())
+            applyChannelSound(
+                toneUri = toneUri,
+                setSound = { soundUri, attrs -> setSound(soundUri, attrs) },
+                resolveSound = ::resolveSoundUri,
+                audioAttributes = ::notificationAudioAttributes,
+            )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                 (channel == BackgroundNotificationChannel.PRIVATE_IM || channel == BackgroundNotificationChannel.GROUP_CHAT)
             ) {
@@ -1250,6 +1256,23 @@ internal class AndroidBackgroundNotificationPoster(
 
     companion object {
         const val RECONNECT_REQUEST_CODE_OFFSET = 300_000
+
+        /**
+         * Applies a tri-state [toneUri] (`null` = Default, [Prefs.NOTIFICATION_TONE_SILENT] = Silent,
+         * or custom URI) to a notification channel via [setSound].
+         */
+        internal fun applyChannelSound(
+            toneUri: String?,
+            setSound: (Uri?, AudioAttributes?) -> Unit,
+            resolveSound: (String?) -> Uri?,
+            audioAttributes: () -> AudioAttributes?,
+        ) {
+            if (Prefs.isSilentNotificationTone(toneUri)) {
+                setSound(null, null)
+            } else {
+                setSound(resolveSound(toneUri), audioAttributes())
+            }
+        }
 
         internal fun reconnectRequestCodeFor(notificationId: Int): Int = RECONNECT_REQUEST_CODE_OFFSET + notificationId
 

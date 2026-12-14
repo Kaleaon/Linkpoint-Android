@@ -24,11 +24,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.theme.LocalLinkpoint
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.launch
@@ -120,20 +121,17 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
     var sendingToEndpoint by remember(err.code, err.message) { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
-    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
 
     Dialog(onDismissRequest = { host.errorRecoveryManager.clearActiveError() }) {
-        Card(
+        ThemedCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 480.dp)
                 .padding(16.dp),
-            shape = MaterialTheme.shapes.medium,
-            colors = CardDefaults.cardColors(
-                containerColor = cs.surfaceContainerHigh,
-                contentColor = cs.onSurface,
-            ),
-            border = if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant) else null,
+            shape = look.panelShape,
+            containerColor = cs.surfaceContainerHigh,
+            contentColor = cs.onSurface,
         ) {
             Column(
                 modifier = Modifier
@@ -158,7 +156,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                 Surface(
                     color = cs.surfaceContainerLowest,
                     contentColor = cs.onSurface,
-                    shape = MaterialTheme.shapes.small,
+                    shape = look.cardShape,
                     border = BorderStroke(1.dp, cs.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -191,7 +189,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                     Surface(
                         color = cs.background,
                         contentColor = extra.ok,
-                        shape = MaterialTheme.shapes.small,
+                        shape = look.cardShape,
                         border = BorderStroke(1.dp, cs.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
                     ) {

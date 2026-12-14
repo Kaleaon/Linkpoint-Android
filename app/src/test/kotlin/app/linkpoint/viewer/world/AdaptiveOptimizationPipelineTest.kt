@@ -1220,8 +1220,166 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue(filamentSource.contains("InstanceBuffer.Builder("))
         assertTrue(filamentSource.contains("b.instances(count, instanceBuffer)"))
         assertTrue(filamentSource.contains("camForward = camForward"))
+        assertTrue(filamentSource.contains("localIdOf = { it.candidate.obj.localId }"))
+        assertTrue(filamentSource.contains("private var scratchTransforms = FloatArray("))
+        assertFalse(filamentSource.contains("batch.hasPreviewMip || batch.referencedTextures.any"))
         val glesSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         assertTrue(glesSource.contains("camForward = camForward"))
         assertTrue(glesSource.contains("currentLod = drawn[o.localId]?.meshLod"))
+    }
+
+    @Test
+    fun `static instancing partitionBatches is order-invariant under forward reversed and shuffled distance orders`() {
+        val prim =
+            SimObject(
+                localId = 1L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 128f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            )
+        val keyA = StaticInstanceBatchKey(SharedGeometryKey.Prim(prim.params, 0), materialSignature = 101, castShadows = true, renderPriority = 4)
+        val keyB = StaticInstanceBatchKey(SharedGeometryKey.Prim(prim.params, 0), materialSignature = 202, castShadows = false, renderPriority = 4)
+        val keySingleton1 = StaticInstanceBatchKey(SharedGeometryKey.Prim(prim.params, 0), materialSignature = 303, castShadows = true, renderPriority = 4)
+        val keySingleton2 = StaticInstanceBatchKey(SharedGeometryKey.Prim(prim.params, 0), materialSignature = 404, castShadows = true, renderPriority = 4)
+
+        // 65 items for keyA (splits into 63 + 2 to avoid a 1-item tail), 4 items for keyB, and 2 distinct singletons.
+        val forward = buildList {
+            for (id in 10L until 75L) add(keyA to id)
+            for (id in 200L until 204L) add(keyB to id)
+            add(keySingleton1 to 500L)
+            add(keySingleton2 to 5L)
+        }
+        val reversed = forward.reversed()
+        val shuffled = forward.shuffled(kotlin.random.Random(42))
+
+        val (forwardBatches, forwardSingletons) =
+            StaticInstancingPolicy.partitionBatches(
+                candidates = forward,
+                localIdOf = { it },
+            )
+        val (reversedBatches, reversedSingletons) =
+            StaticInstancingPolicy.partitionBatches(
+                candidates = reversed,
+                localIdOf = { it },
+            )
+        val (shuffledBatches, shuffledSingletons) =
+            StaticInstancingPolicy.partitionBatches(
+                candidates = shuffled,
+                localIdOf = { it },
+            )
+
+        assertEquals(3, forwardBatches.size)
+        assertEquals(63, forwardBatches[0].second.size)
+        assertEquals(2, forwardBatches[1].second.size)
+        assertEquals(4, forwardBatches[2].second.size)
+        assertEquals(listOf(5L, 500L), forwardSingletons)
+
+        assertEquals(forwardBatches, reversedBatches)
+        assertEquals(forwardBatches, shuffledBatches)
+        assertEquals(forwardSingletons, reversedSingletons)
+        assertEquals(forwardSingletons, shuffledSingletons)
+    }
+
+    @Test
+    fun `static instancing batch reuse and transform checks match canonically partitioned members`() {
+        val prim =
+            SimObject(
+                localId = 1L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 128f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            )
+        val key = StaticInstanceBatchKey(SharedGeometryKey.Prim(prim.params, 0), materialSignature = 77, castShadows = true, renderPriority = 4)
+        val frame1 = listOf(key to 30L, key to 10L, key to 20L)
+        val frame2ReorderedByCamera = listOf(key to 20L, key to 30L, key to 10L)
+
+        val (batches1, _) = StaticInstancingPolicy.partitionBatches(frame1, localIdOf = { it })
+        val (batches2, _) = StaticInstancingPolicy.partitionBatches(frame2ReorderedByCamera, localIdOf = { it })
+
+        val existingMemberIds = batches1[0].second.toLongArray()
+        val faces = listOf("face0", "face1")
+        val materials = listOf("mat0", "mat1")
+
+        assertTrue(
+            StaticInstancingPolicy.canReuseBatch(
+                existingMemberIds = existingMemberIds,
+                existingFaces = faces,
+                existingMaterials = materials,
+                candidateItems = batches2[0].second,
+                candidateFaces = faces,
+                candidateMaterials = materials,
+                localIdOf = { it },
+            ),
+        )
+        // Different member IDs must not reuse.
+        assertFalse(
+            StaticInstancingPolicy.canReuseBatch(
+                existingMemberIds = existingMemberIds,
+                existingFaces = faces,
+                existingMaterials = materials,
+                candidateItems = listOf(10L, 20L, 99L),
+                candidateFaces = faces,
+                candidateMaterials = materials,
+                localIdOf = { it },
+            ),
+        )
+        // Different count, faces, or materials must not reuse.
+        assertFalse(
+            StaticInstancingPolicy.canReuseBatch(
+                existingMemberIds = existingMemberIds,
+                existingFaces = faces,
+                existingMaterials = materials,
+                candidateItems = listOf(10L, 20L),
+                candidateFaces = faces,
+                candidateMaterials = materials,
+                localIdOf = { it },
+            ),
+        )
+        assertFalse(
+            StaticInstancingPolicy.canReuseBatch(
+                existingMemberIds = existingMemberIds,
+                existingFaces = faces,
+                existingMaterials = materials,
+                candidateItems = batches2[0].second,
+                candidateFaces = listOf("face0", "face2"),
+                candidateMaterials = materials,
+                localIdOf = { it },
+            ),
+        )
+        assertFalse(
+            StaticInstancingPolicy.canReuseBatch(
+                existingMemberIds = existingMemberIds,
+                existingFaces = faces,
+                existingMaterials = materials,
+                candidateItems = batches2[0].second,
+                candidateFaces = faces,
+                candidateMaterials = listOf("mat0", "mat2"),
+                localIdOf = { it },
+            ),
+        )
+
+        val existingTransforms = FloatArray(3 * 16) { it.toFloat() }
+        val scratchTransforms = FloatArray(64 * 16) { if (it < 3 * 16) it.toFloat() else 999f }
+        assertFalse(StaticInstancingPolicy.transformsDiffer(existingTransforms, scratchTransforms, 3 * 16))
+        scratchTransforms[16 + 12] = 42.5f
+        assertTrue(StaticInstancingPolicy.transformsDiffer(existingTransforms, scratchTransforms, 3 * 16))
+    }
+
+    @Test
+    fun `static instancing exact texture upload matching ignores unrelated textures`() {
+        val batchTexA = UUID.randomUUID()
+        val batchTexB = UUID.randomUUID()
+        val unrelatedTex = UUID.randomUUID()
+        val referenced = setOf(batchTexA, batchTexB)
+
+        assertFalse(StaticInstancingPolicy.hasAnyReferencedTexture(referenced, emptySet()))
+        assertFalse(StaticInstancingPolicy.hasAnyReferencedTexture(emptySet(), setOf(batchTexA)))
+        assertFalse(StaticInstancingPolicy.hasAnyReferencedTexture(referenced, setOf(unrelatedTex)))
+        assertTrue(StaticInstancingPolicy.hasAnyReferencedTexture(referenced, setOf(unrelatedTex, batchTexB)))
+        assertTrue(StaticInstancingPolicy.hasAnyReferencedTexture(referenced, setOf(batchTexA)))
     }
 }
