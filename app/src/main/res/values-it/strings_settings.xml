@@ -533,4 +533,24 @@
     <string name="settings_security_biometric_account_title">Sblocco biometrico account salvati</string>
     <string name="settings_security_biometric_account_summary_on">Attivo — richiede conferma con impronta, volto o credenziali del dispositivo prima di compilare o accedere agli account salvati</string>
     <string name="settings_security_biometric_account_summary_off">Spento — gli account salvati vengono compilati e cambiati senza conferma biometrica</string>
+    <string name="sound_notif_channel_keyword_alerts_title">Avvisi parole chiave</string>
+    <string name="sound_notif_channel_keyword_alerts_desc">Parole chiave personalizzate in chat (ignora canali silenziati)</string>
+    <string name="settings_keyword_alerts_title">Avvisi parole chiave</string>
+    <string name="settings_keyword_alerts_subtitle">Evidenzia le menzioni e ignora i canali silenziati</string>
+    <string name="settings_keyword_alerts_enable_title">Attiva avvisi parole chiave</string>
+    <string name="settings_keyword_alerts_enable_summary">Avvisa quando compaiono parole personalizzate in chat</string>
+    <string name="settings_keyword_alerts_input_label">Parole chiave</string>
+    <string name="settings_keyword_alerts_input_placeholder">Kalea, music, event, teleport</string>
+    <string name="settings_keyword_alerts_input_hint">Separa le parole chiave con virgole o a capo</string>
+    <string name="settings_keyword_alerts_include_avatar_title">Includi il nome del mio avatar</string>
+    <string name="settings_keyword_alerts_whole_words_title">Solo parole intere</string>
+    <string name="settings_keyword_alerts_watch_channels_label">Canali monitorati</string>
+    <string name="settings_keyword_alerts_highlight_style_label">Colore evidenziazione</string>
+    <string name="settings_keyword_highlight_amber">Ambra</string>
+    <string name="settings_keyword_highlight_primary">Primario</string>
+    <string name="settings_keyword_highlight_tertiary">Terziario</string>
+    <string name="settings_keyword_highlight_alert">Avviso</string>
+    <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
+    <string name="settings_keyword_alerts_preview_time">19:14</string>
+    <string name="settings_keyword_alerts_preview_body">Hey Kalea, the live music event starts at the plaza in five minutes!</string>
 </resources>
