@@ -129,7 +129,6 @@ object PrefsKeyRegistry {
         "mute_raw_",
         "mute_crc_",
         "notifications_",
-        Prefs.KEY_NOTIFY_TONE_PREFIX,
         Prefs.KEY_NOTIFY_REVISION_PREFIX,
     )
 
@@ -304,6 +303,7 @@ object PrefsKeyRegistry {
         PrefixPrefKeySpec("ao_profile_", SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec("asset_blacklist_v1_", SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec("avatar_hover_z_", SettingsCategory.SOCIAL_AO, PrefValueType.FLOAT),
+        PrefixPrefKeySpec(Prefs.KEY_NOTIFY_TONE_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
     )
 
     private val exactByKey: Map<String, ExactPrefKeySpec> = EXACT_KEYS.associateBy { it.key }

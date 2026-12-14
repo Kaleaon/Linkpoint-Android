@@ -661,7 +661,6 @@
     <string name="transactions_buy_lindex_error">Não foi possível abrir a página de cobrança do LindeX.</string>
     <string name="transactions_no_matches">Nenhuma transferência corresponde ao filtro atual.</string>
     <string name="diagnostics_live_telemetry_title">Telemetria ao vivo do simulador</string>
-    <string name="diagnostics_live_telemetry_subtitle">SimStats UDP em tempo real e integridade do circuito (1 Hz)</string>
     <string name="diagnostics_sim_fps_label">FPS do sim</string>
     <string name="diagnostics_time_dilation_label">Dilatação temporal</string>
     <string name="diagnostics_ping_rtt_label">Ping RTT</string>
