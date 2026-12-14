@@ -208,8 +208,6 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("media_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("media_volume", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("ui_sounds_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
-        add(ExactPrefKeySpec("ui_interaction_sounds_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
-        add(ExactPrefKeySpec("ui_pack_audio_theme_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("ui_sounds_volume", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("ui_sounds_chat_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("ui_sounds_im_groups_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))

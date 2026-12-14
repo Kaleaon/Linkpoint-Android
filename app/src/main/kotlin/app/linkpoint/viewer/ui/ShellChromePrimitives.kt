@@ -20,7 +20,6 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +59,7 @@ import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -472,12 +472,13 @@ private fun ShellTabBadgeImpl(
 ) {
     val label = formatShellBadgeCount(count) ?: return
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val unreadSemantics = pluralStringResource(R.plurals.shell_tab_unread_count, count, count)
     val containerColor = if (active) cs.primary else cs.primaryContainer
     val contentColor = if (active) cs.onPrimary else cs.onPrimaryContainer
 
     Surface(
-        shape = CircleShape,
+        shape = look.badgeShape,
         color = containerColor,
         contentColor = contentColor,
         modifier = modifier

@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -134,12 +135,13 @@ class LookTokenAndControlContractTest {
                 assertNotNull("$tag previewCardChrome must be resolved", resolved.previewCardChrome)
 
                 // Text contrast >= 4.5:1
-                assertMinContrast("$tag cardContent vs cardSurface", resolved.cardContentColor, resolved.cardSurface, ColorContrast.WCAG_AA_TEXT)
+                val cardBgRef = if (resolved.cardSurface == Color.Transparent) scheme.surface else resolved.cardSurface
+                assertMinContrast("$tag cardContent vs cardSurface", resolved.cardContentColor, cardBgRef, ColorContrast.WCAG_AA_TEXT)
                 assertMinContrast("$tag headerFg vs headerBg", resolved.headerForeground, resolved.headerBackground, ColorContrast.WCAG_AA_TEXT)
                 assertMinContrast("$tag primaryButton", resolved.primaryButtonContent, resolved.primaryButtonContainer, ColorContrast.WCAG_AA_TEXT)
                 assertMinContrast("$tag tonalButton", resolved.tonalButtonContent, resolved.tonalButtonContainer, ColorContrast.WCAG_AA_TEXT)
-                assertMinContrast("$tag outlinedButton vs cardSurface", resolved.outlinedButtonContent, resolved.cardSurface, ColorContrast.WCAG_AA_TEXT)
-                assertMinContrast("$tag textButton vs cardSurface", resolved.textButtonContent, resolved.cardSurface, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("$tag outlinedButton vs cardSurface", resolved.outlinedButtonContent, cardBgRef, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("$tag textButton vs cardSurface", resolved.textButtonContent, cardBgRef, ColorContrast.WCAG_AA_TEXT)
                 assertMinContrast("$tag chipActive", resolved.chipActiveContent, resolved.chipActiveContainer, ColorContrast.WCAG_AA_TEXT)
                 assertMinContrast("$tag chipInactive", resolved.chipInactiveContent, resolved.chipInactiveContainer, ColorContrast.WCAG_AA_TEXT)
                 val segActiveBgRef = if (resolved.segActiveContainer == Color.Transparent) scheme.surface else resolved.segActiveContainer
@@ -152,12 +154,13 @@ class LookTokenAndControlContractTest {
                 assertMinContrast("$tag controlThumbOff vs trackOff", resolved.controlThumbOff, resolved.controlTrackOff, ColorContrast.WCAG_AA_TEXT)
 
                 // Chrome contrast >= 3.0:1
-                assertMinContrast("$tag outlinedButtonBorder vs cardSurface", resolved.outlinedButtonBorder, resolved.cardSurface, ColorContrast.WCAG_AA_CHROME)
+                assertMinContrast("$tag headerDivider vs cardSurface", resolved.headerDividerColor, cardBgRef, ColorContrast.WCAG_AA_CHROME)
+                assertMinContrast("$tag outlinedButtonBorder vs cardSurface", resolved.outlinedButtonBorder, cardBgRef, ColorContrast.WCAG_AA_CHROME)
                 assertMinContrast("$tag chipBorder vs chipInactiveContainer", resolved.chipBorderColor, resolved.chipInactiveContainer, ColorContrast.WCAG_AA_CHROME)
                 assertMinContrast("$tag inputFocusedBorder vs inputContainer", resolved.inputFocusedBorder, resolved.inputContainer, ColorContrast.WCAG_AA_CHROME)
                 assertMinContrast("$tag inputUnfocusedBorder vs inputContainer", resolved.inputUnfocusedBorder, resolved.inputContainer, ColorContrast.WCAG_AA_CHROME)
-                assertMinContrast("$tag controlBorder vs cardSurface", resolved.controlBorder, resolved.cardSurface, ColorContrast.WCAG_AA_CHROME)
-                assertMinContrast("$tag focusRingColor vs cardSurface", resolved.focusRingColor, resolved.cardSurface, ColorContrast.WCAG_AA_CHROME)
+                assertMinContrast("$tag controlBorder vs cardSurface", resolved.controlBorder, cardBgRef, ColorContrast.WCAG_AA_CHROME)
+                assertMinContrast("$tag focusRingColor vs cardSurface", resolved.focusRingColor, cardBgRef, ColorContrast.WCAG_AA_CHROME)
                 assertMinContrast("$tag focusRingHaloColor vs focusRingColor", resolved.focusRingHaloColor, resolved.focusRingColor, ColorContrast.WCAG_AA_CHROME)
                 assertTwoColorFocusContrast("$tag focusRing pair vs panelSurface", resolved.focusRingColor, resolved.focusRingHaloColor, resolved.panelSurface, ColorContrast.WCAG_AA_CHROME)
                 assertTwoColorFocusContrast("$tag focusRing pair vs headerBackground", resolved.focusRingColor, resolved.focusRingHaloColor, resolved.headerBackground, ColorContrast.WCAG_AA_CHROME)
@@ -408,6 +411,79 @@ class LookTokenAndControlContractTest {
         assertEquals(LoginHeaderStyle.NONE, resolvedByKey.getValue(LayoutPacks.POLISHED.key).loginHeaderStyle)
         assertEquals(PreviewCardChrome.STANDARD, resolvedByKey.getValue(LayoutPacks.POLISHED.key).previewCardChrome)
         assertEquals(PreviewCardChrome.LIQUID_GLASS, resolvedByKey.getValue(LayoutPacks.LIQUID_GLASS.key).previewCardChrome)
+    }
+
+    @Test
+    fun sharpZeroDpCanonicalPacksResolveStrictlyToRectangleShapeAndRuleQuietCardsAreTransparent() {
+        val palette = Palettes.ALL.first()
+        val sharpCanonicalPacks = listOf(
+            LayoutPacks.SWISS,
+            LayoutPacks.RULE_RAIL,
+            LayoutPacks.BRUTALIST,
+            LayoutPacks.METRO,
+            LayoutPacks.WIN95,
+        )
+        for (pack in sharpCanonicalPacks) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+            assertEquals("${pack.key} buttonShape must be RectangleShape", RectangleShape, resolved.buttonShape)
+            assertEquals("${pack.key} badgeShape must be RectangleShape", RectangleShape, resolved.badgeShape)
+            assertEquals("${pack.key} inputShape must be RectangleShape", RectangleShape, resolved.inputShape)
+            assertEquals("${pack.key} cardShape must be RectangleShape", RectangleShape, resolved.cardShape)
+            assertEquals("${pack.key} panelShape must be RectangleShape", RectangleShape, resolved.panelShape)
+        }
+
+        // RULE and QUIET cards must be transparent with no 4-sided border and single hairline rule
+        for (pack in LayoutPacks.ALL.filter { it.look.card == CardStyle.RULE || it.look.card == CardStyle.QUIET }) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+            assertEquals("${pack.key} cardSurface must be Transparent", Color.Transparent, resolved.cardSurface)
+            assertNull("${pack.key} cardBorder must be null", resolved.cardBorder)
+            if (pack.look.card == CardStyle.RULE) {
+                assertEquals("${pack.key} must have 1.dp top rule", 1.dp, resolved.cardTopRuleWidth)
+                assertEquals("${pack.key} must have 0.dp bottom rule", 0.dp, resolved.cardBottomRuleWidth)
+            } else {
+                assertEquals("${pack.key} must have 0.dp top rule", 0.dp, resolved.cardTopRuleWidth)
+                assertEquals("${pack.key} must have 1.dp bottom rule", 1.dp, resolved.cardBottomRuleWidth)
+            }
+        }
+
+        // List spacing must directly preserve pack density from layout.look.gap
+        assertEquals(0.dp, LookResolver.listSpacingFor(LayoutPacks.RULE_RAIL))
+        assertEquals(0.dp, LookResolver.listSpacingFor(LayoutPacks.PRESS))
+        assertEquals(2.dp, LookResolver.listSpacingFor(LayoutPacks.METRO))
+        assertEquals(4.dp, LookResolver.listSpacingFor(LayoutPacks.BRUTALIST))
+        assertEquals(4.dp, LookResolver.listSpacingFor(LayoutPacks.CYBERPUNK))
+        assertEquals(16.dp, LookResolver.listSpacingFor(LayoutPacks.SWISS))
+    }
+
+    @Test
+    fun sharedChromeAndPackNativeControlsFollowLookTokens() {
+        val shellPrimitives = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ShellChromePrimitives.kt")
+        assertTrue("ShellTabBadgeImpl must read LocalLinkpointLook", shellPrimitives.contains("LocalLinkpointLook.current"))
+        assertTrue("ShellTabBadgeImpl must use look.badgeShape", shellPrimitives.contains("shape = look.badgeShape"))
+        assertFalse("ShellChromePrimitives must not hardcode CircleShape", shellPrimitives.contains("CircleShape"))
+
+        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        assertTrue("WorldScreen must read LocalLinkpointLook", worldScreen.contains("LocalLinkpointLook.current"))
+        assertTrue("WorldScreen must use look.buttonShape on HUD buttons", worldScreen.contains("shape = look.buttonShape"))
+        assertTrue("WorldScreen must use layout.dragHandleShape() on docked tool handle", worldScreen.contains("layout.dragHandleShape()"))
+
+        val skinControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt")
+        val checkboxBody = skinControls.substringAfter("fun SkinCheckboxIndicator(").substringBefore("fun SkinRadioIndicator(")
+        val radioBody = skinControls.substringAfter("fun SkinRadioIndicator(").substringBefore("fun SkinSlider(")
+        for (pack in listOf("NavChrome.SWISS_GRID", "NavChrome.BRUTALIST", "NavChrome.SKEUOMORPH", "NavChrome.CYBERPUNK")) {
+            assertTrue("SkinCheckboxIndicator must have explicit $pack branch", checkboxBody.contains("$pack ->"))
+            assertTrue("SkinRadioIndicator must have explicit $pack branch", radioBody.contains("$pack ->"))
+        }
+
+        val themedControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt")
+        val buttonBody = themedControls.substringAfter("fun ThemedButton(").substringBefore("fun ThemedTextField(")
+        assertTrue("ThemedButton must apply bevel3DFrame", buttonBody.contains("bevel3DFrame("))
+        assertTrue("ThemedButton must check WIN95_CLASSIC", buttonBody.contains("NavChrome.WIN95_CLASSIC"))
+        assertTrue("ThemedButton must check WINAMP_CLASSIC", buttonBody.contains("NavChrome.WINAMP_CLASSIC"))
     }
 
     private fun assertMinContrast(

@@ -192,6 +192,7 @@ import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -1831,6 +1832,7 @@ fun WorldScreen(
 
     val cs = MaterialTheme.colorScheme
     val layout by host.activeLayoutPack.collectAsState()
+    val look = LocalLinkpointLook.current
     val hudInsetModifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
 
     Box(Modifier.fillMaxSize()) {
@@ -2263,14 +2265,14 @@ fun WorldScreen(
                             LinkpointHaptics.performToggle(hostWindowView, !zenMode, hapticsEnabled)
                             onToggleZen()
                         },
-                        shape = CircleShape,
+                        shape = look.buttonShape,
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = cs.surface.copy(alpha = 0.78f),
                             contentColor = cs.onSurface,
                         ),
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .border(1.dp, cs.outlineVariant.copy(alpha = 0.45f), CircleShape)
+                            .border(1.dp, cs.outlineVariant.copy(alpha = 0.45f), look.buttonShape)
                             .testTag("world_zen_toggle"),
                     ) {
                         Icon(
@@ -2378,7 +2380,7 @@ fun WorldScreen(
                             TopCenterBannerKind.HUD_ADJUST -> {
                                 val activeHudLabel = wornHuds.firstOrNull { it.localId == displayedHud }?.label ?: "HUD"
                                 Surface(
-                                    shape = CircleShape,
+                                    shape = look.buttonShape,
                                     color = cs.surfaceContainer.copy(alpha = 0.88f),
                                     contentColor = cs.onSurface,
                                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.85f)),
@@ -2407,7 +2409,7 @@ fun WorldScreen(
                                             modifier = Modifier.weight(1f, fill = false),
                                         )
                                         Surface(
-                                            shape = CircleShape,
+                                            shape = look.badgeShape,
                                             color = cs.primaryContainer.copy(alpha = 0.92f),
                                             contentColor = cs.onPrimaryContainer,
                                             modifier = Modifier.testTag("world_hud_scale_badge"),
@@ -2436,7 +2438,6 @@ fun WorldScreen(
                                                 performHaptic(HapticEffect.CONFIRM)
                                                 hudEditLayoutMode = false
                                             },
-                                            shape = CircleShape,
                                             colors = ButtonDefaults.filledTonalButtonColors(
                                                 containerColor = cs.primaryContainer,
                                                 contentColor = cs.onPrimaryContainer,
@@ -2672,7 +2673,7 @@ fun WorldScreen(
                                         performHaptic(HapticEffect.CHIP_TAP)
                                         movementPadRevealed = true
                                     },
-                                    shape = CircleShape,
+                                    shape = look.buttonShape,
                                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                                         containerColor = cs.surfaceContainerLow.copy(alpha = 0.78f),
                                         contentColor = cs.onSurface,
@@ -2682,7 +2683,7 @@ fun WorldScreen(
                                         .border(
                                             width = layout.borderWidth.coerceAtLeast(1.dp),
                                             color = cs.outlineVariant.copy(alpha = 0.7f),
-                                            shape = CircleShape,
+                                            shape = look.buttonShape,
                                         )
                                         .testTag("world_movement_reveal_button"),
                                 ) {
@@ -2694,7 +2695,7 @@ fun WorldScreen(
                                 }
                             } else {
                                 val styleToggleButton: @Composable () -> Unit = {
-                                    // Non-overlapping 48dp circular tonal toggle above the movement pad
+                                    // Non-overlapping 48dp tonal toggle above the movement pad
                                     FilledTonalIconButton(
                                         onClick = {
                                             touchJoystickState = TouchJoystickState.NEUTRAL
@@ -2705,7 +2706,7 @@ fun WorldScreen(
                                             }
                                             host.setMovementControlStyle(next)
                                         },
-                                        shape = CircleShape,
+                                        shape = look.buttonShape,
                                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                                             containerColor = cs.surfaceContainerLow.copy(alpha = 0.78f),
                                             contentColor = cs.onSurface,
@@ -2715,7 +2716,7 @@ fun WorldScreen(
                                             .border(
                                                 width = layout.borderWidth.coerceAtLeast(1.dp),
                                                 color = cs.outlineVariant.copy(alpha = 0.7f),
-                                                shape = CircleShape,
+                                                shape = look.buttonShape,
                                             )
                                             .testTag("world_movement_style_toggle"),
                                     ) {
@@ -2759,7 +2760,7 @@ fun WorldScreen(
                                             )
                                             host.setJoystickHorizontalMode(nextMode)
                                         },
-                                        shape = CircleShape,
+                                        shape = look.buttonShape,
                                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                                             containerColor = if (isStrafe) {
                                                 cs.primaryContainer
@@ -2778,7 +2779,7 @@ fun WorldScreen(
                                                 } else {
                                                     cs.outlineVariant.copy(alpha = 0.7f)
                                                 },
-                                                shape = CircleShape,
+                                                shape = look.buttonShape,
                                             )
                                             .semantics {
                                                 stateDescription = modeStateText
@@ -2804,7 +2805,7 @@ fun WorldScreen(
                                             touchJoystickState = TouchJoystickState.NEUTRAL
                                             movementPadRevealed = false
                                         },
-                                        shape = CircleShape,
+                                        shape = look.buttonShape,
                                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                                             containerColor = cs.surfaceContainerLow.copy(alpha = 0.78f),
                                             contentColor = cs.onSurface,
@@ -3592,7 +3593,7 @@ fun WorldScreen(
                                                 modifier = Modifier
                                                     .width(36.dp)
                                                     .height(4.dp)
-                                                    .background(cs.outlineVariant, CircleShape),
+                                                    .background(cs.outlineVariant, layout.dragHandleShape()),
                                             )
                                         }
                                         Column(
@@ -3992,7 +3993,7 @@ fun WorldScreen(
                                                 modifier = Modifier
                                                     .width(36.dp)
                                                     .height(4.dp)
-                                                    .background(cs.outlineVariant, CircleShape),
+                                                    .background(cs.outlineVariant, layout.dragHandleShape()),
                                             )
                                         }
                                         CompositionLocalProvider(LocalPanelHeaderFocusRequester provides activeDrawerFocusRequester) {
@@ -4745,12 +4746,13 @@ private fun AlwaysRunToggleButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val runStateText = stringResource(
         if (alwaysRun) R.string.world_always_run_state_on else R.string.world_always_run_state_off,
     )
     FilledTonalIconButton(
         onClick = onToggle,
-        shape = CircleShape,
+        shape = look.buttonShape,
         colors = IconButtonDefaults.filledTonalIconButtonColors(
             containerColor = if (alwaysRun) cs.primaryContainer else cs.surfaceContainerLow.copy(alpha = 0.78f),
             contentColor = if (alwaysRun) cs.onPrimaryContainer else cs.onSurface,
@@ -4761,7 +4763,7 @@ private fun AlwaysRunToggleButton(
             .border(
                 width = layout.borderWidth.coerceAtLeast(1.dp),
                 color = if (alwaysRun) cs.primary.copy(alpha = 0.7f) else cs.outlineVariant.copy(alpha = 0.7f),
-                shape = CircleShape,
+                shape = look.buttonShape,
             )
             .semantics {
                 stateDescription = runStateText
@@ -5262,6 +5264,7 @@ private fun ContextualFireButton(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val scope = rememberCoroutineScope()
     val fireCd = stringResource(R.string.world_fire_button_cd)
     val fireStateDesc = stringResource(
@@ -5298,7 +5301,7 @@ private fun ContextualFireButton(
         },
         contentDescription = fireCd,
         stateDescription = fireStateDesc,
-        shape = CircleShape,
+        shape = look.buttonShape,
         containerColor = if (pressed) cs.primary else cs.surface.copy(alpha = 0.84f),
         contentColor = if (pressed) cs.onPrimary else cs.primary,
         border = BorderStroke(2.dp, cs.primary),
