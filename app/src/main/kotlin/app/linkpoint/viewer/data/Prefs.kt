@@ -56,6 +56,11 @@ class Prefs(
         get() = sp.getString(KEY_APP_LOCALE_TAGS, "") ?: ""
         set(v) = sp.edit { putString(KEY_APP_LOCALE_TAGS, v) }
 
+    /** Whether legacy Prefs locale selection has been migrated to Android 13+ platform LocaleManager. */
+    var appLocaleMigratedToPlatform: Boolean
+        get() = sp.getBoolean(KEY_APP_LOCALE_MIGRATED_TO_PLATFORM, false)
+        set(v) = sp.edit { putBoolean(KEY_APP_LOCALE_MIGRATED_TO_PLATFORM, v) }
+
     /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
     var crtEffectsEnabled: Boolean
         get() = sp.getBoolean("crt_effects_enabled", deviceTierDefaults.crtEffectsEnabled)
@@ -377,6 +382,7 @@ class Prefs(
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
+        const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
         const val KEY_BIOMETRIC_PAYMENT_THRESHOLD = "biometric_payment_threshold_linden"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
