@@ -5,12 +5,12 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.data.Prefs
-import java.io.File
-import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.util.UUID
 
 /**
  * Verifies that UI screens, renderers, and drawers wire RLVa enforcement gates
@@ -36,8 +36,10 @@ class RlvaUiGatesTest {
         assertTrue("InventoryScreen must check canOpenInventory()", infoScreens.contains("canOpenInventory()"))
         assertTrue("InventoryScreen must render RlvaLockedScreenPlaceholder", infoScreens.contains("RlvaLockedScreenPlaceholder"))
         assertTrue("InventoryScreen must expose inventory_rlva_locked tag", infoScreens.contains("inventory_rlva_locked"))
-        assertTrue("OffersBanner must check canAcceptTeleportLure", infoScreens.contains("canAcceptTeleportLure("))
-        assertTrue("OffersBanner must respect canShowNames()", infoScreens.contains("canShowNames()"))
+
+        val systemDialogHost = readAppSource("app/linkpoint/viewer/ui/SystemDialogSheetHost.kt")
+        assertTrue("OfferSheetContent must check canAcceptTeleportLure", systemDialogHost.contains("canAcceptTeleportLure("))
+        assertTrue("OfferSheetContent must respect canShowNames()", systemDialogHost.contains("canShowNames()"))
 
         val mapScreen = readAppSource("app/linkpoint/viewer/ui/MapScreen.kt")
         assertTrue("MapScreen must check canOpenWorldMap()", mapScreen.contains("canOpenWorldMap()"))

@@ -214,8 +214,8 @@ fun McpApprovalOverlayCard(
     queueCount: Int,
     onDecision: (requestId: String, choice: McpApprovalChoice) -> Unit,
     onKillSwitch: () -> Unit,
-    onExtend: (requestId: String) -> Unit = {},
     modifier: Modifier = Modifier,
+    onExtend: (requestId: String) -> Unit = {},
     restoreFocusRequester: FocusRequester? = null,
 ) {
     val cs = MaterialTheme.colorScheme
