@@ -146,7 +146,7 @@ interface AisOperations {
         itemId: String,
         targetFolderId: String,
         newName: String = "",
-    ): String = throw AisCapabilityUnavailableException(501, "copyItem not implemented by ${this::class.simpleName}")
+    ): String? = throw AisCapabilityUnavailableException(501, "copyItem not implemented by ${this::class.simpleName}")
 
     suspend fun purgeFolder(folderId: String): Boolean = throw AisCapabilityUnavailableException(501, "purgeFolder not implemented by ${this::class.simpleName}")
 
@@ -416,7 +416,7 @@ class AisClient(
         return extractIdFromResponse(response.body, itemId)
     }
 
-    override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String = throw AisCapabilityUnavailableException(
+    override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String? = throw AisCapabilityUnavailableException(
         501,
         "AISv3 does not support copying inventory items ($itemId -> $targetFolderId).",
     )
