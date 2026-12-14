@@ -147,6 +147,7 @@ import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.net.OkHttpViewerHttp
+import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
@@ -667,6 +668,25 @@ class ViewerHost(
     )
     val backgroundCacheTelemetry = backgroundCache.telemetry
     val savedPasswordCount = MutableStateFlow(prefs.savedPasswordCount())
+    val biometricPaymentConfirmEnabled = MutableStateFlow(prefs.biometricPaymentConfirmEnabled)
+    val biometricPaymentThresholdLinden = MutableStateFlow(prefs.biometricPaymentThresholdLinden)
+    val biometricSavedAccountUnlockEnabled = MutableStateFlow(prefs.biometricSavedAccountUnlockEnabled)
+
+    fun setBiometricPaymentConfirmEnabled(enabled: Boolean) {
+        prefs.biometricPaymentConfirmEnabled = enabled
+        biometricPaymentConfirmEnabled.value = enabled
+    }
+
+    fun setBiometricPaymentThresholdLinden(threshold: Int) {
+        val clamped = BiometricGatePolicy.clampThreshold(threshold)
+        prefs.biometricPaymentThresholdLinden = clamped
+        biometricPaymentThresholdLinden.value = clamped
+    }
+
+    fun setBiometricSavedAccountUnlockEnabled(enabled: Boolean) {
+        prefs.biometricSavedAccountUnlockEnabled = enabled
+        biometricSavedAccountUnlockEnabled.value = enabled
+    }
     val session = ViewerSession(
         http, scope,
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },

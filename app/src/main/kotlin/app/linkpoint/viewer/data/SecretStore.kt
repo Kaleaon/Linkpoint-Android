@@ -45,6 +45,8 @@ class SecretStore(private val sp: SharedPreferences, private val alias: String =
         }
     }
 
+    fun contains(key: String): Boolean = sp.contains(key)
+
     fun remove(key: String) = sp.edit { remove(key) }
 
     fun removeWithPrefix(prefix: String) {
