@@ -477,4 +477,13 @@
     <string name="social_alt_switch_biometric_subtitle">Verifique sua identidade para entrar como %1$s</string>
     <string name="social_alt_switch_biometric_cancelled">Desbloqueio biométrico cancelado. Troca de conta cancelada.</string>
     <string name="social_alt_switch_biometric_failed">Falha no desbloqueio biométrico: %1$s</string>
+    <string name="chat_queued_will_send_on_reconnect">Na fila · será enviada ao reconectar</string>
+    <string name="chat_queued_sending">Enviando…</string>
+    <string name="chat_queued_failed">Falha ao enviar</string>
+    <string name="chat_queued_cancel">Cancelar</string>
+    <string name="chat_queue_full_error">A caixa de saída está cheia. Aguarde a reconexão ou cancele uma mensagem na fila.</string>
+    <string name="notif_direct_reply_queued_status">Na fila · será enviada ao reconectar</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
+    <string name="notif_channel_keyword_alerts_name">Alertas de palavras-chave</string>
+    <string name="notif_channel_keyword_alerts_desc">Alertas de alta prioridade quando palavras-chave personalizadas aparecem nos canais de chat monitorados em segundo plano</string>
 </resources>

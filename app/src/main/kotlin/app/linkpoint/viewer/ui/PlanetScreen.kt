@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -34,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
@@ -46,7 +47,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -73,212 +73,19 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.FilamentRuntimeState
+import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.PlanetRenderer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicReference
-
-internal data class PlanetPadDescriptor(
-    val glyph: String,
-    val contentDescription: String,
-    val tag: String,
-)
-
-/**
- * Pure, JVM-testable accessibility semantics and keyboard movement helper for [PlanetScreen]
- * (WCAG 2.2 SC 1.1.1, SC 1.4.4, SC 2.1.1, SC 2.4.7, SC 4.1.2).
- */
-internal object PlanetScreenAccessibility {
-    const val TURN_YAW_RATE_RAD_PER_SEC: Double = 1.8
-    const val LOOK_PITCH_RATE_RAD_PER_SEC: Double = 1.2
-    const val FLY_LABEL: String = "Fly"
-    const val FLY_STATE_ON: String = "Flying on"
-    const val FLY_STATE_OFF: String = "Flying off"
-
-    val TURN_LEFT_PAD = PlanetPadDescriptor("⟲", "Turn left", "planet_turn_left")
-    val TURN_RIGHT_PAD = PlanetPadDescriptor("⟳", "Turn right", "planet_turn_right")
-    val LOOK_UP_PAD = PlanetPadDescriptor("Look ↑", "Look up", "planet_look_up")
-    val LOOK_DOWN_PAD = PlanetPadDescriptor("Look ↓", "Look down", "planet_look_down")
-    val STRAFE_LEFT_PAD = PlanetPadDescriptor("◀", "Strafe left", "planet_strafe_left")
-    val STRAFE_RIGHT_PAD = PlanetPadDescriptor("▶", "Strafe right", "planet_strafe_right")
-    val MOVE_FORWARD_PAD = PlanetPadDescriptor("▲", "Move forward", "planet_forward")
-    val MOVE_BACKWARD_PAD = PlanetPadDescriptor("▼", "Move backward", "planet_back")
-
-    val MOVEMENT_PADS: List<PlanetPadDescriptor> = listOf(
-        TURN_LEFT_PAD,
-        TURN_RIGHT_PAD,
-        LOOK_UP_PAD,
-        LOOK_DOWN_PAD,
-        STRAFE_LEFT_PAD,
-        STRAFE_RIGHT_PAD,
-        MOVE_FORWARD_PAD,
-        MOVE_BACKWARD_PAD,
-    )
-
-    private val PASSTHROUGH_KEYS: Set<Key> = setOf(
-        Key.Tab,
-        Key.Escape,
-        Key.Enter,
-        Key.NumPadEnter,
-        Key.DirectionCenter,
-    )
-
-    private val MOVEMENT_KEYS: Set<Key> = setOf(
-        Key.W,
-        Key.S,
-        Key.A,
-        Key.D,
-        Key.DirectionUp,
-        Key.DirectionDown,
-        Key.DirectionLeft,
-        Key.DirectionRight,
-        Key.Spacebar,
-    )
-
-    fun viewportContentDescription(planetName: String): String {
-        val trimmed = planetName.trim()
-        return if (trimmed.isNotEmpty()) {
-            "3D planet viewport: $trimmed"
-        } else {
-            "3D planet viewport"
-        }
-    }
-
-    fun flyStateDescription(flying: Boolean): String = if (flying) FLY_STATE_ON else FLY_STATE_OFF
-
-    fun buildFlyToggleSemantics(flying: Boolean): SemanticsPropertyReceiver.() -> Unit = {
-        role = Role.Switch
-        contentDescription = FLY_LABEL
-        stateDescription = flyStateDescription(flying)
-        toggleableState = ToggleableState(flying)
-    }
-
-    fun releaseHeldAxes(input: MoveInput): MoveInput = input.copy(
-        strafe = 0.0,
-        forward = 0.0,
-        yawRate = 0.0,
-        pitchRate = 0.0,
-        jump = false,
-        descend = false,
-    )
-
-    private fun applyPressedKeys(current: MoveInput, pressedKeys: Set<Key>): MoveInput {
-        val forwardPressed = Key.W in pressedKeys || Key.DirectionUp in pressedKeys
-        val backwardPressed = Key.S in pressedKeys || Key.DirectionDown in pressedKeys
-        val forward = when {
-            forwardPressed && !backwardPressed -> 1.0
-            backwardPressed && !forwardPressed -> -1.0
-            else -> 0.0
-        }
-
-        val strafeLeftPressed = Key.A in pressedKeys
-        val strafeRightPressed = Key.D in pressedKeys
-        val strafe = when {
-            strafeRightPressed && !strafeLeftPressed -> 1.0
-            strafeLeftPressed && !strafeRightPressed -> -1.0
-            else -> 0.0
-        }
-
-        val turnLeftPressed = Key.DirectionLeft in pressedKeys
-        val turnRightPressed = Key.DirectionRight in pressedKeys
-        val yawRate = when {
-            turnLeftPressed && !turnRightPressed -> TURN_YAW_RATE_RAD_PER_SEC
-            turnRightPressed && !turnLeftPressed -> -TURN_YAW_RATE_RAD_PER_SEC
-            else -> 0.0
-        }
-
-        val jump = Key.Spacebar in pressedKeys
-        return current.copy(
-            strafe = strafe,
-            forward = forward,
-            yawRate = yawRate,
-            jump = jump,
-        )
-    }
-
-    /**
-     * Handles hardware keyboard movement on [PlanetScreen]:
-     * - Maps `W`/`A`/`S`/`D`, arrow keys, `Space`, and `F` on key down/up into [MoveInput].
-     * - Passes `Tab` (including `Shift+Tab`), `Escape`, modifier chords, and focused-button
-     *   activation keys (`Enter`, `NumPadEnter`, `DirectionCenter`, and `Spacebar` when
-     *   [childControlFocused] is `true`) through unchanged (`false`).
-     */
-    fun handleKeyEvent(
-        key: Key,
-        type: KeyEventType,
-        pressedKeys: MutableSet<Key>,
-        currentInput: MoveInput,
-        childControlFocused: Boolean = false,
-        hasSystemModifier: Boolean = false,
-        onInputUpdated: (MoveInput) -> Unit,
-        onFlyToggled: (Boolean) -> Unit,
-    ): Boolean {
-        if (hasSystemModifier || key in PASSTHROUGH_KEYS) {
-            return false
-        }
-        if (key == Key.Spacebar && childControlFocused && Key.Spacebar !in pressedKeys) {
-            return false
-        }
-
-        if (key == Key.F) {
-            return when (type) {
-                KeyEventType.KeyDown -> {
-                    if (Key.F !in pressedKeys) {
-                        pressedKeys += Key.F
-                        val nextFly = !currentInput.fly
-                        onFlyToggled(nextFly)
-                        onInputUpdated(
-                            currentInput.copy(
-                                fly = nextFly,
-                                descend = if (nextFly) currentInput.descend else false,
-                            ),
-                        )
-                    }
-                    true
-                }
-
-                KeyEventType.KeyUp -> {
-                    val wasPressed = Key.F in pressedKeys
-                    pressedKeys -= Key.F
-                    wasPressed
-                }
-
-                else -> false
-            }
-        }
-
-        if (key !in MOVEMENT_KEYS) {
-            return false
-        }
-
-        return when (type) {
-            KeyEventType.KeyDown -> {
-                pressedKeys += key
-                onInputUpdated(applyPressedKeys(currentInput, pressedKeys))
-                true
-            }
-
-            KeyEventType.KeyUp -> {
-                if (key !in pressedKeys) {
-                    false
-                } else {
-                    pressedKeys -= key
-                    onInputUpdated(applyPressedKeys(currentInput, pressedKeys))
-                    true
-                }
-            }
-
-            else -> false
-        }
-    }
-}
 
 private const val HOLD_PAD_TAP_PULSE_MS = 180L
 private const val READOUT_POLL_MS = 250L
@@ -492,6 +299,7 @@ fun PlanetScreen(
     }
     var showLeaveConfirm by remember(session) { mutableStateOf(false) }
     var rendererErrorDetail by remember {
+        NativeGraphicsLoader.ensureInitialized(host.bugReporter)
         mutableStateOf(
             FilamentRuntimeState.initError?.let { err ->
                 err.message?.trim()?.takeIf { it.isNotEmpty() }?.take(120) ?: err::class.java.simpleName
@@ -676,9 +484,8 @@ fun PlanetScreen(
     ) {
         val initErrorDetail = rendererErrorDetail
         if (initErrorDetail != null) {
-            Surface(
-                shape = look.panelShape,
-                tonalElevation = 2.dp,
+            ThemedCard(
+                contentPadding = PaddingValues(16.dp),
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(horizontal = 24.dp)
@@ -687,7 +494,6 @@ fun PlanetScreen(
                 Text(
                     text = stringResource(R.string.render_fallback_filament_init_failed, initErrorDetail),
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(16.dp),
                 )
             }
         } else {
@@ -748,6 +554,11 @@ fun PlanetScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        Icon(
+                            imageVector = Icons.Filled.Public,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = session.params.name,
@@ -780,7 +591,7 @@ fun PlanetScreen(
                     }
                 }
 
-                val flyStateDesc = stringResource(
+                val flyStateDescription = stringResource(
                     if (fly) R.string.planet_fly_state_on else R.string.planet_fly_state_off,
                 )
                 val pillBorder = BorderStroke(look.controlBorderWidth, look.outlinedButtonBorder)
@@ -875,7 +686,7 @@ fun PlanetScreen(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .semantics(mergeDescendants = true) {
                                         role = Role.Switch
-                                        stateDescription = flyStateDesc
+                                        stateDescription = flyStateDescription
                                         toggleableState = ToggleableState(fly)
                                     }
                                     .toggleable(
@@ -1045,6 +856,7 @@ private fun PlanetHoldAction(
     contentPadding: PaddingValues = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
     onHeld: (Boolean) -> Unit,
 ) {
+    val look = LocalLinkpointLook.current
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
     var held by remember { mutableStateOf(false) }
@@ -1096,7 +908,7 @@ private fun PlanetHoldAction(
         stateDescription = stateDesc,
         shape = shape,
         border = border,
-        tonalElevation = 4.dp,
+        tonalElevation = look.cardElevation,
         pointerInputKey = tag,
         modifier = modifier.testTag(tag),
     ) {

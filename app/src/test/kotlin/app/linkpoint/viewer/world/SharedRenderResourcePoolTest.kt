@@ -750,4 +750,92 @@ class SharedRenderResourcePoolTest {
                 .effectiveVramBudgetMb(4096, 8192 * mb),
         )
     }
+
+    @Test
+    fun `effective VRAM budget enforces physical RAM caps on 2 GB to 4 GB and low-RAM devices even with large heap`() {
+        val mb = 1024L * 1024L
+        val gib = 1024L * mb
+        // Simulate android:largeHeap="true" granting a 1024 MB Java heap (40% = 409 MB).
+        val largeHeap = 1024L * mb
+
+        // isLowRamDevice always caps at 64 MB regardless of heap or requested budget
+        assertEquals(
+            64,
+            app.linkpoint.viewer.world.shared
+                .effectiveVramBudgetMb(requestedMb = 512, maxHeapBytes = largeHeap, totalMemBytes = 4 * gib, isLowRamDevice = true),
+        )
+
+        // 2 GB physical RAM caps at 64 MB
+        assertEquals(
+            64,
+            app.linkpoint.viewer.world.shared
+                .effectiveVramBudgetMb(requestedMb = 256, maxHeapBytes = largeHeap, totalMemBytes = 2 * gib, isLowRamDevice = false),
+        )
+
+        // 3 GB physical RAM caps at 96 MB
+        assertEquals(
+            96,
+            app.linkpoint.viewer.world.shared
+                .effectiveVramBudgetMb(requestedMb = 256, maxHeapBytes = largeHeap, totalMemBytes = 3 * gib, isLowRamDevice = false),
+        )
+
+        // 4 GB physical RAM caps at 128 MB
+        assertEquals(
+            128,
+            app.linkpoint.viewer.world.shared
+                .effectiveVramBudgetMb(requestedMb = 256, maxHeapBytes = largeHeap, totalMemBytes = 4 * gib, isLowRamDevice = false),
+        )
+
+        // 6 GB physical RAM caps at 256 MB
+        assertEquals(
+            256,
+            app.linkpoint.viewer.world.shared
+                .effectiveVramBudgetMb(requestedMb = 512, maxHeapBytes = largeHeap, totalMemBytes = 6 * gib, isLowRamDevice = false),
+        )
+
+        // 8 GB physical RAM allows full heap-capped budget
+        assertEquals(
+            409,
+            app.linkpoint.viewer.world.shared
+                .effectiveVramBudgetMb(requestedMb = 512, maxHeapBytes = largeHeap, totalMemBytes = 8 * gib, isLowRamDevice = false),
+        )
+    }
+
+    @Test
+    fun sharedGeometryKeysIsolatePrimDetailAndSculptGridSizeWithoutCollisions() {
+        val pool = SharedRenderResourcePool(maxGeometryPoolBytes = 4L * 1024L * 1024L)
+        val params = PrimParams(profileCurve = 0)
+        val primDefault = SharedGeometryKey.Prim(params, mirrorMask = 0)
+        val prim24 = SharedGeometryKey.Prim(params, mirrorMask = 0, detail = 24)
+        val prim16 = SharedGeometryKey.Prim(params, mirrorMask = 0, detail = 16)
+        val prim6 = SharedGeometryKey.Prim(params, mirrorMask = 0, detail = 6)
+
+        assertEquals(primDefault, prim24)
+        assertTrue(prim24 != prim16)
+        assertTrue(prim16 != prim6)
+
+        val faces24 = PrimVolume.build(params, detail = 24).faces
+        val faces6 = PrimVolume.build(params, detail = 6).faces
+        pool.putGeometry(prim24, faces24)
+        pool.putGeometry(prim6, faces6)
+
+        assertEquals(faces24.sumOf { it.indices.size }, pool.getGeometry(primDefault)!!.faces.sumOf { it.indices.size })
+        assertEquals(faces6.sumOf { it.indices.size }, pool.getGeometry(prim6)!!.faces.sumOf { it.indices.size })
+        assertNull(pool.getGeometry(prim16))
+
+        val sculptId = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+        val sculptDefault = SharedGeometryKey.Sculpt(sculptId, type = 1, mirrorMask = 0)
+        val sculpt32 = SharedGeometryKey.Sculpt(sculptId, type = 1, mirrorMask = 0, gridSize = 32)
+        val sculpt8 = SharedGeometryKey.Sculpt(sculptId, type = 1, mirrorMask = 0, gridSize = 8)
+        assertEquals(sculptDefault, sculpt32)
+        assertTrue(sculpt32 != sculpt8)
+
+        val faceA = listOf(sampleTriangleFace(faceIndex = 0))
+        val faceB = listOf(sampleTriangleFace(faceIndex = 1))
+        pool.putGeometry(sculpt32, faceA)
+        pool.putGeometry(sculpt8, faceB)
+        assertEquals(0, pool.getGeometry(sculptDefault)!!.faces.single().faceIndex)
+        assertEquals(1, pool.getGeometry(sculpt8)!!.faces.single().faceIndex)
+        pool.shutdown()
+    }
 }
