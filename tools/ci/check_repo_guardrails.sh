@@ -424,6 +424,7 @@ if rsc
     "verify / Core & MockGrid JVM Tests",
     "verify / Android App Unit Tests & Lint",
     "verify / Android App Debug & Release APKs",
+    "verify / Android App Instrumentation & JNI Tests",
     "OpenSim Live Gate"
   ]
   actual_contexts = (params["required_status_checks"] || []).map { |c| c["context"] }
@@ -662,7 +663,7 @@ end
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["refresh-verification"],
-  "reusable-verify.yml" => ["app-test-and-lint", "app-build"],
+  "reusable-verify.yml" => ["app-test-and-lint", "app-build", "app-instrumentation"],
   "publish.yml" => ["build"]
 }
 

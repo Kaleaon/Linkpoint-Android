@@ -383,3 +383,98 @@ jobs:
             app/build/outputs/mapping/release/configuration.txt
             app/build/reports/lint-results-*.*
           if-no-files-found: ignore
+
+  app-instrumentation:
+    name: Android App Instrumentation & JNI Tests
+    needs: [preflight]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Skip Android instrumentation tests when no app or core changes detected
+        if: needs.preflight.outputs.app != 'true'
+        run: echo "No app, core main, or material changes detected in preflight; skipping Android Managed Device instrumentation tests."
+
+      - name: Check out repository
+        if: needs.preflight.outputs.app == 'true'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 2
+
+      - name: Enable KVM access when available
+        if: needs.preflight.outputs.app == 'true'
+        run: |
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm || true
+          fi
+
+      # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
+      # (class file version 65), so Gradle and instrumentation builds must run on JDK 21+.
+      - name: Set up JDK 21
+        if: needs.preflight.outputs.app == 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK 37
+        if: needs.preflight.outputs.app == 'true'
+        uses: ./.github/actions/setup-android-sdk
+
+      - name: Set up Gradle
+        if: needs.preflight.outputs.app == 'true'
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Cache shared Gradle build cache (app-instrumentation)
+        if: needs.preflight.outputs.app == 'true' && github.event_name != 'pull_request'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-app-instrumentation
+          restore-keys: |
+            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-
+            gradle-build-cache-v1-${{ runner.os }}-
+
+      - name: Restore shared Gradle build cache (app-instrumentation, read-only)
+        if: needs.preflight.outputs.app == 'true' && github.event_name == 'pull_request'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-app-instrumentation
+          restore-keys: |
+            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-
+            gradle-build-cache-v1-${{ runner.os }}-
+
+      - name: Run Gradle Managed Device instrumentation and JNI tests
+        id: app-instrumentation-tests
+        if: needs.preflight.outputs.app == 'true'
+        run: >-
+          ./gradlew
+          :app:pixel6Api34AtdDebugAndroidTest
+          -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+          --dependency-verification=strict
+          --build-cache
+          --no-daemon
+          --stacktrace
+
+      - name: Publish instrumentation JUnit test report
+        if: always() && needs.preflight.outputs.app == 'true' && steps.app-instrumentation-tests.outcome != 'skipped'
+        env:
+          STEP_OUTCOME: ${{ steps.app-instrumentation-tests.outcome }}
+        run: |
+          python3 tools/ci/report_junit.py \
+            --title "Android App Instrumentation & JNI Tests" \
+            --results-dir app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd \
+            --step-outcome "$STEP_OUTCOME"
+
+      - name: Upload instrumentation JUnit XML and HTML failure reports
+        if: failure() && needs.preflight.outputs.app == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: app-instrumentation-reports-${{ github.run_attempt }}
+          path: |
+            app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/**/*.xml
+            app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd/**
+          if-no-files-found: ignore

@@ -66,7 +66,7 @@ internal fun initializeStartupGraphics(
     )
 }
 
-class LinkpointApp : Application() {
+open class LinkpointApp : Application() {
     lateinit var bugReporter: AutoBugReporter
         private set
     lateinit var host: ViewerHost
@@ -93,6 +93,37 @@ class LinkpointApp : Application() {
         // lose that race on every start and no report would ever leave the device.
         // Bounded and a no-op when nothing is pending.
         bugReporter.flushPendingReportsBlocking()
+        initNativeGraphics()
+        host = try {
+            ViewerHost(this, prefs, bugReporter)
+        } catch (t: Throwable) {
+            // The app cannot run without the host, but persist the failure
+            // synchronously first so the next launch's blocking flush can send
+            // it even if construction throws on every start (issue #577).
+            val _ = bugReporter.captureException(
+                throwable = t,
+                severity = BugReportSeverity.FATAL_CRASH,
+                title = "ViewerHost init failed",
+                syncToDisk = true,
+            )
+            throw t
+        }
+        try {
+            host.streamingCache.installCoilImageLoader()
+        } catch (t: Throwable) {
+            val _ = bugReporter.captureException(
+                throwable = t,
+                title = "Coil image loader init failed",
+            )
+        }
+        lastObservedLocaleTag = LocalizedContextProvider.activeLocaleTag(this)
+    }
+
+    /**
+     * Loads native Filament and mobile material-compiler libraries.
+     * Overridden as a no-op by Robolectric JVM tests where Android `.so` libraries are absent.
+     */
+    protected open fun initNativeGraphics() {
         val graphicsResult = initializeStartupGraphics(
             initFilament = { com.google.android.filament.Filament.init() },
             initMobileMaterialCompiler = { MobileMaterialCompiler.ensureInitialized() },
@@ -121,29 +152,6 @@ class LinkpointApp : Application() {
         )
         isFilamentInitialized = graphicsResult.filamentInitialized
         filamentInitError = graphicsResult.filamentInitError
-        host = try {
-            ViewerHost(this, prefs, bugReporter)
-        } catch (t: Throwable) {
-            // The app cannot run without the host, but persist the failure
-            // synchronously first so the next launch's blocking flush can send
-            // it even if construction throws on every start (issue #577).
-            val _ = bugReporter.captureException(
-                throwable = t,
-                severity = BugReportSeverity.FATAL_CRASH,
-                title = "ViewerHost init failed",
-                syncToDisk = true,
-            )
-            throw t
-        }
-        try {
-            host.streamingCache.installCoilImageLoader()
-        } catch (t: Throwable) {
-            val _ = bugReporter.captureException(
-                throwable = t,
-                title = "Coil image loader init failed",
-            )
-        }
-        lastObservedLocaleTag = LocalizedContextProvider.activeLocaleTag(this)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

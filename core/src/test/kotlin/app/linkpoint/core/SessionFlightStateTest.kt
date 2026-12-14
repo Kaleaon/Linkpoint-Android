@@ -359,6 +359,7 @@ class SessionFlightStateTest {
                     .u32(0)
                 sim.inject(Outgoing(Msg.TeleportLocal, tpLocal.toByteArray(), reliable = true))
                 val _ = s.isFlying.awaitState(what = "isFlying false after TeleportLocal") { !it }
+                val _ = s.locomotion.awaitState(what = "locomotion.isFlying false after TeleportLocal") { !it.isFlying }
                 assertFalse("TeleportLocal must clear isFlying", s.isFlying.value)
                 assertFalse("TeleportLocal must clear locomotion.isFlying", s.locomotion.value.isFlying)
 
